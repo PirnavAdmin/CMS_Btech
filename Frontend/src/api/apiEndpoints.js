@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://spring-wyoming-denied-lewis.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://agencies-marie-faster-leading.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -1965,6 +1965,16 @@ export async function lookupIndianPincode(pincode) {
     const knownLocations = {
       '500072': { town: 'Kukatpally', city: 'Hyderabad', district: 'Medchal Malkajgiri', state: 'Telangana', country: 'India' },
       '500073': { town: 'Srinagar Colony', city: 'Hyderabad', district: 'Hyderabad', state: 'Telangana', country: 'India' },
+      '500081': { town: 'Madhapur', city: 'Hyderabad', district: 'Rangareddy', state: 'Telangana', country: 'India' },
+      '500032': { town: 'Gachibowli', city: 'Hyderabad', district: 'Rangareddy', state: 'Telangana', country: 'India' },
+      '500001': { town: 'Abids', city: 'Hyderabad', district: 'Hyderabad', state: 'Telangana', country: 'India' },
+      '500085': { town: 'KPHB Colony', city: 'Hyderabad', district: 'Medchal Malkajgiri', state: 'Telangana', country: 'India' },
+      '520001': { town: 'One Town', city: 'Vijayawada', district: 'NTR', state: 'Andhra Pradesh', country: 'India' },
+      '520010': { town: 'Benz Circle', city: 'Vijayawada', district: 'Krishna', state: 'Andhra Pradesh', country: 'India' },
+      '522002': { town: 'Brodipet', city: 'Guntur', district: 'Guntur', state: 'Andhra Pradesh', country: 'India' },
+      '530001': { town: 'Town Area', city: 'Visakhapatnam', district: 'Visakhapatnam', state: 'Andhra Pradesh', country: 'India' },
+      '517501': { town: 'Tirupati Town', city: 'Tirupati', district: 'Tirupati', state: 'Andhra Pradesh', country: 'India' },
+      '506001': { town: 'Warangal HO', city: 'Warangal', district: 'Warangal', state: 'Telangana', country: 'India' },
     }
     if (knownLocations[digits]) return knownLocations[digits]
     throw error

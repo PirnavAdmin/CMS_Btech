@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import { isLibrarian } from '../../auth/auth.js'
 import StaffPortalLayout, { STAFF_NAVIGATION } from './StaffPortalLayout.jsx'
 import StaffDashboard from './StaffDashboard.jsx'
@@ -26,7 +26,9 @@ export default function StaffPortal() {
 
   // Match the navigation item
   const currentNav =
-    STAFF_NAVIGATION.find(item => item.key === normalizedKey) || STAFF_NAVIGATION[0]
+    STAFF_NAVIGATION.find(item => item.key === normalizedKey)
+
+  if (!currentNav) return <Navigate to="/staff-portal/dashboard" replace />
 
   return (
     <StaffPortalLayout
@@ -43,23 +45,6 @@ export default function StaffPortal() {
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
       {currentNav.key === 'documents' && <StaffDocuments />}
-      {!['dashboard', 'my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(currentNav.key) && (
-        <div className="sp-card" style={{ textAlign: 'center', padding: '60px 20px' }}>
-          <h2 style={{ fontSize: '20px', marginBottom: '8px' }}>
-            {currentNav.label}
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', maxWidth: '480px', margin: '0 auto 20px' }}>
-            This screen will be built in the next step per instructions. Screens 1, 2 & 3 are ready for review.
-          </p>
-          <a
-            href="/staff-portal/dashboard"
-            className="sp-btn-primary"
-            style={{ display: 'inline-flex' }}
-          >
-            Back to Dashboard
-          </a>
-        </div>
-      )}
     </StaffPortalLayout>
   )
 }

@@ -1496,9 +1496,9 @@ export default function StudentPromotion() {
                                 </td>
                                 <td style={{ whiteSpace: 'nowrap' }}>
                                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', whiteSpace: 'nowrap' }}>
-                                    <span style={{ fontWeight: 500 }}>{x.currentSemester}</span>
+                                    <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{x.currentSemester}</span>
                                     <span style={{ color: 'var(--text-muted)' }}>&rarr;</span>
-                                    <strong style={{ color: 'var(--brand, #1769C2)' }}>
+                                    <strong style={{ color: 'var(--brand, #1769C2)', whiteSpace: 'nowrap' }}>
                                       {isDegreeReview ? 'Degree Conferred' : nextTerms[0]?.semesterName || (canExecutePromotion ? x.nextSemester : '—')}
                                     </strong>
                                   </div>

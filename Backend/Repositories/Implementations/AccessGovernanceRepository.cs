@@ -392,7 +392,17 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
     public async Task<List<StaffAccessAssignmentDto>> GetStaffAssignmentsAsync(long collegeId, string? search)
     {
         const string sql = """
-            SELECT ep.employee_profile_id AS EmployeeProfileId,ep.user_id AS UserId,u.employee_user_id AS EmployeeId,
+            SELECT ep.employee_profile_id AS EmployeeProfileId,ep.user_id AS UserId,
+                   CASE
+                       WHEN f.faculty_code IS NOT NULL AND f.faculty_code <> '' AND f.faculty_code NOT REGEXP '^USR[0-9a-fA-F]{16,}' THEN f.faculty_code
+                       WHEN u.employee_user_id IS NOT NULL AND u.employee_user_id <> '' AND u.employee_user_id NOT REGEXP '^USR[0-9a-fA-F]{16,}' AND u.employee_user_id NOT REGEXP '^SYS_' THEN u.employee_user_id
+                       WHEN LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%librar%' THEN CONCAT('LIB', LPAD(ep.employee_profile_id, 3, '0'))
+                       WHEN LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%admin%' THEN CONCAT('ADM', LPAD(ep.employee_profile_id, 3, '0'))
+                       WHEN LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%lab%' OR LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%assist%' THEN CONCAT('LAB', LPAD(ep.employee_profile_id, 3, '0'))
+                       WHEN LOWER(COALESCE(r.role_code, '')) LIKE '%student%' THEN CONCAT('STU', LPAD(ep.employee_profile_id, 3, '0'))
+                       WHEN LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%prof%' OR LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%facult%' OR LOWER(COALESCE(r.role_code, '')) LIKE '%facult%' THEN CONCAT('FAC', LPAD(ep.employee_profile_id, 3, '0'))
+                       ELSE CONCAT('EMP', LPAD(ep.employee_profile_id, 3, '0'))
+                   END AS EmployeeId,
                    u.full_name AS FullName,u.email AS Email,ep.department_id AS DepartmentId,d.department_name AS Department,
                    COALESCE(sap.role_id,ur.role_id) AS RoleId,r.role_name AS RoleName,r.role_code AS RoleCode,
                    sap.designation_id AS DesignationId,COALESCE(des.title,ep.designation) AS Designation,
@@ -401,6 +411,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                    sap.updated_at AS UpdatedAt
             FROM employee_profiles ep
             JOIN users u ON u.user_id=ep.user_id
+            LEFT JOIN faculty f ON (f.employee_profile_id=ep.employee_profile_id OR f.user_id=ep.user_id) AND f.status=1 AND f.deleted_at IS NULL
             LEFT JOIN departments d ON d.department_id=ep.department_id
             LEFT JOIN staff_access_profiles sap ON sap.employee_profile_id=ep.employee_profile_id AND sap.status=1
             LEFT JOIN user_roles ur ON ur.user_role_id=(
@@ -410,7 +421,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             LEFT JOIN roles r ON r.role_id=COALESCE(sap.role_id,ur.role_id) AND r.deleted_at IS NULL
             LEFT JOIN designations des ON des.designation_id=sap.designation_id AND des.deleted_at IS NULL
             WHERE u.college_id=@collegeId AND ep.deleted_at IS NULL AND ep.status=1
-              AND (@search IS NULL OR @search='' OR u.full_name LIKE CONCAT('%',@search,'%') OR u.employee_user_id LIKE CONCAT('%',@search,'%') OR COALESCE(u.email,'') LIKE CONCAT('%',@search,'%') OR COALESCE(d.department_name,'') LIKE CONCAT('%',@search,'%'))
+              AND (@search IS NULL OR @search='' OR u.full_name LIKE CONCAT('%',@search,'%') OR u.employee_user_id LIKE CONCAT('%',@search,'%') OR COALESCE(f.faculty_code,'') LIKE CONCAT('%',@search,'%') OR COALESCE(u.email,'') LIKE CONCAT('%',@search,'%') OR COALESCE(d.department_name,'') LIKE CONCAT('%',@search,'%'))
             ORDER BY u.full_name;
             """;
         await using var connection = CreateConnection();

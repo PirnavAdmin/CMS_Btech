@@ -20,7 +20,7 @@ test('employees can open only their own known workspace screens without admin pe
     assert.equal(canViewScreen(`/faculty-portal/${screen}`, 'faculty', {}), true)
     assert.equal(canViewScreen(`/faculty-portal/${screen}`, 'staff', {}), false)
   }
-  for (const screen of ['dashboard', 'my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents']) {
+  for (const screen of ['dashboard', 'my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'payroll']) {
     assert.equal(canViewScreen(`/staff-portal/${screen}`, 'staff', {}), true)
     assert.equal(canViewScreen(`/staff-portal/${screen}`, 'faculty', {}), false)
   }
