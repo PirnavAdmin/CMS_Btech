@@ -9,6 +9,13 @@ namespace BTech.Models
     {
         public const string CourseType = "COURSE";
         public const string NonCourseType = "NON_COURSE";
+        public const string CommonTeachingUnit = "COMMON_TEACHING";
+        public const string SupportUnit = "SUPPORT";
+
+        [Column("unit_type")]
+        public string? UnitType { get; set; }
+
+        public static bool IsNonCourseUnit(string? value) => value is CommonTeachingUnit or SupportUnit;
 
         [Column("department_type")]
         public string DepartmentType { get; set; } = CourseType;

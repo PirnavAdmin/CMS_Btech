@@ -21,6 +21,9 @@ namespace BTech.DTOs.Department
         [RegularExpression("^(COURSE|NON_COURSE)$", ErrorMessage = "Choose a valid department type.")]
         public string? DepartmentType { get; set; }
 
+        [MaxLength(20)]
+        public string? UnitType { get; set; }
+
         // ADDED
         public string? Description { get; set; }
     }
@@ -43,6 +46,9 @@ namespace BTech.DTOs.Department
 
         [RegularExpression("^(COURSE|NON_COURSE)$", ErrorMessage = "Choose a valid department type.")]
         public string? DepartmentType { get; set; }
+
+        [MaxLength(20)]
+        public string? UnitType { get; set; }
 
         // ADDED
         public string? Description { get; set; }
@@ -70,6 +76,8 @@ namespace BTech.DTOs.Department
         public long? HodUserId { get; set; }
 
         public string DepartmentType { get; set; } = BTech.Models.Department.CourseType;
+
+        public string? UnitType { get; set; }
 
         // ADDED - HOD NAME
         public string? HodName { get; set; }
