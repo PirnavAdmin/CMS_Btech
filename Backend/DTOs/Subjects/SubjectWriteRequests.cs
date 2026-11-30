@@ -41,19 +41,10 @@ public sealed class SubjectDecimalConverter : JsonConverter<decimal?>
     { if (value.HasValue) writer.WriteNumberValue(value.Value); else writer.WriteNullValue(); }
 }
 
-public abstract class SubjectWriteRequestBase
+public abstract class SubjectDefinitionRequest
 {
     [Required, StringLength(50)] public string SubjectCode { get; set; } = string.Empty;
     [Required, StringLength(255)] public string SubjectName { get; set; } = string.Empty;
-    [Range(1, long.MaxValue), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    public long CourseId { get; set; }
-    [Range(1, long.MaxValue), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    public long BranchId { get; set; }
-    [Range(1, long.MaxValue), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    public long SemesterId { get; set; }
-    // Omitted only for legacy callers: derived from SemesterId by the procedure.
-    [Range(1, long.MaxValue), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    public long? AcademicYearId { get; set; }
     [Range(typeof(decimal), "0", "999.99"), JsonConverter(typeof(SubjectDecimalConverter))]
     public decimal? Credits { get; set; }
     [StringLength(50)] public string? SubjectType { get; set; }
@@ -75,6 +66,48 @@ public abstract class SubjectWriteRequestBase
     [JsonIgnore] public string? NormalizedSubjectType => SubjectType?.Trim();
     [JsonIgnore] public string? NormalizedDescription => Description?.Trim();
 }
+public abstract class SubjectWriteRequestBase : SubjectDefinitionRequest
+{
+    [Range(1, long.MaxValue), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    public long CourseId { get; set; }
+    [Range(1, long.MaxValue), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    public long BranchId { get; set; }
+    [Range(1, long.MaxValue), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    public long SemesterId { get; set; }
+    // Omitted only for legacy callers: derived from SemesterId by the procedure.
+    [Range(1, long.MaxValue), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    public long? AcademicYearId { get; set; }
+}
+
+public sealed class CreateCommonSubjectRequest : SubjectDefinitionRequest, IValidatableObject
+{
+    [Range(1, long.MaxValue)] public long CollegeId { get; set; }
+    [Range(1, long.MaxValue)] public long AcademicYearId { get; set; }
+    [Range(1, long.MaxValue)] public long TeachingDepartmentId { get; set; }
+    [Range(1, long.MaxValue)] public long? CourseId { get; set; }
+    [Range(1, 100)] public int SemesterNumber { get; set; }
+    [MinLength(1), MaxLength(500)] public long[]? SemesterIds { get; set; }
+    [MinLength(1), MaxLength(500)] public long[]? DepartmentIds { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if ((DepartmentIds is null) == (SemesterIds is null))
+        {
+            yield return new ValidationResult("Provide either departmentIds or semesterIds.",
+                [nameof(DepartmentIds), nameof(SemesterIds)]);
+            yield break;
+        }
+
+        var ids = DepartmentIds ?? SemesterIds!;
+        if (ids.Any(id => id <= 0) || ids.Distinct().Count() != ids.Length)
+        {
+            yield return DepartmentIds is not null
+                ? new ValidationResult("Select distinct, valid departments.", [nameof(DepartmentIds)])
+                : new ValidationResult("Select distinct, valid semesters.", [nameof(SemesterIds)]);
+        }
+    }
+}
+
 public sealed class CreateSubjectRequest : SubjectWriteRequestBase { }
 public sealed class UpdateSubjectRequest : SubjectWriteRequestBase { }
 public sealed class SubjectStatusRequest

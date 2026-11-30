@@ -71,3 +71,17 @@ public sealed class LabSectionDto
     public string SectionName { get; set; } = string.Empty;
     public string SectionCode { get; set; } = string.Empty;
 }
+
+public sealed class LabSubjectMappingDto
+{
+    public long SectionId { get; set; }
+    public long SubjectId { get; set; }
+    public string SectionCode { get; set; } = string.Empty;
+    public string SubjectCode { get; set; } = string.Empty;
+    public string SubjectName { get; set; } = string.Empty;
+    public bool Selected { get; set; }
+}
+public sealed class SaveLabSubjectMappingsRequest
+{
+    public List<LabSubjectMappingDto>? Mappings { get; set; }
+}
