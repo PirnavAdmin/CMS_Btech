@@ -166,9 +166,27 @@ test('loads Courses view by default with data rows', async () => {
   expect(screen.getByText('B.Tech Mechanical')).toBeTruthy()
 })
 
+test('Programs title-cases displayed names and counts distinct saved semester IDs for the branch', async () => {
+  getCourses.mockResolvedValue({ data: [{ ...fixture.courses[0], courseName: 'post graduate' }] })
+  getDepartments.mockResolvedValue({ data: [{ ...fixture.departments[0], departmentName: 'electronics and communication' }] })
+  getBranches.mockResolvedValue({ data: [{ ...fixture.branches[0], branchName: 'signals and systems for CSE' }] })
+  getSemesters.mockResolvedValue({ data: [
+    ...fixture.semesters,
+    { ...fixture.semesters[0] },
+    { ...fixture.semesters[0], semesterId: 3000, branchId: 200 },
+  ] })
+  renderPage()
+  const row = (await screen.findByText('Post Graduate')).closest('tr')
+  expect(within(row).getByText('Electronics And Communication')).toBeTruthy()
+  expect(within(row).getByText('Signals And Systems For CSE')).toBeTruthy()
+  expect(within(row).getByText('8 planned per branch')).toBeTruthy()
+  expect(within(row).getByText('2 configured definitions')).toBeTruthy()
+})
+
 test('Programs shows saved counts and opens branch and semester details', async () => {
   renderPage()
   const row = (await screen.findByText('B.Tech Computer Science')).closest('tr')
+  expect(within(row).getByRole('cell', { name: 'Computer Science' })).toBeTruthy()
   expect(within(row).getByText('8 planned per branch')).toBeTruthy()
   expect(within(row).getByText('2 configured definitions')).toBeTruthy()
   expect(within(row).getByRole('progressbar').value).toBeLessThan(100)

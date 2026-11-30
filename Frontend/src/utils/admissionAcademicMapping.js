@@ -1,14 +1,22 @@
 const sameId = (left, right) => String(left ?? '') === String(right ?? '')
 
+export const isSemesterActive = item => {
+  if (!item) return false
+  if ([true, 1, '1'].includes(item.isArchived) || String(item.status ?? '').toLowerCase() === 'archived') return false
+  const statusStr = String(item.status ?? item.isActive ?? '').trim().toLowerCase()
+  if (['0', 'inactive', 'false', 'disabled'].includes(statusStr) || item.status === 0 || item.isActive === false) return false
+  return true
+}
+
 export const admissionSemesterOptions = (semesters, academic, collegeId) => semesters
-  .filter(item => ![true, 1, '1'].includes(item.isArchived) && String(item.status ?? '').toLowerCase() !== 'archived')
+  .filter(isSemesterActive)
   .filter(item => (!item.collegeId || sameId(item.collegeId, collegeId)) &&
     ['courseId', 'branchId', 'academicYearId'].every(key => academic[key] && sameId(item[key], academic[key])))
   .map(item => ({ id: item.semesterId ?? item.id, name: item.semesterName ?? item.name ?? `Semester ${item.semesterNumber}` }))
   .filter(item => item.id)
 
 export const resetAdmissionAcademicDependents = (next, previous, path) => {
-  if (!['admission.collegeId', 'academic.departmentId', 'academic.courseId', 'academic.branchId', 'academic.academicYearId'].includes(path)) return next
+  if (!['admission.collegeId', 'academic.courseId', 'academic.branchId', 'academic.academicYearId'].includes(path)) return next
   const key = path.split('.')[1]
   if (sameId(path === 'admission.collegeId' ? next.admission?.collegeId : next.academic[key], path === 'admission.collegeId' ? previous.admission?.collegeId : previous.academic[key])) return next
   const academic = { ...next.academic,
@@ -16,8 +24,7 @@ export const resetAdmissionAcademicDependents = (next, previous, path) => {
     semesterId: '', semester: '', sectionId: '', section: '',
   }
   if (key === 'courseId') Object.assign(academic, { branchId: '', branch: '', branchCode: '' })
-  if (key === 'departmentId' || path === 'admission.collegeId') Object.assign(academic, { courseId:'', course:'', courseCode:'', branchId:'', branch:'', branchCode:'' })
-  if (path === 'admission.collegeId') Object.assign(academic, { departmentId:'', department:'' })
+  if (path === 'admission.collegeId') Object.assign(academic, { courseId:'', course:'', courseCode:'', branchId:'', branch:'', branchCode:'', departmentId:'', department:'' })
   return { ...next, academic }
 }
 

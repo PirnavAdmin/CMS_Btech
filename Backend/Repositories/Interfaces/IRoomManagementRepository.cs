@@ -11,6 +11,7 @@ public interface IRoomManagementRepository
     Task<bool> UpdateRoomAsync(long classroomId, long collegeId, SaveRoomRequest request, string normalizedStatus, long? actorUserId);
     Task<bool> SoftDeleteRoomAsync(long classroomId, long collegeId, long? actorUserId);
     Task AllocateRoomAsync(long classroomId, long collegeId, long sectionId, long? actorUserId);
+    Task SaveLabSectionsAsync(long classroomId, long collegeId, IReadOnlyList<long> sectionIds, long? actorUserId);
     Task DeallocateRoomAsync(long classroomId, long collegeId, long? actorUserId);
     Task<int> CountActiveStudentsAsync(long sectionId);
     Task<bool> SectionExistsAndActiveAsync(long sectionId, long collegeId);

@@ -1,3 +1,4 @@
+import { isCourseDepartment } from '../../utils/departmentType'
 import { ensureBranchSemesters, inspectBranchSemesters, semesterRecords, semesterStructure } from '../../services/branchSemesterWorkflow'
 import eventBus, { ERP_EVENTS } from '../../services/eventBus'
 ﻿import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
@@ -68,6 +69,7 @@ const STEPS = [
 const courseNameOf = (course) => course?.courseName ?? course?.CourseName ?? course?.name ?? course?.Name
 const courseCodeOf = (course) => course?.courseCode ?? course?.CourseCode ?? course?.code ?? course?.Code
 const departmentIdOf = (department) => department?.departmentId ?? department?.DepartmentId ?? department?.id ?? department?.Id
+const displayAcademicName = (name) => (name ?? '').replace(/(^|[^\p{L}\p{N}'’])\p{L}/gu, first => first.toUpperCase())
 
 const SETUP_TABS = [
   { id: 'course', label: 'Course', subtitle: 'Set the course identity, duration, and semester count.' },
@@ -275,6 +277,8 @@ export default function AcademicStructure() {
     }
   }, [selectedCourseFilter, selectedBranchFilter, filterBranchesOptions])
 
+  const courseDepartments = departments.filter(isCourseDepartment)
+
   // Helper map lookups
   const deptMap = useMemo(() => {
     const map = new Map()
@@ -381,7 +385,7 @@ export default function AcademicStructure() {
     return (children.length ? children : [null]).filter(branch =>
       (!selectedBranchFilter || (branch && branchIdOf(branch) === String(selectedBranchFilter))) &&
       (!selectedDeptFilter || [course, branch].some(item => item && courseDepartmentIdOf(item) === String(selectedDeptFilter))) &&
-      (programMatch || (branch && (matches(branch.branchName, branch.name, branch.branchCode) ||
+      (programMatch || (branch && (matches(branch.branchName, branch.name, branch.branchCode, deptMap.get(courseDepartmentIdOf(branch)), branch.departmentName) ||
         semestersFor(branch).some(term => matches(term.semesterName, 'Semester ' + term.semesterNumber)))))
     ).map(branch => ({ id: courseIdOf(course) + ':' + (branch ? branchIdOf(branch) : ''), course, branch }))
   })
@@ -421,11 +425,9 @@ export default function AcademicStructure() {
       const preferredCourse = setupCourse.current || (switchingTab && courseMap.get(savedCourseChoice)) || courses.find((course) => String(courseIdOf(course)) === String(selectedCourseFilter))
         || courses.find((course) => selectedDeptFilter && String(courseDepartmentIdOf(course)) === String(selectedDeptFilter))
         || courses[0]
-      const defaultDept = courseDepartmentIdOf(preferredCourse)
-        ?? selectedDeptFilter
-        ?? departments[0]?.departmentId
-        ?? departments[0]?.id
-        ?? ''
+      const defaultDept = [courseDepartmentIdOf(preferredCourse), selectedDeptFilter]
+        .find(id => courseDepartments.some(row => String(departmentIdOf(row)) === String(id)))
+        || departmentIdOf(courseDepartments[0]) || ''
       setGenerationCourseId(courseIdOf(preferredCourse))
       setBranchForm({
         name: '',
@@ -831,7 +833,7 @@ export default function AcademicStructure() {
                   const id = String(d.departmentId ?? d.id)
                   return (
                     <option key={id} value={id}>
-                      {d.departmentName ?? d.name} ({d.departmentCode ?? d.code})
+                      {displayAcademicName(d.departmentName ?? d.name)} ({d.departmentCode ?? d.code})
                     </option>
                   )
                 })}
@@ -855,7 +857,7 @@ export default function AcademicStructure() {
                   const id = String(c.courseId ?? c.id)
                   return (
                     <option key={id} value={id}>
-                      {c.courseName ?? c.name} ({c.courseCode ?? c.code})
+                      {displayAcademicName(c.courseName ?? c.name)} ({c.courseCode ?? c.code})
                     </option>
                   )
                 })}
@@ -879,7 +881,7 @@ export default function AcademicStructure() {
                   const id = String(b.branchId ?? b.id)
                   return (
                     <option key={id} value={id}>
-                      {b.branchName ?? b.name} ({b.branchCode ?? b.code})
+                      {displayAcademicName(b.branchName ?? b.name)} ({b.branchCode ?? b.code})
                     </option>
                   )
                 })}
@@ -987,7 +989,7 @@ export default function AcademicStructure() {
   }
 
   const renderProgramActions = ({ course, branch }) => {
-    const name = courseNameOf(course)
+    const name = displayAcademicName(courseNameOf(course))
     const resume = programResumeAction(course)
     const canEdit = canAction('/courses', 'edit')
     const canDelete = canAction('/courses', 'delete')
@@ -1082,7 +1084,7 @@ export default function AcademicStructure() {
               {selectedDeptFilter && (
                 <>
                   {' '}
-                  Department: <strong>{deptMap.get(String(selectedDeptFilter)) || selectedDeptFilter}</strong>
+                  Department: <strong>{displayAcademicName(deptMap.get(String(selectedDeptFilter))) || selectedDeptFilter}</strong>
                 </>
               )}
               {selectedCourseFilter && (
@@ -1119,17 +1121,22 @@ export default function AcademicStructure() {
               emptyState={<EmptyState title="No programs found" message="Add a course or clear the filters." />}
               pagination={{ page: programPage, pageSize: PROGRAMS_PAGE_SIZE, onPageChange: setProgramPage }}
               columns={[
-                { key: 'program', label: 'Program', className: 'table-left', width: '21%', render: ({ course }) => {
+                { key: 'program', label: 'Program', className: 'table-left', width: '18%', render: ({ course }) => {
                   const duration = course.durationYears ?? course.DurationYears ?? course.durationValue
                   return <div className="as-program-identity">
                     <span className="as-program-mark"><FiBookOpen aria-hidden="true" /></span>
-                    <div className="as-directory-record"><strong>{courseNameOf(course)}</strong>
+                    <div className="as-directory-record"><strong>{displayAcademicName(courseNameOf(course))}</strong>
                       {duration > 0 && <small>{duration} {Number(duration) === 1 ? 'year' : 'years'}</small>}
                     </div>
                   </div>
                 } },
-                { key: 'code', label: 'Program Code', className: 'table-center', width: '11%', render: ({ course }) => courseCodeOf(course) || '—' },
-                { key: 'structure', label: 'Academic Structure', className: 'table-left', width: '20%', render: ({ course, branch }) => {
+                { key: 'code', label: 'Program Code', className: 'table-center', width: '9%', render: ({ course }) => courseCodeOf(course) || '—' },
+                { key: 'department', label: 'Department Name', className: 'table-left', width: '14%', render: ({ course, branch }) => {
+                  const mapping = branch && courseDepartmentIdOf(branch) ? branch : course
+                  const name = deptMap.get(courseDepartmentIdOf(mapping)) ?? mapping.departmentName ?? mapping.DepartmentName
+                  return <div className="as-directory-record">{displayAcademicName(name) || '—'}</div>
+                } },
+                { key: 'structure', label: 'Academic Structure', className: 'table-left', width: '18%', render: ({ course, branch }) => {
                   const program = programsById.get(courseIdOf(course))
                   const definitions = (branch ? [branch] : program.children).flatMap(child => semestersFor(child).filter(term => String(term.courseId ?? term.CourseId) === courseIdOf(course)))
                   const count = new Set(definitions.map(term => term.semesterId ?? term.id).filter(Boolean).map(String)).size
@@ -1137,7 +1144,7 @@ export default function AcademicStructure() {
                   const code = branch?.branchCode ?? branch?.code
                   return <div className="as-directory-record">
                     {branch ? <button type="button" className="as-program-link" onClick={() => openSemesterStructure(course, branch)}>
-                      <strong>{name || code || 'Unnamed branch'}</strong>{name && code && name.toLowerCase() !== code.toLowerCase() && <small> · {code}</small>}
+                      <strong>{displayAcademicName(name) || code || 'Unnamed branch'}</strong>{name && code && name.toLowerCase() !== code.toLowerCase() && <small> · {code}</small>}
                     </button> : <button type="button" className="as-program-link" onClick={() => setProgramDetailsId(courseIdOf(course))}><strong>{relationsVerified ? `${program.children.length} branches · ${program.linkedDepartments.length} departments` : 'Branches unavailable'}</strong><small>Expand hierarchy</small></button>}
                     <small className="as-program-term-counts">
                       <span>{course.totalSemesters ?? course.TotalSemesters ?? course.semesters ?? '—'} planned per branch</span>
@@ -1145,20 +1152,20 @@ export default function AcademicStructure() {
                     </small>
                   </div>
                 } },
-                { key: 'status', label: 'Status', className: 'table-center', width: '10%', render: ({ course }) => <StatusBadge status={programStatus(course)} /> },
-                { key: 'completion', label: 'Completion', className: 'table-center', width: '15%', render: ({ course }) => <div className="as-directory-record">{renderCompletion(programsById.get(courseIdOf(course)).completion)}</div> },
+                { key: 'status', label: 'Status', className: 'table-center', width: '8%', render: ({ course }) => <StatusBadge status={programStatus(course)} /> },
+                { key: 'completion', label: 'Completion', className: 'table-center', width: '10%', render: ({ course }) => <div className="as-directory-record">{renderCompletion(programsById.get(courseIdOf(course)).completion)}</div> },
               ]}
               rowActions={renderProgramActions}
             />
           </section>
         )}
 
-        {viewedCourse && viewedProgram && <ViewDialog title={courseNameOf(viewedCourse)} subtitle={courseCodeOf(viewedCourse)} onClose={() => setProgramDetailsId('')} showExport={false}>
+        {viewedCourse && viewedProgram && <ViewDialog title={displayAcademicName(courseNameOf(viewedCourse))} subtitle={courseCodeOf(viewedCourse)} onClose={() => setProgramDetailsId('')} showExport={false}>
           <div className="as-directory-details">
             <p>{viewedCourse.courseType ?? viewedCourse.type ?? 'Type unconfigured'} · {viewedCourse.durationYears ?? viewedCourse.DurationYears ?? viewedCourse.durationValue ?? '—'} years · {programStatus(viewedCourse)}</p>
-            {viewedProgram.completion ? <CompletionSummary completion={viewedProgram.completion} name={courseNameOf(viewedCourse)} /> : <p>Completion unavailable</p>}
+            {viewedProgram.completion ? <CompletionSummary completion={viewedProgram.completion} name={displayAcademicName(courseNameOf(viewedCourse))} /> : <p>Completion unavailable</p>}
             <h3>Linked departments</h3>
-            <p>{relationsVerified ? viewedProgram.linkedDepartments.map(item => item.departmentName ?? item.name).join(', ') || 'None configured' : 'Unavailable'}</p>
+            <p>{relationsVerified ? viewedProgram.linkedDepartments.map(item => displayAcademicName(item.departmentName ?? item.name)).join(', ') || 'None configured' : 'Unavailable'}</p>
             <div className="as-directory-actions">
               <h3>Branches and semester structure</h3>
               {canAction('/branches', 'create') && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => addBranchFor(viewedCourse)}>Add Branch</button>}
@@ -1170,7 +1177,7 @@ export default function AcademicStructure() {
               const terms = semestersFor(branch)
               return <section className="as-directory-branch" key={branchIdOf(branch)}>
                 <div className="as-directory-actions">
-                  <strong>{branch.branchName ?? branch.name}</strong><span>{branch.branchCode ?? branch.code}</span>
+                  <strong>{displayAcademicName(branch.branchName ?? branch.name)}</strong><span>{branch.branchCode ?? branch.code}</span>
                   {programActions('branch', branch)}
                   {!!check.missing?.length && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openRepair(branch)}>Repair {check.missing.length} missing semesters</button>}
                 </div>
@@ -1235,7 +1242,7 @@ export default function AcademicStructure() {
                       setGenerationBranchId('')
                     }} required>
                       <option value="" disabled>Select a saved course</option>
-                      {courses.filter(course => courseIdOf(course)).map(course => <option key={courseIdOf(course)} value={courseIdOf(course)}>{courseNameOf(course)} ({courseCodeOf(course)})</option>)}
+                      {courses.filter(course => courseIdOf(course)).map(course => <option key={courseIdOf(course)} value={courseIdOf(course)}>{displayAcademicName(courseNameOf(course))} ({courseCodeOf(course)})</option>)}
                     </select>
                   </label>
                   <label className="as-form-group">Branch
@@ -1244,10 +1251,11 @@ export default function AcademicStructure() {
                   }} disabled={!generationCourseId} required>
                     <option value="">Select a branch</option>
                     {branches.filter(branch => branchCourseIdOf(branch) === generationCourseId).map(branch =>
-                      <option key={branchIdOf(branch)} value={branchIdOf(branch)}>{branch.branchName ?? branch.name}</option>
+                      <option key={branchIdOf(branch)} value={branchIdOf(branch)}>{displayAcademicName(branch.branchName ?? branch.name)}</option>
                     )}
                   </select>
                 </label></div>}
+                {generationBranch && <p>Intake Capacity: {generationBranch.intakeCapacity ?? generationBranch.intake ?? '—'}</p>}
                 {structure.error && <p role="alert">{structure.error}</p>}
                 {generationPlan.length > 0 && <>
                   <p>{generationPlan.length - missingTerms.length} of {generationPlan.length} saved · {missingTerms.length} to add</p>
@@ -1280,7 +1288,7 @@ export default function AcademicStructure() {
                   {editingItem && <label className="as-form-group">Department
                     <select className="as-form-control" value={courseForm.departmentId} onChange={event => setCourseForm({ ...courseForm, departmentId: event.target.value })}>
                       <option value="">No direct department</option>
-                      {departments.map(department => <option key={departmentIdOf(department)} value={departmentIdOf(department)}>{department.departmentName ?? department.name}</option>)}
+                      {courseDepartments.map(department => <option key={departmentIdOf(department)} value={departmentIdOf(department)}>{displayAcademicName(department.departmentName ?? department.name)}</option>)}
                     </select>
                   </label>}
                   <section className="as-setup-section" aria-labelledby="course-profile-heading">
@@ -1318,7 +1326,7 @@ export default function AcademicStructure() {
                                 event.currentTarget.parentElement.hidePopover?.()
                                 setSavedCourseChoice(courseIdOf(course))
                                 setFormErrors({})
-                              }}>{courseNameOf(course)} ({courseCodeOf(course)})</button>
+                              }}>{displayAcademicName(courseNameOf(course))} ({courseCodeOf(course)})</button>
                             ))}
                           </div>
                         </>}
@@ -1431,7 +1439,7 @@ export default function AcademicStructure() {
                         <option value="">{isLoading ? 'Loading existing courses...' : courses.some((course) => courseIdOf(course) != null) ? '-- Choose an existing course --' : 'No courses available'}</option>
                         {courses.filter((course) => courseIdOf(course) != null).slice().sort((a, b) => String(courseNameOf(a) || '').localeCompare(String(courseNameOf(b) || ''))).map((c) => {
                           const id = String(courseIdOf(c))
-                          const courseName = courseNameOf(c) || `Course ${id}`
+                          const courseName = displayAcademicName(courseNameOf(c)) || `Course ${id}`
                           const courseCode = courseCodeOf(c)
                           return (
                             <option key={id} value={id}>
@@ -1459,11 +1467,11 @@ export default function AcademicStructure() {
                         required
                       >
                         <option value="">-- Choose Department --</option>
-                        {departments.map((d) => {
+                        {courseDepartments.map((d) => {
                           const id = String(d.departmentId ?? d.id)
                           return (
                             <option key={id} value={id}>
-                              {d.departmentName ?? d.name} ({d.departmentCode ?? d.code})
+                              {displayAcademicName(d.departmentName ?? d.name)} ({d.departmentCode ?? d.code})
                             </option>
                           )
                         })}
@@ -1588,6 +1596,7 @@ export default function AcademicStructure() {
         </ViewDialog>}
         {modalType === 'branch' && inlineDepartmentCollege === String(selectedCollegeId) && <DepartmentManagement
           inlineCreate
+          courseOnly
           onDismiss={() => setInlineDepartmentCollege(null)}
           onCreated={async id => {
             setInlineDepartmentCollege(null)

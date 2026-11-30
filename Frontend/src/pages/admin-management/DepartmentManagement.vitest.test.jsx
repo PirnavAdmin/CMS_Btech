@@ -75,17 +75,17 @@ test('empty directory retains Add Department and selected college when opening a
  fill(); fireEvent.click(screen.getByRole('button', { name: 'Create Department' })); await waitFor(() => expect(createDepartment).toHaveBeenCalled()); expect(createDepartment.mock.calls[0][0].collegeId).toBe(7)
 })
 test('new form retains required controls without a preview, native field transforms and exact create DTO', async () => {
- mount(); await openAdd(); expect(screen.getByLabelText(/Department Name/).required).toBe(true); fill()
+ mount(); await openAdd(); expect(screen.getByLabelText(/Department Name/).disabled).toBe(false); expect(screen.getByLabelText(/Department Name/).required).toBe(true); fill()
  expect(screen.queryByLabelText('Start Date')).toBeNull(); fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Configured department' } })
  expect(screen.queryByLabelText('Department preview')).toBeNull(); expect(screen.queryByText('Real-time sync')).toBeNull()
  expect(document.querySelector('.erp-form-page[data-without-live-preview="true"]')).toBeTruthy(); expect(screen.getByLabelText(/Department Code/).value).toBe('CSE')
  fireEvent.click(screen.getByRole('button', { name: 'Create Department' })); await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1))
- expect(createDepartment.mock.calls[0][0]).toEqual({ departmentName: 'Computer Science', departmentCode: 'CSE', collegeId: 7, description: 'Configured department', startDate: null, endDate: null, StartDate: null, EndDate: null, start_date: null, end_date: null })
+ expect(createDepartment.mock.calls[0][0]).toEqual({ departmentName: 'Computer Science', departmentType: 'COURSE', departmentCode: 'CSE', collegeId: 7, description: 'Configured department', startDate: null, endDate: null, StartDate: null, EndDate: null, start_date: null, end_date: null })
  await screen.findByRole('heading', { name: 'Departments' })
 })
 test('edit and cancel preserve existing update identifier and avoid unintended saves', async () => {
  mount(); fireEvent.click(await screen.findByRole('button', { name: 'Edit Department A' })); await screen.findByDisplayValue('Department A')
- fireEvent.change(screen.getByLabelText(/Department Name/), { target: { value: 'Updated department' } }); fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })); await waitFor(() => expect(updateDepartment).toHaveBeenCalledTimes(1)); expect(updateDepartment.mock.calls[0][0]).toBe(1); expect(updateDepartment.mock.calls[0][1].departmentName).toBe('Updated department')
+ expect(screen.getByLabelText(/Department Name/).disabled).toBe(true); fireEvent.change(screen.getByLabelText(/Department Code/), { target: { value: 'NEWCODE' } }); fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })); await waitFor(() => expect(updateDepartment).toHaveBeenCalledTimes(1)); expect(updateDepartment.mock.calls[0][0]).toBe(1); expect(updateDepartment.mock.calls[0][1]).toMatchObject({ departmentName: 'Department A', departmentCode: 'NEWCODE' })
  await screen.findByRole('button', { name: 'Edit Department A' }); fireEvent.click(screen.getByRole('button', { name: 'Add Department' })); fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); expect(createDepartment).not.toHaveBeenCalled()
 })
 test('duplicate validation remains visible and does not submit a new record', async () => {
@@ -122,4 +122,25 @@ test('deletion uses the saved department ID after confirmation', async () => {
  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Department' }));
  await waitFor(() => expect(deleteDepartment).toHaveBeenCalledWith(1));
  await screen.findByRole('heading', { name: 'No departments have been added yet.' });
+})
+
+test('separates department types and creates a Non-Course Department from its view', async () => {
+ fixture.rows = [record(), record(2, { departmentName: 'Administration', departmentType: 'NON_COURSE' })]
+ createDepartment.mockImplementationOnce(async payload => {
+   const saved = record(3, payload)
+   fixture.rows.push(saved)
+   return { data: saved }
+ })
+ mount()
+ await screen.findByText('Department A')
+ expect(screen.queryByText('Administration')).toBeNull()
+ fireEvent.click(screen.getByRole('button', { name: 'Non-Course Departments' }))
+ expect(screen.getByText('Administration')).toBeTruthy()
+ expect(screen.queryByText('Department A')).toBeNull()
+ fireEvent.click(screen.getByRole('button', { name: 'Add Department' }))
+ await screen.findByRole('dialog', { name: 'Add Department' })
+ fill()
+ fireEvent.click(screen.getByRole('button', { name: 'Create Department' }))
+ expect(await screen.findByText('Computer Science')).toBeTruthy()
+ expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({ departmentType: 'NON_COURSE' }))
 })

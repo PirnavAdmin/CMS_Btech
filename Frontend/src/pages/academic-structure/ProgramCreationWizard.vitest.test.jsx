@@ -36,6 +36,11 @@ async function addBranches() {
   await next('Branch')
   for (const code of ['CSE', 'EEE']) {
     change('Branch Name', code); change('Branch Code', code); change('Branch Status', 'Active')
+    if (code === 'CSE') {
+      fireEvent.click(screen.getByRole('button', { name: 'Add Branch' }))
+      expect(screen.getByRole('alert').textContent).toMatch(/valid whole number/)
+    }
+    change('Intake Capacity', code === 'CSE' ? '90' : '60')
     fireEvent.click(screen.getByRole('button', { name: 'Add Branch' }))
   }
   await next('Semester Schedule')
@@ -48,6 +53,8 @@ test('department creation retains the same wizard, saved IDs, back navigation an
   expect(screen.getByLabelText('New Program Name').value).toBe('B.Tech')
   await next('Department'); expect(screen.getByLabelText('Department').value).toBe('2')
   await addBranches()
+  expect(screen.getByText('Intake Capacity: 90')).toBeTruthy()
+  expect(screen.getByText('Intake Capacity: 60')).toBeTruthy()
   expect(screen.queryByLabelText('Academic Year')).toBeNull()
   expect(screen.queryByLabelText('Schedule Status')).toBeNull()
   expect(screen.getAllByLabelText('Status').every(input => input.readOnly && input.value === 'Schedule Not Configured')).toBe(true)
@@ -63,6 +70,7 @@ test('department creation retains the same wizard, saved IDs, back navigation an
   await waitFor(() => expect(complete).toHaveBeenCalledTimes(1))
   expect(api.createCourse).toHaveBeenCalledTimes(1)
   expect(api.createBranch).toHaveBeenCalledTimes(2)
+  expect(branches.map(row => row.intakeCapacity)).toEqual([90, 60])
   expect(terms).toHaveLength(4)
   expect(terms.every(row => row.academicYearId === 5 && row.startDate && row.endDate)).toBe(true)
 })
@@ -76,6 +84,7 @@ test('partial semester failure retains entries and retries only missing records'
   await waitFor(() => expect(complete).toHaveBeenCalledOnce())
   expect(api.createCourse).toHaveBeenCalledTimes(1)
   expect(api.createBranch).toHaveBeenCalledTimes(2)
+  expect(branches.map(row => row.intakeCapacity)).toEqual([90, 60])
   expect(new Set(terms.map(row => row.branchId + ':' + row.semesterNumber)).size).toBe(4)
 })
 test('schedule validation rejects missing enabled dates, equal dates, overlap and calendar violations', () => {
@@ -105,7 +114,7 @@ test('saved program and department dropdowns reuse their IDs without creating or
   expect(screen.getByLabelText('Department').value).toBe('2')
   expect(within(screen.getByLabelText('Department')).getByRole('option', { name: 'Other department' })).toBeTruthy()
   await next('Branch')
-  change('Branch Name', 'CSE'); change('Branch Code', 'CSE'); change('Branch Status', 'Active')
+  change('Branch Name', 'CSE'); change('Branch Code', 'CSE'); change('Branch Status', 'Active'); change('Intake Capacity', '90')
   fireEvent.click(screen.getByRole('button', { name: 'Add Branch' }))
   await next('Semester Schedule')
   expect(api.createBranch).toHaveBeenCalledWith(expect.objectContaining({ courseId: 10, departmentId: 2 }))
@@ -120,7 +129,7 @@ test('existing programs accept another department and new departments while pres
   expect(within(screen.getByLabelText('Department')).getByRole('option', { name: '+ Add New Department' })).toBeTruthy()
   change('Department', '3'); await next('Branch')
   expect(api.updateCourse).toHaveBeenCalledWith(10, expect.objectContaining({ departmentId: null, courseCode: 'BTECH', description: 'Saved description', eligibility: 'Saved eligibility', courseShortName: 'BT' }))
-  change('Branch Name', 'Electronics'); change('Branch Code', 'ECE'); change('Branch Status', 'Active')
+  change('Branch Name', 'Electronics'); change('Branch Code', 'ECE'); change('Branch Status', 'Active'); change('Intake Capacity', '90')
   fireEvent.click(screen.getByRole('button', { name: 'Add Branch' }))
   await next('Semester Schedule')
   expect(api.createBranch).toHaveBeenCalledWith(expect.objectContaining({ courseId: 10, departmentId: 3 }))
@@ -165,4 +174,21 @@ test('verification accepts equivalent API status and field casing while preservi
   await saveSemesterSchedules({ courseId: 10, branches: [{ id: 100, terms: [term] }], list, create: api.createSemester, update: api.updateSemester, assertScope: () => {}, confirmOverwrite: () => true })
   expect(api.createSemester).not.toHaveBeenCalled()
   expect(api.updateSemester).not.toHaveBeenCalled()
+})
+
+test('program and branch department selectors only offer Course Departments', async () => {
+  const departments = [
+    { departmentId: 2, departmentName: 'Engineering', departmentType: 'COURSE' },
+    { departmentId: 3, departmentName: 'Administration', departmentType: 'NON_COURSE' },
+  ]
+  courses = [{ courseId: 10, collegeId: 7, courseName: 'B.Tech', courseCode: 'BTECH', courseType: 'Undergraduate', durationYears: 1, totalSemesters: 2, departmentId: 2, status: 1 }]
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={courses} departments={departments} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  change('Program Name', '10')
+  await next('Department')
+  const options = () => screen.getAllByRole('option').map(option => option.textContent)
+  expect(options()).toContain('Engineering')
+  expect(options()).not.toContain('Administration')
+  await next('Branch')
+  expect(options()).toContain('Engineering')
+  expect(options()).not.toContain('Administration')
 })
