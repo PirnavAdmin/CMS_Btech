@@ -9,3 +9,13 @@ export const departmentTypeLabels = {
   [NON_COURSE_DEPARTMENT]: 'Non-Course Departments',
 }
 
+
+export const COMMON_TEACHING_UNIT = 'COMMON_TEACHING'
+export const unitTypeOf = row => row?.unitType ?? row?.UnitType ?? ''
+export const isCommonTeachingDepartment = row =>
+  departmentTypeOf(row) === NON_COURSE_DEPARTMENT && unitTypeOf(row) === COMMON_TEACHING_UNIT
+
+export const unitTypeLabels = {
+  [COMMON_TEACHING_UNIT]: 'Common Teaching',
+  SUPPORT: 'Support',
+}
