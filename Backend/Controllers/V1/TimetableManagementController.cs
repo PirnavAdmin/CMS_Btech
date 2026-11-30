@@ -1,3 +1,5 @@
+using BTech.CampusManagement;
+using BTech.Services;
 using System.Security.Claims;
 using BTech.DTOs.TimetableManagement;
 using BTech.Services.Interfaces;
@@ -55,10 +57,12 @@ public sealed class TimetableManagementController : ControllerBase
     public async Task<IActionResult> SaveCalendar([FromBody] CalendarConfigurationRequest request)
         => await Execute(() => _service.SaveCalendarAsync(request,UserId()), "Academic calendar saved successfully.");
 
+    [CampusScoped]
     [HttpGet("classrooms")]
     public async Task<IActionResult> GetClassrooms([FromQuery] long? collegeId=null,[FromQuery] bool activeOnly=true)
     {
-        try { return Ok(Success("Classrooms retrieved successfully.",await _service.GetClassroomsAsync(IsSuperAdmin()?collegeId:CollegeId(),activeOnly))); }
+        var effectiveCollege = CollegeDataScope.Resolve(HttpContext, collegeId);
+        try { return Ok(Success("Classrooms retrieved successfully.",await _service.GetClassroomsAsync(effectiveCollege,activeOnly))); }
         catch(Exception ex){ return Error(ex); }
     }
 
@@ -109,6 +113,11 @@ public sealed class TimetableManagementController : ControllerBase
     [Authorize(Roles=AdminRoles)]
     public async Task<IActionResult> SaveRequirements(long timetableId,[FromBody] SaveTimetableRequirementsRequest request)
         => await Execute(()=>_service.SaveRequirementsAsync(timetableId,request,UserId(),CollegeId(),IsSuperAdmin()),"Weekly subject requirements saved successfully.");
+
+    [HttpPost("generation-batches")]
+    [Authorize(Roles=AdminRoles)]
+    public async Task<IActionResult> GenerateBatch([FromBody] GenerateTimetableBatchRequest request)
+        => await Execute(()=>_service.GenerateBatchAsync(request,UserId(),CollegeId(),IsSuperAdmin()),"All selected timetable drafts generated successfully.");
 
     [HttpPost("timetables/{timetableId:long}/generate")]
     [Authorize(Roles=AdminRoles)]

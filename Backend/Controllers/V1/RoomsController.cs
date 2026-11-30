@@ -131,6 +131,24 @@ public sealed class RoomsController : ControllerBase
         return Ok(new { success = true, message = "Room deallocated successfully.", data });
     }
 
+    [CampusScoped]
+    [HttpGet("{classroomId:long}/lab-subjects")]
+    public async Task<IActionResult> GetLabSubjects(long classroomId, [FromQuery] long? collegeId = null)
+    {
+        var data = await _service.GetLabSubjectsAsync(classroomId, CollegeDataScope.Resolve(HttpContext, collegeId, required: true)!.Value);
+        return Ok(new { success = true, data });
+    }
+
+    [CampusScoped]
+    [HttpPut("{classroomId:long}/lab-subjects")]
+    public async Task<IActionResult> SaveLabSubjects(long classroomId, [FromQuery] long? collegeId, [FromBody] SaveLabSubjectMappingsRequest request)
+    {
+        var college = CollegeDataScope.Resolve(HttpContext, collegeId, required: true)!.Value;
+        if (request.Mappings is null) throw new ArgumentException("Mappings array is required. Use an empty array to clear mappings.");
+        await _service.SaveLabSubjectsAsync(classroomId, college, request.Mappings, GetUserId());
+        return Ok(new { success = true, data = await _service.GetLabSubjectsAsync(classroomId, college) });
+    }
+
     private long ResolveCollegeId(long? requested)
     {
         if (CampusWorkspaceScope.From(HttpContext) is { } scope)

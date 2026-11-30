@@ -23,6 +23,20 @@ public sealed class RoomManagementRepository : IRoomManagementRepository
         _http = http;
     }
 
+    public async Task<List<LabSubjectMappingDto>> GetLabSubjectsAsync(long classroomId, long collegeId)
+    {
+        await using var connection = CreateConnection();
+        return (await connection.QueryAsync<LabSubjectMappingDto>("sp_tt_room_lab_subject_options",
+            new { p_college = collegeId, p_campus = CampusId, p_room = classroomId }, commandType: CommandType.StoredProcedure)).AsList();
+    }
+
+    public async Task SaveLabSubjectsAsync(long classroomId, long collegeId, IReadOnlyList<LabSubjectMappingDto> mappings, long? actorUserId)
+    {
+        await using var connection = CreateConnection();
+        await connection.ExecuteAsync("sp_tt_room_lab_subject_save", new { p_college = collegeId, p_campus = CampusId, p_room = classroomId,
+            p_mappings = JsonSerializer.Serialize(mappings.Select(x => new { sectionId = x.SectionId, subjectId = x.SubjectId })), p_actor = actorUserId }, commandType: CommandType.StoredProcedure);
+    }
+
     private MySqlConnection CreateConnection() => new(_connectionString);
 
     public async Task<List<RoomDirectoryDto>> GetRoomsAsync(long collegeId, string? search, string? roomType, string? buildingBlock, string? availabilityStatus)

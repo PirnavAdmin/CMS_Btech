@@ -56,13 +56,19 @@ namespace BTech.Controllers.V1
         // =========================================================
 
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] long? collegeId = null)
         {
             _logger.LogInformation(
                 "GET /api/v1/sections called.");
 
+            var selectedCollegeId = collegeId.HasValue
+                ? CollegeDataScope.Resolve(HttpContext, collegeId, required: true)
+                : null;
             var result =
                 await _service.GetAllAsync();
+
+            if (selectedCollegeId.HasValue)
+                result = result.Where(section => section.CollegeId == selectedCollegeId);
 
             return Ok(new
             {
