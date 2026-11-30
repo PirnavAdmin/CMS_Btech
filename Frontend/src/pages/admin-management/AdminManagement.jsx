@@ -5220,7 +5220,36 @@ function RolesAndDesignationsWorkspace() {
   // ==========================================
   // FILTERED DATA & PAGINATION
   // ==========================================
-  const roleDirectory = useMemo(() => isSuperAdmin ? roles.filter(isCollegeAdminRole) : roles, [roles, isSuperAdmin])
+  const formatStaffEmployeeId = useCallback((staff, designation, role, index = 0) => {
+    const rawId = String(staff?.employeeId || staff?.employeeCode || staff?.facultyCode || '').trim()
+    const isHashOrGuid = !rawId || /^USR[0-9a-fA-F]{16,}/i.test(rawId) || /^SYS_[0-9a-fA-F]+/i.test(rawId) || /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(rawId)
+    if (!isHashOrGuid) return rawId
+
+    // Real-world institution ID format:
+    // e.g., LIB001 (Librarian), FAC001 (Faculty), LAB001 (Lab Assistant / Tech), ADM001 (Admin), STU001 (Student)
+    const numId = staff?.employeeProfileId ?? staff?.id ?? staff?.userId ?? (index + 1)
+    const paddedId = /^\d+$/.test(String(numId)) ? String(numId).padStart(3, '0') : String(index + 1).padStart(3, '0')
+    const desText = String(designation?.title || staff?.designation || '').toLowerCase()
+    const roleText = String(role?.code || role?.name || '').toLowerCase()
+
+    if (desText.includes('librar') || roleText.includes('librar')) return `LIB${paddedId}`
+    if (desText.includes('admin') || roleText.includes('admin') || roleText.includes('principal')) return `ADM${paddedId}`
+    if (desText.includes('assistant') || desText.includes('lab') || desText.includes('clerk') || desText.includes('technician') || roleText.includes('non_teaching')) return `LAB${paddedId}`
+    if (desText.includes('student') || roleText.includes('student')) return `STU${paddedId}`
+    if (desText.includes('prof') || desText.includes('facult') || desText.includes('lectur') || desText.includes('hod') || roleText.includes('facult')) return `FAC${paddedId}`
+    return `EMP${paddedId}`
+  }, [])
+
+  const roleDirectory = useMemo(() => {
+    if (isSuperAdmin) {
+      return roles.filter(isCollegeAdminRole)
+    }
+    return roles.filter((role) => {
+      const code = String(role.code || '').toUpperCase().trim()
+      const name = String(role.name || '').toLowerCase().trim()
+      return code !== 'SUPER_ADMIN' && code !== 'SUPERADMIN' && name !== 'super admin'
+    })
+  }, [roles, isSuperAdmin])
   const selectedOrganization = organizations.find(row => row.id === String(selectedOrganizationId || ''))
   const canConfigureAdminPermissions = !isSuperAdmin || Boolean(selectedOrganization?.active && !organizationLoadError && permissionCollegeId && !isLoadingFaculty)
   const filteredRoles = useMemo(() => {
@@ -5240,13 +5269,15 @@ function RolesAndDesignationsWorkspace() {
   }, [designations, query, categoryFilter])
 
   const staffAssignmentRows = useMemo(() => {
-    return facultyList.map((staff) => {
+    return facultyList.map((staff, idx) => {
       const assigned = assignments[staff.id]
       const currentRole = roles.find((r) => r.id === assigned?.roleId) || null
       const currentDesignation = designations.find((d) => d.id === assigned?.designationId) || (staff.designation ? { title: staff.designation } : null)
+      const cleanEmployeeId = formatStaffEmployeeId(staff, currentDesignation, currentRole, idx)
 
       return {
         ...staff,
+        employeeId: cleanEmployeeId,
         currentRole,
         currentDesignation,
         scope: assigned?.scope || 'Department-scoped',
@@ -5256,7 +5287,7 @@ function RolesAndDesignationsWorkspace() {
       const matchesQuery = `${s.fullName} ${s.employeeId} ${s.department} ${s.currentRole?.name || ''} ${s.currentDesignation?.title || ''}`.toLowerCase().includes(query.toLowerCase())
       return matchesQuery
     })
-  }, [facultyList, assignments, roles, designations, query])
+  }, [facultyList, assignments, roles, designations, query, formatStaffEmployeeId])
 
   // Paginated Slices
   const activeDataset = activeTab === 'roles' ? filteredRoles : activeTab === 'designations' ? filteredDesignations : staffAssignmentRows
