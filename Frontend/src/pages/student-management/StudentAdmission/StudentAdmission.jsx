@@ -1574,7 +1574,7 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
   // The admission endpoint already applies the authoritative scope and effective-date rules.
   const matchingPlans = lookupComplete ? [...new Map(lookup.plans.filter(plan => {
     const s = String(plan.status ?? '').trim().toUpperCase()
-    return s === 'PUBLISHED' || s === 'ACTIVE'
+    return s === 'PUBLISHED' || s === 'ACTIVE' || s === 'APPROVED'
   }).map(plan => [plan.id, plan])).values()] : []
   const assignedComponents = Array.isArray(fees.components) ? fees.components : Array.isArray(fees.feeComponents) ? fees.feeComponents : []
   const hasAssignedPlan = /^\d+$/.test(String(fees.structureId ?? '')) &&
