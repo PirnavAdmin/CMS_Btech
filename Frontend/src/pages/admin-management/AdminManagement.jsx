@@ -5642,14 +5642,14 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '220px' }}>System Access Role</th>
-                    <th style={{ minWidth: '120px' }}>Role Code</th>
-                    <th style={{ minWidth: '110px' }}>Category</th>
-                    <th style={{ minWidth: '180px' }}>Hierarchy Level</th>
-                    <th style={{ minWidth: '130px' }}>Assigned Staff</th>
-                    <th style={{ minWidth: '170px' }}>Permission Matrix</th>
-                    <th style={{ minWidth: '90px' }}>Status</th>
-                    <th style={{ textAlign: 'center', minWidth: '110px' }}>Actions</th>
+                    <th style={{ minWidth: '240px' }}>System Access Role</th>
+                    <th style={{ minWidth: '130px' }}>Role Code</th>
+                    <th className="rbac-col-center" style={{ minWidth: '120px' }}>Category</th>
+                    <th style={{ minWidth: '240px' }}>Hierarchy Level</th>
+                    <th className="rbac-col-center" style={{ minWidth: '130px' }}>Assigned Staff</th>
+                    <th className="rbac-col-center" style={{ minWidth: '190px' }}>Permission Matrix</th>
+                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Status</th>
+                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -5673,7 +5673,7 @@ function RolesAndDesignationsWorkspace() {
                         <td>
                           <span className="rbac-code-badge">{role.code}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className={`rbac-tag rbac-tag--${role.category ? role.category.toLowerCase() : 'academic'}`}>
                             {role.category || 'N/A'}
                           </span>
@@ -5681,12 +5681,12 @@ function RolesAndDesignationsWorkspace() {
                         <td>
                           <span className="rbac-level-text">{role.level}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className={`rbac-assigned-pill ${assignedStaffCount > 0 ? 'is-assigned' : 'is-unassigned'}`}>
                             {assignedStaffCount > 0 ? `${assignedStaffCount} Staff` : '0 Assigned'}
                           </span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <button
                             type="button"
                             className={`rbac-perm-pill-btn ${activePermCount > 0 ? 'has-perms' : 'is-zero'}`}
@@ -5697,10 +5697,10 @@ function RolesAndDesignationsWorkspace() {
                             <FiSliders /> {activePermCount > 0 ? `${activePermCount} Active Permissions` : 'Default (0 Custom)'}
                           </button>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <StatusBadge status={role.status} />
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <div className="rbac-table-row-actions">
                             <button
                               type="button"
@@ -5764,13 +5764,13 @@ function RolesAndDesignationsWorkspace() {
                 <thead>
                   <tr>
                     <th style={{ minWidth: '240px' }}>Official Designation</th>
-                    <th style={{ minWidth: '110px' }}>Code</th>
-                    <th style={{ minWidth: '130px' }}>Category</th>
-                    <th style={{ minWidth: '160px' }}>Hierarchy Band</th>
+                    <th style={{ minWidth: '120px' }}>Code</th>
+                    <th className="rbac-col-center" style={{ minWidth: '120px' }}>Category</th>
+                    <th style={{ minWidth: '180px' }}>Hierarchy Band</th>
                     <th style={{ minWidth: '180px' }}>Applicable Department</th>
-                    <th style={{ minWidth: '180px' }}>Default / Recommended Role</th>
-                    <th style={{ minWidth: '90px' }}>Status</th>
-                    <th style={{ textAlign: 'center', minWidth: '100px' }}>Actions</th>
+                    <th className="rbac-col-center" style={{ minWidth: '200px' }}>Default / Recommended Role</th>
+                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Status</th>
+                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -5792,7 +5792,7 @@ function RolesAndDesignationsWorkspace() {
                         <td>
                           <span className="rbac-code-badge">{des.code}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className={`rbac-tag ${des.category === 'Teaching' ? 'rbac-tag--teaching' : 'rbac-tag--nonteaching'}`}>
                             {des.category || 'N/A'}
                           </span>
@@ -5803,7 +5803,7 @@ function RolesAndDesignationsWorkspace() {
                         <td>
                           <span className="rbac-dept-pill">{des.department || 'All Departments'}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           {mappedRole ? (
                             <div className="rbac-role-preview-pill" title="Recommended system access role">
                               <FiShield /> {mappedRole.name}
@@ -5812,10 +5812,10 @@ function RolesAndDesignationsWorkspace() {
                             <span className="rbac-unassigned-tag">None</span>
                           )}
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <StatusBadge status={des.status} />
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <div className="rbac-table-row-actions">
                             <button
                               type="button"
@@ -5864,12 +5864,12 @@ function RolesAndDesignationsWorkspace() {
                 <thead>
                   <tr>
                     <th style={{ minWidth: '240px' }}>Academic Staff Member</th>
-                    <th style={{ minWidth: '120px' }}>Employee ID</th>
+                    <th style={{ minWidth: '130px' }}>Employee ID</th>
                     <th style={{ minWidth: '170px' }}>Department</th>
-                    <th style={{ minWidth: '160px' }}>Official Designation</th>
-                    <th style={{ minWidth: '180px' }}>System Access Role</th>
-                    <th style={{ minWidth: '160px' }}>Access Scope</th>
-                    <th style={{ textAlign: 'center', minWidth: '120px' }}>Actions</th>
+                    <th style={{ minWidth: '180px' }}>Official Designation</th>
+                    <th style={{ minWidth: '200px' }}>System Access Role</th>
+                    <th className="rbac-col-center" style={{ minWidth: '150px' }}>Access Scope</th>
+                    <th className="rbac-col-center" style={{ minWidth: '130px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -5911,7 +5911,7 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-unassigned-tag">Not Assigned</span>
                         )}
                       </td>
-                      <td>
+                      <td className="rbac-col-center">
                         {staff.isExplicitlyAssigned ? (
                           <span className="rbac-scope-pill is-scoped">
                             {staff.scope}
@@ -5920,7 +5920,7 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-unassigned-tag">Default Scope</span>
                         )}
                       </td>
-                      <td style={{ textAlign: 'center' }}>
+                      <td className="rbac-col-center">
                         <button
                           type="button"
                           className="rbac-action-assign-btn"
@@ -5951,14 +5951,26 @@ function RolesAndDesignationsWorkspace() {
           {/* PAGINATION BAR */}
           {/* ============================================================== */}
           <div className="sa-pagination rbac-pagination">
-            <div className="rbac-pagination-size">
-              <span>Show</span>
-              <ProjectSelect value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-              </ProjectSelect>
-              <span>entries (Showing {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalItems)} of {totalItems})</span>
+            <div className="rbac-pagination-left">
+              <span className="rbac-pagination-info">
+                Showing <strong>{totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong> to <strong>{Math.min(currentPage * pageSize, totalItems)}</strong> of <strong>{totalItems}</strong> entries
+              </span>
+              <div className="rbac-pagination-size">
+                <span>Show</span>
+                <ProjectSelect
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value))
+                    setCurrentPage(1)
+                  }}
+                  aria-label="Select entries per page"
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </ProjectSelect>
+                <span>per page</span>
+              </div>
             </div>
 
             <div className="rbac-pagination-controls">

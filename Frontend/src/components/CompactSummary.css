@@ -123,7 +123,7 @@
 
 
 .compact-summary__item {
-  min-width: 82px;
+  min-width: 95px;
 }
 
 .compact-summary__item small {
@@ -155,8 +155,9 @@
 }
 
 :root :is(#root, [role="dialog"]) .compact-summary:not([hidden]) > :is(article, div, a, button):not([hidden]) {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: 95px;
+  padding: 6px 14px;
 }
 
 :root :is(#root, [role="dialog"]) .compact-summary:not([hidden]) .compact-summary__item small {
@@ -164,8 +165,8 @@
   overflow-wrap: normal;
   word-break: normal;
   hyphens: none;
-  white-space: normal;
+  white-space: nowrap;
   text-align: center;
-  letter-spacing: 0;
-  font-size: .6rem;
+  letter-spacing: 0.035em;
+  font-size: .65rem;
 }
