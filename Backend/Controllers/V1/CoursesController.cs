@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using BTech.DTOs.Course;
 using BTech.Helpers;
 using BTech.Services.Interfaces;
@@ -13,6 +14,14 @@ namespace BTech.Controllers.V1
     public sealed class CoursesController : ControllerBase
     {
         private readonly ICourseService _courseService;
+        private static readonly Lazy<JsonElement> ProgramPreferences = new(() =>
+        {
+            using var stream = typeof(CoursesController).Assembly
+    .GetManifestResourceStream("BTech.ProgramPreferences.json")
+    ?? throw new InvalidOperationException(
+        "The program preferences catalog is missing from the backend build."); ;
+            return JsonSerializer.Deserialize<JsonElement>(stream);
+        });
 
         public CoursesController(ICourseService courseService)
         {
@@ -68,6 +77,9 @@ namespace BTech.Controllers.V1
                 data = courses
             });
         }
+
+        [HttpGet("preferences")]
+        public IActionResult GetPreferences() => Ok(new { success = true, data = ProgramPreferences.Value });
 
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)

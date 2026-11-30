@@ -45,10 +45,12 @@ import useCollegeStateImports_default from '../../hooks/useCollegeState'
 import { collegeStorageKey as collegeScopeImports_collegeStorageKey } from '../../utils/collegeScope.js'
 import academicServiceImports_default from '../../services/academicService'
 import EmptyStateImports_default from '../../components/EmptyState'
-import roomServiceImports_default, { ROOM_TYPES as roomServiceImports_ROOM_TYPES, BUILDING_BLOCKS as roomServiceImports_BUILDING_BLOCKS, FLOORS as roomServiceImports_FLOORS, ROOM_FACILITIES as roomServiceImports_ROOM_FACILITIES } from '../../services/roomService'
+import LabSubjectMappings from '../../components/LabSubjectMappings.jsx'
+import roomServiceImports_default, { ROOM_TYPES as roomServiceImports_ROOM_TYPES, BUILDING_BLOCKS as roomServiceImports_BUILDING_BLOCKS, FLOORS as roomServiceImports_FLOORS, ROOM_FACILITIES as roomServiceImports_ROOM_FACILITIES, isLaboratoryRoom } from '../../services/roomService'
 import '../../styles/directory-search.css'
 import './AdminManagement.css'
 import { selectedCollegeId as readSelectedCollegeId, createCollegeScope } from '../../utils/collegeScope.js'
+import { getCampusSelection } from '../../utils/campusSelection.js'
 import CreateCollegeForm from './CreateCollegeForm.jsx'
 import { SYSTEM_MODULES as systemPermissionModules } from './systemPermissionModules.js'
 
@@ -4452,6 +4454,82 @@ const DEFAULT_STAFF_MEMBERS = [
 
 
 
+const getRoleHierarchyRank = (role) => {
+  const code = String(role?.code || '').toUpperCase().trim()
+  const level = String(role?.level || '').toLowerCase()
+  const name = String(role?.name || '').toLowerCase()
+
+  // 1. Principal / Executive Institutional Head
+  if (code === 'PRINCIPAL' || (name.includes('principal') && !name.includes('vice'))) return 10
+  if (code === 'VICE_PRINCIPAL' || name.includes('vice principal') || name.includes('vice-principal')) return 15
+
+  // 2. College Admin / System Administration
+  if (code === 'COLLEGE_ADMIN' || code === 'ADMIN' || name.includes('college admin') || name.includes('administrator')) return 20
+  if (level.includes('level 2') || level.includes('executive')) return 25
+
+  // 3. HOD / Dean / Department Leadership
+  if (code === 'HOD' || code === 'DEAN' || name.includes('hod') || name.includes('head of department') || name.includes('dean') || level.includes('level 3') || level.includes('department')) return 30
+
+  // 4. Faculty / Teaching Staff
+  if (code === 'FACULTY' || code === 'PROFESSOR' || name.includes('faculty') || name.includes('professor') || name.includes('lecturer') || (level.includes('level 4') && level.includes('academic'))) return 40
+
+  // 5. Non-Teaching Staff / Exam Cell / Operations
+  if (code === 'LIBRARIAN' || name.includes('librarian')) return 45
+  if (code === 'EXAM_CELL' || code === 'COORDINATOR' || name.includes('exam') || name.includes('coordinator')) return 48
+  if (code === 'NON_TEACHING' || code === 'STAFF' || name.includes('staff') || name.includes('technician') || (level.includes('level 4') && level.includes('admin'))) return 50
+  if (code.includes('ROOM') || code.includes('COORD')) return 55
+
+  // 6. Student / End User
+  if (code === 'STUDENT' || name.includes('student') || level.includes('level 5') || level.includes('end user')) return 60
+
+  return 99
+}
+
+const getRoleVisualConfig = (role) => {
+  const code = String(role?.code || '').toUpperCase().trim()
+  const name = String(role?.name || '').toLowerCase()
+  if (code === 'PRINCIPAL' || name.includes('principal')) {
+    return {
+      icon: FiAward,
+      className: 'is-principal',
+      label: 'Executive Leadership',
+    }
+  }
+  if (code === 'COLLEGE_ADMIN' || code === 'ADMIN' || name.includes('admin')) {
+    return {
+      icon: FiShield,
+      className: 'is-admin',
+      label: 'College Administration',
+    }
+  }
+  if (code === 'HOD' || code === 'DEAN' || name.includes('hod') || name.includes('dean')) {
+    return {
+      icon: FiUsers,
+      className: 'is-hod',
+      label: 'Department Leadership',
+    }
+  }
+  if (code === 'FACULTY' || name.includes('faculty') || name.includes('professor') || name.includes('lecturer')) {
+    return {
+      icon: FiBookOpen,
+      className: 'is-faculty',
+      label: 'Teaching Faculty',
+    }
+  }
+  if (code === 'STUDENT' || name.includes('student')) {
+    return {
+      icon: FiUser,
+      className: 'is-student',
+      label: 'Student',
+    }
+  }
+  return {
+    icon: FiSliders,
+    className: 'is-staff',
+    label: 'Staff & Operations',
+  }
+}
+
 function RolesAndDesignations() {
   const { selectedCollegeId } = AcademicContextImports_useAcademic()
   return <RolesAndDesignationsWorkspace key={selectedCollegeId || 'none'} />
@@ -5218,15 +5296,52 @@ function RolesAndDesignationsWorkspace() {
   // ==========================================
   // FILTERED DATA & PAGINATION
   // ==========================================
-  const roleDirectory = useMemo(() => isSuperAdmin ? roles.filter(isCollegeAdminRole) : roles, [roles, isSuperAdmin])
+  const formatStaffEmployeeId = useCallback((staff, designation, role, index = 0) => {
+    const rawId = String(staff?.employeeId || staff?.employeeCode || staff?.facultyCode || '').trim()
+    const isHashOrGuid = !rawId || /^USR[0-9a-fA-F]{16,}/i.test(rawId) || /^SYS_[0-9a-fA-F]+/i.test(rawId) || /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(rawId)
+    if (!isHashOrGuid) return rawId
+
+    // Real-world institution ID format:
+    // e.g., LIB001 (Librarian), FAC001 (Faculty), LAB001 (Lab Assistant / Tech), ADM001 (Admin), STU001 (Student)
+    const numId = staff?.employeeProfileId ?? staff?.id ?? staff?.userId ?? (index + 1)
+    const paddedId = /^\d+$/.test(String(numId)) ? String(numId).padStart(3, '0') : String(index + 1).padStart(3, '0')
+    const desText = String(designation?.title || staff?.designation || '').toLowerCase()
+    const roleText = String(role?.code || role?.name || '').toLowerCase()
+
+    if (desText.includes('librar') || roleText.includes('librar')) return `LIB${paddedId}`
+    if (desText.includes('admin') || roleText.includes('admin') || roleText.includes('principal')) return `ADM${paddedId}`
+    if (desText.includes('assistant') || desText.includes('lab') || desText.includes('clerk') || desText.includes('technician') || roleText.includes('non_teaching')) return `LAB${paddedId}`
+    if (desText.includes('student') || roleText.includes('student')) return `STU${paddedId}`
+    if (desText.includes('prof') || desText.includes('facult') || desText.includes('lectur') || desText.includes('hod') || roleText.includes('facult')) return `FAC${paddedId}`
+    return `EMP${paddedId}`
+  }, [])
+
+  const roleDirectory = useMemo(() => {
+    if (isSuperAdmin) {
+      return roles.filter(isCollegeAdminRole)
+    }
+    return roles.filter((role) => {
+      const code = String(role.code || '').toUpperCase().trim()
+      const name = String(role.name || '').toLowerCase().trim()
+      return code !== 'SUPER_ADMIN' && code !== 'SUPERADMIN' && name !== 'super admin'
+    })
+  }, [roles, isSuperAdmin])
   const selectedOrganization = organizations.find(row => row.id === String(selectedOrganizationId || ''))
   const canConfigureAdminPermissions = !isSuperAdmin || Boolean(selectedOrganization?.active && !organizationLoadError && permissionCollegeId && !isLoadingFaculty)
   const filteredRoles = useMemo(() => {
-    return roleDirectory.filter((role) => {
-      const matchesQuery = `${role.name} ${role.code} ${role.description} ${role.category}`.toLowerCase().includes(query.toLowerCase())
-      const matchesCategory = !categoryFilter || role.category === categoryFilter
-      return matchesQuery && matchesCategory
-    })
+    return roleDirectory
+      .filter((role) => {
+        const matchesQuery = `${role.name} ${role.code} ${role.description || ''} ${role.category}`.toLowerCase().includes(query.toLowerCase())
+        const matchesCategory = !categoryFilter || role.category === categoryFilter
+        return matchesQuery && matchesCategory
+      })
+      .slice()
+      .sort((a, b) => {
+        const rankA = getRoleHierarchyRank(a)
+        const rankB = getRoleHierarchyRank(b)
+        if (rankA !== rankB) return rankA - rankB
+        return (a.name || '').localeCompare(b.name || '')
+      })
   }, [roleDirectory, query, categoryFilter])
 
   const filteredDesignations = useMemo(() => {
@@ -5238,13 +5353,15 @@ function RolesAndDesignationsWorkspace() {
   }, [designations, query, categoryFilter])
 
   const staffAssignmentRows = useMemo(() => {
-    return facultyList.map((staff) => {
+    return facultyList.map((staff, idx) => {
       const assigned = assignments[staff.id]
       const currentRole = roles.find((r) => r.id === assigned?.roleId) || null
       const currentDesignation = designations.find((d) => d.id === assigned?.designationId) || (staff.designation ? { title: staff.designation } : null)
+      const cleanEmployeeId = formatStaffEmployeeId(staff, currentDesignation, currentRole, idx)
 
       return {
         ...staff,
+        employeeId: cleanEmployeeId,
         currentRole,
         currentDesignation,
         scope: assigned?.scope || 'Department-scoped',
@@ -5254,16 +5371,28 @@ function RolesAndDesignationsWorkspace() {
       const matchesQuery = `${s.fullName} ${s.employeeId} ${s.department} ${s.currentRole?.name || ''} ${s.currentDesignation?.title || ''}`.toLowerCase().includes(query.toLowerCase())
       return matchesQuery
     })
-  }, [facultyList, assignments, roles, designations, query])
+  }, [facultyList, assignments, roles, designations, query, formatStaffEmployeeId])
+
+  const roleStaffCountMap = useMemo(() => {
+    const counts = {}
+    facultyList.forEach((staff) => {
+      const assigned = assignments[staff.id]
+      if (assigned?.roleId) {
+        const key = String(assigned.roleId)
+        counts[key] = (counts[key] || 0) + 1
+      }
+    })
+    return counts
+  }, [facultyList, assignments])
 
   // Paginated Slices
   const activeDataset = activeTab === 'roles' ? filteredRoles : activeTab === 'designations' ? filteredDesignations : staffAssignmentRows
   const exportColumns = activeTab === 'roles' ? [
     { label: 'System Access Role', value: 'name' },
-    { label: 'Description', value: 'description' },
     { label: 'Role Code', value: 'code' },
     { label: 'Category', value: 'category' },
     { label: 'Hierarchy Level', value: 'level' },
+    { label: 'Assigned Staff', value: (row) => roleStaffCountMap[String(row.id)] || roleStaffCountMap[String(row.roleId)] || 0 },
     { label: 'Status', value: 'status' },
   ] : activeTab === 'designations' ? [
     { label: 'Designation', value: 'title' },
@@ -5491,11 +5620,12 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '240px' }}>System Access Role</th>
+                    <th style={{ minWidth: '220px' }}>System Access Role</th>
                     <th style={{ minWidth: '120px' }}>Role Code</th>
-                    <th style={{ minWidth: '120px' }}>Category</th>
-                    <th style={{ minWidth: '170px' }}>Hierarchy Level</th>
-                    <th style={{ minWidth: '160px' }}>Permission Matrix</th>
+                    <th style={{ minWidth: '110px' }}>Category</th>
+                    <th style={{ minWidth: '180px' }}>Hierarchy Level</th>
+                    <th style={{ minWidth: '130px' }}>Assigned Staff</th>
+                    <th style={{ minWidth: '170px' }}>Permission Matrix</th>
                     <th style={{ minWidth: '90px' }}>Status</th>
                     <th style={{ textAlign: 'center', minWidth: '110px' }}>Actions</th>
                   </tr>
@@ -5503,16 +5633,18 @@ function RolesAndDesignationsWorkspace() {
                 <tbody>
                   {paginatedData.map((role) => {
                     const activePermCount = countVisiblePermissions(role.permissions)
+                    const visual = getRoleVisualConfig(role)
+                    const RoleIcon = visual.icon
+                    const assignedStaffCount = roleStaffCountMap[String(role.id)] || roleStaffCountMap[String(role.roleId)] || 0
                     return (
                       <tr key={role.id}>
                         <td>
                           <div className="rbac-profile-cell">
-                            <div className="rbac-avatar-box is-role">
-                              <FiShield />
+                            <div className={`rbac-avatar-box ${visual.className}`} title={visual.label}>
+                              <RoleIcon />
                             </div>
                             <div className="rbac-profile-info">
                               <strong className="rbac-profile-title">{role.name}</strong>
-                              <p className="rbac-profile-subtitle">{role.description || 'No description provided'}</p>
                             </div>
                           </div>
                         </td>
@@ -5528,14 +5660,19 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-level-text">{role.level}</span>
                         </td>
                         <td>
+                          <span className={`rbac-assigned-pill ${assignedStaffCount > 0 ? 'is-assigned' : 'is-unassigned'}`}>
+                            {assignedStaffCount > 0 ? `${assignedStaffCount} Staff` : '0 Assigned'}
+                          </span>
+                        </td>
+                        <td>
                           <button
                             type="button"
-                            className="rbac-perm-pill-btn"
+                            className={`rbac-perm-pill-btn ${activePermCount > 0 ? 'has-perms' : 'is-zero'}`}
                             disabled={!canEditAccess || !canConfigureAdminPermissions}
                             onClick={() => handleOpenPermissions(role)}
                             title={isSuperAdmin ? 'Configure this organization’s College Admin permissions' : 'Configure granular permissions matrix'}
                           >
-                            <FiSliders /> {activePermCount} Active Permissions
+                            <FiSliders /> {activePermCount > 0 ? `${activePermCount} Active Permissions` : 'Default (0 Custom)'}
                           </button>
                         </td>
                         <td>
@@ -5547,23 +5684,27 @@ function RolesAndDesignationsWorkspace() {
                               type="button"
                               disabled={!canEditAccess || !canConfigureAdminPermissions}
                               onClick={() => handleOpenPermissions(role)}
-                              title="Configure Permissions"
+                              title="Configure Permissions Matrix"
                               className="rbac-icon-btn is-matrix"
                             >
                               <FiKey />
                             </button>
-                            {!isSuperAdmin && <button
-                              type="button"
-                              disabled={!canEditAccess} onClick={() => handleOpenEditRole(role)}
-                              title="Edit Role Details"
-                              className="rbac-icon-btn is-edit"
-                            >
-                              <FiEdit2 />
-                            </button>}
+                            {!isSuperAdmin && (
+                              <button
+                                type="button"
+                                disabled={!canEditAccess}
+                                onClick={() => handleOpenEditRole(role)}
+                                title="Edit Role Details"
+                                className="rbac-icon-btn is-edit"
+                              >
+                                <FiEdit2 />
+                              </button>
+                            )}
                             {!isSuperAdmin && !role.isSystem && (
                               <button
                                 type="button"
-                                disabled={!canDeleteAccess} onClick={() => handleDeleteRole(role)}
+                                disabled={!canDeleteAccess}
+                                onClick={() => handleDeleteRole(role)}
                                 title="Delete Custom Role"
                                 className="rbac-icon-btn is-delete"
                               >
@@ -5577,7 +5718,7 @@ function RolesAndDesignationsWorkspace() {
                   })}
                   {!paginatedData.length && (
                     <tr>
-                      <td colSpan={7} className="rbac-empty-td">
+                      <td colSpan={8} className="rbac-empty-td">
                         <div className="sa-empty rbac-clean-empty">
                           <FiShield />
                           <h3>No Roles Created Yet</h3>
@@ -6821,6 +6962,14 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const [viewingRoom, setViewingRoom] = useState(null)
   const [allocatingRoom, setAllocatingRoom] = useState(null)
   const [selectedSectionId, setSelectedSectionId] = useState('')
+  const [labSectionIds, setLabSectionIds] = useState([])
+  const [labCandidates, setLabCandidates] = useState([])
+  const [labScope, setLabScope] = useState(null)
+  const visibleLabSelectionCount = labCandidates.filter(section =>
+    labSectionIds.includes(String(section.sectionId ?? section.id))).length
+  const [allocationBusy, setAllocationBusy] = useState(false)
+  const [labReady, setLabReady] = useState(false)
+  const [labAllocationError, setLabAllocationError] = useState('')
   const [deletingRoom, setDeletingRoom] = useState(null)
   const [deallocatingRoom, setDeallocatingRoom] = useState(null)
   const [showRoomGenerator, setShowRoomGenerator] = useState(false)
@@ -7065,7 +7214,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     // Collect sections already assigned to other rooms
     const otherAllocatedMap = new Map()
     rooms.forEach((r) => {
-      if (r.id !== currentRoomId && r.assignedSection) {
+      if (r.id !== currentRoomId && !isLaboratoryRoom(r) && r.assignedSection) {
         otherAllocatedMap.set(r.assignedSection.trim().toLowerCase(), r.roomNumber)
         if (r.sectionId) {
           otherAllocatedMap.set(String(r.sectionId), r.roomNumber)
@@ -7083,7 +7232,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         const course = s.courseName || s.course || ''
         const sem = s.semesterName || s.semester || (s.semesterNumber ? `Sem ${s.semesterNumber}` : '')
         const count = sectionStudentCountMap.get(name) || sectionStudentCountMap.get(String(secId)) || 0
-        const allocatedRoomNum = otherAllocatedMap.get(name.trim().toLowerCase()) || (secId ? otherAllocatedMap.get(String(secId)) : null)
+        const allocatedRoomNum = secId ? otherAllocatedMap.get(String(secId)) : otherAllocatedMap.get(name.trim().toLowerCase())
 
         const details = [course, branch, sem].filter(Boolean).join(' - ')
         const isAlreadyAllocated = Boolean(allocatedRoomNum)
@@ -7128,7 +7277,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     setCustomRoomType(Boolean(room.roomType && !ROOM_TYPES.includes(room.roomType)))
     const foundSec = sections.find((s) => {
       const sId = s.sectionId ?? s.id
-      if (room.sectionId && String(sId) === String(room.sectionId)) return true
+      if (room.sectionId) return String(sId) === String(room.sectionId)
       const sName = String(s.sectionName || s.name || '').trim().toLowerCase()
       const rName = String(room.assignedSection || '').trim().toLowerCase()
       return sName && rName && sName === rName
@@ -7185,10 +7334,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     // Rule 1: Prevent double allocation of the same section to multiple rooms
     if (editingRoom.assignedSection) {
       const conflictRoom = rooms.find(
-        (r) => r.id !== editingRoom.id && (
-          (r.sectionId && editingRoom.sectionId && Number(r.sectionId) === Number(editingRoom.sectionId)) ||
-          (r.assignedSection?.trim().toLowerCase() === editingRoom.assignedSection?.trim().toLowerCase())
-        )
+        (r) => r.id !== editingRoom.id && !isLaboratoryRoom(r) && (r.sectionId && editingRoom.sectionId
+          ? Number(r.sectionId) === Number(editingRoom.sectionId)
+          : r.assignedSection?.trim().toLowerCase() === editingRoom.assignedSection?.trim().toLowerCase())
       )
       if (conflictRoom) {
         return showError(
@@ -7211,9 +7359,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     try {
       let savedRoom = null
       if (editingRoom.id) {
-        savedRoom = await roomService.updateRoom(editingRoom.id, roomToSave)
+        savedRoom = await roomService.updateRoomPersisted(editingRoom.id, roomToSave)
       } else {
-        savedRoom = await roomService.createRoom(roomToSave)
+        savedRoom = isLaboratoryRoom(roomToSave) ? await roomService.createRoomPersisted(roomToSave) : await roomService.createRoom(roomToSave)
       }
 
       const targetRoomId = savedRoom?.classroomId || savedRoom?.id || editingRoom.id
@@ -7241,6 +7389,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   // Delete Room via Modal
   const handleConfirmDeleteRoom = async () => {
     if (!deletingRoom) return
+    if (deletingRoom.labSections?.length) return showError('Clear laboratory section allocations before deleting.')
     if (pendingSectionByRoom.get(deletingRoom.id)) return showError('Remove the room from its section before deleting it.')
     if (deletingRoom.assignedSection && deletingRoom.assignedSection.trim()) {
       const studentCount = sectionStudentCountMap.get(deletingRoom.assignedSection) || 0
@@ -7260,11 +7409,48 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   }
 
   // Quick Allocation Handlers
-  const handleOpenAllocate = (room) => {
+  const handleOpenAllocate = async (room) => {
     setAllocatingRoom(room)
+    setLabReady(false)
+    setLabAllocationError('')
+    setLabScope(null)
+    setLabCandidates([])
+    setLabSectionIds([])
+    if (isLaboratoryRoom(room)) {
+      setAllocationBusy(true)
+      try {
+        const collegeId = String(readSelectedCollegeId() || '')
+        if (!collegeId) throw new Error('Select a college before allocating sections.')
+        const campusId = getCampusSelection(collegeId)
+        const [fresh, candidates] = await Promise.all([
+          roomService.getRoomPersisted(room.classroomId || room.id),
+          sectionApi.getAll({ collegeId, campusId }),
+        ])
+        if (String(readSelectedCollegeId()) !== collegeId || getCampusSelection(collegeId) !== campusId) {
+          throw new Error('The selected college or campus changed. Reopen the laboratory.')
+        }
+        if (!Array.isArray(candidates) || !isLaboratoryRoom(fresh)) throw new Error('Laboratory or section details are unavailable. Reopen the room.')
+        if (String(fresh.collegeId) !== collegeId || (campusId && fresh.campusId && String(fresh.campusId) !== campusId)) {
+          throw new Error('This laboratory is outside the selected college or campus.')
+        }
+        const selected = [...fresh.labSections.map(x => String(x.sectionId ?? x.SectionId)), ...(fresh.sectionId ? [String(fresh.sectionId)] : [])]
+        setLabSectionIds([...new Set(selected)])
+        setLabCandidates(createCollegeScope(collegeId)(candidates).filter(sec => {
+          const secId = Number(sec.sectionId ?? sec.id)
+          const campus = sec.campusId ?? sec.CampusId
+          const matchesCampus = !(campusId || fresh.campusId) || String(campus) === String(campusId || fresh.campusId)
+          return Number.isSafeInteger(secId) && secId > 0 && !['inactive','0','false'].includes(String(sec.status).toLowerCase()) && sec.isActive !== false && !sec.isArchived && matchesCampus
+        }))
+        setLabScope({ collegeId, campusId })
+        setAllocatingRoom(fresh)
+        setLabReady(true)
+      } catch (err) { showError(err.message || 'Unable to load laboratory allocations.'); setAllocatingRoom(null) }
+      finally { setAllocationBusy(false) }
+      return
+    }
     const foundSec = sections.find((s) => {
       const sId = s.sectionId ?? s.id
-      if (room.sectionId && String(sId) === String(room.sectionId)) return true
+      if (room.sectionId) return String(sId) === String(room.sectionId)
       const sName = String(s.sectionName || s.name || '').trim().toLowerCase()
       const rName = String(room.assignedSection || '').trim().toLowerCase()
       return sName && rName && sName === rName
@@ -7278,6 +7464,24 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     if (!allocatingRoom) return
 
     const targetRoomId = allocatingRoom.classroomId || allocatingRoom.id
+    if (isLaboratoryRoom(allocatingRoom)) {
+      if (!labReady || allocationBusy) return
+      if (!labScope || String(readSelectedCollegeId()) !== labScope.collegeId || getCampusSelection(labScope.collegeId) !== labScope.campusId) {
+        setLabAllocationError('The selected college or campus changed. Reopen the laboratory.')
+        return
+      }
+      setLabAllocationError('')
+      setAllocationBusy(true)
+      try {
+        const saved = await roomService.allocateLabSections(targetRoomId, labSectionIds)
+        setRooms(old => old.map(room => room.id === saved.id ? saved : room))
+        showSuccess(`${saved.labSections.length} section(s) allocated to ${saved.roomNumber}.`)
+        setAllocatingRoom(null)
+        await loadRooms()
+      } catch (err) { setLabAllocationError(err.message || 'Failed to save laboratory allocations.') }
+      finally { setAllocationBusy(false) }
+      return
+    }
 
     if (!selectedSectionId) {
       try {
@@ -7301,10 +7505,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
     // Rule: Prevent double allocation of the same section to multiple rooms
     const conflictRoom = rooms.find(
-      (r) => r.id !== allocatingRoom.id && (
-        (r.sectionId && Number(r.sectionId) === secId) ||
-        (r.assignedSection?.trim().toLowerCase() === secName.trim().toLowerCase())
-      )
+      (r) => r.id !== allocatingRoom.id && !isLaboratoryRoom(r) && (r.sectionId ? Number(r.sectionId) === secId : r.assignedSection?.trim().toLowerCase() === secName.trim().toLowerCase())
     )
     if (conflictRoom) {
       return showError(
@@ -7456,7 +7657,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   </div>
                   <div>
                     <span className="metric-label">ALLOCATED SECTION</span>
-                    <strong className="metric-val">{targetRoom.assignedSection || 'None (Available)'}</strong>
+                    <strong className="metric-val">{isLaboratoryRoom(targetRoom) ? `${targetRoom.labSections?.length || 0} eligible sections` : targetRoom.assignedSection || 'None (Available)'}</strong>
                   </div>
                 </div>
                 <div className="rooms-detail-metric-card">
@@ -7505,7 +7706,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                       <h2>Academic Section Allocation</h2>
                     </div>
                     <span className="sa-card-count-badge">
-                      {targetRoom.assignedSection ? 'Allocated' : 'Unallocated'}
+                      {isLaboratoryRoom(targetRoom) ? `${targetRoom.labSections?.length || 0} eligible sections` : targetRoom.assignedSection ? 'Allocated' : 'Unallocated'}
                     </span>
                   </div>
 
@@ -7513,7 +7714,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <div className="cm-info-row sa-kv-cell erp-view-field">
                       <span className="cm-info-label sa-kv-label erp-view-label">Assigned Section</span>
                       <strong className="cm-info-val sa-kv-val erp-view-value">
-                        {targetRoom.assignedSection ? (
+                        {isLaboratoryRoom(targetRoom) ? (
+                          <span>{(targetRoom.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ') || 'No eligible sections'}</span>
+                        ) : targetRoom.assignedSection ? (
                           <span className="rooms-allocated-badge" style={{ fontSize: '13px', padding: '4px 10px' }}>
                             <FiCheckCircle /> {targetRoom.assignedSection}
                           </span>
@@ -7546,7 +7749,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <div className="cm-info-row sa-kv-cell erp-view-field">
                       <span className="cm-info-label sa-kv-label erp-view-label">Allocation Actions</span>
                       <div className="cm-info-val sa-kv-val erp-view-value" style={{ marginTop: '4px' }}>
-                        {targetRoom.assignedSection ? (
+                        {isLaboratoryRoom(targetRoom) ? (
+                          <div><p>{(targetRoom.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ') || 'No eligible sections'}</p><button type="button" className="rooms-allocate-action-btn" onClick={() => handleOpenAllocate(targetRoom)}><FiLink /> Manage Laboratory Sections</button></div>
+                        ) : targetRoom.assignedSection ? (
                           <button
                             type="button"
                             className="rooms-deallocate-link"
@@ -7621,22 +7826,22 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
           {/* Quick Allocate Modal */}
           {allocatingRoom && (
-            <div className="rooms-modal-backdrop" onClick={() => setAllocatingRoom(null)}>
+            <div className="rooms-modal-backdrop" onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}>
               <div className="rooms-modal-card rooms-allocate-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="rooms-modal-header">
                   <div className="rooms-modal-header-icon">
                     <FiLink />
                   </div>
                   <div>
-                    <h3 className="rooms-modal-title">Allocate Section to Room</h3>
+                    <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Laboratory' : 'Allocate Section to Room'}</h3>
                     <p className="rooms-modal-subtitle">
-                      Assign {allocatingRoom.roomNumber} ({allocatingRoom.roomName}) to a B.Tech class section.
+                      {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this lab at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
                     </p>
                   </div>
                   <button
                     type="button"
                     className="rooms-modal-close"
-                    onClick={() => setAllocatingRoom(null)}
+                    onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}
                   >
                     <FiX />
                   </button>
@@ -7656,7 +7861,22 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     </div>
 
                     <div className="rooms-form-group" style={{ marginTop: '16px' }}>
-                      <label>Select Section to Allocate</label>
+                      {isLaboratoryRoom(allocatingRoom) ? (
+                        <div>
+                          <label>Eligible laboratory sections ({visibleLabSelectionCount} selected)</label>
+                          {labAllocationError && <p role="alert">{labAllocationError}</p>}
+                          <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
+                          {!labReady ? <p>Loading sections…</p> : <div style={{maxHeight: 260, overflowY: 'auto'}}>
+                            {labCandidates.length === 0 && <p>No active sections found.</p>}
+                            {labCandidates.map(sec => {
+                              const id = String(sec.sectionId ?? sec.id)
+                              const label = [sec.sectionName || sec.name, sec.sectionCode || sec.code, sec.branchName || sec.branch, sec.semesterName || sec.semester].filter(Boolean).join(' · ')
+                              return <label key={id} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 0'}}><input type="checkbox" checked={labSectionIds.includes(id)} disabled={allocationBusy} onChange={e => setLabSectionIds(old => e.target.checked ? [...new Set([...old,id])] : old.filter(x => x !== id))}/><span>{label}</span></label>
+                            })}
+                          </div>}
+                          <small>Save an empty selection to remove all laboratory eligibility. Existing timetable entries are not changed.</small>
+                        </div>
+                      ) : (<> <label>Select Section to Allocate</label>
                       <SearchableSelect
                         label="Section"
                         value={selectedSectionId}
@@ -7668,7 +7888,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                         placeholder="Select an unallocated class section..."
                         searchPlaceholder="Search section, course, or branch..."
                         noOptionsMessage="No matching sections available."
-                      />
+                      /> </>)}
                     </div>
                   </div>
 
@@ -7676,12 +7896,12 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <button
                       type="button"
                       className="rooms-cancel-btn"
-                      onClick={() => setAllocatingRoom(null)}
+                      onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}
                     >
                       Cancel
                     </button>
-                    <button type="submit" className="rooms-submit-btn">
-                      <FiCheck /> Confirm Allocation
+                    <button type="submit" className="rooms-submit-btn" disabled={allocationBusy || (isLaboratoryRoom(allocatingRoom) && !labReady)}>
+                      <FiCheck /> {allocationBusy ? 'Saving / Loading…' : 'Confirm Allocation'}
                     </button>
                   </div>
                 </form>
@@ -8191,7 +8411,14 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
                         {/* Section Allocation & Details (Course, Branch, Semester, Students) */}
                         <td className="table-center" data-no-overflow-tooltip title="">
-                          {room.assignedSection ? (
+                          {isLaboratoryRoom(room) ? (
+                            <div className="rooms-allocated-details">
+                              <span>{room.labSections?.length || 0} eligible sections</span>
+                              <small>{(room.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ')}</small>
+                              <button type="button" className="rooms-allocate-action-btn" onClick={() => handleOpenAllocate(room)}><FiLink /> Manage Sections</button>
+                              <LabSubjectMappings key={room.classroomId || room.id} room={room} />
+                            </div>
+                          ) : room.assignedSection ? (
                             <div className="rooms-allocated-wrapper">
                               <div className="rooms-allocated-details">
                                 <div className="rooms-allocated-top">
@@ -8284,22 +8511,22 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         {/* QUICK ALLOCATE SECTION MODAL */}
         {/* ============================================================== */}
         {allocatingRoom && (
-          <div className="rooms-modal-backdrop" onClick={() => setAllocatingRoom(null)}>
+          <div className="rooms-modal-backdrop" onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}>
             <div className="rooms-modal-card rooms-allocate-modal" onClick={(e) => e.stopPropagation()}>
               <div className="rooms-modal-header">
                 <div className="rooms-modal-header-icon">
                   <FiLink />
                 </div>
                 <div>
-                  <h3 className="rooms-modal-title">Allocate Section to Room</h3>
+                  <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Laboratory' : 'Allocate Section to Room'}</h3>
                   <p className="rooms-modal-subtitle">
-                    Assign {allocatingRoom.roomNumber} ({allocatingRoom.roomName}) to a B.Tech class section.
+                    {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this lab at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
                   </p>
                 </div>
                 <button
                   type="button"
                   className="rooms-modal-close"
-                  onClick={() => setAllocatingRoom(null)}
+                  onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}
                 >
                   <FiX />
                 </button>
@@ -8319,7 +8546,22 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   </div>
 
                   <div className="rooms-form-group" style={{ marginTop: '16px' }}>
-                    <label>Select Section to Allocate</label>
+                    {isLaboratoryRoom(allocatingRoom) ? (
+                        <div>
+                          <label>Eligible laboratory sections ({visibleLabSelectionCount} selected)</label>
+                          {labAllocationError && <p role="alert">{labAllocationError}</p>}
+                          <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
+                          {!labReady ? <p>Loading sections…</p> : <div style={{maxHeight: 260, overflowY: 'auto'}}>
+                            {labCandidates.length === 0 && <p>No active sections found.</p>}
+                            {labCandidates.map(sec => {
+                              const id = String(sec.sectionId ?? sec.id)
+                              const label = [sec.sectionName || sec.name, sec.sectionCode || sec.code, sec.branchName || sec.branch, sec.semesterName || sec.semester].filter(Boolean).join(' · ')
+                              return <label key={id} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 0'}}><input type="checkbox" checked={labSectionIds.includes(id)} disabled={allocationBusy} onChange={e => setLabSectionIds(old => e.target.checked ? [...new Set([...old,id])] : old.filter(x => x !== id))}/><span>{label}</span></label>
+                            })}
+                          </div>}
+                          <small>Save an empty selection to remove all laboratory eligibility. Existing timetable entries are not changed.</small>
+                        </div>
+                      ) : (<> <label>Select Section to Allocate</label>
                     <SearchableSelect
                       label="Section"
                       value={selectedSectionId}
@@ -8331,7 +8573,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                       placeholder="Select an unallocated class section..."
                       searchPlaceholder="Search section, course, or branch..."
                       noOptionsMessage="No matching sections available."
-                    />
+                    /> </>)}
                   </div>
                 </div>
 
@@ -8339,12 +8581,12 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   <button
                     type="button"
                     className="rooms-cancel-btn"
-                    onClick={() => setAllocatingRoom(null)}
+                    onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="rooms-submit-btn">
-                    <FiCheck /> Confirm Allocation
+                  <button type="submit" className="rooms-submit-btn" disabled={allocationBusy || (isLaboratoryRoom(allocatingRoom) && !labReady)}>
+                    <FiCheck /> {allocationBusy ? 'Saving / Loading…' : 'Confirm Allocation'}
                   </button>
                 </div>
               </form>

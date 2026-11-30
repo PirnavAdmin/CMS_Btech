@@ -108,10 +108,29 @@ public static class FeePlanRules
     { CollegeId = p.CollegeId, AcademicYearId = p.AcademicYearId, CourseId = p.CourseId, BranchId = p.BranchId,
       SemesterId = p.SemesterId, Batch = p.Batch, Quota = p.Quota, StudentCategory = p.StudentCategory };
 
+    public static bool SameQuota(string? a, string? b)
+    {
+        if (Same(a, b)) return true;
+        var cleanA = Clean(a)?.ToLowerInvariant();
+        var cleanB = Clean(b)?.ToLowerInvariant();
+        if (cleanA == null || cleanB == null) return false;
+        if (cleanA is "all" or "all students" or "all categories" || cleanB is "all" or "all students" or "all categories") return true;
+        var isConvenerA = cleanA.Contains("conven") || cleanA.Contains("govt") || cleanA.Contains("government");
+        var isConvenerB = cleanB.Contains("conven") || cleanB.Contains("govt") || cleanB.Contains("government");
+        if (isConvenerA && isConvenerB) return true;
+        var isMgmtA = cleanA.Contains("manage") || cleanA.Contains("mgmt");
+        var isMgmtB = cleanB.Contains("manage") || cleanB.Contains("mgmt");
+        if (isMgmtA && isMgmtB) return true;
+        var isNriA = cleanA.Contains("nri");
+        var isNriB = cleanB.Contains("nri");
+        if (isNriA && isNriB) return true;
+        return false;
+    }
+
     public static bool Matches(AcademicFeePlanRequest p, AdmissionFeePlanQuery q) =>
         p.CollegeId == q.CollegeId && p.AcademicYearId == q.AcademicYearId && p.CourseId == q.CourseId &&
         p.BranchId == q.BranchId && (!p.SemesterId.HasValue || p.SemesterId == q.SemesterId) && Same(p.Batch, q.Batch) &&
-        (Clean(p.Quota) == null || Same(p.Quota, q.Quota)) &&
+        (Clean(p.Quota) == null || SameQuota(p.Quota, q.Quota)) &&
         (Clean(p.StudentCategory) == null || Same(p.StudentCategory, q.StudentCategory));
 
     public static bool Available(AcademicFeePlanDto p, AdmissionFeePlanQuery q, DateTime today) =>

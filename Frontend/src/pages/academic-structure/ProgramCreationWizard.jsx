@@ -1,27 +1,36 @@
-import { isCourseDepartment } from '../../utils/departmentType'
-import { useRef, useState } from 'react'
+import { COURSE_DEPARTMENT, isCourseDepartment } from '../../utils/departmentType'
+import { useEffect, useRef, useState } from 'react'
 import ViewDialog from '../../components/ViewDialog'
 import { DepartmentManagement } from '../admin-management/AdminManagement'
 import { useScreenAccess } from '../../auth/ScreenAccess'
-import { createCourse, updateCourse, getCourses, createBranch, updateBranch, getBranches, getDepartments, getSemesters, createSemester, updateSemester } from '../../auth/collegeApi'
+import { createCourse, updateCourse, getCourses, getProgramPreferences, createBranch, updateBranch, getBranches, createDepartment, getDepartments, getSemesters, createSemester, updateSemester } from '../../auth/collegeApi'
 import { semesterStructure } from '../../services/branchSemesterWorkflow'
+import eventBus, { ERP_EVENTS } from '../../services/eventBus'
 import { deriveLifecycleStatus } from '../../utils/semesterUtils'
 import { belongsToCollege, entityId, records, saveSemesterSchedules, validateSemesterSchedules, scheduleYear } from './programCreation'
+import bundledPreferences from '../../../../Backend/Configuration/programPreferences.json'
 import './ProgramCreationWizard.css'
 
 const emptyBranch = { name: '', code: '', departmentId: '', status: '', intakeCapacity: '' }
+const newChoice = '__new'
+const emptyProgram = { name: '', code: '', durationYears: '', totalSemesters: '', type: '', status: '' }
 const steps = ['Program Details', 'Department', 'Branch', 'Semester Schedule', 'Review & Submit']
 const codeOf = (row, kind) => String(row[kind + 'Code'] ?? row.code ?? '').trim().toUpperCase()
 const nameOf = (row, kind) => row[kind + 'Name'] ?? row.name ?? ''
+const preferenceCode = value => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+const findPreferenceDepartment = (rows, preference) =>
+  rows.find(row => codeOf(row, 'department') === preference.code) ??
+  rows.find(row => nameOf(row, 'department').trim().toLowerCase() === preference.name.toLowerCase())
 const message = error => error?.response?.data?.message || error.message || 'Unable to save. Your entries are retained.'
 
 export default function ProgramCreationWizard({ collegeId, departments: initialDepartments, courses, academicYears, selectedAcademicYearId, onClose, onComplete, currentCollege }) {
   const { canAction } = useScreenAccess()
   const [step, setStep] = useState(0)
-  const [program, setProgram] = useState({ name: '', code: '', durationYears: '', totalSemesters: '', type: '', status: '' })
+  const [program, setProgram] = useState(emptyProgram)
   const [programChoice, setProgramChoice] = useState('')
-  const existingChoice = programChoice && programChoice !== 'new'
+  const existingChoice = Boolean(programChoice && programChoice !== 'new' && !programChoice.startsWith('preference:'))
   const [departmentId, setDepartmentId] = useState('')
+  const [departmentCode, setDepartmentCode] = useState('')
   const [departments, setDepartments] = useState(initialDepartments.filter(isCourseDepartment))
   const [addingDepartment, setAddingDepartment] = useState(false)
   const [branches, setBranches] = useState([])
@@ -29,6 +38,7 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
   const [editingBranch, setEditingBranch] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [catalog, setCatalog] = useState(null)
   const lock = useRef(false)
   const courseId = useRef(null)
   const attemptedCourse = useRef(false)
@@ -37,6 +47,42 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
   const savedProgramPayload = useRef('')
   const savedBranchPayloads = useRef(new Map())
   const body = useRef(null)
+  useEffect(() => {
+    let active = true
+    const acceptCatalog = (groups, bundled = false) => {
+      if (active) setCatalog(current => current ?? { groups, bundled })
+    }
+    const fallback = setTimeout(() => acceptCatalog(bundledPreferences, true), 5000)
+    Promise.resolve().then(getProgramPreferences).then(response => {
+      const groups = records(response)
+      if (!groups.length || !groups.every(group => Array.isArray(group?.programs) &&
+        group.programs.every(program => Array.isArray(program?.departments) &&
+          program.departments.every(department => Array.isArray(department?.branches))))) {
+        throw new Error('Invalid program catalog')
+      }
+      acceptCatalog(groups)
+    }).catch(() => {
+      acceptCatalog(bundledPreferences, true)
+    }).finally(() => clearTimeout(fallback))
+    return () => {
+      active = false
+      clearTimeout(fallback)
+    }
+  }, [])
+  const programPreferences = catalog?.groups ?? []
+  const preferredPrograms = programPreferences.flatMap(group => group.programs)
+  const collegeCourses = courses.filter(row => belongsToCollege(row, collegeId))
+  const catalogProgram = preferredPrograms.find(preference => programChoice === `preference:${preference.code}` ||
+    (existingChoice && preference.code === preferenceCode(program.code)))
+  const catalogDepartment = catalogProgram?.departments.find(department => department.code === departmentCode)
+  const otherDepartments = departments.filter(row =>
+    (!departmentCode && String(entityId(row, 'department')) === departmentId) ||
+    !catalogProgram?.departments.some(preference => findPreferenceDepartment([row], preference)))
+  const preferencesWithSavedCourses = new Map(preferredPrograms.map(preference => [
+    preference.code, collegeCourses.filter(row => preferenceCode(codeOf(row, 'course')) === preference.code),
+  ]))
+  const preferredCourseIds = new Set([...preferencesWithSavedCourses.values()].flat().map(row => entityId(row, 'course')))
+  const otherSavedCourses = collegeCourses.filter(row => !preferredCourseIds.has(entityId(row, 'course')))
   const years = academicYears.filter(row => belongsToCollege(row, collegeId))
   const mappedBranches = branches.map(row => ({ ...row, terms: row.terms.map(term => ({ ...term,
     academicYearId: scheduleYear(term, years, selectedAcademicYearId), status: term.startDate && term.endDate ? '1' : '0',
@@ -51,16 +97,71 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
     } finally { lock.current = false; setBusy(false) }
   }
   const go = value => { setStep(value); setError(''); if (body.current) body.current.scrollTop = 0 }
+  const chooseProgram = choice => {
+    setProgramChoice(choice)
+    setError('')
+    setDepartmentCode('')
+    if (!choice || choice === 'new' || choice.startsWith('preference:')) {
+      const preference = preferredPrograms.find(row => choice === `preference:${row.code}`)
+      courseId.current = null
+      setDepartmentId('')
+      setProgram(preference
+        ? { name: preference.name, code: preference.code, durationYears: preference.durationYears, totalSemesters: preference.totalSemesters, type: preference.type, status: 'Active' }
+        : emptyProgram)
+      return
+    }
+    const saved = collegeCourses.find(row => String(entityId(row, 'course')) === choice)
+    courseId.current = entityId(saved, 'course')
+    setProgram({ name: nameOf(saved, 'course'), code: codeOf(saved, 'course'), durationYears: saved.durationYears ?? saved.duration ?? '', totalSemesters: saved.totalSemesters ?? '', type: saved.courseType ?? '', status: saved.status === true || ['1', 'active'].includes(String(saved.status).toLowerCase()) ? 'Active' : 'Inactive' })
+    const savedDepartment = String(saved.departmentId ?? saved.DepartmentId ?? '')
+    const mappedDepartment = departments.find(row => String(entityId(row, 'department')) === savedDepartment)
+    const preference = preferredPrograms.find(row => preferenceCode(codeOf(saved, 'course')) === row.code)
+    setDepartmentId(mappedDepartment ? savedDepartment : '')
+    setDepartmentCode(preference?.departments.find(row => findPreferenceDepartment(mappedDepartment ? [mappedDepartment] : [], row))?.code ?? '')
+  }
   const validateProgram = () => {
     if (!program.name.trim() || !program.code.trim() || !program.type || !program.status) throw new Error('Enter the program name, code, academic level and status.')
     semesterStructure(program)
     if (courses.some(row => belongsToCollege(row, collegeId) && codeOf(row, 'course') === program.code.trim().toUpperCase() && String(entityId(row, 'course')) !== String(courseId.current))) throw new Error('This program code already exists for this college. Edit the saved program to add branches.')
   }
-  const saveProgram = async () => {
+  const saveCatalogDepartment = async () => {
+    if (!catalogDepartment) throw new Error('Select a department for this program.')
+    const lookup = async () => {
+      const rows = records(await getDepartments({ collegeId })).filter(row => belongsToCollege(row, collegeId))
+      assertScope()
+      return findPreferenceDepartment(rows, catalogDepartment)
+    }
+    let saved = await lookup()
+    const needsCreate = !saved
+    if (!saved) {
+      if (!canAction('/department-management', 'create')) throw new Error('You do not have permission to create this department.')
+      try {
+        const response = await createDepartment({
+          collegeId: Number(collegeId), departmentName: catalogDepartment.name,
+          departmentCode: catalogDepartment.code, departmentType: COURSE_DEPARTMENT,
+        })
+        assertScope()
+        const result = response?.data?.data ?? response?.data ?? response
+        saved = entityId(result, 'department') ? result : await lookup()
+      } catch (error) {
+        assertScope()
+        saved = await lookup().catch(() => null)
+        if (!saved) throw error
+      }
+    }
+    if (!saved || !isCourseDepartment(saved)) throw new Error('The selected Course Department could not be verified. Check its code in Departments.')
+    const id = String(entityId(saved, 'department') ?? '')
+    if (!id) throw new Error('The department ID could not be verified. Retry to check the saved department.')
+    setDepartments(rows => [...rows.filter(row => String(entityId(row, 'department')) !== id), saved])
+    setDepartmentId(id)
+    if (needsCreate) eventBus.emit(ERP_EVENTS.ACADEMIC_UPDATED, { collegeId, departmentId: id })
+    return id
+  }
+  const saveProgram = async (selectedDepartmentId = departmentId) => {
     validateProgram()
-    if (!departments.some(row => String(entityId(row, 'department')) === String(departmentId))) throw new Error('Select a Course Department before continuing.')
+    if (!selectedDepartmentId || (!catalogDepartment && !departments.some(row => String(entityId(row, 'department')) === selectedDepartmentId))) throw new Error('Select a Course Department before continuing.')
     const payload = { courseName: program.name.trim(), courseCode: program.code.trim().toUpperCase(), collegeId: Number(collegeId),
-      departmentId: branches.some(row => String(row.departmentId) !== String(departmentId)) ? null : Number(departmentId), durationYears: Number(program.durationYears), totalSemesters: Number(program.totalSemesters),
+      departmentId: branches.some(row => String(row.departmentId) !== selectedDepartmentId) ? null : Number(selectedDepartmentId), durationYears: Number(program.durationYears), totalSemesters: Number(program.totalSemesters),
       courseType: program.type, status: program.status === 'Active' ? 1 : 0, eligibility: null, description: null }
     // Reconcile a lost response before retrying a create.
     const latest = records(await getCourses()).filter(row => belongsToCollege(row, collegeId))
@@ -69,7 +170,7 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
       const saved = latest.find(row => String(entityId(row, 'course')) === String(courseId.current))
       if (!saved) throw new Error('The selected program is no longer available.')
       const savedDepartment = saved.departmentId ?? saved.DepartmentId
-      if (savedDepartment && (String(savedDepartment) !== String(departmentId) || branches.some(row => String(row.departmentId) !== String(savedDepartment)))) {
+      if (savedDepartment && (String(savedDepartment) !== selectedDepartmentId || branches.some(row => String(row.departmentId) !== String(savedDepartment)))) {
         if (!canAction('/courses', 'edit')) throw new Error('Permission to update the program is required to assign branches across departments. Your entries are retained.')
         // A null course-level department is the existing API's shared-program
         // mapping. Department ownership stays on each branch; preserve the
@@ -122,7 +223,7 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
     const code = branch.code.trim().toUpperCase()
     if (branches.some(row => row.code === code && row.key !== editingBranch)) return setError('That branch code is already in this program.')
     if (editingBranch) setBranches(rows => rows.map(row => row.key === editingBranch ? { ...row, ...branch, code, name: branch.name.trim(), departmentId: branch.departmentId || departmentId } : row))
-    else setBranches(rows => [...rows, { ...branch, key: code, code, name: branch.name.trim(), departmentId: branch.departmentId || departmentId, terms: semesterStructure(program).map(term => ({ ...term, academicYearId: '', startDate: '', endDate: '', status: '0' })) }])
+    else setBranches(rows => [...rows, { ...branch, custom: !catalogDepartment || branch.custom, key: code, code, name: branch.name.trim(), departmentId: branch.departmentId || departmentId, terms: semesterStructure(program).map(term => ({ ...term, academicYearId: '', startDate: '', endDate: '', status: '0' })) }])
     setEditingBranch(null)
     setBranch({ ...emptyBranch, departmentId }); setError('')
   }
@@ -173,7 +274,11 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
   }
   const next = () => run(async () => {
     if (step === 0) validateProgram()
-    if (step === 1) await saveProgram()
+    if (step === 1) {
+      validateProgram()
+      if (catalogProgram && !existingChoice && !courseId.current && !canAction('/courses', 'create')) throw new Error('You do not have permission to create this program.')
+      await saveProgram(catalogDepartment ? await saveCatalogDepartment() : departmentId)
+    }
     if (step === 2) { await saveProgram(); await persistBranches() }
     if (step === 3) await scheduleError()
     if (step === 4) {
@@ -189,26 +294,50 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
   const field = (label, value, change, options = {}) => <label>{label}<input {...options} value={value} onChange={event => change(event.target.value)} /></label>
   const select = (label, value, change, children) => <label>{label}<select value={value} onChange={event => change(event.target.value)}><option value="">Select {label.toLowerCase()}</option>{children}</select></label>
   const departmentOptions = departments.map(row => <option key={entityId(row, 'department')} value={entityId(row, 'department')}>{nameOf(row, 'department')}</option>)
+  const chooseDepartment = choice => {
+    if (choice === newChoice) {
+      setAddingDepartment(true)
+      return
+    }
+    if (choice === (departmentCode || departmentId)) return
+    const preference = catalogProgram?.departments.find(row => row.code === choice)
+    setDepartmentCode(preference?.code ?? '')
+    setDepartmentId(preference ? '' : choice)
+    setBranch(emptyBranch)
+    setEditingBranch(null)
+    setError('')
+  }
   const updateTerm = (key, number, changes) => setBranches(rows => rows.map(row => row.key === key ? { ...row, terms: row.terms.map(term => term.semesterNumber === number ? { ...term, ...changes } : term) } : row))
   return <>
     <ViewDialog title="Add Program" subtitle="Configure the program, departments, branches and semester dates." className="program-creation-dialog" maxWidth="940px" showExport={false} busy={busy} bodyRef={body}
       onClose={() => { if (!busy && (!courseId.current || window.confirm('Leave this setup? Saved program and branch records will remain available in Programs.'))) onClose() }}
-      footerContent={<><span>{busy && step === 4 ? 'Saving semester schedules…' : `Step ${step + 1} of 5`}</span><div className="shared-view-dialog__footer-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy || step === 0} onClick={() => go(step - 1)}>Back</button><button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={next}>{busy ? 'Saving…' : step === 4 ? 'Submit Program' : 'Save & Continue'}</button></div></>}>
+      footerContent={<><span>{busy && step === 4 ? 'Saving semester schedules…' : `Step ${step + 1} of 5`}</span><div className="shared-view-dialog__footer-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy || step === 0} onClick={() => go(step - 1)}>Back</button><button type="button" className="erp-btn erp-btn--primary" disabled={busy || !catalog} onClick={next}>{busy ? 'Saving…' : step === 4 ? 'Submit Program' : 'Save & Continue'}</button></div></>}>
       <ol className="program-creation-steps" aria-label="Program setup steps">{steps.map((label, index) => <li key={label} aria-current={index === step ? 'step' : undefined}><span>{index + 1}</span>{label}</li>)}</ol>
       {error && <p role="alert" className="program-creation-error">{error}</p>}
-      <fieldset disabled={busy} className="program-creation-fields">
+      {!catalog && <p role="status">Loading program preferences…</p>}
+      {catalog?.bundled && step === 0 && <p role="status">Server preferences are unavailable. Using the catalog included with this build.</p>}
+      <fieldset disabled={busy || !catalog} className="program-creation-fields">
       <legend>{steps[step]}</legend>
       {step === 0 && <div className="program-creation-grid">
-        <label>Program Name<select value={programChoice} disabled={branches.length > 0 || Boolean(courseId.current) && !existingChoice} onChange={event => {
-          const choice = event.target.value; setProgramChoice(choice)
-          if (choice === 'new' || !choice) { courseId.current = null; setProgram({ name: '', code: '', durationYears: '', totalSemesters: '', type: '', status: '' }); setDepartmentId(''); return }
-          const saved = courses.find(row => String(entityId(row, 'course')) === choice)
-          courseId.current = entityId(saved, 'course')
-          setProgram({ name: nameOf(saved, 'course'), code: codeOf(saved, 'course'), durationYears: saved.durationYears ?? saved.duration ?? '', totalSemesters: saved.totalSemesters ?? '', type: saved.courseType ?? '', status: saved.status === true || ['1', 'active'].includes(String(saved.status).toLowerCase()) ? 'Active' : 'Inactive' })
-          const savedDepartment = String(saved.departmentId ?? saved.DepartmentId ?? '')
-          setDepartmentId(departments.some(row => String(entityId(row, 'department')) === savedDepartment) ? savedDepartment : '')
-        }}><option value="">Select program</option><option value="new">+ Create New Program</option>{courses.filter(row => belongsToCollege(row, collegeId)).map(row => <option key={entityId(row, 'course')} value={entityId(row, 'course')}>{nameOf(row, 'course')} ({codeOf(row, 'course')})</option>)}</select></label>
-        {programChoice === 'new' && field('New Program Name', program.name, name => setProgram({ ...program, name }))}
+        <label>Program Name
+          <select value={programChoice} disabled={branches.length > 0 || Boolean(courseId.current) && !existingChoice} onChange={event => chooseProgram(event.target.value)}>
+            <option value="">Select program</option>
+            {programPreferences.map(group => <optgroup key={group.label} label={group.label}>
+              {group.programs.map(preference => {
+                const savedCourses = preferencesWithSavedCourses.get(preference.code)
+                const presetValue = `preference:${preference.code}`
+                return savedCourses.length && programChoice !== presetValue
+                  ? savedCourses.map(row => <option key={entityId(row, 'course')} value={entityId(row, 'course')}>{nameOf(row, 'course')} ({codeOf(row, 'course')})</option>)
+                  : <option key={preference.code} value={presetValue}>{preference.label} ({preference.name})</option>
+              })}
+            </optgroup>)}
+            {otherSavedCourses.length > 0 && <optgroup label="Other Saved Programs">
+              {otherSavedCourses.map(row => <option key={entityId(row, 'course')} value={entityId(row, 'course')}>{nameOf(row, 'course')} ({codeOf(row, 'course')})</option>)}
+            </optgroup>}
+            <option value="new">+ Create New Program</option>
+          </select>
+        </label>
+        {programChoice && !existingChoice && field('New Program Name', program.name, name => setProgram({ ...program, name }))}
         {field('Program Code', program.code, code => setProgram({ ...program, code }), { disabled: Boolean(existingChoice) })}
         {field('Duration in Years', program.durationYears, durationYears => setProgram({ ...program, durationYears }), { type: 'number', min: 1, disabled: Boolean(existingChoice) || branches.length > 0 })}
         {field('Total Semesters', program.totalSemesters, totalSemesters => setProgram({ ...program, totalSemesters }), { type: 'number', min: 1, max: 100, disabled: Boolean(existingChoice) || branches.length > 0 })}
@@ -217,17 +346,45 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
           {select('Status', program.status, status => setProgram({ ...program, status }), <><option>Active</option><option>Inactive</option></>)}
         </>}
       </div>}
-      {step === 1 && <><div className="program-creation-grid">{select('Department', departmentId, value => { if (value === '__new') setAddingDepartment(true); else setDepartmentId(value) }, <>{departmentOptions}{canAction('/department-management', 'create') && <option value="__new">+ Add New Department</option>}</>)}</div>
+      {step === 1 && <><div className="program-creation-grid">
+        {select('Department', departmentCode || departmentId, chooseDepartment, <>
+          {catalogProgram ? <>
+            <optgroup label="Preferred Departments">
+              {catalogProgram.departments.map(row => <option key={row.code} value={row.code}>{row.name}</option>)}
+            </optgroup>
+            {otherDepartments.length > 0 && <optgroup label="Other Saved Departments">
+              {otherDepartments.map(row => <option key={entityId(row, 'department')} value={entityId(row, 'department')}>{nameOf(row, 'department')}</option>)}
+            </optgroup>}
+          </> : departmentOptions}
+          {canAction('/department-management', 'create') && <option value={newChoice}>+ Add New Department</option>}
+        </>)}
+      </div>
         {departmentId && <p>Head / In-Charge: {departments.find(row => String(entityId(row, 'department')) === String(departmentId))?.hodName || departments.find(row => String(entityId(row, 'department')) === String(departmentId))?.hod || 'Not assigned'}</p>}</>}
       {step === 2 && <><div className="program-creation-grid">
-        {field('Branch Name', branch.name, name => setBranch({ ...branch, name }))}{field('Branch Code', branch.code, code => setBranch({ ...branch, code }))}
-        {select('Branch Department', branch.departmentId || departmentId, value => setBranch({ ...branch, departmentId: value }), departmentOptions)}
+        {catalogDepartment ? <>
+          {editingBranch
+            ? field('Branch Name', branch.name, name => setBranch({ ...branch, name }), { readOnly: !branch.custom })
+            : select('Branch Name', branch.custom ? newChoice : branch.code, code => {
+              const preferredBranch = catalogDepartment.branches.find(row => row.code === code)
+              setBranch({ ...branch, name: preferredBranch?.name ?? '', code: preferredBranch?.code ?? '', departmentId, custom: code === newChoice })
+            }, <>
+              {catalogDepartment.branches.map(row => <option key={row.code} value={row.code}>{row.name}</option>)}
+              <option value={newChoice}>+ Add New Branch</option>
+            </>)}
+          {branch.custom && !editingBranch && field('New Branch Name', branch.name, name => setBranch({ ...branch, name }))}
+          {field('Branch Code', branch.code, code => setBranch({ ...branch, code }), { readOnly: !branch.custom })}
+          {field('Branch Department', nameOf(departments.find(row => String(entityId(row, 'department')) === (branch.departmentId || departmentId)) ?? {}, 'department'), () => {}, { readOnly: true })}
+        </> : <>
+          {field('Branch Name', branch.name, name => setBranch({ ...branch, name }))}
+          {field('Branch Code', branch.code, code => setBranch({ ...branch, code }))}
+          {select('Branch Department', branch.departmentId || departmentId, value => setBranch({ ...branch, departmentId: value }), departmentOptions)}
+        </>}
         {select('Branch Status', branch.status, status => setBranch({ ...branch, status }), <><option>Active</option><option>Inactive</option></>)}
         {field('Intake Capacity', branch.intakeCapacity, intakeCapacity => setBranch({ ...branch, intakeCapacity }), { type: 'number', min: 1, max: 2147483647, step: 1, required: true })}
         {field('Branch Duration (Years)', program.durationYears, () => {}, { readOnly: true })}
         {field('Branch Semester Count', program.totalSemesters, () => {}, { readOnly: true })}
       </div><p>{program.durationYears} years · {program.totalSemesters} semesters per branch</p><button type="button" className="erp-btn erp-btn--secondary" onClick={addBranch}>{editingBranch ? 'Save Branch' : 'Add Branch'}</button>
-      <ul className="program-creation-branches">{branches.map(row => <li key={row.key}><strong>{row.name} ({row.code})</strong><span>{nameOf(departments.find(dept => String(entityId(dept, 'department')) === String(row.departmentId)) || {}, 'department')} · {row.status} · Intake Capacity: {row.intakeCapacity}{row.id ? ' · Saved' : ''}</span><button type="button" className="erp-btn erp-btn--secondary" onClick={() => { setEditingBranch(row.key); setBranch({ name: row.name, code: row.code, departmentId: row.departmentId, status: row.status, intakeCapacity: row.intakeCapacity }) }}>Edit</button>{!row.id && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => removeBranch(row.key)}>Remove</button>}</li>)}</ul></>}
+      <ul className="program-creation-branches">{branches.map(row => <li key={row.key}><strong>{row.name} ({row.code})</strong><span>{nameOf(departments.find(dept => String(entityId(dept, 'department')) === String(row.departmentId)) || {}, 'department')} · {row.status} · Intake Capacity: {row.intakeCapacity}{row.id ? ' · Saved' : ''}</span><button type="button" className="erp-btn erp-btn--secondary" onClick={() => { setEditingBranch(row.key); setBranch({ name: row.name, code: row.code, departmentId: row.departmentId, status: row.status, intakeCapacity: row.intakeCapacity, custom: row.custom }) }}>Edit</button>{!row.id && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => removeBranch(row.key)}>Remove</button>}</li>)}</ul></>}
       {(step === 3 || step === 4) && <>
         {step === 4 && <p><strong>{program.name} ({program.code})</strong> · {program.type} · {program.durationYears} years · {program.status}. Department: {nameOf(departments.find(row => String(entityId(row, 'department')) === String(departmentId)) || {}, 'department')}</p>}
         {step === 3 && <p className="program-creation-note">Enter dates from your academic calendar. Leave both dates blank to schedule later. Automatic date generation requires calendar scheduling rules that the current API does not supply.</p>}
@@ -248,7 +405,10 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
     </ViewDialog>
     {addingDepartment && <DepartmentManagement inlineCreate courseOnly onDismiss={() => setAddingDepartment(false)} onCreated={id => {
       // Close only the child dialog. Parent program/branch state stays mounted.
-      if (id) setDepartmentId(String(id))
+      if (id) {
+        chooseDepartment(String(id))
+        eventBus.emit(ERP_EVENTS.ACADEMIC_UPDATED, { collegeId, departmentId: String(id) })
+      }
       setAddingDepartment(false)
       run(async () => { const rows = records(await getDepartments()).filter(row => belongsToCollege(row, collegeId) && isCourseDepartment(row)); assertScope(); setDepartments(rows); if (!id) throw new Error('Department saved. Select it from the refreshed list.') })
     }} />}
