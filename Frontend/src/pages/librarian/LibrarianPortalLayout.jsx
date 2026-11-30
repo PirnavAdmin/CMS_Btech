@@ -6,12 +6,13 @@ import ThemeColorPicker from '../../components/ThemeColorPicker.jsx'
 import './LibrarianPortal.css'
 
 const groups = [
-  { label: 'Book management', items: [['all-books', 'All Books', FiBookOpen], ['book-categories', 'Book Categories', FiTag], ['authors-publishers', 'Authors & Publishers', FiUsers], ['book-copies', 'Book Copies / Stock', FiLayers]] },
+  { label: 'Book management', items: [['all-books', 'All Books', FiBookOpen], ['book-categories', 'Book Categories', FiTag], ['authors-publishers', 'Authors & Publishers', FiUsers]] },
   { label: 'Circulation', items: [['issue-books', 'Issue & Return', FiBookOpen], ['reservations', 'Reservation Requests', FiClock]] },
-  { label: 'Students & members', items: [['members', 'All Members', FiUsers], ['student-accounts', 'Student Library Accounts', FiUser], ['faculty-accounts', 'Faculty Library Accounts', FiBriefcase], ['member-history', 'Member History', FiClock]] },
+  { label: 'My workday', items: [['daily-attendance', 'Daily Attendance', FiClock]] },
+  { label: 'Students & members', items: [['members', 'All Members', FiUsers], ['student-accounts', 'Student Library Accounts', FiUser], ['faculty-accounts', 'Faculty Library Accounts', FiBriefcase]] },
   { label: 'Fine management', items: [['pending-fines', 'Pending Fines', FiAlertCircle], ['paid-fines', 'Paid Fines', FiCheckSquare], ['fine-rules', 'Fine Rules', FiSettings]] },
   { label: 'Inventory', items: [['inventory', 'Inventory Overview', FiLayers], ['damaged-books', 'Damaged Books', FiAlertCircle], ['lost-books', 'Lost Books', FiAlertCircle], ['stock-verification', 'Stock Verification', FiCheckSquare]] },
-  { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiGrid], ['overdue-report', 'Overdue Books Report', FiAlertCircle], ['member-activity', 'Member Activity', FiUsers], ['most-borrowed', 'Most Borrowed Books', FiBookOpen]] },
+  { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiGrid], ['overdue-report', 'Overdue Books Report', FiAlertCircle], ['member-activity', 'Borrower History', FiUsers], ['most-borrowed', 'Most Borrowed Books', FiBookOpen]] },
   { label: 'Account', items: [['notifications', 'Notifications', FiBell], ['settings', 'Library Settings', FiSettings], ['profile', 'My Profile', FiUser]] },
 ]
 

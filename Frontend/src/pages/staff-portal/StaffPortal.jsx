@@ -11,10 +11,12 @@ import StaffNotices from './StaffNotices.jsx'
 import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
+import LabAssistantPortal, { isLabAssistant } from './LabAssistantPortal.jsx'
 
 export default function StaffPortal() {
   const { screen = 'dashboard' } = useParams()
   if (isLibrarian()) return <LibrarianPortal basePath="/staff-portal" />
+  if (isLabAssistant()) return <LabAssistantPortal />
 
   // Normalize aliases: 'profile' -> 'my-profile', 'attendance' -> 'my-attendance'
   const normalizedKey =

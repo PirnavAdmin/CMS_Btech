@@ -1,4 +1,4 @@
-import { API_BASE_URL, authenticatedRequest, studentProfileApi } from '../api/apiEndpoints'
+import { API_BASE_URL, authenticatedRequest, facultyApi, studentProfileApi } from '../api/apiEndpoints'
 import { getUserCollegeId, getUserRole } from '../auth/auth'
 
 export const unwrap = body => body?.data ?? body
@@ -109,14 +109,25 @@ export async function loadLibrary(scope) {
     fines: () => list('library/fines', { collegeId }),
     categories: () => list('library/categories', { collegeId }),
     students: () => list('students', { collegeId }),
+    faculty: () => facultyApi.getAll({ collegeId }),
   })
-  const belongs = row => Number(row.collegeId) === collegeId
+  const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === collegeId
   const borrowers = values.students.filter(belongs).map(row => ({
     ...row, id: String(row.studentId ?? row.id),
     code: row.rollNumber || row.admissionNumber || row.studentCode || String(row.studentId ?? row.id),
     name: row.studentName || row.fullName || row.name,
     department: row.departmentName || row.branchName, type: 'Student',
   }))
+  const faculty = values.faculty.filter(belongs).map(row => {
+    const id = String(row.facultyId ?? row.id ?? row.employeeProfileId)
+    return {
+      ...row, id: `faculty:${id}`, directoryId: id,
+      code: row.employeeId || row.employeeCode || row.facultyCode || id,
+      name: row.fullName || row.facultyName || row.name || [row.firstName, row.lastName].filter(Boolean).join(' '),
+      department: row.departmentName || row.department || row.branchName || row.branch,
+      type: 'Faculty', accountStatus: row.employmentStatus || row.statusName || (typeof row.status === 'string' ? row.status : row.status === 0 || row.status === false ? 'Inactive' : 'Active'),
+    }
+  }).filter(row => row.name)
   const savedImages = readLibraryBookImages(collegeId)
   const books = values.books.filter(belongs).map(row => ({
     ...row, id: String(row.bookId), category: row.categoryName, rack: row.shelfLocation || '',
@@ -151,7 +162,7 @@ export async function loadLibrary(scope) {
       balance: Number(row.balance), status: statusLabel(row.status),
     }
   })
-  return { resourceErrors, books, borrowers, circulation, fines, categories: values.categories.filter(belongs) }
+  return { resourceErrors, books, borrowers: [...borrowers, ...faculty], circulation, fines, categories: values.categories.filter(belongs) }
 }
 
 export async function saveBook(form, old, scope, categories) {

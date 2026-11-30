@@ -156,17 +156,19 @@
 
 :root :is(#root, [role="dialog"]) .compact-summary:not([hidden]) > :is(article, div, a, button):not([hidden]) {
   flex: 0 0 auto;
-  min-width: 95px;
-  padding: 6px 14px;
+  min-width: 105px;
+  padding: 6px 12px;
 }
 
 :root :is(#root, [role="dialog"]) .compact-summary:not([hidden]) .compact-summary__item small {
   max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
   overflow-wrap: normal;
   word-break: normal;
   hyphens: none;
   white-space: nowrap;
   text-align: center;
-  letter-spacing: 0.035em;
-  font-size: .65rem;
+  letter-spacing: 0.025em;
+  font-size: .625rem;
 }
