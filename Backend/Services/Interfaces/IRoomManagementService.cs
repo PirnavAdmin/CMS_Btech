@@ -10,6 +10,7 @@ public interface IRoomManagementService
     Task<RoomDirectoryDto> UpdateRoomAsync(long classroomId, long collegeId, SaveRoomRequest request, long? actorUserId);
     Task DeleteRoomAsync(long classroomId, long collegeId, long? actorUserId);
     Task<RoomDirectoryDto> AllocateRoomAsync(long classroomId, long collegeId, long sectionId, long? actorUserId);
+    Task<RoomDirectoryDto> SaveLabSectionsAsync(long classroomId, long collegeId, IReadOnlyList<long> sectionIds, long? actorUserId);
     Task<RoomDirectoryDto> DeallocateRoomAsync(long classroomId, long collegeId, long? actorUserId);
     RoomOptionsDto GetOptions();
 }
