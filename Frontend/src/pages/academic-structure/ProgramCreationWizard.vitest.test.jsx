@@ -172,12 +172,18 @@ test('JSON program preferences save the department, refresh academic data, and a
   expect(api.createDepartment).not.toHaveBeenCalled()
   expect(api.createCourse).not.toHaveBeenCalled()
   const refreshAcademicData = vi.fn()
-  const unsubscribe = eventBus.subscribe(ERP_EVENTS.ACADEMIC_UPDATED, refreshAcademicData)
+  const unsubscribe = eventBus.subscribe(ERP_EVENTS.DEPARTMENT_SAVED, refreshAcademicData)
+  const reloadWorkspace = vi.fn()
+  const unsubscribeWorkspace = eventBus.subscribe(ERP_EVENTS.ACADEMIC_UPDATED, reloadWorkspace)
+  const wizard = screen.getByRole('dialog', { name: 'Add Program' })
   try {
     await next('Branch')
     expect(refreshAcademicData).toHaveBeenCalledExactlyOnceWith({ collegeId: '7', departmentId: '3' })
+    expect(reloadWorkspace).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Add Program' })).toBe(wizard)
   } finally {
     unsubscribe()
+    unsubscribeWorkspace()
   }
   expect(api.createDepartment).toHaveBeenCalledExactlyOnceWith({
     collegeId: 7, departmentName: 'Computer Science and Engineering', departmentCode: 'CSE', departmentType: 'COURSE',
@@ -226,6 +232,33 @@ test('a preferred program accepts a custom department and custom branch', async 
   expect(api.createBranch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ departmentId: 2, branchCode: 'ROB' }))
 })
 
+test('a preferred department must appear in the directory before the program is saved', async () => {
+  api.getDepartments.mockResolvedValue({ data: [] })
+  api.createDepartment.mockResolvedValueOnce({ data: { data: { departmentId: 80 } } })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', 'preference:BCOM')
+  await next('Department')
+  change('Department', 'COM')
+  fireEvent.click(screen.getByRole('button', { name: 'Save & Continue' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Commerce is missing from the Departments list/)
+  expect(api.createCourse).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Department').value).toBe('COM')
+})
+
+test('a department with the same code and a different name is never used as the selected preference', async () => {
+  api.getDepartments.mockResolvedValue({ data: [{ collegeId: 7, departmentId: 80, departmentCode: 'COM', departmentName: 'Communications' }] })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', 'preference:BCOM')
+  await next('Department')
+  change('Department', 'COM')
+  fireEvent.click(screen.getByRole('button', { name: 'Save & Continue' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/COM is already used by Communications/)
+  expect(api.createDepartment).not.toHaveBeenCalled()
+  expect(api.createCourse).not.toHaveBeenCalled()
+})
+
 test('a saved catalog program reuses its department from the college, including a different code for the same name', async () => {
   const department = { departmentId: 2, collegeId: 7, departmentName: 'Civil Engineering', departmentCode: 'CVE' }
   courses = [{ courseId: 10, collegeId: 7, courseName: 'Bachelor of Technology', courseCode: 'BTECH', courseType: 'Undergraduate', durationYears: 4, totalSemesters: 8, departmentId: 2, status: 1 }]
@@ -257,6 +290,29 @@ test('a department saved before a lost response is reconciled before the program
   await next('Branch')
   expect(api.createDepartment).toHaveBeenCalledOnce()
   expect(api.createCourse).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ courseCode: 'BCOM', departmentId: 8 }))
+  expect(within(screen.getByLabelText('Branch Name')).getByRole('option', { name: 'B.Com Computer Applications' })).toBeTruthy()
+})
+
+test('Commerce stays in the wizard on errors and opens Branch if the course was saved before the connection dropped', async () => {
+  const department = { departmentId: 21, collegeId: 7, departmentCode: 'COM', departmentName: 'Commerce' }
+  api.getDepartments.mockResolvedValue({ data: [department] })
+  api.createCourse.mockRejectedValueOnce(new Error('The program could not be saved'))
+    .mockImplementationOnce(async payload => {
+      courses.push({ ...payload, courseId: 33 })
+      throw new Error('The connection was interrupted')
+    })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={courses} departments={[department]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', 'preference:BCOM')
+  await next('Department')
+  change('Department', 'COM')
+  const wizard = screen.getByRole('dialog', { name: 'Add Program' })
+  fireEvent.click(screen.getByRole('button', { name: 'Save & Continue' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('The program could not be saved')
+  expect(screen.getByLabelText('Department').value).toBe('COM')
+  await next('Branch')
+  expect(screen.getByRole('dialog', { name: 'Add Program' })).toBe(wizard)
+  expect(courses).toHaveLength(1)
   expect(within(screen.getByLabelText('Branch Name')).getByRole('option', { name: 'B.Com Computer Applications' })).toBeTruthy()
 })
 

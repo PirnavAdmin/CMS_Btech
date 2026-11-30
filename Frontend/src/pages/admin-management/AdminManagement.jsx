@@ -1,4 +1,4 @@
-import { COURSE_DEPARTMENT, departmentTypeOf, departmentTypeLabels } from '../../utils/departmentType'
+import { COURSE_DEPARTMENT, NON_COURSE_DEPARTMENT, departmentTypeOf, departmentTypeLabels, unitTypeOf, unitTypeLabels } from '../../utils/departmentType'
 import CollegeProfileView from '../settings/CollegeProfile.jsx'
 import CollegeProfileEditor from '../settings/CollegeProfileEditor.jsx'
 import { calculateCompletion, completionSchemas, departmentDirectoryCompletion } from '../../utils/recordCompletion'
@@ -45,12 +45,10 @@ import useCollegeStateImports_default from '../../hooks/useCollegeState'
 import { collegeStorageKey as collegeScopeImports_collegeStorageKey } from '../../utils/collegeScope.js'
 import academicServiceImports_default from '../../services/academicService'
 import EmptyStateImports_default from '../../components/EmptyState'
-import LabSubjectMappings from '../../components/LabSubjectMappings.jsx'
 import roomServiceImports_default, { ROOM_TYPES as roomServiceImports_ROOM_TYPES, BUILDING_BLOCKS as roomServiceImports_BUILDING_BLOCKS, FLOORS as roomServiceImports_FLOORS, ROOM_FACILITIES as roomServiceImports_ROOM_FACILITIES, isLaboratoryRoom } from '../../services/roomService'
 import '../../styles/directory-search.css'
 import './AdminManagement.css'
 import { selectedCollegeId as readSelectedCollegeId, createCollegeScope } from '../../utils/collegeScope.js'
-import { getCampusSelection } from '../../utils/campusSelection.js'
 import CreateCollegeForm from './CreateCollegeForm.jsx'
 import { SYSTEM_MODULES as systemPermissionModules } from './systemPermissionModules.js'
 
@@ -3080,6 +3078,7 @@ const empty = {
   id: null,
   name: '',
   departmentType: COURSE_DEPARTMENT,
+  unitType: '',
   code: '',
   collegeId: '',
   hodUserId: '',
@@ -3210,6 +3209,7 @@ const mapDepartment = (record, facultyList = []) => {
     completion: departmentDirectoryCompletion({ ...record, collegeId }),
     name: record.departmentName ?? record.name ?? '',
     departmentType: departmentTypeOf(record),
+    unitType: unitTypeOf(record),
     code: record.departmentCode ?? record.code ?? '',
     collegeId,
     collegeNumericId: collegeId,
@@ -3227,6 +3227,7 @@ const mapDepartment = (record, facultyList = []) => {
 const payloadFor = (value) => ({
   departmentName: value.name.trim(),
   departmentType: value.departmentType,
+  ...(value.departmentType === NON_COURSE_DEPARTMENT && value.unitType ? { unitType: value.unitType } : {}),
   departmentCode: value.code.trim().toUpperCase() || null,
   ...((value.collegeNumericId ?? value.collegeId) !== '' ? { collegeId: Number(value.collegeNumericId ?? value.collegeId) } : {}),
   ...(value.hodUserId !== '' ? { hodUserId: Number(value.hodUserId) } : {}),
@@ -3265,6 +3266,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
   const [isDetailsLoading, setIsDetailsLoading] = useState(false);
   const [colleges, setColleges] = useState([]);
   const [faculty, setFaculty] = useState([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pendingStatus, setPendingStatus] = useState(null);
   const [isStatusSaving, setIsStatusSaving] = useState(false);
@@ -3293,8 +3295,14 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
 
   useEffect(() => {
     loadDepartments(query);
-    return () => { listRequest.current++; };
-  }, [query, selectedCollegeId]);
+    const unsubscribe = eventBusImports_default.subscribe(eventBusImports_ERP_EVENTS.DEPARTMENT_SAVED, event => {
+      if (!inlineCreate && event?.departmentId && String(event.collegeId) === String(selectedCollegeId)) {
+        setCurrentPage(1);
+        loadDepartments(query);
+      }
+    });
+    return () => { unsubscribe(); listRequest.current++; };
+  }, [query, selectedCollegeId, inlineCreate]);
 
   useEffect(() => {
     getColleges()
@@ -3337,6 +3345,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
   useEffect(() => {
     let active = true;
     setFaculty([]);
+    setMembersLoaded(false);
     setScreen('list');
     setSelected(null);
     setForm({ ...empty, collegeId: selectedCollegeId || '', collegeNumericId: selectedCollegeId || '' });
@@ -3345,6 +3354,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
         if (!active) return;
         const normalized = facultyForCollege(records.map(normalizeFaculty), selectedCollegeId, allDepartments);
         setFaculty(normalized);
+        setMembersLoaded(true);
         setItems((current) => current.map((item) => mapDepartment(item, normalized)));
         setAllDepartments((current) => current.map((item) => mapDepartment(item, normalized)));
       })
@@ -3559,6 +3569,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
     event.preventDefault();
     if (departmentSaveLock.current || !(form.id ? canEditDepartment : canCreateDepartment)) return;
     if (!form.name.trim()) return setError('Department name is required.');
+    if (form.departmentType === NON_COURSE_DEPARTMENT && !unitTypeLabels[form.unitType]) return setError('Choose a unit type.');
     if (!form.code.trim()) return setError('Department code is required.');
     const effectiveCollegeId = String(form.collegeNumericId || form.collegeId || selectedCollegeId || colleges[0]?.id || '');
     if (!form.status) return setError('Select a status for this department.');
@@ -3636,6 +3647,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
         const response = await updateDepartment(form.id, payloadFor({
           ...form,
           hodUserId: Number(form.hodUserId),
+          departmentType: undefined,
         }));
         const result = recordFrom(response);
         if (!form.id) { rememberCreated('departments', result); setQuery(''); setStatusFilter(''); setCurrentPage(1); }
@@ -3700,6 +3712,12 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
                         {Object.entries(departmentTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                       </ProjectSelect>
                     </FormField>
+                    {form.departmentType === NON_COURSE_DEPARTMENT && <FormField label="Unit Type" required>
+                      <ProjectSelect value={form.unitType} onChange={e => setForm({ ...form, unitType: e.target.value })}>
+                        <option value="">Select Unit Type</option>
+                        {Object.entries(unitTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </ProjectSelect>
+                    </FormField>}
                     <FormField label="Department Code" required>
                       <input value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="e.g. CSE" />
                     </FormField>
@@ -3799,8 +3817,11 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
                 caption="Department directory"
                 columns={[
                   { key: 'name', label: 'Department', sortable: true, render: item => <div className="as-directory-record"><strong>{item.name}</strong><small>{item.code}</small></div> },
-                  { key: 'hod', label: 'HOD', sortable: true, render: item => <span title={item.hod || 'Unassigned'}>{item.hod || 'Unassigned'}</span> },
-                  { key: 'branches', label: 'Linked Branches', className: 'table-center', render: item => linkedBranches(item.id)?.length ?? 'Unavailable' },
+                  ...(departmentType === NON_COURSE_DEPARTMENT ? [{ key: 'unitType', label: 'Unit Type', render: item => unitTypeLabels[item.unitType] || 'Unclassified' }] : []),
+                  { key: 'hod', label: departmentType === NON_COURSE_DEPARTMENT ? 'Head / In-Charge' : 'HOD', sortable: true, render: item => <span title={item.hod || 'Unassigned'}>{item.hod || 'Unassigned'}</span> },
+                  departmentType === NON_COURSE_DEPARTMENT
+                    ? { key: 'members', label: 'Assigned Members', className: 'table-center', render: item => membersLoaded ? linkedFaculty(item.id).length : 'Unavailable' }
+                    : { key: 'branches', label: 'Linked Branches', className: 'table-center', render: item => linkedBranches(item.id)?.length ?? 'Unavailable' },
                   completionColumn,
                   { key: 'status', label: 'Status', sortable: true, render: item => <StatusBadge value={item.status} /> },
                 ]}
@@ -3911,6 +3932,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
                     { label: 'Department Name', value: selected.name },
                     { label: 'Department Code', value: selected.code },
                     { label: 'Department Type', value: departmentTypeLabels[selected.departmentType] },
+                    ...(selected.departmentType === NON_COURSE_DEPARTMENT ? [{ label: 'Unit Type', value: unitTypeLabels[selected.unitType] || 'Unclassified' }] : []),
                     { label: 'College', value: selected.collegeName || selected.collegeId },
                     { label: 'Start Date', value: selected.startDate },
                     { label: 'End Date', value: selected.endDate },
@@ -3927,8 +3949,8 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
                     { label: 'Faculty ID', value: selected.hodUserId },
                   ]}
                 />
-                <InfoCard title="Linked Branches" items={[{ label: 'Branches', value: linkedBranches(selected.id)?.map(branch => branch.branchName ?? branch.name).join(', ') || (linkedBranches(selected.id) ? 'None' : 'Unavailable') }]} />
-                <InfoCard title="Associated Faculty" items={linkedFaculty(selected.id).map(member => ({ label: member.fullName, value: member.designation || member.employeeId || 'Faculty' }))} />
+                {selected.departmentType === COURSE_DEPARTMENT && <InfoCard title="Linked Branches" items={[{ label: 'Branches', value: linkedBranches(selected.id)?.map(branch => branch.branchName ?? branch.name).join(', ') || (linkedBranches(selected.id) ? 'None' : 'Unavailable') }]} />}
+                <InfoCard title={selected.departmentType === NON_COURSE_DEPARTMENT ? "Assigned Members" : "Associated Faculty"} items={linkedFaculty(selected.id).map(member => ({ label: member.fullName, value: member.designation || member.employeeId || 'Faculty' }))} />
                 </div>}</ViewDialog>}
 
         {pendingDelete && <ViewDialog title="Delete Department" subtitle={pendingDelete.name} busy={isDeleting} showExport={false}
@@ -6825,9 +6847,6 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const [selectedSectionId, setSelectedSectionId] = useState('')
   const [labSectionIds, setLabSectionIds] = useState([])
   const [labCandidates, setLabCandidates] = useState([])
-  const [labScope, setLabScope] = useState(null)
-  const visibleLabSelectionCount = labCandidates.filter(section =>
-    labSectionIds.includes(String(section.sectionId ?? section.id))).length
   const [allocationBusy, setAllocationBusy] = useState(false)
   const [labReady, setLabReady] = useState(false)
   const [labAllocationError, setLabAllocationError] = useState('')
@@ -7274,38 +7293,28 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     setAllocatingRoom(room)
     setLabReady(false)
     setLabAllocationError('')
-    setLabScope(null)
     setLabCandidates([])
     setLabSectionIds([])
     if (isLaboratoryRoom(room)) {
       setAllocationBusy(true)
       try {
-        const collegeId = String(readSelectedCollegeId() || '')
-        if (!collegeId) throw new Error('Select a college before allocating sections.')
-        const campusId = getCampusSelection(collegeId)
-        const [fresh, candidates] = await Promise.all([
-          roomService.getRoomPersisted(room.classroomId || room.id),
-          sectionApi.getAll({ collegeId, campusId }),
-        ])
-        if (String(readSelectedCollegeId()) !== collegeId || getCampusSelection(collegeId) !== campusId) {
-          throw new Error('The selected college or campus changed. Reopen the laboratory.')
-        }
-        if (!Array.isArray(candidates) || !isLaboratoryRoom(fresh)) throw new Error('Laboratory or section details are unavailable. Reopen the room.')
-        if (String(fresh.collegeId) !== collegeId || (campusId && fresh.campusId && String(fresh.campusId) !== campusId)) {
-          throw new Error('This laboratory is outside the selected college or campus.')
-        }
+        const fresh = await roomService.getRoomPersisted(room.classroomId || room.id)
+        if (!isLaboratoryRoom(fresh)) throw new Error('The room is no longer listed as a laboratory. Refresh Rooms Management.')
+        const candidates = await sectionApi.getAll()
+        if (!Array.isArray(candidates)) throw new Error('Section details are unavailable. Reopen the room.')
         const selected = [...fresh.labSections.map(x => String(x.sectionId ?? x.SectionId)), ...(fresh.sectionId ? [String(fresh.sectionId)] : [])]
         setLabSectionIds([...new Set(selected)])
-        setLabCandidates(createCollegeScope(collegeId)(candidates).filter(sec => {
+        setLabCandidates(candidates.filter(sec => {
           const secId = Number(sec.sectionId ?? sec.id)
           const campus = sec.campusId ?? sec.CampusId
-          const matchesCampus = !(campusId || fresh.campusId) || String(campus) === String(campusId || fresh.campusId)
-          return Number.isSafeInteger(secId) && secId > 0 && !['inactive','0','false'].includes(String(sec.status).toLowerCase()) && sec.isActive !== false && !sec.isArchived && matchesCampus
+          const college = sec.collegeId ?? sec.CollegeId
+          return Number.isSafeInteger(secId) && secId > 0 && !['inactive','0','false'].includes(String(sec.status).toLowerCase()) && sec.isActive !== false && !sec.isArchived &&
+            (!college || String(college) === String(fresh.collegeId || readSelectedCollegeId())) &&
+            (!fresh.campusId || !campus || String(campus) === String(fresh.campusId))
         }))
-        setLabScope({ collegeId, campusId })
         setAllocatingRoom(fresh)
         setLabReady(true)
-      } catch (err) { showError(err.message || 'Unable to load laboratory allocations.'); setAllocatingRoom(null) }
+      } catch (err) { setLabAllocationError(err.message || 'Unable to load laboratory allocations.') }
       finally { setAllocationBusy(false) }
       return
     }
@@ -7327,10 +7336,6 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     const targetRoomId = allocatingRoom.classroomId || allocatingRoom.id
     if (isLaboratoryRoom(allocatingRoom)) {
       if (!labReady || allocationBusy) return
-      if (!labScope || String(readSelectedCollegeId()) !== labScope.collegeId || getCampusSelection(labScope.collegeId) !== labScope.campusId) {
-        setLabAllocationError('The selected college or campus changed. Reopen the laboratory.')
-        return
-      }
       setLabAllocationError('')
       setAllocationBusy(true)
       try {
@@ -7724,16 +7729,17 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <div className="rooms-form-group" style={{ marginTop: '16px' }}>
                       {isLaboratoryRoom(allocatingRoom) ? (
                         <div>
-                          <label>Eligible laboratory sections ({visibleLabSelectionCount} selected)</label>
-                          {labAllocationError && <p role="alert">{labAllocationError}</p>}
+                          <label>Eligible laboratory sections ({labSectionIds.length} selected)</label>
                           <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
-                          {!labReady ? <p>Loading sections…</p> : <div style={{maxHeight: 260, overflowY: 'auto'}}>
+                          {labAllocationError && <p role="alert">{labAllocationError}</p>}
+                          {!labReady ? (allocationBusy && <p>Loading sections…</p>) : <div style={{maxHeight: 260, overflowY: 'auto'}}>
                             {labCandidates.length === 0 && <p>No active sections found.</p>}
                             {labCandidates.map(sec => {
                               const id = String(sec.sectionId ?? sec.id)
                               const label = [sec.sectionName || sec.name, sec.sectionCode || sec.code, sec.branchName || sec.branch, sec.semesterName || sec.semester].filter(Boolean).join(' · ')
                               return <label key={id} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 0'}}><input type="checkbox" checked={labSectionIds.includes(id)} disabled={allocationBusy} onChange={e => setLabSectionIds(old => e.target.checked ? [...new Set([...old,id])] : old.filter(x => x !== id))}/><span>{label}</span></label>
                             })}
+                            {labSectionIds.filter(id => !labCandidates.some(sec => String(sec.sectionId ?? sec.id) === id)).map(id => <label key={id} style={{display:'flex',gap:8}}><input type="checkbox" checked disabled={allocationBusy} onChange={() => setLabSectionIds(old => old.filter(x => x !== id))}/> Existing section #{id} (not in current list; uncheck to remove)</label>)}
                           </div>}
                           <small>Save an empty selection to remove all laboratory eligibility. Existing timetable entries are not changed.</small>
                         </div>
@@ -8277,7 +8283,6 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                               <span>{room.labSections?.length || 0} eligible sections</span>
                               <small>{(room.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ')}</small>
                               <button type="button" className="rooms-allocate-action-btn" onClick={() => handleOpenAllocate(room)}><FiLink /> Manage Sections</button>
-                              <LabSubjectMappings key={room.classroomId || room.id} room={room} />
                             </div>
                           ) : room.assignedSection ? (
                             <div className="rooms-allocated-wrapper">
@@ -8409,16 +8414,17 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   <div className="rooms-form-group" style={{ marginTop: '16px' }}>
                     {isLaboratoryRoom(allocatingRoom) ? (
                         <div>
-                          <label>Eligible laboratory sections ({visibleLabSelectionCount} selected)</label>
-                          {labAllocationError && <p role="alert">{labAllocationError}</p>}
+                          <label>Eligible laboratory sections ({labSectionIds.length} selected)</label>
                           <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
-                          {!labReady ? <p>Loading sections…</p> : <div style={{maxHeight: 260, overflowY: 'auto'}}>
+                          {labAllocationError && <p role="alert">{labAllocationError}</p>}
+                          {!labReady ? (allocationBusy && <p>Loading sections…</p>) : <div style={{maxHeight: 260, overflowY: 'auto'}}>
                             {labCandidates.length === 0 && <p>No active sections found.</p>}
                             {labCandidates.map(sec => {
                               const id = String(sec.sectionId ?? sec.id)
                               const label = [sec.sectionName || sec.name, sec.sectionCode || sec.code, sec.branchName || sec.branch, sec.semesterName || sec.semester].filter(Boolean).join(' · ')
                               return <label key={id} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 0'}}><input type="checkbox" checked={labSectionIds.includes(id)} disabled={allocationBusy} onChange={e => setLabSectionIds(old => e.target.checked ? [...new Set([...old,id])] : old.filter(x => x !== id))}/><span>{label}</span></label>
                             })}
+                            {labSectionIds.filter(id => !labCandidates.some(sec => String(sec.sectionId ?? sec.id) === id)).map(id => <label key={id} style={{display:'flex',gap:8}}><input type="checkbox" checked disabled={allocationBusy} onChange={() => setLabSectionIds(old => old.filter(x => x !== id))}/> Existing section #{id} (not in current list; uncheck to remove)</label>)}
                           </div>}
                           <small>Save an empty selection to remove all laboratory eligibility. Existing timetable entries are not changed.</small>
                         </div>

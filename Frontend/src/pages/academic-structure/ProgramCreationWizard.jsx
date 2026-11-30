@@ -6,6 +6,7 @@ import { useScreenAccess } from '../../auth/ScreenAccess'
 import { createCourse, updateCourse, getCourses, getProgramPreferences, createBranch, updateBranch, getBranches, createDepartment, getDepartments, getSemesters, createSemester, updateSemester } from '../../auth/collegeApi'
 import { semesterStructure } from '../../services/branchSemesterWorkflow'
 import eventBus, { ERP_EVENTS } from '../../services/eventBus'
+import { rememberCreated } from '../../utils/newestFirst'
 import { deriveLifecycleStatus } from '../../utils/semesterUtils'
 import { belongsToCollege, entityId, records, saveSemesterSchedules, validateSemesterSchedules, scheduleYear } from './programCreation'
 import bundledPreferences from '../../../../Backend/Configuration/programPreferences.json'
@@ -18,9 +19,9 @@ const steps = ['Program Details', 'Department', 'Branch', 'Semester Schedule', '
 const codeOf = (row, kind) => String(row[kind + 'Code'] ?? row.code ?? '').trim().toUpperCase()
 const nameOf = (row, kind) => row[kind + 'Name'] ?? row.name ?? ''
 const preferenceCode = value => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+const departmentNameKey = name => name.trim().toLowerCase()
 const findPreferenceDepartment = (rows, preference) =>
-  rows.find(row => codeOf(row, 'department') === preference.code) ??
-  rows.find(row => nameOf(row, 'department').trim().toLowerCase() === preference.name.toLowerCase())
+  rows.find(row => departmentNameKey(nameOf(row, 'department')) === departmentNameKey(preference.name))
 const message = error => error?.response?.data?.message || error.message || 'Unable to save. Your entries are retained.'
 
 export default function ProgramCreationWizard({ collegeId, departments: initialDepartments, courses, academicYears, selectedAcademicYearId, onClose, onComplete, currentCollege }) {
@@ -126,35 +127,38 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
   }
   const saveCatalogDepartment = async () => {
     if (!catalogDepartment) throw new Error('Select a department for this program.')
-    const lookup = async () => {
+    const loadDepartments = async () => {
       const rows = records(await getDepartments({ collegeId })).filter(row => belongsToCollege(row, collegeId))
       assertScope()
-      return findPreferenceDepartment(rows, catalogDepartment)
+      return rows
     }
-    let saved = await lookup()
-    const needsCreate = !saved
+    const rows = await loadDepartments()
+    let saved = findPreferenceDepartment(rows, catalogDepartment)
     if (!saved) {
+      const codeOwner = rows.find(row => codeOf(row, 'department') === catalogDepartment.code)
+      if (codeOwner) throw new Error(`Department code ${catalogDepartment.code} is already used by ${nameOf(codeOwner, 'department')}. Choose that saved department or add a department with a different code.`)
       if (!canAction('/department-management', 'create')) throw new Error('You do not have permission to create this department.')
+      let saveError
       try {
-        const response = await createDepartment({
+        await createDepartment({
           collegeId: Number(collegeId), departmentName: catalogDepartment.name,
           departmentCode: catalogDepartment.code, departmentType: COURSE_DEPARTMENT,
         })
-        assertScope()
-        const result = response?.data?.data ?? response?.data ?? response
-        saved = entityId(result, 'department') ? result : await lookup()
       } catch (error) {
-        assertScope()
-        saved = await lookup().catch(() => null)
-        if (!saved) throw error
+        saveError = error
       }
+      assertScope()
+      const refreshed = await loadDepartments().catch(error => { throw saveError ?? error })
+      saved = findPreferenceDepartment(refreshed, catalogDepartment)
+      if (!saved) throw saveError ?? new Error(`${catalogDepartment.name} is missing from the Departments list after saving. Retry Save & Continue to check the saved record.`)
     }
     if (!saved || !isCourseDepartment(saved)) throw new Error('The selected Course Department could not be verified. Check its code in Departments.')
     const id = String(entityId(saved, 'department') ?? '')
     if (!id) throw new Error('The department ID could not be verified. Retry to check the saved department.')
     setDepartments(rows => [...rows.filter(row => String(entityId(row, 'department')) !== id), saved])
     setDepartmentId(id)
-    if (needsCreate) eventBus.emit(ERP_EVENTS.ACADEMIC_UPDATED, { collegeId, departmentId: id })
+    rememberCreated('departments', id)
+    eventBus.emit(ERP_EVENTS.DEPARTMENT_SAVED, { collegeId, departmentId: id })
     return id
   }
   const saveProgram = async (selectedDepartmentId = departmentId) => {
@@ -204,14 +208,22 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
     else {
       if (!canAction('/courses', 'create')) throw new Error('You do not have permission to create this program.')
       attemptedCourse.current = true
-      const response = await createCourse(payload)
-      const result = response?.data?.data ?? response?.data ?? response
-      courseId.current = entityId(result, 'course')
+      let saveError
+      try {
+        const response = await createCourse(payload)
+        courseId.current = entityId(response?.data?.data ?? response?.data ?? response, 'course')
+      } catch (error) {
+        saveError = error
+      }
+      assertScope()
       if (!courseId.current) {
-        const saved = records(await getCourses()).find(row => belongsToCollege(row, collegeId) && codeOf(row, 'course') === payload.courseCode)
+        const courses = await getCourses().then(records).catch(error => { throw saveError ?? error })
+        assertScope()
+        const saved = courses.find(row => belongsToCollege(row, collegeId) &&
+          codeOf(row, 'course') === payload.courseCode && nameOf(row, 'course') === payload.courseName)
         courseId.current = entityId(saved, 'course')
       }
-      if (!courseId.current) throw new Error('Program submitted, but its saved ID is unavailable. Retry to verify it without creating another program.')
+      if (!courseId.current) throw saveError ?? new Error('Program submitted, but its saved ID is unavailable. Retry to verify it without creating another program.')
     }
     savedProgramPayload.current = JSON.stringify(payload)
     assertScope()
@@ -407,7 +419,7 @@ export default function ProgramCreationWizard({ collegeId, departments: initialD
       // Close only the child dialog. Parent program/branch state stays mounted.
       if (id) {
         chooseDepartment(String(id))
-        eventBus.emit(ERP_EVENTS.ACADEMIC_UPDATED, { collegeId, departmentId: String(id) })
+        eventBus.emit(ERP_EVENTS.DEPARTMENT_SAVED, { collegeId, departmentId: String(id) })
       }
       setAddingDepartment(false)
       run(async () => { const rows = records(await getDepartments()).filter(row => belongsToCollege(row, collegeId) && isCourseDepartment(row)); assertScope(); setDepartments(rows); if (!id) throw new Error('Department saved. Select it from the refreshed list.') })
