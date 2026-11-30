@@ -269,7 +269,7 @@ function BookCards({ rows, onView, onEdit, onDelete, canEdit, canDelete, editDis
       return <article className={`library-book-card${compact ? ' library-book-card--compact' : ''}`} data-cover-theme={themeKey} key={row.id}>
         {compact ? <div className="library-book-compact">
           <div className="library-book-compact__topline">
-            <span className="library-book-compact__mark" aria-hidden="true"><BookCoverArtwork theme={themeKey} /></span>
+            <span className="library-book-compact__mark" aria-hidden="true">{row.imageUrl ? <img src={row.imageUrl} alt="" /> : <BookCoverArtwork theme={themeKey} />}</span>
             <div className="library-book-compact__identity">
               <span className="library-book-compact__category">{text(row.category || 'Library collection')}</span>
               <h3 title={row.title}>{text(row.title)}</h3>
@@ -312,6 +312,7 @@ function BookCards({ rows, onView, onEdit, onDelete, canEdit, canDelete, editDis
             <span className="library-book-cover-texture" aria-hidden="true" />
             <span className="library-book-cover-border" aria-hidden="true" />
             <span className="library-book-cover-art" aria-hidden="true" />
+            {row.imageUrl && <img className="library-book-cover-image" src={row.imageUrl} alt="" onError={event => event.currentTarget.remove()} />}
 
             {/* Dynamic Holographic Foil Glare Sweep */}
             <span className="library-book-glare" aria-hidden="true" />
@@ -438,7 +439,7 @@ function BookEditor({ book, books, categories, stockOnly, onSave, ...dialog }) {
     title: book?.title ?? '', author: book?.author ?? '', isbn: book?.isbn ?? '', accessionNo: book?.accessionNo ?? '',
     categoryId: book?.categoryId ?? '', totalCopies: book?.totalCopies ?? '', publisher: book?.publisher ?? '',
     edition: book?.edition ?? '', publicationYear: book?.publicationYear ?? '', language: book?.language ?? 'English',
-    rack: book?.rack ?? '', description: book?.description ?? '',
+    rack: book?.rack ?? '', description: book?.description ?? '', imageUrl: book?.imageUrl ?? '', price: book?.price ?? '',
   })
   const [validation, setValidation] = useState('')
   const categoryOptions = [
@@ -470,7 +471,13 @@ function BookEditor({ book, books, categories, stockOnly, onSave, ...dialog }) {
     if (Number(form.totalCopies) < (book?.issuedCopies || 0)) {
       setValidation('Total copies must cover all copies already issued.'); return
     }
-    onSave({ ...form, isbn: form.isbn === book?.isbn ? book.isbn : isbn })
+    if (form.imageUrl && !/^https:\/\//i.test(form.imageUrl)) {
+      setValidation('Enter a secure HTTPS image URL, or leave it blank.'); return
+    }
+    if (form.price !== '' && (!Number.isFinite(Number(form.price)) || Number(form.price) < 0 || Number(form.price) > 99999999.99)) {
+      setValidation('Enter a valid price from 0 to 99,999,999.99.'); return
+    }
+    onSave({ ...form, price: form.price === '' ? null : Number(form.price), isbn: form.isbn === book?.isbn ? book.isbn : isbn })
   }
   const stock = field('totalCopies', 'Number of Copies', { required: true, type: 'number', min: Math.max(1, book?.issuedCopies || 0), max: 2147483647 })
   return <LibraryForm {...dialog} title={stockOnly ? 'Manage Copies' : book ? 'Edit Book' : 'Add Book'} action={stockOnly ? 'Save Stock' : 'Save Book'} onSubmit={submit} error={validation || dialog.error}>
@@ -493,6 +500,10 @@ function BookEditor({ book, books, categories, stockOnly, onSave, ...dialog }) {
       {field('publicationYear', 'Publication Year', { type: 'number', min: 1901, max: 2155 })}
       {field('language', 'Language', { required: true, maxLength: 50 })}
       {field('rack', 'Shelf / Rack', { maxLength: 100 })}
+      {field('price', 'Price (₹)', { type: 'number', min: 0, max: 99999999.99, step: '0.01' })}
+      <label className="library-full-field">Book Cover Image URL<input className="erp-input" type="url" inputMode="url" placeholder="https://…" value={form.imageUrl}
+        onChange={event => setForm({ ...form, imageUrl: event.target.value })} /><small className="library-field-help">Use a publicly accessible HTTPS image link. The preview appears in the book grid.</small></label>
+      {form.imageUrl && <div className="library-image-preview library-full-field"><img src={form.imageUrl} alt="Book cover preview" onError={event => { event.currentTarget.hidden = true }} onLoad={event => { event.currentTarget.hidden = false }} /></div>}
       <label className="library-full-field">Description<textarea className="erp-input" maxLength={1000} rows={2} value={form.description}
         onChange={event => setForm({ ...form, description: event.target.value })} /></label>
     </>}
@@ -633,7 +644,7 @@ const librarianScreenTab = screen => {
   if (['dashboard'].includes(screen)) return 'Overview'
   if (['issue-books', 'return-books', 'renew-books', 'issued-books'].includes(screen)) return 'Issue & Return'
   if (['members', 'student-accounts', 'faculty-accounts', 'member-history'].includes(screen)) return 'Borrowers'
-  if (['pending-fines', 'paid-fines', 'fine-rules', 'reports', 'overdue-report', 'member-activity', 'most-borrowed'].includes(screen)) return 'Reports'
+  if (['pending-fines', 'paid-fines', 'fine-collection', 'fine-rules', 'reports', 'overdue-report', 'member-activity', 'most-borrowed'].includes(screen)) return 'Reports'
   return 'Books'
 }
 
@@ -646,12 +657,12 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const scope = { collegeId, enabled: Boolean(collegeId) }
   const { data, state, reload, mutate } = useScopedModule(loadLibrary, scope, empty)
   const [tab, setTab] = useState(() => librarianScreenTab(portalScreen))
-  const [mode, setMode] = useState(() => ['return-books', 'renew-books', 'issued-books'].includes(portalScreen) ? 'Return / Renew' : 'Issue Book')
-  const [report, setReport] = useState(() => portalScreen === 'overdue-report' ? 'Overdue Books' : portalScreen === 'paid-fines' || portalScreen === 'pending-fines' ? 'Fine Collection' : portalScreen === 'member-activity' ? 'Borrower History' : portalScreen === 'most-borrowed' ? 'Most Borrowed Books' : 'Circulation')
+  const [mode, setMode] = useState(() => portalScreen === 'renew-books' ? 'Renew Book' : portalScreen === 'return-books' ? 'Return Book' : portalScreen === 'issued-books' ? 'Issued Books' : 'Issue Book')
+  const [report, setReport] = useState(() => portalScreen === 'overdue-report' ? 'Overdue Books' : ['paid-fines', 'pending-fines', 'fine-collection'].includes(portalScreen) ? 'Fine Collection' : portalScreen === 'member-activity' ? 'Borrower History' : portalScreen === 'most-borrowed' ? 'Most Borrowed Books' : 'Circulation')
   const [filters, setFilters] = useState(() => portalScreen === 'paid-fines' ? { status: 'Paid' } : portalScreen === 'pending-fines' ? { status: 'Pending' } : {})
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(10)
-  const [modal, setModal] = useState(() => portalScreen === 'add-book' ? { kind: 'edit' } : portalScreen === 'issue-books' ? { kind: 'issue' } : null)
+  const [modal, setModal] = useState(() => portalScreen === 'add-book' ? { kind: 'edit' } : null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [studentBusy, setStudentBusy] = useState(false)
@@ -924,7 +935,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
       {(canEdit || samplePreview) && <button type="button" className={button} aria-label={`Edit ${row.name}`} disabled={!samplePreview && !writable('students')} onClick={() => open('student', row)}><FiEdit2 aria-hidden="true" />Edit</button>}
       {(canDelete || samplePreview) && <button type="button" className={`${button} is-danger`} aria-label={`${['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)) ? 'Reactivate' : 'Deactivate'} ${row.name}`} disabled={!samplePreview && !writable('students')} onClick={() => ['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)) ? changeStudentStatus(row, 1) : open('deactivate-student', row)}>{['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)) ? 'Reactivate' : <><FiUserX aria-hidden="true" />Deactivate</>}</button>}
     </div>
-    : tab === 'Issue & Return' && mode === 'Return / Renew' && (canCreate || samplePreview) ? row => <div className="library-row-actions"><button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('return', row)}>Return</button><button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('renew', row)}>Renew</button>{!lostBookFines.some(item => same(item.issueId, row.id)) && <button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('mark-lost', row)}>Mark as Lost</button>}</div>
+    : tab === 'Issue & Return' && ['Issued Books', 'Return Book', 'Renew Book'].includes(mode) && (canCreate || samplePreview) ? row => <div className="library-row-actions">{mode !== 'Renew Book' && <button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('return', row)}>Return</button>}{mode !== 'Return Book' && <button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('renew', row)}>Renew</button>}{mode !== 'Renew Book' && !lostBookFines.some(item => same(item.issueId, row.id)) && <button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('mark-lost', row)}>Mark as Lost</button>}</div>
     : isLostFineView && canEdit ? row => <button className={button} onClick={() => open('edit-lost-fine', row)}>Edit Fine</button>
     : isFines && (canCreate || canEdit) ? row => <div className="library-row-actions">
       {canCreate && <button className={button} disabled={!writable('fines') || !(row.balance > 0)} onClick={() => open('payment', row)}>Pay</button>}
@@ -955,9 +966,9 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
     ['Pending Fines', ready('fines') ? money(pendingFine) : '—', FiAlertCircle],
   ]
   const goIssue = () => { setTab('Issue & Return'); setMode('Issue Book'); open('issue') }
-  const goReturns = () => { setTab('Issue & Return'); setMode('Return / Renew') }
+  const goReturns = () => { setTab('Issue & Return'); setMode('Return Book') }
   const content = <main className={`library-workspace${portalScreen ? ' library-workspace--portal' : ''}`}>
-    <PageHeader title={portalScreen === 'dashboard' || tab === 'Overview' ? 'Welcome, Librarian 👋' : portalScreen ? ({ 'all-books': 'All Books', 'add-book': 'Add New Book', 'issue-books': 'Issue Books', 'return-books': 'Return Books', 'renew-books': 'Renew Books', 'issued-books': 'Issued Books', 'members': 'Library Members', 'student-accounts': 'Student Library Accounts', 'faculty-accounts': 'Faculty Library Accounts', 'member-history': 'Member History', 'pending-fines': 'Pending Fines', 'paid-fines': 'Paid Fines', 'reports': 'Reports & Analytics', 'overdue-report': 'Overdue Books Report', 'member-activity': 'Member Activity' })[portalScreen] || 'Library Management' : 'Library Management'} subtitle={tab === 'Overview' ? "Here's what's happening in your library today." : 'Manage books, borrowing, returns and library records.'} compactSummary={tab === 'Overview' || portalScreen ? undefined : [
+    <PageHeader title={portalScreen === 'dashboard' || tab === 'Overview' ? 'Welcome, Librarian 👋' : portalScreen ? ({ 'all-books': 'All Books', 'add-book': 'Add New Book', 'issue-books': 'Issue Books', 'return-books': 'Return Books', 'renew-books': 'Renew Books', 'issued-books': 'Issued Books', 'members': 'Library Members', 'student-accounts': 'Student Library Accounts', 'faculty-accounts': 'Faculty Library Accounts', 'member-history': 'Member History', 'pending-fines': 'Pending Fines', 'paid-fines': 'Paid Fines', 'fine-collection': 'Fine Collection', 'reports': 'Reports & Analytics', 'overdue-report': 'Overdue Books Report', 'member-activity': 'Member Activity', 'most-borrowed': 'Most Borrowed Books' })[portalScreen] || 'Library Management' : 'Library Management'} subtitle={tab === 'Overview' ? "Here's what's happening in your library today." : 'Manage books, borrowing, returns and library records.'} compactSummary={tab === 'Overview' || portalScreen ? undefined : [
       stat('Total Books', 'books', catalog.length), stat('Issued Books', 'issues', loans.filter(activeLoan).length),
       stat('Available Copies', 'books', catalog.reduce((sum, book) => sum + book.availableCopies, 0)),
       stat('Overdue Books', 'issues', loans.filter(row => row.status === 'Overdue').length),
@@ -988,7 +999,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
             <button type="button" onClick={() => setTab('Reports')}><span className="is-teal"><FiHash aria-hidden="true" /></span>Generate Report</button>
           </div>
         </section>
-        <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Recent Transactions</h3><p>Latest circulation activity</p></div><button type="button" className="library-dashboard__link" onClick={() => { setTab('Issue & Return'); setMode('Return / Renew') }}>View all</button></header>
+        <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Recent Transactions</h3><p>Latest circulation activity</p></div><button type="button" className="library-dashboard__link" onClick={() => { setTab('Issue & Return'); setMode('Issued Books') }}>View all</button></header>
           {ready('issues') ? <LibraryTable rows={recentLoans} columns={loanColumns.slice(0, 6)} emptyMessage="No circulation activity yet." /> : <p className="library-dashboard__empty">Circulation data is unavailable.</p>}
         </section>
         <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Overdue Books</h3><p>Loans that need your attention</p></div><button type="button" className="library-dashboard__link" onClick={() => { setTab('Reports'); setReport('Overdue Books') }}>View all · {ready('issues') ? overdueLoans.length : '—'}</button></header>
@@ -1002,12 +1013,12 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
     </section>}
     {tab !== 'Overview' && <section className="library-panel" aria-label={tab}>
       {tab === 'Issue & Return' && <div className="library-mode-bar">
-        <div className="library-tabs" role="group" aria-label="Circulation mode">{['Issue Book', 'Return / Renew', 'Lost Book Fines'].map(item =>
+        <div className="library-tabs" role="group" aria-label="Circulation mode">{['Issue Book', 'Issued Books', 'Return Book', 'Renew Book', 'Lost Book Fines'].map(item =>
           <button key={item} type="button" aria-pressed={mode === item} onClick={() => choose(setMode, item)}>{item}</button>)}</div>
         {mode === 'Issue Book' && (canCreate || samplePreview) && <button type="button" className={primary} disabled={samplePreview ? !availableBooks.length || !eligibleBorrowers.length : !canIssue || !availableBooks.length || !eligibleBorrowers.length} onClick={() => open('issue')}>Start Issue</button>}
       </div>}
       {isFines && <p className="library-hint">Date filters apply to assessment dates. Paid amounts and balances come from the library service.</p>}
-      {tab === 'Issue & Return' && <p className="library-hint">{mode === 'Issue Book' ? 'Select a student and an available catalog title to issue a book.' : mode === 'Return / Renew' ? 'Record a return or extend a loan due date. Renewals are held in temporary frontend state.' : 'Lost-book fines shown here are temporary frontend records and are not saved to the library service.'}</p>}
+      {tab === 'Issue & Return' && <p className="library-hint">{mode === 'Issue Book' ? 'Select a student and an available catalog title to issue a book.' : mode === 'Return Book' ? 'Select an active loan to record its return.' : mode === 'Renew Book' ? 'Select an active loan to extend its due date.' : mode === 'Issued Books' ? 'Review active and overdue loans, then choose a return or renewal action.' : 'Lost-book fines shown here are temporary frontend records and are not saved to the library service.'}</p>}
       <div className={`library-toolbar${isBooks ? ' library-toolbar--catalog' : ''}`}>
         {tab === 'Reports' && <label>Report Type<select className="erp-select" value={report} onChange={event => choose(setReport, event.target.value)}>{reports.map(item => <option key={item}>{item}</option>)}</select></label>}
         <label className="library-search">Search
@@ -1069,7 +1080,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
     {modal?.kind === 'book' && <ViewDialog title="Book Details" subtitle={modal.row.title} onClose={close} showExport={false} maxWidth="1000px">
       <Details fields={[[ 'Author', modal.row.author ], [ 'ISBN', modal.row.isbn ], [ 'Category', modal.row.category ], [ 'Accession', modal.row.accessionNo ],
         [ 'Shelf / Rack', modal.row.rack ], [ 'Publisher', modal.row.publisher ], [ 'Edition', modal.row.edition ], [ 'Publication Year', modal.row.publicationYear ],
-        [ 'Language', modal.row.language ], [ 'Total Copies', modal.row.totalCopies ], [ 'Available', modal.row.availableCopies ], [ 'Issued', modal.row.issuedCopies ], [ 'Description', modal.row.description ]]} />
+        [ 'Language', modal.row.language ], [ 'Price', money(modal.row.price) ], [ 'Total Copies', modal.row.totalCopies ], [ 'Available', modal.row.availableCopies ], [ 'Issued', modal.row.issuedCopies ], [ 'Description', modal.row.description ]]} />
     </ViewDialog>}
     {modal?.kind === 'borrower' && <ViewDialog title="Borrower Details" subtitle={modal.row.name} onClose={close} showExport={false} maxWidth="1000px">
       <Details fields={[[ 'Borrower ID', modal.row.code ], [ 'Type', modal.row.type ], [ 'Department / Branch', modal.row.department ], [ 'Course', modal.row.courseName ],
