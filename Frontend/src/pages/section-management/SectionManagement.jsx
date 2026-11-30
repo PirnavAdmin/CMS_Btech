@@ -29,7 +29,7 @@ import eventBus, { ERP_EVENTS } from '../../services/eventBus'
 import facultyService, { normalizeFaculty } from '../../services/facultyService'
 import studentService from '../../services/studentService'
 import { sectionStudentProfiles, matchesSectionStudent } from '../../utils/sectionStudents'
-import roomService from '../../services/roomService'
+import roomService, { isLaboratoryRoom } from '../../services/roomService'
 import { useAcademic } from '../../context/AcademicContext'
 import './SectionManagement.css'
 import '../../styles/directory-search.css'
@@ -578,6 +578,7 @@ function SectionForm({ editMode = false }) {
         capacity: Number(form.capacity),
       }
       const selectedRoom = findRoom(payload.room)
+      if (selectedRoom && isLaboratoryRoom(selectedRoom)) throw new Error('Select a regular classroom, not a laboratory.');
       if (payload.room && !selectedRoom) throw new Error('Select a room from the room directory before saving.')
       const previousRoom = findRoom(originalRoom.current)
       let savedSection = null
@@ -634,6 +635,7 @@ function SectionForm({ editMode = false }) {
   const roomFloors = [...new Set(rooms.filter((room) => room.buildingBlock === roomBuilding).map((room) => room.floor).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const hasLegacyUnmappedRooms = rooms.some((room) => !room.buildingBlock || !room.floor)
   const availableRooms = rooms.filter((room) => {
+    if (isLaboratoryRoom(room)) return false;
     const label = room.roomNumber || room.roomName || room.id
     const status = String(room.status || '').toLowerCase()
     const alreadyAssigned = room.assignedSection && String(room.assignedSection) !== String(form.name)

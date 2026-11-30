@@ -109,7 +109,98 @@ public sealed class ExamSchedulesViewsController : ControllerBase
     // ---------------------------------------------------------------------
     // EXAM HALL ALLOCATION
     // ---------------------------------------------------------------------
+/// <summary>
+/// Returns paginated hall allocations for one examination.
+/// College Admin access is restricted to the assigned college.
+/// </summary>
 
+[HttpGet("examinations/{examId:long}/hall-allocations")]
+[ProducesResponseType(StatusCodes.Status200OK)]
+[ProducesResponseType(StatusCodes.Status400BadRequest)]
+[ProducesResponseType(StatusCodes.Status404NotFound)]
+public async Task<IActionResult> GetHallAllocationsForExamination(
+    long examId,
+    [FromQuery] int page = 1,
+    [FromQuery] int pageSize = 100,
+    [FromQuery] long? collegeId = null)
+{
+    if (examId <= 0 || page < 1 || pageSize < 1 || pageSize > 200)
+        return BadRequest(new
+        {
+            success = false,
+            message = "Invalid examination ID or pagination values."
+        });
+
+    var selectedCollegeId = CollegeDataScope.Resolve(
+        HttpContext, collegeId, required: true)!.Value;
+
+    await using var connection = await OpenConnectionAsync();
+
+    var examinationExists = await connection.ExecuteScalarAsync<int>("""
+        SELECT COUNT(*)
+        FROM exams
+        WHERE exam_id = @ExamId
+          AND college_id = @CollegeId
+          AND deleted_at IS NULL;
+        """, new
+    {
+        ExamId = examId,
+        CollegeId = selectedCollegeId
+    });
+
+    if (examinationExists == 0)
+        return NotFound(new
+        {
+            success = false,
+            message = "Examination not found for this college."
+        });
+
+    var totalCount = await connection.ExecuteScalarAsync<long>("""
+        SELECT COUNT(*)
+        FROM vw_exam_hall_allocation_details
+        WHERE exam_id = @ExamId
+          AND college_id = @CollegeId;
+        """, new
+    {
+        ExamId = examId,
+        CollegeId = selectedCollegeId
+    });
+
+    var offset = (long)(page - 1) * pageSize;
+
+    var rows = (await connection.QueryAsync("""
+        SELECT *
+        FROM vw_exam_hall_allocation_details
+        WHERE exam_id = @ExamId
+          AND college_id = @CollegeId
+        ORDER BY exam_date, start_time, exam_hall_allocation_id
+        LIMIT @PageSize OFFSET @Offset;
+        """, new
+    {
+        ExamId = examId,
+        CollegeId = selectedCollegeId,
+        PageSize = pageSize,
+        Offset = offset
+    })).ToList();
+
+    return Ok(new
+    {
+        success = true,
+        message = "Exam hall allocations retrieved successfully.",
+        data = rows,
+        count = rows.Count,
+        totalCount,
+        page,
+        pageSize,
+        totalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+    });
+}
+
+    
+    
+    
+    
+    
     [HttpGet("hall-allocations")]
     public async Task<IActionResult> GetHallAllocations(
         [FromQuery] long? examScheduleId = null,

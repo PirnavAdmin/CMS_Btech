@@ -114,7 +114,9 @@ public sealed class RoomsController : ControllerBase
     {
         var effectiveCollegeId = ResolveCollegeId(collegeId);
         var actor = GetUserId();
-        var data = await _service.AllocateRoomAsync(classroomId, effectiveCollegeId, request.SectionId, actor);
+        var data = request.SectionIds is not null
+            ? await _service.SaveLabSectionsAsync(classroomId, effectiveCollegeId, request.SectionIds, actor)
+            : await _service.AllocateRoomAsync(classroomId, effectiveCollegeId, request.SectionId, actor);
         return Ok(new { success = true, message = "Room allocated successfully.", data });
     }
 
