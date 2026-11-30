@@ -428,7 +428,6 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             LEFT JOIN designations des ON des.designation_id=sap.designation_id AND des.deleted_at IS NULL
             WHERE u.college_id=@collegeId AND ep.deleted_at IS NULL AND ep.status=1
               AND (r.role_code IS NULL OR UPPER(r.role_code) <> 'SUPER_ADMIN')
-              AND (u.role IS NULL OR UPPER(u.role) <> 'SUPER_ADMIN')
             ORDER BY u.full_name;
             """;
         await using var connection = CreateConnection();
