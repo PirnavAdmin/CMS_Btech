@@ -58,8 +58,8 @@ export const isLabSubject = subject => /lab|practical/i.test(subject.subjectType
 
 export function suitableRoom(subject, room) {
   if (!room.roomType) return true
-  if (isLabSubject(subject)) return /lab/i.test(room.roomType)
-  if (/theory|lecture|tutorial/i.test(subject.subjectType || '')) return !/lab/i.test(room.roomType)
+  if (isLabSubject(subject)) return /lab|workshop|drawing/i.test(room.roomType)
+  if (/theory|lecture|tutorial/i.test(subject.subjectType || '')) return !/lab|workshop|drawing/i.test(room.roomType)
   return true
 }
 
