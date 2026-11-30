@@ -525,8 +525,8 @@ export const deleteCollege = (id) => API.delete(`/colleges/${encodeURIComponent(
 // DEPARTMENT APIs
 // -------------------------
 
-export const getDepartments = () => {
-  return ACADEMIC_API.get("/departments", { params: academicParams({}) });
+export const getDepartments = (params = {}) => {
+  return ACADEMIC_API.get("/departments", { params: academicParams(params) });
 };
 
 export const searchDepartments = (search) => ACADEMIC_API.get("/departments/search", { params: academicParams({ search }) });
@@ -566,6 +566,8 @@ export const deleteSemester = (id) => SEMESTER_API.delete(`/semester/${id}`);
 export const getCourses = (params = {}) => {
   return ACADEMIC_API.get("/courses", { params: academicParams(params) });
 };
+
+export const getProgramPreferences = () => ACADEMIC_API.get("/courses/preferences", { params: academicParams({}) });
 
 export const getCourseById = (id) => {
   return ACADEMIC_API.get(`/courses/${id}`);

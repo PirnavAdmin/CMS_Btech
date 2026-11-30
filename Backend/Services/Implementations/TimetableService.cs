@@ -179,6 +179,20 @@ public sealed class TimetableService : ITimetableService
         return _repository.ValidateGlobalAsync(id,college,superAdmin);
     }
 
+    public Task<GenerateTimetableBatchResultDto> GenerateBatchAsync(GenerateTimetableBatchRequest request, long? actor, long? college, bool superAdmin)
+    {
+        if (request?.Items is null || request.Items.Count < 1 || request.Items.Count > 30)
+            throw new ArgumentException("Select between 1 and 30 timetable drafts.");
+        if (request.Items.Any(x => x is null || x.TimetableId <= 0 || x.ExpectedRevision <= 0) ||
+            request.Items.Select(x => x.TimetableId).Distinct().Count() != request.Items.Count)
+            throw new ArgumentException("Each timetable must have a distinct positive ID and revision.");
+        if (request.ClassroomIds is null || request.ClassroomIds.Count == 0 || request.ClassroomIds.Any(x => x <= 0) ||
+            request.ClassroomIds.Distinct().Count() != request.ClassroomIds.Count)
+            throw new ArgumentException("Select distinct active classrooms and laboratories.");
+        if (!superAdmin && college is not > 0) throw new UnauthorizedAccessException("College scope is required.");
+        return _repository.GenerateBatchAsync(request, actor, college, superAdmin);
+    }
+
     public async Task<TimetableGenerationResultDto> GenerateAsync(long id,GenerateTimetableRequest r,bool missingOnly,long? actor,long? college,bool superAdmin)
     {
         RequirePositive(id,nameof(id));

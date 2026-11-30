@@ -104,6 +104,16 @@ export const backendTimetableService = {
     await this.saveRequirements(tableId, config.requirements)
     return this.detail(tableId)
   },
+  async generateBatch(tables, config, { replace = false } = {}) {
+    const items = tables.map(table => ({ timetableId: id(table.id), expectedRevision: id(table.revision) }))
+    const result = await api.post('/generation-batches', { items, replaceGenerated: Boolean(replace), classroomIds: config.rooms.map(value => id(value.replace(/^id:/, ''))) })
+    if (!Array.isArray(result?.results) || result.results.length !== items.length || items.some(item => !result.results.some(row => same(row.timetableId, item.timetableId))))
+      throw new Error('Generation response could not be verified. Refresh timetable details before retrying.')
+    return Promise.all(tables.map(async table => {
+      const summary = result.results.find(row => same(row.timetableId, table.id))
+      return { ...await this.detail(table.id), added: summary.addedCount ?? 0, issues: summary.unscheduled || [] }
+    }))
+  },
   async generate(scope, name, config, options = {}) {
     const tableId = id(options.tableId)
     const operation = options.replace ? 'regenerate' : options.initial ? 'generate' : 'generateMissing'

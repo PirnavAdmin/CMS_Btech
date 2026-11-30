@@ -55,7 +55,7 @@ export function availableSlots(form, table, sources, occupied, limit = 5) {
   const requirement = subjectRequirements(sources, table, table.planning.requirements).find(item => same(item.subject.id, form.subjectId))
   if (!requirement || !requirement.faculty.some(row => same(row.id, form.facultyId))) return []
   const room = roomOptions(sources, occupied).find(row => form.roomId && row.roomId ? same(row.roomId, form.roomId) : row.classroom === form.classroom)
-  if (!room || !suitableRoom(requirement.subject, room)) return []
+  if (!room || !suitableRoom(requirement.subject, room, table)) return []
   const result = []
   for (const dayOfWeek of table.planning.calendar.workingDays) for (const block of periodSessions(table.planning.periods, requirement.blockSize)) {
     const candidate = { ...form, calendar: table.planning.calendar, sectionId: table.sectionId, dayOfWeek, timetableSlotId: block[0].id, startTime: block[0].startTime, endTime: block.at(-1).endTime }

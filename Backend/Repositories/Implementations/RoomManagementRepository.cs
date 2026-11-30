@@ -1,5 +1,6 @@
 using BTech.CampusManagement;
 using System.Text.Json;
+using System.Data;
 using BTech.DTOs.Rooms;
 using BTech.Repositories.Interfaces;
 using Dapper;
@@ -20,6 +21,20 @@ public sealed class RoomManagementRepository : IRoomManagementRepository
             ?? throw new InvalidOperationException("DefaultConnection is missing.");
         _logger = logger;
         _http = http;
+    }
+
+    public async Task<List<LabSubjectMappingDto>> GetLabSubjectsAsync(long classroomId, long collegeId)
+    {
+        await using var connection = CreateConnection();
+        return (await connection.QueryAsync<LabSubjectMappingDto>("sp_tt_room_lab_subject_options",
+            new { p_college = collegeId, p_campus = CampusId, p_room = classroomId }, commandType: CommandType.StoredProcedure)).AsList();
+    }
+
+    public async Task SaveLabSubjectsAsync(long classroomId, long collegeId, IReadOnlyList<LabSubjectMappingDto> mappings, long? actorUserId)
+    {
+        await using var connection = CreateConnection();
+        await connection.ExecuteAsync("sp_tt_room_lab_subject_save", new { p_college = collegeId, p_campus = CampusId, p_room = classroomId,
+            p_mappings = JsonSerializer.Serialize(mappings.Select(x => new { sectionId = x.SectionId, subjectId = x.SubjectId })), p_actor = actorUserId }, commandType: CommandType.StoredProcedure);
     }
 
     private MySqlConnection CreateConnection() => new(_connectionString);
@@ -57,6 +72,7 @@ public sealed class RoomManagementRepository : IRoomManagementRepository
         await using var connection = CreateConnection();
         var rows = await connection.QueryAsync<RoomDbRow>(sql, new { campusId = CampusId, collegeId, search, roomType, buildingBlock, availabilityStatus = NormalizeDbStatus(availabilityStatus) });
         var result = rows.Select(Map).ToList();
+        await PopulateLabSectionsAsync(connection, result, collegeId, null);
         _logger.LogDebug("Loaded {Count} rooms. CollegeId={CollegeId}", result.Count, collegeId);
         return result;
     }
@@ -82,7 +98,31 @@ public sealed class RoomManagementRepository : IRoomManagementRepository
             """;
         await using var connection = CreateConnection();
         var row = await connection.QuerySingleOrDefaultAsync<RoomDbRow>(sql, new { campusId = CampusId, classroomId, collegeId });
-        return row == null ? null : Map(row);
+        if (row == null) return null;
+        var result = Map(row);
+        await PopulateLabSectionsAsync(connection, new[] { result }, collegeId, classroomId);
+        return result;
+    }
+
+    private async Task PopulateLabSectionsAsync(MySqlConnection connection, IEnumerable<RoomDirectoryDto> rooms, long collegeId, long? classroomId)
+    {
+        var mappings = (await connection.QueryAsync<LabSectionDto>("sp_tt_lab_sections_list",
+            new { p_college = collegeId, p_campus = CampusId, p_room = classroomId }, commandType: CommandType.StoredProcedure)).ToLookup(x => x.ClassroomId);
+        foreach (var room in rooms) room.LabSections = mappings[room.Id].ToList();
+    }
+
+    public async Task SaveLabSectionsAsync(long classroomId, long collegeId, IReadOnlyList<long> sectionIds, long? actorUserId)
+    {
+        await using var connection = CreateConnection();
+        try
+        {
+            await connection.ExecuteAsync("sp_tt_lab_sections_save", new { p_college = collegeId, p_campus = CampusId,
+                p_room = classroomId, p_sections = JsonSerializer.Serialize(sectionIds), p_actor = actorUserId }, commandType: CommandType.StoredProcedure);
+        }
+        catch (MySqlException ex) when (ex.Number == 1644)
+        {
+            throw new ArgumentException(ex.Message, ex);
+        }
     }
 
     public async Task<bool> RoomCodeExistsAsync(long collegeId, string roomNumber, long? excludeClassroomId = null)
