@@ -4454,6 +4454,82 @@ const DEFAULT_STAFF_MEMBERS = [
 
 
 
+const getRoleHierarchyRank = (role) => {
+  const code = String(role?.code || '').toUpperCase().trim()
+  const level = String(role?.level || '').toLowerCase()
+  const name = String(role?.name || '').toLowerCase()
+
+  // 1. Principal / Executive Institutional Head
+  if (code === 'PRINCIPAL' || (name.includes('principal') && !name.includes('vice'))) return 10
+  if (code === 'VICE_PRINCIPAL' || name.includes('vice principal') || name.includes('vice-principal')) return 15
+
+  // 2. College Admin / System Administration
+  if (code === 'COLLEGE_ADMIN' || code === 'ADMIN' || name.includes('college admin') || name.includes('administrator')) return 20
+  if (level.includes('level 2') || level.includes('executive')) return 25
+
+  // 3. HOD / Dean / Department Leadership
+  if (code === 'HOD' || code === 'DEAN' || name.includes('hod') || name.includes('head of department') || name.includes('dean') || level.includes('level 3') || level.includes('department')) return 30
+
+  // 4. Faculty / Teaching Staff
+  if (code === 'FACULTY' || code === 'PROFESSOR' || name.includes('faculty') || name.includes('professor') || name.includes('lecturer') || (level.includes('level 4') && level.includes('academic'))) return 40
+
+  // 5. Non-Teaching Staff / Exam Cell / Operations
+  if (code === 'LIBRARIAN' || name.includes('librarian')) return 45
+  if (code === 'EXAM_CELL' || code === 'COORDINATOR' || name.includes('exam') || name.includes('coordinator')) return 48
+  if (code === 'NON_TEACHING' || code === 'STAFF' || name.includes('staff') || name.includes('technician') || (level.includes('level 4') && level.includes('admin'))) return 50
+  if (code.includes('ROOM') || code.includes('COORD')) return 55
+
+  // 6. Student / End User
+  if (code === 'STUDENT' || name.includes('student') || level.includes('level 5') || level.includes('end user')) return 60
+
+  return 99
+}
+
+const getRoleVisualConfig = (role) => {
+  const code = String(role?.code || '').toUpperCase().trim()
+  const name = String(role?.name || '').toLowerCase()
+  if (code === 'PRINCIPAL' || name.includes('principal')) {
+    return {
+      icon: FiAward,
+      className: 'is-principal',
+      label: 'Executive Leadership',
+    }
+  }
+  if (code === 'COLLEGE_ADMIN' || code === 'ADMIN' || name.includes('admin')) {
+    return {
+      icon: FiShield,
+      className: 'is-admin',
+      label: 'College Administration',
+    }
+  }
+  if (code === 'HOD' || code === 'DEAN' || name.includes('hod') || name.includes('dean')) {
+    return {
+      icon: FiUsers,
+      className: 'is-hod',
+      label: 'Department Leadership',
+    }
+  }
+  if (code === 'FACULTY' || name.includes('faculty') || name.includes('professor') || name.includes('lecturer')) {
+    return {
+      icon: FiBookOpen,
+      className: 'is-faculty',
+      label: 'Teaching Faculty',
+    }
+  }
+  if (code === 'STUDENT' || name.includes('student')) {
+    return {
+      icon: FiUser,
+      className: 'is-student',
+      label: 'Student',
+    }
+  }
+  return {
+    icon: FiSliders,
+    className: 'is-staff',
+    label: 'Staff & Operations',
+  }
+}
+
 function RolesAndDesignations() {
   const { selectedCollegeId } = AcademicContextImports_useAcademic()
   return <RolesAndDesignationsWorkspace key={selectedCollegeId || 'none'} />
@@ -5253,11 +5329,19 @@ function RolesAndDesignationsWorkspace() {
   const selectedOrganization = organizations.find(row => row.id === String(selectedOrganizationId || ''))
   const canConfigureAdminPermissions = !isSuperAdmin || Boolean(selectedOrganization?.active && !organizationLoadError && permissionCollegeId && !isLoadingFaculty)
   const filteredRoles = useMemo(() => {
-    return roleDirectory.filter((role) => {
-      const matchesQuery = `${role.name} ${role.code} ${role.description} ${role.category}`.toLowerCase().includes(query.toLowerCase())
-      const matchesCategory = !categoryFilter || role.category === categoryFilter
-      return matchesQuery && matchesCategory
-    })
+    return roleDirectory
+      .filter((role) => {
+        const matchesQuery = `${role.name} ${role.code} ${role.description || ''} ${role.category}`.toLowerCase().includes(query.toLowerCase())
+        const matchesCategory = !categoryFilter || role.category === categoryFilter
+        return matchesQuery && matchesCategory
+      })
+      .slice()
+      .sort((a, b) => {
+        const rankA = getRoleHierarchyRank(a)
+        const rankB = getRoleHierarchyRank(b)
+        if (rankA !== rankB) return rankA - rankB
+        return (a.name || '').localeCompare(b.name || '')
+      })
   }, [roleDirectory, query, categoryFilter])
 
   const filteredDesignations = useMemo(() => {
@@ -5289,14 +5373,26 @@ function RolesAndDesignationsWorkspace() {
     })
   }, [facultyList, assignments, roles, designations, query, formatStaffEmployeeId])
 
+  const roleStaffCountMap = useMemo(() => {
+    const counts = {}
+    facultyList.forEach((staff) => {
+      const assigned = assignments[staff.id]
+      if (assigned?.roleId) {
+        const key = String(assigned.roleId)
+        counts[key] = (counts[key] || 0) + 1
+      }
+    })
+    return counts
+  }, [facultyList, assignments])
+
   // Paginated Slices
   const activeDataset = activeTab === 'roles' ? filteredRoles : activeTab === 'designations' ? filteredDesignations : staffAssignmentRows
   const exportColumns = activeTab === 'roles' ? [
     { label: 'System Access Role', value: 'name' },
-    { label: 'Description', value: 'description' },
     { label: 'Role Code', value: 'code' },
     { label: 'Category', value: 'category' },
     { label: 'Hierarchy Level', value: 'level' },
+    { label: 'Assigned Staff', value: (row) => roleStaffCountMap[String(row.id)] || roleStaffCountMap[String(row.roleId)] || 0 },
     { label: 'Status', value: 'status' },
   ] : activeTab === 'designations' ? [
     { label: 'Designation', value: 'title' },
@@ -5524,11 +5620,12 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '240px' }}>System Access Role</th>
+                    <th style={{ minWidth: '220px' }}>System Access Role</th>
                     <th style={{ minWidth: '120px' }}>Role Code</th>
-                    <th style={{ minWidth: '120px' }}>Category</th>
-                    <th style={{ minWidth: '170px' }}>Hierarchy Level</th>
-                    <th style={{ minWidth: '160px' }}>Permission Matrix</th>
+                    <th style={{ minWidth: '110px' }}>Category</th>
+                    <th style={{ minWidth: '180px' }}>Hierarchy Level</th>
+                    <th style={{ minWidth: '130px' }}>Assigned Staff</th>
+                    <th style={{ minWidth: '170px' }}>Permission Matrix</th>
                     <th style={{ minWidth: '90px' }}>Status</th>
                     <th style={{ textAlign: 'center', minWidth: '110px' }}>Actions</th>
                   </tr>
@@ -5536,16 +5633,18 @@ function RolesAndDesignationsWorkspace() {
                 <tbody>
                   {paginatedData.map((role) => {
                     const activePermCount = countVisiblePermissions(role.permissions)
+                    const visual = getRoleVisualConfig(role)
+                    const RoleIcon = visual.icon
+                    const assignedStaffCount = roleStaffCountMap[String(role.id)] || roleStaffCountMap[String(role.roleId)] || 0
                     return (
                       <tr key={role.id}>
                         <td>
                           <div className="rbac-profile-cell">
-                            <div className="rbac-avatar-box is-role">
-                              <FiShield />
+                            <div className={`rbac-avatar-box ${visual.className}`} title={visual.label}>
+                              <RoleIcon />
                             </div>
                             <div className="rbac-profile-info">
                               <strong className="rbac-profile-title">{role.name}</strong>
-                              <p className="rbac-profile-subtitle">{role.description || 'No description provided'}</p>
                             </div>
                           </div>
                         </td>
@@ -5561,14 +5660,19 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-level-text">{role.level}</span>
                         </td>
                         <td>
+                          <span className={`rbac-assigned-pill ${assignedStaffCount > 0 ? 'is-assigned' : 'is-unassigned'}`}>
+                            {assignedStaffCount > 0 ? `${assignedStaffCount} Staff` : '0 Assigned'}
+                          </span>
+                        </td>
+                        <td>
                           <button
                             type="button"
-                            className="rbac-perm-pill-btn"
+                            className={`rbac-perm-pill-btn ${activePermCount > 0 ? 'has-perms' : 'is-zero'}`}
                             disabled={!canEditAccess || !canConfigureAdminPermissions}
                             onClick={() => handleOpenPermissions(role)}
                             title={isSuperAdmin ? 'Configure this organization’s College Admin permissions' : 'Configure granular permissions matrix'}
                           >
-                            <FiSliders /> {activePermCount} Active Permissions
+                            <FiSliders /> {activePermCount > 0 ? `${activePermCount} Active Permissions` : 'Default (0 Custom)'}
                           </button>
                         </td>
                         <td>
@@ -5580,23 +5684,27 @@ function RolesAndDesignationsWorkspace() {
                               type="button"
                               disabled={!canEditAccess || !canConfigureAdminPermissions}
                               onClick={() => handleOpenPermissions(role)}
-                              title="Configure Permissions"
+                              title="Configure Permissions Matrix"
                               className="rbac-icon-btn is-matrix"
                             >
                               <FiKey />
                             </button>
-                            {!isSuperAdmin && <button
-                              type="button"
-                              disabled={!canEditAccess} onClick={() => handleOpenEditRole(role)}
-                              title="Edit Role Details"
-                              className="rbac-icon-btn is-edit"
-                            >
-                              <FiEdit2 />
-                            </button>}
+                            {!isSuperAdmin && (
+                              <button
+                                type="button"
+                                disabled={!canEditAccess}
+                                onClick={() => handleOpenEditRole(role)}
+                                title="Edit Role Details"
+                                className="rbac-icon-btn is-edit"
+                              >
+                                <FiEdit2 />
+                              </button>
+                            )}
                             {!isSuperAdmin && !role.isSystem && (
                               <button
                                 type="button"
-                                disabled={!canDeleteAccess} onClick={() => handleDeleteRole(role)}
+                                disabled={!canDeleteAccess}
+                                onClick={() => handleDeleteRole(role)}
                                 title="Delete Custom Role"
                                 className="rbac-icon-btn is-delete"
                               >
@@ -5610,7 +5718,7 @@ function RolesAndDesignationsWorkspace() {
                   })}
                   {!paginatedData.length && (
                     <tr>
-                      <td colSpan={7} className="rbac-empty-td">
+                      <td colSpan={8} className="rbac-empty-td">
                         <div className="sa-empty rbac-clean-empty">
                           <FiShield />
                           <h3>No Roles Created Yet</h3>

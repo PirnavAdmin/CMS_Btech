@@ -2262,6 +2262,42 @@
   border: 1px solid var(--border);
 }
 
+.rbac-avatar-box.is-principal {
+  background: #faf5ff;
+  color: #7c3aed;
+  border: 1px solid #ddd6fe;
+}
+
+.rbac-avatar-box.is-admin {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+
+.rbac-avatar-box.is-hod {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.rbac-avatar-box.is-faculty {
+  background: #fffbeb;
+  color: #d97706;
+  border: 1px solid #fde68a;
+}
+
+.rbac-avatar-box.is-staff {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.rbac-avatar-box.is-student {
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
+}
+
 .rbac-avatar-box.is-teaching {
   background: var(--success-soft);
   color: var(--success);
@@ -2433,6 +2469,29 @@
   border: 1px solid var(--border);
 }
 
+.rbac-assigned-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.rbac-assigned-pill.is-assigned {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.rbac-assigned-pill.is-unassigned {
+  background: #f8fafc;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
 .rbac-perm-pill-btn {
   display: inline-flex;
   align-items: center;
@@ -2446,6 +2505,12 @@
   border: 1px solid var(--border);
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.rbac-perm-pill-btn.is-zero {
+  background: #f8fafc;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
 }
 
 .rbac-perm-pill-btn:hover {
@@ -3671,6 +3736,55 @@
   background: rgba(23, 105, 194, 0.18) !important;
   border-color: rgba(23, 105, 194, 0.35) !important;
   color: var(--brand) !important;
+}
+
+:root[data-theme="dark"] .rbac-avatar-box.is-principal {
+  background: rgba(124, 58, 237, 0.18) !important;
+  color: #c4b5fd !important;
+  border-color: rgba(196, 181, 253, 0.35) !important;
+}
+
+:root[data-theme="dark"] .rbac-avatar-box.is-admin {
+  background: rgba(37, 99, 235, 0.18) !important;
+  color: #93c5fd !important;
+  border-color: rgba(147, 197, 253, 0.35) !important;
+}
+
+:root[data-theme="dark"] .rbac-avatar-box.is-hod {
+  background: rgba(5, 150, 105, 0.18) !important;
+  color: #6ee7b7 !important;
+  border-color: rgba(110, 231, 183, 0.35) !important;
+}
+
+:root[data-theme="dark"] .rbac-avatar-box.is-faculty {
+  background: rgba(217, 119, 6, 0.18) !important;
+  color: #fcd34d !important;
+  border-color: rgba(252, 211, 77, 0.35) !important;
+}
+
+:root[data-theme="dark"] .rbac-avatar-box.is-staff {
+  background: rgba(71, 85, 105, 0.22) !important;
+  color: #cbd5e1 !important;
+  border-color: rgba(203, 213, 225, 0.35) !important;
+}
+
+:root[data-theme="dark"] .rbac-avatar-box.is-student {
+  background: rgba(22, 163, 74, 0.18) !important;
+  color: #86efac !important;
+  border-color: rgba(134, 239, 172, 0.35) !important;
+}
+
+:root[data-theme="dark"] .rbac-assigned-pill.is-assigned {
+  background: rgba(21, 128, 61, 0.2) !important;
+  color: #4ade80 !important;
+  border-color: rgba(74, 222, 128, 0.35) !important;
+}
+
+:root[data-theme="dark"] .rbac-assigned-pill.is-unassigned,
+:root[data-theme="dark"] .rbac-perm-pill-btn.is-zero {
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
+  color: var(--text-muted) !important;
 }
 
 :root[data-theme="dark"] .rbac-code-badge {
