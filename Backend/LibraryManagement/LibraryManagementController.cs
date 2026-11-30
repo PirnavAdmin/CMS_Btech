@@ -187,4 +187,348 @@ public sealed class LibraryManagementController : ControllerBase
     public Task<IActionResult> BookHistory(long id, [FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("Get book history", () => HistoryList(collegeId, null, id, null, null, null, page, pageSize));
     [HttpGet("issues/{id:long}/history")]
     public Task<IActionResult> IssueHistory(long id, [FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("Get issue history", () => HistoryList(collegeId, null, null, id, null, null, page, pageSize));
+
+    // ============================================================
+    // CIRCULATION: RENEW BOOK
+    // ============================================================
+
+    [HttpPost("issues/{id:long}/renew")]
+    public Task<IActionResult> Renew(long id, [FromQuery] long collegeId, [FromBody] LibraryRenewRequest r) => Run("Renew book", async () =>
+    {
+        College(collegeId);
+        await _store.RenewIssue(id, collegeId, r, Actor());
+        return (object)await _store.One("library_issues", "issue_id", id, collegeId);
+    });
+
+    // ============================================================
+    // BOOK MANAGEMENT: AUTHORS & PUBLISHERS
+    // ============================================================
+
+    [HttpGet("authors-publishers")]
+    public Task<IActionResult> AuthorsPublishers([FromQuery] long collegeId, [FromQuery] string? type = null, [FromQuery] string? search = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List authors and publishers", async () =>
+    {
+        College(collegeId); Page(page, pageSize);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return await _store.Query("""
+            SELECT * FROM library_authors_publishers
+            WHERE college_id=@collegeId
+              AND (@type IS NULL OR type=@type)
+              AND (@search IS NULL OR name LIKE @term OR books LIKE @term)
+            ORDER BY id DESC LIMIT @pageSize OFFSET @offset
+            """, new { collegeId, type = LibraryStore.Optional(type), search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
+    });
+
+    [HttpGet("authors-publishers/{id:long}")]
+    public Task<IActionResult> AuthorPublisher(long id, [FromQuery] long collegeId) => Run("Get author or publisher", async () =>
+    {
+        College(collegeId);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return (object)await _store.One("library_authors_publishers", "id", id, collegeId);
+    });
+
+    [HttpPost("authors-publishers")]
+    public Task<IActionResult> CreateAuthorPublisher([FromBody] LibraryAuthorPublisherRequest r) => Run("Create author or publisher", async () =>
+    {
+        College(r.CollegeId);
+        var id = await _store.SaveAuthorPublisher(null, r, Actor());
+        return (object)await _store.One("library_authors_publishers", "id", id, r.CollegeId);
+    }, 201);
+
+    [HttpPut("authors-publishers/{id:long}")]
+    public Task<IActionResult> UpdateAuthorPublisher(long id, [FromBody] LibraryAuthorPublisherRequest r) => Run("Update author or publisher", async () =>
+    {
+        College(r.CollegeId);
+        await _store.SaveAuthorPublisher(id, r, Actor());
+        return (object)await _store.One("library_authors_publishers", "id", id, r.CollegeId);
+    });
+
+    [HttpDelete("authors-publishers/{id:long}")]
+    public Task<IActionResult> DeleteAuthorPublisher(long id, [FromQuery] long collegeId) => Run("Delete author or publisher", async () =>
+    {
+        College(collegeId);
+        var deletedId = await _store.DeleteAuthorPublisher(id, collegeId, Actor());
+        return new { id = deletedId };
+    });
+
+    // ============================================================
+    // INVENTORY & BOOK COPIES / STOCK MANAGEMENT
+    // ============================================================
+
+    [HttpGet("inventory")]
+    public Task<IActionResult> Inventory([FromQuery] long collegeId, [FromQuery] long? bookId = null, [FromQuery] string? condition = null, [FromQuery] string? search = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List inventory copies", async () =>
+    {
+        College(collegeId); Page(page, pageSize);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return await _store.Query("""
+            SELECT inv.*, b.title AS book_title, b.author, c.category_name
+            FROM library_inventory inv
+            JOIN library_books b ON b.book_id=inv.book_id
+            JOIN library_categories c ON c.category_id=b.category_id
+            WHERE inv.college_id=@collegeId
+              AND (@bookId IS NULL OR inv.book_id=@bookId)
+              AND (@condition IS NULL OR inv.`condition`=@condition)
+              AND (@search IS NULL OR inv.accession_no LIKE @term OR b.title LIKE @term OR inv.shelf_location LIKE @term)
+            ORDER BY inv.inventory_id DESC LIMIT @pageSize OFFSET @offset
+            """, new { collegeId, bookId, condition = LibraryStore.Optional(condition), search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
+    });
+
+    [HttpGet("inventory/{id:long}")]
+    public Task<IActionResult> InventoryItem(long id, [FromQuery] long collegeId) => Run("Get inventory copy", async () =>
+    {
+        College(collegeId);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return (object)await _store.One("library_inventory", "inventory_id", id, collegeId);
+    });
+
+    [HttpPost("inventory")]
+    public Task<IActionResult> CreateInventoryItem([FromBody] LibraryInventoryRequest r) => Run("Add inventory copy", async () =>
+    {
+        College(r.CollegeId);
+        var id = await _store.SaveInventoryCopy(null, r, Actor());
+        return (object)await _store.One("library_inventory", "inventory_id", id, r.CollegeId);
+    }, 201);
+
+    [HttpPut("inventory/{id:long}")]
+    public Task<IActionResult> UpdateInventoryItem(long id, [FromBody] LibraryInventoryRequest r) => Run("Update inventory copy", async () =>
+    {
+        College(r.CollegeId);
+        await _store.SaveInventoryCopy(id, r, Actor());
+        return (object)await _store.One("library_inventory", "inventory_id", id, r.CollegeId);
+    });
+
+    [HttpPatch("inventory/{id:long}/condition")]
+    public Task<IActionResult> UpdateInventoryCondition(long id, [FromQuery] long collegeId, [FromBody] LibraryInventoryConditionRequest r) => Run("Change copy condition", async () =>
+    {
+        College(collegeId);
+        await _store.SetInventoryCondition(id, collegeId, r.Condition, r.Remarks, Actor());
+        return (object)await _store.One("library_inventory", "inventory_id", id, collegeId);
+    });
+
+    [HttpDelete("inventory/{id:long}")]
+    public Task<IActionResult> DeleteInventoryItem(long id, [FromQuery] long collegeId) => Run("Delete inventory copy", async () =>
+    {
+        College(collegeId);
+        var deletedId = await _store.DeleteInventoryCopy(id, collegeId, Actor());
+        return new { id = deletedId };
+    });
+
+    [HttpGet("inventory/stock-verification")]
+    public Task<IActionResult> StockVerification([FromQuery] long collegeId) => Run("Get stock verification metrics", async () =>
+    {
+        College(collegeId);
+        return await _store.StockVerification(collegeId);
+    });
+
+    // ============================================================
+    // CIRCULATION: RESERVATIONS
+    // ============================================================
+
+    [HttpGet("reservations")]
+    public Task<IActionResult> Reservations([FromQuery] long collegeId, [FromQuery] long? bookId = null, [FromQuery] string? status = null, [FromQuery] string? search = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List reservations", async () =>
+    {
+        College(collegeId); Page(page, pageSize);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return await _store.Query("""
+            SELECT r.*, b.title AS book_title, b.accession_no
+            FROM library_reservations r
+            JOIN library_books b ON b.book_id=r.book_id
+            WHERE r.college_id=@collegeId
+              AND (@bookId IS NULL OR r.book_id=@bookId)
+              AND (@status IS NULL OR r.status=@status)
+              AND (@search IS NULL OR b.title LIKE @term OR r.member_name LIKE @term)
+            ORDER BY r.reservation_id DESC LIMIT @pageSize OFFSET @offset
+            """, new { collegeId, bookId, status = LibraryStore.Optional(status), search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
+    });
+
+    [HttpGet("reservations/{id:long}")]
+    public Task<IActionResult> Reservation(long id, [FromQuery] long collegeId) => Run("Get reservation", async () =>
+    {
+        College(collegeId);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return (object)await _store.One("library_reservations", "reservation_id", id, collegeId);
+    });
+
+    [HttpPost("reservations")]
+    public Task<IActionResult> CreateReservation([FromBody] LibraryReservationRequest r) => Run("Create reservation request", async () =>
+    {
+        College(r.CollegeId);
+        var id = await _store.SaveReservation(null, r, Actor());
+        return (object)await _store.One("library_reservations", "reservation_id", id, r.CollegeId);
+    }, 201);
+
+    [HttpPatch("reservations/{id:long}/status")]
+    public Task<IActionResult> UpdateReservationStatus(long id, [FromQuery] long collegeId, [FromBody] LibraryReservationStatusRequest r) => Run("Update reservation status", async () =>
+    {
+        College(collegeId);
+        await _store.SetReservationStatus(id, collegeId, r.Status, r.Remarks, Actor());
+        return (object)await _store.One("library_reservations", "reservation_id", id, collegeId);
+    });
+
+    [HttpDelete("reservations/{id:long}")]
+    public Task<IActionResult> DeleteReservation(long id, [FromQuery] long collegeId) => Run("Delete reservation", async () =>
+    {
+        College(collegeId);
+        var deletedId = await _store.DeleteReservation(id, collegeId, Actor());
+        return new { id = deletedId };
+    });
+
+    // ============================================================
+    // MEMBERS: FACULTY LIBRARY ACCOUNTS
+    // ============================================================
+
+    [HttpGet("faculty-accounts")]
+    public Task<IActionResult> FacultyAccounts([FromQuery] long collegeId, [FromQuery] string? status = null, [FromQuery] string? search = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List faculty library accounts", async () =>
+    {
+        College(collegeId); Page(page, pageSize);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return await _store.Query("""
+            SELECT * FROM library_faculty_accounts
+            WHERE college_id=@collegeId
+              AND (@status IS NULL OR membership_status=@status)
+              AND (@search IS NULL OR name LIKE @term OR employee_id LIKE @term OR department LIKE @term)
+            ORDER BY account_id DESC LIMIT @pageSize OFFSET @offset
+            """, new { collegeId, status = LibraryStore.Optional(status), search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
+    });
+
+    [HttpGet("faculty-accounts/{id:long}")]
+    public Task<IActionResult> FacultyAccount(long id, [FromQuery] long collegeId) => Run("Get faculty library account", async () =>
+    {
+        College(collegeId);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return (object)await _store.One("library_faculty_accounts", "account_id", id, collegeId);
+    });
+
+    [HttpPost("faculty-accounts")]
+    public Task<IActionResult> CreateFacultyAccount([FromBody] LibraryFacultyAccountRequest r) => Run("Create faculty library account", async () =>
+    {
+        College(r.CollegeId);
+        var id = await _store.SaveFacultyAccount(null, r, Actor());
+        return (object)await _store.One("library_faculty_accounts", "account_id", id, r.CollegeId);
+    }, 201);
+
+    [HttpPut("faculty-accounts/{id:long}")]
+    public Task<IActionResult> UpdateFacultyAccount(long id, [FromBody] LibraryFacultyAccountRequest r) => Run("Update faculty library account", async () =>
+    {
+        College(r.CollegeId);
+        await _store.SaveFacultyAccount(id, r, Actor());
+        return (object)await _store.One("library_faculty_accounts", "account_id", id, r.CollegeId);
+    });
+
+    [HttpDelete("faculty-accounts/{id:long}")]
+    public Task<IActionResult> DeleteFacultyAccount(long id, [FromQuery] long collegeId) => Run("Delete faculty library account", async () =>
+    {
+        College(collegeId);
+        var deletedId = await _store.DeleteFacultyAccount(id, collegeId, Actor());
+        return new { id = deletedId };
+    });
+
+    // ============================================================
+    // FINE MANAGEMENT: FINE RULES
+    // ============================================================
+
+    [HttpGet("fine-rules")]
+    public Task<IActionResult> FineRules([FromQuery] long collegeId) => Run("Get fine rules", async () =>
+    {
+        College(collegeId);
+        return await _store.GetFineRules(collegeId);
+    });
+
+    [HttpPost("fine-rules")]
+    public Task<IActionResult> SaveFineRulesPost([FromBody] LibraryFineRulesRequest r) => Run("Save fine rules", async () =>
+    {
+        College(r.CollegeId);
+        await _store.SaveFineRules(r, Actor());
+        return await _store.GetFineRules(r.CollegeId);
+    });
+
+    [HttpPut("fine-rules")]
+    public Task<IActionResult> SaveFineRulesPut([FromBody] LibraryFineRulesRequest r) => SaveFineRulesPost(r);
+
+    // ============================================================
+    // SETTINGS: LIBRARY PREFERENCES
+    // ============================================================
+
+    [HttpGet("settings")]
+    public Task<IActionResult> Settings([FromQuery] long collegeId) => Run("Get library settings", async () =>
+    {
+        College(collegeId);
+        return await _store.GetSettings(collegeId);
+    });
+
+    [HttpPost("settings")]
+    public Task<IActionResult> SaveSettingsPost([FromBody] LibrarySettingsRequest r) => Run("Save library settings", async () =>
+    {
+        College(r.CollegeId);
+        await _store.SaveSettings(r, Actor());
+        return await _store.GetSettings(r.CollegeId);
+    });
+
+    [HttpPut("settings")]
+    public Task<IActionResult> SaveSettingsPut([FromBody] LibrarySettingsRequest r) => SaveSettingsPost(r);
+
+    // ============================================================
+    // NOTIFICATIONS
+    // ============================================================
+
+    [HttpGet("notifications")]
+    public Task<IActionResult> Notifications([FromQuery] long collegeId, [FromQuery] bool unreadOnly = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List notifications", async () =>
+    {
+        College(collegeId); Page(page, pageSize);
+        await _store.EnsureMissingTablesExist(collegeId);
+        return await _store.Query("""
+            SELECT * FROM library_notifications
+            WHERE college_id=@collegeId
+              AND (@unreadOnly=0 OR is_read=0)
+            ORDER BY notification_id DESC LIMIT @pageSize OFFSET @offset
+            """, new { collegeId, unreadOnly, pageSize, offset = (page - 1) * pageSize });
+    });
+
+    [HttpPost("notifications")]
+    public Task<IActionResult> CreateNotification([FromBody] LibraryNotificationRequest r) => Run("Create library notification", async () =>
+    {
+        College(r.CollegeId);
+        var id = await _store.CreateNotification(r, Actor());
+        return (object)await _store.One("library_notifications", "notification_id", id, r.CollegeId);
+    }, 201);
+
+    [HttpPatch("notifications/{id:long}/read")]
+    public Task<IActionResult> MarkNotificationAsRead(long id, [FromQuery] long collegeId) => Run("Mark notification read", async () =>
+    {
+        College(collegeId);
+        await _store.MarkNotificationRead(id, collegeId, Actor());
+        return (object)await _store.One("library_notifications", "notification_id", id, collegeId);
+    });
+
+    [HttpPost("notifications/mark-all-read")]
+    public Task<IActionResult> MarkAllNotificationsAsRead([FromQuery] long collegeId) => Run("Mark all notifications read", async () =>
+    {
+        College(collegeId);
+        var count = await _store.MarkAllNotificationsRead(collegeId, Actor());
+        return new { count, message = "All notifications marked as read." };
+    });
+
+    // ============================================================
+    // REPORTS & ANALYTICS
+    // ============================================================
+
+    [HttpGet("reports/summary")]
+    public Task<IActionResult> ReportsSummary([FromQuery] long collegeId) => Run("Get library reports summary", async () =>
+    {
+        College(collegeId);
+        return await _store.GetReportsSummary(collegeId);
+    });
+
+    [HttpGet("reports/most-borrowed")]
+    public Task<IActionResult> MostBorrowedReport([FromQuery] long collegeId, [FromQuery] string? from = null, [FromQuery] string? to = null, [FromQuery] int limit = 10) => Run("Get most borrowed books report", async () =>
+    {
+        College(collegeId);
+        return await _store.GetMostBorrowedBooks(collegeId, from, to, limit);
+    });
+
+    [HttpGet("reports/overdue")]
+    public Task<IActionResult> OverdueReport([FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("Get overdue books report", async () =>
+    {
+        College(collegeId);
+        return await _store.GetOverdueReport(collegeId, page, pageSize);
+    });
 }
