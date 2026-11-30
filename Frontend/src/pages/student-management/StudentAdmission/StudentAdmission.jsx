@@ -508,11 +508,38 @@ function Field({ data, path, label, update, options, type = 'text', readOnly = f
     </label>
   )
 }
-function AddressFields({ data, prefix, update, errors, markTouched }) { return [['line1','Address Line 1'],['line2','Landmark (Optional)'],['town','Village / Town'],['city','City'],['district','District'],['state','State'],['country','Country'],['pincode','PIN Code']].map(([key,label]) => <Field key={key} data={data} path={`${prefix}.${key}`} label={label} update={update} error={errors[`${prefix}.${key}`]} markTouched={markTouched} />) }
+function AddressFields({ data, prefix, update, errors, markTouched }) {
+  return [
+    ['line1', 'Address Line 1'],
+    ['line2', 'Landmark (Optional)'],
+    ['pincode', 'PIN Code (Auto-fills Location)'],
+    ['town', 'Village / Town'],
+    ['city', 'City'],
+    ['district', 'District'],
+    ['state', 'State'],
+    ['country', 'Country'],
+  ].map(([key, label]) => (
+    <Field
+      key={key}
+      data={data}
+      path={`${prefix}.${key}`}
+      label={label}
+      update={update}
+      error={errors[`${prefix}.${key}`]}
+      markTouched={markTouched}
+    />
+  ))
+}
 function Breadcrumb({ tail }) { return <div className="sa-breadcrumb"><span>Student Management</span><FiChevronRight /><span>Admissions</span>{tail && <><FiChevronRight /><strong>{tail}</strong></>}</div> }
 
 function AdmissionFilters({ rows, query, setQuery, filters, setFilters, hidden = false }) {
-  const options = key => [...new Set(rows.map(item => key === 'status' ? item.status : key === 'feeStatus' ? admissionFeeStatus(item.fees?.paymentStatus) : key === 'quota' ? quota(item) : item.academic?.[key]).filter(Boolean))].sort()
+  const options = key => {
+    let sourceRows = rows
+    if (key === 'branch' && filters.course) {
+      sourceRows = rows.filter(item => (item.academic?.course || '').toLowerCase() === filters.course.toLowerCase())
+    }
+    return [...new Set(sourceRows.map(item => key === 'status' ? item.status : key === 'feeStatus' ? admissionFeeStatus(item.fees?.paymentStatus) : key === 'quota' ? quota(item) : item.academic?.[key]).filter(Boolean))].sort()
+  }
   const active = Object.entries(filters).filter(([,value]) => value)
   const clear = () => { setQuery(''); setFilters(Object.fromEntries(FILTERS.map(([key]) => [key, '']))) }
   return (
@@ -1179,12 +1206,67 @@ function DocumentsUpload({ data, update, notify }) {
   const choose = (key, file) => {
     if (!file) return
     if (!/\.(pdf|jpe?g|png|webp)$/i.test(file.name) || file.size > 5 * 1024 * 1024) { notify('Choose a PDF, JPG, PNG or WEBP document up to 5 MB.', 'error'); return }
-    update('documents.' + key, { ...(data.documents?.[key] || {}), file, name: file.name, uploaded: false, status: 'Pending' })
+    update('documents.' + key, { ...(data.documents?.[key] || {}), file, name: file.name, uploaded: false, status: 'Submitted' })
   }
-  return <section className="sa-documents"><header><h2>Supporting documents</h2><p>Select files now. Each upload is confirmed by the server when the student identity is available.</p></header><div className="sa-document-grid">{DOCUMENTS.map(([key,label]) => {
-    const document = data.documents?.[key]
-    return <article className="sa-document-item" key={key}><FiFileText /><div className="sa-document-copy"><strong>{label}</strong><span>{document?.file ? 'Selected — awaiting upload' : document?.uploaded || document?.id ? 'Uploaded' : document?.status || 'Not uploaded'}</span><small>{document?.name}</small></div><div className="sa-document-actions"><label className="sa-document-picker">{document?.file || document?.id ? 'Replace file' : 'Choose file'}<input aria-label={label + ' file'} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={event => { choose(key,event.target.files?.[0]); event.target.value = '' }} /></label><ProjectSelect aria-label={label + ' status'} value={document?.status || ''} onChange={event => update('documents.' + key,{ ...(document || {}), status:event.target.value })}><option value="">Select status</option><option value="Submitted">Submitted</option><option value="Pending">Pending</option></ProjectSelect>{(document?.id || document?.data) && <DocumentPreview document={document} studentId={data.studentId} />}{document?.file && <Button onClick={() => update('documents.' + key, { ...document, file: undefined, name: undefined })}>Clear selected file</Button>}</div></article>
-  })}</div></section>
+  return (
+    <section className="sa-documents">
+      <header>
+        <h2>Supporting documents</h2>
+        <p>Select files now. Each upload is confirmed by the server when the student identity is available.</p>
+      </header>
+      <div className="sa-document-grid">
+        {DOCUMENTS.map(([key, label]) => {
+          const document = data.documents?.[key]
+          const hasFile = Boolean(document?.file || document?.id || document?.data)
+          return (
+            <article className="sa-document-item" key={key}>
+              <FiFileText />
+              <div className="sa-document-copy">
+                <strong>{label}</strong>
+                <span>{document?.file ? 'Selected — awaiting upload' : document?.uploaded || document?.id ? 'Uploaded' : document?.status || 'Not uploaded'}</span>
+                <small>{document?.name}</small>
+              </div>
+              <div className="sa-document-actions">
+                <label className="sa-document-picker" title={hasFile ? 'Replace existing file' : 'Choose file from computer'}>
+                  <FiUploadCloud aria-hidden="true" />
+                  <span>{hasFile ? 'Replace file' : 'Choose file'}</span>
+                  <input
+                    aria-label={label + ' file'}
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                    onChange={event => {
+                      choose(key, event.target.files?.[0]);
+                      event.target.value = ''
+                    }}
+                  />
+                </label>
+                <ProjectSelect
+                  aria-label={label + ' status'}
+                  value={document?.status || (hasFile ? 'Submitted' : '')}
+                  onChange={event => update('documents.' + key, { ...(document || {}), status: event.target.value })}
+                >
+                  <option value="">Select status</option>
+                  <option value="Submitted">Submitted</option>
+                  <option value="Pending">Pending</option>
+                </ProjectSelect>
+                {(document?.id || document?.data) && <DocumentPreview document={document} studentId={data.studentId} />}
+                {document?.file && (
+                  <button
+                    type="button"
+                    className="sa-clear-file-btn"
+                    title="Remove selected file"
+                    onClick={() => update('documents.' + key, { ...document, file: undefined, name: undefined, status: 'Pending' })}
+                  >
+                    <FiTrash2 aria-hidden="true" /> Clear
+                  </button>
+                )}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </section>
+  )
 }
 function WizardStepper({ step, setStep, furthestStep, busy }) {
   const navRef = useRef(null), activeRef = useRef(null)
@@ -2686,7 +2768,7 @@ function AdmissionForm() {
     <Section key="identity" title="Student Identity" icon={FiUser} hint="Essential candidate identity and personal details.">{field('personal.firstName','First Name')}{field('personal.middleName','Middle Name (Optional)')}{field('personal.lastName','Last Name')}{field('personal.gender','Gender',['Female','Male','Non-binary'])}{field('personal.dob','Date of Birth',null,'date')}{field('personal.aadhaar','Aadhaar Number (Optional)')}</Section>,
     <><Section title="Contact Information" icon={FiPhone}>{field('contact.mobile','Student Mobile')}{field('contact.email','Student Email',null,'email')}</Section><Section title="Current Address" icon={FiHome}><AddressFields data={data} prefix="contact.currentAddress" update={update} errors={effectiveAddressErrors} markTouched={markTouched} />{pinStatus.current && <p className={`sa-pincode-status ${pinStatus.current.includes('filled') ? 'success' : ''}`}>{pinStatus.current}</p>}</Section><Section title="Permanent Address" icon={FiHome} action={<label className="sa-same-addr-check" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 650, color: 'var(--brand, #125AA8)' }}><input type="checkbox" checked={Boolean(data.contact.sameAddress)} onChange={event => update('contact.sameAddress', event.target.checked)} style={{ width: '15px', height: '15px', accentColor: 'var(--brand, #125AA8)', cursor: 'pointer' }} /><span>Same as current address</span></label>}>{!data.contact.sameAddress && <><AddressFields data={data} prefix="contact.permanentAddress" update={update} errors={effectiveAddressErrors} markTouched={markTouched} />{pinStatus.permanent && <p className={`sa-pincode-status ${pinStatus.permanent.includes('filled') ? 'success' : ''}`}>{pinStatus.permanent}</p>}</>}</Section></>,
     <Section title="Parent / Guardian Contact" icon={FiUsers} hint="Essential parent or guardian details for university records, emergency communication, and scholarship verification.">{field('parents.primaryContact','Primary Contact',['Father','Mother','Guardian'])}{field('parents.father.name', data.parents?.primaryContact === 'Mother' ? 'Mother Name' : data.parents?.primaryContact === 'Guardian' ? 'Guardian Name' : 'Father Name')}{data.parents?.primaryContact !== 'Mother' && field('parents.mother.name', 'Mother Name (Optional)')}{field('parents.father.mobile','Parent Mobile Number')}{field('parents.father.occupation','Parent Occupation (Optional)')}{field('parents.father.income','Annual Family Income',null,'number')}{field('parents.emergencyMobile','Emergency Contact Mobile')}</Section>,
-    <Section key="academic" title="Academic Enrollment" icon={FiBookOpen} hint="Select the academic program and branch placement for this student.">{field('academic.academicYear','Academic Year',null,'text',true)}{field('academic.admissionType','Admission Type',ADMISSION_TYPES)}{field('academic.quota','Admission Quota',ADMISSION_QUOTAS)}{data.academic.quota === 'Other' && field('academic.quotaOther','Specify Admission Quota')}{masterField('academic.course','academic.courseId','Program (Course)',courseOptions,!selectedCollegeId,[['academic.branchId','academic.branch']],true)}{masterField('academic.branch','academic.branchId','Branch / Specialization',branchOptions,!data.academic.courseId,[],true)}{departmentOptions.length > 0 && masterField('academic.department','academic.departmentId','Department (Auto-assigned / Optional)',departmentOptions,!selectedCollegeId,[],false)}<label className={`sa-field ${getFieldError('academic.semester') ? 'invalid' : ''}`}><span>Semester{data.academic.requiresSemesterSelection && <b> *</b>}</span><ProjectSelect value={data.academic.semesterId || ''} disabled={!masters.loaded || !data.academic.courseId || !data.academic.branchId} onChange={event => update('academic.semesterId', event.target.value)}><option value="">Select Semester</option>{data.academic.semesterId && !semesterOptions.some(item => same(item.id, data.academic.semesterId)) && <option value={data.academic.semesterId} disabled>{data.academic.semester || 'Saved semester'} (unavailable)</option>}{semesterOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</ProjectSelect>{getFieldError('academic.semester') && <small role="alert">{getFieldError('academic.semester')}</small>}{masters.loaded && data.academic.branchId && !semesterOptions.length && <small>No matching semesters are configured. Ask an administrator to configure a semester for this program, branch and academic year.</small>}</label>{field('academic.studentCategory','Student Category',['General','SC','ST','BC','EWS','Other'])}</Section>,
+    <Section key="academic" title="Academic Enrollment" icon={FiBookOpen} hint="Select the academic program and branch placement for this student.">{field('academic.academicYear','Academic Year',null,'text',true)}{field('academic.admissionType','Admission Type',ADMISSION_TYPES)}{field('academic.quota','Admission Quota',ADMISSION_QUOTAS)}{data.academic.quota === 'Other' && field('academic.quotaOther','Specify Admission Quota')}{masterField('academic.course','academic.courseId','Program (Course)',courseOptions,!selectedCollegeId,[['academic.branchId','academic.branch']],true)}{masterField('academic.branch','academic.branchId','Branch / Specialization',branchOptions,!data.academic.courseId,[],true)}{departmentOptions.length > 0 && masterField('academic.department','academic.departmentId',data.academic.branchId ? 'Department (Auto-assigned from Branch)' : 'Department (Auto-assigned / Optional)',departmentOptions,!selectedCollegeId || Boolean(data.academic.branchId),[],false)}<label className={`sa-field ${getFieldError('academic.semester') ? 'invalid' : ''}`}><span>Semester{data.academic.requiresSemesterSelection && <b> *</b>}</span><ProjectSelect value={data.academic.semesterId || ''} disabled={!masters.loaded || !data.academic.courseId || !data.academic.branchId} onChange={event => update('academic.semesterId', event.target.value)}><option value="">Select Semester</option>{data.academic.semesterId && !semesterOptions.some(item => same(item.id, data.academic.semesterId)) && <option value={data.academic.semesterId} disabled>{data.academic.semester || 'Saved semester'} (unavailable)</option>}{semesterOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</ProjectSelect>{getFieldError('academic.semester') && <small role="alert">{getFieldError('academic.semester')}</small>}{masters.loaded && data.academic.branchId && !semesterOptions.length && <small>No matching semesters are configured. Ask an administrator to configure a semester for this program, branch and academic year.</small>}</label>{field('academic.studentCategory','Student Category',['General','SC','ST','BC','EWS','Other'])}</Section>,
     <><Section title="10th / SSC (Optional Verification)" icon={FiBookOpen} hint="Secondary school verification details (can be entered during certificate verification).">{field('previousEducation.tenth.board','Board')}{field('previousEducation.tenth.institution','School Name')}{field('previousEducation.tenth.passingYear','Year of Passing')}{field('previousEducation.tenth.score','Percentage (0-100)',null,'number')}</Section><Section title="Intermediate / Diploma (Optional Verification)" icon={FiBookOpen} hint="Qualifying-education details for eligibility verification (can be entered during certificate verification).">{field('previousEducation.intermediate.board','Board / University')}{field('previousEducation.intermediate.institution','College Name')}{field('previousEducation.intermediate.passingYear','Year of Passing')}{field('previousEducation.intermediate.stream','Stream',['MPC','Other'])}{data.previousEducation.intermediate.stream === 'Other' && field('previousEducation.intermediate.streamOther','Specify Stream')}{field('previousEducation.intermediate.score','Percentage (0-100)',null,'number')}</Section></>,
     <><Section title="Application Information" icon={FiFileText} hint="Registration details.">{field('application.number','Registration Number',null,'text',true)}{field('application.date','Registration Date',null,'date',false)}{field('admission.batch','Batch')}</Section><Section title="Student Services" icon={FiHome}>{facilityPlans.error && <p role="alert">{facilityPlans.error}</p>}{field('admission.hostel','Hostel Required',['No','Yes'])}{data.admission.hostel === 'Yes' && field('admission.hostelPreference','Hostel Preference',data.personal.gender === 'Male' ? ['Boys Hostel'] : data.personal.gender === 'Female' ? ['Girls Hostel'] : ['Boys Hostel','Girls Hostel'],undefined,data.personal.gender === 'Male' || data.personal.gender === 'Female')}{field('admission.transport','Transportation Required',['No','Yes'])}{data.admission.transport === 'Yes' && field('admission.transportRoute','Transport Route',transportRouteOptions)}</Section></>,
     <div key="fees"><ApplicantFeeStructure data={data} update={update} error={errors['fees.paymentPlan']} masters={masters} setStep={setStep} /></div>,

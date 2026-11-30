@@ -1995,7 +1995,58 @@
 .student-admission .sa-field.invalid input {border-color:var(--danger)}.student-admission .sa-field small {font-size:11px;font-weight:400;color:var(--text-muted)}
 .student-admission .sa-field.wide {grid-column:1/-1}.student-admission .sa-wizard-actions {display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:14px 18px;border-top:1px solid var(--border);background:var(--surface)}
 .sa-wizard-actions>span {flex:1}.sa-sort {display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 16px;color:var(--text-muted);font-size:12px}.sa-sort select {padding:7px;background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:6px}
-.sa-document-picker {display:grid;gap:4px;color:var(--brand);font-size:12px}.sa-document-picker input {max-width:220px}.sa-document-copy small {overflow-wrap:anywhere;color:var(--text-muted)}
+.sa-document-picker {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--border-strong, #cbd5e1) !important;
+  background: var(--surface, #ffffff) !important;
+  color: var(--brand, #125aa8) !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  user-select: none !important;
+}
+.sa-document-picker:hover {
+  background: var(--brand-soft, #f0f7ff) !important;
+  border-color: var(--brand, #125aa8) !important;
+  color: var(--brand-hover, #0e4480) !important;
+}
+.sa-clear-file-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+  border: 1px solid #fca5a5 !important;
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+}
+.sa-clear-file-btn:hover {
+  background: #fee2e2 !important;
+  border-color: #ef4444 !important;
+}
+.sa-document-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+.sa-document-copy small {
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
 .student-admission .shared-view-dialog .cm-profile-view {padding:0}.student-admission .shared-view-dialog .cm-profile-card {border:0;box-shadow:none}.student-admission .shared-view-dialog .sa-breadcrumb {display:none}
 
 /* Keep the admission review content taller than the viewport scrollable inside
