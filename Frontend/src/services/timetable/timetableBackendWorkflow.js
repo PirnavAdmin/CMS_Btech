@@ -44,8 +44,8 @@ export const backendWorkflow = {
           errors.push(subject.name + ': the weekly target must divide into full sessions of ' + blockSize + ' periods.')
         else if (!draftOnly && periodsPerWeek > 0 && !periodSessions(config.periods, blockSize).length)
           errors.push(subject.name + ': no uninterrupted block of ' + blockSize + ' periods fits between breaks.')
-        if (!draftOnly && periodsPerWeek > 0 && !rooms.some(room => suitableRoom(subject, room)))
-          errors.push(subject.name + ': select a suitable classroom or lab.')
+        if (!draftOnly && periodsPerWeek > 0 && !rooms.some(room => suitableRoom(subject, room, sectionScope)))
+          errors.push(subject.name + ' (section ' + sectionId + '): select an eligible classroom or configure the laboratory subject mapping in Rooms Management.')
       }
       if (errors.length) throw new Error([...new Set(errors)].join('\n'))
     }
@@ -61,14 +61,12 @@ export const backendWorkflow = {
       const name = current?.name || `${live.sources.branches.find(row => same(row.id, scope.branchId))?.name} / ${sections.find(row => same(row.id, sectionId))?.name} / ${config.calendar.startDate}`
       const initial = !current?.entries.length
       const table = initial ? await service.setup({ ...scope, sectionId }, name, sectionConfig, { tableId: current?.id }) : current
-      if (draftOnly) {
-        saved.push(table)
-        continue
-      }
-      const generated = await service.generate(scope, table.name, config, { tableId: table.id, initial, replace })
-      saved.push({ ...table, ...generated, planning: table.planning })
+      saved.push(table)
     }
-    return saved
+    if (draftOnly) return saved
+    // Setup creates/reuses draft records; generation itself commits all entries or none.
+    const generated = await service.generateBatch(saved, config, { replace })
+    return saved.map(table => ({ ...table, ...generated.find(row => same(row.id, table.id)), planning: table.planning }))
   },
   async saveSetup(tables, config) {
     const live = await loadBackendWorkflow()

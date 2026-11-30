@@ -15,6 +15,7 @@ function setup(failPath = '', savedDetail = detail) {
   const api = Object.fromEntries(['get', 'post', 'put', 'remove'].map(method => [method, async (path, payload) => {
     calls.push({ method, path, payload })
     if (path === failPath) throw new Error('Backend failure')
+    if (path === '/generation-batches') return { results: payload.items.map(item => ({ timetableId: item.timetableId, addedCount: 2 })) }
     if (path === '/timetables' && method === 'post') return { timetableId: 8 }
     if (path === '/timetables') return [detail.timetable]
     if (path === '/timetables/8') return savedDetail
@@ -115,4 +116,20 @@ test('invalid timetable validity fails before any API mutations', async () => {
     await assert.rejects(service.setup(scope, 'CSE A', { calendar: dates }), /[Tt]imetable/)
     assert.equal(calls.length, 0)
   }
+})
+
+test('atomic generation sends draft IDs and revisions in one request', async () => {
+  const { service, calls } = setup()
+  const result = await service.generateBatch([{ id: '8', revision: 1 }], { rooms: ['id:5'] }, { replace: true })
+  const [request] = calls.filter(row => row.method === 'post')
+  assert.equal(request.path, '/generation-batches')
+  assert.equal(request.payload.items[0].timetableId, 8)
+  assert.equal(request.payload.items[0].expectedRevision, 1)
+  assert.equal(request.payload.replaceGenerated, true)
+  assert.equal(result[0].added, 2)
+})
+test('failed batch generation is not converted into successful detail', async () => {
+  const { service, calls } = setup('/generation-batches')
+  await assert.rejects(service.generateBatch([{ id: '8', revision: 1 }], { rooms: ['id:5'] }), /Backend failure/)
+  assert.equal(calls.length, 1)
 })

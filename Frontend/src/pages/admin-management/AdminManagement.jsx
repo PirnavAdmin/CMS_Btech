@@ -45,10 +45,12 @@ import useCollegeStateImports_default from '../../hooks/useCollegeState'
 import { collegeStorageKey as collegeScopeImports_collegeStorageKey } from '../../utils/collegeScope.js'
 import academicServiceImports_default from '../../services/academicService'
 import EmptyStateImports_default from '../../components/EmptyState'
+import LabSubjectMappings from '../../components/LabSubjectMappings.jsx'
 import roomServiceImports_default, { ROOM_TYPES as roomServiceImports_ROOM_TYPES, BUILDING_BLOCKS as roomServiceImports_BUILDING_BLOCKS, FLOORS as roomServiceImports_FLOORS, ROOM_FACILITIES as roomServiceImports_ROOM_FACILITIES, isLaboratoryRoom } from '../../services/roomService'
 import '../../styles/directory-search.css'
 import './AdminManagement.css'
 import { selectedCollegeId as readSelectedCollegeId, createCollegeScope } from '../../utils/collegeScope.js'
+import { getCampusSelection } from '../../utils/campusSelection.js'
 import CreateCollegeForm from './CreateCollegeForm.jsx'
 import { SYSTEM_MODULES as systemPermissionModules } from './systemPermissionModules.js'
 
@@ -6823,6 +6825,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const [selectedSectionId, setSelectedSectionId] = useState('')
   const [labSectionIds, setLabSectionIds] = useState([])
   const [labCandidates, setLabCandidates] = useState([])
+  const [labScope, setLabScope] = useState(null)
+  const visibleLabSelectionCount = labCandidates.filter(section =>
+    labSectionIds.includes(String(section.sectionId ?? section.id))).length
   const [allocationBusy, setAllocationBusy] = useState(false)
   const [labReady, setLabReady] = useState(false)
   const [labAllocationError, setLabAllocationError] = useState('')
@@ -7269,28 +7274,38 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     setAllocatingRoom(room)
     setLabReady(false)
     setLabAllocationError('')
+    setLabScope(null)
     setLabCandidates([])
     setLabSectionIds([])
     if (isLaboratoryRoom(room)) {
       setAllocationBusy(true)
       try {
-        const fresh = await roomService.getRoomPersisted(room.classroomId || room.id)
-        if (!isLaboratoryRoom(fresh)) throw new Error('The room is no longer listed as a laboratory. Refresh Rooms Management.')
-        const candidates = await sectionApi.getAll()
-        if (!Array.isArray(candidates)) throw new Error('Section details are unavailable. Reopen the room.')
+        const collegeId = String(readSelectedCollegeId() || '')
+        if (!collegeId) throw new Error('Select a college before allocating sections.')
+        const campusId = getCampusSelection(collegeId)
+        const [fresh, candidates] = await Promise.all([
+          roomService.getRoomPersisted(room.classroomId || room.id),
+          sectionApi.getAll({ collegeId, campusId }),
+        ])
+        if (String(readSelectedCollegeId()) !== collegeId || getCampusSelection(collegeId) !== campusId) {
+          throw new Error('The selected college or campus changed. Reopen the laboratory.')
+        }
+        if (!Array.isArray(candidates) || !isLaboratoryRoom(fresh)) throw new Error('Laboratory or section details are unavailable. Reopen the room.')
+        if (String(fresh.collegeId) !== collegeId || (campusId && fresh.campusId && String(fresh.campusId) !== campusId)) {
+          throw new Error('This laboratory is outside the selected college or campus.')
+        }
         const selected = [...fresh.labSections.map(x => String(x.sectionId ?? x.SectionId)), ...(fresh.sectionId ? [String(fresh.sectionId)] : [])]
         setLabSectionIds([...new Set(selected)])
-        setLabCandidates(candidates.filter(sec => {
+        setLabCandidates(createCollegeScope(collegeId)(candidates).filter(sec => {
           const secId = Number(sec.sectionId ?? sec.id)
           const campus = sec.campusId ?? sec.CampusId
-          const college = sec.collegeId ?? sec.CollegeId
-          return Number.isSafeInteger(secId) && secId > 0 && !['inactive','0','false'].includes(String(sec.status).toLowerCase()) && sec.isActive !== false && !sec.isArchived &&
-            (!college || String(college) === String(fresh.collegeId || readSelectedCollegeId())) &&
-            (!fresh.campusId || !campus || String(campus) === String(fresh.campusId))
+          const matchesCampus = !(campusId || fresh.campusId) || String(campus) === String(campusId || fresh.campusId)
+          return Number.isSafeInteger(secId) && secId > 0 && !['inactive','0','false'].includes(String(sec.status).toLowerCase()) && sec.isActive !== false && !sec.isArchived && matchesCampus
         }))
+        setLabScope({ collegeId, campusId })
         setAllocatingRoom(fresh)
         setLabReady(true)
-      } catch (err) { setLabAllocationError(err.message || 'Unable to load laboratory allocations.') }
+      } catch (err) { showError(err.message || 'Unable to load laboratory allocations.'); setAllocatingRoom(null) }
       finally { setAllocationBusy(false) }
       return
     }
@@ -7312,6 +7327,10 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     const targetRoomId = allocatingRoom.classroomId || allocatingRoom.id
     if (isLaboratoryRoom(allocatingRoom)) {
       if (!labReady || allocationBusy) return
+      if (!labScope || String(readSelectedCollegeId()) !== labScope.collegeId || getCampusSelection(labScope.collegeId) !== labScope.campusId) {
+        setLabAllocationError('The selected college or campus changed. Reopen the laboratory.')
+        return
+      }
       setLabAllocationError('')
       setAllocationBusy(true)
       try {
@@ -7705,17 +7724,16 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <div className="rooms-form-group" style={{ marginTop: '16px' }}>
                       {isLaboratoryRoom(allocatingRoom) ? (
                         <div>
-                          <label>Eligible laboratory sections ({labSectionIds.length} selected)</label>
-                          <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
+                          <label>Eligible laboratory sections ({visibleLabSelectionCount} selected)</label>
                           {labAllocationError && <p role="alert">{labAllocationError}</p>}
-                          {!labReady ? (allocationBusy && <p>Loading sections…</p>) : <div style={{maxHeight: 260, overflowY: 'auto'}}>
+                          <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
+                          {!labReady ? <p>Loading sections…</p> : <div style={{maxHeight: 260, overflowY: 'auto'}}>
                             {labCandidates.length === 0 && <p>No active sections found.</p>}
                             {labCandidates.map(sec => {
                               const id = String(sec.sectionId ?? sec.id)
                               const label = [sec.sectionName || sec.name, sec.sectionCode || sec.code, sec.branchName || sec.branch, sec.semesterName || sec.semester].filter(Boolean).join(' · ')
                               return <label key={id} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 0'}}><input type="checkbox" checked={labSectionIds.includes(id)} disabled={allocationBusy} onChange={e => setLabSectionIds(old => e.target.checked ? [...new Set([...old,id])] : old.filter(x => x !== id))}/><span>{label}</span></label>
                             })}
-                            {labSectionIds.filter(id => !labCandidates.some(sec => String(sec.sectionId ?? sec.id) === id)).map(id => <label key={id} style={{display:'flex',gap:8}}><input type="checkbox" checked disabled={allocationBusy} onChange={() => setLabSectionIds(old => old.filter(x => x !== id))}/> Existing section #{id} (not in current list; uncheck to remove)</label>)}
                           </div>}
                           <small>Save an empty selection to remove all laboratory eligibility. Existing timetable entries are not changed.</small>
                         </div>
@@ -8259,6 +8277,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                               <span>{room.labSections?.length || 0} eligible sections</span>
                               <small>{(room.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ')}</small>
                               <button type="button" className="rooms-allocate-action-btn" onClick={() => handleOpenAllocate(room)}><FiLink /> Manage Sections</button>
+                              <LabSubjectMappings key={room.classroomId || room.id} room={room} />
                             </div>
                           ) : room.assignedSection ? (
                             <div className="rooms-allocated-wrapper">
@@ -8390,17 +8409,16 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   <div className="rooms-form-group" style={{ marginTop: '16px' }}>
                     {isLaboratoryRoom(allocatingRoom) ? (
                         <div>
-                          <label>Eligible laboratory sections ({labSectionIds.length} selected)</label>
-                          <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
+                          <label>Eligible laboratory sections ({visibleLabSelectionCount} selected)</label>
                           {labAllocationError && <p role="alert">{labAllocationError}</p>}
-                          {!labReady ? (allocationBusy && <p>Loading sections…</p>) : <div style={{maxHeight: 260, overflowY: 'auto'}}>
+                          <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
+                          {!labReady ? <p>Loading sections…</p> : <div style={{maxHeight: 260, overflowY: 'auto'}}>
                             {labCandidates.length === 0 && <p>No active sections found.</p>}
                             {labCandidates.map(sec => {
                               const id = String(sec.sectionId ?? sec.id)
                               const label = [sec.sectionName || sec.name, sec.sectionCode || sec.code, sec.branchName || sec.branch, sec.semesterName || sec.semester].filter(Boolean).join(' · ')
                               return <label key={id} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 0'}}><input type="checkbox" checked={labSectionIds.includes(id)} disabled={allocationBusy} onChange={e => setLabSectionIds(old => e.target.checked ? [...new Set([...old,id])] : old.filter(x => x !== id))}/><span>{label}</span></label>
                             })}
-                            {labSectionIds.filter(id => !labCandidates.some(sec => String(sec.sectionId ?? sec.id) === id)).map(id => <label key={id} style={{display:'flex',gap:8}}><input type="checkbox" checked disabled={allocationBusy} onChange={() => setLabSectionIds(old => old.filter(x => x !== id))}/> Existing section #{id} (not in current list; uncheck to remove)</label>)}
                           </div>}
                           <small>Save an empty selection to remove all laboratory eligibility. Existing timetable entries are not changed.</small>
                         </div>

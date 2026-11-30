@@ -394,7 +394,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
   if (method === 'GET' && !bypassDedupe) {
-    const key = `${getAccessToken()}:${method}:${url}`
+    const key = `${getAccessToken()}:${method}:${url}:${options.headers?.['X-Campus-Id'] ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
@@ -1097,7 +1097,10 @@ const sectionUpdatePayload = (section) => ({
 })
 
 export const sectionApi = {
-  getAll: async () => listResponse(await request(API_ENDPOINTS.sections.list)),
+  getAll: async ({ collegeId, campusId } = {}) => listResponse(await request(
+    withQuery(API_ENDPOINTS.sections.list, { collegeId }),
+    campusId ? { headers: { 'X-Campus-Id': campusId } } : {},
+  )),
   getById: async (id) => (await request(API_ENDPOINTS.sections.detail(id)))?.data,
   create: async (section) => {
     let academicYearId = Number(section.academicYearId || 0)
@@ -2125,6 +2128,8 @@ export const userRoleMappingApi = {
 }
 
 export const roomApi = {
+  getLabSubjects: async (roomId, collegeId) => (await request(withQuery(endpoint(`/api/v1/rooms/${requiredId(roomId, 'Room ID')}/lab-subjects`), { collegeId })))?.data,
+  saveLabSubjects: async (roomId, collegeId, mappings) => (await jsonRequest(withQuery(endpoint(`/api/v1/rooms/${requiredId(roomId, 'Room ID')}/lab-subjects`), { collegeId }), 'PUT', { collegeId, mappings }))?.data,
   getAll: async (params) => listData(await request(withQuery(API_ENDPOINTS.rooms.list, params))),
   getOptions: async () => (await request(API_ENDPOINTS.rooms.options))?.data,
   getById: async (classroomId) => (await request(API_ENDPOINTS.rooms.detail(requiredId(classroomId, 'Room ID'))))?.data,
