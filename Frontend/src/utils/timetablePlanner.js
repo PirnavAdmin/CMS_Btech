@@ -36,13 +36,13 @@ export function calendarDays(calendar) {
 }
 
 export function roomOptions(sources, entries = []) {
-  const rooms = [...(sources.classrooms || []).filter(row => row.active !== false).map(row => ({ classroom: row.classroomName, roomId: row.classroomId, roomType: row.roomType })), ...sources.sections.filter(active).filter(row => row.room).map(row => ({ classroom: row.room, roomId: row.roomId ?? row.classroomId, roomType: row.roomType })), ...entries.filter(active)]
+  const rooms = [...(sources.classrooms || []).filter(row => row.active !== false).map(row => ({ classroom: row.classroomName, roomId: row.classroomId, roomType: row.roomType, eligiblePairs: row.eligiblePairs, assignedSectionId: row.assignedSectionId })), ...sources.sections.filter(active).filter(row => row.room).map(row => ({ classroom: row.room, roomId: row.roomId ?? row.classroomId, roomType: row.roomType })), ...entries.filter(active)]
   const result = new Map()
   for (const row of rooms.filter(row => key(row.classroom))) {
     const id = key(row.roomId ?? row.classroomId)
     const value = id ? `id:${id}` : `text:${roomKey(row)}`
     const previous = result.get(value)
-    result.set(value, { value, name: key(row.classroom), classroom: key(row.classroom), ...(id ? { roomId: id } : {}), roomType: row.roomType || previous?.roomType || '' })
+    result.set(value, { value, name: key(row.classroom), classroom: key(row.classroom), ...(id ? { roomId: id } : {}), roomType: row.roomType || previous?.roomType || '', eligiblePairs: row.eligiblePairs ?? previous?.eligiblePairs, assignedSectionId: row.assignedSectionId ?? previous?.assignedSectionId })
   }
   if (sources.classrooms) return [...result.values()].filter(room => sources.classrooms.some(row => row.active !== false && same(row.classroomId, room.roomId))).sort((a, b) => a.name.localeCompare(b.name))
   // When an authoritative ID exists, prefer it over a text-only alias.
@@ -56,7 +56,10 @@ export function sourcePeriods(entries = []) {
 
 export const isLabSubject = subject => /lab|practical/i.test(subject.subjectType || '')
 
-export function suitableRoom(subject, room) {
+export function suitableRoom(subject, room, scope = {}) {
+  if (scope.sectionId && Array.isArray(room.eligiblePairs) && isLabSubject(subject))
+    return room.eligiblePairs.some(pair => same(pair.sectionId, scope.sectionId) && same(pair.subjectId, subject.id))
+  if (scope.sectionId && room.assignedSectionId && !isLabSubject(subject) && !same(room.assignedSectionId, scope.sectionId)) return false
   if (!room.roomType) return true
   if (isLabSubject(subject)) return /lab|workshop|drawing/i.test(room.roomType)
   if (/theory|lecture|tutorial/i.test(subject.subjectType || '')) return !/lab|workshop|drawing/i.test(room.roomType)
@@ -69,7 +72,7 @@ export function subjectRequirements(sources, scope, overrides = {}) {
     const counts = [...new Set(allocations.map(row => Number(row.periodsPerWeek)).filter(value => Number.isInteger(value) && value > 0))]
     const explicit = overrides[key(subject.id)] || {}
     const count = explicit.periodsPerWeek !== undefined && explicit.periodsPerWeek !== '' ? Number(explicit.periodsPerWeek) : counts.length === 1 ? counts[0] : 0
-    const blockSize = isLabSubject(subject) ? 2 : explicit.blockSize !== undefined && explicit.blockSize !== '' ? Number(explicit.blockSize) : 1
+    const blockSize = explicit.blockSize !== undefined && explicit.blockSize !== '' ? Number(explicit.blockSize) : isLabSubject(subject) ? 2 : 1
     return { subject, faculty: eligibleFaculty(sources.faculty, sources.allocations, subject.id, scope), periodsPerWeek: count, blockSize, source: explicit.periodsPerWeek !== undefined && explicit.periodsPerWeek !== '' ? 'Planning setting' : counts.length === 1 ? 'Faculty allocation' : 'Not configured' }
   })
 }
@@ -115,7 +118,7 @@ export function entryPlanningErrors(row, config, sources, scope, allEntries = []
     : 0
   if (requirement && (groupedDuration || periods.length) !== requirement.blockSize)
     errors.push('Class duration must match the configured consecutive periods per session.')
-  if (requirement && room && !suitableRoom(requirement.subject, room)) errors.push('Subject type requires a suitable classroom or lab.')
+  if (requirement && room && !suitableRoom(requirement.subject, room, scope)) errors.push('Subject type requires a suitable classroom or lab.')
   return errors
 }
 
@@ -157,7 +160,7 @@ export function generateTimetable({ scope, sources, config, existing = [], occup
         for (const block of blocks) {
           for (const faculty of item.faculty) {
             for (const room of rooms) {
-              if (!suitableRoom(item.subject, room)) continue
+              if (!suitableRoom(item.subject, room, scope)) continue
               const candidate = { calendar: config.calendar, subjectId: key(item.subject.id), facultyId: key(faculty.id), sectionId: scope.sectionId, dayOfWeek, startTime: block[0].startTime, endTime: block.at(-1).endTime, timetableSlotId: block[0].id, periodIds: block.map(row => row.id), classroom: room.classroom, ...(room.roomId ? { roomId: room.roomId } : {}), entryType: item.subject.subjectType || '', generated: true }
               if (!conflictsFor(candidate, [...occupied, ...entries.map(row => ({ ...row, sectionId: scope.sectionId }))]).length) { chosen = candidate; break }
             }

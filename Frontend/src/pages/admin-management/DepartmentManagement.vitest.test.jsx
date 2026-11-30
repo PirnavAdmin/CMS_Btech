@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { DepartmentManagement } from './AdminManagement'
 import eventBus, { ERP_EVENTS } from '../../services/eventBus'
@@ -69,6 +69,14 @@ test('failed directory loads expose retry and no stale records', async () => {
  getDepartments.mockRejectedValueOnce({ response: { status: 403 } }); mount(); const retry = await screen.findByRole('button', { name: 'Retry' }); expect(screen.queryByRole('table')).toBeNull()
  fireEvent.click(retry); await screen.findByRole('table'); expect(getDepartments).toHaveBeenCalledTimes(2)
 })
+test('the Departments table reloads when Add Program saves a department in the selected college', async () => {
+ mount()
+ await screen.findByRole('button', { name: 'Edit Department A' })
+ fixture.rows = [...fixture.rows, record(8, { departmentName: 'Commerce', departmentCode: 'COM' })]
+ act(() => eventBus.emit(ERP_EVENTS.DEPARTMENT_SAVED, { collegeId: '7', departmentId: '8' }))
+ expect(await screen.findByRole('button', { name: 'Edit Commerce' })).toBeTruthy()
+ expect(getDepartments).toHaveBeenCalledTimes(2)
+})
 test('empty directory retains Add Department and selected college when opening a form', async () => {
  fixture.rows = []; mount(); await screen.findByRole('heading', { name: 'No departments have been added yet.' })
  const empty = screen.getByRole('heading', { name: 'No departments have been added yet.' }).closest('.erp-empty-state'); fireEvent.click(within(empty).getByRole('button', { name: 'Add Department' }))
@@ -125,7 +133,7 @@ test('deletion uses the saved department ID after confirmation', async () => {
 })
 
 test('separates department types and creates a Non-Course Department from its view', async () => {
- fixture.rows = [record(), record(2, { departmentName: 'Administration', departmentType: 'NON_COURSE' })]
+ fixture.rows = [record(), record(2, { departmentName: 'Administration', departmentType: 'NON_COURSE', unitType: 'SUPPORT' })]
  createDepartment.mockImplementationOnce(async payload => {
    const saved = record(3, payload)
    fixture.rows.push(saved)
@@ -136,11 +144,15 @@ test('separates department types and creates a Non-Course Department from its vi
  expect(screen.queryByText('Administration')).toBeNull()
  fireEvent.click(screen.getByRole('button', { name: 'Non-Course Departments' }))
  expect(screen.getByText('Administration')).toBeTruthy()
+ expect(screen.getByText('Support')).toBeTruthy()
+ expect(screen.getByRole('columnheader', { name: 'Assigned Members' })).toBeTruthy()
+ expect(screen.queryByRole('columnheader', { name: 'Linked Branches' })).toBeNull()
  expect(screen.queryByText('Department A')).toBeNull()
  fireEvent.click(screen.getByRole('button', { name: 'Add Department' }))
  await screen.findByRole('dialog', { name: 'Add Department' })
  fill()
+ fireEvent.change(screen.getByLabelText(/Unit Type/), { target: { value: 'COMMON_TEACHING' } })
  fireEvent.click(screen.getByRole('button', { name: 'Create Department' }))
  expect(await screen.findByText('Computer Science')).toBeTruthy()
- expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({ departmentType: 'NON_COURSE' }))
+ expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({ departmentType: 'NON_COURSE', unitType: 'COMMON_TEACHING' }))
 })

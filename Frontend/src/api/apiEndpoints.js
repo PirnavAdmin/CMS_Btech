@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://spring-wyoming-denied-lewis.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://agencies-marie-faster-leading.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -394,7 +394,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
   if (method === 'GET' && !bypassDedupe) {
-    const key = `${getAccessToken()}:${method}:${url}`
+    const key = `${getAccessToken()}:${method}:${url}:${options.headers?.['X-Campus-Id'] ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
@@ -1097,7 +1097,10 @@ const sectionUpdatePayload = (section) => ({
 })
 
 export const sectionApi = {
-  getAll: async () => listResponse(await request(API_ENDPOINTS.sections.list)),
+  getAll: async ({ collegeId, campusId } = {}) => listResponse(await request(
+    withQuery(API_ENDPOINTS.sections.list, { collegeId }),
+    campusId ? { headers: { 'X-Campus-Id': campusId } } : {},
+  )),
   getById: async (id) => (await request(API_ENDPOINTS.sections.detail(id)))?.data,
   create: async (section) => {
     let academicYearId = Number(section.academicYearId || 0)
@@ -1962,6 +1965,16 @@ export async function lookupIndianPincode(pincode) {
     const knownLocations = {
       '500072': { town: 'Kukatpally', city: 'Hyderabad', district: 'Medchal Malkajgiri', state: 'Telangana', country: 'India' },
       '500073': { town: 'Srinagar Colony', city: 'Hyderabad', district: 'Hyderabad', state: 'Telangana', country: 'India' },
+      '500081': { town: 'Madhapur', city: 'Hyderabad', district: 'Rangareddy', state: 'Telangana', country: 'India' },
+      '500032': { town: 'Gachibowli', city: 'Hyderabad', district: 'Rangareddy', state: 'Telangana', country: 'India' },
+      '500001': { town: 'Abids', city: 'Hyderabad', district: 'Hyderabad', state: 'Telangana', country: 'India' },
+      '500085': { town: 'KPHB Colony', city: 'Hyderabad', district: 'Medchal Malkajgiri', state: 'Telangana', country: 'India' },
+      '520001': { town: 'One Town', city: 'Vijayawada', district: 'NTR', state: 'Andhra Pradesh', country: 'India' },
+      '520010': { town: 'Benz Circle', city: 'Vijayawada', district: 'Krishna', state: 'Andhra Pradesh', country: 'India' },
+      '522002': { town: 'Brodipet', city: 'Guntur', district: 'Guntur', state: 'Andhra Pradesh', country: 'India' },
+      '530001': { town: 'Town Area', city: 'Visakhapatnam', district: 'Visakhapatnam', state: 'Andhra Pradesh', country: 'India' },
+      '517501': { town: 'Tirupati Town', city: 'Tirupati', district: 'Tirupati', state: 'Andhra Pradesh', country: 'India' },
+      '506001': { town: 'Warangal HO', city: 'Warangal', district: 'Warangal', state: 'Telangana', country: 'India' },
     }
     if (knownLocations[digits]) return knownLocations[digits]
     throw error
@@ -2125,6 +2138,8 @@ export const userRoleMappingApi = {
 }
 
 export const roomApi = {
+  getLabSubjects: async (roomId, collegeId) => (await request(withQuery(endpoint(`/api/v1/rooms/${requiredId(roomId, 'Room ID')}/lab-subjects`), { collegeId })))?.data,
+  saveLabSubjects: async (roomId, collegeId, mappings) => (await jsonRequest(withQuery(endpoint(`/api/v1/rooms/${requiredId(roomId, 'Room ID')}/lab-subjects`), { collegeId }), 'PUT', { collegeId, mappings }))?.data,
   getAll: async (params) => listData(await request(withQuery(API_ENDPOINTS.rooms.list, params))),
   getOptions: async () => (await request(API_ENDPOINTS.rooms.options))?.data,
   getById: async (classroomId) => (await request(API_ENDPOINTS.rooms.detail(requiredId(classroomId, 'Room ID'))))?.data,

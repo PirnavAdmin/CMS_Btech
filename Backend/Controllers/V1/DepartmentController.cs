@@ -37,11 +37,16 @@ namespace BTech.Controllers.V1
                 });
             }
 
+            var departmentType = request.DepartmentType ?? Department.CourseType;
+            if (departmentType == Department.NonCourseType && !Department.IsNonCourseUnit(request.UnitType))
+                return BadRequest(new { success = false, message = "Choose Common Teaching or Support for a Non-Course Department." });
+
             var department = new Department
             {
                 DepartmentName = request.DepartmentName.Trim(),
                 DepartmentCode = request.DepartmentCode.Trim(),
-                DepartmentType = request.DepartmentType ?? Department.CourseType,
+                DepartmentType = departmentType,
+                UnitType = departmentType == Department.NonCourseType ? request.UnitType : null,
                 CollegeId = request.CollegeId,
 
                 // ADDED - HOD
@@ -303,7 +308,15 @@ namespace BTech.Controllers.V1
                 });
             }
 
-            if (request.DepartmentType == Department.NonCourseType && department.DepartmentType != Department.NonCourseType &&
+            var departmentType = request.DepartmentType ?? department.DepartmentType;
+            var unitType = request.UnitType ?? department.UnitType;
+            if (departmentType == Department.NonCourseType &&
+                ((request.DepartmentType != null || request.UnitType != null) && !Department.IsNonCourseUnit(unitType)))
+            {
+                return BadRequest(new { success = false, message = "Choose Common Teaching or Support for a Non-Course Department." });
+            }
+
+            if (departmentType == Department.NonCourseType && department.DepartmentType != Department.NonCourseType &&
                 (await _context.Courses.AnyAsync(course => course.DepartmentId == id && course.DeletedAt == null) ||
                  await _context.Branches.AnyAsync(branch => branch.DepartmentId == id && branch.DeletedAt == null)))
             {
@@ -314,7 +327,8 @@ namespace BTech.Controllers.V1
                 });
             }
 
-            department.DepartmentType = request.DepartmentType ?? department.DepartmentType;
+            department.DepartmentType = departmentType;
+            department.UnitType = departmentType == Department.NonCourseType ? unitType : null;
             department.DepartmentCode =
                 request.DepartmentCode.Trim();
 
@@ -442,6 +456,7 @@ namespace BTech.Controllers.V1
                     department.DepartmentName,
 
                 DepartmentType = department.DepartmentType,
+                UnitType = department.UnitType,
 
                 DepartmentCode =
                     department.DepartmentCode,

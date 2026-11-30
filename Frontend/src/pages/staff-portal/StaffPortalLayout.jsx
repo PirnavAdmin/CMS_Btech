@@ -55,7 +55,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   }
 
   return (
-    <div className={`dashboard-layout portal-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`dashboard-layout portal-shell staff-portal-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
         type="button"
@@ -226,7 +226,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         </header>
 
         {/* Workspace Container */}
-        <div className="page-content portal-workspace staff-portal-workspace">
+        <div className={`page-content portal-workspace staff-portal-workspace ${currentScreen === 'duty-roster' ? 'staff-portal-workspace--roster' : ''}`}>
           {/* Breadcrumb */}
           <nav className="app-breadcrumb" aria-label="Breadcrumb">
             <Link to="/staff-portal/dashboard">Home</Link>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { FiAlertCircle, FiArrowRight, FiBell, FiCalendar, FiCheck, FiCheckCircle, FiClock, FiFileText, FiInbox, FiMapPin, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
+import { Link } from 'react-router-dom'
+import { FiArrowRight, FiBell, FiCalendar, FiCheckCircle, FiClock, FiFileText, FiInbox, FiMapPin, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage } from '../../auth/auth.js'
 import {
   getDashboardMetrics,
@@ -12,29 +12,11 @@ import {
 import './staff-portal.css'
 
 export default function StaffDashboard() {
-  const navigate = useNavigate()
   const userName = getAuthStorage()?.getItem('btech-user-name')?.trim() || STAFF_USER.name
 
   // Interactive local states
-  const [attendanceMarked, setAttendanceMarked] = useState(false)
-  const [toastMessage, setToastMessage] = useState('')
-  const [quickLeaveOpen, setQuickLeaveOpen] = useState(false)
   const [selectedNotice, setSelectedNotice] = useState(null)
   const [selectedEvent, setSelectedEvent] = useState(null)
-
-  const showToast = msg => {
-    setToastMessage(msg)
-    setTimeout(() => setToastMessage(''), 3500)
-  }
-
-  const handleMarkAttendance = () => {
-    if (attendanceMarked) {
-      showToast('Attendance already recorded for today at 08:30 AM.')
-      return
-    }
-    setAttendanceMarked(true)
-    showToast('Success: Check-in recorded at 08:30 AM (Chemistry Lab 102).')
-  }
 
   return (
     <div className="sp-page sp-dashboard-page">
@@ -65,23 +47,15 @@ export default function StaffDashboard() {
               </div>
 
               <div className="sp-welcome-actions">
-                <button
-                  type="button"
-                  className="sp-btn-primary"
-                  onClick={handleMarkAttendance}
-                >
+                <Link className="sp-btn-primary" to="/staff-portal/my-attendance">
                   <FiCheckCircle />
-                  {attendanceMarked ? 'Attendance Marked (08:30 AM)' : 'Mark Attendance'}
-                </button>
+                  View attendance
+                </Link>
 
-                <button
-                  type="button"
-                  className="sp-btn-secondary"
-                  onClick={() => setQuickLeaveOpen(true)}
-                >
+                <Link className="sp-btn-secondary" to="/staff-portal/leave">
                   <FiCalendar />
                   Apply Leave
-                </button>
+                </Link>
 
                 <Link className="sp-link-action" to="/staff-portal/duty-roster">
                   View my duty roster <FiArrowRight aria-hidden="true" />
@@ -274,53 +248,6 @@ export default function StaffDashboard() {
           </div>
       </div>
 
-      {/* Quick Apply Leave Dialog */}
-      {quickLeaveOpen && (
-        <dialog className="portal-dialog" open style={{ zIndex: 9999 }}>
-          <header>
-            <h2>Apply for Leave</h2>
-            <button
-              type="button"
-              onClick={() => setQuickLeaveOpen(false)}
-              aria-label="Close dialog"
-            >
-              <FiX />
-            </button>
-          </header>
-          <p>Submit a leave application for approval by your reporting officer.          </p>
-          <form
-            onSubmit={e => e.preventDefault()}
-          >
-            <div className="portal-field">
-              <label htmlFor="leave-type">Leave Type</label>
-              <select id="leave-type" required defaultValue="Casual Leave">
-                <option value="Casual Leave">Casual Leave (Balance: 6)</option>
-                <option value="Sick Leave">Sick Leave (Balance: 5)</option>
-                <option value="Earned Leave">Earned Leave (Balance: 3)</option>
-              </select>
-            </div>
-            <p role="status" className="portal-feedback error">Leave requests cannot be submitted because the date fields have been removed. Contact HR or an administrator to arrange leave.</p>
-            <div className="portal-field">
-              <label htmlFor="leave-reason">Reason</label>
-              <textarea
-                id="leave-reason"
-                required
-                rows={3}
-                placeholder="Brief reason for leave request..."
-              />
-            </div>
-            <div className="portal-actions">
-              <button type="button" onClick={() => setQuickLeaveOpen(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="primary" disabled>
-                Submit Application
-              </button>
-            </div>
-          </form>
-        </dialog>
-      )}
-
       {/* Notice Detail Dialog */}
       {selectedNotice && (
         <dialog className="portal-dialog" open style={{ zIndex: 9999 }}>
@@ -396,13 +323,6 @@ export default function StaffDashboard() {
         </dialog>
       )}
 
-      {/* Interactive Toast Notification */}
-      {toastMessage && (
-        <div className="sp-toast" role="status">
-          <FiCheck />
-          <span>{toastMessage}</span>
-        </div>
-      )}
     </div>
   )
 }

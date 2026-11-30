@@ -245,4 +245,510 @@ internal sealed class LibraryStore
         await Audit(db, tx, collegeId, actor, "FINE", id, "BALANCE_WAIVED", new { r.Reason, waivedAmount = Convert.ToDecimal(fine.fine_amount) - Convert.ToDecimal(fine.paid_amount) }, Convert.ToInt64(issue.book_id), Convert.ToInt64(issue.student_id), Convert.ToInt64(fine.issue_id), id);
         return id;
     });
+
+    // ============================================================
+    // MISSING OPERATIONS FOR LIBRARIAN PORTAL
+    // ============================================================
+
+    public async Task EnsureMissingTablesExist(long collegeId)
+    {
+        try
+        {
+            await using var db = new MySqlConnection(_connectionString);
+            await db.OpenAsync();
+            await db.ExecuteAsync("""
+                CREATE TABLE IF NOT EXISTS library_authors_publishers (
+                    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    type VARCHAR(30) NOT NULL,
+                    name VARCHAR(200) NOT NULL,
+                    books VARCHAR(500) NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_by BIGINT NULL,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL,
+                    KEY idx_library_ap_college (college_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS library_inventory (
+                    inventory_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    book_id BIGINT NOT NULL,
+                    accession_no VARCHAR(50) NOT NULL,
+                    shelf_location VARCHAR(100) NULL,
+                    `condition` VARCHAR(30) NOT NULL DEFAULT 'Available',
+                    remarks VARCHAR(500) NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_by BIGINT NULL,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL,
+                    UNIQUE KEY uq_library_inv_acc (college_id, accession_no),
+                    KEY idx_library_inv_college (college_id),
+                    KEY idx_library_inv_book (book_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS library_reservations (
+                    reservation_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    book_id BIGINT NOT NULL,
+                    student_id BIGINT NULL,
+                    faculty_id BIGINT NULL,
+                    member_name VARCHAR(200) NULL,
+                    member_type VARCHAR(50) NOT NULL DEFAULT 'Student',
+                    request_date DATE NOT NULL,
+                    status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+                    remarks VARCHAR(500) NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_by BIGINT NULL,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL,
+                    KEY idx_library_res_college (college_id),
+                    KEY idx_library_res_book (book_id),
+                    KEY idx_library_res_status (status)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS library_faculty_accounts (
+                    account_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    employee_id VARCHAR(50) NOT NULL,
+                    name VARCHAR(200) NOT NULL,
+                    department VARCHAR(100) NOT NULL,
+                    membership_status VARCHAR(30) NOT NULL DEFAULT 'Active',
+                    borrow_limit INT NOT NULL DEFAULT 5,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_by BIGINT NULL,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL,
+                    UNIQUE KEY uq_library_fac_emp (college_id, employee_id),
+                    KEY idx_library_fac_college (college_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS library_fine_rules (
+                    rule_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    fine_per_day DECIMAL(10,2) NOT NULL DEFAULT 5.00,
+                    grace_period_days INT NOT NULL DEFAULT 0,
+                    maximum_fine DECIMAL(10,2) NOT NULL DEFAULT 500.00,
+                    lost_book_charge DECIMAL(10,2) NOT NULL DEFAULT 1200.00,
+                    damaged_book_charge DECIMAL(10,2) NOT NULL DEFAULT 300.00,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL,
+                    UNIQUE KEY uq_library_fine_rules_col (college_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS library_settings (
+                    setting_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    library_name VARCHAR(200) NOT NULL DEFAULT 'Central Library',
+                    opening_time VARCHAR(10) NOT NULL DEFAULT '08:00',
+                    closing_time VARCHAR(10) NOT NULL DEFAULT '18:00',
+                    max_student_books INT NOT NULL DEFAULT 3,
+                    max_faculty_books INT NOT NULL DEFAULT 5,
+                    borrowing_days INT NOT NULL DEFAULT 14,
+                    renewal_limit INT NOT NULL DEFAULT 2,
+                    reservation_limit INT NOT NULL DEFAULT 2,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL,
+                    UNIQUE KEY uq_library_settings_col (college_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS library_notifications (
+                    notification_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    title VARCHAR(255) NOT NULL,
+                    detail VARCHAR(1000) NOT NULL,
+                    notification_type VARCHAR(50) NOT NULL DEFAULT 'GENERAL',
+                    is_read TINYINT(1) NOT NULL DEFAULT 0,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    read_at DATETIME NULL,
+                    created_by BIGINT NULL,
+                    KEY idx_library_notif_col (college_id),
+                    KEY idx_library_notif_read (is_read)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+                """);
+        }
+        catch { }
+    }
+
+    public Task<long> RenewIssue(long id, long collegeId, LibraryRenewRequest r, long actor) => Write(async (db, tx) =>
+    {
+        var issue = await Lock(db, tx, "library_issues", "issue_id", id, collegeId);
+        Require((string)issue.status is "ISSUED" or "OVERDUE", "Only active or overdue issues can be renewed.", 409);
+        Require(r.DueDate.Date >= DateTime.Today, "New due date cannot be in the past.");
+        Require(r.DueDate.Date > ((DateTime)issue.issue_date).Date, "New due date must be after the issue date.");
+        var oldDueDate = (DateTime)issue.due_date;
+        await db.ExecuteAsync("UPDATE library_issues SET due_date=@dueDate, status='ISSUED', remarks=COALESCE(@remarks, remarks) WHERE issue_id=@id AND college_id=@collegeId",
+            new { dueDate = r.DueDate.Date, remarks = Optional(r.Remarks), id, collegeId }, tx);
+        await Audit(db, tx, collegeId, actor, "ISSUE", id, "RENEWED", new { oldDueDate, newDueDate = r.DueDate.Date, r.Remarks },
+            Convert.ToInt64(issue.book_id), Convert.ToInt64(issue.student_id), id);
+        return id;
+    });
+
+    public Task<long> SaveAuthorPublisher(long? id, LibraryAuthorPublisherRequest r, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(r.CollegeId);
+        r.Name = Text(r.Name, "Name");
+        r.Type = Text(r.Type, "Type");
+        Require(r.Type is "Author" or "Publisher", "Type must be 'Author' or 'Publisher'.");
+        if (id.HasValue) await Lock(db, tx, "library_authors_publishers", "id", id.Value, r.CollegeId);
+        var args = new { r.CollegeId, r.Type, r.Name, Books = Optional(r.Books), actor, id };
+        if (id.HasValue)
+        {
+            await db.ExecuteAsync("UPDATE library_authors_publishers SET type=@Type, name=@Name, books=@Books, updated_by=@actor WHERE id=@id AND college_id=@CollegeId", args, tx);
+        }
+        else
+        {
+            id = await db.ExecuteScalarAsync<long>("INSERT INTO library_authors_publishers (college_id, type, name, books, created_by) VALUES (@CollegeId, @Type, @Name, @Books, @actor); SELECT LAST_INSERT_ID();", args, tx);
+        }
+        await Audit(db, tx, r.CollegeId, actor, "AUTHOR_PUBLISHER", id!.Value, args.id.HasValue ? "UPDATED" : "CREATED", r);
+        return id.Value;
+    });
+
+    public Task<long> DeleteAuthorPublisher(long id, long collegeId, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        var old = await Lock(db, tx, "library_authors_publishers", "id", id, collegeId);
+        await db.ExecuteAsync("DELETE FROM library_authors_publishers WHERE id=@id AND college_id=@collegeId", new { id, collegeId }, tx);
+        await Audit(db, tx, collegeId, actor, "AUTHOR_PUBLISHER", id, "DELETED", (object)old);
+        return id;
+    });
+
+    public Task<long> SaveInventoryCopy(long? id, LibraryInventoryRequest r, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(r.CollegeId);
+        r.AccessionNo = Text(r.AccessionNo, "AccessionNo");
+        var book = await Lock(db, tx, "library_books", "book_id", r.BookId, r.CollegeId);
+        if (id.HasValue) await Lock(db, tx, "library_inventory", "inventory_id", id.Value, r.CollegeId);
+        var duplicate = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM library_inventory WHERE college_id=@CollegeId AND (@id IS NULL OR inventory_id<>@id) AND LOWER(TRIM(accession_no))=LOWER(@AccessionNo)", new { r.CollegeId, r.AccessionNo, id }, tx);
+        Require(duplicate == 0, "Accession number already exists in inventory.", 409);
+        var args = new { r.CollegeId, r.BookId, r.AccessionNo, ShelfLocation = Optional(r.ShelfLocation) ?? (string?)book.shelf_location, Condition = Optional(r.Condition) ?? "Available", Remarks = Optional(r.Remarks), actor, id };
+        if (id.HasValue)
+        {
+            await db.ExecuteAsync("UPDATE library_inventory SET accession_no=@AccessionNo, shelf_location=@ShelfLocation, `condition`=@Condition, remarks=@Remarks, updated_by=@actor WHERE inventory_id=@id AND college_id=@CollegeId", args, tx);
+        }
+        else
+        {
+            id = await db.ExecuteScalarAsync<long>("INSERT INTO library_inventory (college_id, book_id, accession_no, shelf_location, `condition`, remarks, created_by) VALUES (@CollegeId, @BookId, @AccessionNo, @ShelfLocation, @Condition, @Remarks, @actor); SELECT LAST_INSERT_ID();", args, tx);
+            await db.ExecuteAsync("UPDATE library_books SET total_copies = total_copies + 1, available_copies = available_copies + 1 WHERE book_id=@BookId", new { r.BookId }, tx);
+        }
+        await Audit(db, tx, r.CollegeId, actor, "INVENTORY", id!.Value, args.id.HasValue ? "UPDATED" : "CREATED", r, bookId: r.BookId);
+        return id.Value;
+    });
+
+    public Task<long> SetInventoryCondition(long id, long collegeId, string condition, string? remarks, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        condition = Text(condition, "Condition");
+        Require(new[] { "Available", "Damaged", "Lost", "Missing", "Withdrawn" }.Contains(condition), "Invalid inventory condition.");
+        var item = await Lock(db, tx, "library_inventory", "inventory_id", id, collegeId);
+        var oldCondition = (string)item.condition;
+        var bookId = Convert.ToInt64(item.book_id);
+        await db.ExecuteAsync("UPDATE library_inventory SET `condition`=@condition, remarks=COALESCE(@remarks, remarks), updated_by=@actor WHERE inventory_id=@id AND college_id=@collegeId", new { condition, remarks = Optional(remarks), actor, id, collegeId }, tx);
+        if (oldCondition == "Available" && condition != "Available")
+            await db.ExecuteAsync("UPDATE library_books SET available_copies = GREATEST(0, available_copies - 1) WHERE book_id=@bookId", new { bookId }, tx);
+        else if (oldCondition != "Available" && condition == "Available")
+            await db.ExecuteAsync("UPDATE library_books SET available_copies = LEAST(total_copies, available_copies + 1) WHERE book_id=@bookId", new { bookId }, tx);
+        await Audit(db, tx, collegeId, actor, "INVENTORY", id, "CONDITION_CHANGED", new { oldCondition, newCondition = condition, remarks }, bookId: bookId);
+        return id;
+    });
+
+    public Task<long> DeleteInventoryCopy(long id, long collegeId, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        var item = await Lock(db, tx, "library_inventory", "inventory_id", id, collegeId);
+        var bookId = Convert.ToInt64(item.book_id);
+        var isAvailable = (string)item.condition == "Available";
+        await db.ExecuteAsync("DELETE FROM library_inventory WHERE inventory_id=@id AND college_id=@collegeId", new { id, collegeId }, tx);
+        await db.ExecuteAsync("UPDATE library_books SET total_copies = GREATEST(1, total_copies - 1)" + (isAvailable ? ", available_copies = GREATEST(0, available_copies - 1)" : "") + " WHERE book_id=@bookId", new { bookId }, tx);
+        await Audit(db, tx, collegeId, actor, "INVENTORY", id, "DELETED", (object)item, bookId: bookId);
+        return id;
+    });
+
+    public Task<long> SaveReservation(long? id, LibraryReservationRequest r, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(r.CollegeId);
+        var book = await Lock(db, tx, "library_books", "book_id", r.BookId, r.CollegeId);
+        Require(Convert.ToInt32(book.status) == 1, "Book must be active to reserve.", 409);
+        var memberName = Optional(r.MemberName);
+        if (string.IsNullOrWhiteSpace(memberName) && r.StudentId.HasValue)
+        {
+            var studentName = await db.QuerySingleOrDefaultAsync<string>("SELECT full_name FROM students WHERE student_id=@StudentId AND college_id=@CollegeId", r, tx);
+            memberName = studentName ?? "Student #" + r.StudentId.Value;
+        }
+        var args = new { r.CollegeId, r.BookId, r.StudentId, r.FacultyId, MemberName = memberName ?? "Member", r.MemberType, RequestDate = r.RequestDate.Date, Remarks = Optional(r.Remarks), actor, id };
+        if (id.HasValue)
+        {
+            await db.ExecuteAsync("UPDATE library_reservations SET book_id=@BookId, student_id=@StudentId, faculty_id=@FacultyId, member_name=@MemberName, member_type=@MemberType, request_date=@RequestDate, remarks=@Remarks, updated_by=@actor WHERE reservation_id=@id AND college_id=@CollegeId", args, tx);
+        }
+        else
+        {
+            id = await db.ExecuteScalarAsync<long>("INSERT INTO library_reservations (college_id, book_id, student_id, faculty_id, member_name, member_type, request_date, status, remarks, created_by) VALUES (@CollegeId, @BookId, @StudentId, @FacultyId, @MemberName, @MemberType, @RequestDate, 'Pending', @Remarks, @actor); SELECT LAST_INSERT_ID();", args, tx);
+        }
+        await Audit(db, tx, r.CollegeId, actor, "RESERVATION", id!.Value, args.id.HasValue ? "UPDATED" : "REQUESTED", r, bookId: r.BookId, studentId: r.StudentId);
+        return id.Value;
+    });
+
+    public Task<long> SetReservationStatus(long id, long collegeId, string status, string? remarks, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        status = Text(status, "Status");
+        Require(new[] { "Pending", "Approved", "Rejected", "Cancelled", "Fulfilled" }.Contains(status), "Invalid reservation status.");
+        var item = await Lock(db, tx, "library_reservations", "reservation_id", id, collegeId);
+        await db.ExecuteAsync("UPDATE library_reservations SET status=@status, remarks=COALESCE(@remarks, remarks), updated_by=@actor WHERE reservation_id=@id AND college_id=@collegeId", new { status, remarks = Optional(remarks), actor, id, collegeId }, tx);
+        await Audit(db, tx, collegeId, actor, "RESERVATION", id, status.ToUpperInvariant(), new { status, remarks }, bookId: Convert.ToInt64(item.book_id), studentId: (long?)item.student_id);
+        return id;
+    });
+
+    public Task<long> DeleteReservation(long id, long collegeId, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        var old = await Lock(db, tx, "library_reservations", "reservation_id", id, collegeId);
+        await db.ExecuteAsync("DELETE FROM library_reservations WHERE reservation_id=@id AND college_id=@collegeId", new { id, collegeId }, tx);
+        await Audit(db, tx, collegeId, actor, "RESERVATION", id, "DELETED", (object)old);
+        return id;
+    });
+
+    public Task<long> SaveFacultyAccount(long? id, LibraryFacultyAccountRequest r, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(r.CollegeId);
+        r.EmployeeId = Text(r.EmployeeId, "EmployeeId");
+        r.Name = Text(r.Name, "Name");
+        r.Department = Text(r.Department, "Department");
+        Require(new[] { "Active", "Suspended", "Inactive" }.Contains(r.MembershipStatus), "Invalid membership status.");
+        Require(r.BorrowLimit is >= 1 and <= 20, "Borrow limit must be between 1 and 20.");
+        if (id.HasValue) await Lock(db, tx, "library_faculty_accounts", "account_id", id.Value, r.CollegeId);
+        var duplicate = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM library_faculty_accounts WHERE college_id=@CollegeId AND (@id IS NULL OR account_id<>@id) AND LOWER(TRIM(employee_id))=LOWER(@EmployeeId)", new { r.CollegeId, r.EmployeeId, id }, tx);
+        Require(duplicate == 0, "Employee ID already registered in faculty library accounts.", 409);
+        var args = new { r.CollegeId, r.EmployeeId, r.Name, r.Department, r.MembershipStatus, r.BorrowLimit, actor, id };
+        if (id.HasValue)
+        {
+            await db.ExecuteAsync("UPDATE library_faculty_accounts SET employee_id=@EmployeeId, name=@Name, department=@Department, membership_status=@MembershipStatus, borrow_limit=@BorrowLimit, updated_by=@actor WHERE account_id=@id AND college_id=@CollegeId", args, tx);
+        }
+        else
+        {
+            id = await db.ExecuteScalarAsync<long>("INSERT INTO library_faculty_accounts (college_id, employee_id, name, department, membership_status, borrow_limit, created_by) VALUES (@CollegeId, @EmployeeId, @Name, @Department, @MembershipStatus, @BorrowLimit, @actor); SELECT LAST_INSERT_ID();", args, tx);
+        }
+        await Audit(db, tx, r.CollegeId, actor, "FACULTY_ACCOUNT", id!.Value, args.id.HasValue ? "UPDATED" : "CREATED", r);
+        return id.Value;
+    });
+
+    public Task<long> DeleteFacultyAccount(long id, long collegeId, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        var old = await Lock(db, tx, "library_faculty_accounts", "account_id", id, collegeId);
+        await db.ExecuteAsync("DELETE FROM library_faculty_accounts WHERE account_id=@id AND college_id=@collegeId", new { id, collegeId }, tx);
+        await Audit(db, tx, collegeId, actor, "FACULTY_ACCOUNT", id, "DELETED", (object)old);
+        return id;
+    });
+
+    public async Task<dynamic> GetFineRules(long collegeId)
+    {
+        await EnsureMissingTablesExist(collegeId);
+        var rows = await Query("SELECT * FROM library_fine_rules WHERE college_id=@collegeId", new { collegeId });
+        if (rows.Count > 0) return rows[0];
+        return new { rule_id = 0L, college_id = collegeId, fine_per_day = 5.00m, grace_period_days = 0, maximum_fine = 500.00m, lost_book_charge = 1200.00m, damaged_book_charge = 300.00m };
+    }
+
+    public Task<long> SaveFineRules(LibraryFineRulesRequest r, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(r.CollegeId);
+        Require(r.FinePerDay >= 0, "FinePerDay cannot be negative.");
+        Require(r.GracePeriodDays >= 0, "GracePeriodDays cannot be negative.");
+        Require(r.MaximumFine >= 0, "MaximumFine cannot be negative.");
+        Require(r.LostBookCharge >= 0, "LostBookCharge cannot be negative.");
+        Require(r.DamagedBookCharge >= 0, "DamagedBookCharge cannot be negative.");
+        await db.ExecuteAsync("""
+            INSERT INTO library_fine_rules (college_id, fine_per_day, grace_period_days, maximum_fine, lost_book_charge, damaged_book_charge, updated_by)
+            VALUES (@CollegeId, @FinePerDay, @GracePeriodDays, @MaximumFine, @LostBookCharge, @DamagedBookCharge, @actor)
+            ON DUPLICATE KEY UPDATE fine_per_day=@FinePerDay, grace_period_days=@GracePeriodDays, maximum_fine=@MaximumFine,
+                                    lost_book_charge=@LostBookCharge, damaged_book_charge=@DamagedBookCharge, updated_by=@actor, updated_at=CURRENT_TIMESTAMP;
+            """, new { r.CollegeId, r.FinePerDay, r.GracePeriodDays, r.MaximumFine, r.LostBookCharge, r.DamagedBookCharge, actor }, tx);
+        var id = await db.ExecuteScalarAsync<long>("SELECT rule_id FROM library_fine_rules WHERE college_id=@CollegeId", new { r.CollegeId }, tx);
+        await Audit(db, tx, r.CollegeId, actor, "FINE_RULES", id, "CONFIGURED", r);
+        return id;
+    });
+
+    public async Task<dynamic> GetSettings(long collegeId)
+    {
+        await EnsureMissingTablesExist(collegeId);
+        var rows = await Query("SELECT * FROM library_settings WHERE college_id=@collegeId", new { collegeId });
+        if (rows.Count > 0) return rows[0];
+        return new { setting_id = 0L, college_id = collegeId, library_name = "Central Library", opening_time = "08:00", closing_time = "18:00", max_student_books = 3, max_faculty_books = 5, borrowing_days = 14, renewal_limit = 2, reservation_limit = 2 };
+    }
+
+    public Task<long> SaveSettings(LibrarySettingsRequest r, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(r.CollegeId);
+        r.LibraryName = Text(r.LibraryName, "LibraryName");
+        r.OpeningTime = Text(r.OpeningTime, "OpeningTime");
+        r.ClosingTime = Text(r.ClosingTime, "ClosingTime");
+        Require(r.MaxStudentBooks is >= 1 and <= 50, "MaxStudentBooks must be 1–50.");
+        Require(r.MaxFacultyBooks is >= 1 and <= 50, "MaxFacultyBooks must be 1–50.");
+        Require(r.BorrowingDays is >= 1 and <= 365, "BorrowingDays must be 1–365.");
+        Require(r.RenewalLimit is >= 0 and <= 10, "RenewalLimit must be 0–10.");
+        Require(r.ReservationLimit is >= 0 and <= 10, "ReservationLimit must be 0–10.");
+        await db.ExecuteAsync("""
+            INSERT INTO library_settings (college_id, library_name, opening_time, closing_time, max_student_books, max_faculty_books, borrowing_days, renewal_limit, reservation_limit, updated_by)
+            VALUES (@CollegeId, @LibraryName, @OpeningTime, @ClosingTime, @MaxStudentBooks, @MaxFacultyBooks, @BorrowingDays, @RenewalLimit, @ReservationLimit, @actor)
+            ON DUPLICATE KEY UPDATE library_name=@LibraryName, opening_time=@OpeningTime, closing_time=@ClosingTime,
+                                    max_student_books=@MaxStudentBooks, max_faculty_books=@MaxFacultyBooks,
+                                    borrowing_days=@BorrowingDays, renewal_limit=@RenewalLimit, reservation_limit=@ReservationLimit,
+                                    updated_by=@actor, updated_at=CURRENT_TIMESTAMP;
+            """, new { r.CollegeId, r.LibraryName, r.OpeningTime, r.ClosingTime, r.MaxStudentBooks, r.MaxFacultyBooks, r.BorrowingDays, r.RenewalLimit, r.ReservationLimit, actor }, tx);
+        var id = await db.ExecuteScalarAsync<long>("SELECT setting_id FROM library_settings WHERE college_id=@CollegeId", new { r.CollegeId }, tx);
+        await Audit(db, tx, r.CollegeId, actor, "SETTINGS", id, "CONFIGURED", r);
+        return id;
+    });
+
+    public Task<long> CreateNotification(LibraryNotificationRequest r, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(r.CollegeId);
+        r.Title = Text(r.Title, "Title");
+        r.Detail = Text(r.Detail, "Detail");
+        var id = await db.ExecuteScalarAsync<long>("""
+            INSERT INTO library_notifications (college_id, title, detail, notification_type, is_read, created_by)
+            VALUES (@CollegeId, @Title, @Detail, @NotificationType, 0, @actor); SELECT LAST_INSERT_ID();
+            """, new { r.CollegeId, r.Title, r.Detail, NotificationType = Optional(r.NotificationType) ?? "GENERAL", actor }, tx);
+        return id;
+    });
+
+    public Task<long> MarkNotificationRead(long id, long collegeId, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        await db.ExecuteAsync("UPDATE library_notifications SET is_read=1, read_at=CURRENT_TIMESTAMP WHERE notification_id=@id AND college_id=@collegeId", new { id, collegeId }, tx);
+        return id;
+    });
+
+    public Task<int> MarkAllNotificationsRead(long collegeId, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        return await db.ExecuteAsync("UPDATE library_notifications SET is_read=1, read_at=CURRENT_TIMESTAMP WHERE college_id=@collegeId AND is_read=0", new { collegeId }, tx);
+    });
+
+    public async Task<object> StockVerification(long collegeId)
+    {
+        await EnsureMissingTablesExist(collegeId);
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+        var counts = await db.QuerySingleOrDefaultAsync("""
+            SELECT
+                COALESCE(SUM(total_copies), 0) AS catalogTotalCopies,
+                COALESCE(SUM(available_copies), 0) AS catalogAvailableCopies,
+                COUNT(book_id) AS totalTitles
+            FROM library_books WHERE college_id=@collegeId
+            """, new { collegeId });
+        var invCounts = await db.QuerySingleOrDefaultAsync("""
+            SELECT
+                COUNT(*) AS totalRegisteredCopies,
+                SUM(`condition`='Available') AS availableCopies,
+                SUM(`condition`='Damaged') AS damagedCopies,
+                SUM(`condition`='Lost') AS lostCopies,
+                SUM(`condition`='Missing') AS missingCopies,
+                SUM(`condition`='Withdrawn') AS withdrawnCopies
+            FROM library_inventory WHERE college_id=@collegeId
+            """, new { collegeId });
+        return new
+        {
+            totalTitles = Convert.ToInt64(counts?.totalTitles ?? 0),
+            catalogTotalCopies = Convert.ToInt64(counts?.catalogTotalCopies ?? 0),
+            catalogAvailableCopies = Convert.ToInt64(counts?.catalogAvailableCopies ?? 0),
+            totalRegisteredCopies = Convert.ToInt64(invCounts?.totalRegisteredCopies ?? 0),
+            availableCopies = Convert.ToInt64(invCounts?.availableCopies ?? 0),
+            damagedCopies = Convert.ToInt64(invCounts?.damagedCopies ?? 0),
+            lostCopies = Convert.ToInt64(invCounts?.lostCopies ?? 0),
+            missingCopies = Convert.ToInt64(invCounts?.missingCopies ?? 0),
+            withdrawnCopies = Convert.ToInt64(invCounts?.withdrawnCopies ?? 0)
+        };
+    }
+
+    public async Task<object> GetReportsSummary(long collegeId)
+    {
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+        var books = await db.QuerySingleOrDefaultAsync("""
+            SELECT COUNT(book_id) AS totalBooks, COALESCE(SUM(total_copies), 0) AS totalCopies, COALESCE(SUM(available_copies), 0) AS availableCopies
+            FROM library_books WHERE college_id=@collegeId
+            """, new { collegeId });
+        var issues = await db.QuerySingleOrDefaultAsync("""
+            SELECT
+                COUNT(*) AS totalIssues,
+                SUM(status='ISSUED' AND due_date >= CURDATE()) AS activeIssues,
+                SUM(status='ISSUED' AND due_date < CURDATE() OR status='OVERDUE') AS overdueIssues,
+                SUM(status='RETURNED') AS returnedIssues,
+                SUM(status='LOST') AS lostIssues
+            FROM library_issues WHERE college_id=@collegeId
+            """, new { collegeId });
+        var fines = await db.QuerySingleOrDefaultAsync("""
+            SELECT
+                COUNT(*) AS totalFines,
+                COALESCE(SUM(fine_amount), 0) AS totalFineAmount,
+                COALESCE(SUM(paid_amount), 0) AS totalPaidAmount,
+                COALESCE(SUM(CASE WHEN status='WAIVED' THEN 0 ELSE fine_amount - paid_amount END), 0) AS totalOutstandingAmount
+            FROM library_fines WHERE college_id=@collegeId
+            """, new { collegeId });
+        var borrowers = await db.ExecuteScalarAsync<long>("SELECT COUNT(DISTINCT student_id) FROM library_issues WHERE college_id=@collegeId", new { collegeId });
+        return new
+        {
+            totalBooks = Convert.ToInt64(books?.totalBooks ?? 0),
+            totalCopies = Convert.ToInt64(books?.totalCopies ?? 0),
+            availableCopies = Convert.ToInt64(books?.availableCopies ?? 0),
+            issuedCopies = Convert.ToInt64(books?.totalCopies ?? 0) - Convert.ToInt64(books?.availableCopies ?? 0),
+            totalIssues = Convert.ToInt64(issues?.totalIssues ?? 0),
+            activeIssues = Convert.ToInt64(issues?.activeIssues ?? 0),
+            overdueIssues = Convert.ToInt64(issues?.overdueIssues ?? 0),
+            returnedIssues = Convert.ToInt64(issues?.returnedIssues ?? 0),
+            lostIssues = Convert.ToInt64(issues?.lostIssues ?? 0),
+            activeBorrowers = borrowers,
+            totalFinesAssessed = Convert.ToDecimal(fines?.totalFineAmount ?? 0),
+            totalFinesCollected = Convert.ToDecimal(fines?.totalPaidAmount ?? 0),
+            totalFinesOutstanding = Convert.ToDecimal(fines?.totalOutstandingAmount ?? 0)
+        };
+    }
+
+    public async Task<object> GetMostBorrowedBooks(long collegeId, string? from, string? to, int limit)
+    {
+        limit = Math.Clamp(limit, 1, 100);
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+        return await db.QueryAsync("""
+            SELECT b.book_id AS bookId, b.title AS bookTitle, b.author, c.category_name AS category,
+                   COUNT(i.issue_id) AS loanCount, MAX(i.issue_date) AS lastIssueDate
+            FROM library_issues i
+            JOIN library_books b ON b.book_id=i.book_id
+            JOIN library_categories c ON c.category_id=b.category_id
+            WHERE i.college_id=@collegeId
+              AND (@from IS NULL OR i.issue_date >= @from)
+              AND (@to IS NULL OR i.issue_date <= @to)
+            GROUP BY b.book_id, b.title, b.author, c.category_name
+            ORDER BY loanCount DESC, b.title ASC
+            LIMIT @limit
+            """, new { collegeId, from = Optional(from), to = Optional(to), limit });
+    }
+
+    public async Task<object> GetOverdueReport(long collegeId, int page, int pageSize)
+    {
+        Require(page >= 1 && pageSize is >= 1 and <= 200, "page must be >= 1 and pageSize must be 1–200.");
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+        var where = """
+            WHERE i.college_id=@collegeId
+              AND (i.status='OVERDUE' OR (i.status='ISSUED' AND i.due_date < CURDATE()))
+            """;
+        var total = await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM library_issues i " + where, new { collegeId });
+        var items = await db.QueryAsync("""
+            SELECT i.issue_id AS issueId, i.book_id AS bookId, b.title AS bookTitle, b.accession_no AS accessionNo,
+                   i.student_id AS studentId, s.student_code AS studentCode, s.full_name AS studentName,
+                   i.issue_date AS issueDate, i.due_date AS dueDate,
+                   DATEDIFF(CURDATE(), i.due_date) AS overdueDays,
+                   f.fine_amount AS fineAmount, f.paid_amount AS paidAmount, f.status AS fineStatus
+            FROM library_issues i
+            JOIN library_books b ON b.book_id=i.book_id
+            JOIN students s ON s.student_id=i.student_id
+            LEFT JOIN library_fines f ON f.issue_id=i.issue_id
+            """ + where + " ORDER BY i.due_date ASC LIMIT @pageSize OFFSET @offset",
+            new { collegeId, pageSize, offset = (page - 1) * pageSize });
+        return new { items, totalRecords = total, pageNumber = page, pageSize };
+    }
 }
