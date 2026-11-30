@@ -427,6 +427,8 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             LEFT JOIN roles r ON r.role_id=COALESCE(sap.role_id,ur.role_id) AND r.deleted_at IS NULL
             LEFT JOIN designations des ON des.designation_id=sap.designation_id AND des.deleted_at IS NULL
             WHERE u.college_id=@collegeId AND ep.deleted_at IS NULL AND ep.status=1
+              AND (r.role_code IS NULL OR UPPER(r.role_code) <> 'SUPER_ADMIN')
+              AND (u.role IS NULL OR UPPER(u.role) <> 'SUPER_ADMIN')
             ORDER BY u.full_name;
             """;
         await using var connection = CreateConnection();
@@ -438,13 +440,13 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             var rawId = r.EmployeeId?.Trim();
             var facultyCode = r.FacultyCode?.Trim();
             string finalEmpId;
-            if (!string.IsNullOrWhiteSpace(facultyCode) && !System.Text.RegularExpressions.Regex.IsMatch(facultyCode, @"^USR[0-9a-fA-F]{16,}"))
+            if (!IsInternalHashOrGuid(facultyCode))
             {
-                finalEmpId = facultyCode;
+                finalEmpId = facultyCode!;
             }
-            else if (!string.IsNullOrWhiteSpace(rawId) && !System.Text.RegularExpressions.Regex.IsMatch(rawId, @"^USR[0-9a-fA-F]{16,}") && !rawId.StartsWith("SYS_", StringComparison.OrdinalIgnoreCase))
+            else if (!IsInternalHashOrGuid(rawId))
             {
-                finalEmpId = rawId;
+                finalEmpId = rawId!;
             }
             else
             {
@@ -452,13 +454,13 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                 var roleCode = (r.RoleCode ?? string.Empty).ToLowerInvariant();
                 if (des.Contains("librar"))
                     finalEmpId = $"LIB{r.EmployeeProfileId:D3}";
-                else if (des.Contains("admin"))
+                else if (des.Contains("admin") || roleCode.Contains("admin") || roleCode.Contains("principal"))
                     finalEmpId = $"ADM{r.EmployeeProfileId:D3}";
-                else if (des.Contains("lab") || des.Contains("assist"))
+                else if (des.Contains("lab") || des.Contains("assist") || des.Contains("clerk") || roleCode.Contains("non_teaching"))
                     finalEmpId = $"LAB{r.EmployeeProfileId:D3}";
-                else if (roleCode.Contains("student"))
+                else if (roleCode.Contains("student") || des.Contains("student"))
                     finalEmpId = $"STU{r.EmployeeProfileId:D3}";
-                else if (des.Contains("prof") || des.Contains("facult") || roleCode.Contains("facult"))
+                else if (des.Contains("prof") || des.Contains("facult") || des.Contains("lectur") || des.Contains("hod") || roleCode.Contains("facult"))
                     finalEmpId = $"FAC{r.EmployeeProfileId:D3}";
                 else
                     finalEmpId = $"EMP{r.EmployeeProfileId:D3}";
@@ -496,6 +498,17 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         }
 
         return result;
+    }
+
+    private static bool IsInternalHashOrGuid(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return true;
+        var trimmed = id.Trim();
+        if (trimmed.Length >= 16 && System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^(USR|SYS_)?[0-9a-fA-F]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            return true;
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            return true;
+        return false;
     }
 
     private sealed class StaffAssignmentRow

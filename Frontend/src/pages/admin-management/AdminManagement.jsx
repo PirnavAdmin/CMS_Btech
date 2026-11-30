@@ -5320,7 +5320,7 @@ function RolesAndDesignationsWorkspace() {
   // ==========================================
   const formatStaffEmployeeId = useCallback((staff, designation, role, index = 0) => {
     const rawId = String(staff?.employeeId || staff?.employeeCode || staff?.facultyCode || '').trim()
-    const isHashOrGuid = !rawId || /^USR[0-9a-fA-F]{16,}/i.test(rawId) || /^SYS_[0-9a-fA-F]+/i.test(rawId) || /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(rawId)
+    const isHashOrGuid = !rawId || /^[0-9a-fA-F]{16,}$/i.test(rawId) || /^(USR|SYS_)[0-9a-fA-F]{10,}/i.test(rawId) || /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(rawId)
     if (!isHashOrGuid) return rawId
 
     // Real-world institution ID format:
@@ -5390,6 +5390,10 @@ function RolesAndDesignationsWorkspace() {
         isExplicitlyAssigned: Boolean(assigned),
       }
     }).filter((s) => {
+      if (!isSuperAdmin) {
+        const isSuperAdminUser = /super_?admin/i.test(s.currentRole?.code || '') || /super\s*admin/i.test(s.currentRole?.name || '') || /superadmin/i.test(s.email || '')
+        if (isSuperAdminUser) return false
+      }
       const matchesQuery = `${s.fullName} ${s.employeeId} ${s.department} ${s.currentRole?.name || ''} ${s.currentDesignation?.title || ''}`.toLowerCase().includes(query.toLowerCase())
       return matchesQuery
     })
@@ -5585,44 +5589,47 @@ function RolesAndDesignationsWorkspace() {
 
           {/* Controls Toolbar */}
           <div className="sa-toolbar rbac-toolbar">
-            <div className="sa-search rbac-search">
-              <FiSearch aria-hidden="true" />
-              <input
-                type="search"
-                aria-label={activeTab === 'roles' ? 'Search system roles' : activeTab === 'designations' ? 'Search designations' : 'Search staff'}
-                placeholder={activeTab === 'roles' ? 'Search system roles by name, code, description...' : activeTab === 'designations' ? 'Search designations by title, code...' : 'Search staff by name, employee ID, department...'}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {query && (
-                <button type="button" className="rbac-clear-search" aria-label="Clear search" onClick={() => setQuery('')}>
-                  <FiX />
-                </button>
+            <div className="rbac-toolbar-left">
+              <div className="sa-search rbac-search">
+                <FiSearch aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label={activeTab === 'roles' ? 'Search system roles' : activeTab === 'designations' ? 'Search designations' : 'Search staff'}
+                  placeholder={activeTab === 'roles' ? 'Search system roles by name, code, description...' : activeTab === 'designations' ? 'Search designations by title, code...' : 'Search staff by name, employee ID, department...'}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {query && (
+                  <button type="button" className="rbac-clear-search" aria-label="Clear search" onClick={() => setQuery('')}>
+                    <FiX />
+                  </button>
+                )}
+              </div>
+
+              {!isSuperAdmin && activeTab !== 'assignments' && (
+                <ProjectSelect
+                  className="rbac-filter-select"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  aria-label="Filter by category"
+                >
+                  <option value="">Select Category / All</option>
+                  {activeTab === 'roles' ? (
+                    <>
+                      <option value="Academic">Academic</option>
+                      <option value="Administrative">Administrative</option>
+                      <option value="System">System</option>
+                      <option value="Student">Student</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="Teaching">Teaching</option>
+                      <option value="Non-Teaching">Non-Teaching</option>
+                    </>
+                  )}
+                </ProjectSelect>
               )}
             </div>
-
-            {!isSuperAdmin && activeTab !== 'assignments' && (
-              <ProjectSelect
-                className="rbac-filter-select"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-              >
-                <option value="">Select Category / All</option>
-                {activeTab === 'roles' ? (
-                  <>
-                    <option value="Academic">Academic</option>
-                    <option value="Administrative">Administrative</option>
-                    <option value="System">System</option>
-                    <option value="Student">Student</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="Teaching">Teaching</option>
-                    <option value="Non-Teaching">Non-Teaching</option>
-                  </>
-                )}
-              </ProjectSelect>
-            )}
 
             <div className="rbac-toolbar-right">
               <ExportMenu
@@ -5642,14 +5649,14 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '240px' }}>System Access Role</th>
-                    <th style={{ minWidth: '130px' }}>Role Code</th>
-                    <th className="rbac-col-center" style={{ minWidth: '120px' }}>Category</th>
-                    <th style={{ minWidth: '240px' }}>Hierarchy Level</th>
-                    <th className="rbac-col-center" style={{ minWidth: '130px' }}>Assigned Staff</th>
-                    <th className="rbac-col-center" style={{ minWidth: '190px' }}>Permission Matrix</th>
-                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Status</th>
-                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Actions</th>
+                    <th style={{ minWidth: '180px' }}>System Access Role</th>
+                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Role Code</th>
+                    <th className="rbac-col-center" style={{ minWidth: '95px' }}>Category</th>
+                    <th style={{ minWidth: '175px' }}>Hierarchy Level</th>
+                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Assigned Staff</th>
+                    <th className="rbac-col-center" style={{ minWidth: '155px' }}>Permission Matrix</th>
+                    <th className="rbac-col-center" style={{ minWidth: '80px' }}>Status</th>
+                    <th className="rbac-col-center" style={{ minWidth: '85px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -5670,7 +5677,7 @@ function RolesAndDesignationsWorkspace() {
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className="rbac-code-badge">{role.code}</span>
                         </td>
                         <td className="rbac-col-center">
@@ -5763,14 +5770,14 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '240px' }}>Official Designation</th>
-                    <th style={{ minWidth: '120px' }}>Code</th>
-                    <th className="rbac-col-center" style={{ minWidth: '120px' }}>Category</th>
-                    <th style={{ minWidth: '180px' }}>Hierarchy Band</th>
-                    <th style={{ minWidth: '180px' }}>Applicable Department</th>
-                    <th className="rbac-col-center" style={{ minWidth: '200px' }}>Default / Recommended Role</th>
-                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Status</th>
-                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Actions</th>
+                    <th style={{ minWidth: '180px' }}>Official Designation</th>
+                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Code</th>
+                    <th className="rbac-col-center" style={{ minWidth: '95px' }}>Category</th>
+                    <th style={{ minWidth: '160px' }}>Hierarchy Band</th>
+                    <th style={{ minWidth: '160px' }}>Applicable Department</th>
+                    <th className="rbac-col-center" style={{ minWidth: '160px' }}>Default / Recommended Role</th>
+                    <th className="rbac-col-center" style={{ minWidth: '80px' }}>Status</th>
+                    <th className="rbac-col-center" style={{ minWidth: '85px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -5789,7 +5796,7 @@ function RolesAndDesignationsWorkspace() {
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className="rbac-code-badge">{des.code}</span>
                         </td>
                         <td className="rbac-col-center">
@@ -5863,13 +5870,13 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '240px' }}>Academic Staff Member</th>
-                    <th style={{ minWidth: '130px' }}>Employee ID</th>
-                    <th style={{ minWidth: '170px' }}>Department</th>
-                    <th style={{ minWidth: '180px' }}>Official Designation</th>
-                    <th style={{ minWidth: '200px' }}>System Access Role</th>
-                    <th className="rbac-col-center" style={{ minWidth: '150px' }}>Access Scope</th>
-                    <th className="rbac-col-center" style={{ minWidth: '130px' }}>Actions</th>
+                    <th style={{ minWidth: '180px' }}>Academic Staff Member</th>
+                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Employee ID</th>
+                    <th style={{ minWidth: '160px' }}>Department</th>
+                    <th style={{ minWidth: '140px' }}>Official Designation</th>
+                    <th style={{ minWidth: '140px' }}>System Access Role</th>
+                    <th className="rbac-col-center" style={{ minWidth: '120px' }}>Access Scope</th>
+                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -5886,7 +5893,7 @@ function RolesAndDesignationsWorkspace() {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td className="rbac-col-center">
                         <span className="rbac-code-badge">{staff.employeeId || 'N/A'}</span>
                       </td>
                       <td>
@@ -6141,7 +6148,28 @@ function RolesAndDesignationsWorkspace() {
                     )}
                   </div>
 
-                  <div className={`sa-field ${roleFieldErrors.level ? 'has-error' : ''}`}>
+                  <div className={`sa-field ${roleFieldErrors.status ? 'has-error' : ''}`}>
+                    <label>Status <b>*</b></label>
+                    <ProjectSelect
+                      required
+                      id="access-role-status" aria-label="Role Status" value={editingRole.status}
+                      onChange={(e) => {
+                        setEditingRole({ ...editingRole, status: e.target.value })
+                        setRoleFieldErrors((prev) => ({ ...prev, status: '' }))
+                      }}
+                    >
+                      <option value="">Select Status</option>
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive</option>
+                    </ProjectSelect>
+                    {roleFieldErrors.status && (
+                      <span className="rbac-field-error">
+                        <FiAlertCircle /> {roleFieldErrors.status}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className={`sa-field wide ${roleFieldErrors.level ? 'has-error' : ''}`}>
                     <label>Hierarchy Level <b>*</b></label>
                     <ProjectSelect
                       required
@@ -6174,27 +6202,6 @@ function RolesAndDesignationsWorkspace() {
                       onChange={(e) => setEditingRole({ ...editingRole, description: e.target.value })}
                       placeholder="Brief summary of duties and permissions for this access role..."
                     />
-                  </div>
-
-                  <div className={`sa-field ${roleFieldErrors.status ? 'has-error' : ''}`}>
-                    <label>Status <b>*</b></label>
-                    <ProjectSelect
-                      required
-                      id="access-role-status" aria-label="Role Status" value={editingRole.status}
-                      onChange={(e) => {
-                        setEditingRole({ ...editingRole, status: e.target.value })
-                        setRoleFieldErrors((prev) => ({ ...prev, status: '' }))
-                      }}
-                    >
-                      <option value="">Select Status</option>
-                      <option value="Active">Active</option>
-                      <option value="Inactive">Inactive</option>
-                    </ProjectSelect>
-                    {roleFieldErrors.status && (
-                      <span className="rbac-field-error">
-                        <FiAlertCircle /> {roleFieldErrors.status}
-                      </span>
-                    )}
                   </div>
                 </div>
 
