@@ -1,0 +1,77 @@
+[
+  {
+    "label": "Degree",
+    "programs": [
+      {
+        "name": "B.Com",
+        "code": "BCOM",
+        "durationYears": 3,
+        "totalSemesters": 6,
+        "type": "Undergraduate",
+        "departments": [
+          {
+            "name": "Commerce",
+            "code": "COM",
+            "branches": [
+              { "name": "B.Com Computer Applications", "code": "BCOM-CA" },
+              { "name": "B.Com General", "code": "BCOM-GEN" }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "M.Com",
+        "code": "MCOM",
+        "durationYears": 2,
+        "totalSemesters": 4,
+        "type": "Postgraduate",
+        "departments": [
+          {
+            "name": "Commerce",
+            "code": "COM",
+            "branches": [
+              { "name": "M.Com Finance", "code": "MCOM-FIN" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Engineering & Technology",
+    "programs": [
+      {
+        "name": "Bachelor of Technology",
+        "code": "BTECH",
+        "durationYears": 4,
+        "totalSemesters": 8,
+        "type": "Undergraduate",
+        "departments": [
+          {
+            "name": "Computer Science and Engineering",
+            "code": "CSE",
+            "branches": [
+              { "name": "CSE Artificial Intelligence and Machine Learning", "code": "CSE-AIML" },
+              { "name": "Computer Science and Engineering", "code": "CSE" },
+              { "name": "Data Science", "code": "CSE-DS" }
+            ]
+          },
+          {
+            "name": "Civil Engineering",
+            "code": "CE",
+            "branches": [
+              { "name": "Civil Engineering", "code": "CE" }
+            ]
+          },
+          {
+            "name": "Electrical and Electronics Engineering",
+            "code": "EEE",
+            "branches": [
+              { "name": "Electrical and Electronics Engineering", "code": "EEE" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
