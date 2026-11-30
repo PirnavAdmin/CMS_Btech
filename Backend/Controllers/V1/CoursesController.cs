@@ -16,8 +16,10 @@ namespace BTech.Controllers.V1
         private readonly ICourseService _courseService;
         private static readonly Lazy<JsonElement> ProgramPreferences = new(() =>
         {
-            using var stream = typeof(CoursesController).Assembly.GetManifestResourceStream("BTech.ProgramPreferences.json")
-                ?? throw new InvalidOperationException("The program preferences catalog is missing from the backend build.");
+            using var stream = typeof(CoursesController).Assembly
+    .GetManifestResourceStream("BTech.ProgramPreferences.json")
+    ?? throw new InvalidOperationException(
+        "The program preferences catalog is missing from the backend build."); ;
             return JsonSerializer.Deserialize<JsonElement>(stream);
         });
 
