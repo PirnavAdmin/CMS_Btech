@@ -53,6 +53,12 @@ public sealed class RoomManagementService : IRoomManagementService
     public async Task<RoomDirectoryDto> UpdateRoomAsync(long classroomId, long collegeId, SaveRoomRequest request, long? actorUserId)
     {
         var existing = await GetRoomAsync(classroomId, collegeId);
+        if (existing.AssignedSectionId.HasValue && IsLaboratory(request.RoomType))
+            throw new InvalidOperationException("Clear the existing dedicated assignment before editing or converting this laboratory.");
+        if (existing.LabSections.Count > 0 && !IsLaboratory(request.RoomType))
+            throw new InvalidOperationException("Clear laboratory section allocations before changing the room type.");
+        if (existing.LabSections.Count > 0 && request.Capacity < existing.Capacity)
+            throw new InvalidOperationException("Clear laboratory section allocations before reducing capacity, then reallocate eligible sections.");
         await NormalizeAndValidateAsync(request, collegeId, classroomId);
         var normalizedStatus = NormalizeStatus(request.Status, request.AssignedSectionId);
         if (request.AssignedSectionId.HasValue && normalizedStatus is "MAINTENANCE" or "INACTIVE")
@@ -70,6 +76,8 @@ public sealed class RoomManagementService : IRoomManagementService
     public async Task DeleteRoomAsync(long classroomId, long collegeId, long? actorUserId)
     {
         var room = await GetRoomAsync(classroomId, collegeId);
+        if (room.LabSections.Count > 0)
+            throw new InvalidOperationException("Clear laboratory section allocations before deleting the room.");
         if (room.AssignedSectionId.HasValue)
             throw new InvalidOperationException($"Deletion blocked: room '{room.RoomName}' is currently allocated to section '{room.AssignedSection}'. Deallocate or transfer the section first.");
         if (!await _repository.SoftDeleteRoomAsync(classroomId, collegeId, actorUserId))
@@ -79,22 +87,35 @@ public sealed class RoomManagementService : IRoomManagementService
 
     public async Task<RoomDirectoryDto> AllocateRoomAsync(long classroomId, long collegeId, long sectionId, long? actorUserId)
     {
-        await GetRoomAsync(classroomId, collegeId);
+        var selectedRoom = await GetRoomAsync(classroomId, collegeId);
+        if (IsLaboratory(selectedRoom.RoomType))
+            throw new ArgumentException("Laboratories use timetable subject/section mappings, not dedicated classroom allocation.");
         if (sectionId <= 0) throw new ArgumentException("A valid section id is required.");
         if (!await _repository.SectionExistsAndActiveAsync(sectionId, collegeId)) throw new ArgumentException("The selected section does not exist or is inactive.");
         var conflict = await _repository.GetRoomByAllocatedSectionAsync(sectionId, collegeId, classroomId);
         if (conflict != null) throw new InvalidOperationException($"Section is already allocated to room {conflict.RoomNumber} ({conflict.RoomName}). A section can only have one assigned classroom.");
         var studentCount = await _repository.CountActiveStudentsAsync(sectionId);
-        var room = await GetRoomAsync(classroomId, collegeId);
+        var room = selectedRoom;
         if (room.Capacity < studentCount)
             throw new InvalidOperationException($"Room capacity ({room.Capacity}) is lower than the section's active student count ({studentCount}). Choose a larger room.");
         await _repository.AllocateRoomAsync(classroomId, collegeId, sectionId, actorUserId);
         return await GetRoomAsync(classroomId, collegeId);
     }
 
+    public async Task<RoomDirectoryDto> SaveLabSectionsAsync(long classroomId, long collegeId, IReadOnlyList<long> sectionIds, long? actorUserId)
+    {
+        var room = await GetRoomAsync(classroomId, collegeId);
+        if (!IsLaboratory(room.RoomType)) throw new ArgumentException("Multiple section allocation is only available for laboratories, workshops and drawing halls.");
+        if (sectionIds.Count > 500 || sectionIds.Any(id => id <= 0) || sectionIds.Distinct().Count() != sectionIds.Count)
+            throw new ArgumentException("Select up to 500 distinct valid section IDs.");
+        await _repository.SaveLabSectionsAsync(classroomId, collegeId, sectionIds, actorUserId);
+        return await GetRoomAsync(classroomId, collegeId);
+    }
+
     public async Task<RoomDirectoryDto> DeallocateRoomAsync(long classroomId, long collegeId, long? actorUserId)
     {
-        await GetRoomAsync(classroomId, collegeId);
+        var room = await GetRoomAsync(classroomId, collegeId);
+        if (IsLaboratory(room.RoomType)) return await SaveLabSectionsAsync(classroomId, collegeId, [], actorUserId);
         await _repository.DeallocateRoomAsync(classroomId, collegeId, actorUserId);
         return await GetRoomAsync(classroomId, collegeId);
     }
@@ -129,6 +150,8 @@ public sealed class RoomManagementService : IRoomManagementService
         if (await _repository.RoomCodeExistsAsync(collegeId, request.RoomNumber, classroomId))
             throw new InvalidOperationException("A room with this code / number already exists.");
         _ = NormalizeStatus(request.Status, request.AssignedSectionId);
+        if (request.AssignedSectionId.HasValue && IsLaboratory(request.RoomType))
+            throw new ArgumentException("Laboratories must not be assigned as dedicated classrooms. Configure timetable lab mappings instead.");
         if (request.AssignedSectionId.HasValue)
         {
             if (!await _repository.SectionExistsAndActiveAsync(request.AssignedSectionId.Value, collegeId))
@@ -138,6 +161,9 @@ public sealed class RoomManagementService : IRoomManagementService
                 throw new InvalidOperationException($"Room capacity ({request.Capacity}) cannot be lower than the selected section's active student count ({assignedStudents}).");
         }
     }
+
+    private static bool IsLaboratory(string roomType) =>
+        System.Text.RegularExpressions.Regex.IsMatch(roomType ?? string.Empty, "lab|workshop|drawing", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static string NormalizeStatus(string? status, long? assignedSectionId)
     {
