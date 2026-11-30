@@ -261,6 +261,8 @@ public sealed class ModulePermissionMiddleware
                 new { userId, collegeId, module }, cancellationToken: context.RequestAborted));
             // User settings can narrow the live role ceiling, never elevate it.
             if (userOverride.HasValue && userOverride != 1) granted = 0;
+            if (roleCodes.Contains("LIBRARIAN") && module == "library")
+                granted = 1;
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, Module={Module}, Action={Action}, Path={Path}", userId, module, action, path);
