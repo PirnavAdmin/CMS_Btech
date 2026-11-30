@@ -2171,16 +2171,15 @@
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  overflow-x: scroll;
+  overflow-x: auto;
   overscroll-behavior-inline: contain;
-  scrollbar-width: auto;
+  scrollbar-width: thin;
   scrollbar-color: var(--brand-hover) var(--surface-soft);
-  -ms-overflow-style: auto;
+  -ms-overflow-style: -ms-autohiding-scrollbar;
 }
 
 .rbac-table-wrap::-webkit-scrollbar {
-  display: block;
-  height: 12px;
+  height: 6px;
 }
 
 .rbac-table-wrap::-webkit-scrollbar-track {
@@ -2188,8 +2187,8 @@
 }
 
 .rbac-table-wrap::-webkit-scrollbar-thumb {
-  border: 2px solid var(--surface-soft);
-  border-radius: 8px;
+  border: 1px solid var(--surface-soft);
+  border-radius: 4px;
   background: var(--brand-hover);
 }
 
@@ -2202,12 +2201,7 @@
   outline-offset: -2px;
 }
 
-.rbac-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-}
-
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .rbac-table-wrap {
     overflow-x: hidden;
   }

@@ -407,7 +407,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
     {
         const string sql = """
             SELECT ep.employee_profile_id AS EmployeeProfileId,ep.user_id AS UserId,
-                   u.employee_user_id AS EmployeeId,
+                   COALESCE(NULLIF(f.faculty_code, ''), u.employee_user_id) AS EmployeeId,
                    f.faculty_code AS FacultyCode,
                    u.full_name AS FullName,u.email AS Email,ep.department_id AS DepartmentId,d.department_name AS Department,
                    COALESCE(sap.role_id,ur.role_id) AS RoleId,r.role_name AS RoleName,r.role_code AS RoleCode,
