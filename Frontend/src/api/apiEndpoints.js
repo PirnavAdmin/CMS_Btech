@@ -2132,7 +2132,9 @@ export const roomApi = {
   update: async (classroomId, payload) => (await jsonRequest(API_ENDPOINTS.rooms.update(requiredId(classroomId, 'Room ID')), 'PUT', payload))?.data,
   allocate: async (classroomId, payload, collegeId) => {
     let body = {}
-    if (typeof payload === 'number') {
+    if (Array.isArray(payload?.sectionIds)) {
+      body = { sectionIds: payload.sectionIds.map(Number) }
+    } else if (typeof payload === 'number') {
       body = { sectionId: Number(payload) }
     } else if (typeof payload === 'object' && payload !== null) {
       const secId = Number(payload.sectionId ?? payload.id)

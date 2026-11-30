@@ -51,6 +51,8 @@ export const ROOM_FACILITIES = [
 
 const DEFAULT_ROOMS = []
 
+export const isLaboratoryRoom = room => /lab|workshop|drawing/i.test(room?.roomType || '')
+
 
 export const normalizeRoom = (r) => {
   if (!r || typeof r !== 'object') return null
@@ -80,6 +82,8 @@ export const normalizeRoom = (r) => {
 
   return {
     collegeId: r.collegeId ?? r.CollegeId ?? r.college_id ?? null,
+    campusId: r.campusId ?? r.CampusId ?? null,
+    labSections: r.labSections ?? r.LabSections ?? [],
     departmentId: r.departmentId ?? r.DepartmentId ?? null,
     id: String(classroomId || roomNumber),
     classroomId: classroomId || roomNumber,
@@ -240,6 +244,16 @@ class RoomService {
     return createdRoom
   }
 
+  async updateRoomPersisted(id, data) {
+    const collegeId = selectedCollegeId()
+    if (!collegeId) throw new Error('Select a college first.')
+    const result = await roomApi.update(id, roomPayload(data, collegeId))
+    if (!result) throw new Error('The server did not confirm the room update.')
+    const saved = normalizeRoom(result)
+    this.saveRooms([saved, ...this.getStoredRooms(collegeId).filter(room => room.id !== saved.id)], collegeId)
+    return saved
+  }
+
   async updateRoom(id, data) {
     const collegeId = selectedCollegeId()
     const payload = roomPayload(data, collegeId)
@@ -279,6 +293,26 @@ class RoomService {
     const filtered = rooms.filter((r) => String(r.id) !== String(id) && String(r.classroomId) !== String(id) && String(r.roomNumber) !== String(id))
     this.saveRooms(filtered, collegeId)
     return true
+  }
+
+  async getRoomPersisted(roomId) {
+    const data = await roomApi.getById(roomId)
+    if (!data) throw new Error('Room details could not be loaded from the server.')
+    return normalizeRoom(data)
+  }
+
+  async allocateLabSections(roomId, sectionIds) {
+    const collegeId = selectedCollegeId()
+    if (!collegeId) throw new Error('Select a college first.')
+    const ids = [...new Set(sectionIds.map(Number))]
+    if (ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error('Invalid section ID.')
+    const data = await roomApi.allocate(roomId, { sectionIds: ids }, collegeId)
+    if (!data || !Array.isArray(data.labSections ?? data.LabSections)) throw new Error('Server did not confirm laboratory allocations.')
+    const saved = normalizeRoom(data)
+    const confirmed = saved.labSections.map(row => Number(row.sectionId ?? row.SectionId))
+    if (confirmed.length !== ids.length || ids.some(id => !confirmed.includes(id))) throw new Error('Server did not confirm the selected section IDs.')
+    this.saveRooms([saved, ...this.getStoredRooms(collegeId).filter(room => room.id !== saved.id)], collegeId)
+    return saved
   }
 
   async allocateRoom(roomId, sectionName, sectionId) {

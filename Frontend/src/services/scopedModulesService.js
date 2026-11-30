@@ -83,6 +83,24 @@ export const LIBRARY_DEFAULT_CATEGORIES = [
   { categoryCode: 'GK', categoryName: 'General Knowledge', description: 'General knowledge and competitive examinations.' },
 ]
 
+const libraryBookImageKey = collegeId => `cms-library-book-images:${collegeId}`
+function readLibraryBookImages(collegeId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(libraryBookImageKey(collegeId)) || '{}')
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
+  } catch { return {} }
+}
+function writeLibraryBookImage(collegeId, bookId, imageUrl) {
+  try {
+    const saved = readLibraryBookImages(collegeId)
+    if (imageUrl) saved[String(bookId)] = imageUrl
+    else delete saved[String(bookId)]
+    localStorage.setItem(libraryBookImageKey(collegeId), JSON.stringify(saved))
+  } catch {
+    throw new Error('The book was saved, but its cover could not be saved in this browser. Check available storage and retry editing the cover.')
+  }
+}
+
 export async function loadLibrary(scope) {
   const collegeId = requireId(scope.collegeId, 'college')
   const { values, resourceErrors } = await readModuleResources({
@@ -99,8 +117,10 @@ export async function loadLibrary(scope) {
     name: row.studentName || row.fullName || row.name,
     department: row.departmentName || row.branchName, type: 'Student',
   }))
+  const savedImages = readLibraryBookImages(collegeId)
   const books = values.books.filter(belongs).map(row => ({
     ...row, id: String(row.bookId), category: row.categoryName, rack: row.shelfLocation || '',
+    imageUrl: savedImages[String(row.bookId)] || row.imageUrl || '',
     totalCopies: Number(row.totalCopies), availableCopies: Number(row.availableCopies),
     issuedCopies: Number(row.totalCopies) - Number(row.availableCopies),
   }))
@@ -167,11 +187,14 @@ export async function saveBook(form, old, scope, categories) {
     publisher: form.publisher?.trim() || null, edition: form.edition?.trim() || null,
     publicationYear: form.publicationYear ? Number(form.publicationYear) : null,
     shelfLocation: form.rack?.trim() || null, description: form.description?.trim() || null,
-    price: old?.price ?? null, totalCopies: Number(form.totalCopies),
+    imageUrl: form.imageUrl?.trim() || null, price: form.price === '' || form.price == null ? null : Number(form.price), totalCopies: Number(form.totalCopies),
     status: old?.status !== false && old?.status !== 0,
   }
   if (!body.accessionNo) throw new Error('Accession number is required.')
-  return call('library/books' + (old ? '/' + requireId(old.id) : ''), { method: old ? 'PUT' : 'POST', body })
+  const response = record(unwrap(await call('library/books' + (old ? '/' + requireId(old.id) : ''), { method: old ? 'PUT' : 'POST', body })))
+  const savedId = old?.id || response.bookId || response.id
+  if (savedId) writeLibraryBookImage(body.collegeId, savedId, form.imageUrl?.trim() || '')
+  return response
 }
 
 export async function loadMeetingsEvents(scope) {
