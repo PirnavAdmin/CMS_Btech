@@ -47,6 +47,12 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     public async Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, string? status, long? collegeId = null)
     {
         var rows = await _repository.GetRolesAsync(Clean(search), Clean(category), ParseOptionalStatus(status));
+        if (collegeId.HasValue && collegeId.Value > 0)
+        {
+            rows = rows.Where(r => !string.Equals(r.Code, "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(r.Code, "SUPERADMIN", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(r.Name, "Super Admin", StringComparison.OrdinalIgnoreCase)).ToList();
+        }
         foreach (var row in rows)
             row.Permissions = CompletePermissionMatrix(await _repository.GetRolePermissionsAsync(row.Id, collegeId));
         return rows;
@@ -56,6 +62,13 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     {
         if (roleId <= 0) throw new ArgumentException("A valid role id is required.");
         var role = await _repository.GetRoleAsync(roleId) ?? throw new KeyNotFoundException("Role not found.");
+        if (collegeId.HasValue && collegeId.Value > 0 &&
+            (string.Equals(role.Code, "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(role.Code, "SUPERADMIN", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(role.Name, "Super Admin", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new KeyNotFoundException("Role not found.");
+        }
         role.Permissions = CompletePermissionMatrix(await _repository.GetRolePermissionsAsync(roleId, collegeId));
         return role;
     }
