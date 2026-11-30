@@ -23,7 +23,11 @@ const INITIAL_REQUESTS = [
 // ---------- helpers ----------
 const d = (iso) => new Date(`${iso}T12:00:00`);
 const fmt = (iso) => d(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-const EMPTY_FORM = { type: 'Casual', reason: '', file: '' };
+const todayIso = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+const EMPTY_FORM = { type: 'Casual', from: '', to: '', reason: '', file: '' };
 
 export default function StaffLeave() {
   const [requests, setRequests] = useState(INITIAL_REQUESTS);
@@ -31,7 +35,7 @@ export default function StaffLeave() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [fStatus, setFStatus] = useState('All');
-  const [fYear, setFYear] = useState('2026');
+  const [fYear, setFYear] = useState(String(new Date().getFullYear()));
   const [q, setQ] = useState('');
   const [detail, setDetail] = useState(null);
   const [cancelId, setCancelId] = useState(null);
@@ -56,7 +60,38 @@ export default function StaffLeave() {
 
   function submit(ev) {
     ev.preventDefault();
-    setErrors({ form: 'Leave applications require dates to calculate duration and balance. Contact HR or your administrator to submit a request.' });
+    const nextErrors = {};
+    if (!form.from || !form.to) nextErrors.dates = 'Select both the start and end date.';
+    else if (form.to < form.from) nextErrors.dates = 'End date must be on or after the start date.';
+    if (!form.reason.trim()) nextErrors.reason = 'Add a short reason for your request.';
+    const days = form.from && form.to && form.to >= form.from
+      ? Math.floor((d(form.to) - d(form.from)) / 86400000) + 1
+      : 0;
+    const balance = balances.find((item) => item.type === form.type);
+    if (balance && days > balance.left) nextErrors.balance = `This request exceeds your ${form.type.toLowerCase()} leave balance (${balance.left} days).`;
+    if (Object.keys(nextErrors).length) {
+      setErrors(nextErrors);
+      return;
+    }
+    const request = {
+      id: Math.max(0, ...requests.map((item) => Number(item.id) || 0)) + 1,
+      type: form.type,
+      applied: todayIso(),
+      from: form.from,
+      to: form.to,
+      days,
+      reason: form.reason.trim(),
+      status: 'Pending',
+      remarks: '',
+    };
+    setRequests((current) => [request, ...current]);
+    setFYear(request.applied.slice(0, 4));
+    setFStatus('All');
+    setQ('');
+    setShowForm(false);
+    setForm(EMPTY_FORM);
+    setErrors({});
+    showToast('Leave request submitted for approval');
   }
 
   function confirmCancel() {
@@ -137,11 +172,20 @@ export default function StaffLeave() {
         <div className="sl-overlay" onClick={() => setShowForm(false)}>
           <form className="sl-dialog" role="dialog" aria-modal="true" aria-label="Apply leave" onClick={(e) => e.stopPropagation()} onSubmit={submit} noValidate>
             <div className="sl-dlg-head"><h2>Apply Leave</h2><button type="button" aria-label="Close" onClick={() => setShowForm(false)}><FiX /></button></div>
-            <p className="sl-muted" role="status">Date selection has been removed. Leave requests require a date range; contact HR or your administrator to submit a request.</p>
             {errors.form && <p role="alert">{errors.form}</p>}
             <label>Leave type
               <select value={form.type} onChange={(e) => set('type', e.target.value)}>{Object.keys(TOTALS).map((t) => <option key={t}>{t}</option>)}</select>
             </label>
+            <div className="sl-two">
+              <label>From
+                <input type="date" min={todayIso()} value={form.from} onChange={(e) => set('from', e.target.value)} />
+              </label>
+              <label>To
+                <input type="date" min={form.from || todayIso()} value={form.to} onChange={(e) => set('to', e.target.value)} />
+              </label>
+            </div>
+            {errors.dates && <em role="alert">{errors.dates}</em>}
+            {errors.balance && <em role="alert">{errors.balance}</em>}
             <label>Reason<textarea rows="3" value={form.reason} onChange={(e) => set('reason', e.target.value)} />{errors.reason && <em>{errors.reason}</em>}</label>
             <label>Attachment (optional)
               <span className="sl-file"><FiPaperclip /> {form.file || 'Choose file'}
@@ -151,7 +195,7 @@ export default function StaffLeave() {
             </label>
             <div className="sl-actions">
               <button type="button" onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="sl-primary" disabled>Submit request</button>
+              <button type="submit" className="sl-primary">Submit request</button>
             </div>
           </form>
         </div>
