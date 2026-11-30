@@ -101,13 +101,18 @@ const FILTERS = [
   ['branch', 'Branch'], ['admissionType', 'Admission Type'], ['feeStatus', 'Fee Status'],
 ]
 const DETAIL_TABS = [
-  ['overview', 'Overview', FiGrid], ['personal', 'Personal & Contact', FiUser],
-  ['academic', 'Academic', FiBookOpen], ['education', 'Previous Education', FiFileText],
-  ['services', 'Admission & Services', FiHome], ['fees', 'Fees', FiInbox], ['documents', 'Documents', FiFileText], ['activity', 'Activity', FiClock],
+  ['overview', 'Overview', FiGrid],
+  ['personal', 'Personal & Contact', FiUser],
+  ['academic', 'Academic', FiBookOpen],
+  ['education', 'Education', FiFileText],
+  ['services', 'Services', FiHome],
+  ['fees', 'Fees', FiInbox],
+  ['documents', 'Documents', FiFileText],
+  ['activity', 'Activity', FiClock],
 ]
 const DETAIL_TABS_APPROVAL = [
-  ...DETAIL_TABS,
   ['decision', 'Decision', FiCheckCircle],
+  ...DETAIL_TABS,
 ]
 const DOCUMENTS = DOCUMENTS_CONFIG
 const ADMISSION_TYPES = ['Regular / Counselling','Management','Spot Admission','Lateral Entry','Transfer','Direct Admission','Re-Admission','International Admission']
@@ -3496,24 +3501,68 @@ function DetailContent({ data, tab }) {
   }
   if (tab === 'documents') return <DocumentDetails data={data} />
   if (tab === 'activity') return <Timeline activity={data.activity} />
+
+  const inter = data.previousEducation?.intermediate || {}
+  const interScore = inter.score ? `${inter.score} ${inter.scoreType || '%'}` : (inter.qualification || '')
+  const parentName = data.parents?.father?.name || data.parents?.guardian?.name || data.parents?.mother?.name || ''
+  const parentMobile = data.parents?.father?.mobile || data.parents?.guardian?.mobile || data.parents?.mother?.mobile || ''
+  const resolvedH = getResolvedHostelFee(data.admission, data.fees, data.academic)
+  const resolvedT = getResolvedTransportFee(data.admission, data.fees, data.academic)
+  const tuition = Number(data.fees?.tuitionFee || 0)
+  const admissionFee = Number(data.fees?.admissionFee || 0)
+  const scholarship = Number(data.fees?.scholarshipAmount || 0)
+  const calculatedTotal = Math.max(0, tuition + admissionFee + resolvedH + resolvedT - scholarship)
+  const totalFee = calculatedTotal > 0 ? calculatedTotal : Number(data.fees?.totalFee || 0)
+  const submittedDocs = DOCUMENTS.filter(([key]) => {
+    const doc = data.documents?.[key]
+    const status = documentStatus(doc)
+    return status && status !== 'Not Submitted'
+  }).length
+
   return (
-    <InfoGrid
-      title="Application Overview"
-      icon={FiGrid}
-      items={[
-        ['Registration Number', data.application?.registrationNumber || data.application?.number],
-        ['Registration Date', data.application?.registrationDate || data.application?.date],
-        ['Admission Number', normalizeStatus(data.status) === 'APPROVED' ? (data.application?.admissionNumber || 'Allotted') : 'Pending Approval'],
-        ['Admission Date', normalizeStatus(data.status) === 'APPROVED' ? (data.application?.admissionDate || data.updatedAt) : 'Pending Approval'],
-        ['Academic Year', data.academic?.academicYear],
-        ['Admission Type', data.academic?.admissionType],
-        ['Course / Program', data.academic?.course],
-        ['Branch / Specialization', data.academic?.branch],
-        ['Admission Quota', quota(data)],
-        ['Fee Status', data.fees?.paymentStatus || 'Pending'],
-        ['Admission Status', STATUS[data.status] || data.status],
-      ]}
-    />
+    <div className="sa-detail-grid-layout">
+      <InfoGrid
+        title="Application Overview"
+        icon={FiGrid}
+        items={[
+          ['Registration Number', data.application?.registrationNumber || data.application?.number],
+          ['Registration Date', data.application?.registrationDate || data.application?.date],
+          ['Admission Number', normalizeStatus(data.status) === 'APPROVED' ? (data.application?.admissionNumber || 'Allotted') : 'Pending Approval'],
+          ['Admission Date', normalizeStatus(data.status) === 'APPROVED' ? (data.application?.admissionDate || data.updatedAt) : 'Pending Approval'],
+          ['Academic Year', data.academic?.academicYear],
+          ['Admission Type', data.academic?.admissionType],
+          ['Course / Program', data.academic?.course],
+          ['Branch / Specialization', data.academic?.branch],
+          ['Admission Quota', quota(data)],
+          ['Student Category', data.academic?.studentCategory || 'General'],
+          ['Admission Status', STATUS[data.status] || data.status],
+        ]}
+      />
+      <InfoGrid
+        title="Applicant & Merit Summary"
+        icon={FiUser}
+        items={[
+          ['Student Mobile', data.contact?.mobile],
+          ['Student Email', data.contact?.email],
+          ['Gender / DOB', [data.personal?.gender, data.personal?.dob].filter(Boolean).join(' • ')],
+          ['Parent / Guardian', [parentName, parentMobile].filter(Boolean).join(' • ') || 'Not provided'],
+          ['Qualifying Examination', inter.qualification || 'Intermediate / 10+2'],
+          ['Qualifying Score / %', interScore || '—'],
+          ['Documents Submitted', `${submittedDocs} of ${DOCUMENTS.length} Verified / Uploaded`],
+        ]}
+      />
+      <InfoGrid
+        title="Fee & Facilities Snapshot"
+        icon={FiInbox}
+        items={[
+          ['Assigned Fee Plan', data.fees?.structureName || data.fees?.planName || (totalFee > 0 ? 'Assigned Plan' : 'Pending Configuration')],
+          ['First-Year Estimated Fee', totalFee > 0 ? money(totalFee) : 'Pending Allocation'],
+          ['Fee Payment Status', data.fees?.paymentStatus || 'Pending'],
+          ['Hostel Facility', data.admission?.hostel === 'Yes' ? `Required (${data.admission?.hostelPreference || 'Standard'})` : 'Not Required'],
+          ['Transport Facility', data.admission?.transport === 'Yes' ? `Required (${data.admission?.transportRoute || 'Assigned'})` : 'Not Required'],
+        ]}
+      />
+    </div>
   )
 }
 function StudentHeader({ data, onPhotoUpdate }) {
@@ -3575,7 +3624,7 @@ function AdmissionDetails({ approval = false, inDialog = false }) {
   const authorized = canAction('/student-management/admissions', 'edit')
   const [detailError, setDetailError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const { id } = useParams(); const navigate = useNavigate(); const validId = (id && id !== 'undefined' && id !== 'null') ? id : null; const [data, setData] = useState(null); const [loadingDetail, setLoadingDetail] = useState(Boolean(validId)); const [tab, setTab] = useState('overview'); const [remarks, setRemarks] = useState(''); const [toast, setToast] = useToastState(null, 'success'); const [confirmApproval, setConfirmApproval] = useState(false); const [reviewed, setReviewed] = useState(false); const [savingStatus, setSavingStatus] = useState(false)
+  const { id } = useParams(); const navigate = useNavigate(); const validId = (id && id !== 'undefined' && id !== 'null') ? id : null; const [data, setData] = useState(null); const [loadingDetail, setLoadingDetail] = useState(Boolean(validId)); const [tab, setTab] = useState(approval ? 'decision' : 'overview'); const [remarks, setRemarks] = useState(''); const [toast, setToast] = useToastState(null, 'success'); const [confirmApproval, setConfirmApproval] = useState(false); const [reviewed, setReviewed] = useState(false); const [savingStatus, setSavingStatus] = useState(false)
   useEffect(() => {
     if (!validId) { setLoadingDetail(false); return }
     let active = true
