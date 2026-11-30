@@ -24,7 +24,7 @@ import {
 import DashboardLayout from '../../layouts/DashboardLayout'
 import ViewDialog from '../../components/ViewDialog'
 import ProgramCreationWizard from './ProgramCreationWizard'
-import { validateSemesterSchedules } from './programCreation'
+import { belongsToCollege, entityId, validateSemesterSchedules } from './programCreation'
 import { useAcademic } from '../../context/AcademicContext'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import StatusBadge from '../../components/StatusBadge'
@@ -393,7 +393,25 @@ export default function AcademicStructure() {
 
   // Open Add Modals
   const openAddModal = (type, switchingTab = false) => {
-    if (type === 'course' && !switchingTab) { setCreatingProgram(true); return }
+    if (type === 'course' && !switchingTab) {
+      const yearRequired = 'Select an academic year for this college before adding a program. If none is available, create one in Academic Year Management.'
+      if (!selectedAcademicYearId) {
+        showToast(yearRequired, 'error')
+        return
+      }
+      if (isLoading || loadedCollege.current !== selectedCollegeId) {
+        showToast('Academic years are still loading. Please try again shortly.', 'error')
+        return
+      }
+      if (!academicYears.some(year => belongsToCollege(year, selectedCollegeId) &&
+        String(entityId(year, 'academicYear')) === String(selectedAcademicYearId))) {
+        showToast(yearRequired, 'error')
+        return
+      }
+      setToast(null)
+      setCreatingProgram(true)
+      return
+    }
     if (!switchingTab) {
       setSavedCourseChoice('')
       setRepairOnly(false)
@@ -1011,6 +1029,7 @@ export default function AcademicStructure() {
         {/* Toast Alert */}
         {toast && (
           <div
+            role={toast.type === 'error' ? 'alert' : 'status'}
             style={{
               position: 'fixed',
               top: '1.5rem',
@@ -1031,6 +1050,7 @@ export default function AcademicStructure() {
             {toast.type === 'error' ? <FiAlertCircle size={18} /> : <FiCheckCircle size={18} />}
             <span>{toast.message}</span>
             <button
+              aria-label="Dismiss notification"
               onClick={() => setToast(null)}
               style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer', marginLeft: '0.5rem' }}
             >
