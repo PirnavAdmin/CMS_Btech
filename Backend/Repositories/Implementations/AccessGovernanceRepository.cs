@@ -33,15 +33,20 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             WHERE r.deleted_at IS NULL
               AND (@status IS NULL OR r.status=@status)
               AND (@category IS NULL OR @category='' OR r.category=@category)
-              AND (@search IS NULL OR @search='' OR
-                   r.role_name LIKE CONCAT('%',@search,'%') OR
-                   r.role_code LIKE CONCAT('%',@search,'%') OR
-                   COALESCE(r.description,'') LIKE CONCAT('%',@search,'%'))
             GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system
             ORDER BY r.is_system DESC,r.role_name;
             """;
         await using var connection = CreateConnection();
-        var rows = (await connection.QueryAsync<AccessRoleDto>(sql, new { search, category, status })).ToList();
+        var rows = (await connection.QueryAsync<AccessRoleDto>(sql, new { category, status })).ToList();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            rows = rows.Where(r =>
+                (r.Name != null && r.Name.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.Code != null && r.Code.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.Description != null && r.Description.Contains(term, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+        }
         _logger.LogDebug("Loaded {Count} access roles. Category={Category}, Status={Status}", rows.Count, category, status);
         return rows;
     }
@@ -301,12 +306,21 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             WHERE d.college_id=@collegeId AND d.deleted_at IS NULL
               AND (@status IS NULL OR d.status=@status)
               AND (@category IS NULL OR @category='' OR d.category=@category)
-              AND (@search IS NULL OR @search='' OR d.title LIKE CONCAT('%',@search,'%') OR d.code LIKE CONCAT('%',@search,'%') OR COALESCE(d.department_scope,'') LIKE CONCAT('%',@search,'%'))
             GROUP BY d.designation_id,d.college_id,d.title,d.code,d.category,d.hierarchy_level,d.department_scope,d.default_role_id,r.role_name,d.status
             ORDER BY d.category,d.title;
             """;
         await using var connection = CreateConnection();
-        return (await connection.QueryAsync<DesignationDto>(sql, new { collegeId, search, category, status })).ToList();
+        var rows = (await connection.QueryAsync<DesignationDto>(sql, new { collegeId, category, status })).ToList();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            rows = rows.Where(d =>
+                (d.Title != null && d.Title.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (d.Code != null && d.Code.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (d.Department != null && d.Department.Contains(term, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+        }
+        return rows;
     }
 
     public async Task<DesignationDto?> GetDesignationAsync(long designationId, long collegeId)
@@ -393,16 +407,8 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
     {
         const string sql = """
             SELECT ep.employee_profile_id AS EmployeeProfileId,ep.user_id AS UserId,
-                   CASE
-                       WHEN f.faculty_code IS NOT NULL AND f.faculty_code <> '' AND f.faculty_code NOT REGEXP '^USR[0-9a-fA-F]{16,}' THEN f.faculty_code
-                       WHEN u.employee_user_id IS NOT NULL AND u.employee_user_id <> '' AND u.employee_user_id NOT REGEXP '^USR[0-9a-fA-F]{16,}' AND u.employee_user_id NOT REGEXP '^SYS_' THEN u.employee_user_id
-                       WHEN LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%librar%' THEN CONCAT('LIB', LPAD(ep.employee_profile_id, 3, '0'))
-                       WHEN LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%admin%' THEN CONCAT('ADM', LPAD(ep.employee_profile_id, 3, '0'))
-                       WHEN LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%lab%' OR LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%assist%' THEN CONCAT('LAB', LPAD(ep.employee_profile_id, 3, '0'))
-                       WHEN LOWER(COALESCE(r.role_code, '')) LIKE '%student%' THEN CONCAT('STU', LPAD(ep.employee_profile_id, 3, '0'))
-                       WHEN LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%prof%' OR LOWER(COALESCE(des.title, ep.designation, '')) LIKE '%facult%' OR LOWER(COALESCE(r.role_code, '')) LIKE '%facult%' THEN CONCAT('FAC', LPAD(ep.employee_profile_id, 3, '0'))
-                       ELSE CONCAT('EMP', LPAD(ep.employee_profile_id, 3, '0'))
-                   END AS EmployeeId,
+                   u.employee_user_id AS EmployeeId,
+                   f.faculty_code AS FacultyCode,
                    u.full_name AS FullName,u.email AS Email,ep.department_id AS DepartmentId,d.department_name AS Department,
                    COALESCE(sap.role_id,ur.role_id) AS RoleId,r.role_name AS RoleName,r.role_code AS RoleCode,
                    sap.designation_id AS DesignationId,COALESCE(des.title,ep.designation) AS Designation,
@@ -421,11 +427,95 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             LEFT JOIN roles r ON r.role_id=COALESCE(sap.role_id,ur.role_id) AND r.deleted_at IS NULL
             LEFT JOIN designations des ON des.designation_id=sap.designation_id AND des.deleted_at IS NULL
             WHERE u.college_id=@collegeId AND ep.deleted_at IS NULL AND ep.status=1
-              AND (@search IS NULL OR @search='' OR u.full_name LIKE CONCAT('%',@search,'%') OR u.employee_user_id LIKE CONCAT('%',@search,'%') OR COALESCE(f.faculty_code,'') LIKE CONCAT('%',@search,'%') OR COALESCE(u.email,'') LIKE CONCAT('%',@search,'%') OR COALESCE(d.department_name,'') LIKE CONCAT('%',@search,'%'))
             ORDER BY u.full_name;
             """;
         await using var connection = CreateConnection();
-        return (await connection.QueryAsync<StaffAccessAssignmentDto>(sql, new { collegeId, search })).ToList();
+        var rows = (await connection.QueryAsync<StaffAssignmentRow>(sql, new { collegeId })).ToList();
+
+        var result = new List<StaffAccessAssignmentDto>(rows.Count);
+        foreach (var r in rows)
+        {
+            var rawId = r.EmployeeId?.Trim();
+            var facultyCode = r.FacultyCode?.Trim();
+            string finalEmpId;
+            if (!string.IsNullOrWhiteSpace(facultyCode) && !System.Text.RegularExpressions.Regex.IsMatch(facultyCode, @"^USR[0-9a-fA-F]{16,}"))
+            {
+                finalEmpId = facultyCode;
+            }
+            else if (!string.IsNullOrWhiteSpace(rawId) && !System.Text.RegularExpressions.Regex.IsMatch(rawId, @"^USR[0-9a-fA-F]{16,}") && !rawId.StartsWith("SYS_", StringComparison.OrdinalIgnoreCase))
+            {
+                finalEmpId = rawId;
+            }
+            else
+            {
+                var des = (r.Designation ?? string.Empty).ToLowerInvariant();
+                var roleCode = (r.RoleCode ?? string.Empty).ToLowerInvariant();
+                if (des.Contains("librar"))
+                    finalEmpId = $"LIB{r.EmployeeProfileId:D3}";
+                else if (des.Contains("admin"))
+                    finalEmpId = $"ADM{r.EmployeeProfileId:D3}";
+                else if (des.Contains("lab") || des.Contains("assist"))
+                    finalEmpId = $"LAB{r.EmployeeProfileId:D3}";
+                else if (roleCode.Contains("student"))
+                    finalEmpId = $"STU{r.EmployeeProfileId:D3}";
+                else if (des.Contains("prof") || des.Contains("facult") || roleCode.Contains("facult"))
+                    finalEmpId = $"FAC{r.EmployeeProfileId:D3}";
+                else
+                    finalEmpId = $"EMP{r.EmployeeProfileId:D3}";
+            }
+
+            result.Add(new StaffAccessAssignmentDto
+            {
+                EmployeeProfileId = r.EmployeeProfileId,
+                UserId = r.UserId,
+                EmployeeId = finalEmpId,
+                FullName = r.FullName,
+                Email = r.Email,
+                DepartmentId = r.DepartmentId,
+                Department = r.Department,
+                RoleId = r.RoleId,
+                RoleName = r.RoleName,
+                RoleCode = r.RoleCode,
+                DesignationId = r.DesignationId,
+                Designation = r.Designation,
+                Scope = r.Scope,
+                IsExplicitlyAssigned = r.IsExplicitlyAssigned,
+                UpdatedAt = r.UpdatedAt
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            result = result.Where(r =>
+                (r.FullName != null && r.FullName.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.EmployeeId != null && r.EmployeeId.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.Email != null && r.Email.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.Department != null && r.Department.Contains(term, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+        }
+
+        return result;
+    }
+
+    private sealed class StaffAssignmentRow
+    {
+        public long EmployeeProfileId { get; set; }
+        public long UserId { get; set; }
+        public string? EmployeeId { get; set; }
+        public string? FacultyCode { get; set; }
+        public string FullName { get; set; } = string.Empty;
+        public string? Email { get; set; }
+        public long? DepartmentId { get; set; }
+        public string? Department { get; set; }
+        public long? RoleId { get; set; }
+        public string? RoleName { get; set; }
+        public string? RoleCode { get; set; }
+        public long? DesignationId { get; set; }
+        public string? Designation { get; set; }
+        public string Scope { get; set; } = "Department-scoped";
+        public bool IsExplicitlyAssigned { get; set; }
+        public DateTime? UpdatedAt { get; set; }
     }
 
     public async Task<StaffAccessAssignmentDto?> SaveStaffAssignmentAsync(long employeeProfileId, long collegeId, SaveStaffAccessAssignmentRequest request, long? actorUserId)
