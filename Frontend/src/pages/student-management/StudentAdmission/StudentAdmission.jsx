@@ -56,7 +56,7 @@ import {
   tenDigitMobile,
 } from '../../../utils/studentCanonicalModel'
 import { useAcademic } from '../../../context/AcademicContext'
-import { readFeeWorkspace, readStructures, readHostelStructures, readTransportStructures, matchingAdmissionFeeStructures, feeTotal, feeMoney } from '../../../services/feeStructureService'
+import { readFeeWorkspace, readStructures, readHostelStructures, readTransportStructures, matchingAdmissionFeeStructures, feeTotal, feeMoney, quotaMatches } from '../../../services/feeStructureService'
 import './StudentAdmission.css'
 
 
@@ -1501,10 +1501,10 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
         try {
           const localStructures = readStructures(collegeId) || []
           const matchedLocal = localStructures.filter(s =>
-            (s.status === 'Published' || s.status === 'Active') &&
+            (s.status === 'Published' || s.status === 'Active' || s.status === 'Approved') &&
             (Number(s.courseId) === courseId || s.courseName === data.academic?.course) &&
             (Number(s.branchId) === branchId || s.branchName === data.academic?.branch) &&
-            (!s.quota || s.quota === quota || s.quota === 'All')
+            (!s.quota || quotaMatches(s.quota || s.category, quota))
           )
           if (matchedLocal.length) rawRows = matchedLocal
         } catch { /* ignore */ }
@@ -1522,7 +1522,7 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
           ...plan,
           id,
           name: plan.name ?? plan.planName ?? plan.code ?? `Fee Plan ${id}`,
-          status: String(plan.status ?? '').toUpperCase() === 'PUBLISHED' ? 'Published' : plan.status,
+          status: ['PUBLISHED', 'APPROVED'].includes(String(plan.status ?? '').toUpperCase()) ? 'Published' : plan.status,
           amount: Number(plan.totalAmount ?? plan.amount ?? 0),
           components,
           installments: Array.isArray(plan.installments) ? plan.installments : [],
@@ -1532,7 +1532,7 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
       }).filter(plan => {
         if (!plan.id) return false
         const s = String(plan.status ?? '').trim().toUpperCase()
-        return s === 'PUBLISHED' || s === 'ACTIVE'
+        return s === 'PUBLISHED' || s === 'ACTIVE' || s === 'APPROVED'
       })
       setLookup({ key: lookupKey, plans, error: '' })
     }).catch(fetchError => {
@@ -1540,10 +1540,10 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
       try {
         const localStructures = readStructures(collegeId) || []
         const matchedLocal = localStructures.filter(s =>
-          (s.status === 'Published' || s.status === 'Active') &&
+          (s.status === 'Published' || s.status === 'Active' || s.status === 'Approved') &&
           (Number(s.courseId) === courseId || s.courseName === data.academic?.course) &&
           (Number(s.branchId) === branchId || s.branchName === data.academic?.branch) &&
-          (!s.quota || s.quota === quota || s.quota === 'All')
+          (!s.quota || quotaMatches(s.quota || s.category, quota))
         ).map(plan => ({
           ...plan,
           id: String(plan.id),

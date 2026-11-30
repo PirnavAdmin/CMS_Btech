@@ -134,6 +134,23 @@ export function writeFeeWorkspace(state, collegeId) {
   return next
 }
 
+export const quotaMatches = (planQuota, studentQuota) => {
+  if (!planQuota || String(planQuota).trim() === '' || ['all', 'all students', 'all categories'].includes(String(planQuota).trim().toLowerCase())) return true
+  const a = String(planQuota || '').trim().toLowerCase()
+  const b = String(studentQuota || '').trim().toLowerCase()
+  if (a === b) return true
+  const isConvenerA = a.includes('conven') || a.includes('govt') || a.includes('government')
+  const isConvenerB = b.includes('conven') || b.includes('govt') || b.includes('government')
+  if (isConvenerA && isConvenerB) return true
+  const isMgmtA = a.includes('manage') || a.includes('mgmt')
+  const isMgmtB = b.includes('manage') || b.includes('mgmt')
+  if (isMgmtA && isMgmtB) return true
+  const isNriA = a.includes('nri')
+  const isNriB = b.includes('nri')
+  if (isNriA && isNriB) return true
+  return false
+}
+
 // Prefer exact IDs; older admissions may carry display names instead of IDs.
 export function matchingAdmissionFeeStructures(plans, academic = {}, admission = {}) {
   const normalized = value => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
@@ -156,7 +173,7 @@ export function matchingAdmissionFeeStructures(plans, academic = {}, admission =
     // picker; callers can present those plans for an explicit choice.
     if ((plan.cycle === 'Semester-wise' || plan.feePeriod === 'Per Semester') &&
         (academic.semesterId || academic.semester) && !matches(plan, 'semester')) return false
-    if (plan.applicableTo === 'Selected Category' && normalized(plan.category) !== normalized(academic.quota)) return false
+    if (plan.applicableTo === 'Selected Category' && !quotaMatches(plan.category || plan.quota, academic.quota)) return false
     return true
   }).map(plan => ({
     ...plan,
