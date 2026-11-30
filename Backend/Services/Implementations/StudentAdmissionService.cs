@@ -105,7 +105,7 @@ namespace BTech.Services.Implementations
             string? search,
             string? admissionStatus,
             int pageNumber,
-            int pageSize, long? courseId = null, long? departmentId = null, long? branchId = null, long? semesterId = null, long? academicYearId = null)
+            int pageSize, long? courseId = null, long? departmentId = null, long? branchId = null, long? semesterId = null, long? academicYearId = null, long? collegeId = null)
         {
             if (pageNumber <= 0)
                 throw new ArgumentException("PageNumber must be greater than zero.");
@@ -117,7 +117,7 @@ namespace BTech.Services.Implementations
                 Clean(search),
                 Clean(admissionStatus),
                 pageNumber,
-                pageSize, courseId, departmentId, branchId, semesterId, academicYearId);
+                pageSize, courseId, departmentId, branchId, semesterId, academicYearId, collegeId);
 
             return new StudentAdmissionPagedResponseDto
             {

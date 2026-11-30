@@ -814,7 +814,7 @@ function AdmissionList() {
     const requestId = ++requestSequence.current
     let active = true
     setLoading(true); setDirectoryError('')
-    studentAdmissionApi.getAll().then(items => {
+    studentAdmissionApi.getAll({ collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId }).then(items => {
       if (active && requestId === requestSequence.current) {
         setExportReady(true)
         const normalized = (items || []).map(row => ({
@@ -833,7 +833,7 @@ function AdmissionList() {
       }
     }).finally(() => { if (active && requestId === requestSequence.current) setLoading(false) })
     return () => { active = false }
-  }, [setLoadError, selectedCollegeId, selectedAcademicYearId])
+  }, [setLoadError, selectedCollegeId, selectedAcademicYearId, selectedCollege, selectedAcademicYear])
 
   useEffect(() => {
     const cancel = loadAdmissions()

@@ -81,7 +81,7 @@ class StudentService {
     try {
       const [profilesRes, admissionsRes] = await Promise.allSettled([
         studentProfilesApi.getAll(apiParams),
-        studentAdmissionApi.getAll(),
+        studentAdmissionApi.getAll(apiParams),
       ])
       const profiles = profilesRes.status === 'fulfilled' && Array.isArray(profilesRes.value) ? profilesRes.value : []
       const admissions = admissionsRes.status === 'fulfilled' && Array.isArray(admissionsRes.value) ? admissionsRes.value : []
