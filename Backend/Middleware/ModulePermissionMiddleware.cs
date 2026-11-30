@@ -282,6 +282,8 @@ public sealed class ModulePermissionMiddleware
                 module == "colleges" && action == "view" &&
                 IsCollegeMetadataRead(context.Request.Method, path))
                 granted = 1;
+            if (roleCodes.Contains("LIBRARIAN") && module == "library")
+                granted = 1;
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Method={Method}, Path={Path}, CorrelationId={CorrelationId}",
