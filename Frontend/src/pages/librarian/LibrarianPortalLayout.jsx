@@ -6,19 +6,21 @@ import ThemeColorPicker from '../../components/ThemeColorPicker.jsx'
 import './LibrarianPortal.css'
 
 const groups = [
-  { label: 'Book management', items: [['all-books', 'All Books', FiBookOpen], ['book-categories', 'Book Categories', FiTag], ['authors-publishers', 'Authors & Publishers', FiUsers], ['book-copies', 'Book Copies / Stock', FiLayers]] },
-  { label: 'Circulation', items: [['issue-books', 'Issue Books', FiBookOpen], ['return-books', 'Return Books', FiCheckSquare], ['renew-books', 'Renew Books', FiClock], ['issued-books', 'Issued Books', FiBookOpen], ['reservations', 'Reservation Requests', FiClock]] },
-  { label: 'Students & members', items: [['members', 'All Members', FiUsers], ['student-accounts', 'Student Library Accounts', FiUser], ['faculty-accounts', 'Faculty Library Accounts', FiBriefcase], ['member-history', 'Member History', FiClock]] },
+  { label: 'Book management', items: [['all-books', 'All Books', FiBookOpen], ['book-categories', 'Book Categories', FiTag], ['authors-publishers', 'Authors & Publishers', FiUsers]] },
+  { label: 'Circulation', items: [['issue-books', 'Issue & Return', FiBookOpen], ['reservations', 'Reservation Requests', FiClock]] },
+  { label: 'My workday', items: [['daily-attendance', 'Daily Attendance', FiClock]] },
+  { label: 'Students & members', items: [['members', 'All Members', FiUsers], ['student-accounts', 'Student Library Accounts', FiUser], ['faculty-accounts', 'Faculty Library Accounts', FiBriefcase]] },
   { label: 'Fine management', items: [['pending-fines', 'Pending Fines', FiAlertCircle], ['paid-fines', 'Paid Fines', FiCheckSquare], ['fine-rules', 'Fine Rules', FiSettings]] },
-  { label: 'Inventory', items: [['inventory', 'Inventory Overview', FiLayers], ['damaged-books', 'Damaged Books', FiAlertCircle], ['lost-books', 'Lost Books', FiAlertCircle], ['stock-verification', 'Stock Verification', FiCheckSquare]] },
-  { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiGrid], ['overdue-report', 'Overdue Books Report', FiAlertCircle], ['member-activity', 'Member Activity', FiUsers], ['most-borrowed', 'Most Borrowed Books', FiBookOpen]] },
+  { label: 'Inventory', items: [['inventory', 'Inventory', FiLayers], ['stock-verification', 'Stock Verification', FiCheckSquare]] },
+  { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiGrid]] },
   { label: 'Account', items: [['notifications', 'Notifications', FiBell], ['settings', 'Library Settings', FiSettings], ['profile', 'My Profile', FiUser]] },
 ]
 
 export default function LibrarianPortalLayout({ children, title, basePath = '/faculty-portal' }) {
   const { screen = 'dashboard' } = useParams()
   const navigate = useNavigate()
-  const currentGroup = groups.find(group => group.items.some(([key]) => key === screen) || (group.label === 'Book management' && screen === 'add-book'))?.label
+  const groupAliases = { 'return-books': 'issue-books', 'renew-books': 'issue-books', 'issued-books': 'issue-books', 'damaged-books': 'inventory', 'lost-books': 'inventory', 'overdue-report': 'reports', 'member-activity': 'reports', 'most-borrowed': 'reports' }
+  const currentGroup = groups.find(group => group.items.some(([key]) => key === (groupAliases[screen] || screen)) || (group.label === 'Book management' && screen === 'add-book'))?.label
   const navigationRef = useRef(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState({ route: null, values: {} })
@@ -29,7 +31,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
   const roleLabel = getUserRoleDisplayName() || 'Librarian'
   const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(([, label]) => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase())) })).filter(group => group.items.length)
   const toggleCollapsed = () => setCollapsed(value => { localStorage.setItem('pirnav-librarian-sidebar-collapsed', String(!value)); return !value })
-  const screenInGroup = group => group.items.some(([key]) => key === screen) || (group.label === 'Book management' && screen === 'add-book')
+  const screenInGroup = group => group.items.some(([key]) => key === (groupAliases[screen] || screen)) || (group.label === 'Book management' && screen === 'add-book')
   const groupIsExpanded = group => Boolean(query.trim() || (expandedGroups.route === currentGroup ? expandedGroups.values[group.label] : screenInGroup(group)))
   const toggleGroup = group => setExpandedGroups({ route: currentGroup, values: { [group.label]: !groupIsExpanded(group) } })
   useLayoutEffect(() => {
@@ -60,7 +62,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
             <span>{group.label}</span><FiChevronDown aria-hidden="true" />
           </button>
           <div className="librarian-nav-items" id={`librarian-nav-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} hidden={!groupIsExpanded(group)}>
-            {group.items.map(([key, label, Icon]) => <NavLink key={key} to={href(key)} end onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === key || (key === 'all-books' && screen === 'add-book') ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink>)}
+            {group.items.map(([key, label, Icon]) => <NavLink key={key} to={href(key)} end onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === key || groupAliases[screen] === key || (key === 'all-books' && screen === 'add-book') ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink>)}
           </div>
         </section>)}
         <button className="sidebar-link librarian-logout" type="button" onClick={() => setConfirmLogout(true)}><FiLogOut aria-hidden="true" /><span>Logout</span></button>
@@ -68,7 +70,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
       {!collapsed && <div className="librarian-sidebar-card"><FiBookOpen aria-hidden="true" /><strong>Central Library</strong><span>Knowledge is Power</span></div>}
     </aside>
     <div className="portal-content"><header className="dashboard-header">
-      <button className="header-sidebar-toggle portal-menu" type="button" aria-label="Open library navigation" onClick={() => setMobileOpen(true)}><FiMenu /></button>
+      <button className="header-sidebar-toggle portal-menu" type="button" aria-label={mobileOpen ? 'Close library navigation' : 'Open library navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)}><FiMenu /></button>
       <div className="global-search"><FiSearch aria-hidden="true" /><input type="search" aria-label="Search library screens" placeholder="Search library menu..." value={query} onChange={event => setQuery(event.target.value)} /></div>
       <div className="dashboard-header__actions"><Link className="portal-notification-link" to={href('notifications')} aria-label="Notifications"><FiBell aria-hidden="true" /></Link><ThemeColorPicker />
         <details className="account-menu faculty-account-menu"><summary aria-label="Open librarian account menu"><span className="account-avatar faculty-account-avatar"><FiUser aria-hidden="true" /></span><span className="faculty-account-identity"><strong>{name}</strong><small>{roleLabel}</small></span><FiChevronDown className="faculty-account-chevron" aria-hidden="true" /></summary>

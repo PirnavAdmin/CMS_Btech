@@ -43,8 +43,17 @@ public class SubjectsController : ControllerBase
         var page = request.Page ?? 1;
         var size = request.PageSize ?? (request.Page.HasValue ? 25 : Math.Max(total, 1));
         var rows = all.Skip((int)Math.Min((long)(page - 1) * size, total)).Take(size).Select(Present).ToList();
-        return Ok(new { success = true, message = "Subjects retrieved successfully.", data = rows,
-            count = rows.Count, totalCount = total, page, pageSize = size, totalPages = (int)Math.Ceiling((double)total / size) });
+        return Ok(new
+        {
+            success = true,
+            message = "Subjects retrieved successfully.",
+            data = rows,
+            count = rows.Count,
+            totalCount = total,
+            page,
+            pageSize = size,
+            totalPages = (int)Math.Ceiling((double)total / size)
+        });
     });
 
     [HttpGet("{subjectId:long}")]
@@ -64,6 +73,20 @@ public class SubjectsController : ControllerBase
         var row = Present(await Find(id));
         Response.Headers.Location = $"{Request.Path.ToString().TrimEnd('/')}/{id}";
         return StatusCode(201, new { success = true, message = "Subject created successfully.", subjectId = id, data = row });
+    });
+
+    [HttpPost("common")]
+    public Task<IActionResult> CreateCommon([FromBody] CreateCommonSubjectRequest request) => Execute(async () =>
+    {
+        var id = await _repository.CreateCommonAsync(request, BTech.Services.CollegeDataScope.Actor(HttpContext), Cancellation);
+        Response.Headers.Location = $"/api/v1/subject-management/subjects/{id}";
+        return StatusCode(201, new
+        {
+            success = true,
+            message = "Common subject created successfully.",
+            subjectId = id,
+            data = new { id, subjectId = id }
+        });
     });
 
     [HttpPut("{subjectId:long}")]
@@ -96,9 +119,13 @@ public class SubjectsController : ControllerBase
     {
         await Find(subjectId);
         var rows = await _repository.DependenciesAsync(subjectId, Cancellation);
-        return Ok(new { success = true, data = rows,
+        return Ok(new
+        {
+            success = true,
+            data = rows,
             canDeactivate = rows.All(x => Convert.ToInt64(x["activeCount"]) == 0),
-            canDelete = rows.All(x => Convert.ToInt64(x["totalCount"]) == 0) });
+            canDelete = rows.All(x => Convert.ToInt64(x["totalCount"]) == 0)
+        });
     });
 
     [HttpGet("lookups")]
@@ -112,11 +139,18 @@ public class SubjectsController : ControllerBase
     public Task<IActionResult> Summary([FromQuery] SubjectSearchRequest request) => Execute(async () =>
     {
         var rows = await _repository.ListAsync(request, null, Validate(request), Cancellation);
-        return Ok(new { success = true, data = new {
-            total = rows.Count, active = rows.Count(x => Convert.ToInt32(x["statusValue"]) == 1),
-            theory = rows.Count(x => Text(x,"subjectType").Contains("theory", StringComparison.OrdinalIgnoreCase)),
-            lab = rows.Count(x => Regex.IsMatch(Text(x,"subjectType"),"lab|practical",RegexOptions.IgnoreCase)),
-            credits = rows.Sum(x => Convert.ToDecimal(x["credits"] ?? 0)) } });
+        return Ok(new
+        {
+            success = true,
+            data = new
+            {
+                total = rows.Count,
+                active = rows.Count(x => Convert.ToInt32(x["statusValue"]) == 1),
+                theory = rows.Count(x => Text(x, "subjectType").Contains("theory", StringComparison.OrdinalIgnoreCase)),
+                lab = rows.Count(x => Regex.IsMatch(Text(x, "subjectType"), "lab|practical", RegexOptions.IgnoreCase)),
+                credits = rows.Sum(x => Convert.ToDecimal(x["credits"] ?? 0))
+            }
+        });
     });
 
     [HttpGet("export")]
@@ -196,8 +230,13 @@ public class SubjectsController : ControllerBase
             return Failure(500, "subject", "Unable to complete the subject request. Check the server log using the correlation ID.");
         }
     }
-    private ObjectResult Failure(int code, string field, string message) => StatusCode(code, new {
-        success = false, message, errors = new Dictionary<string, string[]> { [field] = new[] { message } }, correlationId = HttpContext.TraceIdentifier });
+    private ObjectResult Failure(int code, string field, string message) => StatusCode(code, new
+    {
+        success = false,
+        message,
+        errors = new Dictionary<string, string[]> { [field] = new[] { message } },
+        correlationId = HttpContext.TraceIdentifier
+    });
 }
 
 public sealed class SubjectValidationFilter : IActionFilter

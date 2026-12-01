@@ -2,7 +2,7 @@ import ThemeColorPicker from '../../components/ThemeColorPicker'
 import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
 import '../../components/Sidebar.css'
@@ -23,7 +23,20 @@ export const STAFF_NAVIGATION = [
   { key: 'documents', label: 'My Documents', path: '/staff-portal/documents', icon: FiFileText, tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
 ]
 
-export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle }) {
+export const LAB_ASSISTANT_NAVIGATION = [
+  STAFF_NAVIGATION[0], STAFF_NAVIGATION[1], STAFF_NAVIGATION[2], STAFF_NAVIGATION[3], STAFF_NAVIGATION[4],
+  { key: 'my-laboratories', label: 'My Laboratories', path: '/staff-portal/my-laboratories', icon: FiGrid, tone: 'teal', desc: 'Assigned laboratory rooms and availability.' },
+  { key: 'lab-timetable', label: 'Lab Timetable', path: '/staff-portal/lab-timetable', icon: FiCalendar, tone: 'blue', desc: 'Practical schedule for assigned laboratories.' },
+  { key: 'equipment-inventory', label: 'Equipment & Inventory', path: '/staff-portal/equipment-inventory', icon: FiTool, tone: 'orange', desc: 'Equipment register and availability.' },
+  { key: 'maintenance-requests', label: 'Maintenance Requests', path: '/staff-portal/maintenance-requests', icon: FiTool, tone: 'pink', desc: 'Report and track equipment maintenance.' },
+  { key: 'stock-management', label: 'Stock Management', path: '/staff-portal/stock-management', icon: FiPackage, tone: 'gold', desc: 'Consumables, stock levels and requests.' },
+  { key: 'practical-support', label: 'Practical Session Support', path: '/staff-portal/practical-support', icon: FiClipboard, tone: 'cyan', desc: 'Session preparation and completion checklists.' },
+  { key: 'safety-inspection', label: 'Safety Inspection', path: '/staff-portal/safety-inspection', icon: FiShield, tone: 'green', desc: 'Laboratory safety inspection checklist.' },
+  STAFF_NAVIGATION.find(item => item.key === 'documents'),
+  { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts' },
+]
+
+export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
   const navigate = useNavigate()
   const userName = getAuthStorage()?.getItem('btech-user-name')?.trim() || 'Staff'
   const roleDisplayName = getUserRoleDisplayName()
@@ -44,7 +57,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
 
   // Filter modules for global search
   const filteredModules = query.trim()
-    ? STAFF_NAVIGATION.filter(item =>
+    ? navigation.filter(item =>
         item.label.toLowerCase().includes(query.trim().toLowerCase()) ||
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
@@ -55,7 +68,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   }
 
   return (
-    <div className={`dashboard-layout portal-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`dashboard-layout portal-shell staff-portal-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
         type="button"
@@ -96,7 +109,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
 
         <nav className="sidebar-navigation">
           <p className="sidebar-section-label">MY WORKSPACE</p>
-          {STAFF_NAVIGATION.map(item => {
+          {navigation.map(item => {
             const Icon = item.icon
             return (
               <NavLink
@@ -226,7 +239,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         </header>
 
         {/* Workspace Container */}
-        <div className="page-content portal-workspace staff-portal-workspace">
+        <div className={`page-content portal-workspace staff-portal-workspace ${currentScreen === 'duty-roster' ? 'staff-portal-workspace--roster' : ''}`}>
           {/* Breadcrumb */}
           <nav className="app-breadcrumb" aria-label="Breadcrumb">
             <Link to="/staff-portal/dashboard">Home</Link>

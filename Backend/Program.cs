@@ -195,8 +195,15 @@ var jwtAudience =
 
 if (string.IsNullOrWhiteSpace(jwtKey))
 {
-    throw new InvalidOperationException(
-        "JWT Key is missing.");
+    if (builder.Environment.IsDevelopment())
+    {
+        jwtKey = "BTech_CMS_DEVELOPMENT_ONLY_KEY_CHANGE_BEFORE_DEPLOYMENT_2026";
+    }
+    else
+    {
+        throw new InvalidOperationException(
+            "JWT Key is missing.");
+    }
 }
 
 if (Encoding.UTF8.GetBytes(jwtKey).Length < 32)
@@ -702,6 +709,9 @@ builder.Services.AddScoped<ExamManagementRepository>();
 // Merged timetable package registrations.
 builder.Services.AddScoped<ITimetableService, TimetableService>();
 builder.Services.AddScoped<ITimetableRepository, TimetableRepository>();
+
+builder.Services.AddScoped<BTech.Repositories.Interfaces.ITeachingFacultyRepository, BTech.Repositories.Implementations.TeachingFacultyRepository>();
+builder.Services.AddScoped<BTech.Services.Interfaces.ITeachingFacultyService, BTech.Services.Implementations.TeachingFacultyService>();
 
 builder.Services.AddScoped<IMarksRepository, MarksRepository>();
 builder.Services.AddScoped<IMarksService, MarksService>();

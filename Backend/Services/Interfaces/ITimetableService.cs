@@ -33,6 +33,7 @@ public interface ITimetableService
     Task<IReadOnlyList<TimetableRoomAvailabilityDto>> GetRoomAvailabilityAsync(long timetableId, long timetableSlotId, string dayOfWeek, long? tokenCollegeId, bool isSuperAdmin);
     Task<TimetableValidationDto> ValidateGlobalAsync(long timetableId, long? tokenCollegeId, bool isSuperAdmin);
 
+    Task<GenerateTimetableBatchResultDto> GenerateBatchAsync(GenerateTimetableBatchRequest request, long? actorId, long? tokenCollegeId, bool isSuperAdmin);
     Task<TimetableGenerationResultDto> GenerateAsync(long timetableId, GenerateTimetableRequest request, bool missingOnly, long? actorId, long? tokenCollegeId, bool isSuperAdmin);
     Task<TimetableValidationDto> ValidateAsync(long timetableId, long? tokenCollegeId, bool isSuperAdmin);
     Task<TimetableRevisionCreatedDto> CreateRevisionAsync(long timetableId, CreateTimetableRevisionRequest request, long? actorId, long? tokenCollegeId, bool isSuperAdmin);
@@ -49,6 +50,7 @@ public interface ITimetableService
 
     Task<IReadOnlyList<TimetableViewRowDto>> GetFacultyViewAsync(long facultyId, long? academicYearId, DateTime? date, long? tokenCollegeId, bool isSuperAdmin);
     Task<IReadOnlyList<TimetableViewRowDto>> GetStudentViewAsync(long studentId, long? academicYearId, DateTime? date, long? tokenCollegeId, bool isSuperAdmin);
+    Task<IReadOnlyList<TimetableViewRowDto>> GetMyStudentViewAsync(long userId, long collegeId, DateTime? date);
     Task<IReadOnlyList<TimetableViewRowDto>> GetClassroomViewAsync(long classroomId, long? academicYearId, DateTime? date, long? tokenCollegeId, bool isSuperAdmin);
     Task<IReadOnlyList<TimetableViewRowDto>> GetSectionViewAsync(long sectionId, long? academicYearId, DateTime? date, long? tokenCollegeId, bool isSuperAdmin);
     Task<DateOccurrenceResponse> GetOccurrencesAsync(DateTime date, long? sectionId, long? facultyId, long? classroomId, long? tokenCollegeId, bool isSuperAdmin);

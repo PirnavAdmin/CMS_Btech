@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FiSearch, FiX, FiPaperclip, FiAlertTriangle, FiBookmark, FiCheck } from 'react-icons/fi';
+import { FiSearch, FiX, FiPaperclip, FiBookmark, FiCheck } from 'react-icons/fi';
 import './staff-notices.css';
 
 // ---------- static sample data (frontend only) ----------
@@ -34,7 +34,6 @@ const CATEGORIES = ['All', 'Academic', 'Administrative', 'Exam', 'Holiday', 'Saf
 const fmt = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
 export default function StaffNotices() {
-  const [view, setView] = useState('normal'); // normal | loading | empty | error
   const [notices, setNotices] = useState(INITIAL_NOTICES);
   const [tab, setTab] = useState('All');
   const [category, setCategory] = useState('All');
@@ -51,13 +50,13 @@ export default function StaffNotices() {
     high: notices.filter((n) => n.priority === 'High').length,
   };
 
-  const visible = useMemo(() => (view === 'empty' ? [] : notices)
+  const visible = useMemo(() => notices
     .filter((n) => tab === 'All' || !n.read)
     .filter((n) => category === 'All' || n.category === category)
     .filter((n) => priority === 'All' || n.priority === priority)
     .filter((n) => `${n.title} ${n.dept} ${n.summary}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date.localeCompare(a.date)),
-  [notices, tab, category, priority, q, view]);
+  [notices, tab, category, priority, q]);
 
   const openNotice = (n) => {
     setNotices((ns) => ns.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
@@ -73,33 +72,14 @@ export default function StaffNotices() {
           <h1>Notices</h1>
           <p className="nt-sub">College announcements and circulars for staff.</p>
         </div>
-        <div className="nt-states" role="group" aria-label="Preview state">
-          <span>PREVIEW STATE:</span>
-          {['normal', 'loading', 'empty', 'error'].map((s) => (
-            <button key={s} className={view === s ? 'on' : ''} onClick={() => setView(s)}>{s[0].toUpperCase() + s.slice(1)}</button>
-          ))}
+        <div className="nt-header-stats" aria-label="Notice summary">
+          <article><strong>{stats.total}</strong><span>Total notices</span></article>
+          <article><strong>{stats.unread}</strong><span>Unread</span></article>
+          <article><strong>{stats.high}</strong><span>High priority</span></article>
         </div>
       </div>
 
-      {view === 'error' && (
-        <div className="nt-error" role="alert"><FiAlertTriangle /> Unable to load notices.<button onClick={() => setView('normal')}>Retry</button></div>
-      )}
-
-      {view === 'loading' && (
-        <>
-          <div className="nt-stats">{[1, 2, 3].map((i) => <div key={i} className="nt-card nt-skel" style={{ height: 80 }} />)}</div>
-          {[1, 2, 3, 4].map((i) => <div key={i} className="nt-card nt-skel" style={{ height: 92, marginTop: 12 }} />)}
-        </>
-      )}
-
-      {(view === 'normal' || view === 'empty') && (
-        <>
-          <div className="nt-stats">
-            <div className="nt-card"><span>Total notices</span><strong>{view === 'empty' ? 0 : stats.total}</strong></div>
-            <div className="nt-card"><span>Unread</span><strong className="un">{view === 'empty' ? 0 : stats.unread}</strong></div>
-            <div className="nt-card"><span>High priority</span><strong className="hi">{view === 'empty' ? 0 : stats.high}</strong></div>
-          </div>
-
+      <>
           <div className="nt-toolbar">
             <div className="nt-tabs" role="tablist">
               {['All', 'Unread'].map((s) => (
@@ -121,7 +101,7 @@ export default function StaffNotices() {
           </div>
 
           {visible.length === 0 ? (
-            <p className="nt-empty">{view === 'empty' ? 'No notices have been published yet.' : 'No notices match your filters.'}</p>
+            <p className="nt-empty">No notices match your filters.</p>
           ) : (
             <ul className="nt-list">
               {visible.map((n) => (
@@ -143,8 +123,7 @@ export default function StaffNotices() {
               ))}
             </ul>
           )}
-        </>
-      )}
+      </>
 
       {detail && (
         <div className="nt-overlay" onClick={() => setDetail(null)}>
@@ -155,9 +134,7 @@ export default function StaffNotices() {
               <span>{detail.dept}</span><span>{detail.category}</span><span>{fmt(detail.date)}</span>
             </div>
             <p className="nt-body">{detail.body}</p>
-            {detail.file && (
-              <button className="nt-file" onClick={() => showToast('Download is a demo only')}><FiPaperclip /> {detail.file}</button>
-            )}
+            {detail.file && <p className="nt-file-info"><FiPaperclip aria-hidden="true" /><span>{detail.file}</span></p>}
             <div className="nt-actions"><button onClick={() => setDetail(null)}>Close</button></div>
           </div>
         </div>

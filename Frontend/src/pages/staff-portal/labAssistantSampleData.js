@@ -1,0 +1,55 @@
+// Illustrative UI records only. These values are not returned by or saved to the backend.
+export const LAB_SAMPLE_DATA = {
+  laboratories: [
+    { id: 'LAB-CSE-01', name: 'Programming Lab', building: 'Engineering Block A', block: 'Block A', floor: '1st Floor', room: 'A-101', capacity: 40, faculty: 'Mr. Anand', inCharge: 'Dr. Suresh Reddy', equipment: 46, availability: 'Available', description: 'Programming and database practicals for CSE batches.' },
+    { id: 'LAB-CSE-02', name: 'Python Lab', building: 'Engineering Block A', block: 'Block A', floor: '1st Floor', room: 'A-102', capacity: 35, faculty: 'Mrs. Priya', inCharge: 'Dr. Suresh Reddy', equipment: 38, availability: 'In Use', description: 'Python programming and scripting practicals.' },
+    { id: 'LAB-CSE-03', name: 'Networking Lab', building: 'Engineering Block B', block: 'Block B', floor: 'Ground Floor', room: 'B-008', capacity: 30, faculty: 'Mr. Ravi', inCharge: 'Dr. Suresh Reddy', equipment: 32, availability: 'Available', description: 'Network configuration, routing and switching practicals.' },
+    { id: 'LAB-CSE-04', name: 'Project Lab', building: 'Engineering Block B', block: 'Block B', floor: '2nd Floor', room: 'B-205', capacity: 25, faculty: 'Mr. Anand', inCharge: 'Dr. Suresh Reddy', equipment: 26, availability: 'Available', description: 'Project work, demonstrations and team reviews.' },
+  ],
+  timetable: [
+    { day: 'Monday', time: '09:00-10:00', subject: 'Java', batch: 'CSE-A', faculty: 'Mr. Anand', lab: 'Programming Lab', students: 40, status: 'Upcoming' },
+    { day: 'Monday', time: '10:00-11:00', subject: 'Python', batch: 'CSE-B', faculty: 'Mrs. Priya', lab: 'Python Lab', students: 35, status: 'Upcoming' },
+    { day: 'Monday', time: '11:00-12:00', subject: 'DBMS', batch: 'CSE-A', faculty: 'Mr. Kumar', lab: 'Programming Lab', students: 40, status: 'Upcoming' },
+    { day: 'Monday', time: '13:00-14:00', subject: 'Networking', batch: 'CSE-C', faculty: 'Mr. Ravi', lab: 'Networking Lab', students: 30, status: 'Upcoming' },
+    { day: 'Monday', time: '14:00-15:00', subject: 'Web Technology', batch: 'CSE-B', faculty: 'Mrs. Divya', lab: 'Python Lab', students: 35, status: 'Upcoming' },
+    { day: 'Monday', time: '15:00-16:00', subject: 'Project Work', batch: 'CSE-A', faculty: 'Mr. Anand', lab: 'Project Lab', students: 25, status: 'Upcoming' },
+    { day: 'Tuesday', time: '09:00-10:00', subject: 'Java', batch: 'CSE-B', faculty: 'Mr. Anand', lab: 'Programming Lab', students: 38, status: 'Upcoming' },
+    { day: 'Tuesday', time: '11:00-12:00', subject: 'Network Security', batch: 'CSE-C', faculty: 'Mr. Ravi', lab: 'Networking Lab', students: 30, status: 'Upcoming' },
+  ],
+  equipment: [
+    { id: 'PC-001', name: 'Desktop Computer', brand: 'Dell', model: 'OptiPlex 7010', serial: 'DL-PC-001', quantity: 40, purchaseDate: '2024-06-15', warranty: '2027-06-14', location: 'Programming Lab', condition: 'Good', availability: 'Available' },
+    { id: 'PC-021', name: 'Desktop Computer', brand: 'HP', model: 'ProDesk 400 G9', serial: 'HP-PC-021', quantity: 40, purchaseDate: '2024-08-10', warranty: '2027-08-09', location: 'Python Lab', condition: 'Good', availability: 'Available' },
+    { id: 'PR-001', name: 'Projector', brand: 'Epson', model: 'EB-E01', serial: 'EP-PR-001', quantity: 2, purchaseDate: '2023-02-01', warranty: '2026-01-31', location: 'Programming Lab', condition: 'Good', availability: 'Available' },
+    { id: 'SW-001', name: 'Network Switch', brand: 'Cisco', model: 'CBS350-24T', serial: 'CS-SW-001', quantity: 4, purchaseDate: '2024-01-20', warranty: '2027-01-19', location: 'Networking Lab', condition: 'Good', availability: 'Available' },
+    { id: 'PRN-001', name: 'Printer', brand: 'Brother', model: 'HL-L2370DN', serial: 'BR-PRN-001', quantity: 2, purchaseDate: '2022-11-01', warranty: '2025-10-31', location: 'Project Lab', condition: 'Needs Repair', availability: 'Unavailable' },
+    { id: 'UPS-001', name: 'UPS', brand: 'APC', model: 'BX1100C', serial: 'AP-UPS-001', quantity: 48, purchaseDate: '2023-04-10', warranty: '2026-04-09', location: 'All laboratories', condition: 'Good', availability: 'Available' },
+    { id: 'UPS-049', name: 'UPS', brand: 'APC', model: 'BX1100C', serial: 'AP-UPS-049', quantity: 6, purchaseDate: '2022-05-04', warranty: '2025-05-03', location: 'Programming Lab', condition: 'Needs Repair', availability: 'Unavailable' },
+  ],
+  maintenance: [
+    { id: 'MT-2026-015', item: 'Desktop PC-012', equipmentId: 'PC-001', lab: 'Programming Lab', priority: 'High', reported: '28 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Suresh', status: 'In Progress', description: 'System not starting after power interruption.', resolution: '' },
+    { id: 'MT-2026-012', item: 'Printer PRN-001', equipmentId: 'PRN-001', lab: 'Project Lab', priority: 'Medium', reported: '24 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Suresh', status: 'Assigned', description: 'Paper feed roller is jammed.', resolution: '' },
+    { id: 'MT-2026-010', item: 'UPS UPS-049', equipmentId: 'UPS-049', lab: 'Programming Lab', priority: 'High', reported: '21 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Suresh', status: 'Pending', description: 'Battery backup is below expected runtime.', resolution: '' },
+    { id: 'MT-2026-009', item: 'Desktop PC-021', equipmentId: 'PC-021', lab: 'Python Lab', priority: 'Low', reported: '20 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Pending assignment', status: 'Pending', description: 'Keyboard key is intermittently unresponsive.', resolution: '' },
+    { id: 'MT-2026-007', item: 'Projector PR-001', equipmentId: 'PR-001', lab: 'Programming Lab', priority: 'Medium', reported: '18 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Pending assignment', status: 'Pending', description: 'Display flickers after extended use.', resolution: '' },
+  ],
+  stock: [
+    { item: 'HDMI Cables', category: 'AV accessories', available: 12, unit: 'pieces', minimum: 5, used: 3, status: 'In Stock' },
+    { item: 'USB Cables', category: 'Computer accessories', available: 4, unit: 'pieces', minimum: 10, used: 8, status: 'Low Stock' },
+    { item: 'Ethernet Cables', category: 'Networking', available: 18, unit: 'pieces', minimum: 10, used: 6, status: 'In Stock' },
+    { item: 'Keyboard', category: 'Computer accessories', available: 3, unit: 'pieces', minimum: 5, used: 7, status: 'Low Stock' },
+    { item: 'Mouse', category: 'Computer accessories', available: 15, unit: 'pieces', minimum: 5, used: 4, status: 'In Stock' },
+  ],
+  stockRequests: [],
+  practicals: [
+    { subject: 'Java Programming', batch: 'CSE-A', faculty: 'Mr. Anand', lab: 'Programming Lab', time: '09:00-10:00', students: 40, requiredSystems: 40, materials: ['40 desktop systems', 'Java JDK', 'Projector', 'Practical manuals'], checklist: ['Switch on all 40 computers', 'Check Java JDK installation', 'Verify internet connectivity', 'Check projector and display', 'Arrange practical manuals', 'Confirm faculty requirements'], checked: [], status: 'Preparation pending', remarks: '' },
+    { subject: 'Python Programming', batch: 'CSE-B', faculty: 'Mrs. Priya', lab: 'Python Lab', time: '10:00-11:00', students: 35, requiredSystems: 35, materials: ['35 desktop systems', 'Python 3', 'Projector'], checklist: ['Check Python installation', 'Verify network access', 'Test projector'], checked: [], status: 'Preparation pending', remarks: '' },
+  ],
+  safety: [
+    { item: 'Fire extinguisher', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Pass', note: 'Available; pressure gauge in range.' },
+    { item: 'First-aid kit', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Pass', note: 'Available; contents and expiry checked.' },
+    { item: 'Electrical connections', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Attention', note: 'One bench outlet cover needs replacement.' },
+    { item: 'Emergency exit', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Pass', note: 'Exit clear and signage visible.' },
+    { item: 'Cable management', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Attention', note: 'Secure loose cables near row 2.' },
+    { item: 'Laboratory cleanliness', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Pass', note: 'Benches clear; floor clean.' },
+  ],
+}

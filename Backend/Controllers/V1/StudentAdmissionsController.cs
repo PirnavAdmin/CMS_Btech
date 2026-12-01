@@ -37,15 +37,34 @@ namespace BTech.Controllers.V1
             [FromQuery] int pageSize = 100,
             [FromQuery] long? courseId = null, [FromQuery] long? departmentId = null,
             [FromQuery] long? branchId = null, [FromQuery] long? semesterId = null,
-            [FromQuery] long? academicYearId = null)
+            [FromQuery] long? academicYearId = null,
+            [FromQuery] long? collegeId = null)
         {
             if (pageNumber<1 || pageSize<1 || pageSize>100) return BadRequest(new {success=false,message="PageNumber must be positive; PageSize must be between 1 and 100."});
             var effectivePageSize = Request.Query.ContainsKey("pageNumber") || Request.Query.ContainsKey("pageSize") ? pageSize : 0;
+
+            long? resolvedCollegeId = collegeId;
+            if (!resolvedCollegeId.HasValue || resolvedCollegeId <= 0)
+            {
+                try
+                {
+                    resolvedCollegeId = BTech.Services.CollegeDataScope.Resolve(HttpContext, collegeId);
+                }
+                catch
+                {
+                    var val = User.FindFirst("collegeId")?.Value ?? User.FindFirst("college_id")?.Value ?? User.FindFirst(ClaimTypes.GroupSid)?.Value;
+                    if (long.TryParse(val, out var cId) && cId > 0 && !User.IsInRole("SUPER_ADMIN"))
+                    {
+                        resolvedCollegeId = cId;
+                    }
+                }
+            }
+
             var result = await _service.GetAllAsync(
                 search,
                 admissionStatus,
                 pageNumber,
-                effectivePageSize, courseId, departmentId, branchId, semesterId, academicYearId);
+                effectivePageSize, courseId, departmentId, branchId, semesterId, academicYearId, resolvedCollegeId);
 
             return Ok(new
             {

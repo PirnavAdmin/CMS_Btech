@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import catalog from '../../../../Backend/Configuration/programPreferences.json'
 import ProgramCreationWizard from './ProgramCreationWizard'
 import * as api from '../../auth/collegeApi'
+import eventBus, { ERP_EVENTS } from '../../services/eventBus'
 import { saveSemesterSchedules, validateSemesterSchedules, scheduleYear } from './programCreation'
 
 vi.mock('../../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: () => true }) }))
 vi.mock('../admin-management/AdminManagement', () => ({ DepartmentManagement: ({ onCreated }) => <div role="dialog" aria-label="Add Department"><button onClick={() => onCreated(2)}>Create Department</button></div> }))
-vi.mock('../../auth/collegeApi', () => ({ createCourse: vi.fn(), updateCourse: vi.fn(), getCourses: vi.fn(), createBranch: vi.fn(), updateBranch: vi.fn(), getBranches: vi.fn(), getDepartments: vi.fn(), getSemesters: vi.fn(), createSemester: vi.fn(), updateSemester: vi.fn() }))
+vi.mock('../../auth/collegeApi', () => ({ createCourse: vi.fn(), updateCourse: vi.fn(), getCourses: vi.fn(), getProgramPreferences: vi.fn(), createBranch: vi.fn(), updateBranch: vi.fn(), getBranches: vi.fn(), createDepartment: vi.fn(), getDepartments: vi.fn(), getSemesters: vi.fn(), createSemester: vi.fn(), updateSemester: vi.fn() }))
 let courses, branches, terms, complete
 const years = [{ academicYearId: 5, academicYearName: '2026–2027', startDate: '2026-06-01', endDate: '2027-05-31' }]
 beforeEach(() => {
   vi.clearAllMocks(); courses = []; branches = []; terms = []; complete = vi.fn()
+  api.getProgramPreferences.mockResolvedValue({ data: { success: true, data: catalog } })
   api.getCourses.mockImplementation(async () => ({ data: courses }))
   api.getBranches.mockImplementation(async () => ({ data: branches }))
   api.getSemesters.mockImplementation(async () => ({ data: terms }))
@@ -25,6 +28,7 @@ const change = (label, value) => fireEvent.change(screen.getByLabelText(label), 
 const next = async legend => { fireEvent.click(screen.getByRole('button', { name: 'Save & Continue' })); await waitFor(() => expect(screen.getByText(legend, { selector: 'legend' })).toBeTruthy()) }
 async function start() {
   render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
   change('Program Name', 'new')
   for (const [label, value] of [['New Program Name', 'B.Tech'], ['Program Code', 'BTECH'], ['Duration in Years', '1'], ['Total Semesters', '2'], ['Academic Level', 'Undergraduate'], ['Status', 'Active']]) change(label, value)
   await next('Department')
@@ -105,11 +109,219 @@ test('saved schedules require confirmation and are not recreated', async () => {
   expect(api.updateSemester).toHaveBeenCalledTimes(1)
   expect(api.createSemester).not.toHaveBeenCalled()
 })
-test('saved program and department dropdowns reuse their IDs without creating or modifying the program', async () => {
-  courses = [{ courseId: 10, collegeId: 7, courseName: 'B.Tech', courseCode: 'BTECH', courseType: 'Undergraduate', durationYears: 1, totalSemesters: 2, departmentId: 2, status: 1 }]
-  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={courses} departments={[{ departmentId: 2, departmentName: 'Engineering' }, { departmentId: 3, departmentName: 'Other department' }]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+test('the wizard can continue with the bundled catalog when the API endpoint is unavailable', async () => {
+  api.getProgramPreferences.mockRejectedValueOnce(new Error('Request failed'))
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  expect(screen.getByRole('status').textContent).toMatch(/Loading program preferences/)
+  expect(screen.getByRole('button', { name: 'Save & Continue' }).disabled).toBe(true)
+  await screen.findByRole('group', { name: 'Degree' })
+  expect(screen.getByRole('status').textContent).toMatch(/Using the catalog included/)
+  expect(screen.getByRole('button', { name: 'Save & Continue' }).disabled).toBe(false)
+  change('Program Name', 'preference:BTECH')
+  await next('Department')
+  expect(within(screen.getByLabelText('Department')).getByRole('option', { name: 'Computer Science and Engineering' })).toBeTruthy()
+})
+
+test('a stalled catalog request releases the wizard and keeps the chosen catalog when a late response arrives', async () => {
+  let finishRequest
+  api.getProgramPreferences.mockImplementationOnce(() => new Promise(resolve => { finishRequest = resolve }))
+  vi.useFakeTimers()
+  try {
+    render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+    await act(async () => vi.advanceTimersByTimeAsync(5000))
+    change('Program Name', 'preference:BTECH')
+    await act(async () => finishRequest({ data: [{ label: 'Updated catalog', programs: [] }] }))
+    expect(screen.getByLabelText('New Program Name').value).toBe('Bachelor of Technology')
+    expect(screen.getByRole('group', { name: 'Engineering & Technology' })).toBeTruthy()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('JSON program preferences save the department, refresh academic data, and allow custom branches', async () => {
+  const departments = [{ departmentId: 2, departmentName: 'Engineering', departmentCode: 'ENG' }]
+  api.getDepartments.mockImplementation(async () => ({ data: departments }))
+  api.createDepartment.mockImplementation(async data => {
+    const row = { ...data, departmentId: 3 }
+    departments.push(row)
+    return { data: { data: row } }
+  })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={departments} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  const dropdown = within(screen.getByLabelText('Program Name'))
+  expect(dropdown.getAllByRole('group').map(group => group.label)).toEqual(['Degree', 'Engineering & Technology'])
+  expect(within(dropdown.getByRole('group', { name: 'Degree' })).getByRole('option', { name: /B.Com/ })).toBeTruthy()
+  expect(within(dropdown.getByRole('group', { name: 'Engineering & Technology' })).getByRole('option', { name: /B.Tech/ })).toBeTruthy()
+
+  change('Program Name', 'preference:MCOM')
+  expect(screen.getByLabelText('Academic Level').value).toBe('Postgraduate')
+  await next('Department')
+  expect(within(within(screen.getByLabelText('Department')).getByRole('group', { name: 'Preferred Departments' })).getAllByRole('option').map(option => option.textContent)).toEqual(['Commerce'])
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+  change('Program Name', 'preference:BTECH')
+  expect(screen.getByLabelText('New Program Name').value).toBe('Bachelor of Technology')
+  expect(screen.getByLabelText('Duration in Years').value).toBe('4')
+  expect(screen.getByLabelText('Total Semesters').value).toBe('8')
+  await next('Department')
+  const options = within(screen.getByLabelText('Department'))
+  expect(options.getByRole('option', { name: 'Computer Science and Engineering' })).toBeTruthy()
+  expect(options.queryByRole('option', { name: 'Commerce' })).toBeNull()
+  expect(within(options.getByRole('group', { name: 'Other Saved Departments' })).getByRole('option', { name: 'Engineering' })).toBeTruthy()
+  change('Department', 'CSE')
+  expect(api.createDepartment).not.toHaveBeenCalled()
+  expect(api.createCourse).not.toHaveBeenCalled()
+  const refreshAcademicData = vi.fn()
+  const unsubscribe = eventBus.subscribe(ERP_EVENTS.DEPARTMENT_SAVED, refreshAcademicData)
+  const reloadWorkspace = vi.fn()
+  const unsubscribeWorkspace = eventBus.subscribe(ERP_EVENTS.ACADEMIC_UPDATED, reloadWorkspace)
+  const wizard = screen.getByRole('dialog', { name: 'Add Program' })
+  try {
+    await next('Branch')
+    expect(refreshAcademicData).toHaveBeenCalledExactlyOnceWith({ collegeId: '7', departmentId: '3' })
+    expect(reloadWorkspace).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Add Program' })).toBe(wizard)
+  } finally {
+    unsubscribe()
+    unsubscribeWorkspace()
+  }
+  expect(api.createDepartment).toHaveBeenCalledExactlyOnceWith({
+    collegeId: 7, departmentName: 'Computer Science and Engineering', departmentCode: 'CSE', departmentType: 'COURSE',
+  })
+  expect(api.createCourse).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    courseCode: 'BTECH', durationYears: 4, totalSemesters: 8, departmentId: 3,
+  }))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await next('Branch')
+  expect(api.createDepartment).toHaveBeenCalledOnce()
+  const branchOptions = within(screen.getByLabelText('Branch Name'))
+  expect(branchOptions.getByRole('option', { name: 'CSE Artificial Intelligence and Machine Learning' })).toBeTruthy()
+  expect(branchOptions.queryByRole('option', { name: 'Signals and Systems' })).toBeNull()
+  expect(screen.getByLabelText('Branch Department').value).toBe('Computer Science and Engineering')
+  change('Branch Name', 'CSE-AIML'); change('Intake Capacity', '90'); change('Branch Status', 'Active')
+  fireEvent.click(screen.getByRole('button', { name: 'Add Branch' }))
+  change('Branch Name', '__new')
+  change('New Branch Name', 'Cyber Security'); change('Branch Code', 'CSE-CYBER')
+  change('Intake Capacity', '60'); change('Branch Status', 'Active')
+  fireEvent.click(screen.getByRole('button', { name: 'Add Branch' }))
+  await next('Semester Schedule')
+  expect(api.createBranch).toHaveBeenCalledTimes(2)
+  expect(api.createBranch).toHaveBeenCalledWith(expect.objectContaining({
+    courseId: 10, departmentId: 3, branchCode: 'CSE-AIML', intakeCapacity: 90,
+  }))
+  expect(api.createBranch).toHaveBeenCalledWith(expect.objectContaining({
+    courseId: 10, departmentId: 3, branchCode: 'CSE-CYBER', branchName: 'Cyber Security', intakeCapacity: 60,
+  }))
+})
+
+test('a preferred program accepts a custom department and custom branch', async () => {
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', 'preference:BTECH')
+  await next('Department')
+  change('Department', '__new')
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Add Department' })).getByRole('button', { name: 'Create Department' }))
+  await waitFor(() => expect(screen.getByLabelText('Department').value).toBe('2'))
+  await next('Branch')
+  change('Branch Name', 'Robotics'); change('Branch Code', 'ROB')
+  change('Intake Capacity', '60'); change('Branch Status', 'Active')
+  fireEvent.click(screen.getByRole('button', { name: 'Add Branch' }))
+  await next('Semester Schedule')
+  expect(api.createCourse).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ departmentId: 2 }))
+  expect(api.createBranch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ departmentId: 2, branchCode: 'ROB' }))
+})
+
+test('a preferred department must appear in the directory before the program is saved', async () => {
+  api.getDepartments.mockResolvedValue({ data: [] })
+  api.createDepartment.mockResolvedValueOnce({ data: { data: { departmentId: 80 } } })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', 'preference:BCOM')
+  await next('Department')
+  change('Department', 'COM')
+  fireEvent.click(screen.getByRole('button', { name: 'Save & Continue' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Commerce is missing from the Departments list/)
+  expect(api.createCourse).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Department').value).toBe('COM')
+})
+
+test('a department with the same code and a different name is never used as the selected preference', async () => {
+  api.getDepartments.mockResolvedValue({ data: [{ collegeId: 7, departmentId: 80, departmentCode: 'COM', departmentName: 'Communications' }] })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', 'preference:BCOM')
+  await next('Department')
+  change('Department', 'COM')
+  fireEvent.click(screen.getByRole('button', { name: 'Save & Continue' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/COM is already used by Communications/)
+  expect(api.createDepartment).not.toHaveBeenCalled()
+  expect(api.createCourse).not.toHaveBeenCalled()
+})
+
+test('a saved catalog program reuses its department from the college, including a different code for the same name', async () => {
+  const department = { departmentId: 2, collegeId: 7, departmentName: 'Civil Engineering', departmentCode: 'CVE' }
+  courses = [{ courseId: 10, collegeId: 7, courseName: 'Bachelor of Technology', courseCode: 'BTECH', courseType: 'Undergraduate', durationYears: 4, totalSemesters: 8, departmentId: 2, status: 1 }]
+  api.getDepartments.mockResolvedValue({ data: [department, { ...department, departmentId: 4, collegeId: 20, departmentCode: 'CE' }] })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={courses} departments={[department]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
   change('Program Name', '10')
-  expect(screen.getByLabelText('Program Code').value).toBe('BTECH')
+  await next('Department')
+  expect(screen.getByLabelText('Department').value).toBe('CE')
+  await next('Branch')
+  expect(screen.getByLabelText('Branch Department').value).toBe('Civil Engineering')
+  expect(api.createDepartment).not.toHaveBeenCalled()
+  expect(api.createCourse).not.toHaveBeenCalled()
+  expect(api.updateCourse).not.toHaveBeenCalled()
+})
+
+test('a department saved before a lost response is reconciled before the program is created', async () => {
+  const departments = []
+  api.getDepartments.mockImplementation(async () => ({ data: departments }))
+  api.createDepartment.mockImplementationOnce(async payload => {
+    departments.push({ ...payload, departmentId: 8 })
+    throw new Error('The connection was interrupted')
+  })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={[]} departments={[]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', 'preference:BCOM')
+  await next('Department')
+  change('Department', 'COM')
+  await next('Branch')
+  expect(api.createDepartment).toHaveBeenCalledOnce()
+  expect(api.createCourse).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ courseCode: 'BCOM', departmentId: 8 }))
+  expect(within(screen.getByLabelText('Branch Name')).getByRole('option', { name: 'B.Com Computer Applications' })).toBeTruthy()
+})
+
+test('Commerce stays in the wizard on errors and opens Branch if the course was saved before the connection dropped', async () => {
+  const department = { departmentId: 21, collegeId: 7, departmentCode: 'COM', departmentName: 'Commerce' }
+  api.getDepartments.mockResolvedValue({ data: [department] })
+  api.createCourse.mockRejectedValueOnce(new Error('The program could not be saved'))
+    .mockImplementationOnce(async payload => {
+      courses.push({ ...payload, courseId: 33 })
+      throw new Error('The connection was interrupted')
+    })
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={courses} departments={[department]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', 'preference:BCOM')
+  await next('Department')
+  change('Department', 'COM')
+  const wizard = screen.getByRole('dialog', { name: 'Add Program' })
+  fireEvent.click(screen.getByRole('button', { name: 'Save & Continue' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('The program could not be saved')
+  expect(screen.getByLabelText('Department').value).toBe('COM')
+  await next('Branch')
+  expect(screen.getByRole('dialog', { name: 'Add Program' })).toBe(wizard)
+  expect(courses).toHaveLength(1)
+  expect(within(screen.getByLabelText('Branch Name')).getByRole('option', { name: 'B.Com Computer Applications' })).toBeTruthy()
+})
+
+test('saved program and department dropdowns reuse their IDs without creating or modifying the program', async () => {
+  courses = [{ courseId: 10, collegeId: 7, courseName: 'B.Tech', courseCode: 'ENG1', courseType: 'Undergraduate', durationYears: 1, totalSemesters: 2, departmentId: 2, status: 1 }]
+  render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={courses} departments={[{ departmentId: 2, departmentName: 'Engineering' }, { departmentId: 3, departmentName: 'Other department' }]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
+  change('Program Name', '10')
+  expect(screen.getByLabelText('Program Code').value).toBe('ENG1')
   await next('Department')
   expect(screen.getByLabelText('Department').value).toBe('2')
   expect(within(screen.getByLabelText('Department')).getByRole('option', { name: 'Other department' })).toBeTruthy()
@@ -122,13 +334,14 @@ test('saved program and department dropdowns reuse their IDs without creating or
   expect(api.updateCourse).not.toHaveBeenCalled()
 })
 test('existing programs accept another department and new departments while preserving program identity and metadata', async () => {
-  courses = [{ courseId: 10, collegeId: 7, departmentId: 2, courseName: 'B.Tech', courseCode: 'BTECH', courseType: 'Undergraduate', durationYears: 1, totalSemesters: 2, status: 1, description: 'Saved description', eligibility: 'Saved eligibility', courseShortName: 'BT' }]
+  courses = [{ courseId: 10, collegeId: 7, departmentId: 2, courseName: 'B.Tech', courseCode: 'ENG1', courseType: 'Undergraduate', durationYears: 1, totalSemesters: 2, status: 1, description: 'Saved description', eligibility: 'Saved eligibility', courseShortName: 'BT' }]
   api.updateCourse.mockImplementation(async (id, payload) => { courses = courses.map(row => row.courseId === id ? { ...row, ...payload } : row); return { data: courses[0] } })
   render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={courses} departments={[{ departmentId: 2, departmentName: 'CSE' }, { departmentId: 3, departmentName: 'ECE' }]} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
   change('Program Name', '10'); await next('Department')
   expect(within(screen.getByLabelText('Department')).getByRole('option', { name: '+ Add New Department' })).toBeTruthy()
   change('Department', '3'); await next('Branch')
-  expect(api.updateCourse).toHaveBeenCalledWith(10, expect.objectContaining({ departmentId: null, courseCode: 'BTECH', description: 'Saved description', eligibility: 'Saved eligibility', courseShortName: 'BT' }))
+  expect(api.updateCourse).toHaveBeenCalledWith(10, expect.objectContaining({ departmentId: null, courseCode: 'ENG1', description: 'Saved description', eligibility: 'Saved eligibility', courseShortName: 'BT' }))
   change('Branch Name', 'Electronics'); change('Branch Code', 'ECE'); change('Branch Status', 'Active'); change('Intake Capacity', '90')
   fireEvent.click(screen.getByRole('button', { name: 'Add Branch' }))
   await next('Semester Schedule')
@@ -181,8 +394,9 @@ test('program and branch department selectors only offer Course Departments', as
     { departmentId: 2, departmentName: 'Engineering', departmentType: 'COURSE' },
     { departmentId: 3, departmentName: 'Administration', departmentType: 'NON_COURSE' },
   ]
-  courses = [{ courseId: 10, collegeId: 7, courseName: 'B.Tech', courseCode: 'BTECH', courseType: 'Undergraduate', durationYears: 1, totalSemesters: 2, departmentId: 2, status: 1 }]
+  courses = [{ courseId: 10, collegeId: 7, courseName: 'B.Tech', courseCode: 'ENG1', courseType: 'Undergraduate', durationYears: 1, totalSemesters: 2, departmentId: 2, status: 1 }]
   render(<ProgramCreationWizard collegeId="7" currentCollege={{ current: '7' }} courses={courses} departments={departments} academicYears={years} onClose={vi.fn()} onComplete={complete} />)
+  await screen.findByRole('group', { name: 'Degree' })
   change('Program Name', '10')
   await next('Department')
   const options = () => screen.getAllByRole('option').map(option => option.textContent)

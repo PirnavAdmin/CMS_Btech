@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { FiAlertCircle, FiBookOpen, FiCheckCircle, FiCopy, FiEdit2, FiEye, FiHash, FiLayers, FiMoreVertical, FiPlus, FiRefreshCw, FiSearch, FiTrash2 } from 'react-icons/fi'
+import { useNavigate } from 'react-router-dom'
+import { FiAlertCircle, FiBookOpen, FiCheckCircle, FiCopy, FiEdit2, FiEye, FiHash, FiLayers, FiMoreVertical, FiPlus, FiRefreshCw, FiSearch, FiTrash2, FiUserX } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
@@ -9,6 +10,7 @@ import StatusBadge from '../../components/StatusBadge'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
 import { useAcademic } from '../../context/AcademicContext'
 import { useScreenAccess } from '../../auth/ScreenAccess'
+import { facultyApi, studentApi } from '../../api/apiEndpoints'
 import useScopedModule from '../../services/useScopedModule'
 import { call, LIBRARY_DEFAULT_CATEGORIES, loadLibrary, requireId, saveBook } from '../../services/scopedModulesService'
 import './LibraryWorkspace.css'
@@ -16,6 +18,17 @@ import './LibraryWorkspace.css'
 const tabs = ['Overview', 'Books', 'Issue & Return', 'Borrowers', 'Reports']
 const reports = ['Circulation', 'Overdue Books', 'Fine Collection', 'Inventory', 'Category Statistics', 'Borrower History', 'Most Borrowed Books', 'Lost Book Fines']
 const empty = { books: [], circulation: [], borrowers: [], fines: [], categories: [] }
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+const dateOffset = (value, days) => {
+  const date = new Date(`${value}T12:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+const daysOverdue = (dueDate, asOf = today()) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dueDate || '')) || dueDate >= asOf) return 0
+  return Math.floor((Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86400000)
+}
+const sampleOverdueDueDate = dateOffset(today(), -4)
 const librarySampleData = {
   categories: [
     { categoryId: 'sample-cse', categoryCode: 'CSE', categoryName: 'Computer Science', status: 'Active' },
@@ -32,19 +45,29 @@ const librarySampleData = {
     { id: 'sample-student-2', code: '23ECE008', name: 'Priya Singh', type: 'Student', department: 'Electronics', courseName: 'B.Tech ECE', admissionNumber: '23ECE008', accountStatus: 'Active' },
     { id: 'sample-student-3', code: '22EEE021', name: 'Rahul Verma', type: 'Student', department: 'Electrical Engineering', courseName: 'B.Tech EEE', admissionNumber: '22EEE021', accountStatus: 'Active' },
     { id: 'sample-student-4', code: '21CSE006', name: 'Meera Joshi', type: 'Student', department: 'Computer Science', courseName: 'B.Tech CSE', admissionNumber: '21CSE006', accountStatus: 'Active' },
+    { id: 'sample-faculty-1', code: 'FAC-018', name: 'Dr. Kavitha Rao', type: 'Faculty', department: 'Computer Science', accountStatus: 'Active' },
+    { id: 'sample-faculty-2', code: 'FAC-027', name: 'Prof. Suresh Bhandari', type: 'Faculty', department: 'Mathematics', accountStatus: 'Active' },
   ],
   circulation: [
     { id: 'sample-issue-1', issueId: 'sample-issue-1', borrowerId: 'sample-student-1', borrowerName: 'Aarav Sharma', borrowerCode: '22CSE014', borrowerType: 'Student', bookId: 'sample-book-1', bookTitle: 'Introduction to Algorithms', accession: 'LIB-01042', category: 'Computer Science', issueDate: '2026-11-24', dueDate: '2026-12-08', status: 'Issued', overdueDays: 0 },
-    { id: 'sample-issue-2', issueId: 'sample-issue-2', borrowerId: 'sample-student-2', borrowerName: 'Priya Singh', borrowerCode: '23ECE008', borrowerType: 'Student', bookId: 'sample-book-2', bookTitle: 'Higher Engineering Mathematics', accession: 'LIB-00816', category: 'Mathematics', issueDate: '2026-11-12', dueDate: '2026-11-26', status: 'Overdue', overdueDays: 1 },
+    { id: 'sample-issue-2', issueId: 'sample-issue-2', borrowerId: 'sample-student-2', borrowerName: 'Priya Singh', borrowerCode: '23ECE008', borrowerType: 'Student', bookId: 'sample-book-2', bookTitle: 'Higher Engineering Mathematics', accession: 'LIB-00816', category: 'Mathematics', issueDate: dateOffset(today(), -18), dueDate: sampleOverdueDueDate, status: 'Overdue', overdueDays: daysOverdue(sampleOverdueDueDate) },
     { id: 'sample-issue-3', issueId: 'sample-issue-3', borrowerId: 'sample-student-3', borrowerName: 'Rahul Verma', borrowerCode: '22EEE021', borrowerType: 'Student', bookId: 'sample-book-3', bookTitle: 'Electrical Machinery', accession: 'LIB-00493', category: 'Electrical Engineering', issueDate: '2026-11-18', dueDate: '2026-12-02', status: 'Issued', overdueDays: 0 },
     { id: 'sample-issue-4', issueId: 'sample-issue-4', borrowerId: 'sample-student-4', borrowerName: 'Meera Joshi', borrowerCode: '21CSE006', borrowerType: 'Student', bookId: 'sample-book-1', bookTitle: 'Introduction to Algorithms', accession: 'LIB-01043', category: 'Computer Science', issueDate: '2026-11-04', dueDate: '2026-11-18', returnDate: '2026-11-17', status: 'Returned', overdueDays: 0 },
   ],
   fines: [
-    { id: 'sample-fine-1', fineId: 'sample-fine-1', issueId: 'sample-issue-2', borrowerId: 'sample-student-2', borrowerName: 'Priya Singh', borrowerCode: '23ECE008', department: 'Electronics', borrowerType: 'Student', bookTitle: 'Higher Engineering Mathematics', category: 'Mathematics', dueDate: '2026-11-26', assessedDate: '2026-11-27', amount: 5, paidAmount: 0, balance: 5, status: 'Pending' },
+    { id: 'sample-fine-1', fineId: 'sample-fine-1', issueId: 'sample-issue-2', borrowerId: 'sample-student-2', borrowerName: 'Priya Singh', borrowerCode: '23ECE008', department: 'Electronics', borrowerType: 'Student', bookTitle: 'Higher Engineering Mathematics', category: 'Mathematics', dueDate: sampleOverdueDueDate, assessedDate: dateOffset(today(), -3), amount: daysOverdue(sampleOverdueDueDate) * 5, paidAmount: 0, balance: daysOverdue(sampleOverdueDueDate) * 5, status: 'Pending' },
     { id: 'sample-fine-2', fineId: 'sample-fine-2', issueId: 'sample-issue-4', borrowerId: 'sample-student-4', borrowerName: 'Meera Joshi', borrowerCode: '21CSE006', department: 'Computer Science', borrowerType: 'Student', bookTitle: 'Introduction to Algorithms', category: 'Computer Science', dueDate: '2026-11-18', assessedDate: '2026-11-17', amount: 10, paidAmount: 10, balance: 0, status: 'Paid' },
   ],
 }
+const sampleBorrowersStorageKey = collegeId => `cms-library-sample-borrowers-${collegeId || 'default'}`
+function loadSampleBorrowers(collegeId) {
+  try {
+    const rows = JSON.parse(localStorage.getItem(sampleBorrowersStorageKey(collegeId)))
+    return Array.isArray(rows) ? rows : null
+  } catch { return null }
+}
 const sampleBooksStorageKey = collegeId => `cms-librarian-sample-books:${collegeId || 'preview'}`
+const sampleCirculationStorageKey = collegeId => `cms-librarian-sample-circulation:${collegeId || 'preview'}`
 function loadSampleBooks(collegeId) {
   try {
     const rows = JSON.parse(localStorage.getItem(sampleBooksStorageKey(collegeId)) || 'null')
@@ -53,13 +76,24 @@ function loadSampleBooks(collegeId) {
     return librarySampleData.books
   }
 }
+function loadSampleCirculation(collegeId) {
+  try {
+    const rows = JSON.parse(localStorage.getItem(sampleCirculationStorageKey(collegeId)) || 'null')
+    return Array.isArray(rows) ? rows : librarySampleData.circulation
+  } catch {
+    return librarySampleData.circulation
+  }
+}
 const activeLoan = row => ['Issued', 'Overdue'].includes(row.status)
 const activeBook = row => ![false, 0, '0'].includes(row.status)
 const text = value => value == null || value === '' ? '—' : value
 const same = (a, b) => String(a) === String(b)
 const norm = value => String(value ?? '').trim().toLowerCase()
+const facultyEmploymentStatus = row => {
+  const status = String(row?.employmentStatus || row?.accountStatus || '').trim()
+  return ['inactive', '0', 'false', 'resigned', 'retired'].includes(status.toLowerCase()) ? 'Inactive' : 'Active'
+}
 const matches = (query, ...values) => values.some(value => norm(value).includes(norm(query)))
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 const money = value => value != null && Number.isFinite(Number(value)) ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value) : '—'
 const isbnKey = value => String(value || '').replace(/[\s-]/g, '').toUpperCase()
 const validIsbn = value => {
@@ -252,7 +286,7 @@ function BookCards({ rows, onView, onEdit, onDelete, canEdit, canDelete, editDis
       return <article className={`library-book-card${compact ? ' library-book-card--compact' : ''}`} data-cover-theme={themeKey} key={row.id}>
         {compact ? <div className="library-book-compact">
           <div className="library-book-compact__topline">
-            <span className="library-book-compact__mark" aria-hidden="true"><BookCoverArtwork theme={themeKey} /></span>
+            <span className="library-book-compact__mark" aria-hidden="true">{row.imageUrl ? <img src={row.imageUrl} alt="" /> : <BookCoverArtwork theme={themeKey} />}</span>
             <div className="library-book-compact__identity">
               <span className="library-book-compact__category">{text(row.category || 'Library collection')}</span>
               <h3 title={row.title}>{text(row.title)}</h3>
@@ -295,6 +329,7 @@ function BookCards({ rows, onView, onEdit, onDelete, canEdit, canDelete, editDis
             <span className="library-book-cover-texture" aria-hidden="true" />
             <span className="library-book-cover-border" aria-hidden="true" />
             <span className="library-book-cover-art" aria-hidden="true" />
+            {row.imageUrl && <img className="library-book-cover-image" src={row.imageUrl} alt="" onError={event => event.currentTarget.remove()} />}
 
             {/* Dynamic Holographic Foil Glare Sweep */}
             <span className="library-book-glare" aria-hidden="true" />
@@ -377,12 +412,68 @@ function LibraryForm({ title, action, busy, error, onClose, onSubmit, readOnly =
   </ViewDialog>
 }
 
+function StudentAccountEditor({ student, academicYearId, academicYearLabel, preview = false, busy, error, readOnly = false, onClose, onSave }) {
+  const [validation, setValidation] = useState('')
+  const submit = event => {
+    event.preventDefault()
+    setValidation('')
+    const form = Object.fromEntries(new FormData(event.currentTarget).entries())
+    if (!String(form.fullName || '').trim() || !String(form.studentCode || '').trim()) {
+      setValidation('Enter the student name and student ID.'); return
+    }
+    if (!preview && !student?.academicYearId && !academicYearId) {
+      setValidation('Choose an academic year in the portal before adding a student.'); return
+    }
+    onSave({
+      studentCode: String(form.studentCode).trim(),
+      fullName: String(form.fullName).trim(),
+      email: String(form.email || '').trim() || null,
+      mobile: String(form.mobile || '').trim() || null,
+      gender: form.gender || null,
+      dateOfBirth: form.dateOfBirth || null,
+      address: String(form.address || '').trim() || null,
+      academicYearId: preview ? (student?.academicYearId || academicYearId || '') : Number(student?.academicYearId || academicYearId),
+      courseId: student?.courseId || null,
+      branchId: student?.branchId || null,
+      status: student?.status === 0 || student?.status === false ? 0 : 1,
+    })
+  }
+  return <LibraryForm title={student ? 'Edit Student' : 'Add Student'} action={student ? 'Save Changes' : 'Add Student'} busy={busy} error={validation || error} readOnly={readOnly} onClose={onClose} onSubmit={submit}>
+    <p className="library-hint library-full-field">This creates a campus student record. Active student records are available for library borrowing.</p>
+    <label>Student ID / Roll Number<input className="erp-input" name="studentCode" required maxLength={50} defaultValue={student?.studentCode || student?.code || ''} /></label>
+    <label>Full Name<input className="erp-input" name="fullName" required maxLength={150} defaultValue={student?.fullName || student?.studentName || student?.name || ''} /></label>
+    <label>Academic Year<input className="erp-input" readOnly value={student?.academicYearName || academicYearLabel || (academicYearId ? `Academic year ${academicYearId}` : 'Select an academic year in the portal')} /></label>
+    <label>Email<input className="erp-input" name="email" type="email" maxLength={150} defaultValue={student?.email || ''} /></label>
+    <label>Mobile Number<input className="erp-input" name="mobile" inputMode="tel" maxLength={20} defaultValue={student?.mobile || ''} /></label>
+    <label>Gender<select className="erp-select" name="gender" defaultValue={student?.gender || ''}><option value="">Prefer not to say</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option></select></label>
+    <label>Date of Birth<input className="erp-input" name="dateOfBirth" type="date" max={new Date().toISOString().slice(0, 10)} defaultValue={String(student?.dateOfBirth || '').slice(0, 10)} /></label>
+    <label className="library-full-field">Address<input className="erp-input" name="address" maxLength={500} defaultValue={student?.address || ''} /></label>
+  </LibraryForm>
+}
+
+function FacultyLibraryAccountEditor({ faculty, onClose, onSave }) {
+  const submit = event => {
+    event.preventDefault()
+    const form = Object.fromEntries(new FormData(event.currentTarget).entries())
+    onSave({ employeeId: form.employeeId.trim(), fullName: form.fullName.trim(), department: form.department.trim(), email: form.email.trim(), borrowLimit: form.borrowLimit, employmentStatus: form.employmentStatus })
+  }
+  return <LibraryForm title={faculty ? 'Edit faculty library account' : 'Add faculty library account'} action={faculty ? 'Save changes' : 'Add faculty'} onClose={onClose} onSubmit={submit}>
+    <p className="library-hint library-full-field">Sample directory changes stay in this browser. Faculty borrowing is not enabled in circulation.</p>
+    <label>Employee ID<input className="erp-input" name="employeeId" required maxLength={50} defaultValue={faculty?.code || faculty?.employeeId || ''} /></label>
+    <label>Faculty name<input className="erp-input" name="fullName" required maxLength={150} defaultValue={faculty?.name || faculty?.fullName || ''} /></label>
+    <label>Department<input className="erp-input" name="department" required maxLength={120} defaultValue={faculty?.department || ''} /></label>
+    <label>Email<input className="erp-input" name="email" type="email" maxLength={150} defaultValue={faculty?.email || ''} /></label>
+    <label>Borrowing limit<input className="erp-input" name="borrowLimit" type="number" min="0" max="50" defaultValue={faculty?.borrowLimit || '5'} required /></label>
+    <label>Account status<select className="erp-select" name="employmentStatus" defaultValue={faculty ? facultyEmploymentStatus(faculty) : 'Active'}><option>Active</option><option>Inactive</option></select></label>
+  </LibraryForm>
+}
+
 function BookEditor({ book, books, categories, stockOnly, onSave, ...dialog }) {
   const [form, setForm] = useState({
     title: book?.title ?? '', author: book?.author ?? '', isbn: book?.isbn ?? '', accessionNo: book?.accessionNo ?? '',
     categoryId: book?.categoryId ?? '', totalCopies: book?.totalCopies ?? '', publisher: book?.publisher ?? '',
     edition: book?.edition ?? '', publicationYear: book?.publicationYear ?? '', language: book?.language ?? 'English',
-    rack: book?.rack ?? '', description: book?.description ?? '',
+    rack: book?.rack ?? '', description: book?.description ?? '', imageUrl: book?.imageUrl ?? '', price: book?.price ?? '',
   })
   const [validation, setValidation] = useState('')
   const categoryOptions = [
@@ -414,7 +505,13 @@ function BookEditor({ book, books, categories, stockOnly, onSave, ...dialog }) {
     if (Number(form.totalCopies) < (book?.issuedCopies || 0)) {
       setValidation('Total copies must cover all copies already issued.'); return
     }
-    onSave({ ...form, isbn: form.isbn === book?.isbn ? book.isbn : isbn })
+    if (form.imageUrl && !/^https:\/\//i.test(form.imageUrl)) {
+      setValidation('Enter a secure HTTPS image URL, or leave it blank.'); return
+    }
+    if (form.price !== '' && (!Number.isFinite(Number(form.price)) || Number(form.price) < 0 || Number(form.price) > 99999999.99)) {
+      setValidation('Enter a valid price from 0 to 99,999,999.99.'); return
+    }
+    onSave({ ...form, price: form.price === '' ? null : Number(form.price), isbn: form.isbn === book?.isbn ? book.isbn : isbn })
   }
   const stock = field('totalCopies', 'Number of Copies', { required: true, type: 'number', min: Math.max(1, book?.issuedCopies || 0), max: 2147483647 })
   return <LibraryForm {...dialog} title={stockOnly ? 'Manage Copies' : book ? 'Edit Book' : 'Add Book'} action={stockOnly ? 'Save Stock' : 'Save Book'} onSubmit={submit} error={validation || dialog.error}>
@@ -437,6 +534,10 @@ function BookEditor({ book, books, categories, stockOnly, onSave, ...dialog }) {
       {field('publicationYear', 'Publication Year', { type: 'number', min: 1901, max: 2155 })}
       {field('language', 'Language', { required: true, maxLength: 50 })}
       {field('rack', 'Shelf / Rack', { maxLength: 100 })}
+      {field('price', 'Price (₹)', { type: 'number', min: 0, max: 99999999.99, step: '0.01' })}
+      <label className="library-full-field">Book Cover Image URL<input className="erp-input" type="url" inputMode="url" placeholder="https://…" value={form.imageUrl}
+        onChange={event => setForm({ ...form, imageUrl: event.target.value })} /><small className="library-field-help">Use a publicly accessible HTTPS image link. The preview appears in the book grid.</small></label>
+      {form.imageUrl && <div className="library-image-preview library-full-field"><img src={form.imageUrl} alt="Book cover preview" onError={event => { event.currentTarget.hidden = true }} onLoad={event => { event.currentTarget.hidden = false }} /></div>}
       <label className="library-full-field">Description<textarea className="erp-input" maxLength={1000} rows={2} value={form.description}
         onChange={event => setForm({ ...form, description: event.target.value })} /></label>
     </>}
@@ -576,54 +677,71 @@ function LostFineEditor({ row, onSave, ...dialog }) {
 const librarianScreenTab = screen => {
   if (['dashboard'].includes(screen)) return 'Overview'
   if (['issue-books', 'return-books', 'renew-books', 'issued-books'].includes(screen)) return 'Issue & Return'
-  if (['members', 'student-accounts', 'faculty-accounts', 'member-history'].includes(screen)) return 'Borrowers'
-  if (['pending-fines', 'paid-fines', 'fine-rules', 'reports', 'overdue-report', 'member-activity', 'most-borrowed'].includes(screen)) return 'Reports'
+  if (['members', 'student-accounts', 'faculty-accounts'].includes(screen)) return 'Borrowers'
+  if (screen === 'member-history') return 'Reports'
+  if (['pending-fines', 'paid-fines', 'fine-collection', 'fine-rules', 'reports', 'overdue-report', 'member-activity', 'most-borrowed'].includes(screen)) return 'Reports'
   return 'Books'
 }
 
-function LibraryScreen({ collegeId, portalScreen }) {
+function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScreen }) {
+  const navigate = useNavigate()
   const { canAction } = useScreenAccess()
   const canCreate = canAction('/library', 'create')
   const canEdit = canAction('/library', 'edit')
   const canDelete = canAction('/library', 'delete')
+  const canManageFaculty = canAction('/faculty', 'edit')
   const canExport = canAction('/library', 'export')
   const scope = { collegeId, enabled: Boolean(collegeId) }
   const { data, state, reload, mutate } = useScopedModule(loadLibrary, scope, empty)
   const [tab, setTab] = useState(() => librarianScreenTab(portalScreen))
-  const [mode, setMode] = useState(() => ['return-books', 'renew-books', 'issued-books'].includes(portalScreen) ? 'Return / Renew' : 'Issue Book')
-  const [report, setReport] = useState(() => portalScreen === 'overdue-report' ? 'Overdue Books' : portalScreen === 'paid-fines' || portalScreen === 'pending-fines' ? 'Fine Collection' : portalScreen === 'member-activity' ? 'Borrower History' : portalScreen === 'most-borrowed' ? 'Most Borrowed Books' : 'Circulation')
+  const [mode, setMode] = useState(() => ['renew-books', 'return-books', 'issued-books'].includes(portalScreen) ? 'Issued Books' : 'Issue Book')
+  const [report, setReport] = useState(() => portalScreen === 'overdue-report' ? 'Overdue Books' : ['paid-fines', 'pending-fines', 'fine-collection'].includes(portalScreen) ? 'Fine Collection' : ['member-activity', 'member-history'].includes(portalScreen) ? 'Borrower History' : portalScreen === 'most-borrowed' ? 'Most Borrowed Books' : 'Circulation')
   const [filters, setFilters] = useState(() => portalScreen === 'paid-fines' ? { status: 'Paid' } : portalScreen === 'pending-fines' ? { status: 'Pending' } : {})
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(10)
-  const [modal, setModal] = useState(() => portalScreen === 'add-book' ? { kind: 'edit' } : portalScreen === 'issue-books' ? { kind: 'issue' } : null)
+  const [modal, setModal] = useState(() => portalScreen === 'add-book' ? { kind: 'edit' } : null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [studentBusy, setStudentBusy] = useState(false)
   const isTestEnv = typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test'
   const [bookView, setBookView] = useState(isTestEnv || portalScreen ? 'table' : 'cards')
   const [sampleBooks, setSampleBooks] = useState(() => loadSampleBooks(collegeId))
+  const [sampleBorrowerRows, setSampleBorrowerRows] = useState(() => loadSampleBorrowers(collegeId))
+  const [sampleCirculationRows, setSampleCirculationRows] = useState(() => loadSampleCirculation(collegeId))
   // Temporary frontend-only lost-book records; these are intentionally not part of loadLibrary/API data.
   const [lostBookFines, setLostBookFines] = useState([])
   const [renewalDates, setRenewalDates] = useState({})
   const errors = data.resourceErrors || {}
   const hasRecords = [data.books, data.circulation, data.borrowers, data.fines, data.categories].some(rows => rows.length > 0)
   const samplePreview = Boolean(portalScreen) && !state.loading && !state.waitingForContext && !hasRecords
-  const displayData = samplePreview ? { ...librarySampleData, books: sampleBooks } : data
+  const savedPreviewBorrowers = sampleBorrowerRows || librarySampleData.borrowers
+  const previewFaculty = librarySampleData.borrowers.filter(row => norm(row.type) === 'faculty' && !savedPreviewBorrowers.some(saved => norm(saved.type) === 'faculty' && same(saved.id, row.id)))
+  const displayData = samplePreview ? { ...librarySampleData, books: sampleBooks, borrowers: [...savedPreviewBorrowers, ...previewFaculty], circulation: sampleCirculationRows } : data
   const canManageSampleBooks = samplePreview
   const ready = key => samplePreview || (!state.loading && !state.error && !state.waitingForContext && !errors[key])
   const writable = key => !samplePreview && ready(key) && !state.saving
   const catalog = displayData.books.map(book => ({ ...book, displayStatus: activeBook(book) ? 'Active' : 'Archived' }))
   const finesByIssue = new Map(displayData.fines.map(row => [String(row.issueId), row]))
-  const loans = displayData.circulation.map(row => ({ ...row, dueDate: renewalDates[row.id] || row.dueDate, status: lostBookFines.some(item => same(item.issueId, row.id)) ? 'Lost' : row.status,
-    fineLabel: ready('fines') ? money(finesByIssue.get(row.id)?.balance) : 'Unavailable' }))
+  const loans = displayData.circulation.map(row => {
+    const dueDate = renewalDates[row.id] || row.dueDate
+    const overdueDays = daysOverdue(dueDate, row.returnDate || today())
+    const status = lostBookFines.some(item => same(item.issueId, row.id)) ? 'Lost'
+      : activeLoan(row) ? (overdueDays > 0 ? 'Overdue' : 'Issued') : row.status
+    return { ...row, dueDate, status, overdueDays,
+      fineLabel: ready('fines') ? money(finesByIssue.get(row.id)?.balance) : 'Unavailable' }
+  })
   const borrowers = displayData.borrowers.map(row => {
     const current = loans.filter(loan => same(loan.borrowerId, row.id) && activeLoan(loan))
     return { ...row, issued: ready('issues') ? current.length : 'Unavailable', overdue: ready('issues') ? current.filter(loan => loan.status === 'Overdue').length : 'Unavailable',
-      accountStatus: row.studentStatus || (typeof row.status === 'string' ? row.status : row.status === true || row.status === 1 ? 'Active' : row.status === false || row.status === 0 ? 'Inactive' : undefined) }
+      accountStatus: norm(row.type) === 'faculty' ? facultyEmploymentStatus(row) : row.studentStatus || (typeof row.status === 'string' ? row.status : row.status === true || row.status === 1 ? 'Active' : row.status === false || row.status === 0 ? 'Inactive' : undefined) }
   })
   const fines = displayData.fines.map(row => ({ ...row, fineLabel: money(row.amount), paidLabel: money(row.paidAmount), balanceLabel: money(row.balance) }))
-  const eligibleBorrowers = borrowers.filter(row => !['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)))
-  const availableBooks = catalog.filter(row => activeBook(row) && row.availableCopies > 0 &&
-    displayData.categories.some(category => same(category.categoryId, row.categoryId) && activeBook(category)))
+  const eligibleBorrowers = borrowers.filter(row => norm(row.type) === 'student' && !['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)))
+  const availableBooks = catalog.filter(row => activeBook(row) && row.availableCopies > 0 && (
+    displayData.categories.some(category => same(category.categoryId, row.categoryId) && activeBook(category)) ||
+    (samplePreview && String(row.categoryId || '').startsWith('default:') &&
+      LIBRARY_DEFAULT_CATEGORIES.some(category => `default:${category.categoryCode}` === String(row.categoryId)))
+  ))
   const canIssue = canCreate && ['books', 'issues', 'students', 'categories'].every(writable) && eligibleBorrowers.length > 0
   const isCategoryReport = tab === 'Reports' && report === 'Category Statistics'
   const categoryStats = [...new Set(catalog.map(row => row.category || 'Uncategorized'))].map(category => {
@@ -645,14 +763,19 @@ function LibraryScreen({ collegeId, portalScreen }) {
   const isBooks = tab === 'Books' || (tab === 'Reports' && ['Inventory', 'Category Statistics'].includes(report))
   const isLostFineView = (tab === 'Issue & Return' && mode === 'Lost Book Fines') || (tab === 'Reports' && report === 'Lost Book Fines')
   const isFines = tab === 'Reports' && report === 'Fine Collection'
+  const isFineManagement = tab === 'Reports' && ['pending-fines', 'paid-fines', 'fine-collection'].includes(portalScreen)
   const isBorrowers = tab === 'Borrowers'
-  const resource = isBooks ? 'books' : isLostFineView ? 'issues' : isFines ? 'fines' : isBorrowers ? 'students' : 'issues'
-  const records = isCategoryReport ? categoryStats : isMostBorrowedReport ? mostBorrowed : isBooks ? catalog : isLostFineView ? lostBookFines : isFines ? fines : isBorrowers ? borrowers : loans
+  const resource = isBooks ? 'books' : isLostFineView ? 'issues' : isFines ? 'fines' : portalScreen === 'faculty-accounts' ? 'faculty' : isBorrowers ? 'students' : 'issues'
+  const directoryReady = portalScreen === 'faculty-accounts' ? ready('faculty')
+    : portalScreen === 'student-accounts' ? ready('students') : ready('students') || ready('faculty')
+  const memberDirectoryRows = borrowers.filter(row => portalScreen === 'student-accounts' ? norm(row.type) === 'student'
+    : portalScreen === 'faculty-accounts' ? norm(row.type) === 'faculty' : true)
+  const records = isCategoryReport ? categoryStats : isMostBorrowedReport ? mostBorrowed : isBooks ? catalog : isLostFineView ? lostBookFines : isFines ? fines : isBorrowers ? memberDirectoryRows : loans
   const columns = isCategoryReport ? categoryColumns : isMostBorrowedReport ? mostBorrowedColumns : isBooks ? bookColumns : isLostFineView ? lostFineColumns : isFines ? fineColumns : isBorrowers ? borrowerColumns : loanColumns
   const filtered = records.filter(row => {
     const date = row.issueDate || row.assessedDate || row.lastIssueDate
     return matches(filters.query, row.category, row.title, row.author, row.isbn, row.bookTitle, row.accessionNo, row.accession, row.loanCount, row.lastIssueDate,
-      row.borrowerName, row.borrowerCode, row.admissionNumber, row.rollNumber, row.name, row.code, row.id) &&
+      row.borrowerName, row.borrowerCode, row.admissionNumber, row.rollNumber, row.name, row.code, row.email, row.designation, row.fineId, row.fineCode, row.issueId, row.id) &&
       (!filters.category || row.category === filters.category) &&
       (!filters.department || row.department === filters.department) &&
       (!filters.type || (row.borrowerType || row.type) === filters.type) &&
@@ -683,8 +806,100 @@ function LibraryScreen({ collegeId, portalScreen }) {
     setSampleBooks(next)
     localStorage.setItem(sampleBooksStorageKey(collegeId), JSON.stringify(next))
   }
+  const persistSampleBorrowers = next => {
+    setSampleBorrowerRows(next)
+    localStorage.setItem(sampleBorrowersStorageKey(collegeId), JSON.stringify(next))
+  }
+  const persistSampleCirculation = next => {
+    setSampleCirculationRows(next)
+    localStorage.setItem(sampleCirculationStorageKey(collegeId), JSON.stringify(next))
+  }
+  const saveStudent = async payload => {
+    setStudentBusy(true)
+    setError('')
+    try {
+      const student = modal.row
+      if (samplePreview) {
+        const localId = student?.id || `sample-student-${crypto.randomUUID()}`
+        const localRecord = {
+          ...student,
+          ...payload,
+          id: localId,
+          studentId: student?.studentId || localId,
+          code: payload.studentCode,
+          name: payload.fullName,
+          type: 'Student',
+          accountStatus: payload.status ? 'Active' : 'Inactive',
+        }
+        const current = sampleBorrowerRows || librarySampleData.borrowers
+        persistSampleBorrowers(student ? current.map(row => row.id === student.id ? localRecord : row) : [localRecord, ...current])
+        setNotice(student ? 'Sample student updated in this browser.' : 'Sample student added in this browser.')
+      } else {
+        const body = { ...payload, collegeId: requireId(collegeId, 'college') }
+        if (student) await studentApi.update(requireId(student.studentId || student.id, 'student'), body)
+        else await studentApi.create(body)
+        await reload()
+        setNotice(student ? 'Student record updated.' : 'Student added to the campus directory and library borrower list.')
+      }
+      setModal(null)
+    } catch (reason) {
+      setError(reason?.message || 'The student record could not be saved.')
+    } finally {
+      setStudentBusy(false)
+    }
+  }
+  const saveFacultyPreview = payload => {
+    const editing = modal.row
+    const id = editing?.id || `sample-faculty-${crypto.randomUUID()}`
+    const current = sampleBorrowerRows || librarySampleData.borrowers
+    const record = { ...editing, id, directoryId: id, code: payload.employeeId, name: payload.fullName, department: payload.department, type: 'Faculty', accountStatus: payload.employmentStatus, ...payload }
+    persistSampleBorrowers(editing ? current.map(row => row.id === id ? record : row) : [record, ...current])
+    setModal(null)
+    setNotice(editing ? 'Sample faculty account updated in this browser.' : 'Sample faculty account added in this browser. It is not a campus faculty profile.')
+  }
+  const changeFacultyStatus = async (row, status) => {
+    setStudentBusy(true); setError('')
+    try {
+      if (samplePreview) {
+        const current = sampleBorrowerRows || librarySampleData.borrowers
+        persistSampleBorrowers(current.map(item => item.id === row.id ? { ...item, employmentStatus: status, accountStatus: status } : item))
+      } else {
+        await facultyApi.updateStatus(requireId(row.directoryId || row.facultyId || String(row.id).replace(/^faculty:/, ''), 'faculty'), { status: status.toUpperCase(), reason: 'Updated from librarian faculty accounts.' })
+        await reload()
+      }
+      setNotice(`${row.name} status updated to ${status}.`)
+    } catch (reason) { setError(reason?.message || 'Faculty status could not be updated.') }
+    finally { setStudentBusy(false) }
+  }
+  const deleteFacultyPreview = () => {
+    const row = modal?.row
+    if (!row) return
+    const current = sampleBorrowerRows || librarySampleData.borrowers
+    persistSampleBorrowers(current.filter(item => item.id !== row.id))
+    setModal(null); setNotice(`${row.name} removed from this browser's sample faculty list.`)
+  }
+  const changeStudentStatus = async (student, status) => {
+    setStudentBusy(true)
+    setError('')
+    try {
+      if (samplePreview) {
+        const current = sampleBorrowerRows || librarySampleData.borrowers
+        persistSampleBorrowers(current.map(row => row.id === student.id ? { ...row, status, accountStatus: status ? 'Active' : 'Inactive' } : row))
+      } else {
+        await studentApi.updateStatus(requireId(student.studentId || student.id, 'student'), status)
+        await reload()
+      }
+      setModal(null)
+      setNotice(status ? 'Student reactivated.' : 'Student deactivated in the campus student directory.')
+    } catch (reason) {
+      setError(reason?.message || 'The student status could not be changed.')
+    } finally {
+      setStudentBusy(false)
+    }
+  }
   const saveSampleBook = (form, old) => {
-    const category = displayData.categories.find(row => String(row.categoryId) === String(form.categoryId))
+    const category = displayData.categories.find(row => String(row.categoryId) === String(form.categoryId)) ||
+      LIBRARY_DEFAULT_CATEGORIES.find(row => `default:${row.categoryCode}` === String(form.categoryId))
     const totalCopies = Math.max(0, Number(form.totalCopies) || 0)
     const issuedCopies = Number(old?.issuedCopies) || 0
     const id = old?.id || `sample-book-${crypto.randomUUID()}`
@@ -707,8 +922,41 @@ function LibraryScreen({ collegeId, portalScreen }) {
     setModal(null)
     setNotice(old ? 'Sample book updated in this browser.' : 'Sample book added in this browser.')
   }
+  const saveSampleIssue = body => {
+    const book = catalog.find(row => same(row.id, body.bookId))
+    const borrower = eligibleBorrowers.find(row => same(row.id, body.studentId))
+    if (!book || !borrower || book.availableCopies < 1) {
+      setError('The selected book or borrower is no longer available. Refresh the sample data and try again.')
+      return
+    }
+    const localIssueId = `sample-issue-${crypto.randomUUID()}`
+    const issue = {
+      id: localIssueId, issueId: localIssueId,
+      borrowerId: borrower.id, borrowerName: borrower.name, borrowerCode: borrower.code,
+      borrowerType: borrower.type || 'Student', bookId: book.id, bookTitle: book.title,
+      accession: book.accessionNo, category: book.category, issueDate: body.issueDate,
+      dueDate: body.dueDate, status: 'Issued', overdueDays: 0,
+    }
+    persistSampleCirculation([issue, ...sampleCirculationRows])
+    persistSampleBooks(sampleBooks.map(row => row.id === book.id ? {
+      ...row, availableCopies: Math.max(0, Number(row.availableCopies) - 1),
+      issuedCopies: Number(row.issuedCopies || 0) + 1,
+    } : row))
+    setModal(null)
+    setNotice('Sample book issued in this browser. No library service data was changed.')
+  }
   const saveRecordOperation = body => {
     const { kind, row } = modal
+    if (samplePreview && kind === 'return') {
+      const book = sampleBooks.find(item => same(item.id, row.bookId))
+      persistSampleCirculation(sampleCirculationRows.map(item => same(item.id, row.id)
+        ? { ...item, returnDate: body.returnDate, status: 'Returned', overdueDays: 0 } : item))
+      if (book) persistSampleBooks(sampleBooks.map(item => same(item.id, book.id)
+        ? { ...item, availableCopies: Number(item.availableCopies || 0) + 1, issuedCopies: Math.max(0, Number(item.issuedCopies || 0) - 1) } : item))
+      setModal(null)
+      setNotice('Sample book return saved in this browser.')
+      return
+    }
     if (samplePreview && ['delete', 'archive', 'restore'].includes(kind)) {
       if (kind === 'delete') persistSampleBooks(sampleBooks.filter(book => book.id !== row.id))
       else persistSampleBooks(sampleBooks.map(book => book.id === row.id ? { ...book, status: kind === 'restore' } : book))
@@ -739,10 +987,16 @@ function LibraryScreen({ collegeId, portalScreen }) {
     setModal(null); setNotice('Temporary lost-book fine updated.')
   }
   const saveRenewal = ({ dueDate }) => {
-    setRenewalDates(current => ({ ...current, [modal.row.id]: dueDate }))
-    setModal(null); setNotice('Book renewed in temporary frontend state.')
+    if (samplePreview) {
+      persistSampleCirculation(sampleCirculationRows.map(row => same(row.id, modal.row.id) ? { ...row, dueDate } : row))
+      setNotice('Sample book renewed in this browser.')
+    } else {
+      setRenewalDates(current => ({ ...current, [modal.row.id]: dueDate }))
+      setNotice('Book renewed in temporary frontend state.')
+    }
+    setModal(null)
   }
-  const sampleBookDialog = samplePreview && ['edit', 'copies', 'delete', 'archive', 'restore'].includes(modal?.kind)
+  const sampleBookDialog = samplePreview && ['edit', 'copies', 'delete', 'archive', 'restore', 'issue', 'return', 'renew', 'mark-lost', 'edit-lost-fine'].includes(modal?.kind)
   const permissionLockedDialog = (modal?.kind === 'edit' && (modal.row ? !canEdit : !canCreate)) || (modal?.kind === 'copies' && !canEdit) || (modal?.kind === 'issue' && !canCreate)
   const dialog = { busy: state.saving, error, onClose: close, readOnly: samplePreview ? !sampleBookDialog : permissionLockedDialog }
   const options = (label, key, values) => <label>{label}<select className="erp-select" value={filters[key] || ''} onChange={event => filter(key, event.target.value)}>
@@ -752,12 +1006,20 @@ function LibraryScreen({ collegeId, portalScreen }) {
       <summary aria-label={'Actions menu for ' + row.title} title="Book actions"><FiMoreVertical aria-hidden="true" /></summary>
       <div className="library-book-menu-items" role="group" aria-label={'Book actions for ' + row.title}>
         {(canEdit || canManageSampleBooks) && <button type="button" disabled={!canManageSampleBooks && (!writable('books') || !ready('categories'))} onClick={event => { event.currentTarget.closest('details').open = false; open('copies', row) }}>Manage Copies</button>}
-        {canCreate && <button type="button" disabled={!canIssue || !availableBooks.some(book => book.id === row.id)} onClick={event => { event.currentTarget.closest('details').open = false; open('issue', row) }}>Issue Book</button>}
+        {(canCreate || samplePreview) && <button type="button" disabled={samplePreview ? !availableBooks.some(book => book.id === row.id) || !eligibleBorrowers.length : !canIssue || !availableBooks.some(book => book.id === row.id)} onClick={event => { event.currentTarget.closest('details').open = false; open('issue', row) }}>Issue Book</button>}
         {(canEdit || canManageSampleBooks) && <button type="button" disabled={!canManageSampleBooks && !writable('books')} onClick={event => { event.currentTarget.closest('details').open = false; open(activeBook(row) ? 'archive' : 'restore', row) }}>{activeBook(row) ? 'Archive' : 'Restore'}</button>}
       </div>
     </details>
-    : isBorrowers ? row => <button className={button} onClick={() => open('borrower', row)}>View</button>
-    : tab === 'Issue & Return' && mode === 'Return / Renew' && canCreate ? row => <div className="library-row-actions"><button className={button} disabled={!writable('issues')} onClick={() => open('return', row)}>Return</button><button className={button} disabled={!writable('issues')} onClick={() => open('renew', row)}>Renew</button>{!lostBookFines.some(item => same(item.issueId, row.id)) && <button className={button} disabled={!writable('issues')} onClick={() => open('mark-lost', row)}>Mark as Lost</button>}</div>
+    : isBorrowers ? row => <div className="library-row-actions">
+      <button type="button" className={button} onClick={() => open('borrower', row)}>View</button>
+      {norm(row.type) === 'student' && (canEdit || samplePreview) && <button type="button" className={button} aria-label={`Edit ${row.name}`} disabled={!samplePreview && !writable('students')} onClick={() => open('student', row)}><FiEdit2 aria-hidden="true" />Edit</button>}
+      {norm(row.type) === 'student' && (canDelete || samplePreview) && <button type="button" className={`${button} is-danger`} aria-label={`${['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)) ? 'Reactivate' : 'Deactivate'} ${row.name}`} disabled={!samplePreview && !writable('students')} onClick={() => ['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)) ? changeStudentStatus(row, 1) : open('deactivate-student', row)}>{['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)) ? 'Reactivate' : <><FiUserX aria-hidden="true" />Deactivate</>}</button>}
+      {norm(row.type) === 'faculty' && (samplePreview || canManageFaculty) && <button type="button" className={button} aria-label={`Edit ${row.name}`} disabled={studentBusy} onClick={() => samplePreview ? open('faculty', row) : navigate(`/faculty/${row.directoryId || row.facultyId || String(row.id).replace(/^faculty:/, '')}/edit`)}><FiEdit2 aria-hidden="true" />Edit</button>}
+      {norm(row.type) === 'faculty' && (samplePreview || canManageFaculty) && <select className="erp-select library-faculty-status-select" aria-label={`Account status for ${row.name}`} value={facultyEmploymentStatus(row)} disabled={studentBusy} onChange={event => changeFacultyStatus(row, event.target.value)}><option>Active</option><option>Inactive</option></select>}
+      {norm(row.type) === 'faculty' && samplePreview && <button type="button" className={`${button} is-danger`} aria-label={`Delete ${row.name}`} onClick={() => open('delete-faculty', row)}><FiTrash2 aria-hidden="true" />Delete</button>}
+      {norm(row.type) === 'faculty' && !samplePreview && canManageFaculty && facultyEmploymentStatus(row) !== 'Inactive' && <button type="button" className={`${button} is-danger`} aria-label={`Deactivate ${row.name}`} disabled={studentBusy} onClick={() => changeFacultyStatus(row, 'Inactive')}><FiUserX aria-hidden="true" />Deactivate</button>}
+    </div>
+    : tab === 'Issue & Return' && mode === 'Issued Books' && (canCreate || samplePreview) ? row => <div className="library-row-actions"><button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('return', row)}>Return</button><button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('renew', row)}>Renew</button>{!lostBookFines.some(item => same(item.issueId, row.id)) && <button className={button} disabled={!samplePreview && !writable('issues')} onClick={() => open('mark-lost', row)}>Mark as Lost</button>}</div>
     : isLostFineView && canEdit ? row => <button className={button} onClick={() => open('edit-lost-fine', row)}>Edit Fine</button>
     : isFines && (canCreate || canEdit) ? row => <div className="library-row-actions">
       {canCreate && <button className={button} disabled={!writable('fines') || !(row.balance > 0)} onClick={() => open('payment', row)}>Pay</button>}
@@ -774,29 +1036,33 @@ function LibraryScreen({ collegeId, portalScreen }) {
   const availableCopies = catalog.reduce((sum, book) => sum + (Number(book.availableCopies) || 0), 0)
   const issuedLoans = loans.filter(activeLoan)
   const overdueLoans = loans.filter(row => row.status === 'Overdue')
+  const dueSoonLoans = loans.filter(row => activeLoan(row) && row.dueDate >= today() && row.dueDate <= dateOffset(today(), 3))
   const recentLoans = [...loans].sort((a, b) => String(b.issueDate || '').localeCompare(String(a.issueDate || ''))).slice(0, 5)
   const recentBooks = [...catalog].sort((a, b) => String(b.createdAt || b.id || '').localeCompare(String(a.createdAt || a.id || ''))).slice(0, 5)
   const collectedFine = displayData.fines.reduce((sum, row) => sum + (Number(row.paidAmount) || 0), 0)
   const pendingFine = displayData.fines.reduce((sum, row) => sum + (Number(row.balance) || 0), 0)
   const studentCount = borrowers.filter(row => norm(row.type) === 'student').length
+  const facultyCount = borrowers.filter(row => norm(row.type) === 'faculty').length
   const dashboardStats = [
     ['Copies in Collection', ready('books') ? totalCopies.toLocaleString('en-IN') : '—', FiBookOpen],
     ['Available Copies', ready('books') ? availableCopies.toLocaleString('en-IN') : '—', FiCheckCircle],
     ['Issued Books', ready('issues') ? issuedLoans.length.toLocaleString('en-IN') : '—', FiCopy],
     ['Overdue Books', ready('issues') ? overdueLoans.length.toLocaleString('en-IN') : '—', FiAlertCircle],
-    ['Library Members', ready('students') ? studentCount.toLocaleString('en-IN') : '—', FiLayers],
+    ['Library Members', ready('students') && ready('faculty') ? (studentCount + facultyCount).toLocaleString('en-IN') : '—', FiLayers],
     ['Pending Fines', ready('fines') ? money(pendingFine) : '—', FiAlertCircle],
   ]
   const goIssue = () => { setTab('Issue & Return'); setMode('Issue Book'); open('issue') }
-  const goReturns = () => { setTab('Issue & Return'); setMode('Return / Renew') }
+  const goReturns = () => { setTab('Issue & Return'); setMode('Issued Books') }
   const content = <main className={`library-workspace${portalScreen ? ' library-workspace--portal' : ''}`}>
-    <PageHeader title={portalScreen === 'dashboard' || tab === 'Overview' ? 'Welcome, Librarian 👋' : portalScreen ? ({ 'all-books': 'All Books', 'add-book': 'Add New Book', 'issue-books': 'Issue Books', 'return-books': 'Return Books', 'renew-books': 'Renew Books', 'issued-books': 'Issued Books', 'members': 'Library Members', 'student-accounts': 'Student Library Accounts', 'faculty-accounts': 'Faculty Library Accounts', 'member-history': 'Member History', 'pending-fines': 'Pending Fines', 'paid-fines': 'Paid Fines', 'reports': 'Reports & Analytics', 'overdue-report': 'Overdue Books Report', 'member-activity': 'Member Activity' })[portalScreen] || 'Library Management' : 'Library Management'} subtitle={tab === 'Overview' ? "Here's what's happening in your library today." : 'Manage books, borrowing, returns and library records.'} compactSummary={tab === 'Overview' || portalScreen ? undefined : [
+    <PageHeader title={portalScreen === 'dashboard' || tab === 'Overview' ? 'Welcome, Librarian 👋' : portalScreen ? ({ 'all-books': 'All Books', 'add-book': 'Add New Book', 'issue-books': 'Issue & Return', 'return-books': 'Issued Books', 'renew-books': 'Issued Books', 'issued-books': 'Issued Books', 'members': 'Library Members', 'student-accounts': 'Student Library Accounts', 'faculty-accounts': 'Faculty Library Accounts', 'member-history': 'Member History', 'pending-fines': 'Pending Fines', 'paid-fines': 'Paid Fines', 'fine-collection': 'Fine Collection', 'reports': 'Reports & Analytics', 'overdue-report': 'Overdue Books Report', 'member-activity': 'Member Activity', 'most-borrowed': 'Most Borrowed Books' })[portalScreen] || 'Library Management' : 'Library Management'} subtitle={tab === 'Overview' ? "Here's what's happening in your library today." : 'Manage books, borrowing, returns and library records.'} compactSummary={tab === 'Overview' || portalScreen ? undefined : [
       stat('Total Books', 'books', catalog.length), stat('Issued Books', 'issues', loans.filter(activeLoan).length),
       stat('Available Copies', 'books', catalog.reduce((sum, book) => sum + book.availableCopies, 0)),
       stat('Overdue Books', 'issues', loans.filter(row => row.status === 'Overdue').length),
     ]} />
-    {samplePreview ? <div className="library-sample-notice" role="status"><FiBookOpen aria-hidden="true" /><span><strong>Sample data preview</strong><small>Changes stay in this browser and never reach the live library service.</small></span><button type="button" onClick={() => reload().catch(() => {})} aria-label="Retry loading live library data"><FiRefreshCw />Retry live data</button></div> : <ScopedModuleNotice state={state} data={data} resource={resource} onRetry={reload} />}
+    {samplePreview ? <div className="library-sample-notice" role="status"><FiBookOpen aria-hidden="true" /><span><strong>Sample data preview</strong><small>Changes stay in this browser and never reach the live library service.</small></span><button type="button" onClick={() => reload().catch(() => {})} aria-label="Retry loading live library data"><FiRefreshCw />Retry live data</button></div> : <ScopedModuleNotice state={state} data={data} resource={resource} onRetry={reload} showRelated={!isBorrowers} />}
     {notice && <p className="library-notice" role="status">{notice}</p>}
+    {isBorrowers && <p className="library-hint">{portalScreen === 'student-accounts' ? 'Student accounts are managed in the campus student directory and listed here for library reference.' : portalScreen === 'faculty-accounts' ? 'Faculty profiles are shown from the campus faculty directory. Faculty circulation is not supported by the current library service.' : 'All Members combines the campus student and faculty directories. Circulation currently supports student accounts; faculty records are shown for reference.'}</p>}
+    {isBorrowers && !samplePreview && portalScreen !== 'faculty-accounts' && errors.faculty && <p className="library-error" role="status">The faculty directory could not be loaded. Retry to refresh the member list.</p>}
     {!portalScreen && <nav className="library-tabs" aria-label="Library views">{tabs.map(item => <button key={item} type="button" aria-current={tab === item ? 'page' : undefined}
       onClick={() => choose(setTab, item)}>{item}</button>)}</nav>
     }
@@ -812,7 +1078,7 @@ function LibraryScreen({ collegeId, portalScreen }) {
         </section>
         <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><h3>Quick Actions</h3></header>
           <div className="library-dashboard__quick">
-            <button type="button" onClick={goIssue} disabled={!canIssue || !availableBooks.length}><span className="is-purple"><FiCopy aria-hidden="true" /></span>Issue Book</button>
+            <button type="button" onClick={goIssue} disabled={samplePreview ? !availableBooks.length || !eligibleBorrowers.length : !canIssue || !availableBooks.length}><span className="is-purple"><FiCopy aria-hidden="true" /></span>Issue Book</button>
             <button type="button" onClick={goReturns} disabled={!ready('issues')}><span className="is-green"><FiCheckCircle aria-hidden="true" /></span>Return Book</button>
             <button type="button" onClick={() => { setTab('Books'); open('edit') }} disabled={!samplePreview && (!canCreate || !writable('books') || !ready('categories'))}><span className="is-blue"><FiBookOpen aria-hidden="true" /></span>Add New Book</button>
             <button type="button" onClick={() => setTab('Borrowers')}><span className="is-orange"><FiLayers aria-hidden="true" /></span>Student Records</button>
@@ -820,56 +1086,60 @@ function LibraryScreen({ collegeId, portalScreen }) {
             <button type="button" onClick={() => setTab('Reports')}><span className="is-teal"><FiHash aria-hidden="true" /></span>Generate Report</button>
           </div>
         </section>
-        <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Recent Transactions</h3><p>Latest circulation activity</p></div><button type="button" className="library-dashboard__link" onClick={() => { setTab('Issue & Return'); setMode('Return / Renew') }}>View all</button></header>
+        <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Recent Transactions</h3><p>Latest circulation activity</p></div><button type="button" className="library-dashboard__link" onClick={() => { setTab('Issue & Return'); setMode('Issued Books') }}>View all</button></header>
           {ready('issues') ? <LibraryTable rows={recentLoans} columns={loanColumns.slice(0, 6)} emptyMessage="No circulation activity yet." /> : <p className="library-dashboard__empty">Circulation data is unavailable.</p>}
         </section>
         <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Overdue Books</h3><p>Loans that need your attention</p></div><button type="button" className="library-dashboard__link" onClick={() => { setTab('Reports'); setReport('Overdue Books') }}>View all · {ready('issues') ? overdueLoans.length : '—'}</button></header>
           {ready('issues') && overdueLoans.length ? <ul className="library-dashboard__alerts">{overdueLoans.slice(0, 5).map(row => <li key={row.id}><span className="library-dashboard__alert-icon"><FiAlertCircle aria-hidden="true" /></span><span><strong>{row.borrowerName}</strong><small>{row.bookTitle} · Due {row.dueDate || 'date unavailable'}</small></span><b>{Number(row.overdueDays) || 0} days</b></li>)}</ul> : <p className="library-dashboard__empty">{ready('issues') ? 'No overdue books. You’re all caught up.' : 'Overdue data is unavailable.'}</p>}
         </section>
         <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Collection Snapshot</h3><p>Current library totals</p></div></header>
-          <div className="library-dashboard__activity">{[['Active loans', ready('issues') ? issuedLoans.length : '—'], ['Pending returns', ready('issues') ? issuedLoans.length : '—'], ['Pending fines', ready('fines') ? money(pendingFine) : '—'], ['Fine collected', ready('fines') ? money(collectedFine) : '—']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+          <div className="library-dashboard__activity">{[['Active loans', ready('issues') ? issuedLoans.length : '—'], ['Due in 3 days', ready('issues') ? dueSoonLoans.length : '—'], ['Pending fines', ready('fines') ? money(pendingFine) : '—'], ['Fine collected', ready('fines') ? money(collectedFine) : '—']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
           <div className="library-dashboard__category-chart"><h4>Category distribution</h4>{categoryStats.length ? [...categoryStats].sort((a, b) => b.titles - a.titles).slice(0, 4).map(row => <div key={row.category}><span>{row.category}</span><div role="progressbar" aria-label={`${row.category} titles`} aria-valuemin="0" aria-valuemax={catalog.length || 1} aria-valuenow={row.titles}><i style={{ width: `${Math.max(4, catalog.length ? row.titles / catalog.length * 100 : 0)}%` }} /></div><b>{row.titles}</b></div>) : <p className="library-dashboard__empty">Category statistics are unavailable.</p>}</div>
         </section>
       </div>
     </section>}
     {tab !== 'Overview' && <section className="library-panel" aria-label={tab}>
       {tab === 'Issue & Return' && <div className="library-mode-bar">
-        <div className="library-tabs" role="group" aria-label="Circulation mode">{['Issue Book', 'Return / Renew', 'Lost Book Fines'].map(item =>
+        <div className="library-tabs" role="group" aria-label="Circulation mode">{['Issue Book', 'Issued Books', 'Lost Book Fines'].map(item =>
           <button key={item} type="button" aria-pressed={mode === item} onClick={() => choose(setMode, item)}>{item}</button>)}</div>
-        {mode === 'Issue Book' && canCreate && <button type="button" className={primary} disabled={!canIssue || !availableBooks.length || !eligibleBorrowers.length} onClick={() => open('issue')}>Start Issue</button>}
+        {mode === 'Issue Book' && (canCreate || samplePreview) && <button type="button" className={primary} disabled={samplePreview ? !availableBooks.length || !eligibleBorrowers.length : !canIssue || !availableBooks.length || !eligibleBorrowers.length} onClick={() => open('issue')}>Start Issue</button>}
       </div>}
       {isFines && <p className="library-hint">Date filters apply to assessment dates. Paid amounts and balances come from the library service.</p>}
-      {tab === 'Issue & Return' && <p className="library-hint">{mode === 'Issue Book' ? 'Select a student and an available catalog title to issue a book.' : mode === 'Return / Renew' ? 'Record a return or extend a loan due date. Renewals are held in temporary frontend state.' : 'Lost-book fines shown here are temporary frontend records and are not saved to the library service.'}</p>}
-      <div className={`library-toolbar${isBooks ? ' library-toolbar--catalog' : ''}`}>
-        {tab === 'Reports' && <label>Report Type<select className="erp-select" value={report} onChange={event => choose(setReport, event.target.value)}>{reports.map(item => <option key={item}>{item}</option>)}</select></label>}
-        <label className="library-search">Search
+      {isFineManagement && <p className="library-hint">Search by student, book, issue or fine reference. Use the status and assessment date filters to narrow the collection.</p>}
+      {tab === 'Issue & Return' && <p className="library-hint">{mode === 'Issue Book' ? 'Select a student and an available catalog title to issue a book.' : mode === 'Issued Books' ? 'Review active and overdue loans. Return or renew a book directly from its row.' : 'Lost-book fines shown here are temporary frontend records and are not saved to the library service.'}</p>}
+      <div className={`library-toolbar${isBooks ? ' library-toolbar--catalog' : ''}${isFineManagement ? ' library-toolbar--fines' : ''}`}>
+        {tab === 'Reports' && !isFineManagement && <label>Report Type<select className="erp-select" value={report} onChange={event => choose(setReport, event.target.value)}>{reports.map(item => <option key={item}>{item}</option>)}</select></label>}
+        <label className="library-search">{isFineManagement ? 'Search fines' : 'Search'}
           <span className="library-search-control">
             <FiSearch aria-hidden="true" />
             <input type="search" className="erp-input" value={filters.query || ''} onChange={event => filter('query', event.target.value)}
-              placeholder={isBooks ? 'Search title, author, ISBN or accession' : 'Search borrower, book or reference'} />
+              placeholder={isBooks ? 'Search title, author, ISBN or accession' : isFineManagement ? 'Student, book, issue or fine ID' : 'Search borrower, book or reference'} />
           </span>
         </label>
-        {(isBooks || tab === 'Reports') && options('Category', 'category', records.map(row => row.category))}
+        {(isBooks || (tab === 'Reports' && (!isFineManagement || isFines))) && options('Category', 'category', records.map(row => row.category))}
         {isBooks && <label>Availability<select className="erp-select" value={filters.availability || ''} onChange={event => filter('availability', event.target.value)}>
           <option value="">All</option><option value="available">Available</option><option value="unavailable">Out of stock</option>
         </select></label>}
-        {(isBorrowers || (tab === 'Reports' && !isBooks)) && options('Department', 'department', records.map(row => row.department))}
-        {tab === 'Reports' && !isBooks && options('Borrower Type', 'type', records.map(row => row.borrowerType))}
+        {(isBorrowers || (tab === 'Reports' && !isBooks && (!isFineManagement || isFines))) && options('Department', 'department', records.map(row => row.department))}
+        {isBorrowers && options('Member type', 'type', records.map(row => row.type))}
+        {tab === 'Reports' && !isBooks && !isFineManagement && options('Borrower Type', 'type', records.map(row => row.borrowerType))}
         {tab === 'Reports' && report === 'Borrower History' && <label>Borrower<select className="erp-select" value={filters.borrower || ''} onChange={event => filter('borrower', event.target.value)}>
           <option value="">All borrowers</option>{borrowers.map(row => <option key={row.id} value={row.id}>{row.name} · {row.code}</option>)}
         </select></label>}
         {tab !== 'Books' && options('Status', 'status', records.map(row => row.displayStatus || row.accountStatus || row.status))}
-        {tab === 'Reports' && !isBooks && ['from', 'to'].map(key => <label key={key}>{key === 'from' ? 'From' : 'To'}
+        {tab === 'Reports' && !isBooks && ['from', 'to'].map(key => <label key={key}>{isFineManagement ? (key === 'from' ? 'Assessed from' : 'Assessed to') : (key === 'from' ? 'From' : 'To')}
           <input className="erp-input" type="date" value={filters[key] || ''} min={key === 'to' ? filters.from : undefined} max={key === 'from' ? filters.to : undefined} onChange={event => filter(key, event.target.value)} />
         </label>)}
-        {canExport && ready(resource) && <ExportMenu rows={filtered} columns={columns.map(([key, label]) => ({ key, label }))} title={tab === 'Reports' ? report : tab} filename={'library-' + (tab === 'Reports' ? report : tab).toLowerCase().replaceAll(' ', '-')} />}
+        {canExport && ready(resource) && (!isBorrowers || (ready('students') && ready('faculty'))) && <ExportMenu rows={filtered} columns={columns.map(([key, label]) => ({ key, label }))} title={tab === 'Reports' ? report : tab} filename={'library-' + (tab === 'Reports' ? report : tab).toLowerCase().replaceAll(' ', '-')} />}
+        {isBorrowers && portalScreen === 'student-accounts' && <button type="button" className={primary} disabled={!samplePreview && (!canCreate || !writable('students'))} onClick={() => open('student')}><FiPlus aria-hidden="true" />Add Student</button>}
+        {isBorrowers && portalScreen === 'faculty-accounts' && <button type="button" className={primary} onClick={() => samplePreview ? open('faculty') : navigate('/faculty/new', { state: { returnTo: window.location.pathname } })}><FiPlus aria-hidden="true" />Add Faculty</button>}
         {tab === 'Books' && <div className="library-view-switcher" role="group" aria-label="Book view layout">
           <button type="button" className={`erp-btn ${bookView === 'cards' ? 'erp-btn--primary' : 'erp-btn--secondary'}`} onClick={() => setBookView('cards')} aria-pressed={bookView === 'cards'}>Grid View</button>
           <button type="button" className={`erp-btn ${bookView === 'table' ? 'erp-btn--primary' : 'erp-btn--secondary'}`} onClick={() => setBookView('table')} aria-pressed={bookView === 'table'}>Table View</button>
         </div>}
         {tab === 'Books' && (portalScreen ? true : canCreate) && <button className={primary} disabled={!samplePreview && (!canCreate || !writable('books') || !ready('categories'))} title={!samplePreview && !canCreate ? 'Your account does not have book creation access.' : undefined} onClick={() => open('edit')}><FiPlus aria-hidden="true" />Add Book</button>}
       </div>
-      {ready(resource) && <>
+      {(isBorrowers ? directoryReady : ready(resource)) && <>
         {tab === 'Books' && bookView === 'cards' ? (
           <BookCards rows={visible} onView={row => open('book', row)} onEdit={row => open('edit', row)} onDelete={row => open('delete', row)}
             canEdit={canEdit || canManageSampleBooks} canDelete={canDelete || canManageSampleBooks} editDisabled={!canManageSampleBooks && (!writable('books') || !ready('categories'))} deleteDisabled={!canManageSampleBooks && !writable('books')} actions={actions} compact={Boolean(portalScreen)} />
@@ -883,8 +1153,18 @@ function LibraryScreen({ collegeId, portalScreen }) {
     </section>}
     {(modal?.kind === 'edit' || modal?.kind === 'copies') && <BookEditor {...dialog} stockOnly={modal.kind === 'copies'} book={modal.row} books={catalog} categories={displayData.categories}
       onSave={form => samplePreview ? saveSampleBook(form, modal.row) : commit((modal.row ? canEdit : canCreate) && ready('categories'), 'books', () => saveBook(form, modal.row, scope, displayData.categories), modal.kind === 'copies' ? 'Copy stock updated.' : 'Book saved.')} />}
+    {modal?.kind === 'student' && <StudentAccountEditor student={modal.row} academicYearId={academicYearId} academicYearLabel={academicYearLabel} preview={samplePreview} busy={studentBusy} error={error}
+      readOnly={samplePreview ? false : modal.row ? !canEdit || !writable('students') : !canCreate || !writable('students')}
+      onClose={() => { if (!studentBusy) setModal(null) }} onSave={saveStudent} />}
+    {modal?.kind === 'faculty' && samplePreview && <FacultyLibraryAccountEditor faculty={modal.row} onClose={close} onSave={saveFacultyPreview} />}
+    {modal?.kind === 'delete-faculty' && samplePreview && <ViewDialog title="Delete sample faculty account?" subtitle={modal.row.name} onClose={close} showExport={false} footerContent={<><button type="button" className={button} onClick={close}>Cancel</button><button type="button" className={`${primary} is-danger`} onClick={deleteFacultyPreview}><FiTrash2 aria-hidden="true" />Delete account</button></>}><p className="library-hint">This removes the sample faculty entry from this browser. It does not delete a campus faculty profile.</p></ViewDialog>}
+    {modal?.kind === 'deactivate-student' && <ViewDialog title="Deactivate this student?" subtitle={modal.row.name} busy={studentBusy} onClose={() => { if (!studentBusy) setModal(null) }} showExport={false} maxWidth="520px"
+      footerContent={<><button type="button" className={button} disabled={studentBusy} onClick={() => setModal(null)}>Cancel</button><button type="button" className={`${primary} is-danger`} disabled={studentBusy || (!samplePreview && !writable('students'))} onClick={() => changeStudentStatus(modal.row, 0)}>{studentBusy ? 'Saving…' : 'Deactivate Student'}</button></>}>
+      {error && <p className="library-error" role="alert">{error}</p>}
+      <p className="library-hint">Deactivation changes the campus student record, not just library access. The student will no longer be offered for new issues in this portal.</p>
+    </ViewDialog>}
     {modal?.kind === 'issue' && <IssueEditor {...dialog} books={availableBooks} borrowers={eligibleBorrowers} loans={loans} initialBook={modal.row}
-      onSave={body => commit(canIssue, 'issues', () => call('library/issues', { method: 'POST', body: { collegeId: college(), ...body } }), 'Book issued.')} />}
+      onSave={body => samplePreview ? saveSampleIssue(body) : commit(canIssue, 'issues', () => call('library/issues', { method: 'POST', body: { collegeId: college(), ...body } }), 'Book issued.')} />}
     {modal?.kind === 'renew' && <RenewEditor {...dialog} row={modal.row} onSave={saveRenewal} />}
     {modal && ['return', 'payment', 'waive', 'archive', 'restore', 'delete'].includes(modal.kind) && <RecordOperation {...dialog} kind={modal.kind} row={modal.row} onSave={saveRecordOperation} />}
     {modal?.kind === 'mark-lost' && <LostBookDialog {...dialog} row={{ ...modal.row, replacementCost: catalog.find(book => same(book.id, modal.row.bookId))?.price }} onSave={saveLostBook} />}
@@ -892,7 +1172,7 @@ function LibraryScreen({ collegeId, portalScreen }) {
     {modal?.kind === 'book' && <ViewDialog title="Book Details" subtitle={modal.row.title} onClose={close} showExport={false} maxWidth="1000px">
       <Details fields={[[ 'Author', modal.row.author ], [ 'ISBN', modal.row.isbn ], [ 'Category', modal.row.category ], [ 'Accession', modal.row.accessionNo ],
         [ 'Shelf / Rack', modal.row.rack ], [ 'Publisher', modal.row.publisher ], [ 'Edition', modal.row.edition ], [ 'Publication Year', modal.row.publicationYear ],
-        [ 'Language', modal.row.language ], [ 'Total Copies', modal.row.totalCopies ], [ 'Available', modal.row.availableCopies ], [ 'Issued', modal.row.issuedCopies ], [ 'Description', modal.row.description ]]} />
+        [ 'Language', modal.row.language ], [ 'Price', money(modal.row.price) ], [ 'Total Copies', modal.row.totalCopies ], [ 'Available', modal.row.availableCopies ], [ 'Issued', modal.row.issuedCopies ], [ 'Description', modal.row.description ]]} />
     </ViewDialog>}
     {modal?.kind === 'borrower' && <ViewDialog title="Borrower Details" subtitle={modal.row.name} onClose={close} showExport={false} maxWidth="1000px">
       <Details fields={[[ 'Borrower ID', modal.row.code ], [ 'Type', modal.row.type ], [ 'Department / Branch', modal.row.department ], [ 'Course', modal.row.courseName ],
@@ -905,6 +1185,6 @@ function LibraryScreen({ collegeId, portalScreen }) {
 }
 
 export default function LibraryWorkspace({ portalScreen }) {
-  const { selectedCollegeId } = useAcademic()
-  return <LibraryScreen key={`${selectedCollegeId || 'unselected'}:${portalScreen || 'admin'}`} collegeId={selectedCollegeId} portalScreen={portalScreen} />
+  const { selectedCollegeId, selectedAcademicYearId, selectedAcademicYear } = useAcademic()
+  return <LibraryScreen key={`${selectedCollegeId || 'unselected'}:${portalScreen || 'admin'}`} collegeId={selectedCollegeId} academicYearId={selectedAcademicYearId} academicYearLabel={selectedAcademicYear?.name || selectedAcademicYear?.academicYearName || ''} portalScreen={portalScreen} />
 }

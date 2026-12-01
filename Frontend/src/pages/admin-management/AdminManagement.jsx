@@ -1,4 +1,4 @@
-import { COURSE_DEPARTMENT, departmentTypeOf, departmentTypeLabels } from '../../utils/departmentType'
+import { COURSE_DEPARTMENT, NON_COURSE_DEPARTMENT, departmentTypeOf, departmentTypeLabels, unitTypeOf, unitTypeLabels } from '../../utils/departmentType'
 import CollegeProfileView from '../settings/CollegeProfile.jsx'
 import CollegeProfileEditor from '../settings/CollegeProfileEditor.jsx'
 import { calculateCompletion, completionSchemas, departmentDirectoryCompletion } from '../../utils/recordCompletion'
@@ -45,7 +45,9 @@ import useCollegeStateImports_default from '../../hooks/useCollegeState'
 import { collegeStorageKey as collegeScopeImports_collegeStorageKey } from '../../utils/collegeScope.js'
 import academicServiceImports_default from '../../services/academicService'
 import EmptyStateImports_default from '../../components/EmptyState'
-import roomServiceImports_default, { ROOM_TYPES as roomServiceImports_ROOM_TYPES, BUILDING_BLOCKS as roomServiceImports_BUILDING_BLOCKS, FLOORS as roomServiceImports_FLOORS, ROOM_FACILITIES as roomServiceImports_ROOM_FACILITIES } from '../../services/roomService'
+import LabSubjectMappings from '../../components/LabSubjectMappings.jsx'
+import LabSectionPicker from './LabSectionPicker.jsx'
+import roomServiceImports_default, { ROOM_TYPES as roomServiceImports_ROOM_TYPES, BUILDING_BLOCKS as roomServiceImports_BUILDING_BLOCKS, FLOORS as roomServiceImports_FLOORS, ROOM_FACILITIES as roomServiceImports_ROOM_FACILITIES, isLaboratoryRoom } from '../../services/roomService'
 import '../../styles/directory-search.css'
 import './AdminManagement.css'
 import { selectedCollegeId as readSelectedCollegeId, createCollegeScope } from '../../utils/collegeScope.js'
@@ -3078,6 +3080,7 @@ const empty = {
   id: null,
   name: '',
   departmentType: COURSE_DEPARTMENT,
+  unitType: '',
   code: '',
   collegeId: '',
   hodUserId: '',
@@ -3208,6 +3211,7 @@ const mapDepartment = (record, facultyList = []) => {
     completion: departmentDirectoryCompletion({ ...record, collegeId }),
     name: record.departmentName ?? record.name ?? '',
     departmentType: departmentTypeOf(record),
+    unitType: unitTypeOf(record),
     code: record.departmentCode ?? record.code ?? '',
     collegeId,
     collegeNumericId: collegeId,
@@ -3225,6 +3229,7 @@ const mapDepartment = (record, facultyList = []) => {
 const payloadFor = (value) => ({
   departmentName: value.name.trim(),
   departmentType: value.departmentType,
+  ...(value.departmentType === NON_COURSE_DEPARTMENT && value.unitType ? { unitType: value.unitType } : {}),
   departmentCode: value.code.trim().toUpperCase() || null,
   ...((value.collegeNumericId ?? value.collegeId) !== '' ? { collegeId: Number(value.collegeNumericId ?? value.collegeId) } : {}),
   ...(value.hodUserId !== '' ? { hodUserId: Number(value.hodUserId) } : {}),
@@ -3263,6 +3268,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
   const [isDetailsLoading, setIsDetailsLoading] = useState(false);
   const [colleges, setColleges] = useState([]);
   const [faculty, setFaculty] = useState([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pendingStatus, setPendingStatus] = useState(null);
   const [isStatusSaving, setIsStatusSaving] = useState(false);
@@ -3291,8 +3297,14 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
 
   useEffect(() => {
     loadDepartments(query);
-    return () => { listRequest.current++; };
-  }, [query, selectedCollegeId]);
+    const unsubscribe = eventBusImports_default.subscribe(eventBusImports_ERP_EVENTS.DEPARTMENT_SAVED, event => {
+      if (!inlineCreate && event?.departmentId && String(event.collegeId) === String(selectedCollegeId)) {
+        setCurrentPage(1);
+        loadDepartments(query);
+      }
+    });
+    return () => { unsubscribe(); listRequest.current++; };
+  }, [query, selectedCollegeId, inlineCreate]);
 
   useEffect(() => {
     getColleges()
@@ -3335,6 +3347,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
   useEffect(() => {
     let active = true;
     setFaculty([]);
+    setMembersLoaded(false);
     setScreen('list');
     setSelected(null);
     setForm({ ...empty, collegeId: selectedCollegeId || '', collegeNumericId: selectedCollegeId || '' });
@@ -3343,6 +3356,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
         if (!active) return;
         const normalized = facultyForCollege(records.map(normalizeFaculty), selectedCollegeId, allDepartments);
         setFaculty(normalized);
+        setMembersLoaded(true);
         setItems((current) => current.map((item) => mapDepartment(item, normalized)));
         setAllDepartments((current) => current.map((item) => mapDepartment(item, normalized)));
       })
@@ -3557,6 +3571,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
     event.preventDefault();
     if (departmentSaveLock.current || !(form.id ? canEditDepartment : canCreateDepartment)) return;
     if (!form.name.trim()) return setError('Department name is required.');
+    if (form.departmentType === NON_COURSE_DEPARTMENT && !unitTypeLabels[form.unitType]) return setError('Choose a unit type.');
     if (!form.code.trim()) return setError('Department code is required.');
     const effectiveCollegeId = String(form.collegeNumericId || form.collegeId || selectedCollegeId || colleges[0]?.id || '');
     if (!form.status) return setError('Select a status for this department.');
@@ -3634,6 +3649,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
         const response = await updateDepartment(form.id, payloadFor({
           ...form,
           hodUserId: Number(form.hodUserId),
+          departmentType: undefined,
         }));
         const result = recordFrom(response);
         if (!form.id) { rememberCreated('departments', result); setQuery(''); setStatusFilter(''); setCurrentPage(1); }
@@ -3698,6 +3714,12 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
                         {Object.entries(departmentTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                       </ProjectSelect>
                     </FormField>
+                    {form.departmentType === NON_COURSE_DEPARTMENT && <FormField label="Unit Type" required>
+                      <ProjectSelect value={form.unitType} onChange={e => setForm({ ...form, unitType: e.target.value })}>
+                        <option value="">Select Unit Type</option>
+                        {Object.entries(unitTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </ProjectSelect>
+                    </FormField>}
                     <FormField label="Department Code" required>
                       <input value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="e.g. CSE" />
                     </FormField>
@@ -3797,8 +3819,11 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
                 caption="Department directory"
                 columns={[
                   { key: 'name', label: 'Department', sortable: true, render: item => <div className="as-directory-record"><strong>{item.name}</strong><small>{item.code}</small></div> },
-                  { key: 'hod', label: 'HOD', sortable: true, render: item => <span title={item.hod || 'Unassigned'}>{item.hod || 'Unassigned'}</span> },
-                  { key: 'branches', label: 'Linked Branches', className: 'table-center', render: item => linkedBranches(item.id)?.length ?? 'Unavailable' },
+                  ...(departmentType === NON_COURSE_DEPARTMENT ? [{ key: 'unitType', label: 'Unit Type', render: item => unitTypeLabels[item.unitType] || 'Unclassified' }] : []),
+                  { key: 'hod', label: departmentType === NON_COURSE_DEPARTMENT ? 'Head / In-Charge' : 'HOD', sortable: true, render: item => <span title={item.hod || 'Unassigned'}>{item.hod || 'Unassigned'}</span> },
+                  departmentType === NON_COURSE_DEPARTMENT
+                    ? { key: 'members', label: 'Assigned Members', className: 'table-center', render: item => membersLoaded ? linkedFaculty(item.id).length : 'Unavailable' }
+                    : { key: 'branches', label: 'Linked Branches', className: 'table-center', render: item => linkedBranches(item.id)?.length ?? 'Unavailable' },
                   completionColumn,
                   { key: 'status', label: 'Status', sortable: true, render: item => <StatusBadge value={item.status} /> },
                 ]}
@@ -3909,6 +3934,7 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
                     { label: 'Department Name', value: selected.name },
                     { label: 'Department Code', value: selected.code },
                     { label: 'Department Type', value: departmentTypeLabels[selected.departmentType] },
+                    ...(selected.departmentType === NON_COURSE_DEPARTMENT ? [{ label: 'Unit Type', value: unitTypeLabels[selected.unitType] || 'Unclassified' }] : []),
                     { label: 'College', value: selected.collegeName || selected.collegeId },
                     { label: 'Start Date', value: selected.startDate },
                     { label: 'End Date', value: selected.endDate },
@@ -3925,8 +3951,8 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
                     { label: 'Faculty ID', value: selected.hodUserId },
                   ]}
                 />
-                <InfoCard title="Linked Branches" items={[{ label: 'Branches', value: linkedBranches(selected.id)?.map(branch => branch.branchName ?? branch.name).join(', ') || (linkedBranches(selected.id) ? 'None' : 'Unavailable') }]} />
-                <InfoCard title="Associated Faculty" items={linkedFaculty(selected.id).map(member => ({ label: member.fullName, value: member.designation || member.employeeId || 'Faculty' }))} />
+                {selected.departmentType === COURSE_DEPARTMENT && <InfoCard title="Linked Branches" items={[{ label: 'Branches', value: linkedBranches(selected.id)?.map(branch => branch.branchName ?? branch.name).join(', ') || (linkedBranches(selected.id) ? 'None' : 'Unavailable') }]} />}
+                <InfoCard title={selected.departmentType === NON_COURSE_DEPARTMENT ? "Assigned Members" : "Associated Faculty"} items={linkedFaculty(selected.id).map(member => ({ label: member.fullName, value: member.designation || member.employeeId || 'Faculty' }))} />
                 </div>}</ViewDialog>}
 
         {pendingDelete && <ViewDialog title="Delete Department" subtitle={pendingDelete.name} busy={isDeleting} showExport={false}
@@ -4169,6 +4195,119 @@ const DEFAULT_SYSTEM_ROLES = [
   },
 ]
 
+const buildScopedPermissions = ({ editIds = [], viewIds = [] }) => {
+  const editSet = new Set(editIds)
+  const viewSet = new Set([...editIds, ...viewIds])
+  const perms = {}
+  SYSTEM_MODULES.forEach((mod) => {
+    const canEdit = editSet.has(mod.id)
+    const canView = viewSet.has(mod.id)
+    perms[mod.id] = {
+      view: canView,
+      create: canEdit,
+      edit: canEdit,
+      delete: false,
+      export: canView,
+    }
+  })
+  return perms
+}
+
+const executivePresetPermissions = () => buildScopedPermissions({
+  editIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters', 'sections',
+    'subjects', 'syllabus_management', 'timetable', 'credits', 'electives',
+    'faculty_directory', 'faculty_attendance', 'faculty_leaves', 'faculty_payroll',
+    'student_admissions', 'student_profiles', 'student_attendance', 'student_promotions',
+    'marks', 'results', 'fees', 'academic_settings',
+  ],
+  viewIds: ['colleges', 'roles_permissions'],
+})
+
+const examControllerPresetPermissions = () => buildScopedPermissions({
+  editIds: ['marks', 'results'],
+  viewIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters', 'sections',
+    'subjects', 'syllabus_management', 'credits', 'electives',
+    'student_profiles', 'student_attendance', 'student_promotions',
+  ],
+})
+
+const financeOfficerPresetPermissions = () => buildScopedPermissions({
+  editIds: ['fees', 'faculty_payroll'],
+  viewIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters',
+    'faculty_directory', 'student_admissions', 'student_profiles',
+  ],
+})
+
+const admissionsOfficerPresetPermissions = () => buildScopedPermissions({
+  editIds: ['student_admissions', 'student_profiles'],
+  viewIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters', 'sections',
+    'fees', 'student_promotions',
+  ],
+})
+
+const operationsCoordinatorPresetPermissions = () => buildScopedPermissions({
+  editIds: ['sections', 'timetable'],
+  viewIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters',
+    'subjects', 'faculty_directory', 'student_profiles',
+  ],
+})
+
+const studentPortalPresetPermissions = () => buildScopedPermissions({
+  editIds: [],
+  viewIds: [
+    'courses', 'branches', 'semesters', 'subjects', 'syllabus_management',
+    'timetable', 'credits', 'electives', 'student_attendance', 'marks', 'results', 'fees',
+  ],
+})
+
+const emptyPermissions = () => {
+  const perms = {}
+  SYSTEM_MODULES.forEach((mod) => {
+    perms[mod.id] = { view: false, create: false, edit: false, delete: false, export: false }
+  })
+  return perms
+}
+
+const placementOfficerPresetPermissions = () => buildScopedPermissions({
+  editIds: [],
+  viewIds: [
+    'departments', 'courses', 'branches', 'semesters', 'credits',
+    'student_profiles', 'results',
+  ],
+})
+
+const campusSupportPresetPermissions = () => buildScopedPermissions({
+  editIds: [],
+  viewIds: [
+    'departments', 'courses', 'branches', 'semesters', 'sections', 'student_profiles',
+  ],
+})
+
+const getPermissionsByPresetKey = (presetKey) => {
+  switch (presetKey) {
+    case 'full': return fullAccessPermissions()
+    case 'executive': return executivePresetPermissions()
+    case 'hod': return hodPresetPermissions()
+    case 'faculty': return facultyPresetPermissions()
+    case 'exam': return examControllerPresetPermissions()
+    case 'finance': return financeOfficerPresetPermissions()
+    case 'admissions': return admissionsOfficerPresetPermissions()
+    case 'ops': return operationsCoordinatorPresetPermissions()
+    case 'placement': return placementOfficerPresetPermissions()
+    case 'support': return campusSupportPresetPermissions()
+    case 'student': return studentPortalPresetPermissions()
+    case 'read': return readOnlyPermissions()
+    case 'none':
+    default:
+      return emptyPermissions()
+  }
+}
+
 const STANDARD_ROLE_TEMPLATES = [
   {
     name: 'Super Administrator',
@@ -4177,6 +4316,15 @@ const STANDARD_ROLE_TEMPLATES = [
     level: 'Level 1 (Highest Privileges)',
     description: 'Full unrestricted governance across all system configurations, security, faculty, and student records.',
     presetPerms: 'full',
+    superAdminOnly: true,
+  },
+  {
+    name: 'Principal',
+    code: 'PRINCIPAL',
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Institutional head with oversight over academic departments, admissions, examinations, faculty governance, and finance approvals.',
+    presetPerms: 'executive',
   },
   {
     name: 'Academic Administrator',
@@ -4187,12 +4335,44 @@ const STANDARD_ROLE_TEMPLATES = [
     presetPerms: 'hod',
   },
   {
+    name: 'Examination Controller',
+    code: 'EXAM_CONTROLLER',
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Semester examination hall tickets, mid-term & end-term marks entry lock, and SGPA/CGPA result publishing.',
+    presetPerms: 'exam',
+  },
+  {
     name: 'Department Head (HOD)',
     code: 'HOD_ACCESS',
     category: 'Academic',
     level: 'Level 3 (Department Leadership)',
     description: 'Departmental faculty management, subject-period timetables, syllabus tracking, and internal exam approvals.',
     presetPerms: 'hod',
+  },
+  {
+    name: 'Finance & Accounts Officer',
+    code: 'FINANCE_OFFICER',
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Student fee structure setup, dues tracking, fee receipts verification, and financial reporting.',
+    presetPerms: 'finance',
+  },
+  {
+    name: 'Admissions Officer',
+    code: 'ADMISSIONS_OFFICER',
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Student enrollment, counseling, seat allocation, certificates verification, and branch allotting.',
+    presetPerms: 'admissions',
+  },
+  {
+    name: 'Training & Placement Officer (TPO)',
+    code: 'TPO_OFFICER',
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Campus placement drives, recruiter company relations, student placement eligibility, and internship records.',
+    presetPerms: 'placement',
   },
   {
     name: 'Faculty Access',
@@ -4203,36 +4383,12 @@ const STANDARD_ROLE_TEMPLATES = [
     presetPerms: 'faculty',
   },
   {
-    name: 'Examination Controller',
-    code: 'EXAM_CONTROLLER',
+    name: 'Room Management Coordinator',
+    code: 'ROOM_MGMT_COORDINATOR',
     category: 'Administrative',
-    level: 'Level 2 (Executive Leadership)',
-    description: 'Semester examination hall tickets, mid-term & end-term marks entry lock, and SGPA/CGPA result publishing.',
-    presetPerms: 'read',
-  },
-  {
-    name: 'Finance & Accounts Officer',
-    code: 'FINANCE_OFFICER',
-    category: 'Administrative',
-    level: 'Level 3 (Department Leadership)',
-    description: 'Student fee structure setup, dues tracking, fee receipts verification, and financial reporting.',
-    presetPerms: 'read',
-  },
-  {
-    name: 'Admissions Officer',
-    code: 'ADMISSIONS_OFFICER',
-    category: 'Administrative',
-    level: 'Level 3 (Department Leadership)',
-    description: 'Student enrollment, counseling, seat allocation, certificates verification, and branch allotting.',
-    presetPerms: 'read',
-  },
-  {
-    name: 'Training & Placement Officer (TPO)',
-    code: 'TPO_OFFICER',
-    category: 'Administrative',
-    level: 'Level 3 (Department Leadership)',
-    description: 'Campus placement drives, recruiter company relations, student placement eligibility, and internship records.',
-    presetPerms: 'read',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Coordinates campus classrooms, lecture halls, laboratory allocations, and spatial timetable readiness.',
+    presetPerms: 'ops',
   },
   {
     name: 'Librarian',
@@ -4240,7 +4396,15 @@ const STANDARD_ROLE_TEMPLATES = [
     category: 'Administrative',
     level: 'Level 4 (Administrative Staff)',
     description: 'Library book cataloging, circulation, student issue/return records, and book overdue tracking.',
-    presetPerms: 'read',
+    presetPerms: 'support',
+  },
+  {
+    name: 'Hostel Warden',
+    code: 'HOSTEL_WARDEN',
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Hostel room allotments, resident student attendance, mess coordination, and campus discipline oversight.',
+    presetPerms: 'support',
   },
   {
     name: 'Student Access',
@@ -4248,7 +4412,7 @@ const STANDARD_ROLE_TEMPLATES = [
     category: 'Student',
     level: 'Level 5 (End User)',
     description: 'Student self-service portal for viewing attendance, syllabus, internal marks, semester results, and dues.',
-    presetPerms: 'read',
+    presetPerms: 'student',
   },
 ]
 
@@ -4259,12 +4423,229 @@ const generateCodeFromName = (name) => {
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
+    .slice(0, 50)
+    .replace(/_+$/g, '')
+}
+
+const ROLE_INFERENCE_RULES = [
+  {
+    test: (n) => /\b(super\s*admin|superadmin|super\s*administrator)\b/i.test(n),
+    superAdminOnly: true,
+    category: 'Administrative',
+    level: 'Level 1 (Highest Privileges)',
+    description: 'Full unrestricted governance across all system configurations, security, faculty, and student records.',
+    presetPerms: 'full',
+  },
+  {
+    test: (n) => /\b(vice\s*[-\s]?principal)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Supports the Principal in academic administration, faculty supervision, disciplinary oversight, and institutional operations.',
+    presetPerms: 'executive',
+  },
+  {
+    test: (n) => /\bprincipal\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Institutional head with oversight over academic departments, admissions, examinations, faculty governance, and finance approvals.',
+    presetPerms: 'executive',
+  },
+  {
+    test: (n) => /\b(college\s*admin|college\s*administrator|registrar)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Campus-wide administrative control across departments, student lifecycle, staff directories, and institutional configuration.',
+    presetPerms: 'executive',
+  },
+  {
+    test: (n) => /\b(academic\s*admin|academic\s*administrator|academic\s*dean|dean\s*academics|academic\s*director)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Institution-wide academic curriculum planning, courses, branches, regulations, and semester approvals.',
+    presetPerms: 'hod',
+  },
+  {
+    test: (n) => /\b(examination\s*controller|controller\s*of\s*examinations|exam\s*controller|coe)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Semester examination hall tickets, mid-term & end-term marks entry lock, and SGPA/CGPA result publishing.',
+    presetPerms: 'exam',
+  },
+  {
+    test: (n) => /\b(it\s*admin|system\s*admin|network\s*admin|security\s*admin|erp\s*admin)\b/i.test(n),
+    category: 'System',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Manages ERP access policies, system integrations, security auditing, and platform configuration.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(hod|head\s*of\s*department|department\s*head)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Departmental faculty management, subject-period timetables, syllabus tracking, and internal exam approvals.',
+    presetPerms: 'hod',
+  },
+  {
+    test: (n) => /\bdean\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Academic division governance, faculty coordination, curriculum standards, and student progression review.',
+    presetPerms: 'hod',
+  },
+  {
+    test: (n) => /\b(finance|accounts?\s*officer|bursar|accountant|payroll)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Student fee structure setup, dues tracking, fee receipts verification, and financial reporting.',
+    presetPerms: 'finance',
+  },
+  {
+    test: (n) => /\b(admission|admissions)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Student enrollment, counseling, seat allocation, certificate verification, and branch allotting.',
+    presetPerms: 'admissions',
+  },
+  {
+    test: (n) => /\b(tpo|training\s*&?\s*placement|placement\s*officer)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Campus placement drives, recruiter relations, student placement eligibility, and internship records.',
+    presetPerms: 'placement',
+  },
+  {
+    test: (n) => /\b(iqac|naac|nba)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Institutional accreditation audits, academic quality assurance benchmarks, and outcome-based education reporting.',
+    presetPerms: 'placement',
+  },
+  {
+    test: (n) => /\b(exam\s*cell|examination\s*coordinator)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Supports exam scheduling, seating plans, mark sheet verification, and semester examination operations.',
+    presetPerms: 'exam',
+  },
+  {
+    test: (n) => /\b(room\s*management|classroom\s*coordinator|space\s*coordinator|facility\s*coordinator)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Coordinates campus classrooms, lecture halls, laboratory allocations, and spatial timetable readiness.',
+    presetPerms: 'ops',
+  },
+  {
+    test: (n) => /\b(timetable\s*coordinator|academic\s*coordinator|mentor\s*coordinator)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 4 (Academic Staff)',
+    description: 'Coordinates academic class timetables, faculty subject allocations, and department teaching schedules.',
+    presetPerms: 'ops',
+  },
+  {
+    test: (n) => /\b(faculty|professor|assoc(?:iate)?\s*prof|asst\.?\s*prof|lecturer|teaching)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 4 (Academic Staff)',
+    description: 'Subject teaching, daily student attendance marking, internal assignments & lab evaluations, and student mentoring.',
+    presetPerms: 'faculty',
+  },
+  {
+    test: (n) => /\b(lab\s*assistant|lab\s*instructor|lab\s*technician|laboratory)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 4 (Academic Staff)',
+    description: 'Laboratory session support, equipment readiness, practical attendance logging, and lab evaluation assistance.',
+    presetPerms: 'faculty',
+  },
+  {
+    test: (n) => /\blibrar/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Library book cataloging, circulation, student issue/return records, and book overdue tracking.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(warden|hostel)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Hostel room allotments, resident student attendance, mess coordination, and campus discipline oversight.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(transport|bus\s*coordinator|fleet)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Campus bus routes, transport pass allocation, fleet schedules, and student commute coordination.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(student|alumni|scholar|class\s*representative|cr)\b/i.test(n),
+    category: 'Student',
+    level: 'Level 5 (End User)',
+    description: 'Student self-service portal for viewing attendance, syllabus, internal marks, semester results, and dues.',
+    presetPerms: 'student',
+  },
+  {
+    test: (n) => /\b(coordinator|clerk|office\s*assistant|front\s*desk|receptionist|operator|non[-\s]?teaching|staff|scholarship)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Handles day-to-day operational coordination, institutional records maintenance, and assigned administrative workflows.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(academic|curriculum|syllabus|mentor|research)\b/i.test(n),
+    category: 'Academic',
+    level: '',
+    description: '',
+    presetPerms: 'none',
+  },
+  {
+    test: (n) => /\b(system|technical|support|audit|compliance)\b/i.test(n),
+    category: 'System',
+    level: '',
+    description: '',
+    presetPerms: 'none',
+  },
+]
+
+const inferRoleSuggestionFromName = (name, allowSuperAdmin = false) => {
+  const trimmed = String(name || '').trim()
+  if (trimmed.length < 2) {
+    return {
+      category: '',
+      level: '',
+      description: '',
+      presetPerms: 'none',
+      matchedLabel: '',
+    }
+  }
+
+  for (const rule of ROLE_INFERENCE_RULES) {
+    if (rule.superAdminOnly && !allowSuperAdmin) continue
+    if (rule.test(trimmed)) {
+      return {
+        category: rule.category || '',
+        level: rule.level || '',
+        description: rule.description || '',
+        presetPerms: rule.presetPerms || 'none',
+        matchedLabel: rule.level ? `${rule.category} • ${rule.level}` : rule.category,
+      }
+    }
+  }
+
+  return {
+    category: '',
+    level: '',
+    description: '',
+    presetPerms: 'none',
+    matchedLabel: '',
+  }
 }
 
 const validateRoleName = (name, currentRoleId, roleList = []) => {
   const trimmed = (name || '').trim()
   if (!trimmed) return 'Role Name is required.'
   if (trimmed.length < 3) return 'Role Name must be at least 3 characters long.'
+  if (trimmed.length > 100) return 'Role Name cannot exceed 100 characters.'
+  if (!/[A-Za-z]/.test(trimmed)) return 'Role Name must include at least one letter.'
   if (!/^[A-Za-z0-9\s&/\-_()]+$/.test(trimmed)) return 'Role Name can only contain letters, numbers, spaces, and & / - _ ( )'
   const duplicate = roleList.some((r) => String(r.id) !== String(currentRoleId) && (r.name || '').trim().toLowerCase() === trimmed.toLowerCase())
   if (duplicate) return 'A role with this name already exists.'
@@ -4275,16 +4656,74 @@ const validateRoleCode = (code, currentRoleId, roleList = []) => {
   const trimmed = (code || '').trim().toUpperCase()
   if (!trimmed) return 'Role Code is required.'
   if (trimmed.length < 2) return 'Role Code must be at least 2 characters long.'
+  if (trimmed.length > 50) return 'Role Code cannot exceed 50 characters.'
   if (!/^[A-Z0-9_]+$/.test(trimmed)) return 'Role Code can only contain uppercase letters, numbers, and underscores.'
   const duplicate = roleList.some((r) => String(r.id) !== String(currentRoleId) && (r.code || '').trim().toUpperCase() === trimmed)
   if (duplicate) return 'A role with this code already exists.'
   return ''
 }
 
+const DESIGNATION_LEVEL_OPTIONS = [
+  { value: 'Band 1 (Executive)', label: 'Band 1 (Executive / Dean / Principal)' },
+  { value: 'Band 2 (Senior Academic)', label: 'Band 2 (Senior Academic / Professor / HOD)' },
+  { value: 'Band 3 (Faculty)', label: 'Band 3 (Faculty / Associate / Assistant Prof)' },
+  { value: 'Band 4 (Technical Support)', label: 'Band 4 (Technical Support / Lab Incharge)' },
+  { value: 'Band 4 (Administrative Support)', label: 'Band 4 (Administrative Support / Accounts)' },
+  { value: 'Band 5 (Auxiliary Support)', label: 'Band 5 (Auxiliary Support / Clerk)' },
+]
+
+const getDesignationBandRank = (des) => {
+  const match = String(des?.level || '').match(/band\s*(\d+)/i)
+  return match ? Number(match[1]) : 99
+}
+
+const inferDesignationSuggestionFromTitle = (title) => {
+  const text = String(title || '').trim()
+  if (!text) return null
+  if (/\b(principal|dean|director|registrar)\b/i.test(text)) {
+    return {
+      category: /\bregistrar\b/i.test(text) ? 'Non-Teaching' : 'Teaching',
+      level: 'Band 1 (Executive)',
+    }
+  }
+  if (/\b(hod|head\s+of\s+department|senior\s*prof(essor)?)\b/i.test(text) || /^professor$/i.test(text)) {
+    return {
+      category: 'Teaching',
+      level: 'Band 2 (Senior Academic)',
+    }
+  }
+  if (/\b(professor|lecturer|faculty|instructor|tutor)\b/i.test(text) && !/\blab\b/i.test(text)) {
+    return {
+      category: 'Teaching',
+      level: 'Band 3 (Faculty)',
+    }
+  }
+  if (/\b(lab|technician|system\s*admin|programmer|workshop)\b/i.test(text)) {
+    return {
+      category: 'Non-Teaching',
+      level: 'Band 4 (Technical Support)',
+    }
+  }
+  if (/\b(admin|officer|accountant|librarian|warden|coordinator|controller|placement)\b/i.test(text)) {
+    return {
+      category: 'Non-Teaching',
+      level: 'Band 4 (Administrative Support)',
+    }
+  }
+  if (/\b(clerk|assistant|attendant|peon|helper|office\s*boy)\b/i.test(text)) {
+    return {
+      category: 'Non-Teaching',
+      level: 'Band 5 (Auxiliary Support)',
+    }
+  }
+  return null
+}
+
 const validateDesTitle = (title, currentDesId, desList = []) => {
   const trimmed = (title || '').trim()
   if (!trimmed) return 'Designation Title is required.'
   if (trimmed.length < 3) return 'Designation Title must be at least 3 characters long.'
+  if (trimmed.length > 150) return 'Designation Title cannot exceed 150 characters.'
   const duplicate = desList.some((d) => String(d.id) !== String(currentDesId) && (d.title || '').trim().toLowerCase() === trimmed.toLowerCase())
   if (duplicate) return 'A designation with this title already exists.'
   return ''
@@ -4294,6 +4733,7 @@ const validateDesCode = (code, currentDesId, desList = []) => {
   const trimmed = (code || '').trim().toUpperCase()
   if (!trimmed) return 'Designation Code is required.'
   if (trimmed.length < 2) return 'Designation Code must be at least 2 characters long.'
+  if (trimmed.length > 60) return 'Designation Code cannot exceed 60 characters.'
   if (!/^[A-Z0-9_]+$/.test(trimmed)) return 'Designation Code can only contain uppercase letters, numbers, and underscores.'
   const duplicate = desList.some((d) => String(d.id) !== String(currentDesId) && (d.code || '').trim().toUpperCase() === trimmed)
   if (duplicate) return 'A designation with this code already exists.'
@@ -4452,6 +4892,115 @@ const DEFAULT_STAFF_MEMBERS = [
 
 
 
+const getRoleWithinLevelRank = (role) => {
+  const code = String(role?.code || '').toUpperCase().trim()
+  const name = String(role?.name || '').toLowerCase()
+
+  if (code === 'SUPER_ADMIN' || name.includes('super admin')) return 5
+  if (code === 'PRINCIPAL' || (name.includes('principal') && !name.includes('vice'))) return 10
+  if (code === 'VICE_PRINCIPAL' || name.includes('vice principal') || name.includes('vice-principal')) return 15
+  if (code === 'COLLEGE_ADMIN' || code === 'ADMIN' || name.includes('college admin')) return 20
+  if (code === 'ACADEMIC_ADMIN' || name.includes('academic admin') || name.includes('dean') || name.includes('administrator')) return 25
+  if (code === 'EXAM_CONTROLLER' || name.includes('examination controller') || name.includes('exam controller')) return 30
+  if (code === 'HOD' || code === 'HOD_ACCESS' || code === 'HOD_ROLE' || name.includes('hod') || name.includes('head of department')) return 35
+  if (code === 'FINANCE_OFFICER' || name.includes('finance') || name.includes('account')) return 40
+  if (code === 'ADMISSIONS_OFFICER' || name.includes('admission')) return 42
+  if (code === 'TPO_OFFICER' || name.includes('placement') || name.includes('tpo')) return 44
+  if (code === 'FACULTY' || code === 'FACULTY_ACCESS' || code === 'PROFESSOR' || name.includes('faculty') || name.includes('professor') || name.includes('lecturer')) return 50
+  if (code === 'LIBRARIAN' || name.includes('librarian')) return 55
+  if (code === 'EXAM_CELL' || name.includes('exam')) return 60
+  if (code.includes('ROOM') || name.includes('room')) return 62
+  if (name.includes('coordinator')) return 65
+  if (code === 'NON_TEACHING' || code === 'STAFF' || name.includes('staff') || name.includes('technician')) return 70
+  if (code === 'STUDENT' || code === 'STUDENT_ACCESS' || name.includes('student')) return 80
+  return 90
+}
+
+const getRoleHierarchyRank = (role) => {
+  const code = String(role?.code || '').toUpperCase().trim()
+  const level = String(role?.level || '').toLowerCase()
+  const name = String(role?.name || '').toLowerCase()
+
+  // Primary tier strictly tracks explicit Hierarchy Level so the Hierarchy Level column
+  // always stays grouped & ordered monotonically from Level 1 -> Level 2 -> Level 3 -> Level 4 -> Level 5.
+  let tier = null
+  if (level.includes('level 1') || level.includes('highest')) tier = 100
+  else if (level.includes('level 2') || level.includes('executive')) tier = 200
+  else if (level.includes('level 3') || level.includes('department')) tier = 300
+  else if (level.includes('level 4') && level.includes('academic')) tier = 400
+  else if (level.includes('level 4')) tier = 450
+  else if (level.includes('level 5') || level.includes('end user')) tier = 500
+
+  // Fallback inference only when explicit level text is missing/unstructured
+  if (tier === null) {
+    if (code === 'SUPER_ADMIN' || name.includes('super admin')) tier = 100
+    else if (
+      code === 'PRINCIPAL' || code === 'VICE_PRINCIPAL' || code === 'COLLEGE_ADMIN' ||
+      code === 'ADMIN' || code === 'ACADEMIC_ADMIN' || code === 'EXAM_CONTROLLER' ||
+      name.includes('principal') || name.includes('college admin') ||
+      name.includes('academic admin') || name.includes('examination controller')
+    ) tier = 200
+    else if (
+      code === 'HOD' || code === 'DEAN' || code === 'HOD_ACCESS' ||
+      name.includes('hod') || name.includes('head of department') || name.includes('dean') ||
+      name.includes('finance') || name.includes('admission') || name.includes('placement') || name.includes('tpo')
+    ) tier = 300
+    else if (
+      code === 'FACULTY' || code === 'PROFESSOR' ||
+      name.includes('faculty') || name.includes('professor') || name.includes('lecturer')
+    ) tier = 400
+    else if (code === 'STUDENT' || name.includes('student')) tier = 500
+    else tier = 450
+  }
+
+  return tier + (getRoleWithinLevelRank(role) / 100)
+}
+
+const getRoleVisualConfig = (role) => {
+  const code = String(role?.code || '').toUpperCase().trim()
+  const name = String(role?.name || '').toLowerCase()
+  if (code === 'PRINCIPAL' || name.includes('principal')) {
+    return {
+      icon: FiAward,
+      className: 'is-principal',
+      label: 'Executive Leadership',
+    }
+  }
+  if (code === 'COLLEGE_ADMIN' || code === 'ADMIN' || name.includes('admin')) {
+    return {
+      icon: FiShield,
+      className: 'is-admin',
+      label: 'College Administration',
+    }
+  }
+  if (code === 'HOD' || code === 'DEAN' || name.includes('hod') || name.includes('dean')) {
+    return {
+      icon: FiUsers,
+      className: 'is-hod',
+      label: 'Department Leadership',
+    }
+  }
+  if (code === 'FACULTY' || name.includes('faculty') || name.includes('professor') || name.includes('lecturer')) {
+    return {
+      icon: FiBookOpen,
+      className: 'is-faculty',
+      label: 'Teaching Faculty',
+    }
+  }
+  if (code === 'STUDENT' || name.includes('student')) {
+    return {
+      icon: FiUser,
+      className: 'is-student',
+      label: 'Student',
+    }
+  }
+  return {
+    icon: FiSliders,
+    className: 'is-staff',
+    label: 'Staff & Operations',
+  }
+}
+
 function RolesAndDesignations() {
   const { selectedCollegeId } = AcademicContextImports_useAcademic()
   return <RolesAndDesignationsWorkspace key={selectedCollegeId || 'none'} />
@@ -4493,12 +5042,16 @@ function RolesAndDesignationsWorkspace() {
   const [isSavingRole, setIsSavingRole] = useState(false)
   const [roleModalError, setRoleModalError] = useState('')
   const [isRoleCodeCustomized, setIsRoleCodeCustomized] = useState(false)
+  const [selectedRoleTemplate, setSelectedRoleTemplate] = useState('')
+  const [customizedRoleFields, setCustomizedRoleFields] = useState({ category: false, level: false, description: false })
+  const [autoFilledRoleFields, setAutoFilledRoleFields] = useState({ category: false, level: false, description: false, matchedLabel: '' })
   const [roleFieldErrors, setRoleFieldErrors] = useState({})
 
   const [isDesModalOpen, setIsDesModalOpen] = useState(false)
   const [editingDesignation, setEditingDesignation] = useState(null)
   const [isDesCodeCustomized, setIsDesCodeCustomized] = useState(false)
   const [desFieldErrors, setDesFieldErrors] = useState({})
+  const [customizedDesFields, setCustomizedDesFields] = useState({ category: false, level: false })
 
   const [isPermModalOpen, setIsPermModalOpen] = useState(false)
   const [editingPermissionsRole, setEditingPermissionsRole] = useState(null)
@@ -4511,6 +5064,7 @@ function RolesAndDesignationsWorkspace() {
   const [selectedStaffDesignation, setSelectedStaffDesignation] = useState('')
   const [selectedStaffScopeType, setSelectedStaffScopeType] = useState('Department') // 'Institution-wide' | 'Department' | 'Self / Assigned Classes'
   const [selectedStaffScopeDept, setSelectedStaffScopeDept] = useState('')
+  const [assignModalError, setAssignModalError] = useState('')
 
   // Lavender Delete Confirmation Modal State
   const [deletingRole, setDeletingRole] = useState(null)
@@ -4518,6 +5072,7 @@ function RolesAndDesignationsWorkspace() {
   const [roleDeleteError, setRoleDeleteError] = useState('')
 
   const [deletingDesignation, setDeletingDesignation] = useState(null)
+  const [desDeleteError, setDesDeleteError] = useState('')
 
   useEffect(() => {
     if (!isSuperAdmin) return undefined
@@ -4643,11 +5198,18 @@ function RolesAndDesignationsWorkspace() {
   // ==========================================
   // 1. ROLES & PERMISSIONS HANDLERS
   // ==========================================
+  const availableRoleTemplates = useMemo(() => (
+    STANDARD_ROLE_TEMPLATES.filter((tmpl) => isSuperAdmin || !tmpl.superAdminOnly)
+  ), [isSuperAdmin])
+
   const handleOpenCreateRole = () => {
     if (!canCreateAccess) return
     setRoleModalError('')
     setRoleFieldErrors({})
     setIsRoleCodeCustomized(false)
+    setSelectedRoleTemplate('')
+    setCustomizedRoleFields({ category: false, level: false, description: false })
+    setAutoFilledRoleFields({ category: false, level: false, description: false, matchedLabel: '' })
     setEditingRole({
       id: `ROLE-${String(Date.now()).slice(-4)}`,
       name: '',
@@ -4658,7 +5220,7 @@ function RolesAndDesignationsWorkspace() {
       status: 'Active',
       isSystem: false,
       userCount: 0,
-      permissions: readOnlyPermissions(),
+      permissions: emptyPermissions(),
     })
     setIsRoleModalOpen(true)
   }
@@ -4668,18 +5230,51 @@ function RolesAndDesignationsWorkspace() {
     setRoleModalError('')
     setRoleFieldErrors({})
     setIsRoleCodeCustomized(true)
+    setSelectedRoleTemplate('')
+    setCustomizedRoleFields({ category: true, level: true, description: true })
+    setAutoFilledRoleFields({ category: false, level: false, description: false, matchedLabel: '' })
     setEditingRole({ ...role })
     setIsRoleModalOpen(true)
   }
 
   const handleRoleNameChange = (val) => {
     const nextName = val
+    const isCreateDraft = !editingRole?.isSystem && (!editingRole?.id || String(editingRole.id).startsWith('ROLE-'))
     const autoCode = !isRoleCodeCustomized && !editingRole?.isSystem ? generateCodeFromName(nextName) : (editingRole?.code || '')
-    setEditingRole((prev) => ({
-      ...prev,
-      name: nextName,
-      code: autoCode,
-    }))
+    const suggestion = isCreateDraft ? inferRoleSuggestionFromName(nextName, isSuperAdmin) : null
+
+    if (isCreateDraft && selectedRoleTemplate) {
+      setSelectedRoleTemplate('')
+    }
+
+    let nextCategory = editingRole?.category || ''
+    let nextLevel = editingRole?.level || ''
+    if (isCreateDraft && suggestion) {
+      nextCategory = customizedRoleFields.category ? (editingRole?.category || '') : suggestion.category
+      nextLevel = customizedRoleFields.level ? (editingRole?.level || '') : suggestion.level
+      setAutoFilledRoleFields({
+        category: !customizedRoleFields.category && Boolean(suggestion.category),
+        level: !customizedRoleFields.level && Boolean(suggestion.level),
+        description: !customizedRoleFields.description && Boolean(suggestion.description),
+        matchedLabel: suggestion.matchedLabel || '',
+      })
+    }
+
+    setEditingRole((prev) => {
+      if (!prev) return prev
+      const updated = {
+        ...prev,
+        name: nextName,
+        code: autoCode,
+      }
+      if (isCreateDraft && suggestion) {
+        if (!customizedRoleFields.category) updated.category = suggestion.category
+        if (!customizedRoleFields.level) updated.level = suggestion.level
+        if (!customizedRoleFields.description) updated.description = suggestion.description
+        updated.permissions = getPermissionsByPresetKey(suggestion.presetPerms)
+      }
+      return updated
+    })
 
     // Live validation
     const nameErr = validateRoleName(nextName, editingRole?.id, roles)
@@ -4688,6 +5283,8 @@ function RolesAndDesignationsWorkspace() {
       ...prev,
       name: nameErr,
       code: codeErr,
+      ...(nextCategory ? { category: '' } : {}),
+      ...(nextLevel ? { level: '' } : {}),
     }))
   }
 
@@ -4714,15 +5311,36 @@ function RolesAndDesignationsWorkspace() {
   }
 
   const handleSelectRoleTemplate = (tmplName) => {
-    if (!tmplName) return
-    const tmpl = STANDARD_ROLE_TEMPLATES.find((t) => t.name === tmplName)
+    setSelectedRoleTemplate(tmplName || '')
+    if (!tmplName) {
+      setIsRoleCodeCustomized(false)
+      setCustomizedRoleFields({ category: false, level: false, description: false })
+      setAutoFilledRoleFields({ category: false, level: false, description: false, matchedLabel: '' })
+      setEditingRole((prev) => prev ? ({
+        ...prev,
+        name: '',
+        code: '',
+        category: '',
+        level: '',
+        description: '',
+        status: 'Active',
+        permissions: emptyPermissions(),
+      }) : prev)
+      setRoleFieldErrors({})
+      return
+    }
+    const tmpl = availableRoleTemplates.find((t) => t.name === tmplName)
     if (!tmpl) return
-    let perms = readOnlyPermissions()
-    if (tmpl.presetPerms === 'full') perms = fullAccessPermissions()
-    if (tmpl.presetPerms === 'hod') perms = hodPresetPermissions()
-    if (tmpl.presetPerms === 'faculty') perms = facultyPresetPermissions()
+    const perms = getPermissionsByPresetKey(tmpl.presetPerms)
 
     setIsRoleCodeCustomized(false)
+    setCustomizedRoleFields({ category: false, level: false, description: false })
+    setAutoFilledRoleFields({
+      category: true,
+      level: true,
+      description: true,
+      matchedLabel: `${tmpl.category} • ${tmpl.level}`,
+    })
     setEditingRole((prev) => ({
       ...prev,
       name: tmpl.name,
@@ -4733,7 +5351,12 @@ function RolesAndDesignationsWorkspace() {
       status: 'Active',
       permissions: perms,
     }))
-    setRoleFieldErrors({})
+    const nameErr = validateRoleName(tmpl.name, editingRole?.id, roles)
+    const codeErr = validateRoleCode(tmpl.code, editingRole?.id, roles)
+    setRoleFieldErrors({
+      name: nameErr,
+      code: codeErr,
+    })
   }
 
   const handleSaveRole = async (e) => {
@@ -5020,6 +5643,7 @@ function RolesAndDesignationsWorkspace() {
     if (!canCreateAccess) return
     setDesFieldErrors({})
     setIsDesCodeCustomized(false)
+    setCustomizedDesFields({ category: false, level: false })
     setEditingDesignation({
       id: `DES-${String(Date.now()).slice(-4)}`,
       title: '',
@@ -5037,17 +5661,25 @@ function RolesAndDesignationsWorkspace() {
     if (!canEditAccess) return
     setDesFieldErrors({})
     setIsDesCodeCustomized(true)
+    setCustomizedDesFields({ category: true, level: true })
     setEditingDesignation({ ...des })
     setIsDesModalOpen(true)
   }
 
   const handleDesTitleChange = (val) => {
     const nextTitle = val
+    const isCreateDraft = !editingDesignation?.id || String(editingDesignation.id).startsWith('DES-')
     const autoCode = !isDesCodeCustomized ? generateCodeFromName(nextTitle) : (editingDesignation?.code || '')
+    const suggestion = isCreateDraft ? inferDesignationSuggestionFromTitle(nextTitle) : null
+    const nextCategory = isCreateDraft && suggestion && !customizedDesFields.category ? suggestion.category : (editingDesignation?.category || '')
+    const nextLevel = isCreateDraft && suggestion && !customizedDesFields.level ? suggestion.level : (editingDesignation?.level || '')
+
     setEditingDesignation((prev) => ({
       ...prev,
       title: nextTitle,
       code: autoCode,
+      category: nextCategory,
+      level: nextLevel,
     }))
 
     const titleErr = validateDesTitle(nextTitle, editingDesignation?.id, designations)
@@ -5056,6 +5688,9 @@ function RolesAndDesignationsWorkspace() {
       ...prev,
       title: titleErr,
       code: codeErr,
+      ...(nextCategory ? { category: '' } : {}),
+      ...(nextLevel ? { level: '' } : {}),
+      save: '',
     }))
   }
 
@@ -5128,6 +5763,7 @@ function RolesAndDesignationsWorkspace() {
     if (assignedStaffCount > 0) {
       return showError(`Cannot delete designation "${des.title}" because it is currently assigned to ${assignedStaffCount} staff member(s). Reassign them first.`)
     }
+    setDesDeleteError('')
     setDeletingDesignation(des)
   }
 
@@ -5135,17 +5771,25 @@ function RolesAndDesignationsWorkspace() {
     if (!deletingDesignation) return
     const assignedStaffCount = countStaffWithDesignation(deletingDesignation.id, deletingDesignation.title)
     if (assignedStaffCount > 0) {
-      return showError(`Cannot delete designation "${deletingDesignation.title}" because it is assigned to ${assignedStaffCount} staff member(s).`)
+      const msg = `Cannot delete designation "${deletingDesignation.title}" because it is assigned to ${assignedStaffCount} staff member(s).`
+      setDesDeleteError(msg)
+      return showError(msg)
     }
 
     if (!canDeleteAccess || governanceLock.current) return
+    setDesDeleteError('')
     governanceLock.current = true; setGovernanceBusy(true)
     try { await accessGovernance.deleteDesignation(deletingDesignation.id,selectedCollegeId); await loadRoles();setDeletingDesignation(null);showSuccess('Designation deleted.') }
-    catch(error) {showError(error.message)} finally {governanceLock.current = false; setGovernanceBusy(false)}
+    catch(error) {
+      const msg = error.message || 'Designation could not be deleted.'
+      setDesDeleteError(msg)
+      showError(msg)
+    } finally {governanceLock.current = false; setGovernanceBusy(false)}
   }
 
   const handleOpenAssignStaff = (staff) => {
     if (!canEditAccess) return
+    setAssignModalError('')
     setAssigningStaff(staff)
     const assigned = assignments[staff.id]
 
@@ -5184,6 +5828,7 @@ function RolesAndDesignationsWorkspace() {
   }
 
   const handleDesignationSelect = (desId) => {
+    setAssignModalError('')
     setSelectedStaffDesignation(desId)
     const desObj = designations.find((d) => d.id === desId)
     if (desObj?.defaultRole && roles.some((r) => r.id === desObj.defaultRole)) {
@@ -5194,15 +5839,32 @@ function RolesAndDesignationsWorkspace() {
   const handleSaveStaffAssignment = async (e) => {
     e.preventDefault()
     if (!assigningStaff) return
-    if (!selectedStaffDesignation) return showError('Please select an official designation.')
-    if (!selectedStaffRole) return showError('Please select a system access role.')
-    if (!selectedStaffScopeType) return showError('Please select an access scope.')
+    setAssignModalError('')
+    if (!selectedStaffDesignation) {
+      const msg = 'Please select an official designation.'
+      setAssignModalError(msg)
+      return showError(msg)
+    }
+    if (!selectedStaffRole) {
+      const msg = 'Please select a system access role.'
+      setAssignModalError(msg)
+      return showError(msg)
+    }
+    if (!selectedStaffScopeType) {
+      const msg = 'Please select an access scope.'
+      setAssignModalError(msg)
+      return showError(msg)
+    }
 
     let formattedScope = selectedStaffScopeType
     let selectedDeptObj = null
     if (selectedStaffScopeType === 'Department') {
       selectedDeptObj = departments.find(d => String(d.id) === String(selectedStaffScopeDept) || d.name === selectedStaffScopeDept)
-      if (!selectedDeptObj) return showError('Select a valid department before assigning department-scoped access.')
+      if (!selectedDeptObj) {
+        const msg = 'Select a valid department before assigning department-scoped access.'
+        setAssignModalError(msg)
+        return showError(msg)
+      }
       const deptName = selectedDeptObj.name
       formattedScope = `Department: ${deptName}`
     }
@@ -5212,21 +5874,62 @@ function RolesAndDesignationsWorkspace() {
     try {
       await accessGovernance.assignStaff(assigningStaff.id,{roleId:selectedStaffRole,designationId:selectedStaffDesignation,scope:formattedScope},selectedCollegeId)
       await loadRoles();setIsAssignModalOpen(false);showSuccess('Staff access updated by the server.')
-    } catch(error) {showError(error.message)} finally {governanceLock.current = false; setGovernanceBusy(false)}
+    } catch(error) {
+      const msg = error.message || 'Staff access could not be updated.'
+      setAssignModalError(msg)
+      showError(msg)
+    } finally {governanceLock.current = false; setGovernanceBusy(false)}
   }
 
   // ==========================================
   // FILTERED DATA & PAGINATION
   // ==========================================
-  const roleDirectory = useMemo(() => isSuperAdmin ? roles.filter(isCollegeAdminRole) : roles, [roles, isSuperAdmin])
+  const formatStaffEmployeeId = useCallback((staff, designation, role, index = 0) => {
+    const rawId = String(staff?.employeeId || staff?.employeeCode || staff?.facultyCode || '').trim()
+    const isHashOrGuid = !rawId || /^[0-9a-fA-F]{16,}$/i.test(rawId) || /^(USR|SYS_)[0-9a-fA-F]{10,}/i.test(rawId) || /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(rawId)
+    if (!isHashOrGuid) return rawId
+
+    // Real-world institution ID format:
+    // e.g., LIB001 (Librarian), FAC001 (Faculty), LAB001 (Lab Assistant / Tech), ADM001 (Admin), STU001 (Student)
+    const numId = staff?.employeeProfileId ?? staff?.id ?? staff?.userId ?? (index + 1)
+    const paddedId = /^\d+$/.test(String(numId)) ? String(numId).padStart(3, '0') : String(index + 1).padStart(3, '0')
+    const desText = String(designation?.title || staff?.designation || '').toLowerCase()
+    const roleText = String(role?.code || role?.name || '').toLowerCase()
+
+    if (desText.includes('librar') || roleText.includes('librar')) return `LIB${paddedId}`
+    if (desText.includes('admin') || roleText.includes('admin') || roleText.includes('principal')) return `ADM${paddedId}`
+    if (desText.includes('assistant') || desText.includes('lab') || desText.includes('clerk') || desText.includes('technician') || roleText.includes('non_teaching')) return `LAB${paddedId}`
+    if (desText.includes('student') || roleText.includes('student')) return `STU${paddedId}`
+    if (desText.includes('prof') || desText.includes('facult') || desText.includes('lectur') || desText.includes('hod') || roleText.includes('facult')) return `FAC${paddedId}`
+    return `EMP${paddedId}`
+  }, [])
+
+  const roleDirectory = useMemo(() => {
+    if (isSuperAdmin) {
+      return roles.filter(isCollegeAdminRole)
+    }
+    return roles.filter((role) => {
+      const code = String(role.code || '').toUpperCase().trim()
+      const name = String(role.name || '').toLowerCase().trim()
+      return code !== 'SUPER_ADMIN' && code !== 'SUPERADMIN' && name !== 'super admin'
+    })
+  }, [roles, isSuperAdmin])
   const selectedOrganization = organizations.find(row => row.id === String(selectedOrganizationId || ''))
   const canConfigureAdminPermissions = !isSuperAdmin || Boolean(selectedOrganization?.active && !organizationLoadError && permissionCollegeId && !isLoadingFaculty)
   const filteredRoles = useMemo(() => {
-    return roleDirectory.filter((role) => {
-      const matchesQuery = `${role.name} ${role.code} ${role.description} ${role.category}`.toLowerCase().includes(query.toLowerCase())
-      const matchesCategory = !categoryFilter || role.category === categoryFilter
-      return matchesQuery && matchesCategory
-    })
+    return roleDirectory
+      .filter((role) => {
+        const matchesQuery = `${role.name} ${role.code} ${role.description || ''} ${role.category}`.toLowerCase().includes(query.toLowerCase())
+        const matchesCategory = !categoryFilter || role.category === categoryFilter
+        return matchesQuery && matchesCategory
+      })
+      .slice()
+      .sort((a, b) => {
+        const rankA = getRoleHierarchyRank(a)
+        const rankB = getRoleHierarchyRank(b)
+        if (rankA !== rankB) return rankA - rankB
+        return (a.name || '').localeCompare(b.name || '')
+      })
   }, [roleDirectory, query, categoryFilter])
 
   const filteredDesignations = useMemo(() => {
@@ -5234,36 +5937,64 @@ function RolesAndDesignationsWorkspace() {
       const matchesQuery = `${des.title} ${des.code} ${des.department} ${des.category}`.toLowerCase().includes(query.toLowerCase())
       const matchesCategory = !categoryFilter || des.category === categoryFilter
       return matchesQuery && matchesCategory
-    })
+    }).sort((a, b) => (
+      getDesignationBandRank(a) - getDesignationBandRank(b)
+      || (a.title || '').localeCompare(b.title || '')
+    ))
   }, [designations, query, categoryFilter])
 
   const staffAssignmentRows = useMemo(() => {
-    return facultyList.map((staff) => {
+    return facultyList.map((staff, idx) => {
       const assigned = assignments[staff.id]
       const currentRole = roles.find((r) => r.id === assigned?.roleId) || null
       const currentDesignation = designations.find((d) => d.id === assigned?.designationId) || (staff.designation ? { title: staff.designation } : null)
+      const cleanEmployeeId = formatStaffEmployeeId(staff, currentDesignation, currentRole, idx)
+      const hasExplicitAssignment = Boolean(
+        assigned && (
+          typeof assigned.isExplicitlyAssigned === 'boolean'
+            ? (assigned.isExplicitlyAssigned || Boolean(assigned.roleId || assigned.designationId))
+            : Boolean(assigned.roleId || assigned.designationId)
+        )
+      )
 
       return {
         ...staff,
+        employeeId: cleanEmployeeId,
         currentRole,
         currentDesignation,
         scope: assigned?.scope || 'Department-scoped',
-        isExplicitlyAssigned: Boolean(assigned),
+        isExplicitlyAssigned: hasExplicitAssignment,
       }
     }).filter((s) => {
+      if (!isSuperAdmin) {
+        const isSuperAdminUser = /super_?admin/i.test(s.currentRole?.code || '') || /super\s*admin/i.test(s.currentRole?.name || '') || /superadmin/i.test(s.email || '')
+        if (isSuperAdminUser) return false
+      }
       const matchesQuery = `${s.fullName} ${s.employeeId} ${s.department} ${s.currentRole?.name || ''} ${s.currentDesignation?.title || ''}`.toLowerCase().includes(query.toLowerCase())
       return matchesQuery
     })
-  }, [facultyList, assignments, roles, designations, query])
+  }, [facultyList, assignments, roles, designations, query, formatStaffEmployeeId])
+
+  const roleStaffCountMap = useMemo(() => {
+    const counts = {}
+    facultyList.forEach((staff) => {
+      const assigned = assignments[staff.id]
+      if (assigned?.roleId) {
+        const key = String(assigned.roleId)
+        counts[key] = (counts[key] || 0) + 1
+      }
+    })
+    return counts
+  }, [facultyList, assignments])
 
   // Paginated Slices
   const activeDataset = activeTab === 'roles' ? filteredRoles : activeTab === 'designations' ? filteredDesignations : staffAssignmentRows
   const exportColumns = activeTab === 'roles' ? [
     { label: 'System Access Role', value: 'name' },
-    { label: 'Description', value: 'description' },
     { label: 'Role Code', value: 'code' },
     { label: 'Category', value: 'category' },
     { label: 'Hierarchy Level', value: 'level' },
+    { label: 'Assigned Staff', value: (row) => roleStaffCountMap[String(row.id)] || roleStaffCountMap[String(row.roleId)] || 0 },
     { label: 'Status', value: 'status' },
   ] : activeTab === 'designations' ? [
     { label: 'Designation', value: 'title' },
@@ -5434,44 +6165,47 @@ function RolesAndDesignationsWorkspace() {
 
           {/* Controls Toolbar */}
           <div className="sa-toolbar rbac-toolbar">
-            <div className="sa-search rbac-search">
-              <FiSearch aria-hidden="true" />
-              <input
-                type="search"
-                aria-label={activeTab === 'roles' ? 'Search system roles' : activeTab === 'designations' ? 'Search designations' : 'Search staff'}
-                placeholder={activeTab === 'roles' ? 'Search system roles by name, code, description...' : activeTab === 'designations' ? 'Search designations by title, code...' : 'Search staff by name, employee ID, department...'}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {query && (
-                <button type="button" className="rbac-clear-search" aria-label="Clear search" onClick={() => setQuery('')}>
-                  <FiX />
-                </button>
+            <div className="rbac-toolbar-left">
+              <div className="sa-search rbac-search">
+                <FiSearch aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label={activeTab === 'roles' ? 'Search system roles' : activeTab === 'designations' ? 'Search designations' : 'Search staff'}
+                  placeholder={activeTab === 'roles' ? 'Search system roles by name, code, description...' : activeTab === 'designations' ? 'Search designations by title, code...' : 'Search staff by name, employee ID, department...'}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {query && (
+                  <button type="button" className="rbac-clear-search" aria-label="Clear search" onClick={() => setQuery('')}>
+                    <FiX />
+                  </button>
+                )}
+              </div>
+
+              {!isSuperAdmin && activeTab !== 'assignments' && (
+                <ProjectSelect
+                  className="rbac-filter-select"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  aria-label="Filter by category"
+                >
+                  <option value="">Select Category / All</option>
+                  {activeTab === 'roles' ? (
+                    <>
+                      <option value="Academic">Academic</option>
+                      <option value="Administrative">Administrative</option>
+                      <option value="System">System</option>
+                      <option value="Student">Student</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="Teaching">Teaching</option>
+                      <option value="Non-Teaching">Non-Teaching</option>
+                    </>
+                  )}
+                </ProjectSelect>
               )}
             </div>
-
-            {!isSuperAdmin && activeTab !== 'assignments' && (
-              <ProjectSelect
-                className="rbac-filter-select"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-              >
-                <option value="">Select Category / All</option>
-                {activeTab === 'roles' ? (
-                  <>
-                    <option value="Academic">Academic</option>
-                    <option value="Administrative">Administrative</option>
-                    <option value="System">System</option>
-                    <option value="Student">Student</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="Teaching">Teaching</option>
-                    <option value="Non-Teaching">Non-Teaching</option>
-                  </>
-                )}
-              </ProjectSelect>
-            )}
 
             <div className="rbac-toolbar-right">
               <ExportMenu
@@ -5491,79 +6225,97 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '240px' }}>System Access Role</th>
-                    <th style={{ minWidth: '120px' }}>Role Code</th>
-                    <th style={{ minWidth: '120px' }}>Category</th>
-                    <th style={{ minWidth: '170px' }}>Hierarchy Level</th>
-                    <th style={{ minWidth: '160px' }}>Permission Matrix</th>
-                    <th style={{ minWidth: '90px' }}>Status</th>
-                    <th style={{ textAlign: 'center', minWidth: '110px' }}>Actions</th>
+                    <th className="rbac-col-left" style={{ minWidth: '220px' }}>System Access Role</th>
+                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Role Code</th>
+                    <th className="rbac-col-center" style={{ minWidth: '95px' }}>Category</th>
+                    <th className="rbac-col-left" style={{ minWidth: '195px' }}>Hierarchy Level</th>
+                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Assigned Staff</th>
+                    <th className="rbac-col-center" style={{ minWidth: '155px' }}>Permission Matrix</th>
+                    <th className="rbac-col-center" style={{ minWidth: '80px' }}>Status</th>
+                    <th className="rbac-col-center" style={{ minWidth: '85px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedData.map((role) => {
                     const activePermCount = countVisiblePermissions(role.permissions)
+                    const visual = getRoleVisualConfig(role)
+                    const RoleIcon = visual.icon
+                    const assignedStaffCount = roleStaffCountMap[String(role.id)] || roleStaffCountMap[String(role.roleId)] || 0
                     return (
                       <tr key={role.id}>
-                        <td>
+                        <td className="rbac-col-left">
                           <div className="rbac-profile-cell">
-                            <div className="rbac-avatar-box is-role">
-                              <FiShield />
+                            <div className={`rbac-avatar-box ${visual.className}`} title={visual.label}>
+                              <RoleIcon />
                             </div>
                             <div className="rbac-profile-info">
                               <strong className="rbac-profile-title">{role.name}</strong>
-                              <p className="rbac-profile-subtitle">{role.description || 'No description provided'}</p>
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className="rbac-code-badge">{role.code}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className={`rbac-tag rbac-tag--${role.category ? role.category.toLowerCase() : 'academic'}`}>
                             {role.category || 'N/A'}
                           </span>
                         </td>
-                        <td>
+                        <td className="rbac-col-left">
                           <span className="rbac-level-text">{role.level}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
+                          <span className={`rbac-assigned-pill ${assignedStaffCount > 0 ? 'is-assigned' : 'is-unassigned'}`}>
+                            {assignedStaffCount > 0 ? `${assignedStaffCount} Staff` : '0 Assigned'}
+                          </span>
+                        </td>
+                        <td className="rbac-col-center">
                           <button
                             type="button"
-                            className="rbac-perm-pill-btn"
-                            disabled={!canEditAccess || !canConfigureAdminPermissions}
+                            className={`rbac-perm-pill-btn ${activePermCount > 0 ? 'has-perms' : 'is-zero'}`}
+                            disabled={!canEditAccess || !canConfigureAdminPermissions || (!isSuperAdmin && isCollegeAdminRole(role))}
                             onClick={() => handleOpenPermissions(role)}
-                            title={isSuperAdmin ? 'Configure this organization’s College Admin permissions' : 'Configure granular permissions matrix'}
+                            title={
+                              isSuperAdmin
+                                ? 'Configure this organization’s College Admin permissions'
+                                : isCollegeAdminRole(role)
+                                  ? 'College Admin permissions are configured by Super Admin only'
+                                  : 'Configure granular permissions matrix'
+                            }
                           >
-                            <FiSliders /> {activePermCount} Active Permissions
+                            <FiSliders /> {activePermCount > 0 ? `${activePermCount} Active Permissions` : 'Default (0 Custom)'}
                           </button>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <StatusBadge status={role.status} />
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <div className="rbac-table-row-actions">
                             <button
                               type="button"
-                              disabled={!canEditAccess || !canConfigureAdminPermissions}
+                              disabled={!canEditAccess || !canConfigureAdminPermissions || (!isSuperAdmin && isCollegeAdminRole(role))}
                               onClick={() => handleOpenPermissions(role)}
-                              title="Configure Permissions"
+                              title={(!isSuperAdmin && isCollegeAdminRole(role)) ? 'College Admin permissions are configured by Super Admin only' : 'Configure Permissions Matrix'}
                               className="rbac-icon-btn is-matrix"
                             >
                               <FiKey />
                             </button>
-                            {!isSuperAdmin && <button
-                              type="button"
-                              disabled={!canEditAccess} onClick={() => handleOpenEditRole(role)}
-                              title="Edit Role Details"
-                              className="rbac-icon-btn is-edit"
-                            >
-                              <FiEdit2 />
-                            </button>}
+                            {!isSuperAdmin && (
+                              <button
+                                type="button"
+                                disabled={!canEditAccess || isCollegeAdminRole(role)}
+                                onClick={() => handleOpenEditRole(role)}
+                                title={isCollegeAdminRole(role) ? 'College Admin profile is managed by Super Admin only' : 'Edit Role Details'}
+                                className="rbac-icon-btn is-edit"
+                              >
+                                <FiEdit2 />
+                              </button>
+                            )}
                             {!isSuperAdmin && !role.isSystem && (
                               <button
                                 type="button"
-                                disabled={!canDeleteAccess} onClick={() => handleDeleteRole(role)}
+                                disabled={!canDeleteAccess}
+                                onClick={() => handleDeleteRole(role)}
                                 title="Delete Custom Role"
                                 className="rbac-icon-btn is-delete"
                               >
@@ -5577,7 +6329,7 @@ function RolesAndDesignationsWorkspace() {
                   })}
                   {!paginatedData.length && (
                     <tr>
-                      <td colSpan={7} className="rbac-empty-td">
+                      <td colSpan={8} className="rbac-empty-td">
                         <div className="sa-empty rbac-clean-empty">
                           <FiShield />
                           <h3>No Roles Created Yet</h3>
@@ -5600,14 +6352,14 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '240px' }}>Official Designation</th>
-                    <th style={{ minWidth: '110px' }}>Code</th>
-                    <th style={{ minWidth: '130px' }}>Category</th>
-                    <th style={{ minWidth: '160px' }}>Hierarchy Band</th>
-                    <th style={{ minWidth: '180px' }}>Applicable Department</th>
-                    <th style={{ minWidth: '180px' }}>Default / Recommended Role</th>
-                    <th style={{ minWidth: '90px' }}>Status</th>
-                    <th style={{ textAlign: 'center', minWidth: '100px' }}>Actions</th>
+                    <th className="rbac-col-left" style={{ minWidth: '200px' }}>Official Designation</th>
+                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Code</th>
+                    <th className="rbac-col-center" style={{ minWidth: '95px' }}>Category</th>
+                    <th className="rbac-col-left" style={{ minWidth: '175px' }}>Hierarchy Band</th>
+                    <th className="rbac-col-left" style={{ minWidth: '160px' }}>Applicable Department</th>
+                    <th className="rbac-col-center" style={{ minWidth: '160px' }}>Default / Recommended Role</th>
+                    <th className="rbac-col-center" style={{ minWidth: '80px' }}>Status</th>
+                    <th className="rbac-col-center" style={{ minWidth: '85px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -5615,32 +6367,31 @@ function RolesAndDesignationsWorkspace() {
                     const mappedRole = roles.find((r) => r.id === des.defaultRole)
                     return (
                       <tr key={des.id}>
-                        <td>
+                        <td className="rbac-col-left">
                           <div className="rbac-profile-cell">
                             <div className={`rbac-avatar-box ${des.category === 'Teaching' ? 'is-teaching' : 'is-nonteaching'}`}>
                               <FiAward />
                             </div>
                             <div className="rbac-profile-info">
                               <strong className="rbac-profile-title">{des.title}</strong>
-                              <span className="rbac-profile-subtitle">{des.level}</span>
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className="rbac-code-badge">{des.code}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <span className={`rbac-tag ${des.category === 'Teaching' ? 'rbac-tag--teaching' : 'rbac-tag--nonteaching'}`}>
                             {des.category || 'N/A'}
                           </span>
                         </td>
-                        <td>
+                        <td className="rbac-col-left">
                           <span className="rbac-level-text">{des.level}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-left">
                           <span className="rbac-dept-pill">{des.department || 'All Departments'}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           {mappedRole ? (
                             <div className="rbac-role-preview-pill" title="Recommended system access role">
                               <FiShield /> {mappedRole.name}
@@ -5649,10 +6400,10 @@ function RolesAndDesignationsWorkspace() {
                             <span className="rbac-unassigned-tag">None</span>
                           )}
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <StatusBadge status={des.status} />
                         </td>
-                        <td>
+                        <td className="rbac-col-center">
                           <div className="rbac-table-row-actions">
                             <button
                               type="button"
@@ -5700,19 +6451,19 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '240px' }}>Academic Staff Member</th>
-                    <th style={{ minWidth: '120px' }}>Employee ID</th>
-                    <th style={{ minWidth: '170px' }}>Department</th>
-                    <th style={{ minWidth: '160px' }}>Official Designation</th>
-                    <th style={{ minWidth: '180px' }}>System Access Role</th>
-                    <th style={{ minWidth: '160px' }}>Access Scope</th>
-                    <th style={{ textAlign: 'center', minWidth: '120px' }}>Actions</th>
+                    <th className="rbac-col-left" style={{ minWidth: '180px' }}>Academic Staff Member</th>
+                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Employee ID</th>
+                    <th className="rbac-col-left" style={{ minWidth: '160px' }}>Department</th>
+                    <th className="rbac-col-left" style={{ minWidth: '140px' }}>Official Designation</th>
+                    <th className="rbac-col-left" style={{ minWidth: '140px' }}>System Access Role</th>
+                    <th className="rbac-col-center" style={{ minWidth: '120px' }}>Access Scope</th>
+                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedData.map((staff) => (
                     <tr key={staff.id}>
-                      <td>
+                      <td className="rbac-col-left">
                         <div className="sa-student rbac-staff-profile-cell">
                           <div className="sa-profile-avatar rbac-staff-avatar">
                             {(staff.fullName || 'ST').slice(0, 2).toUpperCase()}
@@ -5723,22 +6474,22 @@ function RolesAndDesignationsWorkspace() {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td className="rbac-col-center">
                         <span className="rbac-code-badge">{staff.employeeId || 'N/A'}</span>
                       </td>
-                      <td>
+                      <td className="rbac-col-left">
                         <span className="rbac-dept-name">{staff.department || '—'}</span>
                       </td>
-                      <td>
+                      <td className="rbac-col-left">
                         {staff.currentDesignation?.title ? (
-                          <span className="rbac-tag rbac-tag--teaching">
+                          <span className={`rbac-tag ${staff.currentDesignation.category && staff.currentDesignation.category !== 'Teaching' ? 'rbac-tag--nonteaching' : 'rbac-tag--teaching'}`}>
                             {staff.currentDesignation.title}
                           </span>
                         ) : (
                           <span className="rbac-unassigned-tag">Not Assigned</span>
                         )}
                       </td>
-                      <td>
+                      <td className="rbac-col-left">
                         {staff.currentRole ? (
                           <div className="rbac-role-pill-assigned">
                             <FiShield />
@@ -5748,7 +6499,7 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-unassigned-tag">Not Assigned</span>
                         )}
                       </td>
-                      <td>
+                      <td className="rbac-col-center">
                         {staff.isExplicitlyAssigned ? (
                           <span className="rbac-scope-pill is-scoped">
                             {staff.scope}
@@ -5757,7 +6508,7 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-unassigned-tag">Default Scope</span>
                         )}
                       </td>
-                      <td style={{ textAlign: 'center' }}>
+                      <td className="rbac-col-center">
                         <button
                           type="button"
                           className="rbac-action-assign-btn"
@@ -5788,14 +6539,26 @@ function RolesAndDesignationsWorkspace() {
           {/* PAGINATION BAR */}
           {/* ============================================================== */}
           <div className="sa-pagination rbac-pagination">
-            <div className="rbac-pagination-size">
-              <span>Show</span>
-              <ProjectSelect value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-              </ProjectSelect>
-              <span>entries (Showing {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalItems)} of {totalItems})</span>
+            <div className="rbac-pagination-left">
+              <span className="rbac-pagination-info">
+                Showing <strong>{totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong> to <strong>{Math.min(currentPage * pageSize, totalItems)}</strong> of <strong>{totalItems}</strong> entries
+              </span>
+              <div className="rbac-pagination-size">
+                <span>Show</span>
+                <ProjectSelect
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value))
+                    setCurrentPage(1)
+                  }}
+                  aria-label="Select entries per page"
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </ProjectSelect>
+                <span>per page</span>
+              </div>
             </div>
 
             <div className="rbac-pagination-controls">
@@ -5843,8 +6606,25 @@ function RolesAndDesignationsWorkspace() {
         {/* ============================================================== */}
         {/* MODAL 1: CREATE / EDIT ROLE */}
         {/* ============================================================== */}
-        {isRoleModalOpen && editingRole && (
-          <ViewDialog title="Access Role" onClose={() => setIsRoleModalOpen(false)} busy={isSavingRole} showExport={false} hideFooter maxWidth="760px">
+        {isRoleModalOpen && editingRole && (() => {
+          const isEditingExistingRole = Boolean(editingRole.id && !String(editingRole.id).startsWith('ROLE-'))
+          const starterPermCount = countVisiblePermissions(editingRole.permissions)
+          const showLevel1Option = isSuperAdmin || editingRole.level === 'Level 1 (Highest Privileges)'
+          return (
+          <ViewDialog
+            title="Access Role"
+            subtitle={editingRole.isSystem
+              ? 'View or refine permissions for a built-in system access role.'
+              : isEditingExistingRole
+                ? 'Update access profile metadata and hierarchy placement.'
+                : 'Define a college access role — code, level, and permissions auto-fill from recognized titles.'}
+            icon={FiShield}
+            onClose={() => { if (!isSavingRole) setIsRoleModalOpen(false) }}
+            busy={isSavingRole}
+            showExport={false}
+            hideFooter
+            maxWidth="760px"
+          >
             <div className="rbac-modal-window">
               <button type="button" className="rbac-modal-close" disabled={isSavingRole} onClick={() => setIsRoleModalOpen(false)}>
                 <FiX />
@@ -5852,7 +6632,7 @@ function RolesAndDesignationsWorkspace() {
 
               <div className="rbac-modal-header">
                 <span className="cm-eyebrow">SYSTEM ACCESS CONTROL</span>
-                <h2>{editingRole.isSystem ? 'Edit System Role' : editingRole.id && !editingRole.id.startsWith('ROLE-') ? 'Edit Access Role' : 'Create Access Role'}</h2>
+                <h2>{editingRole.isSystem ? 'Edit System Role' : isEditingExistingRole ? 'Edit Access Role' : 'Create Access Role'}</h2>
                 <p>A Role represents system application access and permissions, distinct from employee job titles.</p>
               </div>
 
@@ -5863,26 +6643,33 @@ function RolesAndDesignationsWorkspace() {
                 </div>
               )}
 
-              {!editingRole.isSystem && (
+              {!editingRole.isSystem && !isEditingExistingRole && (
                 <div className="rbac-template-banner">
                   <div className="rbac-template-header">
                     <FiShield />
                     <div>
                       <strong>Quick Select Standard Role Template</strong>
-                      <p>Pick a predefined college access role to auto-populate settings, or customize from scratch.</p>
+                      <p>Pick a predefined college access role to auto-populate settings, or type any Role Name below for smart auto-fill.</p>
                     </div>
                   </div>
                   <ProjectSelect
                     className="rbac-template-select"
+                    aria-label="Quick Select Standard Role Template"
                     onChange={(e) => handleSelectRoleTemplate(e.target.value)}
-                    defaultValue=""
+                    value={selectedRoleTemplate}
                   >
                     <option value="">-- Choose Standard Role Preset (e.g. HOD, Faculty, Exam Controller) --</option>
-                    {STANDARD_ROLE_TEMPLATES.map((tmpl) => (
-                      <option key={tmpl.code} value={tmpl.name}>
-                        {tmpl.name} ({tmpl.code}) | {tmpl.category} | {tmpl.level}
-                      </option>
-                    ))}
+                    {availableRoleTemplates.map((tmpl) => {
+                      const alreadyInDirectory = roles.some((r) => (
+                        String(r.code || '').trim().toUpperCase() === tmpl.code ||
+                        String(r.name || '').trim().toLowerCase() === tmpl.name.toLowerCase()
+                      ))
+                      return (
+                        <option key={tmpl.code} value={tmpl.name}>
+                          {tmpl.name} ({tmpl.code}) | {tmpl.category} | {tmpl.level}{alreadyInDirectory ? ' — Already Added' : ''}
+                        </option>
+                      )
+                    })}
                   </ProjectSelect>
                 </div>
               )}
@@ -5894,13 +6681,19 @@ function RolesAndDesignationsWorkspace() {
                     <input
                       type="text"
                       required
+                      maxLength={100}
                       id="access-role-name" aria-label="Role Name" value={editingRole.name}
                       onChange={(e) => handleRoleNameChange(e.target.value)}
-                      placeholder="e.g. Academic Administrator"
+                      placeholder="e.g. Examination Controller, Librarian, HOD"
                     />
                     {roleFieldErrors.name && (
                       <span className="rbac-field-error">
                         <FiAlertCircle /> {roleFieldErrors.name}
+                      </span>
+                    )}
+                    {!roleFieldErrors.name && autoFilledRoleFields.matchedLabel && !isEditingExistingRole && (
+                      <span className="rbac-auto-detect-hint">
+                        <FiZap /> Smart match: {autoFilledRoleFields.matchedLabel}
                       </span>
                     )}
                   </div>
@@ -5926,9 +6719,10 @@ function RolesAndDesignationsWorkspace() {
                     <input
                       type="text"
                       required
+                      maxLength={50}
                       id="access-role-code" aria-label="Role Code" value={editingRole.code}
                       onChange={(e) => handleRoleCodeChange(e.target.value)}
-                      placeholder="e.g. ACADEMIC_ADMIN"
+                      placeholder="e.g. EXAM_CONTROLLER"
                       disabled={editingRole.isSystem}
                     />
                     {roleFieldErrors.code && (
@@ -5938,17 +6732,24 @@ function RolesAndDesignationsWorkspace() {
                     )}
                     {!roleFieldErrors.code && (
                       <span className="rbac-field-tip">
-                        Unique key used in backend authorizations (e.g. ACADEMIC_ADMIN).
+                        Backend key (max 50 chars). Auto-generated from Role Name—edit freely to shorten (e.g. ROOM_MGMT_COORD).
                       </span>
                     )}
                   </div>
 
                   <div className={`sa-field ${roleFieldErrors.category ? 'has-error' : ''}`}>
-                    <label>Category <b>*</b></label>
+                    <div className="rbac-field-label-row">
+                      <label htmlFor="access-role-category">Category <b>*</b></label>
+                      {autoFilledRoleFields.category && !isEditingExistingRole && (
+                        <span className="rbac-code-badge-hint is-auto">Auto-filled</span>
+                      )}
+                    </div>
                     <ProjectSelect
                       required
                       id="access-role-category" aria-label="Role Category" value={editingRole.category}
                       onChange={(e) => {
+                        setCustomizedRoleFields((prev) => ({ ...prev, category: true }))
+                        setAutoFilledRoleFields((prev) => ({ ...prev, category: false }))
                         setEditingRole({ ...editingRole, category: e.target.value })
                         setRoleFieldErrors((prev) => ({ ...prev, category: '' }))
                       }}
@@ -5966,43 +6767,8 @@ function RolesAndDesignationsWorkspace() {
                     )}
                   </div>
 
-                  <div className={`sa-field ${roleFieldErrors.level ? 'has-error' : ''}`}>
-                    <label>Hierarchy Level <b>*</b></label>
-                    <ProjectSelect
-                      required
-                      id="access-role-level" aria-label="Role Hierarchy Level" value={editingRole.level}
-                      onChange={(e) => {
-                        setEditingRole({ ...editingRole, level: e.target.value })
-                        setRoleFieldErrors((prev) => ({ ...prev, level: '' }))
-                      }}
-                    >
-                      <option value="">Select Hierarchy Level</option>
-                      <option value="Level 1 (Highest Privileges)">Level 1 (Highest Privileges)</option>
-                      <option value="Level 2 (Executive Leadership)">Level 2 (Executive Leadership)</option>
-                      <option value="Level 3 (Department Leadership)">Level 3 (Department Leadership)</option>
-                      <option value="Level 4 (Academic Staff)">Level 4 (Academic Staff)</option>
-                      <option value="Level 4 (Administrative Staff)">Level 4 (Administrative Staff)</option>
-                      <option value="Level 5 (End User)">Level 5 (End User)</option>
-                    </ProjectSelect>
-                    {roleFieldErrors.level && (
-                      <span className="rbac-field-error">
-                        <FiAlertCircle /> {roleFieldErrors.level}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="sa-field wide">
-                    <label>Role Description</label>
-                    <textarea
-                      rows={3}
-                      value={editingRole.description}
-                      onChange={(e) => setEditingRole({ ...editingRole, description: e.target.value })}
-                      placeholder="Brief summary of duties and permissions for this access role..."
-                    />
-                  </div>
-
                   <div className={`sa-field ${roleFieldErrors.status ? 'has-error' : ''}`}>
-                    <label>Status <b>*</b></label>
+                    <label htmlFor="access-role-status">Status <b>*</b></label>
                     <ProjectSelect
                       required
                       id="access-role-status" aria-label="Role Status" value={editingRole.status}
@@ -6021,7 +6787,74 @@ function RolesAndDesignationsWorkspace() {
                       </span>
                     )}
                   </div>
+
+                  <div className={`sa-field wide ${roleFieldErrors.level ? 'has-error' : ''}`}>
+                    <div className="rbac-field-label-row">
+                      <label htmlFor="access-role-level">Hierarchy Level <b>*</b></label>
+                      {autoFilledRoleFields.level && !isEditingExistingRole && (
+                        <span className="rbac-code-badge-hint is-auto">Auto-filled</span>
+                      )}
+                    </div>
+                    <ProjectSelect
+                      required
+                      id="access-role-level" aria-label="Role Hierarchy Level" value={editingRole.level}
+                      onChange={(e) => {
+                        setCustomizedRoleFields((prev) => ({ ...prev, level: true }))
+                        setAutoFilledRoleFields((prev) => ({ ...prev, level: false }))
+                        setEditingRole({ ...editingRole, level: e.target.value })
+                        setRoleFieldErrors((prev) => ({ ...prev, level: '' }))
+                      }}
+                    >
+                      <option value="">Select Hierarchy Level</option>
+                      {showLevel1Option && (
+                        <option value="Level 1 (Highest Privileges)">Level 1 (Highest Privileges)</option>
+                      )}
+                      <option value="Level 2 (Executive Leadership)">Level 2 (Executive Leadership)</option>
+                      <option value="Level 3 (Department Leadership)">Level 3 (Department Leadership)</option>
+                      <option value="Level 4 (Academic Staff)">Level 4 (Academic Staff)</option>
+                      <option value="Level 4 (Administrative Staff)">Level 4 (Administrative Staff)</option>
+                      <option value="Level 5 (End User)">Level 5 (End User)</option>
+                    </ProjectSelect>
+                    {roleFieldErrors.level && (
+                      <span className="rbac-field-error">
+                        <FiAlertCircle /> {roleFieldErrors.level}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="sa-field wide">
+                    <div className="rbac-field-label-row">
+                      <label htmlFor="access-role-description">Role Description</label>
+                      {autoFilledRoleFields.description && !isEditingExistingRole && (
+                        <span className="rbac-code-badge-hint is-auto">Auto-filled</span>
+                      )}
+                    </div>
+                    <textarea
+                      id="access-role-description"
+                      rows={2}
+                      maxLength={255}
+                      value={editingRole.description}
+                      onChange={(e) => {
+                        setCustomizedRoleFields((prev) => ({ ...prev, description: true }))
+                        setAutoFilledRoleFields((prev) => ({ ...prev, description: false }))
+                        setEditingRole({ ...editingRole, description: e.target.value })
+                      }}
+                      placeholder="Brief summary of duties and permissions for this access role..."
+                    />
+                  </div>
                 </div>
+
+                {!editingRole.isSystem && !isEditingExistingRole && (
+                  <div className="rbac-starter-perms-strip">
+                    <FiKey />
+                    <span>
+                      <strong>Starter Permission Scope:</strong>{' '}
+                      {starterPermCount > 0
+                        ? `${starterPermCount} role-appropriate module permissions will be initialized (editable anytime from the Permission Matrix).`
+                        : 'Default (0 Custom — Least Privilege). Grant exact screen permissions via the Permission Matrix after saving.'}
+                    </span>
+                  </div>
+                )}
 
                 <footer className="rbac-modal-footer">
                   <button type="button" className="sa-secondary" disabled={isSavingRole} onClick={() => setIsRoleModalOpen(false)}>
@@ -6034,23 +6867,31 @@ function RolesAndDesignationsWorkspace() {
               </form>
             </div>
           </ViewDialog>
-        )}
+          )
+        })()}
 
         {/* ============================================================== */}
         {/* MODAL 2: CREATE / EDIT DESIGNATION */}
         {/* ============================================================== */}
         {isDesModalOpen && editingDesignation && (
-          <ViewDialog title="Designation" onClose={() => setIsDesModalOpen(false)} busy={governanceBusy} showExport={false} hideFooter maxWidth="760px">
+          <ViewDialog title="Designation" onClose={() => { if (!governanceBusy) setIsDesModalOpen(false) }} busy={governanceBusy} showExport={false} hideFooter maxWidth="760px">
             <div className="rbac-modal-window">
-              <button type="button" className="rbac-modal-close" onClick={() => setIsDesModalOpen(false)}>
+              <button type="button" className="rbac-modal-close" disabled={governanceBusy} onClick={() => setIsDesModalOpen(false)}>
                 <FiX />
               </button>
 
               <div className="rbac-modal-header">
                 <span className="cm-eyebrow">ORGANIZATIONAL JOB TITLE</span>
                 <h2>{editingDesignation.id && !editingDesignation.id.startsWith('DES-') ? 'Edit Designation' : 'Add Designation'}</h2>
-                <p>A Designation is an employment job title. It can suggest a default access role that admins can override.</p>
+                <p>A Designation is an employment job title. Category and hierarchy band auto-suggest from recognized titles.</p>
               </div>
+
+              {desFieldErrors.save && (
+                <div className="rbac-modal-error-banner" role="alert">
+                  <FiAlertCircle />
+                  <span>{desFieldErrors.save}</span>
+                </div>
+              )}
 
               <form onSubmit={handleSaveDesignation}>
                 <div className="rbac-modal-grid">
@@ -6059,6 +6900,7 @@ function RolesAndDesignationsWorkspace() {
                     <input
                       type="text"
                       required
+                      maxLength={150}
                       id="access-designation-title" aria-label="Designation Title" value={editingDesignation.title}
                       onChange={(e) => handleDesTitleChange(e.target.value)}
                       placeholder="e.g. Associate Professor"
@@ -6089,6 +6931,7 @@ function RolesAndDesignationsWorkspace() {
                     <input
                       type="text"
                       required
+                      maxLength={60}
                       id="access-designation-code" aria-label="Designation Code" value={editingDesignation.code}
                       onChange={(e) => handleDesCodeChange(e.target.value)}
                       placeholder="e.g. ASSOC_PROF"
@@ -6100,7 +6943,7 @@ function RolesAndDesignationsWorkspace() {
                     )}
                     {!desFieldErrors.code && (
                       <span className="rbac-field-tip">
-                        Designation identifier code (e.g. ASSOC_PROF).
+                        Designation identifier code (max 60 chars, e.g. ASSOC_PROF).
                       </span>
                     )}
                   </div>
@@ -6111,8 +6954,9 @@ function RolesAndDesignationsWorkspace() {
                       required
                       id="access-designation-category" aria-label="Designation Category" value={editingDesignation.category}
                       onChange={(e) => {
+                        setCustomizedDesFields((prev) => ({ ...prev, category: true }))
                         setEditingDesignation({ ...editingDesignation, category: e.target.value })
-                        setDesFieldErrors((prev) => ({ ...prev, category: '' }))
+                        setDesFieldErrors((prev) => ({ ...prev, category: '', save: '' }))
                       }}
                     >
                       <option value="">Select Staff Category</option>
@@ -6132,17 +6976,18 @@ function RolesAndDesignationsWorkspace() {
                       required
                       id="access-designation-level" aria-label="Designation Hierarchy Level" value={editingDesignation.level}
                       onChange={(e) => {
+                        setCustomizedDesFields((prev) => ({ ...prev, level: true }))
                         setEditingDesignation({ ...editingDesignation, level: e.target.value })
-                        setDesFieldErrors((prev) => ({ ...prev, level: '' }))
+                        setDesFieldErrors((prev) => ({ ...prev, level: '', save: '' }))
                       }}
                     >
                       <option value="">Select Hierarchy Level Band</option>
-                      <option value="Band 1 (Executive)">Band 1 (Executive / Dean / Principal)</option>
-                      <option value="Band 2 (Senior Academic)">Band 2 (Senior Academic / Professor / HOD)</option>
-                      <option value="Band 3 (Faculty)">Band 3 (Faculty / Associate / Assistant Prof)</option>
-                      <option value="Band 4 (Technical Support)">Band 4 (Technical Support / Lab Incharge)</option>
-                      <option value="Band 4 (Administrative Support)">Band 4 (Administrative Support / Accounts)</option>
-                      <option value="Band 5 (Auxiliary Support)">Band 5 (Auxiliary Support / Clerk)</option>
+                      {editingDesignation.level && !DESIGNATION_LEVEL_OPTIONS.some((opt) => opt.value === editingDesignation.level) && (
+                        <option value={editingDesignation.level}>{editingDesignation.level}</option>
+                      )}
+                      {DESIGNATION_LEVEL_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
                     </ProjectSelect>
                     {desFieldErrors.level && (
                       <span className="rbac-field-error">
@@ -6192,7 +7037,7 @@ function RolesAndDesignationsWorkspace() {
                       id="access-designation-status" aria-label="Designation Status" value={editingDesignation.status}
                       onChange={(e) => {
                         setEditingDesignation({ ...editingDesignation, status: e.target.value })
-                        setDesFieldErrors((prev) => ({ ...prev, status: '' }))
+                        setDesFieldErrors((prev) => ({ ...prev, status: '', save: '' }))
                       }}
                     >
                       <option value="">Select Status</option>
@@ -6207,13 +7052,12 @@ function RolesAndDesignationsWorkspace() {
                   </div>
                 </div>
 
-                {desFieldErrors.save && <p className="rbac-field-error" role="alert">{desFieldErrors.save}</p>}
                 <footer className="rbac-modal-footer">
-                  <button type="button" className="sa-secondary" onClick={() => setIsDesModalOpen(false)}>
+                  <button type="button" className="sa-secondary" disabled={governanceBusy} onClick={() => setIsDesModalOpen(false)}>
                     Cancel
                   </button>
                   <button type="submit" className="sa-primary" disabled={governanceBusy}>
-                    <FiCheck /> Save Designation
+                    <FiCheck /> {governanceBusy ? 'Saving...' : 'Save Designation'}
                   </button>
                 </footer>
               </form>
@@ -6225,7 +7069,7 @@ function RolesAndDesignationsWorkspace() {
         {/* MODAL 3: GRANULAR PERMISSIONS MATRIX */}
         {/* ============================================================== */}
         {isPermModalOpen && editingPermissionsRole && (
-          <ViewDialog title="Module Permissions" onClose={() => setIsPermModalOpen(false)} busy={isSavingPerms} showExport={false} hideFooter maxWidth="1200px" className="rbac-permissions-dialog">
+          <ViewDialog title="Module Permissions" onClose={() => { if (!isSavingPerms) setIsPermModalOpen(false) }} busy={isSavingPerms} showExport={false} hideFooter maxWidth="1200px" className="rbac-permissions-dialog">
             <div className="rbac-matrix-dialog">
               {/* Header Bar */}
               <div className="rbac-matrix-top-bar">
@@ -6250,6 +7094,27 @@ function RolesAndDesignationsWorkspace() {
                   <span>{permsModalError}</span>
                 </div>
               )}
+
+              <div className="rbac-matrix-sub-toolbar">
+                <div className="rbac-presets-strip" role="group" aria-label="Permission presets">
+                  <span className="rbac-preset-caption">Quick Presets:</span>
+                  <button type="button" className="rbac-preset-chip" disabled={!canEditAccess || isSavingPerms} onClick={() => handleApplyPreset('hod')}>
+                    HOD Standard
+                  </button>
+                  <button type="button" className="rbac-preset-chip" disabled={!canEditAccess || isSavingPerms} onClick={() => handleApplyPreset('faculty')}>
+                    Faculty Standard
+                  </button>
+                  <button type="button" className="rbac-preset-chip" disabled={!canEditAccess || isSavingPerms} onClick={() => handleApplyPreset('read')}>
+                    Read Only
+                  </button>
+                  <button type="button" className="rbac-preset-chip" disabled={!canEditAccess || isSavingPerms} onClick={() => handleApplyPreset('full')}>
+                    Full Access
+                  </button>
+                </div>
+                <div className="rbac-legend-strip">
+                  <span>Granting Create/Edit/Delete/Export auto-enables View</span>
+                </div>
+              </div>
 
               {isSuperAdmin && (
                 <table className="rbac-org-admin-modal-context" aria-label="Organization permission assignment">
@@ -6393,9 +7258,9 @@ function RolesAndDesignationsWorkspace() {
         {/* MODAL 4: ASSIGN ROLE & SCOPE TO STAFF */}
         {/* ============================================================== */}
         {isAssignModalOpen && assigningStaff && (
-          <ViewDialog title="Assign Staff Access" onClose={() => setIsAssignModalOpen(false)} busy={governanceBusy} showExport={false} hideFooter maxWidth="760px">
+          <ViewDialog title="Assign Staff Access" onClose={() => { if (!governanceBusy) setIsAssignModalOpen(false) }} busy={governanceBusy} showExport={false} hideFooter maxWidth="760px">
             <div className="rbac-modal-window">
-              <button type="button" className="rbac-modal-close" onClick={() => setIsAssignModalOpen(false)}>
+              <button type="button" className="rbac-modal-close" disabled={governanceBusy} onClick={() => setIsAssignModalOpen(false)}>
                 <FiX />
               </button>
 
@@ -6404,6 +7269,13 @@ function RolesAndDesignationsWorkspace() {
                 <h2>Staff Access Assignment</h2>
                 <p>Authorize job designation, system access role, and departmental boundary for staff.</p>
               </div>
+
+              {assignModalError && (
+                <div className="rbac-modal-error-banner" role="alert">
+                  <FiAlertCircle />
+                  <span>{assignModalError}</span>
+                </div>
+              )}
 
               {/* Staff Member Preview Card */}
               <div className="rbac-staff-preview-box">
@@ -6457,14 +7329,16 @@ function RolesAndDesignationsWorkspace() {
                     <ProjectSelect
                       required
                       id="access-staff-role" aria-label="System Access Role" value={selectedStaffRole}
-                      onChange={(e) => setSelectedStaffRole(e.target.value)}
+                      onChange={(e) => { setAssignModalError(''); setSelectedStaffRole(e.target.value) }}
                     >
                       <option value="">Select System Access Role</option>
-                      {roles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name} ({r.category} | {r.code})
-                        </option>
-                      ))}
+                      {roles
+                        .filter((r) => isSuperAdmin || !['SUPER_ADMIN', 'SUPERADMIN', 'COLLEGE_ADMIN', 'COLLEGEADMIN'].includes(String(r.code || '').toUpperCase().trim()))
+                        .map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name} ({r.category} | {r.code})
+                          </option>
+                        ))}
                     </ProjectSelect>
                     <small style={{ color: '#64748B', fontSize: '11px', marginTop: '4px', display: 'block' }}>
                       System roles grant granular module permissions regardless of employee title.
@@ -6480,7 +7354,7 @@ function RolesAndDesignationsWorkspace() {
                           name="staffScopeType"
                           value="Institution-wide"
                           checked={selectedStaffScopeType === 'Institution-wide'}
-                          onChange={() => setSelectedStaffScopeType('Institution-wide')}
+                          onChange={() => { setAssignModalError(''); setSelectedStaffScopeType('Institution-wide') }}
                         />
                         <div className="rbac-scope-info">
                           <strong>Institution-wide Scope (Unrestricted)</strong>
@@ -6494,7 +7368,7 @@ function RolesAndDesignationsWorkspace() {
                           name="staffScopeType"
                           value="Department"
                           checked={selectedStaffScopeType === 'Department'}
-                          onChange={() => setSelectedStaffScopeType('Department')}
+                          onChange={() => { setAssignModalError(''); setSelectedStaffScopeType('Department') }}
                         />
                         <div className="rbac-scope-info">
                           <strong>Department-scoped Access (Standard)</strong>
@@ -6504,15 +7378,20 @@ function RolesAndDesignationsWorkspace() {
                               <label>Select Target Department:</label>
                               <ProjectSelect
                                 value={selectedStaffScopeDept}
-                                onChange={(e) => setSelectedStaffScopeDept(e.target.value)}
+                                onChange={(e) => { setAssignModalError(''); setSelectedStaffScopeDept(e.target.value) }}
                               >
-                                <option value="">Select Department</option>
+                                <option value="">{departments.length ? 'Select Department' : 'No Departments Available'}</option>
                                 {departments.map((dept) => (
                                   <option key={dept.id || dept.name} value={dept.id || dept.name}>
                                     {dept.name} {dept.code ? `(${dept.code})` : ''}
                                   </option>
                                 ))}
                               </ProjectSelect>
+                              {departments.length === 0 && (
+                                <small style={{ color: '#B54708', fontSize: '11px', marginTop: '4px', display: 'block' }}>
+                                  Departments directory did not return any departments. Choose Institution-wide or add departments first.
+                                </small>
+                              )}
                             </div>
                           )}
                         </div>
@@ -6524,7 +7403,7 @@ function RolesAndDesignationsWorkspace() {
                           name="staffScopeType"
                           value="Self / Assigned Classes"
                           checked={selectedStaffScopeType === 'Self / Assigned Classes'}
-                          onChange={() => setSelectedStaffScopeType('Self / Assigned Classes')}
+                          onChange={() => { setAssignModalError(''); setSelectedStaffScopeType('Self / Assigned Classes') }}
                         />
                         <div className="rbac-scope-info">
                           <strong>Self / Assigned Classes Scope</strong>
@@ -6536,11 +7415,11 @@ function RolesAndDesignationsWorkspace() {
                 </div>
 
                 <footer className="rbac-modal-footer">
-                  <button type="button" className="sa-secondary" onClick={() => setIsAssignModalOpen(false)}>
+                  <button type="button" className="sa-secondary" disabled={governanceBusy} onClick={() => setIsAssignModalOpen(false)}>
                     Cancel
                   </button>
-                  <button type="submit" className="sa-primary" disabled={roles.length === 0 || designations.length === 0}>
-                    <FiCheck /> Save Assignment
+                  <button type="submit" className="sa-primary" disabled={governanceBusy || roles.length === 0 || designations.length === 0}>
+                    <FiCheck /> {governanceBusy ? 'Saving...' : 'Save Assignment'}
                   </button>
                 </footer>
               </form>
@@ -6552,7 +7431,7 @@ function RolesAndDesignationsWorkspace() {
         {/* MODAL 5: DELETE ROLE CONFIRMATION */}
         {/* ============================================================== */}
         {deletingRole && (
-          <ViewDialog title="Delete Role" onClose={() => setDeletingRole(null)} busy={isDeletingRole} showExport={false} hideFooter maxWidth="600px">
+          <ViewDialog title="Delete Role" onClose={() => { if (!isDeletingRole) setDeletingRole(null) }} busy={isDeletingRole} showExport={false} hideFooter maxWidth="600px">
             <div className="rbac-delete-modal-window" onClick={(e) => e.stopPropagation()}>
               <div className="rbac-delete-modal-header">
                 <div className="rbac-delete-icon-badge">
@@ -6628,7 +7507,7 @@ function RolesAndDesignationsWorkspace() {
         {/* MODAL 6: DELETE DESIGNATION CONFIRMATION */}
         {/* ============================================================== */}
         {deletingDesignation && (
-          <ViewDialog title="Delete Designation" onClose={() => setDeletingDesignation(null)} busy={governanceBusy} showExport={false} hideFooter maxWidth="600px">
+          <ViewDialog title="Delete Designation" onClose={() => { if (!governanceBusy) { setDesDeleteError(''); setDeletingDesignation(null) } }} busy={governanceBusy} showExport={false} hideFooter maxWidth="600px">
             <div className="rbac-delete-modal-window" onClick={(e) => e.stopPropagation()}>
               <div className="rbac-delete-modal-header">
                 <div className="rbac-delete-icon-badge">
@@ -6641,13 +7520,21 @@ function RolesAndDesignationsWorkspace() {
                 <button
                   type="button"
                   className="rbac-modal-close"
-                  onClick={() => setDeletingDesignation(null)}
+                  disabled={governanceBusy}
+                  onClick={() => { setDesDeleteError(''); setDeletingDesignation(null) }}
                 >
                   <FiX />
                 </button>
               </div>
 
               <div className="rbac-delete-modal-body">
+                {desDeleteError && (
+                  <div className="rbac-modal-error-banner" role="alert">
+                    <FiAlertCircle />
+                    <span>{desDeleteError}</span>
+                  </div>
+                )}
+
                 <div className="rbac-delete-target-card">
                   <div className="rbac-delete-target-info">
                     <strong>{deletingDesignation.title}</strong>
@@ -6674,17 +7561,18 @@ function RolesAndDesignationsWorkspace() {
                 <button
                   type="button"
                   className="rbac-btn-cancel"
-                  onClick={() => setDeletingDesignation(null)}
+                  disabled={governanceBusy}
+                  onClick={() => { setDesDeleteError(''); setDeletingDesignation(null) }}
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   className="rbac-btn-delete-confirm"
-                  disabled={countStaffWithDesignation(deletingDesignation.id, deletingDesignation.title) > 0}
+                  disabled={governanceBusy || countStaffWithDesignation(deletingDesignation.id, deletingDesignation.title) > 0}
                   onClick={handleConfirmDeleteDesignation}
                 >
-                  <FiTrash2 /> Confirm & Delete
+                  <FiTrash2 /> {governanceBusy ? 'Deleting...' : 'Confirm & Delete'}
                 </button>
               </div>
             </div>
@@ -6821,6 +7709,11 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const [viewingRoom, setViewingRoom] = useState(null)
   const [allocatingRoom, setAllocatingRoom] = useState(null)
   const [selectedSectionId, setSelectedSectionId] = useState('')
+  const [labSectionIds, setLabSectionIds] = useState([])
+  const [labCandidates, setLabCandidates] = useState([])
+  const [allocationBusy, setAllocationBusy] = useState(false)
+  const [labReady, setLabReady] = useState(false)
+  const [labAllocationError, setLabAllocationError] = useState('')
   const [deletingRoom, setDeletingRoom] = useState(null)
   const [deallocatingRoom, setDeallocatingRoom] = useState(null)
   const [showRoomGenerator, setShowRoomGenerator] = useState(false)
@@ -7065,7 +7958,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     // Collect sections already assigned to other rooms
     const otherAllocatedMap = new Map()
     rooms.forEach((r) => {
-      if (r.id !== currentRoomId && r.assignedSection) {
+      if (r.id !== currentRoomId && !isLaboratoryRoom(r) && r.assignedSection) {
         otherAllocatedMap.set(r.assignedSection.trim().toLowerCase(), r.roomNumber)
         if (r.sectionId) {
           otherAllocatedMap.set(String(r.sectionId), r.roomNumber)
@@ -7083,7 +7976,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         const course = s.courseName || s.course || ''
         const sem = s.semesterName || s.semester || (s.semesterNumber ? `Sem ${s.semesterNumber}` : '')
         const count = sectionStudentCountMap.get(name) || sectionStudentCountMap.get(String(secId)) || 0
-        const allocatedRoomNum = otherAllocatedMap.get(name.trim().toLowerCase()) || (secId ? otherAllocatedMap.get(String(secId)) : null)
+        const allocatedRoomNum = secId ? otherAllocatedMap.get(String(secId)) : otherAllocatedMap.get(name.trim().toLowerCase())
 
         const details = [course, branch, sem].filter(Boolean).join(' - ')
         const isAlreadyAllocated = Boolean(allocatedRoomNum)
@@ -7128,7 +8021,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     setCustomRoomType(Boolean(room.roomType && !ROOM_TYPES.includes(room.roomType)))
     const foundSec = sections.find((s) => {
       const sId = s.sectionId ?? s.id
-      if (room.sectionId && String(sId) === String(room.sectionId)) return true
+      if (room.sectionId) return String(sId) === String(room.sectionId)
       const sName = String(s.sectionName || s.name || '').trim().toLowerCase()
       const rName = String(room.assignedSection || '').trim().toLowerCase()
       return sName && rName && sName === rName
@@ -7185,10 +8078,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     // Rule 1: Prevent double allocation of the same section to multiple rooms
     if (editingRoom.assignedSection) {
       const conflictRoom = rooms.find(
-        (r) => r.id !== editingRoom.id && (
-          (r.sectionId && editingRoom.sectionId && Number(r.sectionId) === Number(editingRoom.sectionId)) ||
-          (r.assignedSection?.trim().toLowerCase() === editingRoom.assignedSection?.trim().toLowerCase())
-        )
+        (r) => r.id !== editingRoom.id && !isLaboratoryRoom(r) && (r.sectionId && editingRoom.sectionId
+          ? Number(r.sectionId) === Number(editingRoom.sectionId)
+          : r.assignedSection?.trim().toLowerCase() === editingRoom.assignedSection?.trim().toLowerCase())
       )
       if (conflictRoom) {
         return showError(
@@ -7211,9 +8103,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     try {
       let savedRoom = null
       if (editingRoom.id) {
-        savedRoom = await roomService.updateRoom(editingRoom.id, roomToSave)
+        savedRoom = await roomService.updateRoomPersisted(editingRoom.id, roomToSave)
       } else {
-        savedRoom = await roomService.createRoom(roomToSave)
+        savedRoom = isLaboratoryRoom(roomToSave) ? await roomService.createRoomPersisted(roomToSave) : await roomService.createRoom(roomToSave)
       }
 
       const targetRoomId = savedRoom?.classroomId || savedRoom?.id || editingRoom.id
@@ -7241,6 +8133,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   // Delete Room via Modal
   const handleConfirmDeleteRoom = async () => {
     if (!deletingRoom) return
+    if (deletingRoom.labSections?.length) return showError('Clear laboratory section allocations before deleting.')
     if (pendingSectionByRoom.get(deletingRoom.id)) return showError('Remove the room from its section before deleting it.')
     if (deletingRoom.assignedSection && deletingRoom.assignedSection.trim()) {
       const studentCount = sectionStudentCountMap.get(deletingRoom.assignedSection) || 0
@@ -7260,11 +8153,38 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   }
 
   // Quick Allocation Handlers
-  const handleOpenAllocate = (room) => {
+  const handleOpenAllocate = async (room) => {
     setAllocatingRoom(room)
+    setLabReady(false)
+    setLabAllocationError('')
+    setLabCandidates([])
+    setLabSectionIds([])
+    if (isLaboratoryRoom(room)) {
+      setAllocationBusy(true)
+      try {
+        const fresh = await roomService.getRoomPersisted(room.classroomId || room.id)
+        if (!isLaboratoryRoom(fresh)) throw new Error('The room is no longer listed as a laboratory. Refresh Rooms Management.')
+        const candidates = await sectionApi.getAll()
+        if (!Array.isArray(candidates)) throw new Error('Section details are unavailable. Reopen the room.')
+        const selected = [...fresh.labSections.map(x => String(x.sectionId ?? x.SectionId)), ...(fresh.sectionId ? [String(fresh.sectionId)] : [])]
+        setLabSectionIds([...new Set(selected)])
+        setLabCandidates(candidates.filter(sec => {
+          const secId = Number(sec.sectionId ?? sec.id)
+          const campus = sec.campusId ?? sec.CampusId
+          const college = sec.collegeId ?? sec.CollegeId
+          return Number.isSafeInteger(secId) && secId > 0 && !['inactive','0','false'].includes(String(sec.status).toLowerCase()) && sec.isActive !== false && !sec.isArchived &&
+            (!college || String(college) === String(fresh.collegeId || readSelectedCollegeId())) &&
+            (!fresh.campusId || !campus || String(campus) === String(fresh.campusId))
+        }))
+        setAllocatingRoom(fresh)
+        setLabReady(true)
+      } catch (err) { setLabAllocationError(err.message || 'Unable to load laboratory allocations.') }
+      finally { setAllocationBusy(false) }
+      return
+    }
     const foundSec = sections.find((s) => {
       const sId = s.sectionId ?? s.id
-      if (room.sectionId && String(sId) === String(room.sectionId)) return true
+      if (room.sectionId) return String(sId) === String(room.sectionId)
       const sName = String(s.sectionName || s.name || '').trim().toLowerCase()
       const rName = String(room.assignedSection || '').trim().toLowerCase()
       return sName && rName && sName === rName
@@ -7278,6 +8198,20 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     if (!allocatingRoom) return
 
     const targetRoomId = allocatingRoom.classroomId || allocatingRoom.id
+    if (isLaboratoryRoom(allocatingRoom)) {
+      if (!labReady || allocationBusy) return
+      setLabAllocationError('')
+      setAllocationBusy(true)
+      try {
+        const saved = await roomService.allocateLabSections(targetRoomId, labSectionIds)
+        setRooms(old => old.map(room => room.id === saved.id ? saved : room))
+        showSuccess(`${saved.labSections.length} section(s) allocated to ${saved.roomNumber}.`)
+        setAllocatingRoom(null)
+        await loadRooms()
+      } catch (err) { setLabAllocationError(err.message || 'Failed to save laboratory allocations.') }
+      finally { setAllocationBusy(false) }
+      return
+    }
 
     if (!selectedSectionId) {
       try {
@@ -7301,10 +8235,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
     // Rule: Prevent double allocation of the same section to multiple rooms
     const conflictRoom = rooms.find(
-      (r) => r.id !== allocatingRoom.id && (
-        (r.sectionId && Number(r.sectionId) === secId) ||
-        (r.assignedSection?.trim().toLowerCase() === secName.trim().toLowerCase())
-      )
+      (r) => r.id !== allocatingRoom.id && !isLaboratoryRoom(r) && (r.sectionId ? Number(r.sectionId) === secId : r.assignedSection?.trim().toLowerCase() === secName.trim().toLowerCase())
     )
     if (conflictRoom) {
       return showError(
@@ -7456,7 +8387,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   </div>
                   <div>
                     <span className="metric-label">ALLOCATED SECTION</span>
-                    <strong className="metric-val">{targetRoom.assignedSection || 'None (Available)'}</strong>
+                    <strong className="metric-val">{isLaboratoryRoom(targetRoom) ? `${targetRoom.labSections?.length || 0} eligible sections` : targetRoom.assignedSection || 'None (Available)'}</strong>
                   </div>
                 </div>
                 <div className="rooms-detail-metric-card">
@@ -7505,7 +8436,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                       <h2>Academic Section Allocation</h2>
                     </div>
                     <span className="sa-card-count-badge">
-                      {targetRoom.assignedSection ? 'Allocated' : 'Unallocated'}
+                      {isLaboratoryRoom(targetRoom) ? `${targetRoom.labSections?.length || 0} eligible sections` : targetRoom.assignedSection ? 'Allocated' : 'Unallocated'}
                     </span>
                   </div>
 
@@ -7513,7 +8444,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <div className="cm-info-row sa-kv-cell erp-view-field">
                       <span className="cm-info-label sa-kv-label erp-view-label">Assigned Section</span>
                       <strong className="cm-info-val sa-kv-val erp-view-value">
-                        {targetRoom.assignedSection ? (
+                        {isLaboratoryRoom(targetRoom) ? (
+                          <span>{(targetRoom.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ') || 'No eligible sections'}</span>
+                        ) : targetRoom.assignedSection ? (
                           <span className="rooms-allocated-badge" style={{ fontSize: '13px', padding: '4px 10px' }}>
                             <FiCheckCircle /> {targetRoom.assignedSection}
                           </span>
@@ -7546,7 +8479,15 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <div className="cm-info-row sa-kv-cell erp-view-field">
                       <span className="cm-info-label sa-kv-label erp-view-label">Allocation Actions</span>
                       <div className="cm-info-val sa-kv-val erp-view-value" style={{ marginTop: '4px' }}>
-                        {targetRoom.assignedSection ? (
+                        {isLaboratoryRoom(targetRoom) ? (
+                          <div className="rooms-allocated-details">
+                            <span>{(targetRoom.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ') || 'No eligible sections'}</span>
+                            <div className="rooms-lab-actions">
+                              <button type="button" className="rooms-lab-action-btn" aria-haspopup="dialog" onClick={() => handleOpenAllocate(targetRoom)}><FiLink aria-hidden="true" /> Manage Sections</button>
+                              <LabSubjectMappings key={targetRoom.classroomId ?? targetRoom.id} room={targetRoom} />
+                            </div>
+                          </div>
+                        ) : targetRoom.assignedSection ? (
                           <button
                             type="button"
                             className="rooms-deallocate-link"
@@ -7621,22 +8562,22 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
           {/* Quick Allocate Modal */}
           {allocatingRoom && (
-            <div className="rooms-modal-backdrop" onClick={() => setAllocatingRoom(null)}>
+            <div className="rooms-modal-backdrop" onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}>
               <div className="rooms-modal-card rooms-allocate-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="rooms-modal-header">
                   <div className="rooms-modal-header-icon">
                     <FiLink />
                   </div>
                   <div>
-                    <h3 className="rooms-modal-title">Allocate Section to Room</h3>
+                    <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Laboratory' : 'Allocate Section to Room'}</h3>
                     <p className="rooms-modal-subtitle">
-                      Assign {allocatingRoom.roomNumber} ({allocatingRoom.roomName}) to a B.Tech class section.
+                      {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this lab at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
                     </p>
                   </div>
                   <button
                     type="button"
                     className="rooms-modal-close"
-                    onClick={() => setAllocatingRoom(null)}
+                    onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}
                   >
                     <FiX />
                   </button>
@@ -7656,7 +8597,14 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     </div>
 
                     <div className="rooms-form-group" style={{ marginTop: '16px' }}>
-                      <label>Select Section to Allocate</label>
+                      {isLaboratoryRoom(allocatingRoom) ? (
+                        <div>
+                          {labAllocationError && <p role="alert">{labAllocationError}</p>}
+                          {labReady ? (
+                            <LabSectionPicker candidates={labCandidates} selectedIds={labSectionIds} setSelectedIds={setLabSectionIds} busy={allocationBusy} />
+                          ) : allocationBusy && <p role="status">Loading sections…</p>}
+                        </div>
+                      ) : (<> <label>Select Section to Allocate</label>
                       <SearchableSelect
                         label="Section"
                         value={selectedSectionId}
@@ -7668,7 +8616,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                         placeholder="Select an unallocated class section..."
                         searchPlaceholder="Search section, course, or branch..."
                         noOptionsMessage="No matching sections available."
-                      />
+                      /> </>)}
                     </div>
                   </div>
 
@@ -7676,12 +8624,12 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <button
                       type="button"
                       className="rooms-cancel-btn"
-                      onClick={() => setAllocatingRoom(null)}
+                      onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}
                     >
                       Cancel
                     </button>
-                    <button type="submit" className="rooms-submit-btn">
-                      <FiCheck /> Confirm Allocation
+                    <button type="submit" className="rooms-submit-btn" disabled={allocationBusy || (isLaboratoryRoom(allocatingRoom) && !labReady)}>
+                      <FiCheck /> {allocationBusy ? 'Saving / Loading…' : 'Confirm Allocation'}
                     </button>
                   </div>
                 </form>
@@ -8061,6 +9009,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
             filters={<div className="rooms-filters-group">
               <ProjectSelect
                 className="rooms-filter"
+                forceCustom
                 aria-label="Filter by room type"
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
@@ -8073,6 +9022,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
               <ProjectSelect
                 className="rooms-filter"
+                forceCustom
                 aria-label="Filter by building block"
                 value={blockFilter}
                 onChange={(e) => { setBlockFilter(e.target.value); setFloorFilter('') }}
@@ -8083,13 +9033,14 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                 ))}
               </ProjectSelect>
 
-              <ProjectSelect className="rooms-filter" aria-label="Filter by floor" value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)}>
+              <ProjectSelect className="rooms-filter" forceCustom aria-label="Filter by floor" value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)}>
                 <option value="">All Floors</option>
                 {[...new Set(rooms.filter((room) => !blockFilter || room.buildingBlock === blockFilter).map((room) => room.floor).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((floor) => <option key={floor} value={floor}>{floor}</option>)}
               </ProjectSelect>
 
               <ProjectSelect
                 className="rooms-filter"
+                forceCustom
                 aria-label="Filter by room status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -8191,7 +9142,16 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
                         {/* Section Allocation & Details (Course, Branch, Semester, Students) */}
                         <td className="table-center" data-no-overflow-tooltip title="">
-                          {room.assignedSection ? (
+                          {isLaboratoryRoom(room) ? (
+                            <div className="rooms-allocated-details">
+                              <span>{room.labSections?.length || 0} eligible sections</span>
+                              {!!room.labSections?.length && <small>{room.labSections.map(sec => sec.sectionCode || sec.sectionName).join(', ')}</small>}
+                              <div className="rooms-lab-actions">
+                                <button type="button" className="rooms-lab-action-btn" aria-haspopup="dialog" onClick={() => handleOpenAllocate(room)}><FiLink aria-hidden="true" /> Manage Sections</button>
+                                <LabSubjectMappings key={room.classroomId ?? room.id} room={room} />
+                              </div>
+                            </div>
+                          ) : room.assignedSection ? (
                             <div className="rooms-allocated-wrapper">
                               <div className="rooms-allocated-details">
                                 <div className="rooms-allocated-top">
@@ -8284,22 +9244,22 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         {/* QUICK ALLOCATE SECTION MODAL */}
         {/* ============================================================== */}
         {allocatingRoom && (
-          <div className="rooms-modal-backdrop" onClick={() => setAllocatingRoom(null)}>
+          <div className="rooms-modal-backdrop" onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}>
             <div className="rooms-modal-card rooms-allocate-modal" onClick={(e) => e.stopPropagation()}>
               <div className="rooms-modal-header">
                 <div className="rooms-modal-header-icon">
                   <FiLink />
                 </div>
                 <div>
-                  <h3 className="rooms-modal-title">Allocate Section to Room</h3>
+                  <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Laboratory' : 'Allocate Section to Room'}</h3>
                   <p className="rooms-modal-subtitle">
-                    Assign {allocatingRoom.roomNumber} ({allocatingRoom.roomName}) to a B.Tech class section.
+                    {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this lab at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
                   </p>
                 </div>
                 <button
                   type="button"
                   className="rooms-modal-close"
-                  onClick={() => setAllocatingRoom(null)}
+                  onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}
                 >
                   <FiX />
                 </button>
@@ -8319,7 +9279,14 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   </div>
 
                   <div className="rooms-form-group" style={{ marginTop: '16px' }}>
-                    <label>Select Section to Allocate</label>
+                    {isLaboratoryRoom(allocatingRoom) ? (
+                        <div>
+                          {labAllocationError && <p role="alert">{labAllocationError}</p>}
+                          {labReady ? (
+                            <LabSectionPicker candidates={labCandidates} selectedIds={labSectionIds} setSelectedIds={setLabSectionIds} busy={allocationBusy} />
+                          ) : allocationBusy && <p role="status">Loading sections…</p>}
+                        </div>
+                      ) : (<> <label>Select Section to Allocate</label>
                     <SearchableSelect
                       label="Section"
                       value={selectedSectionId}
@@ -8331,7 +9298,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                       placeholder="Select an unallocated class section..."
                       searchPlaceholder="Search section, course, or branch..."
                       noOptionsMessage="No matching sections available."
-                    />
+                    /> </>)}
                   </div>
                 </div>
 
@@ -8339,12 +9306,12 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   <button
                     type="button"
                     className="rooms-cancel-btn"
-                    onClick={() => setAllocatingRoom(null)}
+                    onClick={() => { if (!allocationBusy) setAllocatingRoom(null) }}
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="rooms-submit-btn">
-                    <FiCheck /> Confirm Allocation
+                  <button type="submit" className="rooms-submit-btn" disabled={allocationBusy || (isLaboratoryRoom(allocatingRoom) && !labReady)}>
+                    <FiCheck /> {allocationBusy ? 'Saving / Loading…' : 'Confirm Allocation'}
                   </button>
                 </div>
               </form>

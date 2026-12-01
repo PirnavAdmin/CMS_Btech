@@ -1,0 +1,304 @@
+[
+  {
+    "label": "Degree",
+    "programs": [
+      {
+        "name": "Bachelor of Commerce",
+        "label": "B.Com",
+        "code": "BCOM",
+        "type": "Undergraduate",
+        "durationYears": 3,
+        "totalSemesters": 6,
+        "departments": [
+          {
+            "code": "COM",
+            "name": "Commerce",
+            "branches": [
+              {
+                "code": "BCOMG",
+                "name": "B.Com General"
+              },
+              {
+                "code": "BCOMCA",
+                "name": "B.Com Computer Applications"
+              },
+              {
+                "code": "BCOMAF",
+                "name": "B.Com Accounting and Finance"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Master of Commerce",
+        "label": "M.Com",
+        "code": "MCOM",
+        "type": "Postgraduate",
+        "durationYears": 2,
+        "totalSemesters": 4,
+        "departments": [
+          {
+            "code": "COM",
+            "name": "Commerce",
+            "branches": [
+              {
+                "code": "MCOMG",
+                "name": "M.Com General"
+              },
+              {
+                "code": "MCOMF",
+                "name": "M.Com Finance"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Bachelor of Science",
+        "label": "B.Sc",
+        "code": "BSC",
+        "type": "Undergraduate",
+        "durationYears": 3,
+        "totalSemesters": 6,
+        "departments": [
+          {
+            "code": "MAT",
+            "name": "Mathematics",
+            "branches": [
+              {
+                "code": "BSCMAT",
+                "name": "B.Sc Mathematics"
+              }
+            ]
+          },
+          {
+            "code": "PHY",
+            "name": "Physics",
+            "branches": [
+              {
+                "code": "BSCPHY",
+                "name": "B.Sc Physics"
+              }
+            ]
+          },
+          {
+            "code": "CHE",
+            "name": "Chemistry",
+            "branches": [
+              {
+                "code": "BSCCHE",
+                "name": "B.Sc Chemistry"
+              }
+            ]
+          },
+          {
+            "code": "CS",
+            "name": "Computer Science",
+            "branches": [
+              {
+                "code": "BSCCS",
+                "name": "B.Sc Computer Science"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Master of Science",
+        "label": "M.Sc",
+        "code": "MSC",
+        "type": "Postgraduate",
+        "durationYears": 2,
+        "totalSemesters": 4,
+        "departments": [
+          {
+            "code": "MAT",
+            "name": "Mathematics",
+            "branches": [
+              {
+                "code": "MSCMAT",
+                "name": "M.Sc Mathematics"
+              }
+            ]
+          },
+          {
+            "code": "PHY",
+            "name": "Physics",
+            "branches": [
+              {
+                "code": "MSCPHY",
+                "name": "M.Sc Physics"
+              }
+            ]
+          },
+          {
+            "code": "CHE",
+            "name": "Chemistry",
+            "branches": [
+              {
+                "code": "MSCCHE",
+                "name": "M.Sc Chemistry"
+              }
+            ]
+          },
+          {
+            "code": "CS",
+            "name": "Computer Science",
+            "branches": [
+              {
+                "code": "MSCCS",
+                "name": "M.Sc Computer Science"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Engineering & Technology",
+    "programs": [
+      {
+        "name": "Bachelor of Technology",
+        "label": "B.Tech",
+        "code": "BTECH",
+        "type": "Undergraduate",
+        "durationYears": 4,
+        "totalSemesters": 8,
+        "departments": [
+          {
+            "code": "CSE",
+            "name": "Computer Science and Engineering",
+            "branches": [
+              {
+                "code": "CSE",
+                "name": "Computer Science and Engineering"
+              },
+              {
+                "code": "CSE-AIML",
+                "name": "CSE Artificial Intelligence and Machine Learning"
+              },
+              {
+                "code": "CSE-DS",
+                "name": "CSE Data Science"
+              }
+            ]
+          },
+          {
+            "code": "ECE",
+            "name": "Electronics and Communication Engineering",
+            "branches": [
+              {
+                "code": "ECE",
+                "name": "Electronics and Communication Engineering"
+              },
+              {
+                "code": "ECE-SS",
+                "name": "Signals and Systems"
+              }
+            ]
+          },
+          {
+            "code": "EEE",
+            "name": "Electrical and Electronics Engineering",
+            "branches": [
+              {
+                "code": "EEE",
+                "name": "Electrical and Electronics Engineering"
+              }
+            ]
+          },
+          {
+            "code": "ME",
+            "name": "Mechanical Engineering",
+            "branches": [
+              {
+                "code": "ME",
+                "name": "Mechanical Engineering"
+              }
+            ]
+          },
+          {
+            "code": "CE",
+            "name": "Civil Engineering",
+            "branches": [
+              {
+                "code": "CE",
+                "name": "Civil Engineering"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Master of Technology",
+        "label": "M.Tech",
+        "code": "MTECH",
+        "type": "Postgraduate",
+        "durationYears": 2,
+        "totalSemesters": 4,
+        "departments": [
+          {
+            "code": "CSE",
+            "name": "Computer Science and Engineering",
+            "branches": [
+              {
+                "code": "MTECH-CSE",
+                "name": "Computer Science and Engineering"
+              },
+              {
+                "code": "MTECH-AI",
+                "name": "Artificial Intelligence"
+              }
+            ]
+          },
+          {
+            "code": "ECE",
+            "name": "Electronics and Communication Engineering",
+            "branches": [
+              {
+                "code": "MTECH-VLSI",
+                "name": "VLSI Design"
+              },
+              {
+                "code": "MTECH-ES",
+                "name": "Embedded Systems"
+              }
+            ]
+          },
+          {
+            "code": "EEE",
+            "name": "Electrical and Electronics Engineering",
+            "branches": [
+              {
+                "code": "MTECH-PS",
+                "name": "Power Systems"
+              }
+            ]
+          },
+          {
+            "code": "ME",
+            "name": "Mechanical Engineering",
+            "branches": [
+              {
+                "code": "MTECH-TE",
+                "name": "Thermal Engineering"
+              }
+            ]
+          },
+          {
+            "code": "CE",
+            "name": "Civil Engineering",
+            "branches": [
+              {
+                "code": "MTECH-SE",
+                "name": "Structural Engineering"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
