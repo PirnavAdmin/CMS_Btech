@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://agencies-marie-faster-leading.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev '
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -1781,6 +1781,23 @@ export const feeCollectionApi = {
   allHistory: params => allFinancialPages(feeCollectionApi.history, params, 'paymentId'),
   allFines: params => allFinancialPages(feeCollectionApi.fines, params, 'fineId'),
 }
+export const studentFeePortalApi = {
+  getMyFees: async () => {
+    const data = dataResponse(await request(endpoint('/api/v1/fee-collection/me')))
+    if (!data || !data.profile || !Array.isArray(data.items) || !Array.isArray(data.payments)
+      || ['totalFee', 'totalPaid', 'balanceAmount'].some(key => typeof data[key] !== 'number' || !Number.isFinite(data[key]) || data[key] < 0)
+      || data.items.some(row => !Number.isSafeInteger(row.studentFeeId) || row.studentFeeId <= 0 || ['totalAmount', 'paidAmount', 'balanceAmount'].some(key => typeof row[key] !== 'number' || !Number.isFinite(row[key]) || row[key] < 0))
+      || data.payments.some(row => !Number.isSafeInteger(row.paymentId) || row.paymentId <= 0 || !Number.isSafeInteger(row.receiptId) || row.receiptId <= 0 || ['totalAmount', 'amountPaid'].some(key => typeof row[key] !== 'number' || !Number.isFinite(row[key]) || row[key] < 0))) {
+      throw new Error('Your fee information is incomplete. Refresh before using these balances.')
+    }
+    const totalFee = data.items.reduce((sum, row) => sum + row.totalAmount, 0)
+    const totalPaid = data.items.reduce((sum, row) => sum + row.paidAmount, 0)
+    if (Math.round(totalFee * 100) !== Math.round(data.totalFee * 100) || Math.round(totalPaid * 100) !== Math.round(data.totalPaid * 100) || Math.round(data.balanceAmount * 100) !== Math.max(0, Math.round((totalFee - totalPaid) * 100))) {
+      throw new Error('Your fee summary does not match the allocated fee records. Refresh before using these balances.')
+    }
+    return data
+  },
+}
 export const studentApi = {
   getAll: async (params) => listData(await request(withQuery(API_ENDPOINTS.students.list, params))), search: async (params) => listData(await request(withQuery(API_ENDPOINTS.students.search, params))),
   getById: async (id) => normalizeStudent(await request(API_ENDPOINTS.students.detail(requiredId(id, 'Student ID')))),
@@ -1868,6 +1885,13 @@ export const studentExaminationApi = {
     const id = requiredId(studentId, 'Student ID')
     return listData(await request(endpoint(`/api/v1/results/student/${id}`)))
   },
+}
+
+// Read-only student announcements. Student audience/college targeting must be
+// applied by the authenticated API; callers never submit a student identity.
+export const studentAnnouncementsApi = {
+  list: async params => listData(await request(withQuery(endpoint('/api/v1/announcements'), params))),
+  get: async id => normalizeRecord(await request(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}`))),
 }
 
 export async function lookupIndianPostOffices(pincode) {
