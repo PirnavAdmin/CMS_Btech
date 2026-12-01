@@ -1,10 +1,12 @@
-﻿namespace BTech.DTOs.StudentPromotion
+namespace BTech.DTOs.StudentPromotion
 {
     public sealed class PromotionResponseDto
     {
         public long PromotionId { get; set; }
 
         public long StudentId { get; set; }
+
+        public long? CollegeId { get; set; }
 
         public string StudentName { get; set; } = string.Empty;
 

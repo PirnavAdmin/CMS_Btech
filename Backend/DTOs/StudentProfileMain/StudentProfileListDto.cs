@@ -1,8 +1,9 @@
-﻿namespace BTech.DTOs.StudentProfileMain
+namespace BTech.DTOs.StudentProfileMain
 {
     public class StudentProfileListDto
     {
         public long StudentId { get; set; }
+        public long CollegeId { get; set; }
         public string? StudentCode { get; set; }
         public string? StudentName { get; set; }
         public string? ProfilePhoto { get; set; }

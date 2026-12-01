@@ -1,4 +1,4 @@
-﻿using BTech.DTOs.StudentPromotion;
+using BTech.DTOs.StudentPromotion;
 
 namespace BTech.Repositories.Interfaces
 {
@@ -37,5 +37,7 @@ namespace BTech.Repositories.Interfaces
 
         Task<IEnumerable<CompletePromotionHistoryDto>>
             GetCompletePromotionHistoryAsync(long studentId);
+
+        Task<long?> GetStudentCollegeIdAsync(long studentId);
     }
 }

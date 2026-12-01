@@ -33,13 +33,14 @@ namespace BTech.Controllers.V1
         public async Task<IActionResult> GetEligibleStudents(
             [FromQuery] long branchId,
             [FromQuery] long academicYearId,
-            [FromQuery] int semesterNumber)
+            [FromQuery] int semesterNumber,
+            [FromQuery] long? collegeId = null)
         {
             try
             {
                 var result =
                     await _service.GetEligibleStudentsAsync(
-                        CollegeDataScope.Resolve(HttpContext),
+                        CollegeDataScope.Resolve(HttpContext, collegeId),
                         branchId,
                         academicYearId,
                         semesterNumber);
@@ -79,7 +80,8 @@ namespace BTech.Controllers.V1
 
         [HttpGet("student-eligibility/{studentId:long}")]
         public async Task<IActionResult> GetStudentEligibility(
-            long studentId)
+            long studentId,
+            [FromQuery] long? collegeId = null)
         {
             try
             {
@@ -94,7 +96,7 @@ namespace BTech.Controllers.V1
 
                 var result =
                     await _service.GetStudentEligibilityAsync(
-                        CollegeDataScope.Resolve(HttpContext), studentId);
+                        CollegeDataScope.Resolve(HttpContext, collegeId), studentId);
 
                 if (result == null)
                 {
@@ -138,8 +140,10 @@ namespace BTech.Controllers.V1
 
         [HttpPost("promote")]
         public async Task<IActionResult> PromoteStudent(
-            [FromBody] PromoteStudentRequestDto request)
+            [FromBody] PromoteStudentRequestDto request,
+            [FromQuery] long? collegeId = null)
         {
+            var resolvedCollegeId = CollegeDataScope.Resolve(HttpContext, collegeId);
             try
             {
                 if (request == null)
@@ -175,7 +179,7 @@ namespace BTech.Controllers.V1
                 request.CreatedBy = changedBy.Value;
 
                 var result =
-                    await _service.PromoteStudentAsync(request);
+                    await _service.PromoteStudentAsync(request, resolvedCollegeId);
 
                 if (result == null)
                 {
@@ -347,12 +351,15 @@ namespace BTech.Controllers.V1
         public async Task<IActionResult> GetPromotedStudents(
             [FromQuery] long? branchId,
             [FromQuery] long? academicYearId,
-            [FromQuery] int? semesterNumber)
+            [FromQuery] int? semesterNumber,
+            [FromQuery] long? collegeId = null)
         {
+            var resolvedCollegeId = CollegeDataScope.Resolve(HttpContext, collegeId);
             try
             {
                 var result =
                     await _service.GetPromotedStudentsAsync(
+                        resolvedCollegeId,
                         branchId,
                         academicYearId,
                         semesterNumber);
@@ -389,8 +396,10 @@ namespace BTech.Controllers.V1
 
         [HttpGet("student/{studentId:long}/history")]
         public async Task<IActionResult> GetCompletePromotionHistory(
-            long studentId)
+            long studentId,
+            [FromQuery] long? collegeId = null)
         {
+            var resolvedCollegeId = CollegeDataScope.Resolve(HttpContext, collegeId);
             _logger.LogInformation(
                 "Complete promotion history API requested. StudentId={StudentId}",
                 studentId);
@@ -411,7 +420,7 @@ namespace BTech.Controllers.V1
                 }
 
                 var result = await _service
-                    .GetCompletePromotionHistoryAsync(studentId);
+                    .GetCompletePromotionHistoryAsync(resolvedCollegeId, studentId);
 
                 _logger.LogInformation(
                     "Complete promotion history API completed. StudentId={StudentId}, RecordCount={RecordCount}",
@@ -472,8 +481,10 @@ namespace BTech.Controllers.V1
 
         [HttpGet("history/{studentId:long}")]
         public async Task<IActionResult> GetPromotionHistory(
-            long studentId)
+            long studentId,
+            [FromQuery] long? collegeId = null)
         {
+            var resolvedCollegeId = CollegeDataScope.Resolve(HttpContext, collegeId);
             try
             {
                 if (studentId <= 0)
@@ -487,6 +498,7 @@ namespace BTech.Controllers.V1
 
                 var result =
                     await _service.GetPromotionHistoryAsync(
+                        resolvedCollegeId,
                         studentId);
 
                 return Ok(new
@@ -523,9 +535,10 @@ namespace BTech.Controllers.V1
         [HttpPut("eligibility-status/{studentId:long}")]
         public async Task<IActionResult> UpdateEligibilityStatus(
             long studentId,
-            [FromQuery] string eligibilityStatus)
+            [FromQuery] string eligibilityStatus,
+            [FromQuery] long? collegeId = null)
         {
-            var collegeId = CollegeDataScope.Resolve(HttpContext);
+            var resolvedCollegeId = CollegeDataScope.Resolve(HttpContext, collegeId);
             var reviewerId = CollegeDataScope.Actor(HttpContext);
             try
             {
@@ -548,7 +561,7 @@ namespace BTech.Controllers.V1
                 }
 
                 await _service.UpdateEligibilityStatusAsync(
-                    collegeId, studentId, eligibilityStatus, reviewerId);
+                    resolvedCollegeId, studentId, eligibilityStatus, reviewerId);
 
                 return Ok(new
                 {
@@ -559,7 +572,7 @@ namespace BTech.Controllers.V1
             catch (PromotionValidationException ex)
             {
                 _logger.LogWarning("Promotion review rejected. CollegeId={CollegeId}, StudentId={StudentId}, Reason={Reason}",
-                    collegeId, studentId, ex.Message);
+                    resolvedCollegeId, studentId, ex.Message);
 
                 return BadRequest(new
                 {
