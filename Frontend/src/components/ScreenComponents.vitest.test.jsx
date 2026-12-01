@@ -9,6 +9,8 @@ import FilterPanel from './FilterPanel'
 import PageHeader from './PageHeader'
 import StatusBadge from './StatusBadge'
 import ViewDialog from './ViewDialog'
+import LabSubjectMappings from './LabSubjectMappings'
+import { roomApi } from '../api/apiEndpoints'
 import { DetailsField, DetailsGrid } from './EntityDetails'
 
 const dialogMethods = Object.fromEntries(['showModal', 'close'].map(key => [key, Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, key)]))
@@ -25,6 +27,25 @@ afterEach(() => {
  }
 })
 const rows = [{ id: 'a', name: 'Room 10', capacity: 10 }, { id: 'b', name: 'Room 2', capacity: 2 }, { id: 'c', name: 'Room 1', capacity: 1 }]
+
+test('Manage Subjects opens a lab dialog and saves the selected section-subject pair', async () => {
+ const subject = { sectionId: 3, subjectId: 7, sectionCode: 'CSE-A', subjectCode: 'CSE-LAB', subjectName: 'Programming Lab' }
+ const load = vi.spyOn(roomApi, 'getLabSubjects').mockResolvedValue([{ ...subject, selected: false }])
+ const save = vi.spyOn(roomApi, 'saveLabSubjects').mockResolvedValue([{ ...subject, selected: true }])
+ render(<LabSubjectMappings room={{ classroomId: 12, roomNumber: 'LAB-12', roomName: 'Computer Lab' }} />)
+ expect(screen.queryByRole('dialog')).toBeNull()
+ expect(load).not.toHaveBeenCalled()
+
+ fireEvent.click(screen.getByRole('button', { name: 'Manage Subjects' }))
+ const popup = within(screen.getByRole('dialog', { name: 'Manage Lab Subjects' }))
+ fireEvent.click(await popup.findByRole('checkbox', { name: /CSE-A.*Programming Lab/ }))
+ fireEvent.click(popup.getByRole('button', { name: 'Save Subjects' }))
+ await popup.findByText('Laboratory subject mappings saved.')
+ expect(save).toHaveBeenCalledWith(12, load.mock.calls[0][1], [{ sectionId: 3, subjectId: 7 }])
+
+ fireEvent.click(popup.getByRole('button', { name: 'Close', exact: true }))
+ expect(screen.queryByRole('dialog')).toBeNull()
+})
 const columns = [{ key: 'name', label: 'Name', sortable: true }, { key: 'capacity', label: 'Capacity', sortable: true }]
 function TableHarness() {
  const [page, setPage] = useState(1)

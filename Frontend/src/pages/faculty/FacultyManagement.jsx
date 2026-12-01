@@ -1,3 +1,4 @@
+import { COURSE_DEPARTMENT, departmentTypeOf, NON_COURSE_DEPARTMENT } from '../../utils/departmentType'
 import { calculateCompletion, completionSchemas } from '../../utils/recordCompletion'
 import { CompletionIndicator, CompletionSummary, ResumeSetupAction } from '../../components/RecordCompletion'
 import PayrollWorkspace from './PayrollWorkspace'
@@ -2172,6 +2173,7 @@ function Field({ field, data, errors, update, native = false, collegeOptions = [
   const [key, label, type, required] = field
   const id = 'fm-' + key
   const isNonTeaching = data.employeeCategory === 'Non-Teaching'
+  const departmentLabel = data.id ? 'departments' : isNonTeaching ? 'Non-Course departments' : 'Course departments'
   const displayLabel = key === 'employeeId' ? (isNonTeaching ? 'Staff ID' : 'Faculty ID') : (key === 'fullName' ? (isNonTeaching ? 'Staff Full Name' : 'Faculty Full Name') : label)
   const fieldError = errors[key] || (['email', 'personalEmail'].includes(key) && touched[key] ? liveErrors[key] : '')
   const props = { id, value: data[key] ?? '', onChange: event => update(key, event.target.value), onBlur: () => { if (['email', 'personalEmail'].includes(key)) markTouched?.(key) }, 'aria-invalid': Boolean(fieldError), 'aria-describedby': fieldError ? id + '-error' : undefined, required: Boolean(required) }
@@ -2214,7 +2216,7 @@ function Field({ field, data, errors, update, native = false, collegeOptions = [
   return (
     <>
       <div className={'fm-field ' + (type === 'textarea' ? 'fm-wide' : '') + (key === 'gender' ? ' fm-gender' : '')}><label htmlFor={Array.isArray(type) && !native ? undefined : id}>{displayLabel}{required && <span className="fm-required" aria-hidden="true"> *</span>}</label>
-        {type === 'college' || type === 'department' ? <SearchableSelect menuPlacement="bottom" label={displayLabel} value={data[key] || ''} options={type === 'college' ? collegeOptions : departmentOptions} onChange={value => update(key, value)} required={required} error={Boolean(errors[key])} placeholder={departmentLoading && type === 'department' ? 'Loading departments...' : 'Select ' + displayLabel.toLowerCase()} noOptionsMessage={type === 'department' ? (departmentLoading ? 'Loading departments...' : departmentLoadError || 'No active departments are available for this college.') : 'No matching options found.'} /> : Array.isArray(type) ? (() => {
+        {type === 'college' || type === 'department' ? <SearchableSelect menuPlacement="bottom" label={displayLabel} value={data[key] || ''} options={type === 'college' ? collegeOptions : departmentOptions} onChange={value => update(key, value)} required={required} error={Boolean(errors[key])} placeholder={departmentLoading && type === 'department' ? 'Loading departments...' : 'Select ' + displayLabel.toLowerCase()} noOptionsMessage={type === 'department' ? (departmentLoading ? 'Loading departments...' : departmentLoadError || `No active ${departmentLabel} are available for this college.`) : 'No matching options found.'} /> : Array.isArray(type) ? (() => {
           const effectiveOptions = key === 'designation' ? getDesignationOptions(data.employeeCategory) : type
           return native ? <ProjectSelect {...props}><option value="">Select {displayLabel.toLowerCase()}</option>{effectiveOptions.map(value => <option key={value}>{value}</option>)}</ProjectSelect> : <SearchableSelect placement="bottom" label={displayLabel} value={data[key] || ''} options={effectiveOptions} onChange={value => update(key, value)} required={required} error={Boolean(errors[key])} placeholder={'Select ' + displayLabel.toLowerCase()} hideSearch />
         })() : type === 'textarea' ? <textarea {...props} rows={2} /> : <input {...props} type={type === 'readonly' ? 'text' : type} placeholder={['email', 'personalEmail'].includes(key) ? 'name@gmail.com' : undefined} readOnly={type === 'readonly'} max={type === 'date' ? today() : key === 'passingYear' ? new Date().getFullYear() : key === 'weeklyHours' ? 60 : type === 'number' ? 80 : undefined} min={key === 'joiningDate' ? joiningDateMinimum(data.dob) : key === 'passingYear' ? 1950 : type === 'number' ? 0 : undefined} step={key === 'passingYear' ? 1 : type === 'number' ? 0.5 : undefined} inputMode={type === 'tel' || key === 'pincode' ? 'numeric' : undefined} />}
@@ -2381,6 +2383,10 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
   const [errors, setErrors] = useState({})
   const [touched, setTouched] = useState({})
   const markTouched = key => setTouched(prev => ({ ...prev, [key]: true }))
+  const requiredDepartmentType = data.employeeCategory === 'Non-Teaching' ? NON_COURSE_DEPARTMENT : COURSE_DEPARTMENT
+  const formDepartmentOptions = initial?.id
+    ? departmentOptions
+    : departmentOptions.filter(option => option.departmentType === requiredDepartmentType)
   const basicTeaching = !initial?.id && isInitialNonTeaching === false && data.employeeCategory === 'Teaching'
   const categorySections = data.employeeCategory === 'Non-Teaching' ? nonTeachingStaffFormSections : teachingFacultyFormSections
   const formSections = categorySections.map(section => ({
@@ -2534,7 +2540,7 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
             {section ? (
               <div className="fm-form-grid">
                 {section.fields.map(field => (
-                  <Field key={field[0]} field={field[0] === 'employeeCategory' && ['Teaching', 'Non-Teaching'].includes(initial.employeeCategory) ? [field[0], field[1], 'readonly', field[3]] : field} data={data} errors={errors} update={update} collegeOptions={collegeOptions} departmentOptions={departmentOptions} departmentLoading={departmentLoading} departmentLoadError={departmentLoadError} touched={touched} liveErrors={liveErrors} markTouched={markTouched} />
+                  <Field key={field[0]} field={field[0] === 'employeeCategory' && ['Teaching', 'Non-Teaching'].includes(initial.employeeCategory) ? [field[0], field[1], 'readonly', field[3]] : field} data={data} errors={errors} update={update} collegeOptions={collegeOptions} departmentOptions={formDepartmentOptions} departmentLoading={departmentLoading} departmentLoadError={departmentLoadError} touched={touched} liveErrors={liveErrors} markTouched={markTouched} />
                 ))}
               </div>
             ) : (
@@ -2696,6 +2702,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
         value: String(row.departmentId ?? row.DepartmentId ?? row.id ?? row.Id ?? ''),
         label: row.departmentName ?? row.DepartmentName ?? row.name ?? row.Name ?? '',
         collegeId: row.collegeId ?? row.CollegeId,
+        departmentType: departmentTypeOf(row),
       })).filter(option => option.value && option.value !== 'undefined' && option.label))
     }).catch(error => {
       if (active) {
