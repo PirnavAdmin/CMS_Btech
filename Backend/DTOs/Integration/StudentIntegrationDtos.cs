@@ -176,15 +176,22 @@ namespace BTech.DTOs.Integration
     {
         public long PromotionId { get; set; }
         public long StudentId { get; set; }
+        public long CollegeId { get; set; }
         public string StudentCode { get; set; } = string.Empty;
         public string StudentName { get; set; } = string.Empty;
         public string? RollNumber { get; set; }
         public string? RegistrationNumber { get; set; }
         public string? AdmissionNumber { get; set; }
+        public long? FromAcademicYearId { get; set; }
+        public long? ToAcademicYearId { get; set; }
         public string? FromAcademicYearName { get; set; }
         public string? ToAcademicYearName { get; set; }
+        public long? FromCourseId { get; set; }
+        public long? ToCourseId { get; set; }
         public string? FromCourseName { get; set; }
         public string? ToCourseName { get; set; }
+        public long? FromBranchId { get; set; }
+        public long? ToBranchId { get; set; }
         public string? FromBranchName { get; set; }
         public string? ToBranchName { get; set; }
         public int? FromSemester { get; set; }

@@ -67,7 +67,8 @@ namespace BTech.Services
         // =====================================================
 
         public async Task<PromotionResponseDto?> PromoteStudentAsync(
-            PromoteStudentRequestDto request)
+            PromoteStudentRequestDto request,
+            long? collegeId = null)
         {
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
@@ -75,6 +76,15 @@ namespace BTech.Services
             if (request.StudentId <= 0)
                 throw new ArgumentException(
                     "A valid student ID is required.");
+
+            if (collegeId.HasValue)
+            {
+                var studentCollegeId = await _repository.GetStudentCollegeIdAsync(request.StudentId);
+                if (!studentCollegeId.HasValue)
+                    throw new ArgumentException("Active student was not found.");
+                if (studentCollegeId.Value != collegeId.Value)
+                    throw new ContractException(403, "CROSS_COLLEGE_ACCESS", "Cross-college access is not permitted.");
+            }
 
             /*
              * IMPORTANT
@@ -175,6 +185,7 @@ namespace BTech.Services
         // =====================================================
 
         public async Task<List<PromotionResponseDto>> GetPromotedStudentsAsync(
+            long? collegeId,
             long? branchId,
             long? academicYearId,
             int? semesterNumber)
@@ -184,6 +195,11 @@ namespace BTech.Services
                 .Where(p =>
                     p.PromotionStatus == "APPROVED" &&
                     p.DeletedAt == null);
+
+            if (collegeId.HasValue)
+            {
+                query = query.Where(p => p.CollegeId == collegeId.Value);
+            }
 
             if (branchId.HasValue)
             {
@@ -223,6 +239,7 @@ namespace BTech.Services
             {
                 PromotionId = p.PromotionId,
                 StudentId = p.StudentId,
+                CollegeId = p.CollegeId,
                 StudentName = p.Student?.FullName ?? string.Empty,
                 BranchId = p.BranchId,
                 AcademicYearId = p.AcademicYearId,
@@ -252,19 +269,36 @@ namespace BTech.Services
         // =====================================================
 
         public async Task<List<PromotionResponseDto>> GetPromotionHistoryAsync(
+            long? collegeId,
             long studentId)
         {
             if (studentId <= 0)
                 throw new ArgumentException(
                     "A valid student ID is required.");
 
-            var promotions = await _context.StudentPromotions
+            if (collegeId.HasValue)
+            {
+                var studentCollegeId = await _repository.GetStudentCollegeIdAsync(studentId);
+                if (!studentCollegeId.HasValue)
+                    return new List<PromotionResponseDto>();
+                if (studentCollegeId.Value != collegeId.Value)
+                    throw new ContractException(403, "CROSS_COLLEGE_ACCESS", "Cross-college access is not permitted.");
+            }
+
+            var query = _context.StudentPromotions
                 .AsNoTracking()
                 .Include(p => p.Student)
                 .Where(p =>
                     p.StudentId == studentId &&
                     p.PromotionType != "ELIGIBILITY_REVIEW" &&
-                    p.DeletedAt == null)
+                    p.DeletedAt == null);
+
+            if (collegeId.HasValue)
+            {
+                query = query.Where(p => p.CollegeId == null || p.CollegeId == collegeId.Value);
+            }
+
+            var promotions = await query
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync();
 
@@ -272,6 +306,7 @@ namespace BTech.Services
             {
                 PromotionId = p.PromotionId,
                 StudentId = p.StudentId,
+                CollegeId = p.CollegeId,
                 StudentName = p.Student?.FullName ?? string.Empty,
                 BranchId = p.BranchId,
                 AcademicYearId = p.AcademicYearId,
@@ -301,7 +336,7 @@ namespace BTech.Services
         // =====================================================
 
         public async Task<List<CompletePromotionHistoryDto>>
-            GetCompletePromotionHistoryAsync(long studentId)
+            GetCompletePromotionHistoryAsync(long? collegeId, long studentId)
         {
             if (studentId <= 0)
             {
@@ -314,6 +349,15 @@ namespace BTech.Services
                     nameof(studentId));
             }
 
+            if (collegeId.HasValue)
+            {
+                var studentCollegeId = await _repository.GetStudentCollegeIdAsync(studentId);
+                if (!studentCollegeId.HasValue)
+                    return new List<CompletePromotionHistoryDto>();
+                if (studentCollegeId.Value != collegeId.Value)
+                    throw new ContractException(403, "CROSS_COLLEGE_ACCESS", "Cross-college access is not permitted.");
+            }
+
             _logger.LogInformation(
                 "Retrieving complete promotion history. StudentId={StudentId}",
                 studentId);
@@ -323,7 +367,9 @@ namespace BTech.Services
                 var result = await _repository
                     .GetCompletePromotionHistoryAsync(studentId);
 
-                var history = result.ToList();
+                var history = collegeId.HasValue
+                    ? result.Where(h => h.CollegeId == collegeId.Value).ToList()
+                    : result.ToList();
 
                 _logger.LogInformation(
                     "Complete promotion history retrieved successfully. StudentId={StudentId}, RecordCount={RecordCount}",
@@ -331,6 +377,10 @@ namespace BTech.Services
                     history.Count);
 
                 return history;
+            }
+            catch (ContractException)
+            {
+                throw;
             }
             catch (ArgumentException)
             {

@@ -286,6 +286,7 @@ export default function StudentPromotion() {
   const {
     activeAcademicYears,
     selectedCollegeId,
+    selectedCollege,
     selectedAcademicYearId: contextAcademicYearId,
     activeCourses,
     loading: academicLoading,
@@ -466,11 +467,13 @@ export default function StudentPromotion() {
 
     const semNum = Number(targetSem) || 1
     const nextSemLabel = isFinalSemester ? 'Degree completion review' : `Semester ${semNum + 1}`
+    const collegeDisplayName = selectedCollege?.name || selectedCollege?.collegeName || 'Demo College'
 
     const demo = [
       {
         id: 'demo-23B91A0501',
         studentId: 'demo-23B91A0501',
+        collegeId: selectedCollegeId || '',
         isDemo: true,
         rollNumber: '23B91A0501',
         registrationNumber: 'REG20230501',
@@ -494,6 +497,8 @@ export default function StudentPromotion() {
         status: 'eligible',
         reason: 'Satisfies all requirements: 88% attendance, 100% credits cleared, 0 active backlogs.',
         academic: {
+          collegeId: selectedCollegeId || '',
+          college: collegeDisplayName,
           course: courseDisplayName,
           branch: branchDisplayName,
           semester: `Semester ${semNum}`,
@@ -502,12 +507,13 @@ export default function StudentPromotion() {
           section: 'Section A',
         },
         personal: { fullName: 'Aarav Sharma' },
-        college: 'Raghavendra Engineering College',
+        college: collegeDisplayName,
         academicYear: yearDisplayName,
       },
       {
         id: 'demo-23B91A0514',
         studentId: 'demo-23B91A0514',
+        collegeId: selectedCollegeId || '',
         isDemo: true,
         rollNumber: '23B91A0514',
         registrationNumber: 'REG20230514',
@@ -531,6 +537,8 @@ export default function StudentPromotion() {
         status: 'eligible',
         reason: 'Attendance 71% in condonation bracket (65%-75%). Medical condonation approved by Principal.',
         academic: {
+          collegeId: selectedCollegeId || '',
+          college: collegeDisplayName,
           course: courseDisplayName,
           branch: branchDisplayName,
           semester: `Semester ${semNum}`,
@@ -539,12 +547,13 @@ export default function StudentPromotion() {
           section: 'Section A',
         },
         personal: { fullName: 'Pooja Verma' },
-        college: 'Raghavendra Engineering College',
+        college: collegeDisplayName,
         academicYear: yearDisplayName,
       },
       {
         id: 'demo-23B91A0529',
         studentId: 'demo-23B91A0529',
+        collegeId: selectedCollegeId || '',
         isDemo: true,
         rollNumber: '23B91A0529',
         registrationNumber: 'REG20230529',
@@ -568,6 +577,8 @@ export default function StudentPromotion() {
         status: 'ineligible',
         reason: 'Detained due to attendance shortage (< 65%). Required to repeat current semester.',
         academic: {
+          collegeId: selectedCollegeId || '',
+          college: collegeDisplayName,
           course: courseDisplayName,
           branch: branchDisplayName,
           semester: `Semester ${semNum}`,
@@ -576,12 +587,13 @@ export default function StudentPromotion() {
           section: 'Section B',
         },
         personal: { fullName: 'Karthik Reddy' },
-        college: 'Raghavendra Engineering College',
+        college: collegeDisplayName,
         academicYear: yearDisplayName,
       },
       {
         id: 'demo-23B91A0542',
         studentId: 'demo-23B91A0542',
+        collegeId: selectedCollegeId || '',
         isDemo: true,
         rollNumber: '23B91A0542',
         registrationNumber: 'REG20230542',
@@ -605,6 +617,8 @@ export default function StudentPromotion() {
         status: 'ineligible',
         reason: 'Credit deficit: Earned only 16 of 40 credits (< 50% cutoff) with 5 backlogs.',
         academic: {
+          collegeId: selectedCollegeId || '',
+          college: collegeDisplayName,
           course: courseDisplayName,
           branch: branchDisplayName,
           semester: `Semester ${semNum}`,
@@ -613,7 +627,7 @@ export default function StudentPromotion() {
           section: 'Section B',
         },
         personal: { fullName: 'Sneha Patil' },
-        college: 'Raghavendra Engineering College',
+        college: collegeDisplayName,
         academicYear: yearDisplayName,
       },
     ]
@@ -628,13 +642,13 @@ export default function StudentPromotion() {
     setNotice('Loaded 4 realistic demo students for Semester Advancement review!', 'success')
   }, [
     selectedAcademicYearId, courseId, selectedBranchId, selectedSemesterNumber,
-    activeAcademicYears, activeCourses, getBranchesForCourse, availableBranches, selectedCollegeId, isFinalSemester, setNotice,
+    activeAcademicYears, activeCourses, getBranchesForCourse, availableBranches, selectedCollegeId, selectedCollege, isFinalSemester, setNotice,
   ])
 
   // Load Promotion Scope Students & History
   const loadPromotionData = useCallback(async (forceRefresh = false) => {
     setIsDemoMode(false)
-    if (!selectedBranchId || !selectedAcademicYearId || !selectedSemesterNumber) {
+    if (!selectedCollegeId || !selectedBranchId || !selectedAcademicYearId || !selectedSemesterNumber) {
       setStudents([])
       return
     }
@@ -649,8 +663,16 @@ export default function StudentPromotion() {
       const selectedSemester = availableSemesters.find((s) => Number(s.semesterNumber || s.id) === semNumber)
       const selectedYear = activeAcademicYears.find((y) => String(y.id) === String(selectedAcademicYearId))
 
+      const rowCollegeId = (row) => row?.collegeId ?? row?.CollegeId ?? row?.admission?.collegeId ?? row?.academic?.collegeId ?? ''
+      const matchesSelectedCollege = (row) => {
+        if (!selectedCollegeId) return true
+        const cId = rowCollegeId(row)
+        return !cId || String(cId) === String(selectedCollegeId)
+      }
+
       // Load matching students from studentService
-      const profiles = await studentService.getStudentsByScope({
+      const profiles = (await studentService.getStudentsByScope({
+        collegeId: selectedCollegeId,
         academicYearId: selectedAcademicYearId,
         academicYear: selectedYear?.name,
         courseId,
@@ -662,15 +684,16 @@ export default function StudentPromotion() {
         branchCode: selectedBranch?.code,
         semester: selectedSemester?.semesterName || `Semester ${semNumber}`,
         forceRefresh,
-      })
+      })).filter(matchesSelectedCollege)
 
       let eligibilityRows = []
       try {
-        eligibilityRows = await studentPromotionApi.getEligibleStudents({
+        eligibilityRows = (await studentPromotionApi.getEligibleStudents({
+          collegeId: selectedCollegeId,
           branchId: selectedBranchId,
           academicYearId: selectedAcademicYearId,
           semesterNumber: selectedSemesterNumber,
-        })
+        }) || []).filter(matchesSelectedCollege)
       } catch (eligErr) {
         console.warn('Backend getEligibleStudents unavailable or returned empty:', eligErr)
       }
@@ -717,12 +740,14 @@ export default function StudentPromotion() {
           scopedProfiles.push({
             id: studentId,
             studentId,
+            collegeId: selectedCollegeId,
             name: student.name,
             fullName: student.name,
             rollNumber: student.rollNumber,
             registrationNumber: student.registrationNumber,
             status: 'Active',
             academic: {
+              collegeId: selectedCollegeId,
               course: selectedCourse?.name || '',
               courseId,
               branch: selectedBranch?.name || '',
@@ -748,12 +773,14 @@ export default function StudentPromotion() {
         scopedProfiles.push({
           id: studentId,
           studentId,
+          collegeId: rowCollegeId(row) || selectedCollegeId,
           name: row.studentName || row.name || 'Student',
           fullName: row.studentName || row.name || 'Student',
           rollNumber: row.rollNumber || '',
           registrationNumber: row.registrationNumber || '',
           status: 'Active',
           academic: {
+            collegeId: rowCollegeId(row) || selectedCollegeId,
             course: row.courseName || selectedCourse?.name || '',
             courseId,
             branch: row.branchName || selectedBranch?.name || '',
@@ -770,7 +797,7 @@ export default function StudentPromotion() {
       })
 
       // Normalize into promotion directory candidate rows
-      const promotionCandidates = scopedProfiles.map((p) => {
+      const promotionCandidates = scopedProfiles.filter(matchesSelectedCollege).map((p) => {
         const acad = p.academic || {}
         const pers = p.personal || {}
         const semNum = Number(selectedSemesterNumber)
@@ -792,11 +819,13 @@ export default function StudentPromotion() {
           'Student'
         const rollNo = acad.rollNumber || p.rollNumber || ''
         const regNo = p.registrationNumber || p.application?.registrationNumber || p.application?.number || rollNo || ''
+        const resolvedColId = rowCollegeId(p) || rowCollegeId(serverRecord) || selectedCollegeId || ''
 
         return {
           id: p.studentId || p.id,
           studentId: p.studentId || p.id,
           ...(serverRecord || {}),
+          collegeId: resolvedColId,
           studentName: serverRecord?.studentName || fullName,
           fullName: serverRecord?.studentName || fullName,
           name: serverRecord?.studentName || fullName,
@@ -826,8 +855,8 @@ export default function StudentPromotion() {
 
       // Load History with student profile enrichment
       const [hist, allProfiles] = await Promise.all([
-        promotionService.getHistory(),
-        studentService.getAllProfiles(),
+        promotionService.getHistory({ collegeId: selectedCollegeId }),
+        studentService.getAllProfiles({ collegeId: selectedCollegeId, forceRefresh }),
       ])
       const profileById = new Map((allProfiles || []).map((p) => [String(p.studentId || p.id), p]))
       const profileByName = new Map(
@@ -837,7 +866,7 @@ export default function StudentPromotion() {
         ])
       )
 
-      const enrichedHist = (hist || []).map((h) => {
+      const enrichedHist = (hist || []).filter(matchesSelectedCollege).map((h) => {
         const matched =
           profileById.get(String(h.studentId || h.id)) ||
           profileByName.get(String(h.studentName || '').trim().toLowerCase())
@@ -861,9 +890,11 @@ export default function StudentPromotion() {
           matched?.application?.number ||
           rollNo ||
           ''
+        const resolvedHistCollegeId = rowCollegeId(h) || rowCollegeId(matched) || selectedCollegeId || ''
 
         return {
           ...h,
+          collegeId: resolvedHistCollegeId,
           studentName: sName,
           fullName: sName,
           name: sName,
@@ -878,7 +909,7 @@ export default function StudentPromotion() {
           academic: matched?.academic || h.academic || {},
           photo: matched?.photo || matched?.personal?.photo || h.photo || '',
         }
-      })
+      }).filter(matchesSelectedCollege)
       if (version !== loadVersion.current || currentScope.current !== scopeKey) return
       setHistory(newestFirst('promotions', enrichedHist))
 
@@ -890,7 +921,7 @@ export default function StudentPromotion() {
       const semesterNo = (value) => Number(String(value ?? '').replace(/\D/g, '')) || 0
       const promotedFromScope = new Set(
         enrichedHist
-          .filter((row) => /promoted|graduated|completed/i.test(String(row.status || '')) && semesterNo(row.fromSemester || row.currentSemester) === selectedSemesterNo && String(row.fromAcademicYearName || '') === String(selectedYear?.name || '') && String(row.fromBranchName || row.branch || '') === String(selectedBranch?.name || ''))
+          .filter((row) => matchesSelectedCollege(row) && /promoted|graduated|completed/i.test(String(row.status || '')) && semesterNo(row.fromSemester || row.currentSemester) === selectedSemesterNo && String(row.fromAcademicYearName || '') === String(selectedYear?.name || '') && String(row.fromBranchName || row.branch || '') === String(selectedBranch?.name || ''))
           .map(historyStudentId)
           .filter(Boolean)
       )
@@ -902,6 +933,16 @@ export default function StudentPromotion() {
       if (version === loadVersion.current) setLoading((x) => ({ ...x, list: false }))
     }
   }, [selectedBranchId, selectedAcademicYearId, selectedSemesterNumber, courseId, activeCourses, availableBranches, availableSemesters, activeAcademicYears, getSectionsForScope, selectedCollegeId, scopeKey, isFinalSemester])
+
+  useEffect(() => {
+    setStudents([])
+    setLoadedScope('')
+    setIsDemoMode(false)
+    setHistory([])
+    setReview(null)
+    setHistoryError('')
+    setHistPage(1)
+  }, [selectedCollegeId, setHistory])
 
   useEffect(() => {
     loadVersion.current += 1
@@ -917,10 +958,15 @@ export default function StudentPromotion() {
     if (tab !== 'history' || scopeReady || !selectedCollegeId) return undefined
     let active = true
     setHistoryError('')
-    promotionService.getHistory().then(rows => {
+    promotionService.getHistory({ collegeId: selectedCollegeId }).then(rows => {
       if (active) {
-        setHistory(newestFirst('promotions', rows.map(row => ({
+        const scopedRows = (rows || []).filter(row => {
+          const cId = row?.collegeId ?? row?.CollegeId
+          return !cId || String(cId) === String(selectedCollegeId)
+        })
+        setHistory(newestFirst('promotions', scopedRows.map(row => ({
           ...row,
+          collegeId: row?.collegeId ?? row?.CollegeId ?? selectedCollegeId,
           fromSemester: formatSemesterLabel(row.fromSemester || row.currentSemester),
           toSemester: formatSemesterLabel(row.toSemester || row.nextSemester),
         }))))
@@ -1039,6 +1085,7 @@ export default function StudentPromotion() {
       const isDegreeCompletion = isDegreeReview
 
       const result = await promotionService.promoteBulk(currentRows, {
+        collegeId: selectedCollegeId,
         branchId: selectedBranchId,
         currentAcademicYearId: selectedAcademicYearId,
         currentAcademicYear: selectedYear?.name,
@@ -1729,7 +1776,7 @@ export default function StudentPromotion() {
               return
             }
             try {
-              const normalized = await promotionService.setEligibilityStatus(review.studentId || review.id, status)
+              const normalized = await promotionService.setEligibilityStatus(review.studentId || review.id, status, selectedCollegeId)
               setStudents((prev) => prev.map((s) => (
                 idOf(s) === idOf(review)
                   ? { ...s, eligibilityStatus: normalized, eligibilityLabel: normalized, status: normalized,
