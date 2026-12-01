@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { FacultyManagement } from '../pages/faculty/FacultyManagement'
 import facultyService from '../services/facultyService'
-import { academicYearApi } from '../api/apiEndpoints'
+import { academicYearApi, departmentApi } from '../api/apiEndpoints'
 const fixture = vi.hoisted(() => ({ edit: true, rows: [], scope: rows => rows.filter(row => String(row.collegeId) === '7') }))
 vi.mock('../layouts/DashboardLayout', () => ({ default: ({ children }) => children }))
 vi.mock('../context/AcademicContext', () => ({ useAcademic: () => ({ selectedCollegeId: '7', selectedAcademicYearId: '2', scopeRecords: fixture.scope }) }))
@@ -134,6 +134,25 @@ test('non-teaching form uses its own staff fields and excludes teaching-only exp
   fireEvent.click(steps.getByRole('button', { name: /Academic Details/ }))
   expect(dialog.queryByLabelText(/Teaching Experience/)).toBeNull()
   expect(dialog.getByLabelText(/Industry Experience/)).toBeTruthy()
+})
+
+test.each([
+  ['Non-Teaching', 'Add Non-Teaching Staff', ['Library']],
+  ['Teaching', 'Add Teaching Faculty', ['Engineering', 'Legacy Department']],
+])('adding %s employees offers only eligible active departments', async (category, title, expected) => {
+  departmentApi.getAll.mockResolvedValueOnce([
+    { departmentId: 2, collegeId: 7, departmentName: 'Engineering', status: 1, departmentType: 'COURSE' },
+    { departmentId: 3, collegeId: 7, departmentName: 'Library', status: 1, departmentType: 'NON_COURSE' },
+    { departmentId: 4, collegeId: 7, departmentName: 'Closed Office', status: 0, departmentType: 'NON_COURSE' },
+    { departmentId: 5, collegeId: 7, departmentName: 'Legacy Department', status: 1 },
+    { departmentId: 6, collegeId: 7, departmentName: 'Closed Course Department', status: 0, departmentType: 'COURSE' },
+  ])
+  mount(`/faculty/new?category=${category}`)
+  const dialog = within(await screen.findByRole('dialog', { name: title }))
+  fireEvent.click(dialog.getByRole('button', { name: /Employment/ }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Department' }))
+  const options = within(await screen.findByRole('listbox', { name: 'Department' })).getAllByRole('option')
+  expect(options.map(option => option.textContent)).toEqual(expected)
 })
 
 test('edit faculty email validation shows the inline error and clears it for valid input', async () => {
