@@ -3,19 +3,21 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { matchesScope, same } from '../../utils/timetableUtils.js'
-import { planningErrors, subjectRequirements, entryPlanningErrors } from '../../utils/timetablePlanner.js'
+import { planningErrors, subjectRequirements, entryPlanningErrors, roomOptions, suitableRoom } from '../../utils/timetablePlanner.js'
 import { academicLevel, scopeSections } from './timetableDomain.js'
 import { scopeTimetableData } from './timetableCollegeScope.js'
+import { periodSessions } from '../../utils/timetablePeriods.js'
 const code = readFileSync(new URL('./timetableBackendWorkflow.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replaceAll('export ', '')
 const timetableServiceCode = readFileSync(new URL('../timetableService.js', import.meta.url), 'utf8')
 const normalizer = timetableServiceCode.slice(timetableServiceCode.indexOf('export const normalizeTimetableMasterRows'), timetableServiceCode.indexOf('export const timetableCapabilities')).replace('export const ', 'const ')
 const scope = { academicYearId: '1', departmentId: '2', courseId: '3', branchId: '4', level: '1', semesterId: '5', sectionId: '6' }
 const sources = { years: [{ id: '1', collegeId: 1 }], departments: [{ id: '2', collegeId: 1 }], courses: [{ id: '3', departmentId: '2' }], branches: [{ id: '4', courseId: '3', departmentId: '2', name: 'CSE' }], semesters: [{ id: '5', academicYearId: '1', semesterNumber: 1 }], sections: [{ ...scope, id: '6', room: 'A', name: 'A' }], subjects: [], faculty: [], allocations: [] }
 const config = { calendar: { startDate: '2026-10-06', endDate: '2027-02-01', workingDays: ['MONDAY'], reviewed: true, holidays: [] }, periods: [{ id: '1', startTime: '09:00', endTime: '10:00' }], rooms: ['text:a'], requirements: {} }
-function fixture(fail = false) {
+function fixture(fail = false, multi = false) {
+  const fixtureSources = multi ? { ...sources, sections: [...sources.sections, { ...sources.sections[0], id: '7', sectionId: '7', name: 'B' }] } : sources
   const calls = [], tables = [{ ...scope, id: '10', publicationStatus: 'published', revision: 1, planning: config, entries: [] }]
-  const service = { getSources: async () => sources, list: async () => tables, detail: async id => tables.find(row => same(row.id, id)), setup: async (scope, name, planning, { tableId } = {}) => { if (tableId) { calls.push('resume'); const draft = tables.find(row => same(row.id, tableId)); draft.planning = planning; return draft }; calls.push('create'); const table = { ...scope, id: '11', name, planning, publicationStatus: 'draft', revision: 1, entries: [] }; tables.push(table); return table }, generate: async () => { if (fail) throw new Error('Actual backend 500'); calls.push('generate') }, validate: async () => ({ valid: true, warnings: [] }), publish: async id => { calls.push(`publish:${id}`); tables.find(row => same(row.id, id)).publicationStatus = 'published' } }
-  const context = vm.createContext({ selectedCollegeId: () => 1, scopeTimetableData, service, departmentApi: { getAll: async () => sources.departments }, subjectApi: { list: async () => [] }, backendEntries: () => [], academicLevel, scopeSections, matchesScope, same, planningErrors, subjectRequirements, entryPlanningErrors, getUserRole: () => 'admin' })
+  const service = { getSources: async () => fixtureSources, list: async () => tables, detail: async id => tables.find(row => same(row.id, id)), setup: async (scope, name, planning, { tableId } = {}) => { if (tableId) { calls.push('resume'); const draft = tables.find(row => same(row.id, tableId)); draft.planning = planning; return draft }; calls.push('create'); const table = { ...scope, id: String(10 + tables.length), name, planning, publicationStatus: 'draft', revision: 1, entries: [] }; tables.push(table); return table }, generateBatch: async (drafts) => { if (fail) throw new Error('Actual backend 500'); calls.push('generate'); return drafts }, validate: async () => ({ valid: true, warnings: [] }), publish: async id => { calls.push(`publish:${id}`); tables.find(row => same(row.id, id)).publicationStatus = 'published' } }
+  const context = vm.createContext({ selectedCollegeId: () => 1, scopeTimetableData, service, departmentApi: { getAll: async () => sources.departments }, subjectApi: { list: async () => [] }, backendEntries: () => [], academicLevel, scopeSections, matchesScope, same, planningErrors, subjectRequirements, entryPlanningErrors, roomOptions, suitableRoom, periodSessions, getUserRole: () => 'admin' })
   vm.runInContext(`${normalizer}\n${code}\nthis.workflow = backendWorkflow`, context)
   return { ...context, calls, tables }
 }
@@ -64,4 +66,20 @@ test('publication resumes remaining drafts without modifying already published b
   assert.equal(JSON.stringify(tables[0]), published)
   assert.equal(tables[1].publicationStatus,'published')
   await assert.rejects(workflow.publish(tables), /No draft/)
+})
+
+test('two selected sections are prepared before one batch generation call', async () => {
+  const { workflow, calls, tables } = fixture(false, true)
+  const result = await workflow.generate({ scope, selected: ['6', '7'], config, expected: [] })
+  assert.deepEqual(calls, ['create', 'create', 'generate'])
+  assert.equal(result.length, 2)
+  assert.equal(tables.length, 3)
+  assert.notEqual(result[0].id, result[1].id)
+})
+test('failed multi-section generation leaves reusable drafts rather than showing partial success', async () => {
+  const { workflow, calls, tables } = fixture(true, true)
+  await assert.rejects(workflow.generate({ scope, selected: ['6', '7'], config, expected: [] }), /Actual backend 500/)
+  assert.deepEqual(calls, ['create', 'create'])
+  assert.equal(tables.length, 3)
+  assert(tables.slice(1).every(table => table.publicationStatus === 'draft' && !table.entries.length))
 })

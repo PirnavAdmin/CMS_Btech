@@ -631,29 +631,27 @@ export function getDemoAdmissionById(id) {
 }
 
 export function mergeWithDemoAdmissions(apiRows = [], selectedCollege, selectedAcademicYear) {
-  const collegeName = selectedCollege?.name || selectedCollege?.collegeName || 'raghavendra engineering college'
-  const collegeId = selectedCollege?.id ?? selectedCollege?.collegeId ?? 1
+  // 1. If real live API records exist, never pollute them with fake demo records!
+  if (Array.isArray(apiRows) && apiRows.length > 0) {
+    return apiRows
+  }
+
+  // 2. Newly created or registered colleges (like Siddhartha College, REC, or any real institution)
+  // must strictly maintain data isolation. Do not inject fake demo admissions into user colleges!
+  const collegeId = selectedCollege?.id ?? selectedCollege?.collegeId
+  const collegeName = String(selectedCollege?.name || selectedCollege?.collegeName || '').toLowerCase().trim()
+
+  if (collegeId && String(collegeId) !== '1' && !collegeName.includes('demo')) {
+    return []
+  }
+
   const yearName = selectedAcademicYear?.name || selectedAcademicYear?.academicYearName || '2026-27'
   const yearId = selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? 1
 
-  // Extract set of existing registration numbers and IDs from real API records
-  const existingSet = new Set(
-    (apiRows || []).flatMap(r => [
-      String(r.admissionId || ''),
-      String(r.id || ''),
-      String(r.application?.registrationNumber || ''),
-      String(r.application?.number || '')
-    ]).filter(Boolean)
-  )
-
-  const adaptedDemo = DEMO_ADMISSIONS
-    .filter(d => !existingSet.has(String(d.id)) && !existingSet.has(d.application.registrationNumber))
-    .map(d => ({
-      ...d,
-      collegeId,
-      admission: { ...(d.admission || {}), collegeId, college: collegeName },
-      academic: { ...(d.academic || {}), collegeId, college: collegeName, academicYearId: yearId, academicYear: yearName },
-    }))
-
-  return [...(apiRows || []), ...adaptedDemo]
+  return DEMO_ADMISSIONS.map(d => ({
+    ...d,
+    collegeId: collegeId || 1,
+    admission: { ...(d.admission || {}), collegeId: collegeId || 1, college: collegeName || 'Demo College' },
+    academic: { ...(d.academic || {}), collegeId: collegeId || 1, college: collegeName || 'Demo College', academicYearId: yearId, academicYear: yearName },
+  }))
 }

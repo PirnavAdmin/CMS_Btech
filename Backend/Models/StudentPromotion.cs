@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace BTech.Models
@@ -12,6 +12,9 @@ namespace BTech.Models
 
         [Column("student_id")]
         public long StudentId { get; set; }
+
+        [Column("college_id")]
+        public long? CollegeId { get; set; }
 
         [Column("from_branch_id")]
         public long BranchId { get; set; }

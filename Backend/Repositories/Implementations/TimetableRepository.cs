@@ -1,3 +1,4 @@
+using BTech.CampusManagement;
 using System.Data;
 using System.Text.Json;
 using Dapper;
@@ -12,11 +13,13 @@ public sealed class TimetableRepository : ITimetableRepository
 {
     private readonly IConfiguration _configuration;
     private readonly ILogger<TimetableRepository> _logger;
+    private readonly IHttpContextAccessor? _http;
 
-    public TimetableRepository(IConfiguration configuration, ILogger<TimetableRepository> logger)
+    public TimetableRepository(IConfiguration configuration, ILogger<TimetableRepository> logger, IHttpContextAccessor? http = null)
     {
         _configuration = configuration;
         _logger = logger;
+        _http = http;
     }
 
     private MySqlConnection CreateConnection()
@@ -43,6 +46,8 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var tx = await c.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         try
         {
+            // Share the existing database generation lock with multi-section batches.
+            await c.ExecuteAsync(Cmd("sp_tt_generation_guard", null, tx));
             var result = await action(tx);
             await tx.CommitAsync();
             return result;
@@ -159,11 +164,15 @@ public sealed class TimetableRepository : ITimetableRepository
     public async Task<IReadOnlyList<ClassroomDto>> GetClassroomsAsync(long? collegeId, bool activeOnly)
     {
         await using var c = CreateConnection();
-        var rows = await c.QueryAsync<ClassroomDto>(Cmd("sp_tt_classroom_list", new
+        using var result = await c.QueryMultipleAsync(Cmd("sp_tt_classroom_list_eligible", new
         {
-            p_college_id = NullableId(collegeId), p_active_only = activeOnly ? 1 : 0
+            p_college_id = NullableId(collegeId), p_active_only = activeOnly ? 1 : 0,
+            p_campus_id = CampusWorkspaceScope.From(_http?.HttpContext)?.CampusId
         }));
-        return rows.AsList();
+        var rows = (await result.ReadAsync<ClassroomDto>()).AsList();
+        var pairs = (await result.ReadAsync<TimetableRoomEligibilityDto>()).ToLookup(x => x.ClassroomId);
+        foreach (var room in rows) room.EligiblePairs = pairs[room.ClassroomId].ToList();
+        return rows;
     }
 
     public async Task<long> CreateClassroomAsync(ClassroomRequest r, long? actorId)
@@ -392,6 +401,58 @@ public sealed class TimetableRepository : ITimetableRepository
         result.Conflicts=(await multi.ReadAsync<TimetableConflictDto>()).ToList();
         result.Unscheduled=(await multi.ReadAsync<TimetableUnscheduledDto>()).ToList();
         await multi.ReadAsync<WarningRow>();
+        return result;
+    }
+
+    public async Task<GenerateTimetableBatchResultDto> GenerateBatchAsync(GenerateTimetableBatchRequest request, long? actor, long? college, bool superAdmin)
+    {
+        await using var c = CreateConnection();
+        await c.OpenAsync();
+        var acquired = new List<long>();
+        var result = new GenerateTimetableBatchResultDto();
+        // All named locks must be acquired before the global generation row lock.
+        try
+        {
+            foreach (var item in request.Items.OrderBy(x => x.TimetableId))
+            {
+                var taken = await c.ExecuteScalarAsync<int>(new CommandDefinition("SELECT GET_LOCK(@lock_name, 15);", new { lock_name = LockName(item.TimetableId) }));
+                if (taken != 1) throw new ArgumentException("A timetable is being modified. Retry after refreshing.");
+                acquired.Add(item.TimetableId);
+            }
+            await using var tx = await c.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            try
+            {
+                var payload = Json(request.Items);
+                await c.ExecuteAsync(Cmd("sp_tt_generation_batch_prepare", new { p_items_json=payload, p_replace_generated=request.ReplaceGenerated?1:0, p_actor_id=actor, p_college_id=college, p_is_super_admin=superAdmin?1:0 }, tx));
+                // The existing procedure checks overlapping time ranges against other timetables,
+                // including entries written earlier in this same transaction.
+                foreach (var item in request.Items)
+                {
+                    using var multi = await c.QueryMultipleAsync(new CommandDefinition("sp_tt_generate", new { p_timetable_id=item.TimetableId, p_replace_generated=request.ReplaceGenerated?1:0, p_missing_only=request.ReplaceGenerated?0:1, p_classroom_ids_json=Json(request.ClassroomIds), p_actor_id=actor, p_college_id=college, p_is_super_admin=superAdmin?1:0 }, transaction:tx, commandTimeout:180, commandType:CommandType.StoredProcedure));
+                    var summary = await multi.ReadSingleAsync<GenerationSummary>();
+                    var x = new TimetableGenerationResultDto { TimetableId=item.TimetableId, ScheduledCount=summary.ScheduledCount, AddedCount=summary.AddedCount, Unscheduled=(await multi.ReadAsync<TimetableUnscheduledDto>()).ToList(), Conflicts=(await multi.ReadAsync<TimetableConflictDto>()).ToList() };
+                    if (x.Unscheduled.Count > 0 || x.Conflicts.Count > 0)
+                        throw new ArgumentException($"Generation cancelled for all selected sections. Timetable {item.TimetableId}: " + string.Join("; ", x.Unscheduled.Select(u => $"{u.SubjectName}: {u.Message}").Concat(x.Conflicts.Select(q => q.Message))));
+                    result.Results.Add(x);
+                }
+                await c.ExecuteAsync(Cmd("sp_tt_generation_batch_assert", new { p_items_json=payload }, tx));
+                await tx.CommitAsync();
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
+        finally
+        {
+            foreach (var id in acquired.AsEnumerable().Reverse())
+            {
+                try { await c.ExecuteAsync(new CommandDefinition("SELECT RELEASE_LOCK(@lock_name);", new { lock_name=LockName(id) })); }
+                catch { }
+            }
+        }
+        // Return committed summaries; the UI refreshes detail separately.
         return result;
     }
 

@@ -51,7 +51,7 @@ namespace BTech.Repositories.Implementations
             string? search,
             string? admissionStatus,
             int pageNumber,
-            int pageSize, long? courseId = null, long? departmentId = null, long? branchId = null, long? semesterId = null, long? academicYearId = null)
+            int pageSize, long? courseId = null, long? departmentId = null, long? branchId = null, long? semesterId = null, long? academicYearId = null, long? collegeId = null)
         {
             var items = new List<StudentAdmission>();
             long totalRecords = 0;
@@ -74,6 +74,7 @@ namespace BTech.Repositories.Implementations
                 AddParameter(command, "p_branch_id", branchId);
                 AddParameter(command, "p_semester_id", semesterId);
                 AddParameter(command, "p_academic_year_id", academicYearId);
+                AddParameter(command, "p_college_id", collegeId);
 
 
                 await using var reader = await command.ExecuteReaderAsync();

@@ -845,6 +845,8 @@ export const normalizeCanonicalStudent = (source = {}) => {
       emergencyMobile: tenDigitMobile(firstFilled(parentRaw.emergencyMobile, parentRaw.emergencyContact, raw.emergencyMobile, raw.emergencyContact, '')),
     },
     academic: {
+      collegeId: firstFilled(academicRaw.collegeId, raw.AcademicCollegeId, raw.academicCollegeId, raw.AdmissionCollegeId, raw.admissionCollegeId, raw.collegeId, ''),
+      college: referenceLabel(academicRaw.college, academicRaw.collegeName, raw.college, raw.collegeName, raw.AdmissionCollegeName, raw.admissionCollegeName),
       academicYearId: firstFilled(academicRaw.academicYearId, raw.academicYearId, ''),
       academicYear: firstFilled(academicRaw.academicYear, academicRaw.academicYearName, raw.academicYear, raw.academicYearName, '') ?? '',
       admissionType: firstFilled(academicRaw.admissionType, raw.admissionType, '') ?? '',
@@ -912,8 +914,8 @@ export const normalizeCanonicalStudent = (source = {}) => {
       intermediate,
     },
     admission: {
-      collegeId: firstFilled(admissionRaw.collegeId, admissionRaw.college?.collegeId, admissionRaw.college?.id, raw.collegeId, raw.college?.collegeId, raw.college?.id, ''),
-      college: referenceLabel(admissionRaw.college, admissionRaw.collegeName, admissionRaw.institutionName, raw.college, raw.collegeName, raw.institutionName, raw.collegeDetails, raw.institution),
+      collegeId: firstFilled(admissionRaw.collegeId, admissionRaw.college?.collegeId, admissionRaw.college?.id, raw.AdmissionCollegeId, raw.AcademicCollegeId, raw.admissionCollegeId, raw.academicCollegeId, raw.collegeId, raw.college?.collegeId, raw.college?.id, ''),
+      college: referenceLabel(admissionRaw.college, admissionRaw.collegeName, admissionRaw.institutionName, raw.college, raw.collegeName, raw.institutionName, raw.AdmissionCollegeName, raw.admissionCollegeName, raw.collegeDetails, raw.institution),
       batch: firstFilled(admissionRaw.batch, raw.batch, base.admission.batch) ?? base.admission.batch,
       scholarship: scholarshipVal || 'No',
       scholarshipType: firstFilled(admissionRaw.scholarshipType, raw.scholarshipType, '') ?? '',

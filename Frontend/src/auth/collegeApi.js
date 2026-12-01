@@ -5,7 +5,7 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { createApiUnavailableError, notifyApiUnavailable } from '../api/apiFailureNotice'
 import { selectedCollegeId } from '../utils/collegeScope.js'
 const cleanUrl = (url) => (url || "").replace(/\/+$/, "");
-const DEFAULT_API_BASE_URL="https://spring-wyoming-denied-lewis.trycloudflare.com"
+const DEFAULT_API_BASE_URL="https://uncrusted-kazuko-undeducted.ngrok-free.dev "
 const friendlyValidationMessage = (errors) => {
   if (!errors || typeof errors !== "object") return "";
   const fields = Object.keys(errors);
@@ -525,8 +525,8 @@ export const deleteCollege = (id) => API.delete(`/colleges/${encodeURIComponent(
 // DEPARTMENT APIs
 // -------------------------
 
-export const getDepartments = () => {
-  return ACADEMIC_API.get("/departments", { params: academicParams({}) });
+export const getDepartments = (params = {}) => {
+  return ACADEMIC_API.get("/departments", { params: academicParams(params) });
 };
 
 export const searchDepartments = (search) => ACADEMIC_API.get("/departments/search", { params: academicParams({ search }) });
@@ -566,6 +566,8 @@ export const deleteSemester = (id) => SEMESTER_API.delete(`/semester/${id}`);
 export const getCourses = (params = {}) => {
   return ACADEMIC_API.get("/courses", { params: academicParams(params) });
 };
+
+export const getProgramPreferences = () => ACADEMIC_API.get("/courses/preferences", { params: academicParams({}) });
 
 export const getCourseById = (id) => {
   return ACADEMIC_API.get(`/courses/${id}`);

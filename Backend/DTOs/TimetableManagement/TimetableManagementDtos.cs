@@ -94,6 +94,9 @@ public sealed class ClassroomRequest
 
 public sealed class ClassroomDto
 {
+    public List<TimetableRoomEligibilityDto> EligiblePairs { get; set; } = new();
+    public long? AssignedSectionId { get; set; }
+    public long? CampusId { get; set; }
     public long ClassroomId { get; set; }
     public long CollegeId { get; set; }
     public string ClassroomCode { get; set; } = string.Empty;
@@ -168,6 +171,24 @@ public sealed class GenerateTimetableRequest
     public List<TimetableRequirementRequest>? Requirements { get; set; }
     public bool ReplaceGenerated { get; set; } = true;
     public List<long> ClassroomIds { get; set; } = new();
+}
+
+public sealed class GenerateTimetableBatchRequest
+{
+    public List<GenerateTimetableBatchItem> Items { get; set; } = new();
+    public List<long> ClassroomIds { get; set; } = new();
+    public bool ReplaceGenerated { get; set; }
+}
+
+public sealed class GenerateTimetableBatchItem
+{
+    public long TimetableId { get; set; }
+    public long ExpectedRevision { get; set; }
+}
+
+public sealed class GenerateTimetableBatchResultDto
+{
+    public List<TimetableGenerationResultDto> Results { get; set; } = new();
 }
 
 public sealed class ManualTimetableEntryRequest
@@ -399,4 +420,11 @@ public sealed class PublishTimetableBatchResultDto
     public bool Published { get; set; }
     public int PublishedCount { get; set; }
     public IReadOnlyList<long> TimetableIds { get; set; } = Array.Empty<long>();
+}
+
+public sealed class TimetableRoomEligibilityDto
+{
+    public long ClassroomId { get; set; }
+    public long SectionId { get; set; }
+    public long SubjectId { get; set; }
 }

@@ -33,6 +33,7 @@ public interface ITimetableService
     Task<IReadOnlyList<TimetableRoomAvailabilityDto>> GetRoomAvailabilityAsync(long timetableId, long timetableSlotId, string dayOfWeek, long? tokenCollegeId, bool isSuperAdmin);
     Task<TimetableValidationDto> ValidateGlobalAsync(long timetableId, long? tokenCollegeId, bool isSuperAdmin);
 
+    Task<GenerateTimetableBatchResultDto> GenerateBatchAsync(GenerateTimetableBatchRequest request, long? actorId, long? tokenCollegeId, bool isSuperAdmin);
     Task<TimetableGenerationResultDto> GenerateAsync(long timetableId, GenerateTimetableRequest request, bool missingOnly, long? actorId, long? tokenCollegeId, bool isSuperAdmin);
     Task<TimetableValidationDto> ValidateAsync(long timetableId, long? tokenCollegeId, bool isSuperAdmin);
     Task<TimetableRevisionCreatedDto> CreateRevisionAsync(long timetableId, CreateTimetableRevisionRequest request, long? actorId, long? tokenCollegeId, bool isSuperAdmin);

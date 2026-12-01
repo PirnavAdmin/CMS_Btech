@@ -108,7 +108,7 @@ class AttendanceService {
     const assigned = await sectionAssignmentApi.listBySection(sectionId)
     if (!Array.isArray(assigned) || assigned.length === 0) return []
 
-    const profiles = await studentService.getAllProfiles().catch(() => [])
+    const profiles = await studentService.getAllProfiles(scope?.collegeId ? { collegeId: scope.collegeId } : {}).catch(() => [])
     const profileMap = new Map(profiles.map(profile => [
       String(profile.studentId ?? profile.id ?? profile.student_id ?? ''),
       profile,

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FiSearch, FiX, FiClock, FiMapPin, FiUser, FiAlertTriangle } from 'react-icons/fi';
+import { FiSearch, FiX, FiClock, FiMapPin, FiUser } from 'react-icons/fi';
 import './staff-meetings.css';
 
 // ---------- static sample data (frontend only) ----------
@@ -30,9 +30,7 @@ const dayNum = (iso) => parse(iso).getDate();
 const mon = (iso) => parse(iso).toLocaleDateString('en-GB', { month: 'short' }).toUpperCase();
 const longDate = (iso) => parse(iso).toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
 const addDays = (iso, n) => { const x = parse(iso); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
-
 export default function StaffMeetings() {
-  const [view, setView] = useState('normal'); // normal | loading | empty | error
   const [items, setItems] = useState(INITIAL_ITEMS);
   const [tab, setTab] = useState('Upcoming');
   const [type, setType] = useState('All');
@@ -42,7 +40,6 @@ export default function StaffMeetings() {
 
   const showToast = (m) => { setToast(m); setTimeout(() => setToast(''), 2500); };
   const isUpcoming = (m) => m.date >= TODAY;
-
   const upcoming = items.filter(isUpcoming);
   const stats = {
     upcoming: upcoming.length,
@@ -50,12 +47,12 @@ export default function StaffMeetings() {
     response: upcoming.filter((m) => m.status === 'Invited').length,
   };
 
-  const visible = useMemo(() => (view === 'empty' ? [] : items)
+  const visible = useMemo(() => items
     .filter((m) => (tab === 'Upcoming' ? isUpcoming(m) : !isUpcoming(m)))
     .filter((m) => type === 'All' || m.type === type)
     .filter((m) => `${m.title} ${m.venue} ${m.organizer}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (tab === 'Upcoming' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date))),
-  [items, tab, type, q, view]);
+  [items, tab, type, q]);
 
   const respond = (id, status) => {
     setItems((ms) => ms.map((m) => (m.id === id ? { ...m, status } : m)));
@@ -81,34 +78,14 @@ export default function StaffMeetings() {
           <h1>Meetings and Events</h1>
           <p className="me-sub">Meetings, trainings and events you are invited to.</p>
         </div>
-        <div className="me-states" role="group" aria-label="Preview state">
-          <span>PREVIEW STATE:</span>
-          {['normal', 'loading', 'empty', 'error'].map((s) => (
-            <button key={s} className={view === s ? 'on' : ''} onClick={() => setView(s)}>{s[0].toUpperCase() + s.slice(1)}</button>
-          ))}
+        <div className="me-header-stats" aria-label="Meeting and event summary">
+          <article><strong>{stats.upcoming}</strong><span>Upcoming</span></article>
+          <article><strong>{stats.week}</strong><span>Next 7 days</span></article>
+          <article><strong>{stats.response}</strong><span>Needs your response</span></article>
         </div>
       </div>
 
-      {view === 'error' && (
-        <div className="me-error" role="alert"><FiAlertTriangle /> Unable to load meetings and events.<button onClick={() => setView('normal')}>Retry</button></div>
-      )}
-
-      {view === 'loading' && (
-        <>
-          <div className="me-stats">{[1, 2, 3].map((i) => <div key={i} className="me-card me-skel" style={{ height: 80 }} />)}</div>
-          {[1, 2, 3].map((i) => <div key={i} className="me-card me-skel" style={{ height: 96, marginTop: 12 }} />)}
-        </>
-      )}
-
-      {(view === 'normal' || view === 'empty') && (
-        <>
-          <div className="me-stats">
-            <div className="me-card"><span>Upcoming</span><strong>{view === 'empty' ? 0 : stats.upcoming}</strong></div>
-            <div className="me-card"><span>Next 7 days</span><strong>{view === 'empty' ? 0 : stats.week}</strong></div>
-            <div className="me-card"><span>Needs your response</span><strong className="wa">{view === 'empty' ? 0 : stats.response}</strong></div>
-          </div>
-
-          <div className="me-toolbar">
+      <div className="me-toolbar">
             <div className="me-tabs" role="tablist">
               {['Upcoming', 'Past'].map((s) => (
                 <button key={s} role="tab" aria-selected={tab === s} className={tab === s ? 'on' : ''} onClick={() => setTab(s)}>{s}</button>
@@ -122,10 +99,10 @@ export default function StaffMeetings() {
                 {['All', 'Meeting', 'Training', 'Event'].map((t) => <option key={t} value={t}>{t === 'All' ? 'All types' : t}</option>)}
               </select>
             </div>
-          </div>
+      </div>
 
-          {visible.length === 0 ? (
-            <p className="me-empty">{view === 'empty' ? 'No meetings or events yet.' : `No ${tab.toLowerCase()} items match your filters.`}</p>
+      {visible.length === 0 ? (
+            <p className="me-empty">No {tab.toLowerCase()} items match your filters.</p>
           ) : (
             <ul className="me-list">
               {visible.map((m) => (
@@ -146,8 +123,6 @@ export default function StaffMeetings() {
                 </li>
               ))}
             </ul>
-          )}
-        </>
       )}
 
       {detail && (
@@ -160,7 +135,7 @@ export default function StaffMeetings() {
             <p className="me-line"><FiUser aria-hidden="true" /> Organizer: {detail.organizer}</p>
             <h3>Agenda</h3>
             <ol className="me-agenda">{detail.agenda.map((a) => <li key={a}>{a}</li>)}</ol>
-            <div className="me-actions"><button className="me-btn" onClick={() => setDetail(null)}>Close</button>{actions(detail)}</div>
+            <div className="me-actions"><button className="me-btn" onClick={() => setDetail(null)}>Close</button></div>
           </div>
         </div>
       )}

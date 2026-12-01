@@ -42,7 +42,7 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    min-width: min(64px, 100%);
+    min-width: min(80px, 100%);
     max-width: 100%;
     min-height: 46px;
     margin: 0;
@@ -54,7 +54,6 @@
     text-align: center;
     text-decoration: none;
     box-sizing: border-box;
-    overflow-wrap: anywhere;
   }
 
   & > :is(article, div, a, button)::before,
@@ -111,15 +110,25 @@
          .fw-personal-attendance-stat-copy > span, .ym-hero-stat small, .exm-summary__card small) {
     max-width: 100%;
     margin: 0;
+    padding: 0 4px;
     color: var(--text-secondary);
     font-size: .625rem;
     font-weight: 750;
     letter-spacing: .025em;
     line-height: 1.25;
     text-transform: uppercase;
+    white-space: nowrap;
   }
 }
 
+
+.compact-summary__item {
+  min-width: 95px;
+}
+
+.compact-summary__item small {
+  white-space: nowrap;
+}
 
 .compact-summary__item strong {
   color: var(--text-primary);
@@ -146,17 +155,20 @@
 }
 
 :root :is(#root, [role="dialog"]) .compact-summary:not([hidden]) > :is(article, div, a, button):not([hidden]) {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: 105px;
+  padding: 6px 12px;
 }
 
 :root :is(#root, [role="dialog"]) .compact-summary:not([hidden]) .compact-summary__item small {
   max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
   overflow-wrap: normal;
   word-break: normal;
   hyphens: none;
-  white-space: normal;
+  white-space: nowrap;
   text-align: center;
-  letter-spacing: 0;
-  font-size: .6rem;
+  letter-spacing: 0.025em;
+  font-size: .625rem;
 }

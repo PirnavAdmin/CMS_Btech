@@ -5,6 +5,7 @@ import {
   sectionAssignmentApi,
 } from '../api/apiEndpoints'
 import { normalizeCanonicalStudent, studentFullName } from '../utils/studentCanonicalModel'
+import { selectedCollegeId } from '../utils/collegeScope.js'
 import eventBus, { ERP_EVENTS } from './eventBus'
 
 const normalizeAcademicTerm = (str) => {
@@ -72,7 +73,11 @@ class StudentService {
     // Attendance must be able to see a profile immediately after it is saved.
     // `forceRefresh` is client-only and must never be sent as an API query.
     const { forceRefresh = false, ...apiParams } = params
-    const key = `profiles:${JSON.stringify(apiParams)}`
+    const activeCollegeId = apiParams.collegeId ?? selectedCollegeId()
+    const effectiveApiParams = activeCollegeId
+      ? { ...apiParams, collegeId: activeCollegeId }
+      : apiParams
+    const key = `profiles:${String(activeCollegeId || 'all')}:${JSON.stringify(effectiveApiParams)}`
     if (!forceRefresh && this._cache.has(key)) {
       const entry = this._cache.get(key)
       if (Date.now() - entry.timestamp < this._ttl) return entry.data
@@ -80,8 +85,8 @@ class StudentService {
 
     try {
       const [profilesRes, admissionsRes] = await Promise.allSettled([
-        studentProfilesApi.getAll(apiParams),
-        studentAdmissionApi.getAll(),
+        studentProfilesApi.getAll(effectiveApiParams),
+        studentAdmissionApi.getAll(effectiveApiParams),
       ])
       const profiles = profilesRes.status === 'fulfilled' && Array.isArray(profilesRes.value) ? profilesRes.value : []
       const admissions = admissionsRes.status === 'fulfilled' && Array.isArray(admissionsRes.value) ? admissionsRes.value : []
@@ -161,21 +166,37 @@ class StudentService {
           admissionNumber: canonicalProf.application?.admissionNumber || matchedCanonical.application?.admissionNumber || p.admissionNumber || '',
         }
 
+        const resolvedCollegeId =
+          canonicalProf.collegeId ||
+          canonicalProf.admission?.collegeId ||
+          canonicalProf.academic?.collegeId ||
+          p.collegeId ||
+          p.CollegeId ||
+          matchedCanonical.collegeId ||
+          matchedCanonical.admission?.collegeId ||
+          matchedCanonical.academic?.collegeId ||
+          ''
+
         return {
           ...canonicalProf,
           id: sId || admId || canonicalProf.id,
           studentId: sId || admId || canonicalProf.studentId,
+          collegeId: resolvedCollegeId,
           studentName: finalName,
           fullName: finalName,
           name: finalName,
           rollNumber: (finalAcademic.rollNumber && !String(finalAcademic.rollNumber).startsWith('ADM-')) ? finalAcademic.rollNumber : (canonicalProf.rollNumber || ''),
           registrationNumber: finalApp.registrationNumber || finalApp.number || '',
           personal: finalPersonal,
-          academic: finalAcademic,
+          academic: {
+            ...finalAcademic,
+            collegeId: finalAcademic.collegeId || resolvedCollegeId,
+          },
           application: finalApp,
           admission: {
             ...matchedCanonical.admission,
             ...canonicalProf.admission,
+            collegeId: canonicalProf.admission?.collegeId || matchedCanonical.admission?.collegeId || resolvedCollegeId,
             college: canonicalProf.admission?.college || matchedCanonical.admission?.college || '',
           },
           contact: {
@@ -199,10 +220,19 @@ class StudentService {
       }).map(a => {
         const canonical = normalizeCanonicalStudent(a)
         const name = studentFullName(canonical) || a.name || 'Student'
+        const resolvedCollegeId =
+          canonical.collegeId ||
+          canonical.admission?.collegeId ||
+          canonical.academic?.collegeId ||
+          a.collegeId ||
+          a.admissionCollegeId ||
+          a.academicCollegeId ||
+          ''
         return {
           ...canonical,
           id: canonical.studentId || canonical.admissionId || a.id,
           studentId: canonical.studentId || canonical.admissionId || a.id,
+          collegeId: resolvedCollegeId,
           studentName: name,
           fullName: name,
           name: name,
@@ -211,12 +241,17 @@ class StudentService {
           academic: {
             ...a.academic,
             ...canonical.academic,
+            collegeId: canonical.academic?.collegeId || resolvedCollegeId,
           },
           status: 'Active',
         }
       })
 
-      const combined = [...mergedProfiles, ...approvedAdditionalAdmissions]
+      const combined = [...mergedProfiles, ...approvedAdditionalAdmissions].filter(row => {
+        if (!activeCollegeId) return true
+        const rowCollegeId = row.collegeId ?? row.admission?.collegeId ?? row.academic?.collegeId
+        return !rowCollegeId || String(rowCollegeId) === String(activeCollegeId)
+      })
       this._cache.set(key, { data: combined, timestamp: Date.now() })
       return combined
     } catch (err) {
@@ -243,6 +278,7 @@ class StudentService {
 
   // Query students matching academic scope (for Section Allocation, Attendance, Marks/Results, Promotions)
   async getStudentsByScope({
+    collegeId,
     academicYearId,
     academicYear,
     courseId,
@@ -257,7 +293,11 @@ class StudentService {
     section,
     forceRefresh = false,
   } = {}) {
-    const all = await this.getAllProfiles({ forceRefresh })
+    const activeCollegeId = collegeId ?? selectedCollegeId()
+    const all = await this.getAllProfiles({
+      ...(activeCollegeId ? { collegeId: activeCollegeId } : {}),
+      forceRefresh,
+    })
 
     const parseNum = (val) => {
       if (val === undefined || val === null || val === '') return null
@@ -281,6 +321,11 @@ class StudentService {
 
     return all.filter((s) => {
       const acad = s.academic || {}
+
+      if (activeCollegeId) {
+        const studentCollegeId = s.collegeId ?? s.admission?.collegeId ?? acad.collegeId
+        if (studentCollegeId && String(studentCollegeId) !== String(activeCollegeId)) return false
+      }
 
       // Academic Year matching
       if (academicYearId || academicYear) {
@@ -373,7 +418,7 @@ class StudentService {
   }
 
   // Get students assigned to a specific section ID
-  async getStudentsForSection(sectionId) {
+  async getStudentsForSection(sectionId, collegeId) {
     if (!sectionId) return []
     try {
       // First check backend section assignment endpoint
@@ -383,7 +428,7 @@ class StudentService {
       console.warn(`Section assignment endpoint fallback for section ${sectionId}:`, err)
     }
     // Fallback to searching profiles by sectionId
-    return this.getStudentsByScope({ sectionId })
+    return this.getStudentsByScope({ sectionId, ...(collegeId ? { collegeId } : {}) })
   }
 }
 

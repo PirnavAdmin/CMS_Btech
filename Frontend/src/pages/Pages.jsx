@@ -188,10 +188,10 @@ function Dashboard() {
     const loadDashboard = () => {
       setLoadingStats(true); setDashboardError(false)
       return Promise.allSettled([
-        studentAdmissionApi.getAll(),
-        studentProfilesApi.getAll(),
-        facultyService.list(),
-        subjectService.getSubjects(),
+        studentAdmissionApi.getAll({ collegeId: selectedCollegeId }),
+        studentProfilesApi.getAll({ collegeId: selectedCollegeId }),
+        facultyService.list({ collegeId: selectedCollegeId }),
+        subjectService.getSubjects({ collegeId: selectedCollegeId }),
       ])
         .then(([admRes, studentRes, facRes, subRes]) => {
           if (!active) return
@@ -237,7 +237,7 @@ function Dashboard() {
       let colMatch = true
       if (selectedCollegeId) {
         const colId = item.admission?.collegeId ?? item.collegeId ?? item.academic?.collegeId
-        colMatch = !colId || String(colId) === String(selectedCollegeId)
+        colMatch = Boolean(colId && String(colId) === String(selectedCollegeId))
       }
       let yrMatch = true
       if (selectedAcademicYearId) {
@@ -258,7 +258,7 @@ function Dashboard() {
     const collegeId = item.collegeId ?? item.admission?.collegeId ?? item.academic?.collegeId
     const yearId = item.academicYearId ?? item.academic?.academicYearId
     const yearName = item.academicYear ?? item.academic?.academicYear
-    const matchesCollege = !selectedCollegeId || !collegeId || String(collegeId) === String(selectedCollegeId)
+    const matchesCollege = !selectedCollegeId || (Boolean(collegeId) && String(collegeId) === String(selectedCollegeId))
     const matchesYear = !selectedAcademicYearId || (!yearId && !yearName) ||
       (yearId && String(yearId) === String(selectedAcademicYearId)) ||
       (selectedAcademicYear?.name && yearName && yearName.trim().toLowerCase() === selectedAcademicYear.name.trim().toLowerCase())

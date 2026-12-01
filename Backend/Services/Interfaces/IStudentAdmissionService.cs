@@ -11,6 +11,6 @@ namespace BTech.Services.Interfaces
             string? search,
             string? admissionStatus,
             int pageNumber,
-            int pageSize, long? courseId = null, long? departmentId = null, long? branchId = null, long? semesterId = null, long? academicYearId = null);
+            int pageSize, long? courseId = null, long? departmentId = null, long? branchId = null, long? semesterId = null, long? academicYearId = null, long? collegeId = null);
     }
 }

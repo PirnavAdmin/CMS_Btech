@@ -59,25 +59,7 @@ namespace BTech.Controllers.V1
             FailedDetainedStudentRequestDto request,
             string outcome)
         {
-            // -------------------------------------------------
-            // Get college from logged-in user's JWT
-            // -------------------------------------------------
-
-            var collegeClaim =
-                User.FindFirst("collegeId");
-
-            if (collegeClaim == null ||
-                !long.TryParse(
-                    collegeClaim.Value,
-                    out var collegeId))
-            {
-                return Unauthorized(new
-                {
-                    success = false,
-                    message =
-                        "College information not found in token."
-                });
-            }
+            var collegeId = BTech.Services.CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
 
             // -------------------------------------------------
             // Validate academic year

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BTech.DTOs.Integration;
+using BTech.Services;
 using BTech.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -177,16 +178,7 @@ namespace BTech.Controllers.V1
             return userId;
         }
 
-        private long? ResolveCollegeId(long? requestedCollegeId)
-        {
-            if (User.IsInRole("SUPER_ADMIN") && requestedCollegeId is > 0)
-                return requestedCollegeId;
-
-            var value = User.FindFirstValue("collegeId")
-                ?? User.FindFirstValue("college_id");
-            return long.TryParse(value, out var collegeId) && collegeId > 0
-                ? collegeId
-                : requestedCollegeId;
-        }
+        private long? ResolveCollegeId(long? requestedCollegeId) =>
+            CollegeDataScope.Resolve(HttpContext, requestedCollegeId);
     }
 }

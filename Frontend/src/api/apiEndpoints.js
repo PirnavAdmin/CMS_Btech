@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://spring-wyoming-denied-lewis.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev '
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -394,7 +394,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
   if (method === 'GET' && !bypassDedupe) {
-    const key = `${getAccessToken()}:${method}:${url}`
+    const key = `${getAccessToken()}:${method}:${url}:${options.headers?.['X-Campus-Id'] ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
@@ -1097,7 +1097,10 @@ const sectionUpdatePayload = (section) => ({
 })
 
 export const sectionApi = {
-  getAll: async () => listResponse(await request(API_ENDPOINTS.sections.list)),
+  getAll: async ({ collegeId, campusId } = {}) => listResponse(await request(
+    withQuery(API_ENDPOINTS.sections.list, { collegeId }),
+    campusId ? { headers: { 'X-Campus-Id': campusId } } : {},
+  )),
   getById: async (id) => (await request(API_ENDPOINTS.sections.detail(id)))?.data,
   create: async (section) => {
     let academicYearId = Number(section.academicYearId || 0)
@@ -1778,6 +1781,23 @@ export const feeCollectionApi = {
   allHistory: params => allFinancialPages(feeCollectionApi.history, params, 'paymentId'),
   allFines: params => allFinancialPages(feeCollectionApi.fines, params, 'fineId'),
 }
+export const studentFeePortalApi = {
+  getMyFees: async () => {
+    const data = dataResponse(await request(endpoint('/api/v1/fee-collection/me')))
+    if (!data || !data.profile || !Array.isArray(data.items) || !Array.isArray(data.payments)
+      || ['totalFee', 'totalPaid', 'balanceAmount'].some(key => typeof data[key] !== 'number' || !Number.isFinite(data[key]) || data[key] < 0)
+      || data.items.some(row => !Number.isSafeInteger(row.studentFeeId) || row.studentFeeId <= 0 || ['totalAmount', 'paidAmount', 'balanceAmount'].some(key => typeof row[key] !== 'number' || !Number.isFinite(row[key]) || row[key] < 0))
+      || data.payments.some(row => !Number.isSafeInteger(row.paymentId) || row.paymentId <= 0 || !Number.isSafeInteger(row.receiptId) || row.receiptId <= 0 || ['totalAmount', 'amountPaid'].some(key => typeof row[key] !== 'number' || !Number.isFinite(row[key]) || row[key] < 0))) {
+      throw new Error('Your fee information is incomplete. Refresh before using these balances.')
+    }
+    const totalFee = data.items.reduce((sum, row) => sum + row.totalAmount, 0)
+    const totalPaid = data.items.reduce((sum, row) => sum + row.paidAmount, 0)
+    if (Math.round(totalFee * 100) !== Math.round(data.totalFee * 100) || Math.round(totalPaid * 100) !== Math.round(data.totalPaid * 100) || Math.round(data.balanceAmount * 100) !== Math.max(0, Math.round((totalFee - totalPaid) * 100))) {
+      throw new Error('Your fee summary does not match the allocated fee records. Refresh before using these balances.')
+    }
+    return data
+  },
+}
 export const studentApi = {
   getAll: async (params) => listData(await request(withQuery(API_ENDPOINTS.students.list, params))), search: async (params) => listData(await request(withQuery(API_ENDPOINTS.students.search, params))),
   getById: async (id) => normalizeStudent(await request(API_ENDPOINTS.students.detail(requiredId(id, 'Student ID')))),
@@ -1805,13 +1825,13 @@ export const studentProfilesApi = {
   update: async (id, payload) => normalizeStudentProfile(await request(API_ENDPOINTS.studentProfiles.update(requiredId(id, 'Student ID')), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
 }
 export const studentPromotionApi = {
-  getDashboard: async () => normalizePromotion(await request(API_ENDPOINTS.promotions.dashboard)), getDirectory: async (params) => listData(await request(withQuery(API_ENDPOINTS.promotions.directory, params))), getHistory: async (params) => listData(await request(withQuery(API_ENDPOINTS.promotions.history, params))),
-  getEligibleStudents: async (params) => listData(await request(withQuery(API_ENDPOINTS.promotions.eligibleStudents, params))), getEligibility: async (id) => normalizePromotion(await request(API_ENDPOINTS.promotions.eligibility(requiredId(id, 'Student ID')))),
-  updateEligibilityStatus: async (id, eligibilityStatus) => normalizePromotion(await request(withQuery(API_ENDPOINTS.promotions.eligibilityStatus(requiredId(id, 'Student ID')), { eligibilityStatus }), { method: 'PUT' })),
+  getDashboard: async (params) => normalizePromotion(await request(withQuery(API_ENDPOINTS.promotions.dashboard, params))), getDirectory: async (params) => listData(await request(withQuery(API_ENDPOINTS.promotions.directory, params))), getHistory: async (params) => listData(await request(withQuery(API_ENDPOINTS.promotions.history, params))),
+  getEligibleStudents: async (params) => listData(await request(withQuery(API_ENDPOINTS.promotions.eligibleStudents, params))), getEligibility: async (id, params) => normalizePromotion(await request(withQuery(API_ENDPOINTS.promotions.eligibility(requiredId(id, 'Student ID')), params))),
+  updateEligibilityStatus: async (id, eligibilityStatus, params = {}) => normalizePromotion(await request(withQuery(API_ENDPOINTS.promotions.eligibilityStatus(requiredId(id, 'Student ID')), { eligibilityStatus, ...params }), { method: 'PUT' })),
   promote: async (payload) => normalizePromotion(await request(API_ENDPOINTS.promotions.promote, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   promoteBulk: async (payload) => normalizePromotion(await request(API_ENDPOINTS.promotions.promoteBulk, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   promoteBulkAtomic: async (payload) => normalizePromotion(await request(API_ENDPOINTS.promotions.promoteBulkAtomic, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
-  getPromotedStudents: async (params) => listData(await request(withQuery(API_ENDPOINTS.promotions.promotedStudents, params))), getStudentHistory: async (id) => listData(await request(API_ENDPOINTS.promotions.studentHistory(requiredId(id, 'Student ID')))), getHistoryByStudent: async (id) => listData(await request(API_ENDPOINTS.promotions.historyByStudent(requiredId(id, 'Student ID')))),
+  getPromotedStudents: async (params) => listData(await request(withQuery(API_ENDPOINTS.promotions.promotedStudents, params))), getStudentHistory: async (id, params) => listData(await request(withQuery(API_ENDPOINTS.promotions.studentHistory(requiredId(id, 'Student ID')), params))), getHistoryByStudent: async (id, params) => listData(await request(withQuery(API_ENDPOINTS.promotions.historyByStudent(requiredId(id, 'Student ID')), params))),
 }
 export const studentAttendanceApi = {
   getMine: async () => listData(await request(endpoint('/api/v1/student-attendance/me'))),
@@ -1865,6 +1885,13 @@ export const studentExaminationApi = {
     const id = requiredId(studentId, 'Student ID')
     return listData(await request(endpoint(`/api/v1/results/student/${id}`)))
   },
+}
+
+// Read-only student announcements. Student audience/college targeting must be
+// applied by the authenticated API; callers never submit a student identity.
+export const studentAnnouncementsApi = {
+  list: async params => listData(await request(withQuery(endpoint('/api/v1/announcements'), params))),
+  get: async id => normalizeRecord(await request(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}`))),
 }
 
 export async function lookupIndianPostOffices(pincode) {
@@ -1962,6 +1989,16 @@ export async function lookupIndianPincode(pincode) {
     const knownLocations = {
       '500072': { town: 'Kukatpally', city: 'Hyderabad', district: 'Medchal Malkajgiri', state: 'Telangana', country: 'India' },
       '500073': { town: 'Srinagar Colony', city: 'Hyderabad', district: 'Hyderabad', state: 'Telangana', country: 'India' },
+      '500081': { town: 'Madhapur', city: 'Hyderabad', district: 'Rangareddy', state: 'Telangana', country: 'India' },
+      '500032': { town: 'Gachibowli', city: 'Hyderabad', district: 'Rangareddy', state: 'Telangana', country: 'India' },
+      '500001': { town: 'Abids', city: 'Hyderabad', district: 'Hyderabad', state: 'Telangana', country: 'India' },
+      '500085': { town: 'KPHB Colony', city: 'Hyderabad', district: 'Medchal Malkajgiri', state: 'Telangana', country: 'India' },
+      '520001': { town: 'One Town', city: 'Vijayawada', district: 'NTR', state: 'Andhra Pradesh', country: 'India' },
+      '520010': { town: 'Benz Circle', city: 'Vijayawada', district: 'Krishna', state: 'Andhra Pradesh', country: 'India' },
+      '522002': { town: 'Brodipet', city: 'Guntur', district: 'Guntur', state: 'Andhra Pradesh', country: 'India' },
+      '530001': { town: 'Town Area', city: 'Visakhapatnam', district: 'Visakhapatnam', state: 'Andhra Pradesh', country: 'India' },
+      '517501': { town: 'Tirupati Town', city: 'Tirupati', district: 'Tirupati', state: 'Andhra Pradesh', country: 'India' },
+      '506001': { town: 'Warangal HO', city: 'Warangal', district: 'Warangal', state: 'Telangana', country: 'India' },
     }
     if (knownLocations[digits]) return knownLocations[digits]
     throw error
@@ -2125,6 +2162,8 @@ export const userRoleMappingApi = {
 }
 
 export const roomApi = {
+  getLabSubjects: async (roomId, collegeId) => (await request(withQuery(endpoint(`/api/v1/rooms/${requiredId(roomId, 'Room ID')}/lab-subjects`), { collegeId })))?.data,
+  saveLabSubjects: async (roomId, collegeId, mappings) => (await jsonRequest(withQuery(endpoint(`/api/v1/rooms/${requiredId(roomId, 'Room ID')}/lab-subjects`), { collegeId }), 'PUT', { collegeId, mappings }))?.data,
   getAll: async (params) => listData(await request(withQuery(API_ENDPOINTS.rooms.list, params))),
   getOptions: async () => (await request(API_ENDPOINTS.rooms.options))?.data,
   getById: async (classroomId) => (await request(API_ENDPOINTS.rooms.detail(requiredId(classroomId, 'Room ID'))))?.data,
@@ -2132,7 +2171,9 @@ export const roomApi = {
   update: async (classroomId, payload) => (await jsonRequest(API_ENDPOINTS.rooms.update(requiredId(classroomId, 'Room ID')), 'PUT', payload))?.data,
   allocate: async (classroomId, payload, collegeId) => {
     let body = {}
-    if (typeof payload === 'number') {
+    if (Array.isArray(payload?.sectionIds)) {
+      body = { sectionIds: payload.sectionIds.map(Number) }
+    } else if (typeof payload === 'number') {
       body = { sectionId: Number(payload) }
     } else if (typeof payload === 'object' && payload !== null) {
       const secId = Number(payload.sectionId ?? payload.id)

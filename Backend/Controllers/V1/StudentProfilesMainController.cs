@@ -39,18 +39,21 @@ namespace BTech.Controllers.V1
             [FromQuery] long? academicYearId = null,
             [FromQuery] int? semester = null,
             [FromQuery] long? sectionId = null,
-            [FromQuery] int? status = null)
+            [FromQuery] int? status = null,
+            [FromQuery] long? collegeId = null)
         {
             try
             {
-                var collegeId = await GetCollegeIdAsync();
+                var effectiveCollegeId = collegeId.HasValue && collegeId.Value > 0
+                    ? collegeId.Value
+                    : await GetCollegeIdAsync();
 
                 _logger.LogInformation(
                     "Getting student profiles. CollegeId: {CollegeId}",
-                    collegeId);
+                    effectiveCollegeId);
 
                 var result = await _service.GetAllAsync(
-                    collegeId,
+                    effectiveCollegeId,
                     search,
                     departmentId,
                     courseId,
@@ -159,22 +162,28 @@ namespace BTech.Controllers.V1
 
         private async Task<long> GetCollegeIdAsync(long? studentId = null)
         {
-            if (User.IsInRole("SUPER_ADMIN"))
+            if (studentId.HasValue)
             {
-                if (studentId.HasValue)
-                {
-                    var recordCollege = await _context.Students.AsNoTracking().Where(x=>x.StudentId==studentId && x.DeletedAt==null).Select(x=>(long?)x.CollegeId).FirstOrDefaultAsync();
-                    if (recordCollege.HasValue) return recordCollege.Value;
-                    throw new BTech.Exceptions.NotFoundException("Student profile not found.");
-                }
-                return long.TryParse(Request.Query["collegeId"],out var selected) && selected>0 ? selected : 0;
+                var recordCollege = await _context.Students.AsNoTracking().Where(x=>x.StudentId==studentId && x.DeletedAt==null).Select(x=>(long?)x.CollegeId).FirstOrDefaultAsync();
+                if (recordCollege.HasValue) return recordCollege.Value;
+                throw new BTech.Exceptions.NotFoundException("Student profile not found.");
             }
+
+            if (long.TryParse(Request.Query["collegeId"], out var queryCollege) && queryCollege > 0)
+            {
+                return queryCollege;
+            }
+
             var value = User.FindFirst("collegeId")?.Value
                 ?? User.FindFirst("college_id")?.Value
                 ?? User.FindFirst(ClaimTypes.GroupSid)?.Value;
-            if (!long.TryParse(value, out var collegeId) || collegeId <= 0)
-                throw new UnauthorizedAccessException("College information not found in token.");
-            return collegeId;
+            if (long.TryParse(value, out var collegeId) && collegeId > 0)
+                return collegeId;
+
+            if (User.IsInRole("SUPER_ADMIN"))
+                return 0;
+
+            throw new UnauthorizedAccessException("College information not found in token or query.");
         }
 
         private long GetUserId()

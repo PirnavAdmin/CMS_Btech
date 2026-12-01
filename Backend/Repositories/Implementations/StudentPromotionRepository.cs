@@ -410,5 +410,21 @@ namespace BTech.Repositories.Implementations
                     ex);
             }
         }
+
+        public async Task<long?> GetStudentCollegeIdAsync(long studentId)
+        {
+            if (studentId <= 0) return null;
+
+            await using var connection = CreateConnection();
+            await connection.OpenAsync();
+
+            return await connection.ExecuteScalarAsync<long?>(
+                @"SELECT college_id
+                  FROM students
+                  WHERE student_id = @studentId
+                    AND deleted_at IS NULL
+                  LIMIT 1;",
+                new { studentId });
+        }
     }
 }
