@@ -62,6 +62,13 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IFacultyDocumentService, FacultyDocumentService>();
 builder.Services.AddScoped<IFacultyService, FacultyService>();
+builder.Services.AddScoped<
+    BTech.Services.Interfaces.IStaffDutyRosterService,
+    BTech.Services.StaffDutyRosterService>();
+
+builder.Services.AddScoped<
+    BTech.Repositories.Interfaces.IStaffDutyRosterRepository,
+    BTech.Repositories.Implementations.StaffDutyRosterRepository>();
 
 
 

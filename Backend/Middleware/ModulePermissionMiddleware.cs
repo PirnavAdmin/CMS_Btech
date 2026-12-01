@@ -363,6 +363,7 @@ public sealed class ModulePermissionMiddleware
             "meetings" or "events" => "meetings_events",
             "faculty-attendance" => "faculty_attendance",
             "faculty-leave" => "faculty_leaves",
+            "staff" => "staff_duty_roster",
             "faculty-payroll" => "faculty_payroll",
             "faculty" or "faculty-profile" or "faculty-documents" or "faculty-subject-allocations" => "faculty_directory",
             "student-attendance" => "student_attendance",
