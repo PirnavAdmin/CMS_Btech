@@ -45,6 +45,8 @@ import useCollegeStateImports_default from '../../hooks/useCollegeState'
 import { collegeStorageKey as collegeScopeImports_collegeStorageKey } from '../../utils/collegeScope.js'
 import academicServiceImports_default from '../../services/academicService'
 import EmptyStateImports_default from '../../components/EmptyState'
+import LabSubjectMappings from '../../components/LabSubjectMappings.jsx'
+import LabSectionPicker from './LabSectionPicker.jsx'
 import roomServiceImports_default, { ROOM_TYPES as roomServiceImports_ROOM_TYPES, BUILDING_BLOCKS as roomServiceImports_BUILDING_BLOCKS, FLOORS as roomServiceImports_FLOORS, ROOM_FACILITIES as roomServiceImports_ROOM_FACILITIES, isLaboratoryRoom } from '../../services/roomService'
 import '../../styles/directory-search.css'
 import './AdminManagement.css'
@@ -7774,7 +7776,13 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                       <span className="cm-info-label sa-kv-label erp-view-label">Allocation Actions</span>
                       <div className="cm-info-val sa-kv-val erp-view-value" style={{ marginTop: '4px' }}>
                         {isLaboratoryRoom(targetRoom) ? (
-                          <div><p>{(targetRoom.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ') || 'No eligible sections'}</p><button type="button" className="rooms-allocate-action-btn" onClick={() => handleOpenAllocate(targetRoom)}><FiLink /> Manage Laboratory Sections</button></div>
+                          <div className="rooms-allocated-details">
+                            <span>{(targetRoom.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ') || 'No eligible sections'}</span>
+                            <div className="rooms-lab-actions">
+                              <button type="button" className="rooms-lab-action-btn" aria-haspopup="dialog" onClick={() => handleOpenAllocate(targetRoom)}><FiLink aria-hidden="true" /> Manage Sections</button>
+                              <LabSubjectMappings key={targetRoom.classroomId ?? targetRoom.id} room={targetRoom} />
+                            </div>
+                          </div>
                         ) : targetRoom.assignedSection ? (
                           <button
                             type="button"
@@ -7887,19 +7895,10 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <div className="rooms-form-group" style={{ marginTop: '16px' }}>
                       {isLaboratoryRoom(allocatingRoom) ? (
                         <div>
-                          <label>Eligible laboratory sections ({labSectionIds.length} selected)</label>
-                          <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
                           {labAllocationError && <p role="alert">{labAllocationError}</p>}
-                          {!labReady ? (allocationBusy && <p>Loading sections…</p>) : <div style={{maxHeight: 260, overflowY: 'auto'}}>
-                            {labCandidates.length === 0 && <p>No active sections found.</p>}
-                            {labCandidates.map(sec => {
-                              const id = String(sec.sectionId ?? sec.id)
-                              const label = [sec.sectionName || sec.name, sec.sectionCode || sec.code, sec.branchName || sec.branch, sec.semesterName || sec.semester].filter(Boolean).join(' · ')
-                              return <label key={id} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 0'}}><input type="checkbox" checked={labSectionIds.includes(id)} disabled={allocationBusy} onChange={e => setLabSectionIds(old => e.target.checked ? [...new Set([...old,id])] : old.filter(x => x !== id))}/><span>{label}</span></label>
-                            })}
-                            {labSectionIds.filter(id => !labCandidates.some(sec => String(sec.sectionId ?? sec.id) === id)).map(id => <label key={id} style={{display:'flex',gap:8}}><input type="checkbox" checked disabled={allocationBusy} onChange={() => setLabSectionIds(old => old.filter(x => x !== id))}/> Existing section #{id} (not in current list; uncheck to remove)</label>)}
-                          </div>}
-                          <small>Save an empty selection to remove all laboratory eligibility. Existing timetable entries are not changed.</small>
+                          {labReady ? (
+                            <LabSectionPicker candidates={labCandidates} selectedIds={labSectionIds} setSelectedIds={setLabSectionIds} busy={allocationBusy} />
+                          ) : allocationBusy && <p role="status">Loading sections…</p>}
                         </div>
                       ) : (<> <label>Select Section to Allocate</label>
                       <SearchableSelect
@@ -8306,6 +8305,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
             filters={<div className="rooms-filters-group">
               <ProjectSelect
                 className="rooms-filter"
+                forceCustom
                 aria-label="Filter by room type"
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
@@ -8318,6 +8318,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
               <ProjectSelect
                 className="rooms-filter"
+                forceCustom
                 aria-label="Filter by building block"
                 value={blockFilter}
                 onChange={(e) => { setBlockFilter(e.target.value); setFloorFilter('') }}
@@ -8328,13 +8329,14 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                 ))}
               </ProjectSelect>
 
-              <ProjectSelect className="rooms-filter" aria-label="Filter by floor" value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)}>
+              <ProjectSelect className="rooms-filter" forceCustom aria-label="Filter by floor" value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)}>
                 <option value="">All Floors</option>
                 {[...new Set(rooms.filter((room) => !blockFilter || room.buildingBlock === blockFilter).map((room) => room.floor).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((floor) => <option key={floor} value={floor}>{floor}</option>)}
               </ProjectSelect>
 
               <ProjectSelect
                 className="rooms-filter"
+                forceCustom
                 aria-label="Filter by room status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -8439,8 +8441,11 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                           {isLaboratoryRoom(room) ? (
                             <div className="rooms-allocated-details">
                               <span>{room.labSections?.length || 0} eligible sections</span>
-                              <small>{(room.labSections || []).map(sec => sec.sectionCode || sec.sectionName).join(', ')}</small>
-                              <button type="button" className="rooms-allocate-action-btn" onClick={() => handleOpenAllocate(room)}><FiLink /> Manage Sections</button>
+                              {!!room.labSections?.length && <small>{room.labSections.map(sec => sec.sectionCode || sec.sectionName).join(', ')}</small>}
+                              <div className="rooms-lab-actions">
+                                <button type="button" className="rooms-lab-action-btn" aria-haspopup="dialog" onClick={() => handleOpenAllocate(room)}><FiLink aria-hidden="true" /> Manage Sections</button>
+                                <LabSubjectMappings key={room.classroomId ?? room.id} room={room} />
+                              </div>
                             </div>
                           ) : room.assignedSection ? (
                             <div className="rooms-allocated-wrapper">
@@ -8572,19 +8577,10 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   <div className="rooms-form-group" style={{ marginTop: '16px' }}>
                     {isLaboratoryRoom(allocatingRoom) ? (
                         <div>
-                          <label>Eligible laboratory sections ({labSectionIds.length} selected)</label>
-                          <p>Only select sections whose practical subjects this lab can support. Their dedicated classrooms are unchanged.</p>
                           {labAllocationError && <p role="alert">{labAllocationError}</p>}
-                          {!labReady ? (allocationBusy && <p>Loading sections…</p>) : <div style={{maxHeight: 260, overflowY: 'auto'}}>
-                            {labCandidates.length === 0 && <p>No active sections found.</p>}
-                            {labCandidates.map(sec => {
-                              const id = String(sec.sectionId ?? sec.id)
-                              const label = [sec.sectionName || sec.name, sec.sectionCode || sec.code, sec.branchName || sec.branch, sec.semesterName || sec.semester].filter(Boolean).join(' · ')
-                              return <label key={id} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 0'}}><input type="checkbox" checked={labSectionIds.includes(id)} disabled={allocationBusy} onChange={e => setLabSectionIds(old => e.target.checked ? [...new Set([...old,id])] : old.filter(x => x !== id))}/><span>{label}</span></label>
-                            })}
-                            {labSectionIds.filter(id => !labCandidates.some(sec => String(sec.sectionId ?? sec.id) === id)).map(id => <label key={id} style={{display:'flex',gap:8}}><input type="checkbox" checked disabled={allocationBusy} onChange={() => setLabSectionIds(old => old.filter(x => x !== id))}/> Existing section #{id} (not in current list; uncheck to remove)</label>)}
-                          </div>}
-                          <small>Save an empty selection to remove all laboratory eligibility. Existing timetable entries are not changed.</small>
+                          {labReady ? (
+                            <LabSectionPicker candidates={labCandidates} selectedIds={labSectionIds} setSelectedIds={setLabSectionIds} busy={allocationBusy} />
+                          ) : allocationBusy && <p role="status">Loading sections…</p>}
                         </div>
                       ) : (<> <label>Select Section to Allocate</label>
                     <SearchableSelect
