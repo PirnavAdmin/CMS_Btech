@@ -100,7 +100,6 @@ export const syllabusApi = {
       }
       const formData = new FormData()
       formData.append('file', file)
-      formData.append('collegeId', collegeId)
       xhr.send(formData)
     })
     return { promise, cancel: () => xhr.abort() }
