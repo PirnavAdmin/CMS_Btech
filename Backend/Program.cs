@@ -710,6 +710,9 @@ builder.Services.AddScoped<ExamManagementRepository>();
 builder.Services.AddScoped<ITimetableService, TimetableService>();
 builder.Services.AddScoped<ITimetableRepository, TimetableRepository>();
 
+builder.Services.AddScoped<BTech.Repositories.Interfaces.ITeachingFacultyRepository, BTech.Repositories.Implementations.TeachingFacultyRepository>();
+builder.Services.AddScoped<BTech.Services.Interfaces.ITeachingFacultyService, BTech.Services.Implementations.TeachingFacultyService>();
+
 builder.Services.AddScoped<IMarksRepository, MarksRepository>();
 builder.Services.AddScoped<IMarksService, MarksService>();
 builder.Services.AddScoped<ISyllabusRepository, SyllabusRepository>();

@@ -1,0 +1,312 @@
+-- MySQL 8.0. Select existing CMS schema before running. New objects only, except
+-- intentional future self-service writes to own leave/notification rows.
+-- Run during maintenance; DDL auto-commits. No seed/demo student or faculty data.
+INSERT INTO permission_modules(module_key,status)
+SELECT 'teaching_faculty_self',1 WHERE NOT EXISTS(SELECT 1 FROM permission_modules WHERE module_key='teaching_faculty_self');
+INSERT INTO role_permissions(role_id,college_id,module_key,can_view,can_create,can_edit,can_delete,can_export)
+SELECT r.role_id,r.college_id,'teaching_faculty_self',1,1,1,1,1 FROM roles r
+WHERE r.role_code='FACULTY' AND r.status=1 AND r.deleted_at IS NULL
+AND NOT EXISTS(SELECT 1 FROM role_permissions p WHERE p.role_id=r.role_id AND p.college_id <=> r.college_id AND p.module_key='teaching_faculty_self');
+CREATE TABLE IF NOT EXISTS tf_self_materials (
+ material_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ faculty_id BIGINT NOT NULL, college_id BIGINT NOT NULL, academic_year_id BIGINT NOT NULL,
+ campus_id BIGINT NULL, subject_id BIGINT NOT NULL, title VARCHAR(250) NOT NULL,
+ file_name VARCHAR(255) NOT NULL, file_type VARCHAR(10) NOT NULL, file_bytes LONGBLOB NOT NULL,
+ file_size BIGINT NOT NULL, downloads_count BIGINT NOT NULL DEFAULT 0,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, deleted_at DATETIME NULL,
+ KEY ix_tf_material_owner(faculty_id,college_id,academic_year_id,campus_id,deleted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS tf_self_material_sections (
+ material_id BIGINT NOT NULL,section_id BIGINT NOT NULL,PRIMARY KEY(material_id,section_id),
+ CONSTRAINT fk_tf_material_sections_material FOREIGN KEY(material_id) REFERENCES tf_self_materials(material_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- View contains only internally consistent active allocations. All consumers filter owner.
+CREATE OR REPLACE SQL SECURITY INVOKER VIEW vw_tf_self_allocations AS
+SELECT a.allocation_id,a.faculty_id,f.college_id,q.campus_id,q.academic_year_id,q.section_id,
+ q.section_name,q.section_code,q.room,q.course_id,c.course_name,q.branch_id,b.branch_name,b.branch_code,
+ q.semester_id,se.semester_number,se.semester_name,y.academic_year_name,a.subject_id,s.subject_code,s.subject_name,
+ s.credits,s.subject_type,s.description,s.lecture_hours,s.tutorial_hours,s.practical_hours,a.periods_per_week
+FROM faculty_subject_allocations a
+JOIN faculty f ON f.faculty_id=a.faculty_id AND f.status=1 AND f.deleted_at IS NULL
+JOIN sections q ON q.section_id=a.section_id AND q.college_id=f.college_id AND q.status=1 AND q.is_archived=0 AND q.deleted_at IS NULL
+JOIN subjects s ON s.subject_id=a.subject_id AND s.college_id=f.college_id AND s.status=1 AND s.deleted_at IS NULL
+JOIN courses c ON c.course_id=q.course_id AND c.college_id=f.college_id AND c.status=1 AND c.deleted_at IS NULL
+JOIN branches b ON b.branch_id=q.branch_id AND b.course_id=c.course_id AND b.status=1 AND b.deleted_at IS NULL
+JOIN semesters se ON se.semester_id=q.semester_id AND se.course_id=q.course_id AND se.branch_id=q.branch_id AND se.academic_year_id=q.academic_year_id AND se.is_archived=0
+JOIN academicyears y ON y.academic_year_id=q.academic_year_id AND y.college_id=f.college_id AND y.deleted_at IS NULL AND y.is_archived=0
+WHERE a.status=1 AND a.deleted_at IS NULL AND a.academic_year_id=q.academic_year_id AND a.semester_id=q.semester_id AND a.branch_id=q.branch_id AND (a.course_id IS NULL OR a.course_id=q.course_id)
+AND (q.campus_id IS NULL OR EXISTS(SELECT 1 FROM campuses cp WHERE cp.campus_id=q.campus_id AND cp.college_id=f.college_id AND cp.status=1 AND cp.deleted_at IS NULL));
+DELIMITER $$
+DROP PROCEDURE IF EXISTS sp_tf_self_owner$$
+CREATE PROCEDURE sp_tf_self_owner(IN p_user BIGINT, IN p_college BIGINT, OUT v_faculty BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+ SET v_faculty=NULL;
+ SELECT f.faculty_id INTO v_faculty FROM faculty f JOIN users u ON u.user_id=f.user_id AND u.college_id=f.college_id
+ WHERE f.user_id=p_user AND f.college_id=p_college AND f.status=1 AND f.deleted_at IS NULL AND u.status=1 AND u.deleted_at IS NULL
+ AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.role_id=ur.role_id WHERE ur.user_id=u.user_id AND ur.status=1 AND ur.removed_at IS NULL AND r.status=1 AND r.deleted_at IS NULL AND r.role_code='FACULTY' AND (r.college_id IS NULL OR r.college_id=p_college))
+ AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.role_id=ur.role_id WHERE ur.user_id=u.user_id AND ur.status=1 AND ur.removed_at IS NULL AND r.status=1 AND r.deleted_at IS NULL AND r.role_code IN('NON_TEACHING','STUDENT','SUPER_ADMIN','COLLEGE_ADMIN'));
+ IF v_faculty IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_FORBIDDEN'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_scope$$
+CREATE PROCEDURE sp_tf_self_scope(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT, OUT v_faculty BIGINT, OUT v_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ IF p_campus IS NOT NULL AND NOT EXISTS(SELECT 1 FROM campuses WHERE campus_id=p_campus AND college_id=p_college AND status=1 AND deleted_at IS NULL) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_FORBIDDEN'; END IF;
+ SET v_year=p_year;
+ IF p_year IS NULL THEN SELECT COALESCE(MAX(academic_year_id),-1) INTO v_year FROM academicyears WHERE college_id=p_college AND status=1 AND is_archived=0 AND deleted_at IS NULL;
+ ELSEIF NOT EXISTS(SELECT 1 FROM academicyears WHERE academic_year_id=p_year AND college_id=p_college AND deleted_at IS NULL AND is_archived=0) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_FORBIDDEN'; END IF;
+ IF EXISTS(SELECT 1 FROM users WHERE user_id=p_user AND academic_year_restricted=1) AND NOT EXISTS(SELECT 1 FROM user_academic_year_access WHERE user_id=p_user AND college_id=p_college AND academic_year_id=v_year) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_FORBIDDEN'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_identity$$
+CREATE PROCEDURE sp_tf_self_identity(IN p_user BIGINT, IN p_college BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT;
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ SELECT f.faculty_id AS facultyId,f.user_id AS userId,f.college_id AS collegeId,f.faculty_code AS facultyCode,u.employee_user_id AS employeeId,f.faculty_name AS fullName,u.email,COALESCE(f.mobile,u.mobile) AS mobile,f.department_id AS departmentId,d.department_name AS departmentName,f.designation,f.qualification,f.specialization,f.experience_years AS experienceYears,DATE_FORMAT(f.date_of_joining,'%Y-%m-%d') AS dateOfJoining,p.about_me AS bio,p.city
+ FROM faculty f JOIN users u ON u.user_id=f.user_id LEFT JOIN departments d ON d.department_id=f.department_id AND d.college_id=f.college_id LEFT JOIN employee_profiles p ON p.user_id=f.user_id AND p.status=1 AND p.deleted_at IS NULL WHERE f.faculty_id=v_faculty AND f.college_id=p_college;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_allocations$$
+CREATE PROCEDURE sp_tf_self_allocations(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT a.allocation_id AS allocationId,a.faculty_id AS facultyId,a.college_id AS collegeId,a.campus_id AS campusId,a.academic_year_id AS academicYearId,a.academic_year_name AS academicYear,a.section_id AS sectionId,a.section_name AS sectionName,a.course_id AS courseId,a.course_name AS courseName,a.branch_id AS branchId,a.branch_name AS branchName,a.branch_code AS branchCode,a.semester_id AS semesterId,a.semester_number AS semesterNumber,a.semester_name AS semesterName,a.subject_id AS subjectId,a.subject_name AS subjectName,a.subject_code AS subjectCode,a.subject_type AS subjectType,a.credits,a.description,a.lecture_hours AS lectureHours,a.tutorial_hours AS tutorialHours,a.practical_hours AS practicalHours,a.periods_per_week AS periodsPerWeek,a.room AS classroomName,
+ (SELECT COUNT(DISTINCT st.student_id) FROM student_section_assignments ss JOIN students st ON st.student_id=ss.student_id AND st.college_id=p_college AND st.status=1 AND st.deleted_at IS NULL AND st.academic_year_id=a.academic_year_id WHERE ss.section_id=a.section_id AND ss.academic_year_id=a.academic_year_id AND ss.status=1 AND ss.removed_at IS NULL) AS studentCount
+ FROM vw_tf_self_allocations a WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY a.section_name,a.subject_code,a.allocation_id;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_students$$
+CREATE PROCEDURE sp_tf_self_students(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT, IN p_section BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ IF p_section IS NOT NULL AND NOT EXISTS(SELECT 1 FROM vw_tf_self_allocations a WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) AND a.section_id=p_section) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+ SELECT DISTINCT st.student_id AS studentId,st.student_code AS rollNumber,st.full_name AS fullName,st.email,st.mobile AS phone,st.college_id AS collegeId,a.campus_id AS campusId,a.section_id AS sectionId,a.section_name AS sectionName,a.course_id AS courseId,a.course_name AS courseName,a.branch_id AS branchId,a.branch_name AS branchName,a.semester_id AS semesterId,a.semester_number AS semester,a.semester_name AS semesterName,a.academic_year_id AS academicYearId,'Active' AS status
+ FROM vw_tf_self_allocations a JOIN student_section_assignments ss ON ss.section_id=a.section_id AND ss.academic_year_id=a.academic_year_id AND ss.status=1 AND ss.removed_at IS NULL
+ JOIN students st ON st.student_id=ss.student_id AND st.college_id=p_college AND st.academic_year_id=a.academic_year_id AND st.status=1 AND st.deleted_at IS NULL
+ WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) AND (p_section IS NULL OR a.section_id=p_section) ORDER BY rollNumber;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_timetable$$
+CREATE PROCEDURE sp_tf_self_timetable(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT, IN p_date DATE)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT DISTINCT e.timetable_entry_id AS id,e.faculty_id AS facultyId,a.college_id AS collegeId,a.campus_id AS campusId,t.timetable_id AS timetableId,a.academic_year_id AS academicYearId,e.subject_id AS subjectId,a.subject_code AS subjectCode,a.subject_name AS subjectName,e.section_id AS sectionId,a.section_name AS sectionName,UPPER(e.day_of_week) AS dayOfWeek,CONCAT(UCASE(LEFT(e.day_of_week,1)),LCASE(SUBSTRING(e.day_of_week,2))) AS day,TIME_FORMAT(sl.start_time,'%H:%i') AS startTime,TIME_FORMAT(sl.end_time,'%H:%i') AS endTime,CONCAT(TIME_FORMAT(sl.start_time,'%H:%i'),' - ',TIME_FORMAT(sl.end_time,'%H:%i')) AS slotTime,e.classroom AS room,e.entry_type AS type,e.schedule_group_key AS scheduleGroupKey
+ FROM vw_tf_self_allocations a JOIN timetable_entries e ON e.faculty_id=a.faculty_id AND e.subject_id=a.subject_id AND e.section_id=a.section_id AND e.status=1
+ JOIN timetables t ON t.timetable_id=e.timetable_id AND t.academic_year_id=a.academic_year_id AND t.semester_id=a.semester_id AND t.section_id=a.section_id AND t.is_published=1 AND UPPER(t.status)='PUBLISHED' AND (t.effective_from IS NULL OR t.effective_from<=p_date) AND (t.effective_to IS NULL OR t.effective_to>=p_date)
+ JOIN timetable_slots sl ON sl.timetable_slot_id=e.timetable_slot_id AND sl.timetable_id=t.timetable_id AND sl.status=1
+ WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY dayOfWeek,startTime,id;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_attendance$$
+CREATE PROCEDURE sp_tf_self_attendance(IN p_user BIGINT, IN p_college BIGINT, IN p_from DATE, IN p_to DATE)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT;
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ SELECT attendance_id AS id,faculty_id AS facultyId,DATE_FORMAT(attendance_date,'%Y-%m-%d') AS attendanceDate,status,check_in AS checkIn,check_out AS checkOut,remarks FROM faculty_attendance WHERE faculty_id=v_faculty AND attendance_date BETWEEN p_from AND p_to ORDER BY attendance_date DESC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_documents$$
+CREATE PROCEDURE sp_tf_self_documents(IN p_user BIGINT, IN p_college BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT;
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ SELECT faculty_document_id AS id,document_name AS title,document_type AS category,COALESCE(original_file_name,file_name) AS fileName,file_size AS fileSize,DATE_FORMAT(expiry_date,'%Y-%m-%d') AS validUntil,DATE_FORMAT(created_at,'%Y-%m-%d') AS uploadedAt,is_verified AS isVerified FROM faculty_documents WHERE faculty_id=v_faculty AND user_id=p_user AND status=1 AND deleted_at IS NULL ORDER BY created_at DESC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_notifications$$
+CREATE PROCEDURE sp_tf_self_notifications(IN p_user BIGINT, IN p_college BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT;
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ SELECT notification_id AS id,title,message,notification_type AS type,notification_status AS status,CASE WHEN read_at IS NOT NULL OR notification_status='READ' THEN 1 ELSE 0 END AS `read`,DATE_FORMAT(COALESCE(sent_at,created_at),'%Y-%m-%d') AS date,DATE_FORMAT(COALESCE(sent_at,created_at),'%H:%i') AS timestamp FROM faculty_attendance_notifications WHERE faculty_id=v_faculty ORDER BY created_at DESC,notification_id DESC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_notification_read$$
+CREATE PROCEDURE sp_tf_self_notification_read(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT;
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ IF p_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM faculty_attendance_notifications WHERE notification_id=p_id AND faculty_id=v_faculty) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+ UPDATE faculty_attendance_notifications SET notification_status='READ',read_at=COALESCE(read_at,UTC_TIMESTAMP()),updated_at=UTC_TIMESTAMP(),updated_by=p_user WHERE faculty_id=v_faculty AND (p_id IS NULL OR notification_id=p_id) AND read_at IS NULL;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_leave_cancel$$
+CREATE PROCEDURE sp_tf_self_leave_cancel(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT;
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ IF NOT EXISTS(SELECT 1 FROM faculty_leave_requests WHERE leave_request_id=p_id AND faculty_id=v_faculty) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+ UPDATE faculty_leave_requests SET status='Cancelled',decision_date=UTC_DATE(),updated_at=UTC_TIMESTAMP(),updated_by=p_user WHERE leave_request_id=p_id AND faculty_id=v_faculty AND status='Pending';
+ IF ROW_COUNT()<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_CONFLICT'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_materials$$
+CREATE PROCEDURE sp_tf_self_materials(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT DISTINCT m.material_id AS Id,m.subject_id AS SubjectId,a.subject_name AS SubjectName,a.subject_code AS SubjectCode,m.title AS Title,m.file_name AS FileName,m.file_size AS FileSize,m.file_type AS Type,DATE_FORMAT(m.created_at,'%Y-%m-%d') AS UploadedAt,m.downloads_count AS DownloadsCount,ms.section_id AS SectionId
+ FROM tf_self_materials m JOIN tf_self_material_sections ms ON ms.material_id=m.material_id JOIN vw_tf_self_allocations a ON a.section_id=ms.section_id AND a.subject_id=m.subject_id AND a.academic_year_id=m.academic_year_id AND a.campus_id <=> m.campus_id
+ WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) AND m.faculty_id=v_faculty AND m.college_id=p_college AND m.deleted_at IS NULL ORDER BY Id DESC,SectionId;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_material_save$$
+CREATE PROCEDURE sp_tf_self_material_save(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT, IN p_id BIGINT, IN p_subject BIGINT, IN p_title VARCHAR(250), IN p_sections JSON, IN p_filename VARCHAR(255), IN p_type VARCHAR(10), IN p_bytes LONGBLOB)
+SQL SECURITY INVOKER
+BEGIN
+ DECLARE v_faculty BIGINT; DECLARE v_year BIGINT; DECLARE v_id BIGINT; DECLARE v_subject BIGINT; DECLARE v_campus BIGINT; DECLARE v_old_campus BIGINT; DECLARE v_count INT; DECLARE v_campuses INT;
+ DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ IF p_title IS NULL OR CHAR_LENGTH(TRIM(p_title))=0 OR p_sections IS NULL OR JSON_TYPE(p_sections)<>'ARRAY' OR JSON_LENGTH(p_sections) NOT BETWEEN 1 AND 200 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_INVALID'; END IF;
+ START TRANSACTION;
+ IF p_id IS NULL THEN SET v_subject=p_subject;
+ ELSE
+   SELECT subject_id,campus_id INTO v_subject,v_old_campus FROM tf_self_materials WHERE material_id=p_id AND faculty_id=v_faculty AND college_id=p_college AND academic_year_id=v_year AND deleted_at IS NULL AND (p_campus IS NULL OR campus_id=p_campus) FOR UPDATE;
+   IF v_subject IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+ END IF;
+ SELECT COUNT(DISTINCT a.section_id),COUNT(DISTINCT COALESCE(a.campus_id,-1)),MAX(a.campus_id) INTO v_count,v_campuses,v_campus
+ FROM JSON_TABLE(p_sections,'$[*]' COLUMNS(section_id BIGINT PATH '$' ERROR ON ERROR)) j JOIN vw_tf_self_allocations a ON a.section_id=j.section_id AND a.subject_id=v_subject
+ WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus);
+ IF v_count<>JSON_LENGTH(p_sections) OR v_campuses<>1 OR (p_id IS NOT NULL AND NOT (v_old_campus <=> v_campus)) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_INVALID'; END IF;
+ IF p_id IS NULL THEN
+   IF p_filename IS NULL OR p_type NOT IN('PDF','PPT','PPTX','DOC','DOCX','XLS','XLSX','ZIP') OR p_bytes IS NULL OR OCTET_LENGTH(p_bytes) NOT BETWEEN 1 AND 10485760 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_INVALID'; END IF;
+   INSERT INTO tf_self_materials(faculty_id,college_id,academic_year_id,campus_id,subject_id,title,file_name,file_type,file_bytes,file_size) VALUES(v_faculty,p_college,v_year,v_campus,v_subject,TRIM(p_title),p_filename,p_type,p_bytes,OCTET_LENGTH(p_bytes)); SET v_id=LAST_INSERT_ID();
+ ELSE
+   SET v_id=p_id; UPDATE tf_self_materials SET title=TRIM(p_title),updated_at=UTC_TIMESTAMP() WHERE material_id=v_id;
+   DELETE FROM tf_self_material_sections WHERE material_id=v_id;
+ END IF;
+ INSERT INTO tf_self_material_sections(material_id,section_id) SELECT v_id,j.section_id FROM JSON_TABLE(p_sections,'$[*]' COLUMNS(section_id BIGINT PATH '$' ERROR ON ERROR)) j;
+ COMMIT; SELECT v_id AS id;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_material_delete$$
+CREATE PROCEDURE sp_tf_self_material_delete(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT, IN p_id BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ UPDATE tf_self_materials m SET m.deleted_at=UTC_TIMESTAMP(),m.updated_at=UTC_TIMESTAMP() WHERE m.material_id=p_id AND m.faculty_id=v_faculty AND m.college_id=p_college AND m.academic_year_id=v_year AND m.deleted_at IS NULL AND (p_campus IS NULL OR m.campus_id=p_campus);
+ IF ROW_COUNT()<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_material_download$$
+CREATE PROCEDURE sp_tf_self_material_download(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT, IN p_id BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+ DECLARE v_faculty BIGINT; DECLARE v_year BIGINT; DECLARE v_id BIGINT;
+ DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ START TRANSACTION;
+ SELECT m.material_id INTO v_id FROM tf_self_materials m WHERE m.material_id=p_id AND m.faculty_id=v_faculty AND m.college_id=p_college AND m.academic_year_id=v_year AND m.deleted_at IS NULL AND (p_campus IS NULL OR m.campus_id=p_campus) AND EXISTS(SELECT 1 FROM tf_self_material_sections ms JOIN vw_tf_self_allocations a ON a.section_id=ms.section_id AND a.subject_id=m.subject_id AND a.academic_year_id=m.academic_year_id AND a.campus_id <=> m.campus_id WHERE ms.material_id=m.material_id AND a.faculty_id=v_faculty AND a.college_id=p_college) FOR UPDATE;
+ IF v_id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+ UPDATE tf_self_materials SET downloads_count=downloads_count+1 WHERE material_id=v_id;
+ SELECT file_bytes AS Content,file_name AS FileName FROM tf_self_materials WHERE material_id=v_id;
+ COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_exams$$
+CREATE PROCEDURE sp_tf_self_exams(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT DISTINCT e.exam_id AS examId,e.exam_name AS examName,e.exam_code AS examCode,e.academic_year_id AS academicYearId,e.semester_id AS semesterId,e.branch_id AS branchId,a.section_id AS sectionId,a.subject_id AS subjectId,a.subject_name AS subjectName,a.section_name AS sectionName,DATE_FORMAT(e.start_date,'%Y-%m-%d') AS startDate,DATE_FORMAT(e.end_date,'%Y-%m-%d') AS endDate
+ FROM vw_tf_self_allocations a JOIN exams e ON e.college_id=a.college_id AND e.academic_year_id=a.academic_year_id AND e.course_id=a.course_id AND e.branch_id=a.branch_id AND e.semester_id=a.semester_id AND e.status=1 AND e.deleted_at IS NULL
+ WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY startDate,examId;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_exam_schedules$$
+CREATE PROCEDURE sp_tf_self_exam_schedules(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT DISTINCT es.exam_schedule_id AS id,e.exam_id AS examId,e.exam_name AS examName,a.subject_id AS subjectId,a.subject_name AS subjectName,a.section_id AS sectionId,a.section_name AS sectionName,DATE_FORMAT(es.exam_date,'%Y-%m-%d') AS date,TIME_FORMAT(es.start_time,'%H:%i') AS startTime,TIME_FORMAT(es.end_time,'%H:%i') AS endTime,es.instructions
+ FROM vw_tf_self_allocations a JOIN exams e ON e.college_id=a.college_id AND e.academic_year_id=a.academic_year_id AND e.course_id=a.course_id AND e.branch_id=a.branch_id AND e.semester_id=a.semester_id AND e.status=1 AND e.deleted_at IS NULL
+ JOIN exam_schedules es ON es.exam_id=e.exam_id AND es.subject_id=a.subject_id AND (es.section_id IS NULL OR es.section_id=a.section_id) AND es.status=1 AND es.deleted_at IS NULL WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY date,startTime,id;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_meetings$$
+CREATE PROCEDURE sp_tf_self_meetings(IN p_user BIGINT, IN p_college BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT;
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ SELECT m.meeting_id AS id,m.title,m.meeting_type AS type,m.description,DATE_FORMAT(m.meeting_date,'%Y-%m-%d') AS date,TIME_FORMAT(m.start_time,'%H:%i') AS startTime,TIME_FORMAT(m.end_time,'%H:%i') AS endTime,m.venue,m.status,p.invitation_status AS invitationStatus FROM meetings m JOIN meeting_participants p ON p.meeting_id=m.meeting_id AND p.user_id=p_user WHERE m.college_id=p_college AND m.deleted_at IS NULL ORDER BY m.meeting_date DESC,m.start_time;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_meeting_response$$
+CREATE PROCEDURE sp_tf_self_meeting_response(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT, IN p_status VARCHAR(30))
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT;
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ IF p_status IS NULL OR p_status NOT IN('ACCEPTED','DECLINED','TENTATIVE') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_INVALID'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM meetings m JOIN meeting_participants p ON p.meeting_id=m.meeting_id WHERE m.meeting_id=p_id AND m.college_id=p_college AND m.deleted_at IS NULL AND p.user_id=p_user) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+ UPDATE meeting_participants p JOIN meetings m ON m.meeting_id=p.meeting_id SET p.invitation_status=p_status,p.response_at=UTC_TIMESTAMP(),p.updated_by=p_user WHERE m.meeting_id=p_id AND m.college_id=p_college AND m.deleted_at IS NULL AND m.status='SCHEDULED' AND p.user_id=p_user;
+ IF ROW_COUNT()<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_CONFLICT'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_events$$
+CREATE PROCEDURE sp_tf_self_events(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT e.event_id AS id,e.event_name AS title,e.event_type AS type,e.description,e.venue,e.start_at AS startAt,e.end_at AS endAt,e.registration_opens_at AS registrationOpensAt,e.registration_closes_at AS registrationClosesAt,e.registration_fee AS registrationFee,e.status,r.status AS registrationStatus FROM events e LEFT JOIN event_registrations r ON r.event_id=e.event_id AND r.user_id=p_user AND r.participant_type='STAFF' WHERE e.college_id=p_college AND e.deleted_at IS NULL AND e.status IN('PUBLISHED','ONGOING','COMPLETED') AND (e.academic_year_id IS NULL OR e.academic_year_id=v_year) AND (e.department_id IS NULL OR EXISTS(SELECT 1 FROM faculty f WHERE f.faculty_id=v_faculty AND f.department_id=e.department_id)) AND p_campus IS NULL ORDER BY e.start_at DESC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_placements$$
+CREATE PROCEDURE sp_tf_self_placements(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT d.drive_id AS id,d.drive_name AS driveName,d.job_title AS jobTitle,d.drive_start_at AS driveStartAt,d.drive_end_at AS driveEndAt,d.venue,d.drive_status AS status,d.company_id AS companyId FROM placement_drives d WHERE d.college_id=p_college AND d.academic_year_id=v_year AND d.coordinator_user_id=p_user AND d.deleted_at IS NULL AND p_campus IS NULL ORDER BY d.drive_start_at DESC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_dashboard$$
+CREATE PROCEDURE sp_tf_self_dashboard(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT, IN p_date DATE)
+SQL SECURITY INVOKER
+BEGIN
+ DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT v_year AS academicYearId,
+ (SELECT academic_year_name FROM academicyears WHERE academic_year_id=v_year AND college_id=p_college) AS academicYear,
+ COUNT(DISTINCT a.subject_id) AS mySubjects,COUNT(DISTINCT a.section_id) AS assignedSections,
+ (SELECT COUNT(DISTINCT st.student_id) FROM vw_tf_self_allocations x JOIN student_section_assignments ss ON ss.section_id=x.section_id AND ss.academic_year_id=x.academic_year_id AND ss.status=1 AND ss.removed_at IS NULL JOIN students st ON st.student_id=ss.student_id AND st.college_id=p_college AND st.academic_year_id=v_year AND st.status=1 AND st.deleted_at IS NULL WHERE x.faculty_id=v_faculty AND x.college_id=p_college AND x.academic_year_id=v_year AND (p_campus IS NULL OR x.campus_id=p_campus)) AS myStudents,
+ (SELECT COUNT(DISTINCT COALESCE(NULLIF(te.schedule_group_key,''),CONCAT('entry:',te.timetable_entry_id))) FROM vw_tf_self_allocations x JOIN timetable_entries te ON te.faculty_id=x.faculty_id AND te.subject_id=x.subject_id AND te.section_id=x.section_id AND te.status=1 JOIN timetables t ON t.timetable_id=te.timetable_id AND t.section_id=x.section_id AND t.academic_year_id=x.academic_year_id AND t.semester_id=x.semester_id AND t.is_published=1 AND UPPER(t.status)='PUBLISHED' AND (t.effective_from IS NULL OR t.effective_from<=p_date) AND (t.effective_to IS NULL OR t.effective_to>=p_date) JOIN timetable_slots sl ON sl.timetable_slot_id=te.timetable_slot_id AND sl.timetable_id=t.timetable_id AND sl.status=1 WHERE x.faculty_id=v_faculty AND x.college_id=p_college AND x.academic_year_id=v_year AND (p_campus IS NULL OR x.campus_id=p_campus) AND UPPER(te.day_of_week)=ELT(WEEKDAY(p_date)+1,'MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY')) AS todaysClasses
+ FROM vw_tf_self_allocations a WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus);
+END$$
+DROP PROCEDURE IF EXISTS sp_tf_self_electives$$
+CREATE PROCEDURE sp_tf_self_electives(IN p_user BIGINT, IN p_college BIGINT, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+ DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+ CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+ SELECT DISTINCT ea.selection_id AS id,ea.approval_id AS approvalId,st.student_id AS studentId,st.full_name AS studentName,st.student_code AS rollNumber,a.subject_id AS subjectId,a.subject_code AS subjectCode,a.subject_name AS subjectName,a.section_id AS sectionId,a.section_name AS sectionName,ea.approval_status AS status,ea.remarks,DATE_FORMAT(sel.selected_at,'%Y-%m-%d') AS requestedAt
+ FROM elective_approvals ea JOIN student_elective_selections sel ON sel.selection_id=ea.selection_id AND sel.student_id=ea.student_id AND sel.subject_id=ea.subject_id AND sel.elective_group_id=ea.elective_group_id
+ JOIN students st ON st.student_id=sel.student_id AND st.college_id=p_college AND st.academic_year_id=v_year AND st.status=1 AND st.deleted_at IS NULL
+ JOIN student_section_assignments ss ON ss.student_id=st.student_id AND ss.academic_year_id=v_year AND ss.status=1 AND ss.removed_at IS NULL
+ JOIN vw_tf_self_allocations a ON a.section_id=ss.section_id AND a.subject_id=sel.subject_id AND a.academic_year_id=sel.academic_year_id AND a.semester_id=sel.semester_id
+ WHERE ea.faculty_id=v_faculty AND a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus)
+ ORDER BY requestedAt DESC,id DESC;
+END$$
+DELIMITER ;
