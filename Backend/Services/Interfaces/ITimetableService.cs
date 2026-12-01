@@ -50,6 +50,7 @@ public interface ITimetableService
 
     Task<IReadOnlyList<TimetableViewRowDto>> GetFacultyViewAsync(long facultyId, long? academicYearId, DateTime? date, long? tokenCollegeId, bool isSuperAdmin);
     Task<IReadOnlyList<TimetableViewRowDto>> GetStudentViewAsync(long studentId, long? academicYearId, DateTime? date, long? tokenCollegeId, bool isSuperAdmin);
+    Task<IReadOnlyList<TimetableViewRowDto>> GetMyStudentViewAsync(long userId, long collegeId, DateTime? date);
     Task<IReadOnlyList<TimetableViewRowDto>> GetClassroomViewAsync(long classroomId, long? academicYearId, DateTime? date, long? tokenCollegeId, bool isSuperAdmin);
     Task<IReadOnlyList<TimetableViewRowDto>> GetSectionViewAsync(long sectionId, long? academicYearId, DateTime? date, long? tokenCollegeId, bool isSuperAdmin);
     Task<DateOccurrenceResponse> GetOccurrencesAsync(DateTime date, long? sectionId, long? facultyId, long? classroomId, long? tokenCollegeId, bool isSuperAdmin);

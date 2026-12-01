@@ -1,0 +1,55 @@
+.ss-page { display: grid; gap: 15px; align-content: start; }
+.ss-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ss-heading > span:first-child { width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; border-radius: 15px; background: #e9f2ff; color: #1265ca; font-size: 23px; }
+.ss-heading h1 { margin: 0; color: #142f5c; font-size: clamp(1.4rem, 2vw, 1.75rem); }
+.ss-heading p { margin: 3px 0 0; color: #62758f; font-size: .83rem; }
+.ss-saved { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: #148247; font-size: .72rem; font-weight: 700; }
+.ss-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.ss-card { min-width: 0; align-self: start; overflow: hidden; border: 1px solid #dce5f0; border-radius: 12px; background: #fff; box-shadow: 0 3px 14px #10284808; }
+.ss-card > header { display: flex; align-items: center; gap: 9px; padding: 13px 15px 10px; }
+.ss-card > header > span { width: 28px; height: 28px; flex: 0 0 28px; display: grid; place-items: center; border-radius: 8px; background: #edf4ff; color: #135cae; font-size: 15px; }
+.ss-card > header h2 { margin: 0; color: #17345e; font-size: .9rem; }
+.ss-row { min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 7px 15px; border-top: 1px solid #eff3f7; }
+.ss-row-icon { width: 23px; flex: 0 0 23px; display: grid; place-items: center; color: #54739b; font-size: 14px; }
+.ss-row-copy { min-width: 0; display: grid; gap: 2px; }
+.ss-row-copy strong { color: #354d6a; font-size: .74rem; font-weight: 700; }
+.ss-row-copy small { color: #8391a4; font-size: .66rem; }
+.ss-row select { min-width: 120px; max-width: 180px; height: 32px; margin-left: auto; padding: 0 28px 0 9px; border: 1px solid #dbe5f1; border-radius: 7px; background: #f9fbfe; color: #334c6c; font: inherit; font-size: .7rem; }
+.ss-row select:disabled { color: #63758d; cursor: not-allowed; }
+.ss-action { margin-left: auto; padding: 7px 10px; border: 1px solid #bcd3f3; border-radius: 7px; background: #f2f7ff; color: #1458a8; font: inherit; font-size: .68rem; font-weight: 750; cursor: pointer; }
+.ss-action:hover { background: #e7f0ff; }
+.ss-unavailable { flex: 0 0 auto; margin-left: auto; padding: 4px 7px; border-radius: 20px; background: #f0f3f6; color: #77869a; font-size: .62rem; font-weight: 700; text-align: center; }
+.ss-card-note { padding: 9px 15px 11px 48px; color: #7a899c; font-size: .66rem; line-height: 1.45; }
+.ss-notification-list .ss-row { min-height: 38px; padding-block: 4px; }
+.ss-notification-list .ss-row-copy strong { font-weight: 600; }
+.ss-notification-list .ss-row-icon { font-size: 13px; }
+.ss-account-card, .ss-support-card { grid-column: 1 / -1; }
+.ss-account-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid #eff3f7; }
+.ss-account-grid > div { min-width: 0; display: grid; gap: 4px; padding: 11px 15px; border-right: 1px solid #eff3f7; border-bottom: 1px solid #eff3f7; }
+.ss-account-grid > div:nth-child(3n) { border-right: 0; }
+.ss-account-grid span { color: #7a899d; font-size: .65rem; }
+.ss-account-grid strong { overflow: hidden; color: #2f4664; font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.ss-account-grid strong.ss-active { color: #168149; }
+.ss-inline-loading, .ss-inline-error { padding: 14px 16px; border-top: 1px solid #eff3f7; color: #6e8097; font-size: .76rem; }
+.ss-inline-error { color: #a7323f; }
+.ss-support-card > p { margin: 0; padding: 0 15px 10px; color: #71829a; font-size: .7rem; }
+.ss-support-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 11px 15px 14px; border-top: 1px solid #eff3f7; }
+.ss-support-links a { display: inline-flex; align-items: center; gap: 7px; color: #315b8b; font-size: .72rem; font-weight: 650; text-decoration: none; }
+.ss-support-links a:hover { text-decoration: underline; }
+.ss-support-links a svg { color: #1465c3; }
+.ss-load-error { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid #f0c9cc; border-radius: 8px; background: #fff4f4; color: #9d2f39; font-size: .75rem; }
+.ss-load-error button { margin-left: auto; padding: 6px 10px; border: 1px solid #e4aeb3; border-radius: 6px; background: #fff; color: #8f2933; font: inherit; font-weight: 700; cursor: pointer; }
+.ss-switch { position: relative; width: 38px; height: 21px; margin-left: auto; flex: 0 0 38px; }
+.ss-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.ss-switch span { position: absolute; inset: 0; border-radius: 20px; background: #c7d2e0; cursor: pointer; transition: background .16s ease; }
+.ss-switch span::after { position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0003; content: ''; transition: transform .16s ease; }
+.ss-switch input:checked + span { background: #1571df; }
+.ss-switch input:checked + span::after { transform: translateX(17px); }
+.ss-switch input:focus-visible + span { outline: 3px solid #65b5ff; outline-offset: 2px; }
+.ss-compact .ss-card > header { padding-block: 9px 6px; }
+.ss-compact .ss-row { min-height: 39px; padding-block: 4px; }
+.ss-compact .ss-notification-list .ss-row { min-height: 31px; }
+.ss-page :is(select, button, a):focus-visible { outline: 3px solid #65b5ff; outline-offset: 2px; }
+@media (max-width: 860px) { .ss-grid { gap: 10px; } .ss-row { padding-inline: 12px; } }
+@media (max-width: 680px) { .ss-page { gap: 12px; } .ss-heading > span:first-child { width: 43px; height: 43px; flex-basis: 43px; } .ss-grid { grid-template-columns: 1fr; } .ss-account-card, .ss-support-card { grid-column: auto; } .ss-account-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ss-account-grid > div:nth-child(3n) { border-right: 1px solid #eff3f7; } .ss-account-grid > div:nth-child(2n) { border-right: 0; } .ss-saved { font-size: 0; } .ss-saved svg { font-size: 15px; } }
+@media (max-width: 420px) { .ss-row select { min-width: 104px; max-width: 135px; } .ss-unavailable { font-size: .58rem; } .ss-card-note { padding-left: 15px; } .ss-support-links { align-items: flex-start; flex-direction: column; } }
