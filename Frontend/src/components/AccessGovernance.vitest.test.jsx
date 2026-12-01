@@ -151,3 +151,93 @@ test('staff access uses employeeProfileId, explicit selections and refresh-only 
   expect(accessGovernance.assignStaff).toHaveBeenCalledOnce()
 })
 
+test('roles table orders strictly by hierarchy level and left-aligns role title and hierarchy columns', async () => {
+  accessGovernance.bootstrap.mockResolvedValue({
+    roles: [
+      { id: 5, name: 'Student Access', code: 'STUDENT', category: 'Student', level: 'Level 5 (End User)', status: 'Active', permissions: {} },
+      { id: 4, name: 'Senior Room Management Coordinator', code: 'SENIOR_ROOM_MANAGEMENT_COORDINATOR', category: 'Administrative', level: 'Level 4 (Administrative Staff)', status: 'Active', permissions: {} },
+      { id: 3, name: 'Faculty', code: 'FACULTY', category: 'Academic', level: 'Level 4 (Academic Staff)', status: 'Active', permissions: {} },
+      { id: 2, name: 'HOD', code: 'HOD', category: 'Academic', level: 'Level 3 (Department Leadership)', status: 'Active', permissions: {} },
+      { id: 1, name: 'Examination Controller', code: 'EXAM_CONTROLLER', category: 'Administrative', level: 'Level 2 (Executive Leadership)', status: 'Active', permissions: {} },
+    ],
+    designations: [],
+    staffAssignments: [],
+  })
+
+  render(<RolesAndDesignations />)
+  await screen.findByText('Senior Room Management Coordinator')
+
+  const table = screen.getByRole('table')
+  const headers = within(table).getAllByRole('columnheader')
+  expect(headers[0].className).toContain('rbac-col-left')
+  expect(headers[3].className).toContain('rbac-col-left')
+
+  const rows = within(table).getAllByRole('row').slice(1)
+  const orderedNames = rows.map((row) => within(row).getAllByRole('cell')[0].textContent.trim())
+  expect(orderedNames).toEqual([
+    'Examination Controller',
+    'HOD',
+    'Faculty',
+    'Senior Room Management Coordinator',
+    'Student Access',
+  ])
+  expect(within(rows[3]).getAllByRole('cell')[0].className).toContain('rbac-col-left')
+  expect(within(rows[3]).getAllByRole('cell')[3].className).toContain('rbac-col-left')
+})
+
+test('create access role auto-fetches code, category, level, description, and starter permissions while respecting manual overrides', async () => {
+  roleApi.create.mockResolvedValue({ roleId: 55 })
+  render(<RolesAndDesignations />)
+  await screen.findByText(/No.*roles/i)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create New Role' }))
+  const dialog = screen.getByRole('dialog', { name: 'Access Role' })
+
+  const templateSelect = within(dialog).getByLabelText('Quick Select Standard Role Template')
+  expect(within(templateSelect).queryByRole('option', { name: /Super Administrator/i })).toBeNull()
+
+  const levelSelect = within(dialog).getByLabelText('Role Hierarchy Level')
+  expect(within(levelSelect).queryByRole('option', { name: /Level 1/i })).toBeNull()
+
+  fireEvent.change(within(dialog).getByLabelText('Role Name'), { target: { value: 'Senior Room Management Coordinator' } })
+  expect(within(dialog).getByLabelText('Role Code').value).toBe('SENIOR_ROOM_MANAGEMENT_COORDINATOR')
+  expect(within(dialog).getByLabelText('Role Category').value).toBe('Administrative')
+  expect(levelSelect.value).toBe('Level 4 (Administrative Staff)')
+  expect(dialog.querySelector('textarea').value).toContain('campus classrooms')
+
+  // Manual override on Category must persist if Role Name changes further
+  fireEvent.change(within(dialog).getByLabelText('Role Category'), { target: { value: 'Academic' } })
+  fireEvent.change(within(dialog).getByLabelText('Role Name'), { target: { value: 'Chief Room Management Coordinator' } })
+  expect(within(dialog).getByLabelText('Role Category').value).toBe('Academic')
+  expect(within(dialog).getByLabelText('Role Code').value).toBe('CHIEF_ROOM_MANAGEMENT_COORDINATOR')
+
+  fireEvent.submit(dialog.querySelector('form'))
+  await waitFor(() => expect(roleApi.create).toHaveBeenCalledOnce())
+  expect(roleApi.create.mock.calls[0][0]).toMatchObject({
+    name: 'Chief Room Management Coordinator',
+    code: 'CHIEF_ROOM_MANAGEMENT_COORDINATOR',
+    category: 'Academic',
+    level: 'Level 4 (Administrative Staff)',
+  })
+})
+
+test('unrecognized custom role keeps least-privilege 0 permissions and caps auto-generated code to 50 chars', async () => {
+  render(<RolesAndDesignations />)
+  await screen.findByText(/No.*roles/i)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create New Role' }))
+  const dialog = screen.getByRole('dialog', { name: 'Access Role' })
+
+  expect(within(dialog).getByText(/Default \(0 Custom — Least Privilege\)/i)).toBeTruthy()
+  fireEvent.change(within(dialog).getByLabelText('Role Name'), { target: { value: 'ertyu' } })
+  expect(within(dialog).getByLabelText('Role Code').value).toBe('ERTYU')
+  expect(within(dialog).getByText(/Default \(0 Custom — Least Privilege\)/i)).toBeTruthy()
+
+  fireEvent.change(within(dialog).getByLabelText('Role Name'), {
+    target: { value: 'Chief Institutional Operations and Academic Examination Coordinator' },
+  })
+  const generatedCode = within(dialog).getByLabelText('Role Code').value
+  expect(generatedCode.length).toBeLessThanOrEqual(50)
+  expect(generatedCode.endsWith('_')).toBe(false)
+})
+

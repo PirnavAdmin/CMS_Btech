@@ -4193,6 +4193,119 @@ const DEFAULT_SYSTEM_ROLES = [
   },
 ]
 
+const buildScopedPermissions = ({ editIds = [], viewIds = [] }) => {
+  const editSet = new Set(editIds)
+  const viewSet = new Set([...editIds, ...viewIds])
+  const perms = {}
+  SYSTEM_MODULES.forEach((mod) => {
+    const canEdit = editSet.has(mod.id)
+    const canView = viewSet.has(mod.id)
+    perms[mod.id] = {
+      view: canView,
+      create: canEdit,
+      edit: canEdit,
+      delete: false,
+      export: canView,
+    }
+  })
+  return perms
+}
+
+const executivePresetPermissions = () => buildScopedPermissions({
+  editIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters', 'sections',
+    'subjects', 'syllabus_management', 'timetable', 'credits', 'electives',
+    'faculty_directory', 'faculty_attendance', 'faculty_leaves', 'faculty_payroll',
+    'student_admissions', 'student_profiles', 'student_attendance', 'student_promotions',
+    'marks', 'results', 'fees', 'academic_settings',
+  ],
+  viewIds: ['colleges', 'roles_permissions'],
+})
+
+const examControllerPresetPermissions = () => buildScopedPermissions({
+  editIds: ['marks', 'results'],
+  viewIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters', 'sections',
+    'subjects', 'syllabus_management', 'credits', 'electives',
+    'student_profiles', 'student_attendance', 'student_promotions',
+  ],
+})
+
+const financeOfficerPresetPermissions = () => buildScopedPermissions({
+  editIds: ['fees', 'faculty_payroll'],
+  viewIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters',
+    'faculty_directory', 'student_admissions', 'student_profiles',
+  ],
+})
+
+const admissionsOfficerPresetPermissions = () => buildScopedPermissions({
+  editIds: ['student_admissions', 'student_profiles'],
+  viewIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters', 'sections',
+    'fees', 'student_promotions',
+  ],
+})
+
+const operationsCoordinatorPresetPermissions = () => buildScopedPermissions({
+  editIds: ['sections', 'timetable'],
+  viewIds: [
+    'departments', 'academic_years', 'courses', 'branches', 'semesters',
+    'subjects', 'faculty_directory', 'student_profiles',
+  ],
+})
+
+const studentPortalPresetPermissions = () => buildScopedPermissions({
+  editIds: [],
+  viewIds: [
+    'courses', 'branches', 'semesters', 'subjects', 'syllabus_management',
+    'timetable', 'credits', 'electives', 'student_attendance', 'marks', 'results', 'fees',
+  ],
+})
+
+const emptyPermissions = () => {
+  const perms = {}
+  SYSTEM_MODULES.forEach((mod) => {
+    perms[mod.id] = { view: false, create: false, edit: false, delete: false, export: false }
+  })
+  return perms
+}
+
+const placementOfficerPresetPermissions = () => buildScopedPermissions({
+  editIds: [],
+  viewIds: [
+    'departments', 'courses', 'branches', 'semesters', 'credits',
+    'student_profiles', 'results',
+  ],
+})
+
+const campusSupportPresetPermissions = () => buildScopedPermissions({
+  editIds: [],
+  viewIds: [
+    'departments', 'courses', 'branches', 'semesters', 'sections', 'student_profiles',
+  ],
+})
+
+const getPermissionsByPresetKey = (presetKey) => {
+  switch (presetKey) {
+    case 'full': return fullAccessPermissions()
+    case 'executive': return executivePresetPermissions()
+    case 'hod': return hodPresetPermissions()
+    case 'faculty': return facultyPresetPermissions()
+    case 'exam': return examControllerPresetPermissions()
+    case 'finance': return financeOfficerPresetPermissions()
+    case 'admissions': return admissionsOfficerPresetPermissions()
+    case 'ops': return operationsCoordinatorPresetPermissions()
+    case 'placement': return placementOfficerPresetPermissions()
+    case 'support': return campusSupportPresetPermissions()
+    case 'student': return studentPortalPresetPermissions()
+    case 'read': return readOnlyPermissions()
+    case 'none':
+    default:
+      return emptyPermissions()
+  }
+}
+
 const STANDARD_ROLE_TEMPLATES = [
   {
     name: 'Super Administrator',
@@ -4201,6 +4314,15 @@ const STANDARD_ROLE_TEMPLATES = [
     level: 'Level 1 (Highest Privileges)',
     description: 'Full unrestricted governance across all system configurations, security, faculty, and student records.',
     presetPerms: 'full',
+    superAdminOnly: true,
+  },
+  {
+    name: 'Principal',
+    code: 'PRINCIPAL',
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Institutional head with oversight over academic departments, admissions, examinations, faculty governance, and finance approvals.',
+    presetPerms: 'executive',
   },
   {
     name: 'Academic Administrator',
@@ -4211,12 +4333,44 @@ const STANDARD_ROLE_TEMPLATES = [
     presetPerms: 'hod',
   },
   {
+    name: 'Examination Controller',
+    code: 'EXAM_CONTROLLER',
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Semester examination hall tickets, mid-term & end-term marks entry lock, and SGPA/CGPA result publishing.',
+    presetPerms: 'exam',
+  },
+  {
     name: 'Department Head (HOD)',
     code: 'HOD_ACCESS',
     category: 'Academic',
     level: 'Level 3 (Department Leadership)',
     description: 'Departmental faculty management, subject-period timetables, syllabus tracking, and internal exam approvals.',
     presetPerms: 'hod',
+  },
+  {
+    name: 'Finance & Accounts Officer',
+    code: 'FINANCE_OFFICER',
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Student fee structure setup, dues tracking, fee receipts verification, and financial reporting.',
+    presetPerms: 'finance',
+  },
+  {
+    name: 'Admissions Officer',
+    code: 'ADMISSIONS_OFFICER',
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Student enrollment, counseling, seat allocation, certificates verification, and branch allotting.',
+    presetPerms: 'admissions',
+  },
+  {
+    name: 'Training & Placement Officer (TPO)',
+    code: 'TPO_OFFICER',
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Campus placement drives, recruiter company relations, student placement eligibility, and internship records.',
+    presetPerms: 'placement',
   },
   {
     name: 'Faculty Access',
@@ -4227,36 +4381,12 @@ const STANDARD_ROLE_TEMPLATES = [
     presetPerms: 'faculty',
   },
   {
-    name: 'Examination Controller',
-    code: 'EXAM_CONTROLLER',
+    name: 'Room Management Coordinator',
+    code: 'ROOM_MGMT_COORDINATOR',
     category: 'Administrative',
-    level: 'Level 2 (Executive Leadership)',
-    description: 'Semester examination hall tickets, mid-term & end-term marks entry lock, and SGPA/CGPA result publishing.',
-    presetPerms: 'read',
-  },
-  {
-    name: 'Finance & Accounts Officer',
-    code: 'FINANCE_OFFICER',
-    category: 'Administrative',
-    level: 'Level 3 (Department Leadership)',
-    description: 'Student fee structure setup, dues tracking, fee receipts verification, and financial reporting.',
-    presetPerms: 'read',
-  },
-  {
-    name: 'Admissions Officer',
-    code: 'ADMISSIONS_OFFICER',
-    category: 'Administrative',
-    level: 'Level 3 (Department Leadership)',
-    description: 'Student enrollment, counseling, seat allocation, certificates verification, and branch allotting.',
-    presetPerms: 'read',
-  },
-  {
-    name: 'Training & Placement Officer (TPO)',
-    code: 'TPO_OFFICER',
-    category: 'Administrative',
-    level: 'Level 3 (Department Leadership)',
-    description: 'Campus placement drives, recruiter company relations, student placement eligibility, and internship records.',
-    presetPerms: 'read',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Coordinates campus classrooms, lecture halls, laboratory allocations, and spatial timetable readiness.',
+    presetPerms: 'ops',
   },
   {
     name: 'Librarian',
@@ -4264,7 +4394,15 @@ const STANDARD_ROLE_TEMPLATES = [
     category: 'Administrative',
     level: 'Level 4 (Administrative Staff)',
     description: 'Library book cataloging, circulation, student issue/return records, and book overdue tracking.',
-    presetPerms: 'read',
+    presetPerms: 'support',
+  },
+  {
+    name: 'Hostel Warden',
+    code: 'HOSTEL_WARDEN',
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Hostel room allotments, resident student attendance, mess coordination, and campus discipline oversight.',
+    presetPerms: 'support',
   },
   {
     name: 'Student Access',
@@ -4272,7 +4410,7 @@ const STANDARD_ROLE_TEMPLATES = [
     category: 'Student',
     level: 'Level 5 (End User)',
     description: 'Student self-service portal for viewing attendance, syllabus, internal marks, semester results, and dues.',
-    presetPerms: 'read',
+    presetPerms: 'student',
   },
 ]
 
@@ -4283,12 +4421,229 @@ const generateCodeFromName = (name) => {
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
+    .slice(0, 50)
+    .replace(/_+$/g, '')
+}
+
+const ROLE_INFERENCE_RULES = [
+  {
+    test: (n) => /\b(super\s*admin|superadmin|super\s*administrator)\b/i.test(n),
+    superAdminOnly: true,
+    category: 'Administrative',
+    level: 'Level 1 (Highest Privileges)',
+    description: 'Full unrestricted governance across all system configurations, security, faculty, and student records.',
+    presetPerms: 'full',
+  },
+  {
+    test: (n) => /\b(vice\s*[-\s]?principal)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Supports the Principal in academic administration, faculty supervision, disciplinary oversight, and institutional operations.',
+    presetPerms: 'executive',
+  },
+  {
+    test: (n) => /\bprincipal\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Institutional head with oversight over academic departments, admissions, examinations, faculty governance, and finance approvals.',
+    presetPerms: 'executive',
+  },
+  {
+    test: (n) => /\b(college\s*admin|college\s*administrator|registrar)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Campus-wide administrative control across departments, student lifecycle, staff directories, and institutional configuration.',
+    presetPerms: 'executive',
+  },
+  {
+    test: (n) => /\b(academic\s*admin|academic\s*administrator|academic\s*dean|dean\s*academics|academic\s*director)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Institution-wide academic curriculum planning, courses, branches, regulations, and semester approvals.',
+    presetPerms: 'hod',
+  },
+  {
+    test: (n) => /\b(examination\s*controller|controller\s*of\s*examinations|exam\s*controller|coe)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Semester examination hall tickets, mid-term & end-term marks entry lock, and SGPA/CGPA result publishing.',
+    presetPerms: 'exam',
+  },
+  {
+    test: (n) => /\b(it\s*admin|system\s*admin|network\s*admin|security\s*admin|erp\s*admin)\b/i.test(n),
+    category: 'System',
+    level: 'Level 2 (Executive Leadership)',
+    description: 'Manages ERP access policies, system integrations, security auditing, and platform configuration.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(hod|head\s*of\s*department|department\s*head)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Departmental faculty management, subject-period timetables, syllabus tracking, and internal exam approvals.',
+    presetPerms: 'hod',
+  },
+  {
+    test: (n) => /\bdean\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Academic division governance, faculty coordination, curriculum standards, and student progression review.',
+    presetPerms: 'hod',
+  },
+  {
+    test: (n) => /\b(finance|accounts?\s*officer|bursar|accountant|payroll)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Student fee structure setup, dues tracking, fee receipts verification, and financial reporting.',
+    presetPerms: 'finance',
+  },
+  {
+    test: (n) => /\b(admission|admissions)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Student enrollment, counseling, seat allocation, certificate verification, and branch allotting.',
+    presetPerms: 'admissions',
+  },
+  {
+    test: (n) => /\b(tpo|training\s*&?\s*placement|placement\s*officer)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Campus placement drives, recruiter relations, student placement eligibility, and internship records.',
+    presetPerms: 'placement',
+  },
+  {
+    test: (n) => /\b(iqac|naac|nba)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 3 (Department Leadership)',
+    description: 'Institutional accreditation audits, academic quality assurance benchmarks, and outcome-based education reporting.',
+    presetPerms: 'placement',
+  },
+  {
+    test: (n) => /\b(exam\s*cell|examination\s*coordinator)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Supports exam scheduling, seating plans, mark sheet verification, and semester examination operations.',
+    presetPerms: 'exam',
+  },
+  {
+    test: (n) => /\b(room\s*management|classroom\s*coordinator|space\s*coordinator|facility\s*coordinator)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Coordinates campus classrooms, lecture halls, laboratory allocations, and spatial timetable readiness.',
+    presetPerms: 'ops',
+  },
+  {
+    test: (n) => /\b(timetable\s*coordinator|academic\s*coordinator|mentor\s*coordinator)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 4 (Academic Staff)',
+    description: 'Coordinates academic class timetables, faculty subject allocations, and department teaching schedules.',
+    presetPerms: 'ops',
+  },
+  {
+    test: (n) => /\b(faculty|professor|assoc(?:iate)?\s*prof|asst\.?\s*prof|lecturer|teaching)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 4 (Academic Staff)',
+    description: 'Subject teaching, daily student attendance marking, internal assignments & lab evaluations, and student mentoring.',
+    presetPerms: 'faculty',
+  },
+  {
+    test: (n) => /\b(lab\s*assistant|lab\s*instructor|lab\s*technician|laboratory)\b/i.test(n),
+    category: 'Academic',
+    level: 'Level 4 (Academic Staff)',
+    description: 'Laboratory session support, equipment readiness, practical attendance logging, and lab evaluation assistance.',
+    presetPerms: 'faculty',
+  },
+  {
+    test: (n) => /\blibrar/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Library book cataloging, circulation, student issue/return records, and book overdue tracking.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(warden|hostel)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Hostel room allotments, resident student attendance, mess coordination, and campus discipline oversight.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(transport|bus\s*coordinator|fleet)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Campus bus routes, transport pass allocation, fleet schedules, and student commute coordination.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(student|alumni|scholar|class\s*representative|cr)\b/i.test(n),
+    category: 'Student',
+    level: 'Level 5 (End User)',
+    description: 'Student self-service portal for viewing attendance, syllabus, internal marks, semester results, and dues.',
+    presetPerms: 'student',
+  },
+  {
+    test: (n) => /\b(coordinator|clerk|office\s*assistant|front\s*desk|receptionist|operator|non[-\s]?teaching|staff|scholarship)\b/i.test(n),
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Handles day-to-day operational coordination, institutional records maintenance, and assigned administrative workflows.',
+    presetPerms: 'support',
+  },
+  {
+    test: (n) => /\b(academic|curriculum|syllabus|mentor|research)\b/i.test(n),
+    category: 'Academic',
+    level: '',
+    description: '',
+    presetPerms: 'none',
+  },
+  {
+    test: (n) => /\b(system|technical|support|audit|compliance)\b/i.test(n),
+    category: 'System',
+    level: '',
+    description: '',
+    presetPerms: 'none',
+  },
+]
+
+const inferRoleSuggestionFromName = (name, allowSuperAdmin = false) => {
+  const trimmed = String(name || '').trim()
+  if (trimmed.length < 2) {
+    return {
+      category: '',
+      level: '',
+      description: '',
+      presetPerms: 'none',
+      matchedLabel: '',
+    }
+  }
+
+  for (const rule of ROLE_INFERENCE_RULES) {
+    if (rule.superAdminOnly && !allowSuperAdmin) continue
+    if (rule.test(trimmed)) {
+      return {
+        category: rule.category || '',
+        level: rule.level || '',
+        description: rule.description || '',
+        presetPerms: rule.presetPerms || 'none',
+        matchedLabel: rule.level ? `${rule.category} • ${rule.level}` : rule.category,
+      }
+    }
+  }
+
+  return {
+    category: '',
+    level: '',
+    description: '',
+    presetPerms: 'none',
+    matchedLabel: '',
+  }
 }
 
 const validateRoleName = (name, currentRoleId, roleList = []) => {
   const trimmed = (name || '').trim()
   if (!trimmed) return 'Role Name is required.'
   if (trimmed.length < 3) return 'Role Name must be at least 3 characters long.'
+  if (trimmed.length > 100) return 'Role Name cannot exceed 100 characters.'
+  if (!/[A-Za-z]/.test(trimmed)) return 'Role Name must include at least one letter.'
   if (!/^[A-Za-z0-9\s&/\-_()]+$/.test(trimmed)) return 'Role Name can only contain letters, numbers, spaces, and & / - _ ( )'
   const duplicate = roleList.some((r) => String(r.id) !== String(currentRoleId) && (r.name || '').trim().toLowerCase() === trimmed.toLowerCase())
   if (duplicate) return 'A role with this name already exists.'
@@ -4299,6 +4654,7 @@ const validateRoleCode = (code, currentRoleId, roleList = []) => {
   const trimmed = (code || '').trim().toUpperCase()
   if (!trimmed) return 'Role Code is required.'
   if (trimmed.length < 2) return 'Role Code must be at least 2 characters long.'
+  if (trimmed.length > 50) return 'Role Code cannot exceed 50 characters.'
   if (!/^[A-Z0-9_]+$/.test(trimmed)) return 'Role Code can only contain uppercase letters, numbers, and underscores.'
   const duplicate = roleList.some((r) => String(r.id) !== String(currentRoleId) && (r.code || '').trim().toUpperCase() === trimmed)
   if (duplicate) return 'A role with this code already exists.'
@@ -4476,35 +4832,68 @@ const DEFAULT_STAFF_MEMBERS = [
 
 
 
+const getRoleWithinLevelRank = (role) => {
+  const code = String(role?.code || '').toUpperCase().trim()
+  const name = String(role?.name || '').toLowerCase()
+
+  if (code === 'SUPER_ADMIN' || name.includes('super admin')) return 5
+  if (code === 'PRINCIPAL' || (name.includes('principal') && !name.includes('vice'))) return 10
+  if (code === 'VICE_PRINCIPAL' || name.includes('vice principal') || name.includes('vice-principal')) return 15
+  if (code === 'COLLEGE_ADMIN' || code === 'ADMIN' || name.includes('college admin')) return 20
+  if (code === 'ACADEMIC_ADMIN' || name.includes('academic admin') || name.includes('dean') || name.includes('administrator')) return 25
+  if (code === 'EXAM_CONTROLLER' || name.includes('examination controller') || name.includes('exam controller')) return 30
+  if (code === 'HOD' || code === 'HOD_ACCESS' || code === 'HOD_ROLE' || name.includes('hod') || name.includes('head of department')) return 35
+  if (code === 'FINANCE_OFFICER' || name.includes('finance') || name.includes('account')) return 40
+  if (code === 'ADMISSIONS_OFFICER' || name.includes('admission')) return 42
+  if (code === 'TPO_OFFICER' || name.includes('placement') || name.includes('tpo')) return 44
+  if (code === 'FACULTY' || code === 'FACULTY_ACCESS' || code === 'PROFESSOR' || name.includes('faculty') || name.includes('professor') || name.includes('lecturer')) return 50
+  if (code === 'LIBRARIAN' || name.includes('librarian')) return 55
+  if (code === 'EXAM_CELL' || name.includes('exam')) return 60
+  if (code.includes('ROOM') || name.includes('room')) return 62
+  if (name.includes('coordinator')) return 65
+  if (code === 'NON_TEACHING' || code === 'STAFF' || name.includes('staff') || name.includes('technician')) return 70
+  if (code === 'STUDENT' || code === 'STUDENT_ACCESS' || name.includes('student')) return 80
+  return 90
+}
+
 const getRoleHierarchyRank = (role) => {
   const code = String(role?.code || '').toUpperCase().trim()
   const level = String(role?.level || '').toLowerCase()
   const name = String(role?.name || '').toLowerCase()
 
-  // 1. Principal / Executive Institutional Head
-  if (code === 'PRINCIPAL' || (name.includes('principal') && !name.includes('vice'))) return 10
-  if (code === 'VICE_PRINCIPAL' || name.includes('vice principal') || name.includes('vice-principal')) return 15
+  // Primary tier strictly tracks explicit Hierarchy Level so the Hierarchy Level column
+  // always stays grouped & ordered monotonically from Level 1 -> Level 2 -> Level 3 -> Level 4 -> Level 5.
+  let tier = null
+  if (level.includes('level 1') || level.includes('highest')) tier = 100
+  else if (level.includes('level 2') || level.includes('executive')) tier = 200
+  else if (level.includes('level 3') || level.includes('department')) tier = 300
+  else if (level.includes('level 4') && level.includes('academic')) tier = 400
+  else if (level.includes('level 4')) tier = 450
+  else if (level.includes('level 5') || level.includes('end user')) tier = 500
 
-  // 2. College Admin / System Administration
-  if (code === 'COLLEGE_ADMIN' || code === 'ADMIN' || name.includes('college admin') || name.includes('administrator')) return 20
-  if (level.includes('level 2') || level.includes('executive')) return 25
+  // Fallback inference only when explicit level text is missing/unstructured
+  if (tier === null) {
+    if (code === 'SUPER_ADMIN' || name.includes('super admin')) tier = 100
+    else if (
+      code === 'PRINCIPAL' || code === 'VICE_PRINCIPAL' || code === 'COLLEGE_ADMIN' ||
+      code === 'ADMIN' || code === 'ACADEMIC_ADMIN' || code === 'EXAM_CONTROLLER' ||
+      name.includes('principal') || name.includes('college admin') ||
+      name.includes('academic admin') || name.includes('examination controller')
+    ) tier = 200
+    else if (
+      code === 'HOD' || code === 'DEAN' || code === 'HOD_ACCESS' ||
+      name.includes('hod') || name.includes('head of department') || name.includes('dean') ||
+      name.includes('finance') || name.includes('admission') || name.includes('placement') || name.includes('tpo')
+    ) tier = 300
+    else if (
+      code === 'FACULTY' || code === 'PROFESSOR' ||
+      name.includes('faculty') || name.includes('professor') || name.includes('lecturer')
+    ) tier = 400
+    else if (code === 'STUDENT' || name.includes('student')) tier = 500
+    else tier = 450
+  }
 
-  // 3. HOD / Dean / Department Leadership
-  if (code === 'HOD' || code === 'DEAN' || name.includes('hod') || name.includes('head of department') || name.includes('dean') || level.includes('level 3') || level.includes('department')) return 30
-
-  // 4. Faculty / Teaching Staff
-  if (code === 'FACULTY' || code === 'PROFESSOR' || name.includes('faculty') || name.includes('professor') || name.includes('lecturer') || (level.includes('level 4') && level.includes('academic'))) return 40
-
-  // 5. Non-Teaching Staff / Exam Cell / Operations
-  if (code === 'LIBRARIAN' || name.includes('librarian')) return 45
-  if (code === 'EXAM_CELL' || code === 'COORDINATOR' || name.includes('exam') || name.includes('coordinator')) return 48
-  if (code === 'NON_TEACHING' || code === 'STAFF' || name.includes('staff') || name.includes('technician') || (level.includes('level 4') && level.includes('admin'))) return 50
-  if (code.includes('ROOM') || code.includes('COORD')) return 55
-
-  // 6. Student / End User
-  if (code === 'STUDENT' || name.includes('student') || level.includes('level 5') || level.includes('end user')) return 60
-
-  return 99
+  return tier + (getRoleWithinLevelRank(role) / 100)
 }
 
 const getRoleVisualConfig = (role) => {
@@ -4593,6 +4982,9 @@ function RolesAndDesignationsWorkspace() {
   const [isSavingRole, setIsSavingRole] = useState(false)
   const [roleModalError, setRoleModalError] = useState('')
   const [isRoleCodeCustomized, setIsRoleCodeCustomized] = useState(false)
+  const [selectedRoleTemplate, setSelectedRoleTemplate] = useState('')
+  const [customizedRoleFields, setCustomizedRoleFields] = useState({ category: false, level: false, description: false })
+  const [autoFilledRoleFields, setAutoFilledRoleFields] = useState({ category: false, level: false, description: false, matchedLabel: '' })
   const [roleFieldErrors, setRoleFieldErrors] = useState({})
 
   const [isDesModalOpen, setIsDesModalOpen] = useState(false)
@@ -4743,11 +5135,18 @@ function RolesAndDesignationsWorkspace() {
   // ==========================================
   // 1. ROLES & PERMISSIONS HANDLERS
   // ==========================================
+  const availableRoleTemplates = useMemo(() => (
+    STANDARD_ROLE_TEMPLATES.filter((tmpl) => isSuperAdmin || !tmpl.superAdminOnly)
+  ), [isSuperAdmin])
+
   const handleOpenCreateRole = () => {
     if (!canCreateAccess) return
     setRoleModalError('')
     setRoleFieldErrors({})
     setIsRoleCodeCustomized(false)
+    setSelectedRoleTemplate('')
+    setCustomizedRoleFields({ category: false, level: false, description: false })
+    setAutoFilledRoleFields({ category: false, level: false, description: false, matchedLabel: '' })
     setEditingRole({
       id: `ROLE-${String(Date.now()).slice(-4)}`,
       name: '',
@@ -4758,7 +5157,7 @@ function RolesAndDesignationsWorkspace() {
       status: 'Active',
       isSystem: false,
       userCount: 0,
-      permissions: readOnlyPermissions(),
+      permissions: emptyPermissions(),
     })
     setIsRoleModalOpen(true)
   }
@@ -4768,18 +5167,51 @@ function RolesAndDesignationsWorkspace() {
     setRoleModalError('')
     setRoleFieldErrors({})
     setIsRoleCodeCustomized(true)
+    setSelectedRoleTemplate('')
+    setCustomizedRoleFields({ category: true, level: true, description: true })
+    setAutoFilledRoleFields({ category: false, level: false, description: false, matchedLabel: '' })
     setEditingRole({ ...role })
     setIsRoleModalOpen(true)
   }
 
   const handleRoleNameChange = (val) => {
     const nextName = val
+    const isCreateDraft = !editingRole?.isSystem && (!editingRole?.id || String(editingRole.id).startsWith('ROLE-'))
     const autoCode = !isRoleCodeCustomized && !editingRole?.isSystem ? generateCodeFromName(nextName) : (editingRole?.code || '')
-    setEditingRole((prev) => ({
-      ...prev,
-      name: nextName,
-      code: autoCode,
-    }))
+    const suggestion = isCreateDraft ? inferRoleSuggestionFromName(nextName, isSuperAdmin) : null
+
+    if (isCreateDraft && selectedRoleTemplate) {
+      setSelectedRoleTemplate('')
+    }
+
+    let nextCategory = editingRole?.category || ''
+    let nextLevel = editingRole?.level || ''
+    if (isCreateDraft && suggestion) {
+      nextCategory = customizedRoleFields.category ? (editingRole?.category || '') : suggestion.category
+      nextLevel = customizedRoleFields.level ? (editingRole?.level || '') : suggestion.level
+      setAutoFilledRoleFields({
+        category: !customizedRoleFields.category && Boolean(suggestion.category),
+        level: !customizedRoleFields.level && Boolean(suggestion.level),
+        description: !customizedRoleFields.description && Boolean(suggestion.description),
+        matchedLabel: suggestion.matchedLabel || '',
+      })
+    }
+
+    setEditingRole((prev) => {
+      if (!prev) return prev
+      const updated = {
+        ...prev,
+        name: nextName,
+        code: autoCode,
+      }
+      if (isCreateDraft && suggestion) {
+        if (!customizedRoleFields.category) updated.category = suggestion.category
+        if (!customizedRoleFields.level) updated.level = suggestion.level
+        if (!customizedRoleFields.description) updated.description = suggestion.description
+        updated.permissions = getPermissionsByPresetKey(suggestion.presetPerms)
+      }
+      return updated
+    })
 
     // Live validation
     const nameErr = validateRoleName(nextName, editingRole?.id, roles)
@@ -4788,6 +5220,8 @@ function RolesAndDesignationsWorkspace() {
       ...prev,
       name: nameErr,
       code: codeErr,
+      ...(nextCategory ? { category: '' } : {}),
+      ...(nextLevel ? { level: '' } : {}),
     }))
   }
 
@@ -4814,15 +5248,36 @@ function RolesAndDesignationsWorkspace() {
   }
 
   const handleSelectRoleTemplate = (tmplName) => {
-    if (!tmplName) return
-    const tmpl = STANDARD_ROLE_TEMPLATES.find((t) => t.name === tmplName)
+    setSelectedRoleTemplate(tmplName || '')
+    if (!tmplName) {
+      setIsRoleCodeCustomized(false)
+      setCustomizedRoleFields({ category: false, level: false, description: false })
+      setAutoFilledRoleFields({ category: false, level: false, description: false, matchedLabel: '' })
+      setEditingRole((prev) => prev ? ({
+        ...prev,
+        name: '',
+        code: '',
+        category: '',
+        level: '',
+        description: '',
+        status: 'Active',
+        permissions: emptyPermissions(),
+      }) : prev)
+      setRoleFieldErrors({})
+      return
+    }
+    const tmpl = availableRoleTemplates.find((t) => t.name === tmplName)
     if (!tmpl) return
-    let perms = readOnlyPermissions()
-    if (tmpl.presetPerms === 'full') perms = fullAccessPermissions()
-    if (tmpl.presetPerms === 'hod') perms = hodPresetPermissions()
-    if (tmpl.presetPerms === 'faculty') perms = facultyPresetPermissions()
+    const perms = getPermissionsByPresetKey(tmpl.presetPerms)
 
     setIsRoleCodeCustomized(false)
+    setCustomizedRoleFields({ category: false, level: false, description: false })
+    setAutoFilledRoleFields({
+      category: true,
+      level: true,
+      description: true,
+      matchedLabel: `${tmpl.category} • ${tmpl.level}`,
+    })
     setEditingRole((prev) => ({
       ...prev,
       name: tmpl.name,
@@ -4833,7 +5288,12 @@ function RolesAndDesignationsWorkspace() {
       status: 'Active',
       permissions: perms,
     }))
-    setRoleFieldErrors({})
+    const nameErr = validateRoleName(tmpl.name, editingRole?.id, roles)
+    const codeErr = validateRoleCode(tmpl.code, editingRole?.id, roles)
+    setRoleFieldErrors({
+      name: nameErr,
+      code: codeErr,
+    })
   }
 
   const handleSaveRole = async (e) => {
@@ -5649,10 +6109,10 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '180px' }}>System Access Role</th>
+                    <th className="rbac-col-left" style={{ minWidth: '220px' }}>System Access Role</th>
                     <th className="rbac-col-center" style={{ minWidth: '110px' }}>Role Code</th>
                     <th className="rbac-col-center" style={{ minWidth: '95px' }}>Category</th>
-                    <th style={{ minWidth: '175px' }}>Hierarchy Level</th>
+                    <th className="rbac-col-left" style={{ minWidth: '195px' }}>Hierarchy Level</th>
                     <th className="rbac-col-center" style={{ minWidth: '100px' }}>Assigned Staff</th>
                     <th className="rbac-col-center" style={{ minWidth: '155px' }}>Permission Matrix</th>
                     <th className="rbac-col-center" style={{ minWidth: '80px' }}>Status</th>
@@ -5667,7 +6127,7 @@ function RolesAndDesignationsWorkspace() {
                     const assignedStaffCount = roleStaffCountMap[String(role.id)] || roleStaffCountMap[String(role.roleId)] || 0
                     return (
                       <tr key={role.id}>
-                        <td>
+                        <td className="rbac-col-left">
                           <div className="rbac-profile-cell">
                             <div className={`rbac-avatar-box ${visual.className}`} title={visual.label}>
                               <RoleIcon />
@@ -5685,7 +6145,7 @@ function RolesAndDesignationsWorkspace() {
                             {role.category || 'N/A'}
                           </span>
                         </td>
-                        <td>
+                        <td className="rbac-col-left">
                           <span className="rbac-level-text">{role.level}</span>
                         </td>
                         <td className="rbac-col-center">
@@ -5770,11 +6230,11 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '180px' }}>Official Designation</th>
+                    <th className="rbac-col-left" style={{ minWidth: '200px' }}>Official Designation</th>
                     <th className="rbac-col-center" style={{ minWidth: '100px' }}>Code</th>
                     <th className="rbac-col-center" style={{ minWidth: '95px' }}>Category</th>
-                    <th style={{ minWidth: '160px' }}>Hierarchy Band</th>
-                    <th style={{ minWidth: '160px' }}>Applicable Department</th>
+                    <th className="rbac-col-left" style={{ minWidth: '175px' }}>Hierarchy Band</th>
+                    <th className="rbac-col-left" style={{ minWidth: '160px' }}>Applicable Department</th>
                     <th className="rbac-col-center" style={{ minWidth: '160px' }}>Default / Recommended Role</th>
                     <th className="rbac-col-center" style={{ minWidth: '80px' }}>Status</th>
                     <th className="rbac-col-center" style={{ minWidth: '85px' }}>Actions</th>
@@ -5785,7 +6245,7 @@ function RolesAndDesignationsWorkspace() {
                     const mappedRole = roles.find((r) => r.id === des.defaultRole)
                     return (
                       <tr key={des.id}>
-                        <td>
+                        <td className="rbac-col-left">
                           <div className="rbac-profile-cell">
                             <div className={`rbac-avatar-box ${des.category === 'Teaching' ? 'is-teaching' : 'is-nonteaching'}`}>
                               <FiAward />
@@ -5804,10 +6264,10 @@ function RolesAndDesignationsWorkspace() {
                             {des.category || 'N/A'}
                           </span>
                         </td>
-                        <td>
+                        <td className="rbac-col-left">
                           <span className="rbac-level-text">{des.level}</span>
                         </td>
-                        <td>
+                        <td className="rbac-col-left">
                           <span className="rbac-dept-pill">{des.department || 'All Departments'}</span>
                         </td>
                         <td className="rbac-col-center">
@@ -5870,11 +6330,11 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: '180px' }}>Academic Staff Member</th>
+                    <th className="rbac-col-left" style={{ minWidth: '180px' }}>Academic Staff Member</th>
                     <th className="rbac-col-center" style={{ minWidth: '100px' }}>Employee ID</th>
-                    <th style={{ minWidth: '160px' }}>Department</th>
-                    <th style={{ minWidth: '140px' }}>Official Designation</th>
-                    <th style={{ minWidth: '140px' }}>System Access Role</th>
+                    <th className="rbac-col-left" style={{ minWidth: '160px' }}>Department</th>
+                    <th className="rbac-col-left" style={{ minWidth: '140px' }}>Official Designation</th>
+                    <th className="rbac-col-left" style={{ minWidth: '140px' }}>System Access Role</th>
                     <th className="rbac-col-center" style={{ minWidth: '120px' }}>Access Scope</th>
                     <th className="rbac-col-center" style={{ minWidth: '110px' }}>Actions</th>
                   </tr>
@@ -5882,7 +6342,7 @@ function RolesAndDesignationsWorkspace() {
                 <tbody>
                   {paginatedData.map((staff) => (
                     <tr key={staff.id}>
-                      <td>
+                      <td className="rbac-col-left">
                         <div className="sa-student rbac-staff-profile-cell">
                           <div className="sa-profile-avatar rbac-staff-avatar">
                             {(staff.fullName || 'ST').slice(0, 2).toUpperCase()}
@@ -5896,10 +6356,10 @@ function RolesAndDesignationsWorkspace() {
                       <td className="rbac-col-center">
                         <span className="rbac-code-badge">{staff.employeeId || 'N/A'}</span>
                       </td>
-                      <td>
+                      <td className="rbac-col-left">
                         <span className="rbac-dept-name">{staff.department || '—'}</span>
                       </td>
-                      <td>
+                      <td className="rbac-col-left">
                         {staff.currentDesignation?.title ? (
                           <span className="rbac-tag rbac-tag--teaching">
                             {staff.currentDesignation.title}
@@ -5908,7 +6368,7 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-unassigned-tag">Not Assigned</span>
                         )}
                       </td>
-                      <td>
+                      <td className="rbac-col-left">
                         {staff.currentRole ? (
                           <div className="rbac-role-pill-assigned">
                             <FiShield />
@@ -6025,8 +6485,25 @@ function RolesAndDesignationsWorkspace() {
         {/* ============================================================== */}
         {/* MODAL 1: CREATE / EDIT ROLE */}
         {/* ============================================================== */}
-        {isRoleModalOpen && editingRole && (
-          <ViewDialog title="Access Role" onClose={() => setIsRoleModalOpen(false)} busy={isSavingRole} showExport={false} hideFooter maxWidth="760px">
+        {isRoleModalOpen && editingRole && (() => {
+          const isEditingExistingRole = Boolean(editingRole.id && !String(editingRole.id).startsWith('ROLE-'))
+          const starterPermCount = countVisiblePermissions(editingRole.permissions)
+          const showLevel1Option = isSuperAdmin || editingRole.level === 'Level 1 (Highest Privileges)'
+          return (
+          <ViewDialog
+            title="Access Role"
+            subtitle={editingRole.isSystem
+              ? 'View or refine permissions for a built-in system access role.'
+              : isEditingExistingRole
+                ? 'Update access profile metadata and hierarchy placement.'
+                : 'Define a college access role — code, level, and permissions auto-fill from recognized titles.'}
+            icon={FiShield}
+            onClose={() => setIsRoleModalOpen(false)}
+            busy={isSavingRole}
+            showExport={false}
+            hideFooter
+            maxWidth="760px"
+          >
             <div className="rbac-modal-window">
               <button type="button" className="rbac-modal-close" disabled={isSavingRole} onClick={() => setIsRoleModalOpen(false)}>
                 <FiX />
@@ -6034,7 +6511,7 @@ function RolesAndDesignationsWorkspace() {
 
               <div className="rbac-modal-header">
                 <span className="cm-eyebrow">SYSTEM ACCESS CONTROL</span>
-                <h2>{editingRole.isSystem ? 'Edit System Role' : editingRole.id && !editingRole.id.startsWith('ROLE-') ? 'Edit Access Role' : 'Create Access Role'}</h2>
+                <h2>{editingRole.isSystem ? 'Edit System Role' : isEditingExistingRole ? 'Edit Access Role' : 'Create Access Role'}</h2>
                 <p>A Role represents system application access and permissions, distinct from employee job titles.</p>
               </div>
 
@@ -6045,26 +6522,33 @@ function RolesAndDesignationsWorkspace() {
                 </div>
               )}
 
-              {!editingRole.isSystem && (
+              {!editingRole.isSystem && !isEditingExistingRole && (
                 <div className="rbac-template-banner">
                   <div className="rbac-template-header">
                     <FiShield />
                     <div>
                       <strong>Quick Select Standard Role Template</strong>
-                      <p>Pick a predefined college access role to auto-populate settings, or customize from scratch.</p>
+                      <p>Pick a predefined college access role to auto-populate settings, or type any Role Name below for smart auto-fill.</p>
                     </div>
                   </div>
                   <ProjectSelect
                     className="rbac-template-select"
+                    aria-label="Quick Select Standard Role Template"
                     onChange={(e) => handleSelectRoleTemplate(e.target.value)}
-                    defaultValue=""
+                    value={selectedRoleTemplate}
                   >
                     <option value="">-- Choose Standard Role Preset (e.g. HOD, Faculty, Exam Controller) --</option>
-                    {STANDARD_ROLE_TEMPLATES.map((tmpl) => (
-                      <option key={tmpl.code} value={tmpl.name}>
-                        {tmpl.name} ({tmpl.code}) | {tmpl.category} | {tmpl.level}
-                      </option>
-                    ))}
+                    {availableRoleTemplates.map((tmpl) => {
+                      const alreadyInDirectory = roles.some((r) => (
+                        String(r.code || '').trim().toUpperCase() === tmpl.code ||
+                        String(r.name || '').trim().toLowerCase() === tmpl.name.toLowerCase()
+                      ))
+                      return (
+                        <option key={tmpl.code} value={tmpl.name}>
+                          {tmpl.name} ({tmpl.code}) | {tmpl.category} | {tmpl.level}{alreadyInDirectory ? ' — Already Added' : ''}
+                        </option>
+                      )
+                    })}
                   </ProjectSelect>
                 </div>
               )}
@@ -6076,13 +6560,19 @@ function RolesAndDesignationsWorkspace() {
                     <input
                       type="text"
                       required
+                      maxLength={100}
                       id="access-role-name" aria-label="Role Name" value={editingRole.name}
                       onChange={(e) => handleRoleNameChange(e.target.value)}
-                      placeholder="e.g. Academic Administrator"
+                      placeholder="e.g. Examination Controller, Librarian, HOD"
                     />
                     {roleFieldErrors.name && (
                       <span className="rbac-field-error">
                         <FiAlertCircle /> {roleFieldErrors.name}
+                      </span>
+                    )}
+                    {!roleFieldErrors.name && autoFilledRoleFields.matchedLabel && !isEditingExistingRole && (
+                      <span className="rbac-auto-detect-hint">
+                        <FiZap /> Smart match: {autoFilledRoleFields.matchedLabel}
                       </span>
                     )}
                   </div>
@@ -6108,9 +6598,10 @@ function RolesAndDesignationsWorkspace() {
                     <input
                       type="text"
                       required
+                      maxLength={50}
                       id="access-role-code" aria-label="Role Code" value={editingRole.code}
                       onChange={(e) => handleRoleCodeChange(e.target.value)}
-                      placeholder="e.g. ACADEMIC_ADMIN"
+                      placeholder="e.g. EXAM_CONTROLLER"
                       disabled={editingRole.isSystem}
                     />
                     {roleFieldErrors.code && (
@@ -6120,17 +6611,24 @@ function RolesAndDesignationsWorkspace() {
                     )}
                     {!roleFieldErrors.code && (
                       <span className="rbac-field-tip">
-                        Unique key used in backend authorizations (e.g. ACADEMIC_ADMIN).
+                        Backend key (max 50 chars). Auto-generated from Role Name—edit freely to shorten (e.g. ROOM_MGMT_COORD).
                       </span>
                     )}
                   </div>
 
                   <div className={`sa-field ${roleFieldErrors.category ? 'has-error' : ''}`}>
-                    <label>Category <b>*</b></label>
+                    <div className="rbac-field-label-row">
+                      <label htmlFor="access-role-category">Category <b>*</b></label>
+                      {autoFilledRoleFields.category && !isEditingExistingRole && (
+                        <span className="rbac-code-badge-hint is-auto">Auto-filled</span>
+                      )}
+                    </div>
                     <ProjectSelect
                       required
                       id="access-role-category" aria-label="Role Category" value={editingRole.category}
                       onChange={(e) => {
+                        setCustomizedRoleFields((prev) => ({ ...prev, category: true }))
+                        setAutoFilledRoleFields((prev) => ({ ...prev, category: false }))
                         setEditingRole({ ...editingRole, category: e.target.value })
                         setRoleFieldErrors((prev) => ({ ...prev, category: '' }))
                       }}
@@ -6149,7 +6647,7 @@ function RolesAndDesignationsWorkspace() {
                   </div>
 
                   <div className={`sa-field ${roleFieldErrors.status ? 'has-error' : ''}`}>
-                    <label>Status <b>*</b></label>
+                    <label htmlFor="access-role-status">Status <b>*</b></label>
                     <ProjectSelect
                       required
                       id="access-role-status" aria-label="Role Status" value={editingRole.status}
@@ -6170,17 +6668,26 @@ function RolesAndDesignationsWorkspace() {
                   </div>
 
                   <div className={`sa-field wide ${roleFieldErrors.level ? 'has-error' : ''}`}>
-                    <label>Hierarchy Level <b>*</b></label>
+                    <div className="rbac-field-label-row">
+                      <label htmlFor="access-role-level">Hierarchy Level <b>*</b></label>
+                      {autoFilledRoleFields.level && !isEditingExistingRole && (
+                        <span className="rbac-code-badge-hint is-auto">Auto-filled</span>
+                      )}
+                    </div>
                     <ProjectSelect
                       required
                       id="access-role-level" aria-label="Role Hierarchy Level" value={editingRole.level}
                       onChange={(e) => {
+                        setCustomizedRoleFields((prev) => ({ ...prev, level: true }))
+                        setAutoFilledRoleFields((prev) => ({ ...prev, level: false }))
                         setEditingRole({ ...editingRole, level: e.target.value })
                         setRoleFieldErrors((prev) => ({ ...prev, level: '' }))
                       }}
                     >
                       <option value="">Select Hierarchy Level</option>
-                      <option value="Level 1 (Highest Privileges)">Level 1 (Highest Privileges)</option>
+                      {showLevel1Option && (
+                        <option value="Level 1 (Highest Privileges)">Level 1 (Highest Privileges)</option>
+                      )}
                       <option value="Level 2 (Executive Leadership)">Level 2 (Executive Leadership)</option>
                       <option value="Level 3 (Department Leadership)">Level 3 (Department Leadership)</option>
                       <option value="Level 4 (Academic Staff)">Level 4 (Academic Staff)</option>
@@ -6195,15 +6702,38 @@ function RolesAndDesignationsWorkspace() {
                   </div>
 
                   <div className="sa-field wide">
-                    <label>Role Description</label>
+                    <div className="rbac-field-label-row">
+                      <label htmlFor="access-role-description">Role Description</label>
+                      {autoFilledRoleFields.description && !isEditingExistingRole && (
+                        <span className="rbac-code-badge-hint is-auto">Auto-filled</span>
+                      )}
+                    </div>
                     <textarea
-                      rows={3}
+                      id="access-role-description"
+                      rows={2}
+                      maxLength={255}
                       value={editingRole.description}
-                      onChange={(e) => setEditingRole({ ...editingRole, description: e.target.value })}
+                      onChange={(e) => {
+                        setCustomizedRoleFields((prev) => ({ ...prev, description: true }))
+                        setAutoFilledRoleFields((prev) => ({ ...prev, description: false }))
+                        setEditingRole({ ...editingRole, description: e.target.value })
+                      }}
                       placeholder="Brief summary of duties and permissions for this access role..."
                     />
                   </div>
                 </div>
+
+                {!editingRole.isSystem && !isEditingExistingRole && (
+                  <div className="rbac-starter-perms-strip">
+                    <FiKey />
+                    <span>
+                      <strong>Starter Permission Scope:</strong>{' '}
+                      {starterPermCount > 0
+                        ? `${starterPermCount} role-appropriate module permissions will be initialized (editable anytime from the Permission Matrix).`
+                        : 'Default (0 Custom — Least Privilege). Grant exact screen permissions via the Permission Matrix after saving.'}
+                    </span>
+                  </div>
+                )}
 
                 <footer className="rbac-modal-footer">
                   <button type="button" className="sa-secondary" disabled={isSavingRole} onClick={() => setIsRoleModalOpen(false)}>
@@ -6216,7 +6746,8 @@ function RolesAndDesignationsWorkspace() {
               </form>
             </div>
           </ViewDialog>
-        )}
+          )
+        })()}
 
         {/* ============================================================== */}
         {/* MODAL 2: CREATE / EDIT DESIGNATION */}
