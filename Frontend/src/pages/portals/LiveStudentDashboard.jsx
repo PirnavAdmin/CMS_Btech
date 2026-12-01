@@ -10,6 +10,8 @@ import StudentExaminations from './StudentExaminations'
 import StudentStudyMaterials from './StudentStudyMaterials'
 import StudentAttendance from './StudentAttendance'
 import StudentGradesReports from './StudentGradesReports'
+import StudentAnnouncements from './StudentAnnouncements'
+import StudentFeeManagement from './StudentFeeManagement'
 
 const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const display = value => value == null || String(value).trim() === '' ? 'Not available' : value
@@ -110,6 +112,8 @@ export function LiveStudentModule({ screen, title }) {
   if (screen === 'materials') return <StudentStudyMaterials />
   if (screen === 'attendance') return <StudentAttendance />
   if (screen === 'results') return <StudentGradesReports />
+  if (screen === 'notifications') return <StudentAnnouncements />
+  if (screen === 'fees') return <StudentFeeManagement />
   return <OtherStudentModule screen={screen} title={title} />
 }
 
