@@ -100,10 +100,15 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         return await c.ExecuteScalarAsync<long>(Cmd("sp_tt_period_create", new
         {
-            p_academic_year_id = r.AcademicYearId, p_period_number = r.PeriodNumber,
-            p_period_name = r.PeriodName, p_start_time = TimeSpan.Parse(r.StartTime),
-            p_end_time = TimeSpan.Parse(r.EndTime), p_period_type = r.PeriodType,
-            p_display_order = r.DisplayOrder, p_status = r.Active ? 1 : 0, p_actor_id = actorId
+            p_academic_year_id = r.AcademicYearId,
+            p_period_number = r.PeriodNumber,
+            p_period_name = r.PeriodName,
+            p_start_time = TimeSpan.Parse(r.StartTime),
+            p_end_time = TimeSpan.Parse(r.EndTime),
+            p_period_type = r.PeriodType,
+            p_display_order = r.DisplayOrder,
+            p_status = r.Active ? 1 : 0,
+            p_actor_id = actorId
         }));
     }
 
@@ -112,10 +117,16 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         await c.ExecuteAsync(Cmd("sp_tt_period_update", new
         {
-            p_period_id = id, p_academic_year_id = r.AcademicYearId, p_period_number = r.PeriodNumber,
-            p_period_name = r.PeriodName, p_start_time = TimeSpan.Parse(r.StartTime),
-            p_end_time = TimeSpan.Parse(r.EndTime), p_period_type = r.PeriodType,
-            p_display_order = r.DisplayOrder, p_status = r.Active ? 1 : 0, p_actor_id = actorId
+            p_period_id = id,
+            p_academic_year_id = r.AcademicYearId,
+            p_period_number = r.PeriodNumber,
+            p_period_name = r.PeriodName,
+            p_start_time = TimeSpan.Parse(r.StartTime),
+            p_end_time = TimeSpan.Parse(r.EndTime),
+            p_period_type = r.PeriodType,
+            p_display_order = r.DisplayOrder,
+            p_status = r.Active ? 1 : 0,
+            p_actor_id = actorId
         }));
     }
 
@@ -166,7 +177,8 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         using var result = await c.QueryMultipleAsync(Cmd("sp_tt_classroom_list_eligible", new
         {
-            p_college_id = NullableId(collegeId), p_active_only = activeOnly ? 1 : 0,
+            p_college_id = NullableId(collegeId),
+            p_active_only = activeOnly ? 1 : 0,
             p_campus_id = CampusWorkspaceScope.From(_http?.HttpContext)?.CampusId
         }));
         var rows = (await result.ReadAsync<ClassroomDto>()).AsList();
@@ -180,9 +192,13 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         return await c.ExecuteScalarAsync<long>(Cmd("sp_tt_classroom_create", new
         {
-            p_college_id = r.CollegeId, p_classroom_code = r.ClassroomCode,
-            p_classroom_name = r.ClassroomName, p_room_type = r.RoomType,
-            p_capacity = r.Capacity, p_status = r.Active ? 1 : 0, p_actor_id = actorId
+            p_college_id = r.CollegeId,
+            p_classroom_code = r.ClassroomCode,
+            p_classroom_name = r.ClassroomName,
+            p_room_type = r.RoomType,
+            p_capacity = r.Capacity,
+            p_status = r.Active ? 1 : 0,
+            p_actor_id = actorId
         }));
     }
 
@@ -191,9 +207,14 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         await c.ExecuteAsync(Cmd("sp_tt_classroom_update", new
         {
-            p_classroom_id = id, p_college_id = r.CollegeId, p_classroom_code = r.ClassroomCode,
-            p_classroom_name = r.ClassroomName, p_room_type = r.RoomType,
-            p_capacity = r.Capacity, p_status = r.Active ? 1 : 0, p_actor_id = actorId
+            p_classroom_id = id,
+            p_college_id = r.CollegeId,
+            p_classroom_code = r.ClassroomCode,
+            p_classroom_name = r.ClassroomName,
+            p_room_type = r.RoomType,
+            p_capacity = r.Capacity,
+            p_status = r.Active ? 1 : 0,
+            p_actor_id = actorId
         }));
     }
 
@@ -202,8 +223,14 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         var rows = await c.QueryAsync<TimetableMasterDto>(Cmd("sp_tt_timetable_list", new
         {
-            p_academic_year_id = ay, p_course_id = course, p_branch_id = branch, p_semester_id = sem,
-            p_section_id = section, p_status = status, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0
+            p_academic_year_id = ay,
+            p_course_id = course,
+            p_branch_id = branch,
+            p_semester_id = sem,
+            p_section_id = section,
+            p_status = status,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
         return rows.AsList();
     }
@@ -213,7 +240,9 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         using var multi = await c.QueryMultipleAsync(Cmd("sp_tt_timetable_detail", new
         {
-            p_timetable_id = id, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0
+            p_timetable_id = id,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
         var master = await multi.ReadSingleOrDefaultAsync<TimetableMasterDto>();
         if (master is null) return null;
@@ -241,11 +270,17 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var tx = await c.BeginTransactionAsync();
         var id = await c.ExecuteScalarAsync<long>(Cmd("sp_tt_timetable_create", new
         {
-            p_academic_year_id = r.AcademicYearId, p_course_id = r.CourseId,
-            p_branch_id = r.BranchId, p_semester_id = r.SemesterId, p_section_id = r.SectionId,
-            p_timetable_name = r.TimetableName, p_effective_from = r.EffectiveFrom?.Date,
-            p_effective_to = r.EffectiveTo?.Date, p_actor_id = actor,
-            p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0
+            p_academic_year_id = r.AcademicYearId,
+            p_course_id = r.CourseId,
+            p_branch_id = r.BranchId,
+            p_semester_id = r.SemesterId,
+            p_section_id = r.SectionId,
+            p_timetable_name = r.TimetableName,
+            p_effective_from = r.EffectiveFrom?.Date,
+            p_effective_to = r.EffectiveTo?.Date,
+            p_actor_id = actor,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }, tx));
         if (r.Planning is not null)
             await SavePlanningAsync(c, tx, id, r.Planning, actor, college, superAdmin);
@@ -262,8 +297,12 @@ public sealed class TimetableRepository : ITimetableRepository
                 await SavePlanningAsync(c, tx, id, r.Planning, actor, college, superAdmin);
             await c.ExecuteAsync(Cmd("sp_tt_timetable_update", new
             {
-                p_timetable_id = id, p_timetable_name = r.TimetableName, p_effective_from = r.EffectiveFrom?.Date,
-                p_effective_to = r.EffectiveTo?.Date, p_actor_id = actor, p_college_id = college,
+                p_timetable_id = id,
+                p_timetable_name = r.TimetableName,
+                p_effective_from = r.EffectiveFrom?.Date,
+                p_effective_to = r.EffectiveTo?.Date,
+                p_actor_id = actor,
+                p_college_id = college,
                 p_is_super_admin = superAdmin ? 1 : 0
             }, tx));
         });
@@ -325,10 +364,10 @@ public sealed class TimetableRepository : ITimetableRepository
 
     public async Task<IReadOnlyList<TimetableSlotDto>> SyncSlotsAsync(long id, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        return await WithTimetableLockAsync(c,id,async tx =>
+        await using var c = CreateConnection();
+        return await WithTimetableLockAsync(c, id, async tx =>
         {
-            var rows=await c.QueryAsync<TimetableSlotDto>(Cmd("sp_tt_slots_sync",new {p_timetable_id=id,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx));
+            var rows = await c.QueryAsync<TimetableSlotDto>(Cmd("sp_tt_slots_sync", new { p_timetable_id = id, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx));
             return (IReadOnlyList<TimetableSlotDto>)rows.AsList();
         });
     }
@@ -338,7 +377,9 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         using var multi = await c.QueryMultipleAsync(Cmd("sp_tt_requirements_get", new
         {
-            p_timetable_id = id, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0
+            p_timetable_id = id,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
 
         var requirements = (await multi.ReadAsync<TimetableRequirementDto>()).ToList();
@@ -363,43 +404,43 @@ public sealed class TimetableRepository : ITimetableRepository
 
     public async Task<IReadOnlyList<TimetableRequirementDto>> SaveRequirementsAsync(long id, SaveTimetableRequirementsRequest r, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
+        await using var c = CreateConnection();
         // The stored procedure's JSON paths use the DTO property names verbatim.
-        await WithTimetableLockAsync(c,id,tx => c.ExecuteAsync(Cmd("sp_tt_requirements_save",new {p_timetable_id=id,p_requirements_json=JsonSerializer.Serialize(r.Requirements),p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx)));
-        return await GetRequirementsAsync(id,college,superAdmin);
+        await WithTimetableLockAsync(c, id, tx => c.ExecuteAsync(Cmd("sp_tt_requirements_save", new { p_timetable_id = id, p_requirements_json = JsonSerializer.Serialize(r.Requirements), p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx)));
+        return await GetRequirementsAsync(id, college, superAdmin);
     }
 
     public async Task<TimetableStatusDto> GetStatusAsync(long id, long? college, bool superAdmin)
     {
         await using var c = CreateConnection();
         return await c.QuerySingleOrDefaultAsync<TimetableStatusDto>(Cmd("sp_tt_status_get", new
-        { p_timetable_id=id, p_college_id=college, p_is_super_admin=superAdmin ? 1 : 0 }))
+        { p_timetable_id = id, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }))
             ?? throw new KeyNotFoundException("Timetable not found.");
     }
 
     public async Task<TimetableGenerationResultDto> RegenerateAsync(long id, GenerateTimetableRequest r, long? actor, long? college, bool superAdmin)
     {
         r.ReplaceGenerated = true;
-        return await GenerateAsync(id,r,false,actor,college,superAdmin);
+        return await GenerateAsync(id, r, false, actor, college, superAdmin);
     }
 
-    public async Task<IReadOnlyList<TimetableRoomAvailabilityDto>> GetRoomAvailabilityAsync(long id,long slotId,string day,long? college,bool superAdmin)
+    public async Task<IReadOnlyList<TimetableRoomAvailabilityDto>> GetRoomAvailabilityAsync(long id, long slotId, string day, long? college, bool superAdmin)
     {
         await using var c = CreateConnection();
-        var rows=await c.QueryAsync<TimetableRoomAvailabilityDto>(Cmd("sp_tt_room_availability",new
-        {p_timetable_id=id,p_timetable_slot_id=slotId,p_day_of_week=day,p_college_id=college,p_is_super_admin=superAdmin?1:0}));
+        var rows = await c.QueryAsync<TimetableRoomAvailabilityDto>(Cmd("sp_tt_room_availability", new
+        { p_timetable_id = id, p_timetable_slot_id = slotId, p_day_of_week = day, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }));
         return rows.AsList();
     }
 
-    public async Task<TimetableValidationDto> ValidateGlobalAsync(long id,long? college,bool superAdmin)
+    public async Task<TimetableValidationDto> ValidateGlobalAsync(long id, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        using var multi=await c.QueryMultipleAsync(Cmd("sp_tt_validate_global",new
-        {p_timetable_id=id,p_college_id=college,p_is_super_admin=superAdmin?1:0}));
-        var valid=await multi.ReadSingleOrDefaultAsync<ValidationFlag>();
-        var result=new TimetableValidationDto{Valid=valid?.Valid==1};
-        result.Conflicts=(await multi.ReadAsync<TimetableConflictDto>()).ToList();
-        result.Unscheduled=(await multi.ReadAsync<TimetableUnscheduledDto>()).ToList();
+        await using var c = CreateConnection();
+        using var multi = await c.QueryMultipleAsync(Cmd("sp_tt_validate_global", new
+        { p_timetable_id = id, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }));
+        var valid = await multi.ReadSingleOrDefaultAsync<ValidationFlag>();
+        var result = new TimetableValidationDto { Valid = valid?.Valid == 1 };
+        result.Conflicts = (await multi.ReadAsync<TimetableConflictDto>()).ToList();
+        result.Unscheduled = (await multi.ReadAsync<TimetableUnscheduledDto>()).ToList();
         await multi.ReadAsync<WarningRow>();
         return result;
     }
@@ -423,19 +464,19 @@ public sealed class TimetableRepository : ITimetableRepository
             try
             {
                 var payload = Json(request.Items);
-                await c.ExecuteAsync(Cmd("sp_tt_generation_batch_prepare", new { p_items_json=payload, p_replace_generated=request.ReplaceGenerated?1:0, p_actor_id=actor, p_college_id=college, p_is_super_admin=superAdmin?1:0 }, tx));
+                await c.ExecuteAsync(Cmd("sp_tt_generation_batch_prepare", new { p_items_json = payload, p_replace_generated = request.ReplaceGenerated ? 1 : 0, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx));
                 // The existing procedure checks overlapping time ranges against other timetables,
                 // including entries written earlier in this same transaction.
                 foreach (var item in request.Items)
                 {
-                    using var multi = await c.QueryMultipleAsync(new CommandDefinition("sp_tt_generate", new { p_timetable_id=item.TimetableId, p_replace_generated=request.ReplaceGenerated?1:0, p_missing_only=request.ReplaceGenerated?0:1, p_classroom_ids_json=Json(request.ClassroomIds), p_actor_id=actor, p_college_id=college, p_is_super_admin=superAdmin?1:0 }, transaction:tx, commandTimeout:180, commandType:CommandType.StoredProcedure));
+                    using var multi = await c.QueryMultipleAsync(new CommandDefinition("sp_tt_generate", new { p_timetable_id = item.TimetableId, p_replace_generated = request.ReplaceGenerated ? 1 : 0, p_missing_only = request.ReplaceGenerated ? 0 : 1, p_classroom_ids_json = Json(request.ClassroomIds), p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, transaction: tx, commandTimeout: 180, commandType: CommandType.StoredProcedure));
                     var summary = await multi.ReadSingleAsync<GenerationSummary>();
-                    var x = new TimetableGenerationResultDto { TimetableId=item.TimetableId, ScheduledCount=summary.ScheduledCount, AddedCount=summary.AddedCount, Unscheduled=(await multi.ReadAsync<TimetableUnscheduledDto>()).ToList(), Conflicts=(await multi.ReadAsync<TimetableConflictDto>()).ToList() };
+                    var x = new TimetableGenerationResultDto { TimetableId = item.TimetableId, ScheduledCount = summary.ScheduledCount, AddedCount = summary.AddedCount, Unscheduled = (await multi.ReadAsync<TimetableUnscheduledDto>()).ToList(), Conflicts = (await multi.ReadAsync<TimetableConflictDto>()).ToList() };
                     if (x.Unscheduled.Count > 0 || x.Conflicts.Count > 0)
                         throw new ArgumentException($"Generation cancelled for all selected sections. Timetable {item.TimetableId}: " + string.Join("; ", x.Unscheduled.Select(u => $"{u.SubjectName}: {u.Message}").Concat(x.Conflicts.Select(q => q.Message))));
                     result.Results.Add(x);
                 }
-                await c.ExecuteAsync(Cmd("sp_tt_generation_batch_assert", new { p_items_json=payload }, tx));
+                await c.ExecuteAsync(Cmd("sp_tt_generation_batch_assert", new { p_items_json = payload }, tx));
                 await tx.CommitAsync();
             }
             catch
@@ -448,7 +489,7 @@ public sealed class TimetableRepository : ITimetableRepository
         {
             foreach (var id in acquired.AsEnumerable().Reverse())
             {
-                try { await c.ExecuteAsync(new CommandDefinition("SELECT RELEASE_LOCK(@lock_name);", new { lock_name=LockName(id) })); }
+                try { await c.ExecuteAsync(new CommandDefinition("SELECT RELEASE_LOCK(@lock_name);", new { lock_name = LockName(id) })); }
                 catch { }
             }
         }
@@ -458,19 +499,19 @@ public sealed class TimetableRepository : ITimetableRepository
 
     public async Task<TimetableGenerationResultDto> GenerateAsync(long id, GenerateTimetableRequest r, bool missingOnly, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        var result=await WithTimetableLockAsync(c,id,async tx =>
+        await using var c = CreateConnection();
+        var result = await WithTimetableLockAsync(c, id, async tx =>
         {
-            using var multi=await c.QueryMultipleAsync(Cmd("sp_tt_generate",new {p_timetable_id=id,p_replace_generated=r.ReplaceGenerated?1:0,p_missing_only=missingOnly?1:0,p_classroom_ids_json=Json(r.ClassroomIds??new()),p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx));
-            var summary=await multi.ReadSingleOrDefaultAsync<GenerationSummary>();
-            var x=new TimetableGenerationResultDto{TimetableId=id,ScheduledCount=summary?.ScheduledCount??0,AddedCount=summary?.AddedCount??0,Unscheduled=(await multi.ReadAsync<TimetableUnscheduledDto>()).ToList(),Conflicts=(await multi.ReadAsync<TimetableConflictDto>()).ToList()};
+            using var multi = await c.QueryMultipleAsync(Cmd("sp_tt_generate", new { p_timetable_id = id, p_replace_generated = r.ReplaceGenerated ? 1 : 0, p_missing_only = missingOnly ? 1 : 0, p_classroom_ids_json = Json(r.ClassroomIds ?? new()), p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx));
+            var summary = await multi.ReadSingleOrDefaultAsync<GenerationSummary>();
+            var x = new TimetableGenerationResultDto { TimetableId = id, ScheduledCount = summary?.ScheduledCount ?? 0, AddedCount = summary?.AddedCount ?? 0, Unscheduled = (await multi.ReadAsync<TimetableUnscheduledDto>()).ToList(), Conflicts = (await multi.ReadAsync<TimetableConflictDto>()).ToList() };
             // Regeneration is transactional: keep the previous schedule if the replacement is incomplete.
             if (r.ReplaceGenerated && !missingOnly && x.Unscheduled.Count > 0)
                 throw new ArgumentException("Regeneration cancelled; previous schedule retained. " +
                     string.Join("; ", x.Unscheduled.Select(u => $"{u.SubjectName}: {u.Message}")));
             return x;
         });
-        result.Timetable=await GetTimetableAsync(id,college,superAdmin);
+        result.Timetable = await GetTimetableAsync(id, college, superAdmin);
         return result;
     }
 
@@ -479,7 +520,9 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         using var multi = await c.QueryMultipleAsync(Cmd("sp_tt_validate", new
         {
-            p_timetable_id = id, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0
+            p_timetable_id = id,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
         var valid = await multi.ReadSingleOrDefaultAsync<ValidationFlag>();
         var result = new TimetableValidationDto { Valid = valid?.Valid == 1 };
@@ -494,7 +537,7 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         // The stored procedure owns the transaction to keep all copied rows atomic.
         return await c.QuerySingleAsync<TimetableRevisionCreatedDto>(new CommandDefinition(
-            "sp_tt_revision_create", new { p_timetable_id=id, p_expected_revision=request.ExpectedRevision, p_reason=request.Reason.Trim(), p_actor_id=actor, p_college_id=college, p_is_super_admin=superAdmin ? 1 : 0 },
+            "sp_tt_revision_create", new { p_timetable_id = id, p_expected_revision = request.ExpectedRevision, p_reason = request.Reason.Trim(), p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 },
             commandType: CommandType.StoredProcedure));
     }
 
@@ -502,10 +545,10 @@ public sealed class TimetableRepository : ITimetableRepository
     {
         await using var c = CreateConnection();
         await c.OpenAsync();
-        var payload = Json(request.Items.Select(x => new { timetableId=x.TimetableId, expectedRevision=x.ExpectedRevision }).ToList());
+        var payload = Json(request.Items.Select(x => new { timetableId = x.TimetableId, expectedRevision = x.ExpectedRevision }).ToList());
         // The stored procedure owns the transaction so all rows publish or none do.
         var result = await c.QuerySingleAsync<PublishTimetableBatchResultDto>(new CommandDefinition(
-            "sp_tt_publish_batch", new { p_items_json=payload, p_actor_id=actor, p_college_id=college, p_is_super_admin=superAdmin ? 1 : 0 },
+            "sp_tt_publish_batch", new { p_items_json = payload, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 },
             commandType: CommandType.StoredProcedure));
         result.TimetableIds = request.Items.Select(x => x.TimetableId).ToArray();
         return result;
@@ -513,8 +556,8 @@ public sealed class TimetableRepository : ITimetableRepository
 
     public async Task PublishAsync(long id, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        await WithTimetableLockAsync(c,id,tx => c.ExecuteAsync(Cmd("sp_tt_publish",new {p_timetable_id=id,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx)));
+        await using var c = CreateConnection();
+        await WithTimetableLockAsync(c, id, tx => c.ExecuteAsync(Cmd("sp_tt_publish", new { p_timetable_id = id, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx)));
     }
 
     public async Task DeleteDraftAsync(long id, long? actor, long? college, bool superAdmin)
@@ -524,7 +567,9 @@ public sealed class TimetableRepository : ITimetableRepository
         {
             await WithTimetableLockAsync(c, id, tx => c.ExecuteAsync(Cmd("sp_tt_draft_delete", new
             {
-                p_timetable_id = id, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0
+                p_timetable_id = id,
+                p_college_id = college,
+                p_is_super_admin = superAdmin ? 1 : 0
             }, tx)));
         }
         catch (MySqlException ex) when (ex.SqlState == "45004")
@@ -535,43 +580,43 @@ public sealed class TimetableRepository : ITimetableRepository
 
     public async Task ReopenAsync(long id, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        await WithTimetableLockAsync(c,id,tx => c.ExecuteAsync(Cmd("sp_tt_reopen",new {p_timetable_id=id,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx)));
+        await using var c = CreateConnection();
+        await WithTimetableLockAsync(c, id, tx => c.ExecuteAsync(Cmd("sp_tt_reopen", new { p_timetable_id = id, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx)));
     }
 
     public async Task<IReadOnlyList<TimetableEntryDto>> AddEntryAsync(long id, ManualTimetableEntryRequest r, long? actor, long? college, bool superAdmin)
     {
-        var slotIds=r.TimetableSlotIds?.Where(x=>x>0).Distinct().ToList()??new List<long>();
-        if(r.TimetableSlotId>0 && !slotIds.Contains(r.TimetableSlotId)) slotIds.Insert(0,r.TimetableSlotId);
-        long? classroomId=r.ClassroomId>0?r.ClassroomId:null;
-        await using var c=CreateConnection();
-        return await WithTimetableLockAsync(c,id,async tx =>
+        var slotIds = r.TimetableSlotIds?.Where(x => x > 0).Distinct().ToList() ?? new List<long>();
+        if (r.TimetableSlotId > 0 && !slotIds.Contains(r.TimetableSlotId)) slotIds.Insert(0, r.TimetableSlotId);
+        long? classroomId = r.ClassroomId > 0 ? r.ClassroomId : null;
+        await using var c = CreateConnection();
+        return await WithTimetableLockAsync(c, id, async tx =>
         {
-            var rows=await c.QueryAsync<TimetableEntryDto>(Cmd("sp_tt_entry_add",new {p_timetable_id=id,p_slot_ids_json=Json(slotIds),p_day_of_week=r.DayOfWeek,p_subject_id=r.SubjectId,p_faculty_id=r.FacultyId,p_classroom_id=classroomId,p_entry_type=r.EntryType,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx));
+            var rows = await c.QueryAsync<TimetableEntryDto>(Cmd("sp_tt_entry_add", new { p_timetable_id = id, p_slot_ids_json = Json(slotIds), p_day_of_week = r.DayOfWeek, p_subject_id = r.SubjectId, p_faculty_id = r.FacultyId, p_classroom_id = classroomId, p_entry_type = r.EntryType, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx));
             return (IReadOnlyList<TimetableEntryDto>)rows.AsList();
         });
     }
 
-    public async Task UpdateEntryAsync(long timetableId,long entryId,ManualTimetableEntryRequest r,long? actor,long? college,bool superAdmin)
+    public async Task UpdateEntryAsync(long timetableId, long entryId, ManualTimetableEntryRequest r, long? actor, long? college, bool superAdmin)
     {
-        long slotId=r.TimetableSlotId;
-        if(slotId<=0 && r.TimetableSlotIds!=null) slotId=r.TimetableSlotIds.FirstOrDefault(x=>x>0);
-        if(slotId<=0) throw new ArgumentException("A timetable slot is required.");
-        long? classroomId=r.ClassroomId>0?r.ClassroomId:null;
-        await using var c=CreateConnection();
-        await WithTimetableLockAsync(c,timetableId,tx => c.ExecuteAsync(Cmd("sp_tt_entry_update",new {p_timetable_id=timetableId,p_entry_id=entryId,p_slot_id=slotId,p_day_of_week=r.DayOfWeek,p_subject_id=r.SubjectId,p_faculty_id=r.FacultyId,p_classroom_id=classroomId,p_entry_type=r.EntryType,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx)));
+        long slotId = r.TimetableSlotId;
+        if (slotId <= 0 && r.TimetableSlotIds != null) slotId = r.TimetableSlotIds.FirstOrDefault(x => x > 0);
+        if (slotId <= 0) throw new ArgumentException("A timetable slot is required.");
+        long? classroomId = r.ClassroomId > 0 ? r.ClassroomId : null;
+        await using var c = CreateConnection();
+        await WithTimetableLockAsync(c, timetableId, tx => c.ExecuteAsync(Cmd("sp_tt_entry_update", new { p_timetable_id = timetableId, p_entry_id = entryId, p_slot_id = slotId, p_day_of_week = r.DayOfWeek, p_subject_id = r.SubjectId, p_faculty_id = r.FacultyId, p_classroom_id = classroomId, p_entry_type = r.EntryType, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx)));
     }
 
-    public async Task MoveEntryAsync(long timetableId,long entryId,MoveTimetableEntryRequest r,long? actor,long? college,bool superAdmin)
+    public async Task MoveEntryAsync(long timetableId, long entryId, MoveTimetableEntryRequest r, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        await WithTimetableLockAsync(c,timetableId,tx => c.ExecuteAsync(Cmd("sp_tt_entry_move",new {p_timetable_id=timetableId,p_entry_id=entryId,p_slot_id=r.TimetableSlotId,p_day_of_week=r.DayOfWeek,p_classroom_id=r.ClassroomId,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx)));
+        await using var c = CreateConnection();
+        await WithTimetableLockAsync(c, timetableId, tx => c.ExecuteAsync(Cmd("sp_tt_entry_move", new { p_timetable_id = timetableId, p_entry_id = entryId, p_slot_id = r.TimetableSlotId, p_day_of_week = r.DayOfWeek, p_classroom_id = r.ClassroomId, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx)));
     }
 
-    public async Task DeleteEntryAsync(long timetableId,long entryId,long? actor,long? college,bool superAdmin)
+    public async Task DeleteEntryAsync(long timetableId, long entryId, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        await WithTimetableLockAsync(c,timetableId,tx => c.ExecuteAsync(Cmd("sp_tt_entry_delete",new {p_timetable_id=timetableId,p_entry_id=entryId,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0},tx)));
+        await using var c = CreateConnection();
+        await WithTimetableLockAsync(c, timetableId, tx => c.ExecuteAsync(Cmd("sp_tt_entry_delete", new { p_timetable_id = timetableId, p_entry_id = entryId, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx)));
     }
 
     public async Task<IReadOnlyList<TimetableEntryDto>> ListEntriesAsync(long? timetableId, long? facultyId, string? dayOfWeek, long? college, bool superAdmin)
@@ -579,24 +624,87 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         var rows = await c.QueryAsync<TimetableEntryDto>(Cmd("sp_tt_entry_list", new
         {
-            p_timetable_id = timetableId, p_faculty_id = facultyId,
+            p_timetable_id = timetableId,
+            p_faculty_id = facultyId,
             p_day_of_week = string.IsNullOrWhiteSpace(dayOfWeek) ? null : dayOfWeek,
-            p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
         return rows.AsList();
     }
 
     public async Task<IReadOnlyList<TimetableViewRowDto>> GetFacultyViewAsync(long id, long? ay, DateTime? date, long? college, bool superAdmin)
-        => await ViewAsync("sp_tt_view_faculty", new { p_faculty_id=id, p_academic_year_id=ay, p_date=date?.Date, p_college_id=college, p_is_super_admin=superAdmin ? 1 : 0 });
+        => await ViewAsync("sp_tt_view_faculty", new { p_faculty_id = id, p_academic_year_id = ay, p_date = date?.Date, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 });
 
     public async Task<IReadOnlyList<TimetableViewRowDto>> GetStudentViewAsync(long id, long? ay, DateTime? date, long? college, bool superAdmin)
-        => await ViewAsync("sp_tt_view_student", new { p_student_id=id, p_academic_year_id=ay, p_date=date?.Date, p_college_id=college, p_is_super_admin=superAdmin ? 1 : 0 });
+        => await ViewAsync("sp_tt_view_student", new { p_student_id = id, p_academic_year_id = ay, p_date = date?.Date, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 });
+
+    public async Task<IReadOnlyList<TimetableViewRowDto>> GetMyStudentViewAsync(long userId, long collegeId, DateTime? date)
+    {
+        await using var connection = CreateConnection();
+        var scope = new { userId, collegeId, date = date?.Date };
+        var hasAssignment = await connection.QuerySingleOrDefaultAsync<int?>("""
+            SELECT CASE WHEN EXISTS (
+                SELECT 1
+                FROM student_section_assignments a
+                JOIN sections s ON s.section_id = a.section_id AND s.academic_year_id = a.academic_year_id
+                  AND s.college_id = st.college_id AND s.status = 1 AND s.is_archived = 0 AND s.deleted_at IS NULL
+                WHERE a.student_id = st.student_id AND a.status = 1
+            ) THEN 1 ELSE 0 END
+            FROM students st
+            WHERE st.user_id = @userId AND st.college_id = @collegeId AND st.status = 1 AND st.deleted_at IS NULL
+            """, scope);
+        if (hasAssignment is null)
+            throw new KeyNotFoundException("Your account is not linked to an active student record. Contact your college administrator.");
+        if (hasAssignment == 0)
+            throw new KeyNotFoundException("No active section is assigned to your student record. Contact your college administrator.");
+
+        var rows = await connection.QueryAsync<TimetableViewRowDto>("""
+            SELECT t.timetable_id AS TimetableId, e.timetable_entry_id AS TimetableEntryId,
+                   t.academic_year_id AS AcademicYearId, ay.academic_year_name AS AcademicYearName,
+                   t.course_id AS CourseId, c.course_name AS CourseName,
+                   t.branch_id AS BranchId, b.branch_name AS BranchName,
+                   t.semester_id AS SemesterId, sem.semester_name AS SemesterName,
+                   s.section_id AS SectionId, s.capacity AS SectionCapacity,
+                   s.section_code AS SectionCode, s.section_name AS SectionName,
+                   e.subject_id AS SubjectId, su.subject_code AS SubjectCode, su.subject_name AS SubjectName,
+                   e.faculty_id AS FacultyId, f.faculty_code AS FacultyCode, f.faculty_name AS FacultyName,
+                   e.classroom_id AS ClassroomId, cr.classroom_code AS ClassroomCode, cr.classroom_name AS ClassroomName,
+                   e.day_of_week AS DayOfWeek, ts.timetable_slot_id AS TimetableSlotId,
+                   ts.slot_number AS SlotNumber, ts.slot_name AS SlotName,
+                   ts.start_time AS StartTime, ts.end_time AS EndTime, e.entry_type AS EntryType
+            FROM students st
+            JOIN student_section_assignments a ON a.student_id = st.student_id AND a.status = 1
+            JOIN sections s ON s.section_id = a.section_id AND s.academic_year_id = a.academic_year_id
+              AND s.college_id = st.college_id AND s.status = 1 AND s.is_archived = 0 AND s.deleted_at IS NULL
+            JOIN timetables t ON t.section_id = s.section_id AND t.academic_year_id = a.academic_year_id
+              AND t.status = 'PUBLISHED' AND t.is_published = 1
+            JOIN timetable_entries e ON e.timetable_id = t.timetable_id AND e.section_id = s.section_id AND e.status = 1
+            JOIN timetable_slots ts ON ts.timetable_slot_id = e.timetable_slot_id AND ts.timetable_id = t.timetable_id AND ts.status = 1
+            JOIN academicyears ay ON ay.academic_year_id = t.academic_year_id
+              AND (ay.college_id = st.college_id OR ay.college_id IS NULL) AND ay.deleted_at IS NULL
+            JOIN semesters sem ON sem.semester_id = t.semester_id
+            JOIN subjects su ON su.subject_id = e.subject_id
+            JOIN faculty f ON f.faculty_id = e.faculty_id
+            LEFT JOIN courses c ON c.course_id = t.course_id
+            LEFT JOIN branches b ON b.branch_id = t.branch_id
+            LEFT JOIN classrooms cr ON cr.classroom_id = e.classroom_id
+            WHERE st.user_id = @userId AND st.college_id = @collegeId AND st.status = 1 AND st.deleted_at IS NULL
+              AND (t.effective_from IS NULL OR t.effective_from <= COALESCE(@date, CURRENT_DATE))
+              AND (t.effective_to IS NULL OR t.effective_to >= COALESCE(@date, CURRENT_DATE))
+              AND (@date IS NULL OR e.day_of_week = ELT(WEEKDAY(@date) + 1,
+                   'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'))
+            ORDER BY FIELD(e.day_of_week, 'MONDAY', 'TUESDAY', 'WEDNESDAY',
+                     'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'), ts.start_time, e.timetable_entry_id
+            """, scope);
+        return rows.AsList();
+    }
 
     public async Task<IReadOnlyList<TimetableViewRowDto>> GetClassroomViewAsync(long id, long? ay, DateTime? date, long? college, bool superAdmin)
-        => await ViewAsync("sp_tt_view_classroom", new { p_classroom_id=id, p_academic_year_id=ay, p_date=date?.Date, p_college_id=college, p_is_super_admin=superAdmin ? 1 : 0 });
+        => await ViewAsync("sp_tt_view_classroom", new { p_classroom_id = id, p_academic_year_id = ay, p_date = date?.Date, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 });
 
     public async Task<IReadOnlyList<TimetableViewRowDto>> GetSectionViewAsync(long id, long? ay, DateTime? date, long? college, bool superAdmin)
-        => await ViewAsync("sp_tt_view_section", new { p_section_id=id, p_academic_year_id=ay, p_date=date?.Date, p_college_id=college, p_is_super_admin=superAdmin ? 1 : 0 });
+        => await ViewAsync("sp_tt_view_section", new { p_section_id = id, p_academic_year_id = ay, p_date = date?.Date, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 });
 
     private async Task<IReadOnlyList<TimetableViewRowDto>> ViewAsync(string sp, object args)
     {
@@ -610,8 +718,12 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         using var multi = await c.QueryMultipleAsync(Cmd("sp_tt_occurrences", new
         {
-            p_date = date.Date, p_section_id = section, p_faculty_id = faculty,
-            p_classroom_id = classroom, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0
+            p_date = date.Date,
+            p_section_id = section,
+            p_faculty_id = faculty,
+            p_classroom_id = classroom,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
         var header = await multi.ReadSingleOrDefaultAsync<OccurrenceHeader>()
             ?? new OccurrenceHeader { Date = date.Date, WorkingDay = 0 };
@@ -630,60 +742,112 @@ public sealed class TimetableRepository : ITimetableRepository
         await using var c = CreateConnection();
         return await c.ExecuteScalarAsync<long>(Cmd("sp_tt_legacy_create", new
         {
-            p_academic_year_id=r.AcademicYearId,p_course_id=r.CourseId,p_branch_id=r.BranchId,p_semester_id=r.SemesterId,
-            p_section_id=r.SectionId,p_subject_id=r.SubjectId,p_faculty_id=r.FacultyId,p_day_of_week=r.DayOfWeek,
-            p_start_time=TimeSpan.Parse(r.StartTime),p_end_time=TimeSpan.Parse(r.EndTime),p_room_no=r.RoomNo,
-            p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0
+            p_academic_year_id = r.AcademicYearId,
+            p_course_id = r.CourseId,
+            p_branch_id = r.BranchId,
+            p_semester_id = r.SemesterId,
+            p_section_id = r.SectionId,
+            p_subject_id = r.SubjectId,
+            p_faculty_id = r.FacultyId,
+            p_day_of_week = r.DayOfWeek,
+            p_start_time = TimeSpan.Parse(r.StartTime),
+            p_end_time = TimeSpan.Parse(r.EndTime),
+            p_room_no = r.RoomNo,
+            p_actor_id = actor,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
     }
 
     public async Task LegacyUpdateAsync(long id, TimetableUpdateRequest r, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        await c.ExecuteAsync(Cmd("sp_tt_legacy_update", new {
-            p_timetable_id=id,p_academic_year_id=r.AcademicYearId,p_course_id=r.CourseId,p_branch_id=r.BranchId,
-            p_semester_id=r.SemesterId,p_section_id=r.SectionId,p_subject_id=r.SubjectId,p_faculty_id=r.FacultyId,
-            p_day_of_week=r.DayOfWeek,p_start_time=TimeSpan.Parse(r.StartTime),p_end_time=TimeSpan.Parse(r.EndTime),
-            p_room_no=r.RoomNo,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0
+        await using var c = CreateConnection();
+        await c.ExecuteAsync(Cmd("sp_tt_legacy_update", new
+        {
+            p_timetable_id = id,
+            p_academic_year_id = r.AcademicYearId,
+            p_course_id = r.CourseId,
+            p_branch_id = r.BranchId,
+            p_semester_id = r.SemesterId,
+            p_section_id = r.SectionId,
+            p_subject_id = r.SubjectId,
+            p_faculty_id = r.FacultyId,
+            p_day_of_week = r.DayOfWeek,
+            p_start_time = TimeSpan.Parse(r.StartTime),
+            p_end_time = TimeSpan.Parse(r.EndTime),
+            p_room_no = r.RoomNo,
+            p_actor_id = actor,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
     }
 
-    public async Task<IReadOnlyList<TimetableViewRowDto>> LegacyListAsync(long? sem,long? branch,long? section,long? faculty,string? day,byte? published,long? college,bool superAdmin)
+    public async Task<IReadOnlyList<TimetableViewRowDto>> LegacyListAsync(long? sem, long? branch, long? section, long? faculty, string? day, byte? published, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        var rows=await c.QueryAsync<TimetableViewRowDto>(Cmd("sp_tt_legacy_list",new{
-            p_semester_id=sem,p_branch_id=branch,p_section_id=section,p_faculty_id=faculty,p_day_of_week=day,
-            p_published=published,p_college_id=college,p_is_super_admin=superAdmin?1:0
+        await using var c = CreateConnection();
+        var rows = await c.QueryAsync<TimetableViewRowDto>(Cmd("sp_tt_legacy_list", new
+        {
+            p_semester_id = sem,
+            p_branch_id = branch,
+            p_section_id = section,
+            p_faculty_id = faculty,
+            p_day_of_week = day,
+            p_published = published,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
         return rows.AsList();
     }
 
-    public async Task<IReadOnlyList<TimetableEntryDto>> LegacyCreateEntryAsync(CreateTimetableEntryRequest r,long? actor,long? college,bool superAdmin)
+    public async Task<IReadOnlyList<TimetableEntryDto>> LegacyCreateEntryAsync(CreateTimetableEntryRequest r, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        var rows=await c.QueryAsync<TimetableEntryDto>(Cmd("sp_tt_legacy_entry_create",new{
-            p_timetable_id=r.TimetableId,p_slot_id=r.TimetableSlotId,p_faculty_id=r.FacultyId,p_subject_id=r.SubjectId,
-            p_section_id=r.SectionId,p_day_of_week=r.DayOfWeek,p_classroom=r.Classroom,p_entry_type=r.EntryType,
-            p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0
+        await using var c = CreateConnection();
+        var rows = await c.QueryAsync<TimetableEntryDto>(Cmd("sp_tt_legacy_entry_create", new
+        {
+            p_timetable_id = r.TimetableId,
+            p_slot_id = r.TimetableSlotId,
+            p_faculty_id = r.FacultyId,
+            p_subject_id = r.SubjectId,
+            p_section_id = r.SectionId,
+            p_day_of_week = r.DayOfWeek,
+            p_classroom = r.Classroom,
+            p_entry_type = r.EntryType,
+            p_actor_id = actor,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
         return rows.AsList();
     }
 
-    public async Task LegacyUpdateEntryAsync(long entryId,CreateTimetableEntryRequest r,long? actor,long? college,bool superAdmin)
+    public async Task LegacyUpdateEntryAsync(long entryId, CreateTimetableEntryRequest r, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        await c.ExecuteAsync(Cmd("sp_tt_legacy_entry_update",new{
-            p_entry_id=entryId,p_timetable_id=r.TimetableId,p_slot_id=r.TimetableSlotId,p_faculty_id=r.FacultyId,
-            p_subject_id=r.SubjectId,p_section_id=r.SectionId,p_day_of_week=r.DayOfWeek,p_classroom=r.Classroom,
-            p_entry_type=r.EntryType,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0
+        await using var c = CreateConnection();
+        await c.ExecuteAsync(Cmd("sp_tt_legacy_entry_update", new
+        {
+            p_entry_id = entryId,
+            p_timetable_id = r.TimetableId,
+            p_slot_id = r.TimetableSlotId,
+            p_faculty_id = r.FacultyId,
+            p_subject_id = r.SubjectId,
+            p_section_id = r.SectionId,
+            p_day_of_week = r.DayOfWeek,
+            p_classroom = r.Classroom,
+            p_entry_type = r.EntryType,
+            p_actor_id = actor,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
     }
 
-    public async Task LegacyDeleteEntryAsync(long entryId,long? actor,long? college,bool superAdmin)
+    public async Task LegacyDeleteEntryAsync(long entryId, long? actor, long? college, bool superAdmin)
     {
-        await using var c=CreateConnection();
-        await c.ExecuteAsync(Cmd("sp_tt_legacy_entry_delete",new{
-            p_entry_id=entryId,p_actor_id=actor,p_college_id=college,p_is_super_admin=superAdmin?1:0
+        await using var c = CreateConnection();
+        await c.ExecuteAsync(Cmd("sp_tt_legacy_entry_delete", new
+        {
+            p_entry_id = entryId,
+            p_actor_id = actor,
+            p_college_id = college,
+            p_is_super_admin = superAdmin ? 1 : 0
         }));
     }
 
