@@ -32,15 +32,40 @@ test('does not use a user ID as a student ID when the account is not linked', as
   expect(timetableManagementApi.get).not.toHaveBeenCalled()
 })
 
-test('loads the student timetable module using the linked student ID', async () => {
-  profileApi.getProfile.mockResolvedValue({ studentId: 42, fullName: 'Asha' })
-  timetableManagementApi.get.mockResolvedValue([{ timetableEntryId: 7, dayOfWeek: 'Monday', subjectName: 'Mathematics', startTime: '09:00', endTime: '10:00' }])
+test('renders the published timetable and academic mapping for the signed-in student', async () => {
+  profileApi.getProfile.mockResolvedValue({ studentId: 42, fullName: 'Asha', section: 'Old Section' })
+  timetableManagementApi.get.mockResolvedValue([{ timetableEntryId: 7, dayOfWeek: 'Sunday', subjectName: 'Mathematics', startTime: '09:00', endTime: '10:00', sectionName: 'Section A', semesterName: 'Semester 1' }])
   render(<MemoryRouter><LiveStudentModule screen="timetable" title="My Timetable" /></MemoryRouter>)
   expect(await screen.findByText('Mathematics')).toBeTruthy()
   expect(timetableManagementApi.get).toHaveBeenCalledWith('/views/me')
-  fireEvent.change(screen.getByLabelText('Day'), { target: { value: 'tuesday' } })
+  expect(screen.getByText('Section A')).toBeTruthy()
+  expect(screen.getByText('Semester 1')).toBeTruthy()
+  expect(screen.queryByText('Old Section')).toBeNull()
+  fireEvent.click(screen.getByRole('tab', { name: 'Lab Timetable' }))
   expect(screen.queryByText('Mathematics')).toBeNull()
-  expect(screen.getByText(/No published timetable entries/)).toBeTruthy()
+  expect(screen.getByText('No matching entries for this timetable view.')).toBeTruthy()
+})
+
+test('shows a clear empty state when the section has no published timetable', async () => {
+  profileApi.getProfile.mockResolvedValue({ studentId: 42, fullName: 'Asha' })
+  timetableManagementApi.get.mockResolvedValue([])
+  render(<MemoryRouter><LiveStudentModule screen="timetable" title="My Timetable" /></MemoryRouter>)
+  expect(await screen.findByText('No timetable has been published for your assigned section.')).toBeTruthy()
+})
+
+test('shows the section assignment error from the timetable API', async () => {
+  profileApi.getProfile.mockResolvedValue({ studentId: 42, fullName: 'Asha' })
+  timetableManagementApi.get.mockRejectedValue(new Error('No active section is assigned to your student record.'))
+  render(<MemoryRouter><LiveStudentModule screen="timetable" title="My Timetable" /></MemoryRouter>)
+  expect((await screen.findByRole('alert')).textContent).toContain('No active section is assigned')
+})
+
+test('shows the assigned timetable even if the profile request fails', async () => {
+  profileApi.getProfile.mockRejectedValue(new Error('Profile unavailable'))
+  timetableManagementApi.get.mockResolvedValue([{ timetableEntryId: 8, dayOfWeek: 'Monday', subjectName: 'Physics', sectionName: 'Section B' }])
+  render(<MemoryRouter><LiveStudentModule screen="timetable" title="My Timetable" /></MemoryRouter>)
+  expect(await screen.findByText('Physics')).toBeTruthy()
+  expect(screen.getByText('Section B')).toBeTruthy()
 })
 
 test('displays academic context from the authenticated profile without inventing subjects', async () => {
