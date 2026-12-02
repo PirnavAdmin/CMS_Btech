@@ -47,7 +47,7 @@ function SelfAttendance({collegeId,year}){
       setLoading(true);setError('')
       try{
         if(rangeError)throw new Error('End date must be on or after start date.')
-        const person=await teachingService.getFacultyIdentity()
+        const person=await teachingService.getSelfAttendanceIdentity()
         if(!current)return
         if(collegeId && String(person.collegeId)!==String(collegeId))throw new Error('This faculty account does not belong to the working college.')
         const facultyId=person.facultyId

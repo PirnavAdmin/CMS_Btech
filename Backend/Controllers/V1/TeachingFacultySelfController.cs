@@ -21,14 +21,18 @@ public sealed class TeachingFacultySelfController(ITeachingFacultyService servic
         return StatusCode(result.StatusCode, result.Body);
     }
     [HttpGet("identity")]
+    [HttpGet("/api/v1/faculty-attendance/me/identity")]
+    [HttpGet("/api/v1/student-attendance/me/identity")]
     public async Task<IActionResult> Identity()
         => ToResponse(await service.Identity());
 
     [HttpGet("allocations")]
+    [HttpGet("/api/v1/student-attendance/me/allocations")]
     public async Task<IActionResult> Allocations([FromQuery] long? campusId, [FromQuery] long? academicYearId)
         => ToResponse(await service.Allocations(campusId, academicYearId));
 
     [HttpGet("students")]
+    [HttpGet("/api/v1/student-attendance/me/students")]
     public async Task<IActionResult> Students([FromQuery] long? campusId, [FromQuery] long? academicYearId, [FromQuery] long? sectionId)
         => ToResponse(await service.Students(campusId, academicYearId, sectionId));
 

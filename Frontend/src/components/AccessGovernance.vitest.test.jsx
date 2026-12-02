@@ -313,3 +313,35 @@ test('permissions matrix quick preset buttons populate permissions cleanly', asy
   expect(within(dialog).getByText(/125 of 125 Actions Granted/i)).toBeTruthy()
 })
 
+test('student and faculty roles show only their scoped portal screens in the permission matrix', async () => {
+  accessGovernance.bootstrap.mockResolvedValue({
+    roles: [
+      { id: 51, name: 'Student', code: 'STUDENT', category: 'Academic', level: 'Level 5 (Standard)', status: 'Active', permissions: {} },
+      { id: 52, name: 'Faculty', code: 'FACULTY', category: 'Teaching', level: 'Level 4 (Departmental)', status: 'Active', permissions: {} },
+    ],
+    designations: [],
+    staffAssignments: [],
+  })
+
+  render(<RolesAndDesignations />)
+  const table = await screen.findByRole('table')
+  const studentRow = within(table).getByText('Student').closest('tr')
+  const facultyRow = within(table).getByText('Faculty').closest('tr')
+
+  fireEvent.click(within(studentRow).getByRole('button', { name: /Configure Permissions/i }))
+
+  let dialog = screen.getByRole('dialog', { name: 'Module Permissions' })
+  expect(within(dialog).getByText('My Profile & Password Setup')).toBeTruthy()
+  expect(within(dialog).getByText('Fee Management')).toBeTruthy()
+  expect(within(dialog).queryByText('Colleges & Institutions')).toBeNull()
+  expect(within(dialog).queryByText('Faculty Payroll')).toBeNull()
+  expect(within(dialog).getByRole('button', { name: 'CR / Class Rep' })).toBeTruthy()
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(within(facultyRow).getByRole('button', { name: /Configure Permissions/i }))
+
+  dialog = screen.getByRole('dialog', { name: 'Module Permissions' })
+  expect(within(dialog).getByText('Marks Entry')).toBeTruthy()
+  expect(within(dialog).queryByText('Colleges & Institutions')).toBeNull()
+})
+

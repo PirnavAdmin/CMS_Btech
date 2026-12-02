@@ -159,7 +159,11 @@ public sealed class AuthAccessController : ControllerBase
             if (!isSuperAdmin && roleCodes.Contains("STUDENT", StringComparer.OrdinalIgnoreCase))
             {
                 var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                { "dashboard", "my_profile", "notifications", "subjects", "student_attendance", "results", "timetable", "materials", "fees" };
+                {
+                    "dashboard", "my_profile", "notifications", "subjects", "syllabus_management",
+                    "student_attendance", "examinations", "results", "timetable", "materials",
+                    "fees", "library", "academic_settings"
+                };
                 foreach (var key in matrix.Keys.Where(k => !allowed.Contains(k)).ToList()) matrix[key] = new PermissionActionsDto();
             }
 

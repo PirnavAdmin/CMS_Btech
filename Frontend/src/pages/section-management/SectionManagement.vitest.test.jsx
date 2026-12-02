@@ -32,7 +32,21 @@ vi.mock('../../api/apiEndpoints', () => ({
   academicYearApi: { getAll: vi.fn(async () => data.years) },
   sectionApi: { getAll: vi.fn(async () => data.sections), getById: vi.fn(async id => data.sections.find(row => String(row.sectionId) === String(id))), summary: vi.fn(async () => null), create: vi.fn(async payload => ({ ...payload, id: 500 })) },
   sectionAssignmentApi: { list: vi.fn(async () => []), listBySection: vi.fn(async () => []) },
-  sectionAllocationApi: {}, studentAdmissionApi: {}, studentProfilesApi: {},
+  sectionAllocationApi: {
+    previewAutoAllocate: vi.fn(async () => ({
+      collegeId: 1, academicYearId: 1, academicYearName: '2026-2027', courseId: 10, courseName: 'B.Tech',
+      branchId: 7, branchCode: 'CSE', branchName: 'Computer Science', branchIntake: 2, totalApprovedStudents: 2,
+      alreadyAllocatedStudents: 0, eligibleUnassignedCount: 2, isIntakeComplete: true, sortBy: 'surname',
+      rollPrefix: '26CSE', canExecute: true, blockingReason: null,
+      sections: [{ sectionId: 5, sectionName: 'Section A', capacity: 60, previouslyAssigned: 0, proposedAssignments: 2, remainingSeatsAfter: 58 }],
+      allocations: [
+        { studentId: 1, studentName: 'Ravi Kumar', surname: 'Kumar', targetSectionId: 5, targetSectionName: 'Section A', proposedRollNumber: '26CSE001', loginId: '26CSE001', initialPasswordPolicy: 'Same as Roll Number (change on first login)' },
+        { studentId: 2, studentName: 'Asha Reddy', surname: 'Reddy', targetSectionId: 5, targetSectionName: 'Section A', proposedRollNumber: '26CSE002', loginId: '26CSE002', initialPasswordPolicy: 'Same as Roll Number (change on first login)' },
+      ],
+    })),
+    autoAllocate: vi.fn(async () => ({ allocatedCount: 2 })),
+  },
+  studentAdmissionApi: {}, studentProfilesApi: {},
 }))
 vi.mock('../../auth/collegeApi', () => ({ getSemesters: vi.fn(async () => ({ data: { data: data.semesters } })) }))
 vi.mock('../../services/facultyService', () => ({ default: { list: vi.fn(async () => []) }, normalizeFaculty: item => item }))
@@ -159,4 +173,18 @@ it('enables Add Section when the room service returns an available room without 
   data.rooms = [{ id: 'room-api-1', roomNumber: 'LH-101', roomName: 'Lecture Hall 101', capacity: 60, status: 'Available' }]
   render(<MemoryRouter><SectionManagement /></MemoryRouter>)
   expect(await screen.findByRole('link', { name: /Add Section/ })).toBeTruthy()
+})
+
+it('previews and executes intake batch section and roll number auto-allocation', async () => {
+  data.sections = [{ sectionId: 5, sectionName: 'Section A', sectionCode: 'CSE-A', collegeId: 1, courseId: 10, branchId: 7, semesterId: 101, academicYearId: 1, capacity: 60, status: 1 }]
+  render(<MemoryRouter><SectionManagement /></MemoryRouter>)
+  const trigger = await screen.findByRole('button', { name: /Auto-Allocate & Roll Nos/i })
+  await waitFor(() => expect(trigger.disabled).toBe(false))
+  fireEvent.click(trigger)
+  const dialog = await screen.findByRole('dialog', { name: 'Auto-Allocate Sections & Roll Numbers' })
+  await within(dialog).findByText('26CSE001')
+  expect(within(dialog).getByText('26CSE002')).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: /Allocate 2 Student\(s\)/i }))
+  const { sectionAllocationApi } = await import('../../api/apiEndpoints')
+  await waitFor(() => expect(sectionAllocationApi.autoAllocate).toHaveBeenCalledTimes(1))
 })

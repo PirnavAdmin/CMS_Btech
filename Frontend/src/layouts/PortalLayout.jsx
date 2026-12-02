@@ -1,7 +1,7 @@
 import Link from '../components/portals/PermissionLink.jsx'
 import { useScreenAccess } from '../auth/ScreenAccess.jsx'
 import { additionalScreens } from '../auth/screenPermissions.js'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { FiBell, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiClock, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit3, FiFileText, FiGrid, FiLogOut, FiMenu, FiMessageSquare, FiSearch, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
@@ -32,13 +32,21 @@ export default function PortalLayout({ children, title }) {
   const role = getUserRole(), navigate = useNavigate()
   const { canView } = useScreenAccess()
   const [open, setOpen] = useState(false), [logout, setLogout] = useState(false)
+  const accountMenuRef = useRef(null)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
   const [studentProfile, setStudentProfile] = useState(null)
   useEffect(() => { let active = true; if (role === 'student' && !isPortalPreview()) profileApi.getProfile().then(row => { if (active) setStudentProfile(row) }).catch(() => {}); return () => { active = false } }, [role])
+  useEffect(() => {
+    const closeOnOutsideClick = event => { if (accountMenuRef.current && !accountMenuRef.current.contains(event.target)) accountMenuRef.current.removeAttribute('open') }
+    const closeOnEscape = event => { if (event.key === 'Escape') accountMenuRef.current?.removeAttribute('open') }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => { document.removeEventListener('pointerdown', closeOnOutsideClick); document.removeEventListener('keydown', closeOnEscape) }
+  }, [])
   const allNav = role === 'faculty' ? facultyNavigation : role === 'student' ? studentNavigation : role === 'staff' ? [['dashboard', 'Dashboard'], ['profile', 'My Profile']] : [['users', 'Permissions']]
   const nav = [...allNav.filter(([key]) => canView(`/${role}-portal/${key}`)), ...(['faculty', 'staff'].includes(role) ? additionalScreens.filter(([path]) => canView(path)) : [])]
-  const sidebarNav = nav.filter(([key]) => role === 'faculty' ? facultySidebarKeys.has(key) : role === 'student' || key !== 'notifications')
+  const sidebarNav = nav.filter(([key]) => role === 'faculty' ? facultySidebarKeys.has(key) : role === 'student' ? key !== 'profile' : key !== 'notifications')
   const base = role === 'admin' ? '/roles-designations' : `/${role}-portal`
   const storage = getAuthStorage()
   const name = studentProfile?.fullName || storage?.getItem('btech-user-name') || role
@@ -57,13 +65,12 @@ export default function PortalLayout({ children, title }) {
       <nav className="sidebar-navigation"><p className="sidebar-section-label">My workspace</p>{sidebarNav.map(([key, label]) => {
         const [Icon, tone] = navigationIcons[key] || [FiGrid, 'blue']
         return <NavLink key={key} to={destination(key)} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink>
-      })}{role === 'student' && <button type="button" className="sidebar-link student-sidebar-logout" onClick={() => setLogout(true)}><FiLogOut aria-hidden="true" /><span>Logout</span></button>}</nav>
-      {role === 'student' && <div className="student-sidebar-profile"><span className="student-sidebar-avatar">{photoSrc ? <img src={photoSrc} alt="" /> : <FiUser aria-hidden="true" />}</span><span><strong>{name}</strong><small>{studentProfile?.registrationNumber || studentProfile?.identifier || 'Student account'}</small><small>{studentProfile?.status || ''}</small></span></div>}
+      })}</nav>
     </aside>
     <div className="portal-content"><header className="dashboard-header">
       <button className="header-sidebar-toggle portal-menu" aria-label="Open navigation" onClick={() => setOpen(true)}><FiMenu /></button>
       <div className="global-search"><FiSearch aria-hidden="true" /><input aria-label="Search workspace" placeholder="Search modules" value={query} onChange={event => setQuery(event.target.value)} />{query.trim() && <div className="global-search-results">{results.length ? results.map(([key, label]) => <Link key={key} to={destination(key)} onClick={() => setQuery('')}>{label}</Link>) : <p>No matching modules</p>}</div>}</div>
-      <div className="dashboard-header__actions">{role === 'faculty' ? <><FacultyNavbarActions name={name} roleLabel={roleDisplayName} onSignOut={() => setLogout(true)} /><ThemeColorPicker /></> : <>{['faculty', 'student'].includes(role) && canView(destination('notifications')) && <Link className="portal-notification-link" to={destination('notifications')} aria-label="Notifications"><FiBell aria-hidden="true" /></Link>}{role === 'student' && <Link className="portal-notification-link" to={destination('messages')} aria-label="Messages"><FiMessageSquare aria-hidden="true" /></Link>}<ThemeColorPicker /><details className="account-menu"><summary aria-label="Open account menu"><span className="account-avatar">{photoSrc ? <img src={photoSrc} alt="" /> : <FiUser aria-hidden="true" />}</span><span><strong>{name}</strong><small>{studentProfile?.registrationNumber || roleDisplayName}</small></span><i className="account-menu__chevron" aria-hidden="true" /></summary><div className="account-menu__panel">{canView(profileUrl) && <button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(profileUrl) }}><FiUser />My Profile</button>}{role === 'student' && <button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(destination('settings')) }}><FiSettings />Settings</button>}<button className="account-menu__signout" onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); setLogout(true) }}><FiLogOut />Sign out</button></div></details></>}</div>
+      <div className="dashboard-header__actions">{role === 'faculty' ? <><FacultyNavbarActions name={name} roleLabel={roleDisplayName} onSignOut={() => setLogout(true)} /><ThemeColorPicker /></> : <>{['faculty', 'student'].includes(role) && canView(destination('notifications')) && <Link className="portal-notification-link" to={destination('notifications')} aria-label="Notifications"><FiBell aria-hidden="true" /></Link>}{role === 'student' && <Link className="portal-notification-link" to={destination('messages')} aria-label="Messages"><FiMessageSquare aria-hidden="true" /></Link>}<ThemeColorPicker />{role === 'student' && canView(profileUrl) && <button type="button" className="student-edit-profile" aria-label="Edit My Profile" title="Edit My Profile" onClick={() => navigate(profileUrl)}><FiEdit3 aria-hidden="true" /><span>Edit My Profile</span></button>}<details ref={accountMenuRef} className="account-menu"><summary aria-label="Open account menu"><span className="account-avatar">{photoSrc ? <img src={photoSrc} alt="" /> : <FiUser aria-hidden="true" />}</span><span><strong>{name}</strong><small>{studentProfile?.registrationNumber || roleDisplayName}</small></span><i className="account-menu__chevron" aria-hidden="true" /></summary><div className="account-menu__panel">{canView(profileUrl) && <><button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(profileUrl) }}><FiUser aria-hidden="true" />{role === 'student' ? 'View Profile' : 'My Profile'}</button>{role === 'student' && <button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(`${profileUrl}?edit=1`) }}><FiEdit3 aria-hidden="true" />Edit My Profile</button>}</>}{role === 'student' && <button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(destination('settings')) }}><FiSettings aria-hidden="true" />Account Settings</button>}<button className="account-menu__signout" onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); setLogout(true) }}><FiLogOut aria-hidden="true" />{role === 'student' ? 'Logout' : 'Sign out'}</button></div></details></>}</div>
     </header>
       <div className="page-content portal-workspace">
         {role === 'faculty' ? (

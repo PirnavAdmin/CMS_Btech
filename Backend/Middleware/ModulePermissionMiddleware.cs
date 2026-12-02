@@ -30,8 +30,9 @@ public sealed class ModulePermissionMiddleware
 
     private static readonly HashSet<string> StudentModules = new(StringComparer.OrdinalIgnoreCase)
     {
-        "dashboard", "my_profile", "notifications", "subjects", "student_attendance",
-        "results", "timetable", "materials", "fees", "examinations"
+        "dashboard", "my_profile", "notifications", "subjects", "syllabus_management",
+        "student_attendance", "examinations", "results", "timetable", "materials",
+        "fees", "library", "academic_settings"
     };
 
     public ModulePermissionMiddleware(RequestDelegate next, IConfiguration configuration, ILogger<ModulePermissionMiddleware> logger)

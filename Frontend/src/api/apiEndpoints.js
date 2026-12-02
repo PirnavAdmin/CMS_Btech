@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://moonstone-breeze-passport.ngrok-free.dev'
+const DEFAULT_API_BASE_URL = 'https://direct-colored-consider-prospect.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -129,6 +129,8 @@ export const API_ENDPOINTS = Object.freeze({
     students: (id) => endpoint(`/api/v1/sections/${id}/students`),
     assignStudents: (id) => endpoint(`/api/v1/sections/${id}/students/assign`),
     student: (sectionId, studentId) => endpoint(`/api/v1/sections/${sectionId}/students/${studentId}`),
+    autoAllocatePreview: endpoint('/api/v1/sections/auto-allocate/preview'),
+    autoAllocate: endpoint('/api/v1/sections/auto-allocate'),
   }),
   studentAdmissions: Object.freeze({
     approve: (id) => endpoint(`/api/Admissions/${id}/approve`),
@@ -1075,6 +1077,12 @@ export const sectionAllocationApi = {
   assignTeacher: async (sectionId, employeeProfileId) => (await request(API_ENDPOINTS.sections.classTeacher(sectionId), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employeeProfileId: Number(employeeProfileId) }) }))?.data,
   removeTeacher: async (sectionId) => request(API_ENDPOINTS.sections.classTeacher(sectionId), { method: 'DELETE' }),
   getCapacity: async (sectionId) => (await request(API_ENDPOINTS.sections.capacity(sectionId)))?.data,
+  previewAutoAllocate: async (params = {}) => (await request(withQuery(API_ENDPOINTS.sections.autoAllocatePreview, params)))?.data,
+  autoAllocate: async (payload, collegeId) => (await request(withQuery(API_ENDPOINTS.sections.autoAllocate, collegeId ? { collegeId } : {}), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }))?.data,
 }
 
 const sectionPayload = (section) => ({

@@ -3,8 +3,8 @@ import { hasModuleAction } from './collegeAuthorization.js'
 const key = value => String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 const granted = value => value === true || value === 1 || value === 'true' || value === '1'
 
-// Personal workspaces use the authenticated employee role. The role matrix
-// controls access to shared administrative modules, not the workspace shell.
+// Personal workspaces for faculty/staff remain accessible as employee shells, while
+// student portal screens follow the assigned STUDENT / CR permission matrix.
 const workspaceScreens = {
   faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'marks', 'timetable', 'materials', 'leave', 'events', 'meetings', 'placements', 'notifications', 'profile'],
   student: ['dashboard', 'profile', 'subjects', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings'],
@@ -12,6 +12,7 @@ const workspaceScreens = {
 }
 
 export function isPersonalWorkspace(path, role) {
+  if (role !== 'faculty' && role !== 'staff') return false
   const match = path.match(/^\/(faculty|student|staff)-portal(?:\/([^/]+))?\/?$/)
   return Boolean(match && match[1] === role && workspaceScreens[role]?.includes(match[2] || 'dashboard'))
 }
@@ -55,7 +56,25 @@ export function assignedPermissions(rows, roles) {
   return result
 }
 
-const portalModules = { dashboard: 'dashboard', profile: 'my_profile', notifications: 'notifications', students: 'student_profiles', subjects: 'subjects', attendance: 'student_attendance', 'my-attendance': 'faculty_attendance', marks: 'marks', results: 'results', timetable: 'timetable', materials: 'materials', leave: 'faculty_leaves', fees: 'fees' }
+const portalModules = {
+  dashboard: 'dashboard',
+  profile: 'my_profile',
+  notifications: 'notifications',
+  students: 'student_profiles',
+  subjects: 'subjects',
+  syllabus: 'syllabus_management',
+  attendance: 'student_attendance',
+  'my-attendance': 'faculty_attendance',
+  marks: 'marks',
+  results: 'results',
+  timetable: 'timetable',
+  materials: 'materials',
+  exams: 'examinations',
+  library: 'library',
+  leave: 'faculty_leaves',
+  fees: 'fees',
+  settings: 'academic_settings',
+}
 export const additionalScreens = [
   ['/subject-management', 'Subject Management'], ['/timetable', 'Timetable Management'], ['/student-management/profiles', 'Student Profiles'], ['/student-management/attendance', 'Student Attendance'], ['/marks-management/marks-entry', 'Marks Management'], ['/faculty/leave-management', 'Faculty Leave Management'],
   ['/college-institution-management', 'Colleges'], ['/academic-year-management', 'Academic Years'], ['/department-management', 'Departments'], ['/courses', 'Courses'], ['/branches', 'Branches'], ['/semester-management', 'Semesters'], ['/section-management', 'Sections'], ['/rooms-management', 'Rooms & Classrooms'],
@@ -78,6 +97,13 @@ export function canViewScreen(path, role, permissions = {}, access = {}) {
   }
   const portal = path.match(/^\/(faculty|student|staff)-portal(?:\/([^/]+))?\/?$/)
   if (portal && portal[1] !== role) return false
+  if (portal && portal[1] === 'student') {
+    const screen = portal[2] || 'dashboard'
+    if (!workspaceScreens.student.includes(screen)) return false
+    const moduleKey = portalModules[screen]
+    if (moduleKey) return hasModuleAction({ ...access, permissions }, moduleKey)
+    return Object.values(permissions || {}).some(actions => granted(actions?.view))
+  }
   if (!portal && role === 'student' && path !== '/my-subjects') return false
   if (path === '/my-subjects') return ['faculty', 'student'].includes(role) && hasModuleAction({ ...access, permissions }, 'subjects')
   return hasModuleAction({ ...access, permissions }, permissionModuleForScreen(path))
