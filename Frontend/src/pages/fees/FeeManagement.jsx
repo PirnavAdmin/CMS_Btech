@@ -10,6 +10,7 @@ import SharedFeeHeader from '../../components/PageHeader'
 import FeeTypesConfiguration from './FeeTypesConfiguration'
 import FeeTypeCreateDialog from './FeeTypeCreateDialog'
 import FeeWorkspaceTabs from './FeeWorkspaceTabs'
+import FeeReimbursementUpload from './FeeReimbursementUpload'
 import '../admin-management/AdminManagement.css'
 import './fees.css'
 import './fees-advanced.css'
@@ -4010,6 +4011,7 @@ export const ServerFeeCollectionModule = (() => {
     const [selectedStudent, setSelectedStudent] = useState(null);
     const [studentDues, setStudentDues] = useState([]);
     const [selectedDues, setSelectedDues] = useState([]);
+    const [selectedReimb, setSelectedReimb] = useState(null);
 
     const [form, setForm] = useState({
       feeAmount: "",
@@ -4071,18 +4073,27 @@ export const ServerFeeCollectionModule = (() => {
       setLoadingDues(true);
       setStudentDues([]);
       setSelectedDues([]);
+      setSelectedReimb(null);
       setError("");
-      feeCollectionApi
-        .allPending({ studentId: st.studentId, collegeId: academic.selectedCollegeId })
-        .then((dues) => {
+      Promise.all([
+        feeCollectionApi.allPending({ studentId: st.studentId, collegeId: academic.selectedCollegeId }),
+        apiEndpointsModule.feeReimbursementApi.studentSummary({ collegeId: academic.selectedCollegeId, studentId: st.studentId }).catch(() => []),
+      ])
+        .then(([dues, reimbRows]) => {
           if (request !== duesRequest.current) return;
-          dues = dues.filter(row => String(row.studentId) === String(st.studentId));
-          setStudentDues(dues || []);
-          if (dues && dues.length > 0) {
+          dues = (dues || []).filter(row => String(row.studentId) === String(st.studentId));
+          const summary = Array.isArray(reimbRows) ? (reimbRows.find(r => String(r.studentId) === String(st.studentId)) || reimbRows[0] || null) : null;
+          setSelectedReimb(summary);
+          setStudentDues(dues);
+          if (dues.length > 0) {
             setSelectedDues([dues[0].studentFeeId]);
+            const rawBal = Number(dues[0].balanceAmount ?? 0);
+            const capped = summary?.studentOutstandingBalance != null
+              ? Math.max(0, Math.min(rawBal, Number(summary.studentOutstandingBalance)))
+              : rawBal;
             setForm((f) => ({
               ...f,
-              feeAmount: String(dues[0].balanceAmount ?? ""),
+              feeAmount: String(capped),
             }));
           }
           setStep(2);
@@ -4091,12 +4102,16 @@ export const ServerFeeCollectionModule = (() => {
         .finally(() => { if (request === duesRequest.current) setLoadingDues(false); });
     };
 
-    // Calculate total balance from selected items
+    // Calculate total balance from selected items (capped by student-funded outstanding balance when reimbursed)
     const selectedTotalBalance = useMemo(() => {
-      return studentDues
+      const raw = studentDues
         .filter((d) => selectedDues.includes(d.studentFeeId))
         .reduce((sum, d) => sum + (Number(d.balanceAmount) || 0), 0);
-    }, [studentDues, selectedDues]);
+      if (selectedReimb?.studentOutstandingBalance != null) {
+        return Math.max(0, Math.min(raw, Number(selectedReimb.studentOutstandingBalance)));
+      }
+      return raw;
+    }, [studentDues, selectedDues, selectedReimb]);
 
     const { canAction } = useScreenAccess();
     const collectionProgress = useRef({});
@@ -4923,6 +4938,7 @@ export const FeeManagementModule = (() => {
     FiSearch,
     FiSettings,
     FiTrash2,
+    FiUpload,
     FiUser,
     FiUsers,
     FiX,
@@ -5261,7 +5277,10 @@ export const FeeManagementModule = (() => {
             setStudentDues(items);
             if (items.length > 0) {
               setSelectedDueId(items[0].studentFeeId);
-              const defaultBal = feePrincipalBalance(items[0]);
+              const rawBal = feePrincipalBalance(items[0]);
+              const defaultBal = student.studentOutstandingBalance != null
+                ? Math.max(0, Math.min(rawBal, Number(student.studentOutstandingBalance)))
+                : rawBal;
               setAmount(String(defaultBal));
             }
           })
@@ -5276,7 +5295,10 @@ export const FeeManagementModule = (() => {
     }, [student.id, student.balance]);
 
     const activeDue = studentDues.find((d) => String(d.studentFeeId) === String(selectedDueId));
-    const maxBalance = activeDue ? feePrincipalBalance(activeDue) : 0;
+    const rawMaxBalance = activeDue ? feePrincipalBalance(activeDue) : 0;
+    const maxBalance = student.studentOutstandingBalance != null
+      ? Math.max(0, Math.min(rawMaxBalance, Number(student.studentOutstandingBalance)))
+      : rawMaxBalance;
     const numAmount = Number(amount) || 0;
     const balanceAfter = Math.max(0, maxBalance - numAmount);
 
@@ -5379,12 +5401,24 @@ export const FeeManagementModule = (() => {
                 <small>Total Assigned</small>
                 <strong>{reportedMoney(student.totalFee)}</strong>
               </div>
+              {Number(student.approvedReimbursement || 0) > 0 && (
+                <>
+                  <div className="fm-collect-student-kpi">
+                    <small>Approved Reimbursement</small>
+                    <strong style={{ color: "#1d4ed8" }}>− {feeMoney(student.approvedReimbursement)}</strong>
+                  </div>
+                  <div className="fm-collect-student-kpi">
+                    <small>Student-funded Fee</small>
+                    <strong>{reportedMoney(student.studentFundedFee)}</strong>
+                  </div>
+                </>
+              )}
               <div className="fm-collect-student-kpi">
                 <small>Paid So Far</small>
                 <strong style={{ color: "#059669" }}>{reportedMoney(student.paid)}</strong>
               </div>
               <div className="fm-collect-student-kpi fm-highlight-balance">
-                <small>Current Outstanding</small>
+                <small>Student Payable Balance</small>
                 <strong>{feeMoney(maxBalance)}</strong>
               </div>
             </div>
@@ -5399,7 +5433,13 @@ export const FeeManagementModule = (() => {
                 onChange={(e) => {
                   setSelectedDueId(e.target.value);
                   const selected = studentDues.find((d) => String(d.studentFeeId) === String(e.target.value));
-                  if (selected) setAmount(String(feePrincipalBalance(selected)));
+                  if (selected) {
+                    const raw = feePrincipalBalance(selected);
+                    const capped = student.studentOutstandingBalance != null
+                      ? Math.max(0, Math.min(raw, Number(student.studentOutstandingBalance)))
+                      : raw;
+                    setAmount(String(capped));
+                  }
                 }}
               >
                 {studentDues.map((d) => (
@@ -5522,12 +5562,19 @@ export const FeeManagementModule = (() => {
   // ==========================================================================
   // STUDENT FEE DETAILS MODAL
   // ==========================================================================
-  function StudentFeeDetailsModal({ student, academic, onClose, onCollect, onOpenReceipt, keepOpenForCollection = false }) {
+  function StudentFeeDetailsModal({ student, academic, onClose, onCollect, onOpenReceipt, onRefreshDirectory, keepOpenForCollection = false }) {
     const { canAction } = useScreenAccess();
     const [loading, setLoading] = useState(true);
-    const [details, setDetails] = useState({ dues: [], payments: [], structure: null });
+    const [details, setDetails] = useState({ dues: [], payments: [], structure: null, reimbursement: null });
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
+    const [showGovtForm, setShowGovtForm] = useState(false);
+    const [govtAmount, setGovtAmount] = useState('');
+    const [govtRef, setGovtRef] = useState('');
+    const [govtDate, setGovtDate] = useState(feeToday());
+    const [govtRemarks, setGovtRemarks] = useState('');
+    const [govtSaving, setGovtSaving] = useState(false);
+    const [govtError, setGovtError] = useState('');
     useEffect(() => {
       let active = true;
       setLoading(true); setError('');
@@ -5535,12 +5582,15 @@ export const FeeManagementModule = (() => {
         feeCollectionApi.allPending({ studentId: student.id }),
         feeCollectionApi.allHistory({ studentId: student.id }),
         student.admissionId ? apiEndpointsModule.studentFeeApi.getStructure(student.admissionId) : Promise.resolve(null),
-      ]).then(([pending, history, structure]) => {
+        apiEndpointsModule.feeReimbursementApi.studentSummary({ collegeId: academic.selectedCollegeId, studentId: student.id }).catch(() => []),
+      ]).then(([pending, history, structure, reimbRes]) => {
         if (!active) return;
         const failures = [pending, history].filter(result => result.status === 'rejected');
         if (failures.length) setError(failures.map(result => result.reason?.message || 'Unable to load fee records.').join(' '));
+        const reimbRows = reimbRes?.status === 'fulfilled' && Array.isArray(reimbRes.value) ? reimbRes.value : [];
+        const reimbursement = reimbRows.find(r => String(r.studentId) === String(student.id)) || reimbRows[0] || null;
         setDetails({ dues: pending.status === 'fulfilled' ? pending.value : [], payments: history.status === 'fulfilled' ? history.value.filter(row => !isDemoFeeRecord(row)) : [],
-          structure: structure.status === 'fulfilled' ? structure.value : null, integrationUnavailable: structure.status === 'rejected' });
+          structure: structure.status === 'fulfilled' ? structure.value : null, reimbursement, integrationUnavailable: structure.status === 'rejected' });
       }).finally(() => { if (active) setLoading(false); });
       return () => { active = false; };
     }, [student.id, student.admissionId, attempt, academic.selectedCollegeId]);
@@ -5548,18 +5598,100 @@ export const FeeManagementModule = (() => {
     const outstanding = sumFeeRows(details.dues, 'balanceAmount');
     const collected = sumFeeRows(details.payments, 'feeAmount');
     const overdue = groups.reduce((sum, group) => sum + group.overdue, 0);
+    const reimb = details.reimbursement;
+    const totalAssignedFee = reimb?.totalAssignedFee ?? student.totalFee ?? (details.dues.length ? sumFeeRows(details.dues, 'payableAmount') : null);
+    const approvedReimbursement = Number(reimb?.approvedReimbursement ?? student.approvedReimbursement ?? 0);
+    const studentFundedFee = reimb?.studentFundedFee ?? student.studentFundedFee ?? (totalAssignedFee != null ? Math.max(0, Number(totalAssignedFee) - approvedReimbursement) : null);
+    const studentBalance = reimb?.studentOutstandingBalance ?? student.studentOutstandingBalance ?? Math.max(0, outstanding - approvedReimbursement);
+    const govtReceived = Number(reimb?.governmentReimbursementReceived ?? student.governmentReimbursementReceived ?? 0);
+    const pendingGovt = Number(reimb?.pendingGovernmentReimbursement ?? student.pendingGovernmentReimbursement ?? 0);
+    const paymentStatusLabel = reimb?.paymentStatus || student.status || 'Pending';
+    const reimbursementId = reimb?.reimbursementId ?? student.reimbursementId;
     const semesterName = group => group.semesterName || academic.semesters?.find(row => String(row.semesterId || row.id) === String(group.semesterId))?.semesterName || academic.semesters?.find(row => String(row.semesterId || row.id) === String(group.semesterId))?.name || (group.semesterId ? 'Semester reference ' + group.semesterId : 'Semester not reported');
     const structure = details.structure;
     const components = structure?.feeComponents || structure?.academicFeePlan?.components || [];
     const installments = structure?.paymentSchedule || [];
+    const handleSaveGovtReceipt = async (e) => {
+      e.preventDefault();
+      if (!reimbursementId || govtSaving) return;
+      const amt = Number(govtAmount);
+      if (!Number.isFinite(amt) || amt <= 0 || amt > pendingGovt) {
+        setGovtError(`Enter an amount between 0.01 and ${pendingGovt}.`);
+        return;
+      }
+      if (!govtRef.trim()) {
+        setGovtError('Enter the government UTR / sanction receipt reference.');
+        return;
+      }
+      setGovtSaving(true);
+      setGovtError('');
+      try {
+        await apiEndpointsModule.feeReimbursementApi.recordGovernmentReceipt(reimbursementId, {
+          collegeId: academic.selectedCollegeId,
+          receivedAmount: amt,
+          receiptReference: govtRef.trim(),
+          receiptDate: govtDate || null,
+          remarks: govtRemarks.trim() || null,
+        });
+        setShowGovtForm(false);
+        setGovtAmount('');
+        setGovtRef('');
+        setGovtRemarks('');
+        setAttempt(v => v + 1);
+        onRefreshDirectory?.();
+      } catch (err) {
+        setGovtError(err?.message || 'Unable to record government reimbursement receipt.');
+      } finally {
+        setGovtSaving(false);
+      }
+    };
     return <SharedFeeDialog title={'Student Fee Profile — ' + student.name} onClose={onClose} maxWidth="1240px" className="fm-student-profile-dialog" showExport={false}
-      footerActions={<><button type="button" className="erp-btn erp-btn--secondary" onClick={onClose}>Close</button>{!loading && !error && outstanding > 0 && (canAction("/fees", "create") || canAction("/fees", "edit")) && <button type="button" className="erp-btn fm-collect-action" onClick={() => { if (!keepOpenForCollection) onClose(); onCollect({ ...student, balance: outstanding }); }}>Collect Payment</button>}</>}>
+      footerActions={<>
+        <button type="button" className="erp-btn erp-btn--secondary" onClick={onClose}>Close</button>
+        {!loading && !error && reimbursementId && pendingGovt > 0 && (canAction("/fees", "create") || canAction("/fees", "edit")) && (
+          <button type="button" className="erp-btn erp-btn--secondary" onClick={() => { setShowGovtForm(v => !v); setGovtAmount(String(pendingGovt)); setGovtError(''); }}>
+            {showGovtForm ? 'Hide Govt Receipt' : 'Record Govt Receipt'}
+          </button>
+        )}
+        {!loading && !error && studentBalance > 0 && (canAction("/fees", "create") || canAction("/fees", "edit")) && <button type="button" className="erp-btn fm-collect-action" onClick={() => { if (!keepOpenForCollection) onClose(); onCollect({ ...student, totalFee: totalAssignedFee, approvedReimbursement, studentFundedFee, studentOutstandingBalance: studentBalance, balance: studentBalance }); }}>Collect Payment</button>}
+      </>}>
       <div className="fm-student-profile">
-        <dl className="fm-student-facts">{[['Admission Number', student.admissionNumber || student.application], ['Student', student.name], ['Course / Branch', [student.courseName, student.branchName].filter(Boolean).join(' / ')], ['Admission Quota', structure?.quota || student.quota], ['Student Category', structure?.studentCategory || student.studentCategory], ['Batch', student.batch]].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not reported'}</dd></div>)}</dl>
+        <dl className="fm-student-facts">{[['Admission Number', student.admissionNumber || student.application], ['Student', student.name], ['Course / Branch', [student.courseName, student.branchName].filter(Boolean).join(' / ')], ['Admission Quota', structure?.quota || student.quota], ['Student Category', structure?.studentCategory || student.studentCategory], ['Batch', student.batch], ['Hall Ticket No', reimb?.hallTicketNo || student.hallTicketNo], ['Entrance Exam', reimb?.entranceExam || student.entranceExam]].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not reported'}</dd></div>)}</dl>
         {loading ? <p role="status">Loading student fee records…</p> : error ? <div role="alert" className="fm-error-banner">{error}<button type="button" className="erp-btn erp-btn--secondary" onClick={() => setAttempt(value => value + 1)}>Retry</button></div> : <>
           <section className="fm-profile-overview" aria-label="Fee summary">
-            <div className="fm-profile-totals">{[['Total Assigned', null], ['Total Collected', collected], ['Outstanding', outstanding], ['Overdue', details.dues.length ? overdue : null]].map(([label,value]) => <div key={label}><small>{label}</small><strong>{reportedMoney(value)}</strong></div>)}</div>
-            <p className="fm-data-note">Pending obligations are shown below. Assigned totals and settled semester details are not currently available.</p>
+            <div className="fm-profile-totals">{[
+              ['Total Assigned Fee', totalAssignedFee],
+              ['Approved Reimbursement', approvedReimbursement],
+              ['Student-funded Fee', studentFundedFee],
+              ['Student Payments Received', collected],
+              ['Student Outstanding Balance', studentBalance],
+              ['Govt Reimb. Received', govtReceived],
+              ['Pending Govt Reimb.', pendingGovt],
+              ['Overdue', details.dues.length ? overdue : null],
+            ].map(([label,value]) => <div key={label}><small>{label}</small><strong>{reportedMoney(value)}</strong></div>)}</div>
+            <p className="fm-data-note">Status: <strong>{paymentStatusLabel}</strong>{reimb?.reimbursementReferenceNo ? ` · Reimbursement Ref: ${reimb.reimbursementReferenceNo} (${reimb.verificationStatus})` : ''}. Student payments and government reimbursement receipts are tracked separately.</p>
+            {showGovtForm && (
+              <form onSubmit={handleSaveGovtReceipt} style={{ marginTop: '12px', padding: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', alignItems: 'end' }}>
+                <label className="fs-field" style={{ margin: 0 }}>
+                  <span>Govt Received Amount (₹)</span>
+                  <input type="number" min="0.01" max={pendingGovt} step="0.01" value={govtAmount} onChange={e => setGovtAmount(e.target.value)} required />
+                </label>
+                <label className="fs-field" style={{ margin: 0 }}>
+                  <span>Receipt / UTR Reference</span>
+                  <input type="text" value={govtRef} onChange={e => setGovtRef(e.target.value)} placeholder="Sanction / UTR number" required />
+                </label>
+                <label className="fs-field" style={{ margin: 0 }}>
+                  <span>Receipt Date</span>
+                  <input type="date" value={govtDate} onChange={e => setGovtDate(e.target.value)} />
+                </label>
+                <label className="fs-field" style={{ margin: 0 }}>
+                  <span>Remarks</span>
+                  <input type="text" value={govtRemarks} onChange={e => setGovtRemarks(e.target.value)} placeholder="Optional" />
+                </label>
+                <button type="submit" className="erp-btn fm-collect-action" disabled={govtSaving}>{govtSaving ? 'Saving…' : 'Save Govt Receipt'}</button>
+                {govtError && <div role="alert" style={{ gridColumn: '1 / -1', color: '#dc2626', fontSize: '12px' }}>{govtError}</div>}
+              </form>
+            )}
           </section>
           <section className="fm-profile-section" aria-labelledby="fm-profile-fees-title">
           <div className="fm-profile-section-heading"><h3 id="fm-profile-fees-title">Semester Fees</h3><span className="fm-profile-count">{groups.length} {groups.length === 1 ? 'semester' : 'semesters'}</span></div>
@@ -5602,6 +5734,7 @@ export const FeeManagementModule = (() => {
 
     const [serverRows, setServerRows] = useState([]);
     const [serverHistory, setServerHistory] = useState([]);
+    const [serverReimbursements, setServerReimbursements] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
@@ -5626,8 +5759,9 @@ export const FeeManagementModule = (() => {
       Promise.allSettled([
         feeCollectionApi.allPending({}),
         feeCollectionApi.allHistory({}),
+        apiEndpointsModule.feeReimbursementApi.studentSummary({ collegeId: academic.selectedCollegeId }).catch(() => []),
       ])
-        .then(([pendingRes, historyRes]) => {
+        .then(([pendingRes, historyRes, reimbRes]) => {
           if (!active) return;
           if (pendingRes.status === "fulfilled") {
             setServerRows(pendingRes.value || []);
@@ -5640,6 +5774,11 @@ export const FeeManagementModule = (() => {
           } else {
             setServerHistory([]);
             setError(historyRes.reason?.message || "Unable to load payment history.");
+          }
+          if (reimbRes?.status === "fulfilled" && Array.isArray(reimbRes.value)) {
+            setServerReimbursements(reimbRes.value);
+          } else {
+            setServerReimbursements([]);
           }
         })
         .catch((reason) => {
@@ -5658,11 +5797,50 @@ export const FeeManagementModule = (() => {
       return fetchRecords();
     }, [activeView, academic.selectedCollegeId]);
 
-    // Aggregate only students in the selected college roster. Payment history never reconstructs semester liabilities.
+    // Aggregate only students in the selected college roster and merge fee reimbursement summary.
     const studentRows = useMemo(() => {
       const ids = new Set(students.map(row => String(row.id)));
-      return studentFeeAccounts(students, serverRows.filter(row => ids.has(String(row.studentId))), serverHistory.filter(row => ids.has(String(row.studentId))));
-    }, [students, serverRows, serverHistory]);
+      const accounts = studentFeeAccounts(students, serverRows.filter(row => ids.has(String(row.studentId))), serverHistory.filter(row => ids.has(String(row.studentId))));
+      const byStudentId = new Map();
+      const byAdmissionId = new Map();
+      serverReimbursements.forEach((item) => {
+        if (item.studentId != null) byStudentId.set(String(item.studentId), item);
+        if (item.admissionId != null) byAdmissionId.set(String(item.admissionId), item);
+      });
+      return accounts.map((acc) => {
+        const s = byStudentId.get(String(acc.id)) || (acc.admissionId != null ? byAdmissionId.get(String(acc.admissionId)) : null);
+        if (!s) {
+          return {
+            ...acc,
+            approvedReimbursement: 0,
+            studentFundedFee: acc.totalFee,
+            studentOutstandingBalance: acc.balance,
+            governmentReimbursementReceived: 0,
+            pendingGovernmentReimbursement: 0,
+          };
+        }
+        const status = s.paymentStatus || acc.status;
+        const statusSlug = status === 'Paid' ? 'paid' : status === 'Partial' ? 'partial' : status === 'Fee Not Assigned' ? 'unassigned' : status === 'Pending Govt' ? 'pending' : acc.statusSlug;
+        return {
+          ...acc,
+          reimbursementId: s.reimbursementId ?? null,
+          reimbursementReferenceNo: s.reimbursementReferenceNo ?? null,
+          verificationStatus: s.verificationStatus ?? null,
+          hallTicketNo: s.hallTicketNo ?? acc.hallTicketNo,
+          entranceExam: s.entranceExam ?? acc.entranceExam,
+          totalFee: s.totalAssignedFee ?? acc.totalFee,
+          approvedReimbursement: Number(s.approvedReimbursement || 0),
+          studentFundedFee: s.studentFundedFee ?? acc.totalFee,
+          paid: Number(s.studentPaymentsReceived ?? acc.paid ?? 0),
+          studentOutstandingBalance: s.studentOutstandingBalance ?? acc.balance,
+          balance: s.studentOutstandingBalance ?? acc.balance,
+          governmentReimbursementReceived: Number(s.governmentReimbursementReceived || 0),
+          pendingGovernmentReimbursement: Number(s.pendingGovernmentReimbursement || 0),
+          status,
+          statusSlug,
+        };
+      });
+    }, [students, serverRows, serverHistory, serverReimbursements]);
 
     const filteredStudents = useMemo(() => {
       return studentRows.filter((st) => {
@@ -5787,6 +5965,7 @@ export const FeeManagementModule = (() => {
         <FeeWorkspaceTabs tabs={[
           { label: "Directory", to: "/fees/students", active: activeView === "directory", icon: FiUsers },
           { label: "Receipts", to: "/fees/students/receipts", active: activeView === "transactions", icon: FiFileText },
+          { label: "Upload Fee Reimbursement List", to: "/fees/reimbursement", active: false, icon: FiUpload },
         ]} />
 
         {/* DIRECTORY VIEW: SUMMARY CARDS + STUDENT TABLE */}
@@ -5856,9 +6035,12 @@ export const FeeManagementModule = (() => {
               <div className="fm-workspace-heading">
                 <div>
                   <h2>Student Fee Register</h2>
-                  <p>Search students, inspect individual dues, collect payments, and print receipts.</p>
+                  <p>Search students, inspect individual dues, track fee reimbursements, collect payments, and print receipts.</p>
                 </div>
-                <span className="fm-count-chip">{filteredStudents.length} Students</span>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                  <Link to="/fees/reimbursement" className="erp-btn erp-btn--secondary">Upload Fee Reimbursement List</Link>
+                  <span className="fm-count-chip">{filteredStudents.length} Students</span>
+                </div>
               </div>
 
               {/* Clean Horizontal Filter Toolbar */}
@@ -6011,7 +6193,21 @@ export const FeeManagementModule = (() => {
                     render: (st) => st.totalFee == null ? "Unavailable" : feeMoney(st.totalFee),
                   },
                   {
-                    label: "Total Paid",
+                    label: "Approved Reimbursement",
+                    align: "right",
+                    render: (st) => (
+                      <span style={{ color: st.approvedReimbursement > 0 ? "#1d4ed8" : "#64748b", fontWeight: st.approvedReimbursement > 0 ? 700 : 400 }}>
+                        {feeMoney(st.approvedReimbursement || 0)}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: "Student-funded Fee",
+                    align: "right",
+                    render: (st) => st.studentFundedFee == null ? "Unavailable" : feeMoney(st.studentFundedFee),
+                  },
+                  {
+                    label: "Student Payments Received",
                     align: "right",
                     render: (st) => (
                       <span style={{ color: "#059669", fontWeight: 700 }}>
@@ -6020,7 +6216,7 @@ export const FeeManagementModule = (() => {
                     ),
                   },
                   {
-                    label: "Outstanding",
+                    label: "Student Outstanding Balance",
                     align: "right",
                     render: (st) => (
                       <strong
@@ -6031,6 +6227,20 @@ export const FeeManagementModule = (() => {
                       >
                         {st.balance == null ? "Unavailable" : feeMoney(st.balance)}
                       </strong>
+                    ),
+                  },
+                  {
+                    label: "Govt Reimb. Received",
+                    align: "right",
+                    render: (st) => feeMoney(st.governmentReimbursementReceived || 0),
+                  },
+                  {
+                    label: "Pending Govt Reimb.",
+                    align: "right",
+                    render: (st) => (
+                      <span style={{ color: st.pendingGovernmentReimbursement > 0 ? "#7c3aed" : "#64748b", fontWeight: st.pendingGovernmentReimbursement > 0 ? 700 : 400 }}>
+                        {feeMoney(st.pendingGovernmentReimbursement || 0)}
+                      </span>
                     ),
                   },
                   {
@@ -6252,6 +6462,7 @@ export const FeeManagementModule = (() => {
             onClose={() => setDetailsModalStudent(null)}
             onCollect={(st) => setCollectModalStudent(st)}
             onOpenReceipt={(rec, st) => handleOpenReceipt(st, rec)}
+            onRefreshDirectory={fetchRecords}
           />
         )}
       </div>
@@ -6601,7 +6812,7 @@ export const FeeManagementModule = (() => {
     const ledgers = []; // Financial rows are loaded from backend fee APIs only.
 
     const feeManagementTabs = [
-      ['Overview','overview'],['Fee Types','types'],['Fee Structure','structures'],['Student Fees','students']
+      ['Overview','overview'],['Fee Types','types'],['Fee Structure','structures'],['Student Fees','students'],['Fee Reimbursement','reimbursement']
     ].map(([label,path]) => ({label,to:'/fees/' + path,active:pathname === '/fees/' + path || pathname.startsWith('/fees/' + path + '/')}));
 
 
@@ -6778,7 +6989,24 @@ export const FeeManagementModule = (() => {
                 />
               }
             />
-            <Route path="concessions" element={<Navigate to="/fees/students" replace />} />
+            <Route
+              path="reimbursement"
+              element={
+                <div className="fm-page-container">
+                  <FeeWorkspaceTabs tabs={feeManagementTabs} />
+                  <FeeReimbursementUpload
+                    key={academic.selectedCollegeId || 'none'}
+                    collegeId={academic.selectedCollegeId}
+                    canCreate={canAction('/fees', 'create')}
+                    canEdit={canAction('/fees', 'edit')}
+                    canExport={canAction('/fees', 'export')}
+                  />
+                </div>
+              }
+            />
+            <Route path="scholarships" element={<Navigate to="/fees/reimbursement" replace />} />
+            <Route path="student-lookup" element={<Navigate to="/fees/reimbursement" replace />} />
+            <Route path="concessions" element={<Navigate to="/fees/reimbursement" replace />} />
             {/* Payment receipts and overdue installments are available from each student's fee profile. */}
             <Route
               path="collection"

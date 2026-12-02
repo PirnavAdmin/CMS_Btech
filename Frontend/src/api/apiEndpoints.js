@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev '
+const DEFAULT_API_BASE_URL = 'https://moonstone-breeze-passport.ngrok-free.dev'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -437,6 +437,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       const genericMsg = typeof GENERIC_ERROR_MESSAGE !== 'undefined' ? GENERIC_ERROR_MESSAGE : 'Something went wrong. Please try again.'
       const error = new Error(url.includes('/api/v1/timetable-management') ? validationMessage(body) || genericMsg : genericMsg)
       error.status = response.status
+      error.code = typeof body?.code === 'string' ? body.code : undefined
       error.backendMessage = validationMessage(body)
       error.correlationId = typeof body?.correlationId === 'string' ? body.correlationId : undefined
       throw error
@@ -2250,4 +2251,34 @@ export const facilityFeePlanApi = {
     if (!saved?.id) throw new Error('The server did not return a saved fee plan ID.');
     return { ...saved.data, id: saved.id, collegeId: saved.collegeId, status: saved.status || saved.data?.status };
   },
+};
+
+export const feeReimbursementApi = {
+  downloadTemplate: async (collegeId, format = 'xlsx') =>
+    readExportFile(withQuery(endpoint('/api/v1/fee-reimbursements/template'), { collegeId, format })),
+  preview: async ({ collegeId, academicYearId, file }) => {
+    const form = new FormData();
+    form.append('file', file);
+    return dataResponse(await multipartRequest(withQuery(endpoint('/api/v1/fee-reimbursements/preview'), { collegeId, academicYearId }), form));
+  },
+  commit: async ({ collegeId, academicYearId, file }) => {
+    const form = new FormData();
+    form.append('file', file);
+    return dataResponse(await multipartRequest(withQuery(endpoint('/api/v1/fee-reimbursements/commit'), { collegeId, academicYearId }), form));
+  },
+  list: async (params = {}) => dataResponse(await request(withQuery(endpoint('/api/v1/fee-reimbursements'), params))),
+  updateStatus: async (reimbursementId, payload) =>
+    dataResponse(await jsonRequest(endpoint(`/api/v1/fee-reimbursements/${requiredId(reimbursementId, 'Reimbursement ID')}/status`), 'PATCH', payload)),
+  recordGovernmentReceipt: async (reimbursementId, payload) =>
+    dataResponse(await jsonRequest(endpoint(`/api/v1/fee-reimbursements/${requiredId(reimbursementId, 'Reimbursement ID')}/government-receipt`), 'POST', payload)),
+  lookup: async ({ collegeId, hallTicketNo, entranceExam, academicYearId, feeStructureId }) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/fee-reimbursements/lookup'), {
+      collegeId,
+      hallTicketNo: String(hallTicketNo || '').trim(),
+      entranceExam: entranceExam || undefined,
+      academicYearId: academicYearId || undefined,
+      feeStructureId: feeStructureId || undefined,
+    }), { silentStatuses: [404] })),
+  studentSummary: async ({ collegeId, academicYearId } = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/fee-reimbursements/student-summary'), { collegeId, academicYearId }), { silentStatuses: [404] })),
 };

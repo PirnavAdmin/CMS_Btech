@@ -241,3 +241,75 @@ test('unrecognized custom role keeps least-privilege 0 permissions and caps auto
   expect(generatedCode.endsWith('_')).toBe(false)
 })
 
+test('staff access summary counts only assigned staff and renders Default Scope for unassigned rows', async () => {
+  accessGovernance.bootstrap.mockResolvedValue({
+    roles: [{ id: 3, name: 'Faculty', code: 'FACULTY', category: 'Academic', status: 'Active', permissions: {} }],
+    designations: [{ id: 41, title: 'Assistant Professor', code: 'ASST_PROF', category: 'Teaching', level: 'Band 3 (Faculty)', status: 'Active' }],
+    staffAssignments: [
+      { employeeProfileId: 101, fullName: 'Assigned Teacher', employeeId: 'EMP-101', department: 'CSE', roleId: 3, designationId: 41, scope: 'Department-scoped', isExplicitlyAssigned: true },
+      { employeeProfileId: 102, fullName: 'Unassigned Teacher', employeeId: 'EMP-102', department: 'CSE', roleId: null, designationId: null, scope: 'Department-scoped', isExplicitlyAssigned: false },
+    ],
+  })
+
+  render(<RolesAndDesignations />)
+  await screen.findByText('Faculty')
+
+  const assignedCard = screen.getByText('ASSIGNED').closest('.compact-summary__item')
+  const staffCard = screen.getByText('STAFF').closest('.compact-summary__item')
+  expect(assignedCard.textContent).toContain('1')
+  expect(staffCard.textContent).toContain('2')
+
+  fireEvent.click(screen.getByRole('button', { name: /Staff Access/ }))
+  const assignedRow = screen.getByText('Assigned Teacher').closest('tr')
+  const unassignedRow = screen.getByText('Unassigned Teacher').closest('tr')
+  expect(assignedRow.textContent).toContain('Department-scoped')
+  expect(unassignedRow.textContent).toContain('Default Scope')
+})
+
+test('designations sort strictly by hierarchy band and auto-suggest category and band from title', async () => {
+  accessGovernance.bootstrap.mockResolvedValue({
+    roles: [],
+    designations: [
+      { id: 12, title: 'Office Clerk', code: 'CLERK', category: 'Non-Teaching', level: 'Band 5 (Auxiliary Support)', status: 'Active' },
+      { id: 10, title: 'Principal', code: 'PRINCIPAL', category: 'Teaching', level: 'Band 1 (Executive)', status: 'Active' },
+      { id: 11, title: 'Assistant Professor', code: 'ASST_PROF', category: 'Teaching', level: 'Band 3 (Faculty)', status: 'Active' },
+    ],
+    staffAssignments: [],
+  })
+
+  render(<RolesAndDesignations />)
+  fireEvent.click(await screen.findByRole('button', { name: /Designations/ }))
+
+  const table = screen.getByRole('table')
+  const rows = within(table).getAllByRole('row').slice(1)
+  expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent.trim())).toEqual([
+    'Principal',
+    'Assistant Professor',
+    'Office Clerk',
+  ])
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add Designation' }))
+  const dialog = screen.getByRole('dialog', { name: 'Designation' })
+  fireEvent.change(within(dialog).getByLabelText('Designation Title'), { target: { value: 'Lab Instructor' } })
+  expect(within(dialog).getByLabelText('Designation Code').value).toBe('LAB_INSTRUCTOR')
+  expect(within(dialog).getByLabelText('Designation Category').value).toBe('Non-Teaching')
+  expect(within(dialog).getByLabelText('Designation Hierarchy Level').value).toBe('Band 4 (Technical Support)')
+})
+
+test('permissions matrix quick preset buttons populate permissions cleanly', async () => {
+  accessGovernance.bootstrap.mockResolvedValue({
+    roles: [{ id: 41, name: 'Department Lead', code: 'HOD', category: 'Academic', status: 'Active', permissions: {} }],
+    designations: [],
+    staffAssignments: [],
+  })
+
+  render(<RolesAndDesignations />)
+  fireEvent.click(await screen.findByRole('button', { name: /Configure Permissions/i }))
+  const dialog = screen.getByRole('dialog', { name: 'Module Permissions' })
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Read Only' }))
+  expect(within(dialog).getByText(/50 of 125 Actions Granted/i)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Full Access' }))
+  expect(within(dialog).getByText(/125 of 125 Actions Granted/i)).toBeTruthy()
+})
+

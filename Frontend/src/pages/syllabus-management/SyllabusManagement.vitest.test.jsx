@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   academic: {},
   permissions: new Set(),
   list: vi.fn(),
+  get: vi.fn(),
   subjects: vi.fn(),
   update: vi.fn(),
   create: vi.fn(),
@@ -18,7 +19,7 @@ vi.mock('../../layouts/DashboardLayout.jsx', () => ({ default: ({ children }) =>
 vi.mock('../../context/AcademicContext.jsx', () => ({ useAcademic: () => mocks.academic }))
 vi.mock('../../auth/ScreenAccess.jsx', () => ({ useScreenAccess: () => ({ canAction: (_, action) => mocks.permissions.has(action) }) }))
 vi.mock('../../api/apiEndpoints.js', () => ({ subjectApi: { list: mocks.subjects } }))
-vi.mock('../../services/syllabusApi.js', () => ({ syllabusApi: { list: mocks.list, create: mocks.create, update: mocks.update, uploadDocument: mocks.upload } }))
+vi.mock('../../services/syllabusApi.js', () => ({ syllabusApi: { list: mocks.list, get: mocks.get, create: mocks.create, update: mocks.update, uploadDocument: mocks.upload } }))
 vi.mock('../../utils/toast.js', () => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 
 const combinations = [
@@ -54,6 +55,7 @@ beforeEach(() => {
     ),
   }
   mocks.list.mockImplementation(async params => !params.branchId || String(params.branchId) === '101' ? [syllabus] : [])
+  mocks.get.mockResolvedValue(syllabus)
   mocks.subjects.mockResolvedValue([subject, nextSubject])
   mocks.upload.mockReturnValue({ promise: Promise.resolve({ documentId: 900 }), cancel: vi.fn() })
 })
@@ -120,7 +122,8 @@ describe('syllabus filters and subject workspace', () => {
     renderPage()
     const table = await screen.findByRole('table')
     fireEvent.click(within(table).getByRole('button', { name: 'Create/Edit Syllabus' }))
-    const draft = screen.getByRole('dialog', { name: 'Edit syllabus details' })
+    const draft = await screen.findByRole('dialog', { name: 'Edit syllabus details' })
+    expect(mocks.get).toHaveBeenCalledWith(800, { collegeId: '7' })
     await within(draft).findByRole('option', { name: /Algorithms/ })
     expect(within(draft).getByRole('textbox', { name: 'Subject Code' }).readOnly).toBe(true)
     fireEvent.click(within(draft).getByRole('button', { name: 'Add Unit' }))
@@ -130,7 +133,7 @@ describe('syllabus filters and subject workspace', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     mocks.update.mockClear()
     fireEvent.click(within(await screen.findByRole('table')).getByRole('button', { name: 'Upload Syllabus' }))
-    const upload = screen.getByRole('dialog', { name: 'Upload Syllabus' })
+    const upload = await screen.findByRole('dialog', { name: 'Upload Syllabus' })
     fireEvent.change(within(upload).getByLabelText('Choose syllabus documents'), { target: { files: [new File(['test'], 'lecture.pdf', { type: 'application/pdf' })] } })
     fireEvent.click(within(upload).getByRole('button', { name: 'Upload Syllabus', exact: true }))
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith('800', expect.objectContaining({ name: 'lecture.pdf' }), expect.any(Function), undefined, '7'))
