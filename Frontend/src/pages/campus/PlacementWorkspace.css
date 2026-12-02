@@ -39,6 +39,9 @@
 .placement-workspace :is(button,input,select):focus-visible, .placement-dialog :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .placement-filters { padding: 10px 12px; border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; background: var(--surface); }
 .placement-filters .filter-disclosure__bar { padding: 0; gap: 8px; flex-wrap: wrap; background: transparent; }
+.placement-status-pills { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.placement-status-pills button { min-height: 36px; padding: 6px 12px; font-size: 12px; font-weight: 600; }
+.placement-status-pills button[aria-pressed='true'] { background: var(--brand-solid); border-color: var(--brand-solid); color: var(--text-on-dark); }
 .placement-filters .filter-disclosure__search { flex: 1 1 300px; min-width: min(100%,260px); max-width: none; }
 .placement-filters label, .placement-form label { display: grid; min-width: 0; gap: 5px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
 .placement-filters .filter-disclosure__content-inner { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: 12px; }

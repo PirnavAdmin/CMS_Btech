@@ -182,8 +182,18 @@ function PlacementContent({ academic }) {
       <section className="placement-panel" aria-label={tabs.find(([key]) => key === tab)[1]}>
         <FilterPanel className="placement-filters" active={Object.entries(filters).some(([key, value]) => key !== 'query' && Boolean(value))} onClear={clearFilters}
           search={<label className="placement-search"><FiSearch aria-hidden="true" /><input aria-label="Search placement records" placeholder="Search name, role, company or registration number" value={filters.query} onChange={event => changeFilter('query', event.target.value)} /></label>}
-          filters={<>
-            {tab !== 'companies' && <FilterSelect name="Company" value={filters.companyId} options={data.companies.map(row => ({ value: row.id, label: row.name }))} onChange={value => changeFilter('companyId', value)} />}
+          leadingActions={tab === 'companies' ? (
+            <div className="placement-status-pills" role="group" aria-label="Filter companies by status">
+              {[['', 'All'], ['Active', 'Active'], ['Inactive', 'Inactive']].map(([value, title]) => (
+                <button key={title} type="button" aria-pressed={filters.status === value} onClick={() => changeFilter('status', value)}>
+                  {title}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          hideClear={tab === 'companies'}
+          filters={tab === 'companies' ? null : <>
+            <FilterSelect name="Company" value={filters.companyId} options={data.companies.map(row => ({ value: row.id, label: row.name }))} onChange={value => changeFilter('companyId', value)} />
             {tab === 'applications' && <FilterSelect name="Drive" value={filters.driveId} options={data.drives.map(row => ({ value: row.id, label: row.title }))} onChange={value => changeFilter('driveId', value)} />}
             {['drives', 'applications'].includes(tab) && <FilterSelect name="Branch" value={filters.branchId} options={branches.map(row => ({ value: String(row.branchId || row.id), label: row.branchName || row.name }))} onChange={value => changeFilter('branchId', value)} />}
             {['drives', 'interviews'].includes(tab) && <label>Date<input type="date" value={filters.date} onChange={event => changeFilter('date', event.target.value)} /></label>}
