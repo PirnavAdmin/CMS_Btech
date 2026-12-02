@@ -6,7 +6,7 @@ const granted = value => value === true || value === 1 || value === 'true' || va
 // Personal workspaces for faculty/staff remain accessible as employee shells, while
 // student portal screens follow the assigned STUDENT / CR permission matrix.
 const workspaceScreens = {
-  faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'marks', 'timetable', 'materials', 'leave', 'events', 'meetings', 'placements', 'notifications', 'profile'],
+  faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'materials', 'leave', 'events', 'meetings', 'placements', 'notifications', 'profile'],
   student: ['dashboard', 'profile', 'subjects', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings'],
   staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection'],
 }

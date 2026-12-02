@@ -7,6 +7,7 @@ export const facultyRoutes = [
   { path: '/faculty-portal/syllabus', screen: 'syllabus', title: 'Syllabus Library', phase: 'B' },
   { path: '/faculty-portal/attendance', screen: 'attendance', title: 'Attendance Management', phase: 'C' },
   { path: '/faculty-portal/my-attendance', screen: 'my-attendance', title: 'My Attendance', phase: 'C' },
+  { path: '/faculty-portal/assignments', screen: 'assignments', title: 'Assignments', phase: 'C' },
   { path: '/faculty-portal/marks', screen: 'marks', title: 'Marks Entry', phase: 'C' },
   { path: '/faculty-portal/timetable', screen: 'timetable', title: 'My Timetable', phase: 'B' },
   { path: '/faculty-portal/exams', screen: 'exams', title: 'Exams', phase: 'D' },

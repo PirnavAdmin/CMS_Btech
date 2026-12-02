@@ -396,22 +396,6 @@ function MarksWorkspace({ data, demo }) {
         <fieldset disabled={busy} className="tm-fieldset">
           <div className="tm-config-grid">
             <label className="tm-field">
-              <span className="tm-field-label">Subject & Section</span>
-              <select
-                aria-label="Table subject"
-                value={allocation}
-                onChange={e => setAllocation(e.target.value)}
-              >
-                <option value="">Select assigned subject</option>
-                {assignments.map(row => (
-                  <option key={row.id} value={row.id}>
-                    {row.subjectName} ({row.subjectCode}) - {row.sectionName}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="tm-field">
               <span className="tm-field-label">Academic Year</span>
               <select value={year} onChange={reset(setYear)}>
                 <option value="">All assigned years</option>
@@ -442,6 +426,22 @@ function MarksWorkspace({ data, demo }) {
                 {options('semesterId', 'semesterName').map(row => (
                   <option key={row.value} value={row.value}>
                     {row.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="tm-field">
+              <span className="tm-field-label">Subject & Section</span>
+              <select
+                aria-label="Table subject"
+                value={allocation}
+                onChange={e => setAllocation(e.target.value)}
+              >
+                <option value="">Select assigned subject</option>
+                {assignments.map(row => (
+                  <option key={row.id} value={row.id}>
+                    {row.subjectName} ({row.subjectCode}) - {row.sectionName}
                   </option>
                 ))}
               </select>

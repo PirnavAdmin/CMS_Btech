@@ -11,6 +11,7 @@ import { facultyService } from './services/facultyService.js'
 import { buildAttendanceRecords, getAttendanceCounts, validateMarks } from './domain/validation.js'
 import './workspace.css'
 import SyllabusPortalView from '../../pages/portals/SyllabusPortalView.jsx'
+import FacultyAssignmentsScreen from './FacultyAssignmentsScreen.jsx'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const safeText = value => String(value ?? '')
@@ -1218,6 +1219,7 @@ function UnavailableScreen({ screen }) {
 export default function FacultyWorkspacePage() {
   const { screen = 'dashboard' } = useParams()
   if (screen === 'syllabus') return <FacultyPortalLayout title="Syllabus Library"><main className="portal-page fw-page"><SyllabusPortalView role="faculty" /></main></FacultyPortalLayout>
+  if (screen === 'assignments') return <FacultyPortalLayout title="Assignments"><main className="portal-page fw-page fw-assignment-page-shell"><FacultyAssignmentsScreen /></main></FacultyPortalLayout>
   if (restoredFacultyScreens.includes(screen)) return <FacultyRestoredScreen key={screen} screen={screen} />
   return <FacultyCurrentWorkspacePage />
 }
