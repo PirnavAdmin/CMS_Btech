@@ -435,3 +435,25 @@
   #root .faculty-portal-shell .fw-assignments-page .fw-assignment-heading { align-items: stretch; }
   #root .faculty-portal-shell .fw-assignments-page .fw-assignment-heading h1 { font-size: 23px; }
 }
+
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table th:nth-child(1),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table th:nth-child(3),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table th:nth-child(4),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table th:nth-child(5),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table th:nth-child(6),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table th:nth-child(7) {
+  text-align: center;
+}
+
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(1),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(3),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(4),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(5),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(6),
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(7) {
+  text-align: center;
+}
+
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(7) .fw-assignment-row-actions {
+  justify-content: center;
+}
