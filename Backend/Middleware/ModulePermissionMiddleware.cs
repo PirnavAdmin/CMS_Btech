@@ -31,7 +31,7 @@ public sealed class ModulePermissionMiddleware
     private static readonly HashSet<string> StudentModules = new(StringComparer.OrdinalIgnoreCase)
     {
         "dashboard", "my_profile", "notifications", "subjects", "student_attendance",
-        "results", "timetable", "materials", "fees"
+        "results", "timetable", "materials", "fees", "examinations"
     };
 
     public ModulePermissionMiddleware(RequestDelegate next, IConfiguration configuration, ILogger<ModulePermissionMiddleware> logger)
@@ -197,9 +197,29 @@ public sealed class ModulePermissionMiddleware
 
             // A student assignment always restricts the account to the student portal,
             // even when another non-super-admin role contains administrative grants.
-            if (roleCodes.Contains("STUDENT") && !StudentModules.Contains(module))
+            var studentLibraryRead = HttpMethods.IsGet(context.Request.Method) &&
+                (path.ToLowerInvariant() is "/api/v1/library/me/books" or
+                    "/api/v1/library/me/issues" or "/api/v1/library/me/fines");
+            if (roleCodes.Contains("STUDENT") && (module == "library" ? !studentLibraryRead : !StudentModules.Contains(module)))
             {
                 await Deny(context, StatusCodes.Status403Forbidden, "Student accounts may only access student-portal modules.");
+                return false;
+            }
+
+            if (roleCodes.Contains("STUDENT") && module == "fees" &&
+                !(HttpMethods.IsGet(context.Request.Method) &&
+                  (path.Equals("/api/v1/fee-collection/me", StringComparison.OrdinalIgnoreCase) ||
+                   path.StartsWith("/api/v1/fee-collection/me/receipts/", StringComparison.OrdinalIgnoreCase))))
+            {
+                await Deny(context, StatusCodes.Status403Forbidden, "Student accounts may only view their own fees and receipts.");
+                return false;
+            }
+
+            if (roleCodes.Contains("STUDENT") && module == "examinations" &&
+                (!HttpMethods.IsGet(context.Request.Method) ||
+                 !path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase)))
+            {
+                await Deny(context, StatusCodes.Status403Forbidden, "Students may only view their own examination schedules.");
                 return false;
             }
 
@@ -351,13 +371,13 @@ public sealed class ModulePermissionMiddleware
         var resource=parts.Length>index?parts[index]:"";
         var mapped=resource switch
         {
-            "teaching-faculty" => "teaching_faculty_self",
             "campuses" or "campus-workspace" => "colleges",
             "results" or "grades" or "grade-policies" => "results",
             "marks" => "marks",
             "syllabi" when p == "/api/v1/syllabi/published" => "subjects",
             "syllabi" or "syllabus-documents" => "syllabus_management",
             "exams" or "exam-types" or "exam-schedules" => "examinations",
+            "student-portal" when p == "/api/v1/student-portal/examinations" => "examinations",
             "electives" or "elective-approvals" or "elective-allocations" or "student-electives" => "electives",
             "credits" or "credit-configurations" or "credit-registrations" => "credits",
             "timetables" or "timetable-entries" or "timetable-management" => "timetable",

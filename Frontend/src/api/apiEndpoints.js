@@ -1786,17 +1786,19 @@ export const studentFeePortalApi = {
     const data = dataResponse(await request(endpoint('/api/v1/fee-collection/me')))
     if (!data || !data.profile || !Array.isArray(data.items) || !Array.isArray(data.payments)
       || ['totalFee', 'totalPaid', 'balanceAmount'].some(key => typeof data[key] !== 'number' || !Number.isFinite(data[key]) || data[key] < 0)
-      || data.items.some(row => !Number.isSafeInteger(row.studentFeeId) || row.studentFeeId <= 0 || ['totalAmount', 'paidAmount', 'balanceAmount'].some(key => typeof row[key] !== 'number' || !Number.isFinite(row[key]) || row[key] < 0))
+      || data.items.some(row => !Number.isSafeInteger(row.studentFeeId) || row.studentFeeId <= 0 || ['totalAmount', 'paidAmount', 'balanceAmount', 'finePending'].some(key => typeof row[key] !== 'number' || !Number.isFinite(row[key]) || row[key] < 0))
       || data.payments.some(row => !Number.isSafeInteger(row.paymentId) || row.paymentId <= 0 || !Number.isSafeInteger(row.receiptId) || row.receiptId <= 0 || ['totalAmount', 'amountPaid'].some(key => typeof row[key] !== 'number' || !Number.isFinite(row[key]) || row[key] < 0))) {
       throw new Error('Your fee information is incomplete. Refresh before using these balances.')
     }
     const totalFee = data.items.reduce((sum, row) => sum + row.totalAmount, 0)
     const totalPaid = data.items.reduce((sum, row) => sum + row.paidAmount, 0)
-    if (Math.round(totalFee * 100) !== Math.round(data.totalFee * 100) || Math.round(totalPaid * 100) !== Math.round(data.totalPaid * 100) || Math.round(data.balanceAmount * 100) !== Math.max(0, Math.round((totalFee - totalPaid) * 100))) {
+    const totalBalance = data.items.reduce((sum, row) => sum + row.balanceAmount, 0)
+    if (Math.round(totalFee * 100) !== Math.round(data.totalFee * 100) || Math.round(totalPaid * 100) !== Math.round(data.totalPaid * 100) || Math.round(data.balanceAmount * 100) !== Math.round(totalBalance * 100)) {
       throw new Error('Your fee summary does not match the allocated fee records. Refresh before using these balances.')
     }
     return data
   },
+  receipt: async id => dataResponse(await request(endpoint(`/api/v1/fee-collection/me/receipts/${requiredId(id, 'Receipt ID')}`))),
 }
 export const studentApi = {
   getAll: async (params) => listData(await request(withQuery(API_ENDPOINTS.students.list, params))), search: async (params) => listData(await request(withQuery(API_ENDPOINTS.students.search, params))),
@@ -1879,7 +1881,7 @@ export const resultsApi = {
 // Read-only student examination data. The result endpoint enforces that a
 // student can only request their own published results in ResultRepository.
 export const studentExaminationApi = {
-  getSchedule: async () => listData(await request(endpoint('/api/v1/exam-schedules/views'))),
+  getSchedule: async () => listData(await request(endpoint('/api/v1/student-portal/examinations'))),
   getExams: async () => listData(await request(withQuery(endpoint('/api/v1/exams'), { status: true, page: 1, pageSize: 500 }))),
   getPublishedResults: async studentId => {
     const id = requiredId(studentId, 'Student ID')
