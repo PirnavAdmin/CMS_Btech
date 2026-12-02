@@ -16,12 +16,25 @@ import SyllabusFileDropzone from './SyllabusFileDropzone.jsx'
 import { SYLLABUS_MAX_FILE_SIZE, classifySyllabusFile, fileIdentity, formatFileSize, validateSyllabusFile } from './syllabusFiles.js'
 import SubjectContentEditor from './SubjectContentEditor.jsx'
 import SubjectSyllabusTable from './SubjectSyllabusTable.jsx'
-import { hasSubjectContent, readSubjectContent, serializeSubjectContent, validateSubjectContent, UPLOAD_ONLY_HEADER } from './subjectSyllabusContent.js'
+import { hasSubjectContent, readSubjectContent, serializeSubjectContent, subjectSyllabusTemplate, validateSubjectContent, UPLOAD_ONLY_HEADER } from './subjectSyllabusContent.js'
 import { getYearSyllabusCounts, useSyllabusYearOverview } from './syllabusYearOverview.js'
 import { buildProgramSemesterCards } from './programSemesterCards.js'
 import './SyllabusManagement.css'
 
 const EMPTY_ROWS = Object.freeze([])
+function downloadBlob(objectUrl, name) {
+  const anchor = document.createElement('a')
+  anchor.href = objectUrl
+  anchor.download = name
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 0)
+}
+
+function downloadSyllabusTemplate() {
+  const blob = new Blob([subjectSyllabusTemplate()], { type: 'text/plain;charset=utf-8' })
+  downloadBlob(URL.createObjectURL(blob), 'subject-syllabus-template.txt')
+}
+
 const EMPTY_FILTERS = Object.freeze({ academicYearId: '', program: '', courseId: '', departmentId: '', branchId: '', semesterId: '', batchId: '' })
 const value = (row, ...keys) => {
   for (const key of keys) {
@@ -729,13 +742,8 @@ export default function SyllabusManagement() {
       const result = await syllabusApi.downloadDocument(id, { collegeId: currentCollege })
       const objectUrl = URL.createObjectURL(result.blob)
       const name = value(document, 'fileName', 'originalFileName', 'name') || 'syllabus-document'
-      if (download) {
-        const anchor = window.document.createElement('a')
-        anchor.href = objectUrl
-        anchor.download = name
-        anchor.click()
-        URL.revokeObjectURL(objectUrl)
-      } else setPreview({ url: objectUrl, type: result.contentType, name })
+      if (download) downloadBlob(objectUrl, name)
+      else setPreview({ url: objectUrl, type: result.contentType, name })
       return true
     } catch (error) { showError(readableError(error)); return false }
   }
@@ -1020,7 +1028,7 @@ export default function SyllabusManagement() {
       <div className="syllabus-summary-tools">
         <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled={!overviewYear} onClick={() => setShowCommon(true)}><Layers size={15} />Common Syllabus</button>
         <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled={!canUpload || !activeScope || !bulkSelection || recordsLoading || Boolean(recordsError)} title={!bulkSelection ? 'Select subjects in the table to upload files' : undefined} onClick={() => setBulkRequest(request => request + 1)}><Upload size={15} />Bulk Upload</button>
-        <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled title="Syllabus templates are unavailable in the current service"><FileText size={15} />Syllabus Templates</button>
+        <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled={!canDownload} onClick={downloadSyllabusTemplate}><FileText size={15} />Syllabus Templates</button>
       </div>
     </header>
     <section className="syllabus-year-summary" aria-label="Academic year syllabus summary">
