@@ -350,9 +350,22 @@ namespace BTech.Services.Implementations
 
             await _context.SaveChangesAsync();
             if(student is not null)
+            {
                 await BTech.Services.Fees.AdmissionFeeLedger.EnsureAsync(_context.Database.GetDbConnection(),
                     transaction.GetDbTransaction(),admissionId,student.StudentId,userId??account?.user_id??0,
                     _httpContext?.HttpContext?.TraceIdentifier);
+                await BTech.Services.Fees.FeeReimbursementService.LinkToAdmissionAsync(
+                    _context.Database.GetDbConnection(),
+                    transaction.GetDbTransaction(),
+                    student.CollegeId,
+                    admissionId,
+                    student.AcademicYearId,
+                    null,
+                    null,
+                    null,
+                    student.StudentId,
+                    userId ?? account?.user_id ?? 0);
+            }
             await transaction.CommitAsync();
 
             // Setup links are delivered only after the account/admission transaction commits.

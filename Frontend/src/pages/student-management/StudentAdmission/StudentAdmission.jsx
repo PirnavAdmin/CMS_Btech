@@ -27,7 +27,7 @@ import DashboardLayout from '../../../layouts/DashboardLayout'
 import TablePagination, { PAGE_SIZE } from '../../../components/TablePagination'
 import CompactSummary from '../../../components/CompactSummary'
 import StatusBadge from '../../../components/StatusBadge'
-import { academicYearApi, facilityFeePlanApi, admissionFeePlanApi, branchApi, courseApi, departmentApi, lookupIndianPincode, studentAdmissionApi, studentAcademicDetailsApi, studentAdmissionStatusApi, studentDocumentApi, studentFeeApi, studentParentApi, studentPreviousEducationApi } from '../../../api/apiEndpoints'
+import { academicYearApi, facilityFeePlanApi, admissionFeePlanApi, feeReimbursementApi, branchApi, courseApi, departmentApi, lookupIndianPincode, studentAdmissionApi, studentAcademicDetailsApi, studentAdmissionStatusApi, studentDocumentApi, studentFeeApi, studentParentApi, studentPreviousEducationApi } from '../../../api/apiEndpoints'
 import { getDemoAdmissionById, mergeWithDemoAdmissions } from './demoAdmissions'
 import { getOperationalAcademicYearOptions } from '../../../utils/academicYearUtils'
 import { admissionSemesterOptions, resolveAdmissionAcademicIds, currentAdmissionSemester, admissionSemesterError, resetAdmissionAcademicDependents } from '../../../utils/admissionAcademicMapping'
@@ -1451,17 +1451,24 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
 
   // 5. Resolve Semester ID with fallbacks
   const allSemesters = (masters?.semesters && masters.semesters.length ? masters.semesters : contextSemesters) || []
+  const matchedSemesterObj = allSemesters.find(s => {
+    const sCollege = s.collegeId ?? s.college?.collegeId ?? s.college?.id
+    const sYear = s.academicYearId ?? s.academicYear?.academicYearId ?? s.academicYear?.id
+    const sCourse = s.courseId ?? s.course?.courseId ?? s.course?.id
+    const sBranch = s.branchId ?? s.branch?.branchId ?? s.branch?.id
+    if (collegeId && sCollege != null && Number(sCollege) !== collegeId) return false
+    if (academicYearId && sYear != null && Number(sYear) !== academicYearId) return false
+    if (courseId && sCourse != null && Number(sCourse) !== courseId) return false
+    if (branchId && sBranch != null && Number(sBranch) !== branchId) return false
+    const name = String(s.semesterName || s.name || '').trim().toLowerCase()
+    const target = String(data.academic?.semester || '').trim().toLowerCase()
+    return target && (name === target || name.includes(target))
+  })
   const semesterId = data.academic?.semesterId
     ? Number(data.academic.semesterId)
-    : (allSemesters.find(s => {
-        const name = String(s.semesterName || s.name || '').trim().toLowerCase()
-        const target = String(data.academic?.semester || '').trim().toLowerCase()
-        return target && (name === target || name.includes(target))
-      })?.id ? Number(allSemesters.find(s => {
-        const name = String(s.semesterName || s.name || '').trim().toLowerCase()
-        const target = String(data.academic?.semester || '').trim().toLowerCase()
-        return target && (name === target || name.includes(target))
-      }).id) : null)
+    : (matchedSemesterObj && Number(matchedSemesterObj.semesterId ?? matchedSemesterObj.id) > 0
+      ? Number(matchedSemesterObj.semesterId ?? matchedSemesterObj.id)
+      : null)
 
   // 6. Resolve Batch with fallback to 4-year cycle
   const fallbackStartYear = Number(String(data.academic?.academicYear || '').slice(0, 4)) || new Date().getFullYear()
@@ -1648,6 +1655,40 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
     }
   }, [data.academic.academicYear, data.academic.course, data.academic.branch, data.admission.batch, data.academic.quota, matchedPlan?.id, fees.structureId, fees.configured])
 
+  const [reimbState, setReimbState] = useState({ loading: false, result: null, error: '' })
+  const [reimbRefreshTick, setReimbRefreshTick] = useState(0)
+  const hallTicketNo = String(data.application?.hallTicketNo || '').trim()
+  const entranceExam = String(data.application?.entranceExam || '').trim()
+  const lookupStructureId = matchedPlan?.id || ( /^\d+$/.test(String(fees.structureId ?? '')) ? fees.structureId : undefined )
+
+  useEffect(() => {
+    if (!collegeId || !hallTicketNo) {
+      setReimbState({ loading: false, result: null, error: '' })
+      return undefined
+    }
+    let active = true
+    setReimbState(prev => ({ ...prev, loading: true, error: '' }))
+    const timer = setTimeout(() => {
+      feeReimbursementApi.lookup({
+        collegeId,
+        hallTicketNo,
+        entranceExam: entranceExam || undefined,
+        academicYearId: academicYearId || undefined,
+        feeStructureId: lookupStructureId || undefined,
+      }).then(result => {
+        if (!active) return
+        setReimbState({ loading: false, result, error: '' })
+      }).catch(err => {
+        if (!active) return
+        setReimbState({ loading: false, result: null, error: err?.message || 'Unable to verify fee reimbursement.' })
+      })
+    }, 250)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [collegeId, hallTicketNo, entranceExam, academicYearId, lookupStructureId, reimbRefreshTick])
+
   const components = Array.isArray(fees.components) ? fees.components : Array.isArray(fees.feeComponents) ? fees.feeComponents : []
   const componentName = item => item.name ?? item.feeHeadName ?? item.componentName ?? item.description ?? 'Fee Component'
   const isConfigured = Boolean(matchedPlan || fees.configured || (components.length > 0 && Number(fees.tuitionFee || 0) > 0))
@@ -1668,6 +1709,8 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
                 ? 'Unable to Load Fee Plans'
                 : !hasAcademicScope
                 ? 'Academic Details Incomplete'
+                : availablePlans.length > 0
+                ? 'Select an Active Fee Plan'
                 : `No Active Fee Structure Found for ${quota ? `${quota} Quota` : 'Selected Criteria'}`}
             </h3>
 
@@ -1707,6 +1750,9 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
                     <strong>Semester:</strong> {display(data.academic?.semester || semesterId || 'Semester 1')} &nbsp;·&nbsp;
                     <strong>Quota:</strong> <span style={{ color: 'var(--brand, #125AA8)', fontWeight: 700 }}>{display(quota || 'None')}</span> &nbsp;·&nbsp;
                     <strong>Category:</strong> {display(studentCategory || 'General')}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted, #64748b)', marginTop: '4px' }}>
+                    Scope IDs: College #{collegeId || '—'} · Academic Year #{academicYearId || '—'} · Program #{courseId || '—'} · Branch #{branchId || '—'} · Semester #{semesterId ?? 'Any'}
                   </div>
                 </div>
 
@@ -1855,11 +1901,85 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
               <dd>− {money(scholarship)}</dd>
             </div>
           )}
+          {reimbState.result?.matched && (
+            <>
+              <div>
+                <dt>
+                  Approved Reimbursement ({reimbState.result.reimbursement?.verificationStatus || 'Unknown'})
+                  {reimbState.result.reimbursement?.reimbursementReferenceNo ? ` · ${reimbState.result.reimbursement.reimbursementReferenceNo}` : ''}
+                </dt>
+                <dd>
+                  {Number(reimbState.result.approvedReimbursement || 0) > 0
+                    ? `− ${money(reimbState.result.approvedReimbursement)}`
+                    : money(0)}
+                </dd>
+              </div>
+              <div>
+                <dt>Student-Funded Fee Payable</dt>
+                <dd>
+                  <strong>
+                    {money(Math.max(0, firstYear - Number(reimbState.result.approvedReimbursement || 0)))}
+                  </strong>
+                </dd>
+              </div>
+            </>
+          )}
         </dl>
+        <div className="sa-field" style={{ padding: '12px 16px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '13px' }}>Fee Reimbursement Auto-Lookup</strong>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                aria-label="Hall Ticket Number for reimbursement lookup"
+                value={data.application?.hallTicketNo || ''}
+                onChange={event => update('application.hallTicketNo', event.target.value)}
+                placeholder="Hall Ticket / Application No"
+                style={{ minWidth: '190px', padding: '5px 8px', fontSize: '12px' }}
+              />
+              <input
+                type="text"
+                aria-label="Entrance Exam for reimbursement lookup"
+                value={data.application?.entranceExam || ''}
+                onChange={event => update('application.entranceExam', event.target.value)}
+                placeholder="Entrance Exam (optional)"
+                style={{ minWidth: '150px', padding: '5px 8px', fontSize: '12px' }}
+              />
+              <button
+                type="button"
+                className="sa-btn sa-btn-secondary"
+                disabled={!hallTicketNo || reimbState.loading}
+                onClick={() => setReimbRefreshTick(v => v + 1)}
+              >
+                {reimbState.loading ? 'Checking…' : 'Check Reimbursement'}
+              </button>
+            </div>
+          </div>
+          {reimbState.error && <small className="sa-error-text">{reimbState.error}</small>}
+          {!reimbState.error && hallTicketNo && reimbState.result && (
+            <small style={{ display: 'block', marginTop: '6px', color: reimbState.result.approvedReimbursement > 0 ? '#15803d' : '#475569' }}>
+              {reimbState.result.verificationNotice}
+              {reimbState.result.planValidationWarning ? ` — Warning: ${reimbState.result.planValidationWarning}` : ''}
+            </small>
+          )}
+          {!hallTicketNo && (
+            <small style={{ display: 'block', marginTop: '6px', color: '#64748b' }}>
+              Enter the Hall Ticket / Application Number to automatically fetch uploaded fee reimbursement details.
+            </small>
+          )}
+        </div>
         <div className="sa-fee-estimates">
           <div>
             <span>Assigned payable amount</span>
             <strong>{money(firstYear)}</strong>
+          </div>
+          <div>
+            <span>Approved reimbursement</span>
+            <strong>{money(Number(reimbState.result?.approvedReimbursement || 0))}</strong>
+          </div>
+          <div>
+            <span>Student-funded payable</span>
+            <strong>{money(Math.max(0, firstYear - Number(reimbState.result?.approvedReimbursement || 0)))}</strong>
           </div>
           <div><span>Paid amount</span><strong>{fees.paidAmount != null ? money(fees.paidAmount) : 'Unavailable'}</strong></div>
           <div><span>Outstanding balance</span><strong>{fees.balanceAmount != null ? money(fees.balanceAmount) : 'Unavailable'}</strong></div>
@@ -2775,7 +2895,7 @@ function AdmissionForm() {
     <Section title="Parent / Guardian Contact" icon={FiUsers} hint="Essential parent or guardian details for university records, emergency communication, and scholarship verification.">{field('parents.primaryContact','Primary Contact',['Father','Mother','Guardian'])}{field('parents.father.name', data.parents?.primaryContact === 'Mother' ? 'Mother Name' : data.parents?.primaryContact === 'Guardian' ? 'Guardian Name' : 'Father Name')}{data.parents?.primaryContact !== 'Mother' && field('parents.mother.name', 'Mother Name (Optional)')}{field('parents.father.mobile','Parent Mobile Number')}{field('parents.father.occupation','Parent Occupation (Optional)')}{field('parents.father.income','Annual Family Income',null,'number')}{field('parents.emergencyMobile','Emergency Contact Mobile')}</Section>,
     <Section key="academic" title="Academic Enrollment" icon={FiBookOpen} hint="Select the academic program and branch placement for this student.">{field('academic.academicYear','Academic Year',null,'text',true)}{field('academic.admissionType','Admission Type',ADMISSION_TYPES)}{field('academic.quota','Admission Quota',ADMISSION_QUOTAS)}{data.academic.quota === 'Other' && field('academic.quotaOther','Specify Admission Quota')}{masterField('academic.course','academic.courseId','Program (Course)',courseOptions,!selectedCollegeId,[['academic.branchId','academic.branch']],true)}{masterField('academic.branch','academic.branchId','Branch / Specialization',branchOptions,!data.academic.courseId,[],true)}{departmentOptions.length > 0 && masterField('academic.department','academic.departmentId',data.academic.branchId ? 'Department (Auto-assigned from Branch)' : 'Department (Auto-assigned / Optional)',departmentOptions,!selectedCollegeId || Boolean(data.academic.branchId),[],false)}<label className={`sa-field ${getFieldError('academic.semester') ? 'invalid' : ''}`}><span>Semester{data.academic.requiresSemesterSelection && <b> *</b>}</span><ProjectSelect value={data.academic.semesterId || ''} disabled={!masters.loaded || !data.academic.courseId || !data.academic.branchId} onChange={event => update('academic.semesterId', event.target.value)}><option value="">Select Semester</option>{data.academic.semesterId && !semesterOptions.some(item => same(item.id, data.academic.semesterId)) && <option value={data.academic.semesterId} disabled>{data.academic.semester || 'Saved semester'} (unavailable)</option>}{semesterOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</ProjectSelect>{getFieldError('academic.semester') && <small role="alert">{getFieldError('academic.semester')}</small>}{masters.loaded && data.academic.branchId && !semesterOptions.length && <small>No matching semesters are configured. Ask an administrator to configure a semester for this program, branch and academic year.</small>}</label>{field('academic.studentCategory','Student Category',['General','SC','ST','BC','EWS','Other'])}</Section>,
     <><Section title="10th / SSC (Optional Verification)" icon={FiBookOpen} hint="Secondary school verification details (can be entered during certificate verification).">{field('previousEducation.tenth.board','Board')}{field('previousEducation.tenth.institution','School Name')}{field('previousEducation.tenth.passingYear','Year of Passing')}{field('previousEducation.tenth.score','Percentage (0-100)',null,'number')}</Section><Section title="Intermediate / Diploma (Optional Verification)" icon={FiBookOpen} hint="Qualifying-education details for eligibility verification (can be entered during certificate verification).">{field('previousEducation.intermediate.board','Board / University')}{field('previousEducation.intermediate.institution','College Name')}{field('previousEducation.intermediate.passingYear','Year of Passing')}{field('previousEducation.intermediate.stream','Stream',['MPC','Other'])}{data.previousEducation.intermediate.stream === 'Other' && field('previousEducation.intermediate.streamOther','Specify Stream')}{field('previousEducation.intermediate.score','Percentage (0-100)',null,'number')}</Section></>,
-    <><Section title="Application Information" icon={FiFileText} hint="Registration details.">{field('application.number','Registration Number',null,'text',true)}{field('application.date','Registration Date',null,'date',false)}{field('admission.batch','Batch')}</Section><Section title="Student Services" icon={FiHome}>{facilityPlans.error && <p role="alert">{facilityPlans.error}</p>}{field('admission.hostel','Hostel Required',['No','Yes'])}{data.admission.hostel === 'Yes' && field('admission.hostelPreference','Hostel Preference',data.personal.gender === 'Male' ? ['Boys Hostel'] : data.personal.gender === 'Female' ? ['Girls Hostel'] : ['Boys Hostel','Girls Hostel'],undefined,data.personal.gender === 'Male' || data.personal.gender === 'Female')}{field('admission.transport','Transportation Required',['No','Yes'])}{data.admission.transport === 'Yes' && field('admission.transportRoute','Transport Route',transportRouteOptions)}</Section></>,
+    <><Section title="Application Information" icon={FiFileText} hint="Registration and entrance details (enter Hall Ticket / Application Number to auto-fetch uploaded fee reimbursement).">{field('application.number','Registration Number',null,'text',true)}{field('application.date','Registration Date',null,'date',false)}{field('application.hallTicketNo','Hall Ticket / Application Number (Optional)')}{field('application.entranceExam','Entrance Exam (Optional)',null,'text',false,'e.g. TG EAPCET, AP EAPCET, JEE Main, KCET, MHT CET')}{field('admission.batch','Batch')}</Section><Section title="Student Services" icon={FiHome}>{facilityPlans.error && <p role="alert">{facilityPlans.error}</p>}{field('admission.hostel','Hostel Required',['No','Yes'])}{data.admission.hostel === 'Yes' && field('admission.hostelPreference','Hostel Preference',data.personal.gender === 'Male' ? ['Boys Hostel'] : data.personal.gender === 'Female' ? ['Girls Hostel'] : ['Boys Hostel','Girls Hostel'],undefined,data.personal.gender === 'Male' || data.personal.gender === 'Female')}{field('admission.transport','Transportation Required',['No','Yes'])}{data.admission.transport === 'Yes' && field('admission.transportRoute','Transport Route',transportRouteOptions)}</Section></>,
     <div key="fees"><ApplicantFeeStructure data={data} update={update} error={errors['fees.paymentPlan']} masters={masters} setStep={setStep} /></div>,
     <DocumentsUpload key="documents" data={data} update={update} errors={errors} notify={notify} />,
   ]

@@ -64,7 +64,8 @@ export function downloadServerExport({ blob, contentDisposition, contentType }, 
     try { filename = decodeURIComponent(encoded) } catch { /* Use the plain filename. */ }
   }
   const extension = /csv/i.test(contentType) ? 'csv' : /pdf/i.test(contentType) ? 'pdf' : /spreadsheetml/i.test(contentType) ? 'xlsx' : /excel/i.test(contentType) ? 'xls' : 'bin'
-  downloadFile(blob, filename || `${fallback}.${extension}`, contentType)
+  const fallbackName = new RegExp(`\\.${extension}$`, 'i').test(fallback) ? fallback : `${fallback}.${extension}`
+  downloadFile(blob, filename || fallbackName, contentType)
 }
 const escapeHtml = value => exportValue(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 
