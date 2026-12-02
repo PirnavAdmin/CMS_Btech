@@ -1,0 +1,136 @@
+using BTech.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using MySqlConnector;
+
+namespace BTech.Announcements;
+
+[ApiController]
+[Authorize]
+[Route("api/v1/announcements")]
+public sealed class AnnouncementsController : ControllerBase
+{
+    private readonly AnnouncementStore _store;
+    private readonly ILogger<AnnouncementsController> _logger;
+
+    public AnnouncementsController(IConfiguration configuration, ILogger<AnnouncementsController> logger)
+    {
+        _store = new AnnouncementStore(configuration);
+        _logger = logger;
+    }
+
+    private async Task<IActionResult> Run(string action, long? requestedCollegeId, Func<long, long, CancellationToken, Task<object>> op, int okStatus = 200, CancellationToken ct = default)
+    {
+        try
+        {
+            var collegeId = CollegeDataScope.Resolve(HttpContext, requestedCollegeId, required: true)!.Value;
+            var actor = CollegeDataScope.Actor(HttpContext);
+            var data = await op(collegeId, actor, ct);
+            return StatusCode(okStatus, new { success = true, message = $"{action} completed successfully.", data });
+        }
+        catch (ContractException ex)
+        {
+            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
+        }
+        catch (AnnouncementApiException ex)
+        {
+            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
+        }
+        catch (MySqlException ex) when (ex.Number is 1451 or 1452 or 1062 or 1213 or 1205)
+        {
+            _logger.LogWarning(ex, "Announcement database constraint for {Action}. TraceId={TraceId}", action, HttpContext.TraceIdentifier);
+            return Conflict(new { success = false, message = "Referenced college or academic record is unavailable or a concurrent update occurred." });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Announcement action {Action} failed. TraceId={TraceId}", action, HttpContext.TraceIdentifier);
+            return StatusCode(500, new { success = false, message = "Announcement operation failed.", correlationId = HttpContext.TraceIdentifier });
+        }
+    }
+
+    [HttpGet]
+    public Task<IActionResult> List(
+        [FromQuery] long? collegeId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? category = null,
+        [FromQuery] string? priority = null,
+        [FromQuery] string? status = null,
+        [FromQuery] string? audience = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 100,
+        CancellationToken cancellationToken = default) =>
+        Run("List announcements", collegeId, async (resolvedCollege, actor, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.ListPortalAsync(HttpContext, resolvedCollege, actor, search, category, priority, status, audience, page, pageSize, ct);
+        }, 200, cancellationToken);
+
+    [HttpGet("{announcementId:long:min(1)}")]
+    public Task<IActionResult> Get(long announcementId, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get announcement", collegeId, async (resolvedCollege, actor, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetPortalAsync(HttpContext, resolvedCollege, actor, announcementId, ct);
+        }, 200, cancellationToken);
+
+    [HttpPatch("{announcementId:long:min(1)}/read")]
+    [HttpPost("{announcementId:long:min(1)}/read")]
+    public Task<IActionResult> MarkRead(long announcementId, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Mark announcement read", collegeId, async (resolvedCollege, actor, ct) =>
+        {
+            await _store.MarkReadAsync(HttpContext, resolvedCollege, actor, announcementId, ct);
+            return new { announcementId, isRead = true };
+        }, 200, cancellationToken);
+
+    [HttpPatch("read-all")]
+    [HttpPost("read-all")]
+    public Task<IActionResult> MarkAllRead([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Mark all announcements read", collegeId, async (resolvedCollege, actor, ct) =>
+        {
+            var marked = await _store.MarkAllReadAsync(HttpContext, resolvedCollege, actor, ct);
+            return new { markedCount = marked };
+        }, 200, cancellationToken);
+
+    [HttpGet("manage")]
+    public Task<IActionResult> ListManage(
+        [FromQuery] long? collegeId = null,
+        [FromQuery] long? academicYearId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? category = null,
+        [FromQuery] string? audience = null,
+        [FromQuery] string? status = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 100,
+        CancellationToken cancellationToken = default) =>
+        Run("List admin announcements", collegeId, async (resolvedCollege, actor, ct) =>
+            await _store.ListManageAsync(resolvedCollege, actor, academicYearId, search, category, audience, status, from, to, page, pageSize, ct),
+        200, cancellationToken);
+
+    [HttpPost("manage")]
+    public Task<IActionResult> Create([FromBody] SaveAnnouncementRequest request, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Create announcement", request.CollegeId ?? collegeId, async (resolvedCollege, actor, ct) =>
+            await _store.SaveAsync(resolvedCollege, actor, null, request, ct),
+        201, cancellationToken);
+
+    [HttpPut("manage/{announcementId:long:min(1)}")]
+    public Task<IActionResult> Update(long announcementId, [FromBody] SaveAnnouncementRequest request, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Update announcement", request.CollegeId ?? collegeId, async (resolvedCollege, actor, ct) =>
+            await _store.SaveAsync(resolvedCollege, actor, announcementId, request, ct),
+        200, cancellationToken);
+
+    [HttpPatch("manage/{announcementId:long:min(1)}/status")]
+    public Task<IActionResult> UpdateStatus(long announcementId, [FromBody] AnnouncementStatusRequest request, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Update announcement status", request.CollegeId ?? collegeId, async (resolvedCollege, actor, ct) =>
+            await _store.UpdateStatusAsync(resolvedCollege, actor, announcementId, request.Status, ct),
+        200, cancellationToken);
+
+    [HttpDelete("manage/{announcementId:long:min(1)}")]
+    public Task<IActionResult> Delete(long announcementId, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Delete announcement", collegeId, async (resolvedCollege, actor, ct) =>
+        {
+            await _store.DeleteAsync(resolvedCollege, actor, announcementId, ct);
+            return new { deleted = true, announcementId };
+        }, 200, cancellationToken);
+}

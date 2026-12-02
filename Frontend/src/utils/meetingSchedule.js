@@ -7,6 +7,19 @@ export const localDay = value => {
 export function validateActivity(form, kind) {
   const errors = {}
   if (!form.title?.trim()) errors.title = 'Enter a title.'
+  if (kind === 'announcement') {
+    if (!form.description?.trim() || form.description.trim().length < 2) errors.description = 'Enter the circular or announcement message.'
+    if (!form.publishedOn || !Number.isFinite(new Date(form.publishedOn).getTime())) errors.publishedOn = 'Select a publish date and time.'
+    if (form.validTill && (!Number.isFinite(new Date(form.validTill).getTime()) || new Date(form.validTill) < new Date(form.publishedOn))) {
+      errors.validTill = 'Valid till must be on or after publish date.'
+    }
+    const isHoliday = Boolean(form.isHoliday) || String(form.category || '').toLowerCase() === 'holiday'
+    if (isHoliday && !form.holidayDate) errors.holidayDate = 'Select the holiday date.'
+    if (form.holidayDate && form.holidayEndDate && form.holidayEndDate < form.holidayDate) {
+      errors.holidayEndDate = 'Holiday end date must be on or after holiday date.'
+    }
+    return errors
+  }
   if (!form.start || !Number.isFinite(new Date(form.start).getTime())) errors.start = 'Select a start date and time.'
   if (!form.end || !Number.isFinite(new Date(form.end).getTime())) errors.end = 'Select an end date and time.'
   if (!errors.start && !errors.end && new Date(form.end) <= new Date(form.start)) errors.end = 'End must be after start.'

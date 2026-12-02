@@ -1899,11 +1899,23 @@ export const studentExaminationApi = {
   },
 }
 
-// Read-only student announcements. Student audience/college targeting must be
-// applied by the authenticated API; callers never submit a student identity.
-export const studentAnnouncementsApi = {
+// Read-only + read-state portal announcements API. Backend enforces college
+// isolation and role/academic audience targeting from the authenticated user.
+export const announcementsApi = {
   list: async params => listData(await request(withQuery(endpoint('/api/v1/announcements'), params))),
-  get: async id => normalizeRecord(await request(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}`))),
+  get: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}`), params))),
+  markRead: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/read`), params), { method: 'PATCH' })),
+  markAllRead: async params => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/read-all'), params), { method: 'PATCH' })),
+  listManage: async params => listData(await request(withQuery(endpoint('/api/v1/announcements/manage'), params))),
+  create: async (payload, params) => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/manage'), params), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
+  update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
+  updateStatus: async (id, status, collegeId) => normalizeRecord(await request(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}/status`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(collegeId ? { collegeId: Number(collegeId) } : {}) }) })),
+  remove: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'DELETE' })),
+}
+
+export const studentAnnouncementsApi = {
+  list: async params => announcementsApi.list(params),
+  get: async id => announcementsApi.get(id),
 }
 
 export async function lookupIndianPostOffices(pincode) {

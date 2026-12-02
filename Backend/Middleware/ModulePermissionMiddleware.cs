@@ -443,6 +443,8 @@ public sealed class ModulePermissionMiddleware
         if (p.Contains("result")) return "results";
         if (p.Contains("fee") || p.Contains("hostel-fee") || p.Contains("transport-fee")) return "fees";
         if (p.Contains("library")) return "library";
+        if (p.Contains("/announcements/manage")) return "meetings_events";
+        if (p.Contains("/announcements")) return "notifications";
         if (p.Contains("meeting") || p.Contains("event")) return "meetings_events";
         if (p.Contains("placement")) return "placement";
         if (p.Contains("profile")) return "my_profile";
@@ -470,6 +472,10 @@ public sealed class ModulePermissionMiddleware
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/student-admissions/", StringComparison.Ordinal) && p.EndsWith("/fee-ledger",StringComparison.Ordinal)) return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/faculty-leave/policies/", StringComparison.Ordinal) &&
             (p.EndsWith("/activate", StringComparison.Ordinal) || p.EndsWith("/deactivate", StringComparison.Ordinal))) return "edit";
+        if ((method.Equals("PATCH", StringComparison.OrdinalIgnoreCase) || method.Equals("POST", StringComparison.OrdinalIgnoreCase)) &&
+            p.StartsWith("/api/v1/announcements", StringComparison.Ordinal) &&
+            (p.EndsWith("/read", StringComparison.Ordinal) || p.EndsWith("/read-all", StringComparison.Ordinal)))
+            return "view";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
             (p.Contains("/search") || p.Contains("/filter") || p.Contains("/summary") || p.Contains("/query") || p.Contains("/list") || p.Contains("/preview") || p.Contains("/validate")))
             return "view";

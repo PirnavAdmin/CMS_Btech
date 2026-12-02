@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiStar, FiX } from 'react-icons/fi'
-import { API_BASE_URL, authenticatedRequest, studentAnnouncementsApi } from '../../api/apiEndpoints'
+import { API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi } from '../../api/apiEndpoints'
 import './student-announcements.css'
 
-const TABS = [['all', 'All Announcements'], ['important', 'Important'], ['academic', 'Academic'], ['events', 'Events'], ['general', 'General']]
+const TABS = [['all', 'All Announcements'], ['holiday', 'Holidays'], ['important', 'Important'], ['academic', 'Academic'], ['examination', 'Examinations'], ['events', 'Events'], ['general', 'General']]
 const text = value => value == null || String(value).trim() === '' ? '—' : String(value)
 const norm = value => String(value || '').trim().toLowerCase()
 const title = row => row.title || row.announcementTitle || row.subject || 'Untitled announcement'
@@ -15,7 +15,7 @@ const validTill = row => row.validTill || row.validUntil || row.expiryDate || ro
 const dateTime = value => { const result = value ? new Date(value).getTime() : NaN; return Number.isFinite(result) ? result : null }
 const dateLabel = value => { const time = dateTime(value); return time == null ? '—' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(time) }
 const categoryKey = row => norm(category(row)).replace(/[^a-z]/g, '')
-const categoryIcon = key => key === 'academic' ? FiBookOpen : key === 'events' ? FiCalendar : key === 'important' ? FiStar : FiFileText
+const categoryIcon = key => key === 'academic' ? FiBookOpen : key === 'events' || key === 'holiday' ? FiCalendar : key === 'important' ? FiStar : FiFileText
 const isImportant = row => Boolean(row.isImportant || row.important) || categoryKey(row) === 'important' || norm(priority(row)) === 'high'
 const statusOf = row => {
   const actual = norm(row.status || row.announcementStatus)
@@ -81,8 +81,10 @@ function AnnouncementDetails({ record, onClose }) {
   const details = record.source === 'event'
     ? [['Event ID', record.eventId], ['Event type', record.eventType], ['Venue', record.venue],
       ['Starts', eventDate(record.startAt)], ['Ends', eventDate(record.endAt)]]
-    : [['Announcement ID', record.announcementId ?? record.id], ['Published on', dateLabel(published(record))],
-      ['Valid till', dateLabel(validTill(record))], ['Published by', record.publishedByName || record.publisherName || record.createdByName || record.publishedBy],
+    : [['Announcement ID', record.announcementId ?? record.id], ['Circular / Ref No.', record.referenceNo], ['Audience', record.audienceLabel || record.targetAudience],
+      ['Published on', dateLabel(published(record))], ['Valid till', dateLabel(validTill(record))],
+      ...(record.holidayDate ? [['Holiday date', `${dateLabel(record.holidayDate)}${record.holidayEndDate && record.holidayEndDate !== record.holidayDate ? ` to ${dateLabel(record.holidayEndDate)}` : ''}`]] : []),
+      ['Published by', record.publishedByName || record.publisherName || record.createdByName || record.publishedBy],
       ['Target course', record.courseName], ['Target branch', record.branchName], ['Target semester', record.semesterName]]
   return <div className="sa-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}><section className="sa-dialog" role="dialog" aria-modal="true" aria-labelledby="sa-dialog-title">
     <header><span className="sa-dialog-icon"><Icon /></span><div><small>Announcement details</small><h2 id="sa-dialog-title">{title(record)}</h2></div><button className="sa-close" onClick={onClose} aria-label="Close"><FiX /></button></header>
@@ -127,7 +129,13 @@ export default function StudentAnnouncements() {
 
     const id = row.announcementId ?? row.id
     let data = row
-    try { if (id != null) data = await studentAnnouncementsApi.get(id) }
+    try {
+      if (id != null) {
+        data = await studentAnnouncementsApi.get(id)
+        if (!row.isRead) announcementsApi.markRead(id).catch(() => {})
+        setState(value => ({ ...value, rows: value.rows.map(item => (item.announcementId ?? item.id) === id ? { ...item, isRead: true } : item) }))
+      }
+    }
     catch { /* Keep the original list details when the notice details request fails. */ }
     if (requestId === detailRequest.current) setSelected(data)
   }
