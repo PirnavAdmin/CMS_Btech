@@ -881,6 +881,7 @@ builder.Services.AddScoped<IPlacementService, PlacementService>();
 builder.Services.AddScoped<BTech.Services.Fees.FeePlanAccess>();
 builder.Services.AddScoped<BTech.Services.Fees.AcademicFeePlanService>();
 builder.Services.AddScoped<BTech.Services.Fees.AdmissionFeePlanCoordinator>();
+builder.Services.AddScoped<BTech.Services.Fees.FeeReimbursementService>();
 
 builder.Services.AddScoped<BTech.UserAccess.UserAccessService>();
 

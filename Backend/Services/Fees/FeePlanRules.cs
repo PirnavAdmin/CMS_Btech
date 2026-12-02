@@ -127,11 +127,40 @@ public static class FeePlanRules
         return false;
     }
 
+    public static bool SameCategory(string? a, string? b)
+    {
+        if (Same(a, b)) return true;
+        var cleanA = Clean(a)?.ToLowerInvariant();
+        var cleanB = Clean(b)?.ToLowerInvariant();
+        if (cleanA == null || cleanB == null) return false;
+        static bool IsWildcard(string v) => v is "all" or "all students" or "all categories" or "not specified" or "any";
+        return IsWildcard(cleanA) || IsWildcard(cleanB);
+    }
+
+    public static bool SameBatch(string? a, string? b)
+    {
+        if (Same(a, b)) return true;
+        static string NormalizeBatch(string? raw)
+        {
+            var text = new string((raw ?? "").Where(ch => !char.IsWhiteSpace(ch)).ToArray()).Replace('–', '-').Replace('/', '-');
+            var parts = text.Split('-', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 2 && parts[0].Length == 4 && parts[1].Length == 2
+                && int.TryParse(parts[0][..2], out var century))
+            {
+                return $"{parts[0]}-{century}{parts[1]}";
+            }
+            return text;
+        }
+        var na = NormalizeBatch(a);
+        var nb = NormalizeBatch(b);
+        return !string.IsNullOrEmpty(na) && string.Equals(na, nb, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool Matches(AcademicFeePlanRequest p, AdmissionFeePlanQuery q) =>
         p.CollegeId == q.CollegeId && p.AcademicYearId == q.AcademicYearId && p.CourseId == q.CourseId &&
-        p.BranchId == q.BranchId && (!p.SemesterId.HasValue || p.SemesterId == q.SemesterId) && Same(p.Batch, q.Batch) &&
+        p.BranchId == q.BranchId && (!p.SemesterId.HasValue || p.SemesterId == q.SemesterId) && SameBatch(p.Batch, q.Batch) &&
         (Clean(p.Quota) == null || SameQuota(p.Quota, q.Quota)) &&
-        (Clean(p.StudentCategory) == null || Same(p.StudentCategory, q.StudentCategory));
+        (Clean(p.StudentCategory) == null || SameCategory(p.StudentCategory, q.StudentCategory));
 
     public static bool Available(AcademicFeePlanDto p, AdmissionFeePlanQuery q, DateTime today) =>
         p.Status == "PUBLISHED" && p.EffectiveFrom.Date <= today.Date && p.EffectiveTo.Date >= today.Date && Matches(p, q);

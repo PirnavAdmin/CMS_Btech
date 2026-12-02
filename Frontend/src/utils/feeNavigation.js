@@ -1,10 +1,10 @@
 export const feeNavigation = [
-  { label: 'Fee Management', to: '/fees/overview', sections: ['overview', 'students', 'accounts', 'ledger', 'assignments', 'concessions', 'collection', 'refunds', 'types', 'structures', 'components', 'legacy'] },
+  { label: 'Fee Management', to: '/fees/overview', sections: ['overview', 'students', 'accounts', 'ledger', 'assignments', 'concessions', 'reimbursement', 'collection', 'refunds', 'types', 'structures', 'components', 'legacy'] },
 ]
 
 export const studentAccountOperations = [
   { label: 'Fee Assignment', to: '/fees/assignments', description: 'Assign published fee structures to eligible students.' },
-  { label: 'Scholarships & Concessions', to: '/fees/concessions', description: 'Manage scholarships, waivers and approved fee reductions.' },
+  { label: 'Upload Fee Reimbursement List', to: '/fees/reimbursement', description: 'Upload student fee reimbursement records and track government receipts.' },
 ]
 
 export const isFeeRoute = pathname => pathname === '/fees' || pathname.startsWith('/fees/')
@@ -21,7 +21,7 @@ export function feeBreadcrumbs(pathname) {
   const section = pathname.split('/')[2] || 'overview'
   const managementTabs = {
     overview: 'Overview', students: 'Student Fees', accounts: 'Student Fees', ledger: 'Student Fees', assignments: 'Student Fees',
-    concessions: 'Student Fees', dues: 'Student Fees', payments: 'Student Fees', refunds: 'Student Fees', collection: 'Collect Payment', receipts: 'Student Fees', reports: 'Overview', types: 'Fee Types', structures: 'Fee Structure', components: 'Fee Structure', legacy: 'Fee Structure',
+    concessions: 'Fee Reimbursement', reimbursement: 'Fee Reimbursement', dues: 'Student Fees', payments: 'Student Fees', refunds: 'Student Fees', collection: 'Collect Payment', receipts: 'Student Fees', reports: 'Overview', types: 'Fee Types', structures: 'Fee Structure', components: 'Fee Structure', legacy: 'Fee Structure',
   }
   if (item?.label === 'Fee Management' && managementTabs[section]) crumbs.push({ label: managementTabs[section] })
   const operation = studentAccountOperations.find(operation => pathname === operation.to || pathname === `${operation.to}/`)
