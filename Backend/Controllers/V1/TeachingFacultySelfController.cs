@@ -152,10 +152,11 @@ public sealed class TeachingFacultySelfController(ITeachingFacultyService servic
         => ToResponse(await service.AssignmentGrading(thresholds));
 
     [HttpPost("assignments/{id:long}/files")]
+    [Consumes("multipart/form-data")]
     [RequestSizeLimit(6 * 1024 * 1024)]
-    public async Task<IActionResult> UploadAssignmentFile(long id, [FromForm] IFormFile file, [FromForm] long? studentId,
+    public async Task<IActionResult> UploadAssignmentFile(long id, [FromForm] AssignmentFileUpload form,
         [FromQuery] long? campusId, [FromQuery] long? academicYearId)
-        => ToResponse(await service.UploadAssignmentFile(id, studentId, file, campusId, academicYearId));
+        => ToResponse(await service.UploadAssignmentFile(id, form.StudentId, form.File, campusId, academicYearId));
 
     [HttpGet("assignments/{id:long}/files/{fileId:long}/download")]
     public async Task<IActionResult> DownloadAssignmentFile(long id, long fileId, [FromQuery] long? campusId, [FromQuery] long? academicYearId)

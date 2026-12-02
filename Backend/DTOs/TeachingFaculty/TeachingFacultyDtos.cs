@@ -30,6 +30,13 @@ public sealed record AssignmentRequest(
 
 public sealed record AssignmentStatusRequest([property: Required] string Status);
 
+public sealed class AssignmentFileUpload
+{
+    [Required]
+    public IFormFile File { get; set; } = null!;
+    public long? StudentId { get; set; }
+}
+
 public sealed record AssignmentSubmissionRequest(
     [property: Required] string Status, DateTime? SubmittedAt, decimal? Marks, string? Grade, bool GradeOverride,
     [property: StringLength(8000)] string? Feedback);
