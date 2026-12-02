@@ -74,7 +74,9 @@
 .placement-form fieldset { min-width: 0; border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .placement-full { grid-column: 1 / -1; }
 .placement-company-field { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
-.placement-company-field > label { flex: 1 1 0; min-width: 0; }
+.placement-company-field > label, .placement-company-field > .placement-field { flex: 1 1 0; min-width: 0; }
+.placement-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.placement-field > label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .placement-company-field .project-select, .placement-company-field .searchable-select { width: 100%; min-width: 0; }
 .placement-dialog .placement-company-field .searchable-select__trigger { box-sizing: border-box; width: 100%; min-height: 40px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; font: inherit; font-size: 13px; }
 .placement-company-field .searchable-select__trigger { justify-content: space-between; text-align: left; }
@@ -100,6 +102,93 @@
 .placement-rule-table { min-width: 620px; }
 .placement-dialog .placement-checkbox { display: flex; align-items: center; gap: 8px; }
 .placement-dialog .placement-checkbox input { width: 16px; height: 16px; min-height: 0; accent-color: var(--brand); }
+.placement-guide-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #dfe5dc);
+  border-radius: 12px;
+}
+.placement-guide-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: var(--surface-alt, #f6f8f4);
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.placement-guide-step:hover { border-color: var(--brand, #4a5a44); }
+.placement-guide-step.is-active {
+  background: #edf3ea;
+  border-color: var(--brand, #4a5a44);
+}
+.placement-guide-step strong { font-size: 12px; font-weight: 700; color: var(--text, #1f2a1d); }
+.placement-guide-step small { font-size: 11px; color: var(--muted, #5c6859); line-height: 1.3; }
+.placement-prereq-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f5f7f2;
+  border: 1px solid #d5ded0;
+  font-size: 13px;
+  color: var(--text, #223020);
+}
+.placement-prereq-banner button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--brand, #4a5a44);
+  background: var(--brand, #4a5a44);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.placement-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.placement-badge.tone-success { background: #e6f4ea; color: #196127; }
+.placement-badge.tone-open { background: #e8f1fb; color: #195694; }
+.placement-badge.tone-warn { background: #fef5e2; color: #8c5a00; }
+.placement-badge.tone-danger { background: #fdebec; color: #a1262c; }
+.placement-badge.tone-neutral { background: #eef1ed; color: #465143; }
+.placement-subhint { display: block; margin-top: 2px; font-size: 11px; color: var(--muted, #5d695a); }
+.placement-inline-hint { display: block; margin-top: 4px; font-size: 11.5px; color: #4b5d47; }
+.placement-bulk-list {
+  display: grid;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border, #dfe5dc);
+  border-radius: 9px;
+  background: #fafbf9;
+}
+.placement-bulk-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
 @media(max-width:700px) {
   .placement-workspace > .erp-page-header { grid-template-columns: minmax(0,1fr); }
   .placement-workspace .erp-page-header__right { align-items: flex-start; }

@@ -52,6 +52,30 @@ export function placementMoney(value, currency = 'INR') {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(Number(value))
 }
 
+export function placementMoneyRange(min, max, currency = 'INR') {
+  const hasMin = min != null && min !== '' && Number.isFinite(Number(min))
+  const hasMax = max != null && max !== '' && Number.isFinite(Number(max))
+  if (!hasMin && !hasMax) return '—'
+  if (hasMin && hasMax && Number(min) !== Number(max)) return `${placementMoney(min, currency)} – ${placementMoney(max, currency)}`
+  return placementMoney(hasMax ? max : min, currency)
+}
+
+export function placementLpaHint(value, currency = 'INR') {
+  if (value == null || value === '' || (currency || 'INR') !== 'INR') return ''
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric) || numeric <= 0) return ''
+  if (numeric < 1000) return `Entered ₹${numeric}/year — for ${numeric} LPA enter ${Math.round(numeric * 100000).toLocaleString('en-IN')}`
+  return `≈ ${(numeric / 100000).toFixed(2)} LPA`
+}
+
+export function canFinalizeSelection(application, interviews = []) {
+  const code = String(application?.applicationStatus || application?.status || '').toUpperCase().replace(/\s+/g, '_')
+  if (!['IN_PROGRESS', 'ON_HOLD'].includes(code)) return false
+  if (!interviews.length) return true
+  const rounds = interviews.filter(item => String(item.applicationId) === String(application?.applicationId || application?.id))
+  return rounds.length > 0 && rounds.every(item => String(item.interviewStatus || '').toUpperCase() === 'COMPLETED' && String(item.interviewResult || '').toUpperCase() === 'PASSED')
+}
+
 export function validatePlacementForm(type, form, data = {}, edit = false) {
   const errors = {}
   const required = (key, message) => { if (!String(form[key] ?? '').trim()) errors[key] = message }
@@ -68,7 +92,11 @@ export function validatePlacementForm(type, form, data = {}, edit = false) {
     if (form.applicationCloseAt && new Date(form.applicationCloseAt) > new Date(form.driveEndAt || form.driveStartAt)) errors.applicationCloseAt = 'Deadline must be on or before the drive ends.'
     if (form.applicationOpenAt && new Date(form.applicationOpenAt) > new Date(form.driveStartAt)) errors.applicationOpenAt = 'Applications must open before the drive starts.'
     if (form.applicationOpenAt && form.applicationCloseAt && new Date(form.applicationOpenAt) > new Date(form.applicationCloseAt)) errors.applicationCloseAt = 'Deadline must follow the opening date.'
+    if (form.ctcMin !== '' && form.ctcMin != null && Number(form.ctcMin) < 0) errors.ctcMin = 'Minimum CTC cannot be negative.'
+    if (form.ctcMax !== '' && form.ctcMax != null && Number(form.ctcMax) < 0) errors.ctcMax = 'Maximum CTC cannot be negative.'
     if (form.ctcMin !== '' && form.ctcMin != null && form.ctcMax !== '' && form.ctcMax != null && Number(form.ctcMin) > Number(form.ctcMax)) errors.ctcMax = 'Maximum CTC must be at least the minimum.'
+    if (form.monthlyStipend !== '' && form.monthlyStipend != null && Number(form.monthlyStipend) < 0) errors.monthlyStipend = 'Monthly stipend cannot be negative.'
+    if (form.vacancies !== '' && form.vacancies != null && (!Number.isInteger(Number(form.vacancies)) || Number(form.vacancies) <= 0)) errors.vacancies = 'Vacancies must be a positive whole number.'
     if (form.driveType === 'VIRTUAL') required('meetingUrl', 'Enter the online meeting URL.')
   }
   if (type === 'application') {
@@ -89,6 +117,20 @@ export function validatePlacementForm(type, form, data = {}, edit = false) {
     if (form.interviewMode === 'ONLINE') required('meetingUrl', 'Enter the meeting URL.')
     if (form.interviewMode === 'OFFLINE') required('venue', 'Enter the venue.')
   }
-  if (type === 'offer') required('applicationId', 'Select an application.')
+  if (type === 'offer') {
+    required('applicationId', 'Select an application.')
+    if (!edit) {
+      const targetStatus = String(form.selectionStatus || 'SELECTED').toUpperCase()
+      const application = data.applications?.find(row => String(row.id) === String(form.applicationId))
+      if (targetStatus === 'SELECTED') {
+        if (!String(form.role ?? '').trim()) errors.role = 'Enter the offered job title when marking selected.'
+        if (application && !canFinalizeSelection(application, data.interviews || [])) {
+          errors.selectionStatus = 'Complete and pass at least one interview round before marking Selected (or mark On Hold / Rejected).'
+        }
+      }
+      if (form.offeredCtc !== '' && form.offeredCtc != null && Number(form.offeredCtc) < 0) errors.offeredCtc = 'Offered CTC cannot be negative.'
+      if (form.expectedJoiningDate && new Date(`${form.expectedJoiningDate}T23:59:59`) < new Date().setHours(0, 0, 0, 0)) errors.expectedJoiningDate = 'Expected joining date cannot be in the past.'
+    }
+  }
   return errors
 }
