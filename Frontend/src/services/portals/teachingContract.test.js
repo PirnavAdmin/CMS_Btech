@@ -15,6 +15,48 @@ test('assessment options normalize exam identifiers and retain only matching sco
 })
 
 const allocation = { allocationId: 20, facultyId: 7, sectionId: 3, subjectId: 8, semesterId: 2, academicYearId: 4, status: true, sectionName: 'CSE A' }
+test('My Attendance resolves only the signed-in faculty identity in the current college', async () => {
+  let identityCollege = 1
+  const service = createTeachingService({
+    collegeId: () => '1',
+    request: async url => {
+      assert.equal(url, '/api/v1/faculty-attendance/me/identity?collegeId=1')
+      return { data: { facultyId: 7, collegeId: identityCollege } }
+    },
+  })
+  assert.deepEqual(await service.getSelfAttendanceIdentity(), { facultyId: 7, collegeId: 1 })
+  identityCollege = 2
+  await assert.rejects(service.getSelfAttendanceIdentity(), /active faculty record in this college/)
+})
+
+test('Student Attendance loads only attendance-scoped identity, assignments and roster', async () => {
+  const requests = []
+  const service = createTeachingService({
+    collegeId: () => '1',
+    request: async url => {
+      const { pathname, searchParams } = new URL(url, 'http://test')
+      requests.push(pathname)
+      switch (pathname) {
+        case '/api/v1/student-attendance/me/identity':
+          return { data: { facultyId: 7, collegeId: 1 } }
+        case '/api/v1/student-attendance/me/allocations':
+          assert.equal(searchParams.get('academicYearId'), '4')
+          return { data: [{ ...allocation, collegeId: 1 }, { ...allocation, facultyId: 99, collegeId: 1 }] }
+        case '/api/v1/student-attendance/me/students':
+          assert.equal(searchParams.get('sectionId'), '3')
+          assert.equal(searchParams.get('academicYearId'), '4')
+          return { data: [{ studentId: 10, sectionId: 3, collegeId: 1 }] }
+        default:
+          assert.fail('Unexpected attendance request: ' + pathname)
+      }
+    },
+  })
+  const snapshot = await service.getSnapshot({ studentAttendance: true, academicYearId: 4 })
+  assert.deepEqual(snapshot.assignments.map(row => row.id), ['20'])
+  assert.deepEqual((await service.getClassRoster('20')).map(row => row.id), ['10'])
+  assert.equal(requests.length, 3)
+})
+
 function setup({ profile = { facultyId: 7, fullName: 'Faculty' }, failRoster = false, failMark=false } = {}) {
   const calls = []
   let identity = 'user-1', createdSession=false, markFailed=false

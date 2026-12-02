@@ -16,7 +16,14 @@ export function createTeachingTransport({ fetchResponse, baseUrl = '', getToken,
     }
     // Handle authentication before parsing: gateways can return HTML errors.
     if (response.status === 401) fail('Your session has expired. Please sign in again.', 'UNAUTHENTICATED')
-    if (response.status === 403) fail('Your faculty account does not have access to this information. Please contact your administrator.', 'FORBIDDEN')
+    if (response.status === 403) {
+      let body
+      try { body = await response.json() } catch { /* Gateways may return HTML. */ }
+      if (body?.code === 'PROFILE_COMPLETION_REQUIRED') {
+        fail('Complete your account profile, then retry Student Attendance.', body.code)
+      }
+      fail('Your faculty account does not have access to this information. Please contact your administrator.', 'FORBIDDEN')
+    }
     if (response.status === 404) fail('This information is not available from the college service yet.', 'NOT_FOUND')
     if (response.status === 204 && response.ok) return { success: true, data: null }
     let body

@@ -66,10 +66,34 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
 
   return {
     async getFacultyIdentity(){const college=collegeId(),identity=getIdentity();const result=await resolveFacultyIdentity(college);if(!same(college,collegeId())||!same(identity,getIdentity()))throw new Error('Your faculty account changed. Reload attendance.');return result},
-    async getSnapshot() {
+    async getSelfAttendanceIdentity() {
+      const college = collegeId(), identity = getIdentity()
+      const profile = unwrap(await get('/api/v1/faculty-attendance/me/identity'))
+      if (!same(college, collegeId()) || !same(identity, getIdentity())) throw new Error('Your faculty account changed. Reload attendance.')
+      if (!positive(profile?.facultyId) || !positive(college) || !same(profile.collegeId, college)) {
+        throw new Error('Your login profile is not linked to an active faculty record in this college.')
+      }
+      return { facultyId: profile.facultyId, collegeId: profile.collegeId }
+    },
+    async getSnapshot({ studentAttendance = false, academicYearId } = {}) {
       workspace = null
       const version = ++revision, identity = getIdentity()
       const college = collegeId()
+      if (studentAttendance) {
+        const [profileResponse, allocationResponse] = await Promise.all([
+          get('/api/v1/student-attendance/me/identity'),
+          get('/api/v1/student-attendance/me/allocations', { academicYearId }),
+        ])
+        const profile = unwrap(profileResponse)
+        const facultyId = profile?.facultyId
+        if (!positive(facultyId) || !same(profile.collegeId, college)) throw new Error('Your login profile is not linked to an active faculty record in this college.')
+        const assignments = rows(allocationResponse)
+          .filter(row => same(row.facultyId, facultyId) && same(row.collegeId, college) && enabled(row.status) && positive(row.sectionId) && positive(row.subjectId))
+          .map(row => ({ ...row, id: id(row.allocationId) }))
+        if (!same(college, collegeId()) || !same(identity, getIdentity()) || version !== revision) throw new Error('Account context changed. Reload your workspace.')
+        workspace = { me: profile, facultyId, collegeId: college, identity, assignments, studentAttendance, mode: 'live' }
+        return workspace
+      }
       const {profile,facultyId}=await resolveFacultyIdentity(college)
       const allocations = rows(await get('/api/v1/faculty-subject-allocations', { facultyId })).filter(r => same(r.facultyId, facultyId) && enabled(r.status) && (!r.collegeId || same(r.collegeId, college)))
       const assignments = allocations.filter(r => positive(r.sectionId) && positive(r.subjectId)).map(r => ({ ...r, id: id(r.allocationId ?? r.id), subjectName: r.subjectName || `Subject ${r.subjectId}`, sectionName: r.sectionName || `Section ${r.sectionId}` }))
@@ -106,7 +130,10 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
     },
     async getClassRoster(allocationId) {
       const a=assignment(allocationId), college=workspace.collegeId
-      const data=rows(await get('/api/v1/sections/'+a.sectionId+'/students'))
+      const response = workspace.studentAttendance
+        ? await get('/api/v1/student-attendance/me/students', { sectionId: a.sectionId, academicYearId: a.academicYearId })
+        : await get('/api/v1/sections/'+a.sectionId+'/students')
+      const data = rows(response)
       assignment(allocationId)
       return data.filter(row=>positive(row.studentId ?? row.id)&&(!row.sectionId||same(row.sectionId,a.sectionId))&&(!row.collegeId||same(row.collegeId,college))).map(row=>({...row,id:id(row.studentId ?? row.id),name:row.fullName || row.studentName || row.name || 'Name unavailable',rollNumber:row.rollNumber || row.studentCode || '—'}))
     },

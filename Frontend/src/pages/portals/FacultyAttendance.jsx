@@ -95,10 +95,10 @@ export default function FacultyAttendance({ data, summaryTarget }) {
   useEffect(()=>{
     if(data)return
     let active=true
-    liveService.getSnapshot().then(snapshot=>{if(active)setResult({key,data:snapshot,error:''})})
+    liveService.getSnapshot({ studentAttendance: true, academicYearId: selectedAcademicYearId }).then(snapshot=>{if(active)setResult({key,data:snapshot,error:''})})
       .catch(error=>{if(active)setResult({key,data:null,error:error.message || 'Unable to load college attendance.'})})
     return()=>{active=false}
-  },[data,key])
+  },[data,key,selectedAcademicYearId])
 
   if (!data && !liveData)
     return (
