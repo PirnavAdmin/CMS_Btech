@@ -13,7 +13,7 @@ import { useScreenAccess } from '../../auth/ScreenAccess'
 import useScopedModule from '../../services/useScopedModule'
 import * as api from '../../services/scopedModulesService'
 import {
-  applicationTransitions, canFinalizeSelection, driveTransitions, offerTransitions, placementDate,
+  applicationTransitions, applyTimePreset, canFinalizeSelection, driveTransitions, offerTransitions, placementDate,
   placementDateLabel, placementLocalInput, placementLpaHint, placementMoney, placementMoneyRange, placementUtc, validatePlacementForm,
 } from '../../utils/placementWorkflow'
 import './PlacementWorkspace.css'
@@ -264,10 +264,10 @@ function PlacementForm({ title, busy, onClose, onSubmit, children, submitLabel =
   </ViewDialog>
 }
 
-function Field({ name, title, form, setForm, errors = {}, hint = '', type = 'text', ...props }) {
+function Field({ name, title, form, setForm, errors = {}, hint = '', presets = null, fallbackDate = '', type = 'text', ...props }) {
   const id = `placement-field-${name}`
   const describedBy = [hint && !errors[name] ? `${id}-hint` : '', errors[name] ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined
-  return <div className="placement-field"><label htmlFor={id}>{title}<input {...props} id={id} type={type} value={form[name] ?? ''} onChange={event => setForm(current => ({ ...current, [name]: event.target.value }))} aria-invalid={Boolean(errors[name])} aria-describedby={describedBy} /></label>{hint && !errors[name] && <small id={`${id}-hint`} className="placement-inline-hint">{hint}</small>}{errors[name] && <small id={`${id}-error`} className="placement-error" role="alert">{errors[name]}</small>}</div>
+  return <div className="placement-field"><label htmlFor={id}>{title}<input {...props} id={id} type={type} value={form[name] ?? ''} onWheel={type === 'number' ? event => event.currentTarget.blur() : undefined} onChange={event => setForm(current => ({ ...current, [name]: event.target.value }))} aria-invalid={Boolean(errors[name])} aria-describedby={describedBy} /></label>{Array.isArray(presets) && presets.length > 0 && <div className="placement-time-chips">{presets.map(item => <button key={item.label} type="button" className="placement-time-chip" onClick={() => setForm(current => ({ ...current, [name]: applyTimePreset(current[name], item.time, item.baseDate ?? fallbackDate, item.days ?? 0) }))}>{item.label}</button>)}</div>}{hint && !errors[name] && <small id={`${id}-hint`} className="placement-inline-hint">{hint}</small>}{errors[name] && <small id={`${id}-error`} className="placement-error" role="alert">{errors[name]}</small>}</div>
 }
 
 function Choice({ name, title, form, setForm, options, errors = {}, disabled, required, searchable = false, hideSearch = false, hidePlaceholder = false }) {
@@ -347,13 +347,15 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
         {onAddCompany && <button type="button" onClick={() => onAddCompany(form)}>Add Company</button>}
       </div>
       {field('title', 'Drive Title *', { required: true, maxLength: 200 })}
-      {field('role', 'Job Role *', { required: true, maxLength: 150 })}{choice('employmentType', 'Job Type *', ['FULL_TIME', 'INTERNSHIP', 'CONTRACT', 'APPRENTICESHIP'], { required: true })}
-      {field('driveStartAt', 'Drive Start *', { type: 'datetime-local', required: true })}{field('driveEndAt', 'Drive End', { type: 'datetime-local', min: form.driveStartAt })}
-      {field('applicationOpenAt', 'Applications Open', { type: 'datetime-local', max: form.driveStartAt })}{field('applicationCloseAt', 'Application Deadline', { type: 'datetime-local', min: form.applicationOpenAt, max: form.driveEndAt || form.driveStartAt })}
-      {field('ctcMin', 'Minimum Annual CTC (₹)', { type: 'number', min: 0, step: '.01', hint: placementLpaHint(form.ctcMin, form.currencyCode) })}{field('ctcMax', 'Maximum Annual CTC (₹)', { type: 'number', min: form.ctcMin || 0, step: '.01', hint: placementLpaHint(form.ctcMax, form.currencyCode) })}
-      {field('monthlyStipend', 'Monthly Stipend (₹)', { type: 'number', min: 0, step: '.01' })}{field('vacancies', 'Vacancies', { type: 'number', min: 1, step: 1 })}
-      {choice('driveType', 'Recruitment Mode *', ['ON_CAMPUS', 'OFF_CAMPUS', 'POOLED', 'VIRTUAL'], { required: true })}{field('venue', 'Venue', { maxLength: 250 })}
-      {field('jobLocation', 'Job Location', { maxLength: 250 })}{field('meetingUrl', 'Meeting URL', { type: 'url', required: form.driveType === 'VIRTUAL' })}
+      {field('role', 'Job Role *', { required: true, maxLength: 150, placeholder: 'e.g. Software Engineer' })}{choice('employmentType', 'Job Type *', ['FULL_TIME', 'INTERNSHIP', 'CONTRACT', 'APPRENTICESHIP'], { required: true })}
+      {field('driveStartAt', 'Drive Start *', { type: 'datetime-local', required: true, presets: [{ label: '09:30 AM', time: '09:30', days: 1 }, { label: '10:00 AM', time: '10:00', days: 1 }, { label: '02:00 PM', time: '14:00', days: 1 }, { label: '05:00 PM', time: '17:00', days: 1 }] })}
+      {field('driveEndAt', 'Drive End', { type: 'datetime-local', min: form.driveStartAt, fallbackDate: form.driveStartAt, presets: [{ label: '05:00 PM', time: '17:00' }, { label: '06:00 PM', time: '18:00' }, { label: '+1 Day 6 PM', time: '18:00', days: 1 }] })}
+      {field('applicationOpenAt', 'Applications Open', { type: 'datetime-local', max: form.driveStartAt, presets: [{ label: 'Now', time: 'now' }, { label: '09:00 AM', time: '09:00' }] })}
+      {field('applicationCloseAt', 'Application Deadline', { type: 'datetime-local', min: form.applicationOpenAt, max: form.driveEndAt || form.driveStartAt, fallbackDate: form.driveEndAt || form.driveStartAt, presets: [{ label: '05:00 PM', time: '17:00' }, { label: '06:00 PM', time: '18:00' }, { label: '11:59 PM', time: '23:59' }] })}
+      {field('ctcMin', 'Minimum Annual CTC (₹)', { type: 'number', min: 0, step: '.01', placeholder: 'e.g. 450000 for 4.5 LPA', hint: placementLpaHint(form.ctcMin, form.currencyCode) })}{field('ctcMax', 'Maximum Annual CTC (₹)', { type: 'number', min: form.ctcMin || 0, step: '.01', placeholder: 'e.g. 650000 for 6.5 LPA', hint: placementLpaHint(form.ctcMax, form.currencyCode) })}
+      {field('monthlyStipend', 'Monthly Stipend (₹)', { type: 'number', min: 0, step: '.01', placeholder: 'Optional internship stipend' })}{field('vacancies', 'Vacancies', { type: 'number', min: 1, step: 1, placeholder: 'Openings count' })}
+      {choice('driveType', 'Recruitment Mode *', ['ON_CAMPUS', 'OFF_CAMPUS', 'POOLED', 'VIRTUAL'], { required: true })}{field('venue', 'Venue', { maxLength: 250, placeholder: 'e.g. Placement Seminar Hall' })}
+      {field('jobLocation', 'Job Location', { maxLength: 250, placeholder: 'e.g. Hyderabad, Bengaluru' })}{field('meetingUrl', 'Meeting URL', { type: 'url', required: form.driveType === 'VIRTUAL', placeholder: form.driveType === 'VIRTUAL' ? 'https://meet.google.com/...' : 'Required only for Virtual drives' })}
       {old && field('driveCode', 'Drive Code', { required: true, maxLength: 50 })}
       <label className="placement-full">Job Description<textarea rows={3} maxLength={10000} value={form.description || ''} onChange={event => setForm(current => ({ ...current, description: event.target.value }))} /></label>
       <p className="placement-hint placement-full">{old ? 'Manage course, branch and academic criteria in Eligibility rules.' : 'The drive is saved as a draft. Configure eligibility rules next.'}</p>
@@ -384,7 +386,7 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       {choice('applicationId', 'Application *', data.applications.filter(row => !finalApplication(row) || row.id === form.applicationId).map(row => ({ value: row.id, label: `${row.studentName || row.studentId} · ${row.role} · ${row.companyName || row.companyId} (${label(row.applicationStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
       {field('roundNumber', 'Round Number *', { type: 'number', min: 1, step: 1, required: true, disabled: Boolean(old) })}
       {field('roundName', 'Round Name *', { required: true, maxLength: 150 })}{choice('interviewRoundType', 'Round Type *', ['APTITUDE', 'CODING', 'GROUP_DISCUSSION', 'TECHNICAL', 'HR', 'MANAGERIAL', 'OTHER'], { required: true })}
-      {field('scheduledAt', 'Date & Time *', { type: 'datetime-local', required: true, hint: interviewDrive ? `Drive window: ${placementDateLabel(interviewDrive.driveStartAt)}${interviewDrive.driveEndAt ? ` to ${placementDateLabel(interviewDrive.driveEndAt)}` : ''}` : '' })}{choice('interviewMode', 'Interview Mode *', ['ONLINE', 'OFFLINE', 'TELEPHONE'], { required: true })}
+      {field('scheduledAt', 'Date & Time *', { type: 'datetime-local', required: true, fallbackDate: interviewDrive ? placementLocalInput(interviewDrive.driveStartAt) : '', presets: [{ label: '09:30 AM', time: '09:30', days: 1 }, { label: '11:00 AM', time: '11:00', days: 1 }, { label: '02:00 PM', time: '14:00', days: 1 }, { label: '04:00 PM', time: '16:00', days: 1 }], hint: interviewDrive ? `Drive window: ${placementDateLabel(interviewDrive.driveStartAt)}${interviewDrive.driveEndAt ? ` to ${placementDateLabel(interviewDrive.driveEndAt)}` : ''}` : '' })}{choice('interviewMode', 'Interview Mode *', ['ONLINE', 'OFFLINE', 'TELEPHONE'], { required: true })}
       {field('venue', 'Venue', { required: form.interviewMode === 'OFFLINE', maxLength: 250 })}{field('meetingUrl', 'Meeting URL', { type: 'url', required: form.interviewMode === 'ONLINE' })}
       {field('interviewerName', 'Interviewer', { maxLength: 150 })}
       {selectedApplication && <p className="placement-hint placement-full">{selectedApplication.studentName} · {selectedApplication.role} · {selectedApplication.status}</p>}

@@ -5,7 +5,7 @@
 .placement-workspace .erp-page-header__actions { justify-content: flex-end; }
 :root #root .placement-workspace .compact-summary:not([hidden]) > .compact-summary__item { flex: 0 0 auto; }
 .placement-workspace button, .placement-dialog button { font: inherit; font-size: 13px; cursor: pointer; }
-.placement-workspace button, .placement-dialog button:not(.shared-view-dialog__close-btn) {
+.placement-workspace button:not(.shared-view-dialog__close-btn), .placement-dialog button:not(.shared-view-dialog__close-btn) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -15,6 +15,20 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
+  color: var(--text-primary);
+}
+.placement-time-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.placement-dialog button.placement-time-chip {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  background: var(--surface-muted, #f4f7f2);
+  color: var(--text-secondary, #445240);
+}
+.placement-dialog button.placement-time-chip:hover {
+  border-color: var(--brand, #4a5a44);
   color: var(--text-primary);
 }
 .placement-workspace .placement-primary, .placement-dialog .placement-primary { background: var(--brand-solid); border-color: var(--brand-solid); color: var(--text-on-dark); }

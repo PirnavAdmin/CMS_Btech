@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import {
+  applyTimePreset,
   canFinalizeSelection,
+  isHttpUrl,
   placementLpaHint,
   placementMoneyRange,
   validatePlacementForm,
@@ -49,5 +51,22 @@ describe('placementWorkflow helpers', () => {
     })
     expect(errors.ctcMin).toBeTruthy()
     expect(errors.vacancies).toBeTruthy()
+  })
+
+  test('applies quick time presets cleanly and checks meeting URL protocol', () => {
+    expect(applyTimePreset('2026-12-04T01:20', '09:30')).toBe('2026-12-04T09:30')
+    expect(applyTimePreset('', '18:00', '2026-12-04T10:00', 1)).toBe('2026-12-05T18:00')
+    expect(isHttpUrl('https://meet.google.com/abc-defg-hij')).toBe(true)
+    expect(isHttpUrl('meet.google.com/abc')).toBe(false)
+
+    const urlErrors = validatePlacementForm('drive', {
+      companyId: '1',
+      title: 'Virtual Drive',
+      role: 'Developer',
+      driveStartAt: '2026-12-10T10:00',
+      driveType: 'VIRTUAL',
+      meetingUrl: 'meet.google.com/abc',
+    })
+    expect(urlErrors.meetingUrl).toContain('http://')
   })
 })

@@ -68,6 +68,40 @@ export function placementLpaHint(value, currency = 'INR') {
   return `≈ ${(numeric / 100000).toFixed(2)} LPA`
 }
 
+export function isHttpUrl(value) {
+  const trimmed = String(value || '').trim()
+  if (!trimmed) return true
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+export function applyTimePreset(currentValue, timeHHMM, fallbackDateValue = '', offsetDays = 0) {
+  const existingDate = String(currentValue || '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1]
+  const baseDate = existingDate || String(fallbackDateValue || '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1]
+  let dateStr = baseDate
+  if (!dateStr) {
+    const d = new Date()
+    d.setDate(d.getDate() + offsetDays)
+    const pad = n => String(n).padStart(2, '0')
+    dateStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  } else if (offsetDays && !existingDate) {
+    const [y, m, day] = dateStr.split('-').map(Number)
+    const d = new Date(y, m - 1, day + offsetDays)
+    const pad = n => String(n).padStart(2, '0')
+    dateStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }
+  if (timeHHMM === 'now') {
+    const d = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+  return `${dateStr}T${timeHHMM}`
+}
+
 export function canFinalizeSelection(application, interviews = []) {
   const code = String(application?.applicationStatus || application?.status || '').toUpperCase().replace(/\s+/g, '_')
   if (!['IN_PROGRESS', 'ON_HOLD'].includes(code)) return false
@@ -98,6 +132,7 @@ export function validatePlacementForm(type, form, data = {}, edit = false) {
     if (form.monthlyStipend !== '' && form.monthlyStipend != null && Number(form.monthlyStipend) < 0) errors.monthlyStipend = 'Monthly stipend cannot be negative.'
     if (form.vacancies !== '' && form.vacancies != null && (!Number.isInteger(Number(form.vacancies)) || Number(form.vacancies) <= 0)) errors.vacancies = 'Vacancies must be a positive whole number.'
     if (form.driveType === 'VIRTUAL') required('meetingUrl', 'Enter the online meeting URL.')
+    if (form.meetingUrl && !isHttpUrl(form.meetingUrl)) errors.meetingUrl = 'Enter a valid http:// or https:// meeting URL.'
   }
   if (type === 'application') {
     required('driveId', 'Select a drive.')
@@ -115,6 +150,7 @@ export function validatePlacementForm(type, form, data = {}, edit = false) {
     if (drive && (scheduled < placementDate(drive.driveStartAt) || (drive.driveEndAt && scheduled > placementDate(drive.driveEndAt)))) errors.scheduledAt = 'Schedule the interview within the drive dates.'
     if (data.interviews?.some(row => String(row.id) !== String(form.id) && String(row.applicationId) === String(form.applicationId) && Number(row.roundNumber) === Number(form.roundNumber))) errors.roundNumber = 'This application already has that round number.'
     if (form.interviewMode === 'ONLINE') required('meetingUrl', 'Enter the meeting URL.')
+    if (form.meetingUrl && !isHttpUrl(form.meetingUrl)) errors.meetingUrl = 'Enter a valid http:// or https:// meeting URL.'
     if (form.interviewMode === 'OFFLINE') required('venue', 'Enter the venue.')
   }
   if (type === 'offer') {
