@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiAlertCircle, FiCalendar, FiCheckCircle, FiChevronLeft, FiChevronRight, FiClock, FiEye, FiFileText, FiLogIn, FiLogOut, FiMapPin, FiRefreshCw, FiX } from 'react-icons/fi'
+import { FiAlertCircle, FiCalendar, FiCheckCircle, FiChevronLeft, FiChevronRight, FiClock, FiEye, FiFileText, FiLogIn, FiLogOut, FiMapPin, FiRefreshCw } from 'react-icons/fi'
 import TablePagination, { PAGE_SIZE } from '../../components/TablePagination.jsx'
 import { localDateIso as todayIso, localMonthKey as monthKeyOf, localMonthLabel as monthLabelOf, shiftLocalMonth as shiftMonthKey, formatEmployeeShift, getLocalAttendanceSnapshot, isLocalScheduledWorkday, recordLocalCheckIn, recordLocalCheckOut, resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { isCheckInDateAllowed, paginateAttendanceRecords, summarizeAttendance } from './staffAttendanceUtils.js'
@@ -234,9 +234,8 @@ export default function StaffAttendance() {
 
       {selectedDayRecord && <div className="sa-overlay" onClick={() => setSelectedDayRecord(null)}>
         <section className="sa-dialog" role="dialog" aria-modal="true" aria-labelledby="sa-detail-title" onClick={event => event.stopPropagation()}>
-          <header><div><span className={`sa-status sa-status--${statusKey(selectedDayRecord.status)}`}>{selectedDayRecord.status}</span><h2 id="sa-detail-title">{selectedDayRecord.day}, {formatDate(selectedDayRecord.date)}</h2></div><button type="button" onClick={() => setSelectedDayRecord(null)} aria-label="Close attendance details"><FiX /></button></header>
+          <header><div><span className={`sa-status sa-status--${statusKey(selectedDayRecord.status)}`}>{selectedDayRecord.status}</span><h2 id="sa-detail-title">{selectedDayRecord.day}, {formatDate(selectedDayRecord.date)}</h2></div><button type="button" className="sa-dialog-close" onClick={() => setSelectedDayRecord(null)} aria-label="Close attendance details">Close</button></header>
           <dl><div><dt>Check-in</dt><dd>{selectedDayRecord.checkIn}</dd></div><div><dt>Check-out</dt><dd>{selectedDayRecord.checkOut}</dd></div><div><dt>Worked hours</dt><dd>{selectedDayRecord.hours}</dd></div><div><dt>Shift</dt><dd>{shiftDisplay}</dd></div><div className="sa-remarks"><dt>Remarks</dt><dd>{selectedDayRecord.remarks || 'No remarks recorded.'}</dd></div></dl>
-          <button type="button" className="sa-dialog-close" onClick={() => setSelectedDayRecord(null)}>Close</button>
         </section>
       </div>}
 
