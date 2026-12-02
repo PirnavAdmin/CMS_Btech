@@ -154,9 +154,12 @@ namespace BTech.Services
 
             // Recompute from saved employee data rather than trusting a stale
             // completion cache. Student onboarding keeps its existing behavior.
-            if (EmployeeProfileCompletion.AppliesTo(roles))
+            var usesEmployeeProfile = EmployeeProfileCompletion.AppliesTo(roles);
+            var employeeProfile = usesEmployeeProfile
+                ? await _employeeProfileRepository.GetByUserIdAsync(user.user_id)
+                : null;
+            if (usesEmployeeProfile)
             {
-                var employeeProfile = await _employeeProfileRepository.GetByUserIdAsync(user.user_id);
                 user.ProfileCompleted = employeeProfile is { Status: 1 } &&
                     EmployeeProfileCompletion.IsComplete(
                         user.FullName, user.Email, user.Mobile, employeeProfile.HouseNumber, roles);
@@ -221,6 +224,7 @@ namespace BTech.Services
                 AcademicYearRestricted = user.AcademicYearRestricted,
                 AssignedAcademicYearIds = await _access.AssignedYears(user.user_id),
                 FullName = user.FullName,
+                Designation = employeeProfile is { Status: 1 } ? employeeProfile.Designation : null,
                 Email = user.Email,
                 Mobile = user.Mobile,
                 Roles = roles.Select(role => role.Equals("STUDENT", StringComparison.OrdinalIgnoreCase) ? "Student" : role).ToList(),

@@ -129,24 +129,6 @@ namespace BTech.Controllers
             }
 
             var trimmedName = rawName.Trim();
-            var normalizedName = trimmedName.ToLowerInvariant();
-
-            // IMPORTANT: trim + case-insensitive create validation.
-            var nameExists = await _context.Roles
-                .AsNoTracking()
-                .AnyAsync(r =>
-                    r.DeletedAt == null &&
-                    r.RoleName.Trim().ToLower() == normalizedName);
-
-            if (nameExists)
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = "Role name already exists."
-                });
-            }
-
             var rawCode = FirstNonBlank(request.RoleCode, request.Code);
             var roleCode = CanonicalRoleCode.Normalize(string.IsNullOrWhiteSpace(rawCode)
                 ? BuildRoleCode(trimmedName)
@@ -182,13 +164,24 @@ namespace BTech.Controllers
 
             var actorUserId = GetUserId();
             var actor = await GetActorContextAsync();
+            long? roleCollegeId = null;
             if (!actor.IsSuperAdmin)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new
+                if (!actor.IsCollegeAdmin || !CanDelegateAccess(actor) || actor.CollegeId is not > 0)
                 {
-                    success = false,
-                    message = "Only SUPER_ADMIN may create global role definitions. College Admin can delegate scoped permissions on existing roles."
-                });
+                    return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "College role creation requires permission to delegate access in your assigned college." });
+                }
+                if (roleCode is "SUPER_ADMIN" or "COLLEGE_ADMIN")
+                    return BadRequest(new { success = false, message = "Administrator role codes are reserved." });
+                roleCollegeId = actor.CollegeId;
+                // Keep the existing globally unique code index and avoid granting
+                // built-in privileges to a college-defined role with a familiar code.
+                saveRequest.Code = $"COLLEGE_{roleCollegeId}_{roleCode}";
+                permissions ??= new(StringComparer.OrdinalIgnoreCase);
+                NormalizePermissionMatrix(permissions);
+                var exceeded = FindDelegationCeilingViolation(permissions, actor.Permissions);
+                if (exceeded != null)
+                    return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = $"Delegation exceeds your effective permissions at '{exceeded}'." });
             }
 
             _logger.LogInformation(
@@ -200,7 +193,7 @@ namespace BTech.Controllers
             try
             {
                 var created = permissions != null
-                    ? await _accessGovernanceService.CreateRoleAndPermissionsAsync(saveRequest, permissions, actorUserId, collegeId: null)
+                    ? await _accessGovernanceService.CreateRoleAndPermissionsAsync(saveRequest, permissions, actorUserId, roleCollegeId)
                     : await _accessGovernanceService.CreateRoleAsync(saveRequest, actorUserId);
 
                 return Ok(new
@@ -221,6 +214,10 @@ namespace BTech.Controllers
             catch (InvalidOperationException ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch (MySqlException ex) when (ex.Number == 1062)
+            {
+                return Conflict(new { success = false, message = "A role with this name or code already exists." });
             }
             catch (MySqlException ex)
             {
@@ -758,6 +755,21 @@ namespace BTech.Controllers
                     """, new { userId = userId.Value, collegeId });
                 foreach (var row in rows)
                     permissions[row.ModuleKey] = new PermissionActionsDto { View=row.CanView==1, Create=row.CanCreate==1, Edit=row.CanEdit==1, Delete=row.CanDelete==1, Export=row.CanExport==1 };
+                var overrides = await connection.QueryAsync<ActorPermissionRow>("""
+                    SELECT module_key AS ModuleKey, can_view AS CanView, can_create AS CanCreate,
+                           can_edit AS CanEdit, can_delete AS CanDelete, can_export AS CanExport
+                    FROM user_module_permissions
+                    WHERE user_id=@userId AND college_id=@collegeId;
+                    """, new { userId = userId.Value, collegeId });
+                foreach (var row in overrides)
+                {
+                    if (!permissions.TryGetValue(row.ModuleKey, out var allowed)) continue;
+                    allowed.View &= row.CanView == 1;
+                    allowed.Create &= row.CanCreate == 1;
+                    allowed.Edit &= row.CanEdit == 1;
+                    allowed.Delete &= row.CanDelete == 1;
+                    allowed.Export &= row.CanExport == 1;
+                }
             }
             return new ActorContext(collegeId, codes, permissions);
         }

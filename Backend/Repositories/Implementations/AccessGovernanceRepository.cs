@@ -19,7 +19,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 
     private MySqlConnection CreateConnection() => new(_connectionString);
 
-    public async Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, byte? status)
+    public async Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, byte? status, long? collegeId = null)
     {
         const string sql = """
             SELECT r.role_id AS Id, r.role_name AS Name, r.role_code AS Code,
@@ -31,13 +31,14 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             FROM roles r
             LEFT JOIN user_roles ur ON ur.role_id=r.role_id
             WHERE r.deleted_at IS NULL
+              AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
               AND (@status IS NULL OR r.status=@status)
               AND (@category IS NULL OR @category='' OR r.category=@category)
             GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system
             ORDER BY r.is_system DESC,r.role_name;
             """;
         await using var connection = CreateConnection();
-        var rows = (await connection.QueryAsync<AccessRoleDto>(sql, new { category, status })).ToList();
+        var rows = (await connection.QueryAsync<AccessRoleDto>(sql, new { category, status, collegeId })).ToList();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -51,7 +52,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         return rows;
     }
 
-    public async Task<AccessRoleDto?> GetRoleAsync(long roleId)
+    public async Task<AccessRoleDto?> GetRoleAsync(long roleId, long? collegeId = null)
     {
         const string sql = """
             SELECT r.role_id AS Id, r.role_name AS Name, r.role_code AS Code,
@@ -63,24 +64,26 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             FROM roles r
             LEFT JOIN user_roles ur ON ur.role_id=r.role_id
             WHERE r.role_id=@roleId AND r.deleted_at IS NULL
+              AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
             GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system;
             """;
         await using var connection = CreateConnection();
-        return await connection.QuerySingleOrDefaultAsync<AccessRoleDto>(sql, new { roleId });
+        return await connection.QuerySingleOrDefaultAsync<AccessRoleDto>(sql, new { roleId, collegeId });
     }
 
-    public async Task<bool> RoleNameExistsAsync(string roleName, long? excludeRoleId = null)
+    public async Task<bool> RoleNameExistsAsync(string roleName, long? excludeRoleId = null, long? collegeId = null)
     {
         const string sql = """
             SELECT EXISTS(
                 SELECT 1 FROM roles
                 WHERE deleted_at IS NULL
                   AND LOWER(TRIM(role_name))=LOWER(TRIM(@roleName))
+                  AND (@collegeId IS NULL OR college_id IS NULL OR college_id=@collegeId)
                   AND (@excludeRoleId IS NULL OR role_id<>@excludeRoleId)
             );
             """;
         await using var connection = CreateConnection();
-        return await connection.ExecuteScalarAsync<bool>(sql, new { roleName, excludeRoleId });
+        return await connection.ExecuteScalarAsync<bool>(sql, new { roleName, excludeRoleId, collegeId });
     }
 
     public async Task<bool> RoleCodeExistsAsync(string roleCode, long? excludeRoleId = null)
@@ -121,14 +124,14 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         try
         {
             const string insertRoleSql = """
-                INSERT INTO roles(role_name,role_code,description,status,category,hierarchy_level,is_system,created_at,created_by)
-                VALUES(@Name,@Code,@Description,@status,@Category,@Level,0,CURRENT_TIMESTAMP,@actorUserId);
+                INSERT INTO roles(role_name,role_code,college_id,description,status,category,hierarchy_level,is_system,created_at,created_by)
+                VALUES(@Name,@Code,@collegeId,@Description,@status,@Category,@Level,0,CURRENT_TIMESTAMP,@actorUserId);
                 SELECT LAST_INSERT_ID();
                 """;
             var roleId = await connection.ExecuteScalarAsync<long>(insertRoleSql, new
             {
                 Name=request.Name.Trim(), Code=request.Code.Trim().ToUpperInvariant(), request.Description,
-                request.Category, request.Level, status, actorUserId
+                request.Category, request.Level, status, actorUserId, collegeId
             }, transaction);
             const string insertPermissionSql = """
                 INSERT INTO role_permissions(role_id,college_id,module_key,can_view,can_create,can_edit,can_delete,can_export,created_at,created_by,updated_at,updated_by)
@@ -542,6 +545,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                 FROM employee_profiles ep
                 JOIN users u ON u.user_id=ep.user_id AND u.college_id=@collegeId
                 JOIN roles r ON r.role_id=@RoleId AND r.status=1 AND r.deleted_at IS NULL
+                    AND (r.college_id IS NULL OR r.college_id=@collegeId)
                 JOIN designations des ON des.designation_id=@DesignationId AND des.college_id=@collegeId AND des.status=1 AND des.deleted_at IS NULL
                 WHERE ep.employee_profile_id=@employeeProfileId AND ep.deleted_at IS NULL AND ep.status=1;
                 """;
