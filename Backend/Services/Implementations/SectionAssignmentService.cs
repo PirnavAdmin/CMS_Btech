@@ -122,6 +122,36 @@ namespace BTech.Services.Implementations
             }
         }
 
+        public Task<AutoAllocateSectionsPreviewDto> PreviewAutoAllocateAsync(long collegeId, AutoAllocateSectionsRequestDto request)
+        {
+            ValidateAutoAllocateRequest(collegeId, request);
+            return _repository.PreviewAutoAllocateAsync(collegeId, request);
+        }
+
+        public Task<AutoAllocateSectionsResultDto> AutoAllocateAsync(long collegeId, AutoAllocateSectionsRequestDto request, long assignedBy)
+        {
+            ValidateAutoAllocateRequest(collegeId, request);
+            if (assignedBy <= 0)
+                throw new BusinessException("Invalid authenticated user.");
+            return _repository.AutoAllocateAsync(collegeId, request, assignedBy);
+        }
+
+        private static void ValidateAutoAllocateRequest(long collegeId, AutoAllocateSectionsRequestDto request)
+        {
+            if (collegeId <= 0)
+                throw new BusinessException("A valid college selection is required.");
+            if (request == null)
+                throw new BusinessException("Allocation request payload is required.");
+            if (request.AcademicYearId <= 0)
+                throw new BusinessException("Academic year is required.");
+            if (request.CourseId <= 0)
+                throw new BusinessException("Course is required.");
+            if (request.BranchId <= 0)
+                throw new BusinessException("Branch is required.");
+            var sort = request.SortBy?.Trim().ToLowerInvariant();
+            request.SortBy = sort == "fullname" ? "fullname" : "surname";
+        }
+
         private static void ValidateSectionId(long sectionId)
         {
             if (sectionId <= 0)

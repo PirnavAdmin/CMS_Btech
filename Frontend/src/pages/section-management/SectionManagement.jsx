@@ -31,6 +31,7 @@ import studentService from '../../services/studentService'
 import { sectionStudentProfiles, matchesSectionStudent } from '../../utils/sectionStudents'
 import roomService, { isLaboratoryRoom } from '../../services/roomService'
 import { useAcademic } from '../../context/AcademicContext'
+import AutoAllocateModal from './AutoAllocateModal'
 import './SectionManagement.css'
 import '../../styles/directory-search.css'
 
@@ -180,8 +181,10 @@ function SectionList({ initialViewId = null }) {
   const [statusSaving, setStatusSaving] = useState(false)
   const { scopeRecords, selectedCollegeId, selectedAcademicYearId } = useAcademic()
   const [sections, setSections] = useState([]), [assignments, setAssignments] = useState([]), [summaryData, setSummaryData] = useState(null), [faculty, setFaculty] = useState([]), [rooms, setRooms] = useState([])
+  const [allocationMasters, setAllocationMasters] = useState({ courses: [], branches: [], years: [], semesters: [] })
+  const [showAutoAllocate, setShowAutoAllocate] = useState(false)
   const [filters, setFilters] = useState({ query: '', course: '', branch: '', semester: '', status: '', academicYear: '' }), [page, setPage] = useState(1), [loading, setLoading] = useState(true), [error, setError] = useToastState('', 'error'), [, setToast] = useToastState('', 'success'), [assigning, setAssigning] = useState(null), [confirmAction, setConfirmAction] = useState(null)
-  const load = useCallback(async () => { setLoading(true); setError(''); try { const [data, roomRows] = await Promise.all([loadSources(), typeof roomService.getRooms === 'function' ? roomService.getRooms().catch(() => []) : Promise.resolve([])]); setSections(newestFirst('sections', data.sections)); setAssignments(data.assignments); setSummaryData(data.summary); setFaculty(data.faculty); setRooms(Array.isArray(roomRows) ? roomRows : []) } catch (requestError) { setError(apiError(requestError, 'Unable to load sections.')) } finally { setLoading(false) } }, [setError])
+  const load = useCallback(async () => { setLoading(true); setError(''); try { const [data, roomRows] = await Promise.all([loadSources(), typeof roomService.getRooms === 'function' ? roomService.getRooms().catch(() => []) : Promise.resolve([])]); setSections(newestFirst('sections', data.sections)); setAssignments(data.assignments); setSummaryData(data.summary); setFaculty(data.faculty); setAllocationMasters({ courses: data.courses, branches: data.branches, years: data.years, semesters: data.semesters }); setRooms(Array.isArray(roomRows) ? roomRows : []) } catch (requestError) { setError(apiError(requestError, 'Unable to load sections.')) } finally { setLoading(false) } }, [setError])
   useEffect(() => { load() }, [load])
   const count = (sectionId) => assignments.filter((item) => String(item.sectionId) === String(sectionId)).length
 
@@ -270,6 +273,14 @@ function SectionList({ initialViewId = null }) {
           <p>{filtered.length} records</p>
         </div>
         <div className="directory-export-actions">
+          <button
+            type="button"
+            className="section-auto-allocate-trigger"
+            onClick={() => setShowAutoAllocate(true)}
+            disabled={loading || Boolean(error)}
+          >
+            <FiUsers /> Auto-Allocate & Roll Nos
+          </button>
           <ExportMenu rows={filtered.map(row => ({ ...row, currentStrength: Math.max(row.currentStrength, count(row.id)) }))} columns={sectionColumns} title="Sections" filename="sections" loading={loading || Boolean(error)} />
           {hasRooms
             ? <Link className="cm-button" to="/section-management/add"><FiPlus /> Add Section</Link>
@@ -366,6 +377,18 @@ function SectionList({ initialViewId = null }) {
       )}
     </section>
     {assigning && <AssignStudents section={assigning} faculty={faculty} assignments={assignments.filter((item) => String(item.sectionId) === String(assigning.id))} allAssignments={assignments} sections={sections} assignMany={assignStudents} assignTeacher={assignTeacher} remove={removeAssignment} close={() => setAssigning(null)} />}
+    {showAutoAllocate && (
+      <AutoAllocateModal
+        courses={scopeRecords(allocationMasters.courses)}
+        branches={scopeRecords(allocationMasters.branches, { courses: allocationMasters.courses })}
+        years={allocationMasters.years}
+        semesters={allocationMasters.semesters}
+        selectedCollegeId={selectedCollegeId}
+        selectedAcademicYearId={selectedAcademicYearId}
+        onClose={() => setShowAutoAllocate(false)}
+        onAllocated={load}
+      />
+    )}
     {confirmAction && <Confirm action={confirmAction} close={() => setConfirmAction(null)} confirm={confirm} busy={statusSaving} />}
     {viewId && <SectionDetails sectionId={viewId} onClose={closeView} />}
   </Page>

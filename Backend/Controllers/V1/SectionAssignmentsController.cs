@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BTech.DTOs.Sections;
+using BTech.Services;
 using BTech.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -106,6 +107,46 @@ namespace BTech.Controllers
         {
             await _service.RemoveStudentAsync(sectionId, studentId, GetUserId());
             return Ok(new { success = true, message = "Student removed from section successfully." });
+        }
+
+        [HttpGet("auto-allocate/preview")]
+        [Authorize(Roles = "SUPER_ADMIN,COLLEGE_ADMIN")]
+        public async Task<IActionResult> PreviewAutoAllocate(
+            [FromQuery] long? collegeId,
+            [FromQuery] long academicYearId,
+            [FromQuery] long courseId,
+            [FromQuery] long branchId,
+            [FromQuery] long? semesterId = null,
+            [FromQuery] string sortBy = "surname",
+            [FromQuery] string? rollPrefix = null,
+            [FromQuery] bool allowPartial = false)
+        {
+            var effectiveCollegeId = CollegeDataScope.Resolve(HttpContext, collegeId, required: true)!.Value;
+            var preview = await _service.PreviewAutoAllocateAsync(effectiveCollegeId, new AutoAllocateSectionsRequestDto
+            {
+                AcademicYearId = academicYearId,
+                CourseId = courseId,
+                BranchId = branchId,
+                SemesterId = semesterId,
+                SortBy = sortBy,
+                RollPrefix = rollPrefix,
+                AllowPartial = allowPartial
+            });
+            return Ok(new { success = true, data = preview });
+        }
+
+        [HttpPost("auto-allocate")]
+        [Authorize(Roles = "SUPER_ADMIN,COLLEGE_ADMIN")]
+        public async Task<IActionResult> AutoAllocate([FromQuery] long? collegeId, [FromBody] AutoAllocateSectionsRequestDto request)
+        {
+            var effectiveCollegeId = CollegeDataScope.Resolve(HttpContext, collegeId, required: true)!.Value;
+            var result = await _service.AutoAllocateAsync(effectiveCollegeId, request, GetUserId());
+            return Ok(new
+            {
+                success = true,
+                message = $"Allocated {result.AllocatedCount} student(s) into sections with sequential roll numbers.",
+                data = result
+            });
         }
 
         private long GetUserId()

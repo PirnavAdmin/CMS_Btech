@@ -1,0 +1,320 @@
+const PORTAL_CATALOG_META = {
+  dashboard: {
+    id: 'dashboard',
+    name: 'Dashboard',
+    category: 'Portal Overview',
+    description: 'View live academic dashboard widgets, alerts, and daily overview cards.',
+  },
+  my_profile: {
+    id: 'my_profile',
+    name: 'My Profile',
+    category: 'Portal Overview',
+    description: 'View personal profile, academic/employee details, and update login password.',
+  },
+  notifications: {
+    id: 'notifications',
+    name: 'Notifications & Circulars',
+    category: 'Portal Overview',
+    description: 'Read institutional notices, class announcements, and important alerts.',
+  },
+  academic_settings: {
+    id: 'academic_settings',
+    name: 'Portal Settings',
+    category: 'Portal Overview',
+    description: 'Manage personal portal preferences and account security settings.',
+  },
+  subjects: {
+    id: 'subjects',
+    name: 'Subjects & Academics',
+    category: 'Academics & Learning',
+    description: 'View enrolled/assigned subjects, course credits, and faculty mapping.',
+  },
+  syllabus_management: {
+    id: 'syllabus_management',
+    name: 'Syllabus Library',
+    category: 'Academics & Learning',
+    description: 'Browse unit-wise syllabus documents, reference books, and learning outcomes.',
+  },
+  timetable: {
+    id: 'timetable',
+    name: 'My Timetable',
+    category: 'Academics & Learning',
+    description: 'View published class, lab, and faculty/section weekly schedules.',
+  },
+  materials: {
+    id: 'materials',
+    name: 'Study Materials',
+    category: 'Academics & Learning',
+    description: 'Access lecture notes, reference files, and faculty-shared study material.',
+  },
+  electives: {
+    id: 'electives',
+    name: 'Elective Preferences',
+    category: 'Academics & Learning',
+    description: 'View or manage department elective selections and approvals.',
+  },
+  student_profiles: {
+    id: 'student_profiles',
+    name: 'My Students / Directory',
+    category: 'Students & Attendance',
+    description: 'View assigned student rosters, roll numbers, and academic records.',
+  },
+  student_attendance: {
+    id: 'student_attendance',
+    name: 'Student Attendance',
+    category: 'Students & Attendance',
+    description: 'Track or mark subject-wise and daily session student attendance.',
+  },
+  faculty_directory: {
+    id: 'faculty_directory',
+    name: 'Faculty Directory',
+    category: 'Students & Attendance',
+    description: 'Browse department faculty profiles and contact directory.',
+  },
+  faculty_attendance: {
+    id: 'faculty_attendance',
+    name: 'My Attendance',
+    category: 'Attendance & Leave',
+    description: 'View personal biometric/shift attendance summary and logs.',
+  },
+  faculty_leaves: {
+    id: 'faculty_leaves',
+    name: 'Leave Management',
+    category: 'Attendance & Leave',
+    description: 'Apply for leaves and view leave balance and approval status.',
+  },
+  examinations: {
+    id: 'examinations',
+    name: 'Examinations',
+    category: 'Exams & Results',
+    description: 'View exam schedules, hall tickets, and assessment timelines.',
+  },
+  marks: {
+    id: 'marks',
+    name: 'Marks Entry',
+    category: 'Exams & Results',
+    description: 'Enter and verify internal/mid-term and lab assessment marks.',
+  },
+  results: {
+    id: 'results',
+    name: 'Grades & Results',
+    category: 'Exams & Results',
+    description: 'View published semester results, SGPA/CGPA, and grade sheets.',
+  },
+  fees: {
+    id: 'fees',
+    name: 'Fee Management',
+    category: 'Finance & Campus Services',
+    description: 'View tuition fee ledger, due balances, and download payment receipts.',
+  },
+  library: {
+    id: 'library',
+    name: 'Library Services',
+    category: 'Finance & Campus Services',
+    description: 'Search books, track issued items, or manage library circulation.',
+  },
+  meetings_events: {
+    id: 'meetings_events',
+    name: 'Meetings & Events',
+    category: 'Campus & Coordination',
+    description: 'View academic meetings, workshops, and institutional event calendars.',
+  },
+  placement: {
+    id: 'placement',
+    name: 'Placement Coordination',
+    category: 'Campus & Coordination',
+    description: 'View placement drives, eligibility lists, and training schedules.',
+  },
+}
+
+const buildPortalList = (entries) =>
+  entries.map(({ id, category, name, description }) => ({
+    ...PORTAL_CATALOG_META[id],
+    ...(category ? { category } : {}),
+    ...(name ? { name } : {}),
+    ...(description ? { description } : {}),
+  }))
+
+export const STUDENT_PORTAL_MODULES = buildPortalList([
+  { id: 'dashboard', category: 'Student Portal — Overview & Profile', name: 'Dashboard' },
+  { id: 'my_profile', category: 'Student Portal — Overview & Profile', name: 'My Profile & Password Setup' },
+  { id: 'notifications', category: 'Student Portal — Overview & Profile', name: 'Announcements & Notices' },
+  { id: 'academic_settings', category: 'Student Portal — Overview & Profile', name: 'Portal Settings' },
+  { id: 'subjects', category: 'Student Portal — Academics', name: 'My Academics / Subjects' },
+  { id: 'syllabus_management', category: 'Student Portal — Academics', name: 'Syllabus' },
+  { id: 'timetable', category: 'Student Portal — Academics', name: 'My Timetable' },
+  { id: 'materials', category: 'Student Portal — Academics', name: 'Study Materials' },
+  { id: 'student_attendance', category: 'Student Portal — Academics', name: 'My Attendance' },
+  { id: 'examinations', category: 'Student Portal — Academics', name: 'Examinations' },
+  { id: 'results', category: 'Student Portal — Academics', name: 'Grades & Results' },
+  { id: 'fees', category: 'Student Portal — Finance & Campus Services', name: 'Fee Management' },
+  { id: 'library', category: 'Student Portal — Finance & Campus Services', name: 'Library' },
+])
+
+export const FACULTY_PORTAL_MODULES = buildPortalList([
+  { id: 'dashboard', category: 'Faculty Portal — Workspace', name: 'Dashboard' },
+  { id: 'my_profile', category: 'Faculty Portal — Workspace', name: 'My Profile' },
+  { id: 'notifications', category: 'Faculty Portal — Workspace', name: 'Notifications' },
+  { id: 'student_profiles', category: 'Faculty Portal — Teaching & Students', name: 'My Students' },
+  { id: 'subjects', category: 'Faculty Portal — Teaching & Students', name: 'My Subjects' },
+  { id: 'syllabus_management', category: 'Faculty Portal — Teaching & Students', name: 'Syllabus Library' },
+  { id: 'timetable', category: 'Faculty Portal — Teaching & Students', name: 'My Timetable' },
+  { id: 'materials', category: 'Faculty Portal — Teaching & Students', name: 'Study Materials' },
+  { id: 'electives', category: 'Faculty Portal — Teaching & Students', name: 'Elective Approvals' },
+  { id: 'student_attendance', category: 'Faculty Portal — Attendance & Evaluations', name: 'Student Attendance' },
+  { id: 'faculty_attendance', category: 'Faculty Portal — Attendance & Evaluations', name: 'My Attendance' },
+  { id: 'faculty_leaves', category: 'Faculty Portal — Attendance & Evaluations', name: 'Leave Management' },
+  { id: 'examinations', category: 'Faculty Portal — Attendance & Evaluations', name: 'Exams' },
+  { id: 'marks', category: 'Faculty Portal — Attendance & Evaluations', name: 'Marks Entry' },
+  { id: 'results', category: 'Faculty Portal — Attendance & Evaluations', name: 'Grades & Results' },
+  { id: 'meetings_events', category: 'Faculty Portal — Campus & Coordination', name: 'Meetings & Events' },
+  { id: 'placement', category: 'Faculty Portal — Campus & Coordination', name: 'Placement Coordination' },
+])
+
+export const LIBRARIAN_PORTAL_MODULES = buildPortalList([
+  { id: 'dashboard', category: 'Library Portal — Workspace', name: 'Dashboard' },
+  { id: 'my_profile', category: 'Library Portal — Workspace', name: 'My Profile' },
+  { id: 'library', category: 'Library Portal — Operations', name: 'Library Catalog & Circulation' },
+  { id: 'student_profiles', category: 'Library Portal — Operations', name: 'Student Borrowers Lookup' },
+  { id: 'faculty_directory', category: 'Library Portal — Operations', name: 'Faculty Directory' },
+  { id: 'notifications', category: 'Library Portal — Operations', name: 'Notifications & Notices' },
+])
+
+const STUDENT_ROLE_CODES = new Set(['STUDENT', 'CLASS_REP', 'CLASS_REPRESENTATIVE', 'CR'])
+const FACULTY_ROLE_CODES = new Set([
+  'FACULTY', 'TEACHING_FACULTY', 'PROFESSOR', 'ASSISTANT_PROFESSOR', 'ASST_PROF',
+  'ASSOCIATE_PROFESSOR', 'ASSOC_PROF', 'LECTURER', 'LAB_FACULTY',
+])
+const LIBRARIAN_ROLE_CODES = new Set(['LIBRARIAN', 'LIBRARY_ADMIN', 'ASSISTANT_LIBRARIAN'])
+
+const normalizeRoleCode = (role) => String(role?.code || role?.roleCode || '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+
+export const resolvePortalScopeKey = (role) => {
+  const code = normalizeRoleCode(role)
+  const name = String(role?.name || role?.roleName || '').trim().toUpperCase()
+  if (STUDENT_ROLE_CODES.has(code) || code.startsWith('STUDENT_') || /\bSTUDENT\b|\bCLASS REP/i.test(name)) {
+    return 'student'
+  }
+  if (FACULTY_ROLE_CODES.has(code) || (role?.category === 'Teaching' && !['HOD', 'PRINCIPAL', 'DEAN'].includes(code))) {
+    return 'faculty'
+  }
+  if (LIBRARIAN_ROLE_CODES.has(code) || /\bLIBRARIAN\b/i.test(name)) {
+    return 'librarian'
+  }
+  return 'admin'
+}
+
+export const getRoleEligibleModules = (role, catalog) => {
+  const scope = resolvePortalScopeKey(role)
+  if (scope === 'student') return STUDENT_PORTAL_MODULES
+  if (scope === 'faculty') return FACULTY_PORTAL_MODULES
+  if (scope === 'librarian') return LIBRARIAN_PORTAL_MODULES
+  return catalog
+}
+
+export const getRoleScopeNotice = (role) => {
+  const scope = resolvePortalScopeKey(role)
+  if (scope === 'student') {
+    return 'Showing Student Portal screens only. Administrative modules are hidden for Student / CR roles; use CR preset to grant extra student-level actions.'
+  }
+  if (scope === 'faculty') {
+    return 'Showing Faculty Portal screens only. College-wide administration and finance modules remain excluded.'
+  }
+  if (scope === 'librarian') {
+    return 'Showing Library & staff workspace screens only.'
+  }
+  return null
+}
+
+export const getRolePermissionPresets = (role) => {
+  const scope = resolvePortalScopeKey(role)
+  if (scope === 'student') {
+    return [
+      { id: 'student', label: 'Student Standard' },
+      { id: 'cr', label: 'CR / Class Rep' },
+      { id: 'read', label: 'Read Only' },
+      { id: 'full', label: 'Full Portal' },
+    ]
+  }
+  if (scope === 'faculty') {
+    return [
+      { id: 'faculty', label: 'Faculty Standard' },
+      { id: 'read', label: 'Read Only' },
+      { id: 'full', label: 'Full Portal' },
+    ]
+  }
+  if (scope === 'librarian') {
+    return [
+      { id: 'librarian', label: 'Librarian Standard' },
+      { id: 'read', label: 'Read Only' },
+      { id: 'full', label: 'Full Portal' },
+    ]
+  }
+  return [
+    { id: 'hod', label: 'HOD Standard' },
+    { id: 'faculty', label: 'Faculty Standard' },
+    { id: 'read', label: 'Read Only' },
+    { id: 'full', label: 'Full Access' },
+  ]
+}
+
+export const buildPortalPresetPermissions = (presetName, visibleModules, fullCatalog) => {
+  const scopeModules = Array.isArray(visibleModules) && visibleModules.length ? visibleModules : fullCatalog
+  const emptyAll = {}
+  fullCatalog.forEach((mod) => {
+    emptyAll[mod.id] = { view: false, create: false, edit: false, delete: false, export: false }
+  })
+  scopeModules.forEach((mod) => {
+    emptyAll[mod.id] = { view: false, create: false, edit: false, delete: false, export: false }
+  })
+
+  if (presetName === 'full') {
+    scopeModules.forEach((mod) => {
+      emptyAll[mod.id] = { view: true, create: true, edit: true, delete: true, export: true }
+    })
+    return emptyAll
+  }
+
+  if (presetName === 'read') {
+    scopeModules.forEach((mod) => {
+      emptyAll[mod.id] = { view: true, create: false, edit: false, delete: false, export: true }
+    })
+    return emptyAll
+  }
+
+  if (presetName === 'student' || presetName === 'cr') {
+    const crEditIds = presetName === 'cr' ? new Set(['notifications', 'student_attendance']) : new Set()
+    const exportIds = new Set(['syllabus_management', 'timetable', 'materials', 'results', 'fees'])
+    scopeModules.forEach((mod) => {
+      const canEdit = crEditIds.has(mod.id)
+      emptyAll[mod.id] = {
+        view: true,
+        create: canEdit,
+        edit: canEdit,
+        delete: false,
+        export: exportIds.has(mod.id) || canEdit,
+      }
+    })
+    return emptyAll
+  }
+
+  if (presetName === 'librarian') {
+    const editIds = new Set(['library'])
+    scopeModules.forEach((mod) => {
+      const canEdit = editIds.has(mod.id)
+      emptyAll[mod.id] = { view: true, create: canEdit, edit: canEdit, delete: false, export: true }
+    })
+    return emptyAll
+  }
+
+  if (presetName === 'faculty') {
+    const editIds = new Set(['student_attendance', 'marks', 'materials', 'faculty_leaves'])
+    scopeModules.forEach((mod) => {
+      const canEdit = editIds.has(mod.id)
+      emptyAll[mod.id] = { view: true, create: canEdit, edit: canEdit, delete: false, export: true }
+    })
+    return emptyAll
+  }
+
+  return null
+}

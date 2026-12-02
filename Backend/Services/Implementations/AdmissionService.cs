@@ -167,6 +167,10 @@ namespace BTech.Services.Implementations
             var declaredCollege = await _context.Database.GetDbConnection().ExecuteScalarAsync<long?>(
                 "SELECT AcademicCollegeId FROM studentadmissions WHERE AdmissionId=@admissionId",
                 new { admissionId },transaction.GetDbTransaction());
+            var admissionScope = await _context.Database.GetDbConnection().QuerySingleOrDefaultAsync<(long? CourseId, long? BranchId)>(
+                "SELECT AcademicCourseId AS CourseId, AcademicBranchId AS BranchId FROM studentadmissions WHERE AdmissionId=@admissionId",
+                new { admissionId }, transaction.GetDbTransaction());
+
             var collegeId = student != null && student.CollegeId > 0
                 ? student.CollegeId
                 : declaredCollege ?? approver?.college_id ?? creator?.college_id;
@@ -285,6 +289,8 @@ namespace BTech.Services.Implementations
                     {
                         AdmissionId = admission.AdmissionId,
                         CollegeId = collegeId.Value,
+                        CourseId = admissionScope.CourseId,
+                        BranchId = admissionScope.BranchId,
                         StudentCode = admissionNo,
                         FullName = fullNameForStudent,
                         Gender = admission.Gender,
@@ -307,6 +313,8 @@ namespace BTech.Services.Implementations
                         throw new InvalidOperationException("Existing student college conflicts with the admission college.");
                     if (student.UserId.HasValue)
                         throw new InvalidOperationException("Student account link changed during provisioning. Retry after checking the current record.");
+                    student.CourseId ??= admissionScope.CourseId;
+                    student.BranchId ??= admissionScope.BranchId;
                 }
 
                 // The account receives a random unshared initial secret. The student sets

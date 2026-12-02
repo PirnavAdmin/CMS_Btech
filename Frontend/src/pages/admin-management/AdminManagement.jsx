@@ -53,6 +53,12 @@ import './AdminManagement.css'
 import { selectedCollegeId as readSelectedCollegeId, createCollegeScope } from '../../utils/collegeScope.js'
 import CreateCollegeForm from './CreateCollegeForm.jsx'
 import { SYSTEM_MODULES as systemPermissionModules } from './systemPermissionModules.js'
+import {
+  getRoleEligibleModules,
+  getRolePermissionPresets,
+  getRoleScopeNotice,
+  buildPortalPresetPermissions,
+} from './rolePortalModules.js'
 
 // AcademicYearManagement screen and private helpers.
 const AcademicYearManagementScreen = (() => {
@@ -4021,7 +4027,7 @@ const organizationRecordsFrom = response => {
   return []
 }
 const grantEnabled = value => value === true || value === 1 || value === '1' || String(value).toLowerCase() === 'true'
-const countVisiblePermissions = permissions => SYSTEM_MODULES.reduce((count, module) =>
+const countVisiblePermissions = (permissions, modules = SYSTEM_MODULES) => modules.reduce((count, module) =>
   count + Object.values(permissions?.[module.id] || {}).filter(grantEnabled).length, 0)
 const mergeScopedRolePermissions = (base = {}, scoped = []) => {
   const rows = Array.isArray(scoped) ? scoped : Array.isArray(scoped?.permissions) ? scoped.permissions : []
@@ -5541,7 +5547,7 @@ function RolesAndDesignationsWorkspace() {
   const handleToggleCategoryAll = (category) => {
     if (!canEditAccess) return
     setEditingPermissionsRole((prev) => {
-      const categoryModules = SYSTEM_MODULES.filter((m) => m.category === category)
+      const categoryModules = visibleMatrixModules.filter((m) => m.category === category)
       const allCategoryActive = categoryModules.every((mod) => {
         const modPerm = prev.permissions?.[mod.id] || {}
         return PERMISSION_ACTIONS.every((act) => modPerm[act.id])
@@ -5566,11 +5572,14 @@ function RolesAndDesignationsWorkspace() {
 
   const handleApplyPreset = (presetName) => {
     if (!canEditAccess || !editingPermissionsRole) return
-    let newPerms = {}
-    if (presetName === 'full') newPerms = fullAccessPermissions()
-    if (presetName === 'read') newPerms = readOnlyPermissions()
-    if (presetName === 'hod') newPerms = hodPresetPermissions()
-    if (presetName === 'faculty') newPerms = facultyPresetPermissions()
+    const portalPresetPerms = buildPortalPresetPermissions(presetName, visibleMatrixModules, SYSTEM_MODULES)
+    let newPerms = portalPresetPerms || {}
+    if (!portalPresetPerms) {
+      if (presetName === 'full') newPerms = fullAccessPermissions()
+      if (presetName === 'read') newPerms = readOnlyPermissions()
+      if (presetName === 'hod') newPerms = hodPresetPermissions()
+      if (presetName === 'faculty') newPerms = facultyPresetPermissions()
+    }
 
     setEditingPermissionsRole((prev) => ({
       ...prev,
@@ -5605,7 +5614,8 @@ function RolesAndDesignationsWorkspace() {
         if (!isCollegeAdminRole(editingPermissionsRole) || !selectedOrganization?.active || organizationLoadError || !permissionCollegeId) {
           throw new Error('Select an active organization before saving permissions.')
         }
-        const grants = SYSTEM_MODULES.map(module => {
+        const matrixModules = [...new Map([...SYSTEM_MODULES, ...visibleMatrixModules].map(mod => [mod.id, mod])).values()]
+        const grants = matrixModules.map(module => {
           const permission = editingPermissionsRole.permissions?.[module.id] || {}
           return {
             moduleKey: module.id,
@@ -6019,25 +6029,40 @@ function RolesAndDesignationsWorkspace() {
     return activeDataset.slice(start, start + pageSize)
   }, [activeDataset, currentPage, pageSize])
 
+  const visibleMatrixModules = useMemo(
+    () => getRoleEligibleModules(editingPermissionsRole, SYSTEM_MODULES),
+    [editingPermissionsRole],
+  )
+
+  const roleScopeNotice = useMemo(
+    () => getRoleScopeNotice(editingPermissionsRole),
+    [editingPermissionsRole],
+  )
+
+  const rolePresets = useMemo(
+    () => getRolePermissionPresets(editingPermissionsRole),
+    [editingPermissionsRole],
+  )
+
   // Group modules for permission modal
   const moduleCategories = useMemo(() => {
     const groups = {}
-    SYSTEM_MODULES.forEach((mod) => {
+    visibleMatrixModules.forEach((mod) => {
       if (!groups[mod.category]) groups[mod.category] = []
       groups[mod.category].push(mod)
     })
     return Object.entries(groups)
-  }, [])
+  }, [visibleMatrixModules])
 
   // Active permissions count in modal
   const totalPossiblePerms = useMemo(() => {
-    return SYSTEM_MODULES.length * PERMISSION_ACTIONS.length
-  }, [])
+    return visibleMatrixModules.length * PERMISSION_ACTIONS.length
+  }, [visibleMatrixModules])
 
   const grantedPermsCount = useMemo(() => {
     if (!editingPermissionsRole?.permissions) return 0
-    return countVisiblePermissions(editingPermissionsRole.permissions)
-  }, [editingPermissionsRole])
+    return countVisiblePermissions(editingPermissionsRole.permissions, visibleMatrixModules)
+  }, [editingPermissionsRole, visibleMatrixModules])
 
   // Correct ASSIGNED count: represents actual explicitly assigned staff records
   const assignedCount = useMemo(() => {
@@ -6237,7 +6262,8 @@ function RolesAndDesignationsWorkspace() {
                 </thead>
                 <tbody>
                   {paginatedData.map((role) => {
-                    const activePermCount = countVisiblePermissions(role.permissions)
+                    const roleEligibleMods = getRoleEligibleModules(role, SYSTEM_MODULES)
+                    const activePermCount = countVisiblePermissions(role.permissions, roleEligibleMods)
                     const visual = getRoleVisualConfig(role)
                     const RoleIcon = visual.icon
                     const assignedStaffCount = roleStaffCountMap[String(role.id)] || roleStaffCountMap[String(role.roleId)] || 0
@@ -7098,23 +7124,28 @@ function RolesAndDesignationsWorkspace() {
               <div className="rbac-matrix-sub-toolbar">
                 <div className="rbac-presets-strip" role="group" aria-label="Permission presets">
                   <span className="rbac-preset-caption">Quick Presets:</span>
-                  <button type="button" className="rbac-preset-chip" disabled={!canEditAccess || isSavingPerms} onClick={() => handleApplyPreset('hod')}>
-                    HOD Standard
-                  </button>
-                  <button type="button" className="rbac-preset-chip" disabled={!canEditAccess || isSavingPerms} onClick={() => handleApplyPreset('faculty')}>
-                    Faculty Standard
-                  </button>
-                  <button type="button" className="rbac-preset-chip" disabled={!canEditAccess || isSavingPerms} onClick={() => handleApplyPreset('read')}>
-                    Read Only
-                  </button>
-                  <button type="button" className="rbac-preset-chip" disabled={!canEditAccess || isSavingPerms} onClick={() => handleApplyPreset('full')}>
-                    Full Access
-                  </button>
+                  {rolePresets.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className="rbac-preset-chip"
+                      disabled={!canEditAccess || isSavingPerms}
+                      onClick={() => handleApplyPreset(preset.id)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
                 </div>
                 <div className="rbac-legend-strip">
                   <span>Granting Create/Edit/Delete/Export auto-enables View</span>
                 </div>
               </div>
+
+              {roleScopeNotice && (
+                <div className="rbac-modal-info-banner" style={{ margin: '10px 16px 0', padding: '10px 14px', borderRadius: '8px', background: '#f0f7ff', border: '1px solid #bfdbfe', color: '#1e3a8a', fontSize: '13px' }}>
+                  <span>{roleScopeNotice}</span>
+                </div>
+              )}
 
               {isSuperAdmin && (
                 <table className="rbac-org-admin-modal-context" aria-label="Organization permission assignment">
