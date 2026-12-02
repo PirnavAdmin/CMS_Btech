@@ -1,32 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 export default function useFacultyDashboard(service) {
-  const [snapshot, setSnapshot] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      setSnapshot(await service.getDashboardSnapshot())
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
-    } finally {
-      setLoading(false)
-    }
-  }, [service])
+  const [result, setResult] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
     service.getDashboardSnapshot()
-      .then(result => { if (active) setSnapshot(result) })
+      .then(snapshot => { if (active) setResult({ service, attempt, snapshot, error: '' }) })
       .catch(reason => {
-        if (active) setError(reason instanceof Error ? reason.message : String(reason))
+        if (active) setResult({ service, attempt, snapshot: null, error: reason instanceof Error ? reason.message : String(reason) })
       })
-      .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [service])
+  }, [service, attempt])
 
-  return { snapshot, loading, error, retry: load }
+  const current = result?.service === service && result.attempt === attempt ? result : null
+  return { snapshot: current?.snapshot, loading: !current, error: current?.error, retry: () => setAttempt(value => value + 1) }
 }

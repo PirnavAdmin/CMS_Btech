@@ -544,7 +544,7 @@ export const campusApi = {
   }),
 }
 
-const blobRequest = async (url, options = {}, retried = false) => {
+export const blobRequest = async (url, options = {}, retried = false) => {
   const token = getAccessToken()
   let response
   try { response = await fetch(url, { ...options, headers: { 'ngrok-skip-browser-warning': 'true', ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) } }) }
