@@ -1966,7 +1966,13 @@
 
 /* Staff shell: one spacing scale shared by every non-teaching screen. */
 #root .staff-portal-shell {
-  --staff-content-gutter: clamp(16px, 1.6vw, 24px);
+  --staff-content-gutter: clamp(16px, 1.5vw, 22px);
+  --staff-section-gap: 12px;
+  --staff-card-gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
 }
 
 #root .staff-portal-shell .portal-content {
@@ -2054,9 +2060,9 @@
 #root .staff-portal-shell .staff-portal-workspace {
   display: grid;
   align-content: start;
-  gap: 10px;
+  gap: var(--staff-section-gap);
   min-width: 0;
-  padding: 14px var(--staff-content-gutter) 24px;
+  padding: 12px var(--staff-content-gutter) 22px;
 }
 
 #root .staff-portal-shell .staff-portal-workspace > * {
@@ -2076,7 +2082,14 @@
   max-width: 1440px;
   min-width: 0;
   margin: 0 auto;
-  padding: 0 0 20px;
+  padding: 0;
+}
+
+/* Let each parent grid own the space between sections. Page level margins
+   previously stacked on top of grid gaps, most noticeably on My Profile. */
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading, .sl-head, .tk-head, .dr-head, .nt-head, .me-head, .sd-heading),
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-profile-top-card, .sp-profile-grid, .sp-calendar-box, .sl-grid, .tk-stats, .dr-stats, .nt-stats, .me-stats, .sd-summary-grid, .sl-toolbar, .tk-toolbar, .dr-toolbar, .nt-toolbar, .me-toolbar, .sd-toolbar) {
+  margin-bottom: 0;
 }
 
 #root .staff-portal-shell .staff-portal-workspace :is(.sp-heading, .sl-head, .tk-head, .dr-head, .nt-head, .me-head, .sd-heading) {
@@ -2102,7 +2115,11 @@
 }
 
 #root .staff-portal-shell .staff-portal-workspace :is(.sp-dashboard, .sp-profile-grid, .sp-lists-grid) {
-  gap: 12px;
+  gap: var(--staff-card-gap);
+}
+
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-profile-top-card, .sp-welcome-card) {
+  padding: 18px 20px;
 }
 
 #root .staff-portal-shell .sp-dashboard-page > .sp-heading {
@@ -2144,8 +2161,7 @@
 }
 
 #root .staff-portal-shell .staff-portal-workspace :is(.sl-grid, .tk-stats, .dr-stats, .nt-stats, .me-stats, .sd-summary-grid) {
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: var(--staff-card-gap);
 }
 
 #root .staff-portal-shell .staff-portal-workspace :is(.tk-list, .dr-days.list, .nt-list, .me-list) {
@@ -2154,7 +2170,6 @@
 
 #root .staff-portal-shell .staff-portal-workspace :is(.sl-toolbar, .tk-toolbar, .dr-toolbar, .nt-toolbar, .me-toolbar, .sd-toolbar) {
   gap: 10px;
-  margin-bottom: 12px;
 }
 
 #root .staff-portal-shell .staff-portal-workspace :is(.sl-filters, .tk-filters, .nt-filters, .me-filters) {
@@ -2268,10 +2283,6 @@
   #root .staff-portal-shell .staff-portal-workspace {
     gap: 9px;
     padding: 10px 12px 18px;
-  }
-
-  #root .staff-portal-shell .staff-portal-workspace :is(.sp-heading, .sl-head, .tk-head, .dr-head, .nt-head, .me-head, .sd-heading) {
-    margin-bottom: 10px;
   }
 
   #root .staff-portal-shell .sp-dashboard-page .sp-welcome-card {

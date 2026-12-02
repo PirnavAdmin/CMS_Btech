@@ -10,9 +10,12 @@ import {
   UPCOMING_MEETINGS,
 } from './staffSampleData.js'
 import './staff-portal.css'
+import { getStaffEmployeeIdentity } from './staffPortalConfig.js'
+import { formatEmployeeShift } from './staffLocalAttendanceService.js'
 
 export default function StaffDashboard() {
-  const userName = getAuthStorage()?.getItem('btech-user-name')?.trim() || STAFF_USER.name
+  const identity = getStaffEmployeeIdentity()
+  const userName = identity.name || getAuthStorage()?.getItem('btech-user-name')?.trim() || STAFF_USER.name
 
   // Interactive local states
   const [selectedNotice, setSelectedNotice] = useState(null)
@@ -23,7 +26,7 @@ export default function StaffDashboard() {
       {/* Page Header */}
       <header className="sp-heading">
         <div>
-          <p className="sp-eyebrow">DIGITAL CAMPUS / NON-TEACHING STAFF</p>
+          <p className="sp-eyebrow">DIGITAL CAMPUS / {identity.department || 'NON-TEACHING STAFF'}</p>
           <h1>Dashboard</h1>
           <p>
             Welcome back, {userName}. Review your shifts, pending lab
@@ -38,12 +41,12 @@ export default function StaffDashboard() {
             <div className="sp-welcome-content">
               <div className="sp-welcome-greeting">
                 <h2>Welcome back, {userName}</h2>
-                <span className="sp-chip-role">{STAFF_USER.designation}</span>
+                <span className="sp-chip-role">{identity.designation || STAFF_USER.designation}</span>
               </div>
 
               <div className="sp-welcome-line">
                 <FiClock aria-hidden="true" />
-                <span>Chemistry Lab · Morning shift</span>
+                <span>{identity.department || STAFF_USER.department} · {formatEmployeeShift(identity.shift || STAFF_USER.shift)}</span>
               </div>
 
               <div className="sp-welcome-actions">

@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest'
+import { getStaffPortalNavigation } from './staffPortalConfig.js'
+import { readLabAssistantDemo, writeLabAssistantDemo } from './labAssistantDemoStore.js'
+import { LAB_SAMPLE_DATA } from './labAssistantSampleData.js'
+
+const keysFor = designation => getStaffPortalNavigation({ designation }).map(item => item.key)
+
+describe('designation and department portal scoping', () => {
+  afterEach(() => localStorage.clear())
+
+  it('keeps shared staff modules and grants lab modules only to lab roles', () => {
+    const lab = keysFor('Lab Assistant')
+    expect(lab).toContain('my-attendance')
+    expect(lab).toContain('my-laboratories')
+    expect(keysFor('Accountant')).toContain('documents')
+    expect(keysFor('Accountant')).not.toContain('my-laboratories')
+    expect(keysFor('System Administrator')).toContain('network-monitoring')
+    expect(keysFor('Network Assistant')).toContain('network-support')
+    expect(keysFor('Librarian')).toContain('book-issue-return')
+  })
+
+  it('honors assigned module permissions and employee-specific department data', () => {
+    const permitted = getStaffPortalNavigation({ designation: 'Lab Assistant', permissions: ['dashboard', 'my-attendance'] }).map(item => item.key)
+    expect(permitted).toEqual(['dashboard', 'my-attendance'])
+
+    const cse = { employeeId: 'CSE-01', departmentId: '11', department: 'CSE' }
+    const ece = { employeeId: 'ECE-01', departmentId: '12', department: 'ECE' }
+    const cseData = readLabAssistantDemo(cse)
+    const eceData = readLabAssistantDemo(ece)
+    expect(cseData.laboratories.length).toBeGreaterThan(0)
+    expect(cseData.laboratories.every(lab => lab.id.includes('CSE'))).toBe(true)
+    expect(eceData.laboratories.length).toBeGreaterThan(0)
+    expect(eceData.laboratories.every(lab => lab.id.includes('ECE'))).toBe(true)
+    writeLabAssistantDemo({ ...cseData, recentActivity: ['CSE-only activity'] }, cse)
+    expect(readLabAssistantDemo(ece).recentActivity).not.toContain('CSE-only activity')
+    expect(readLabAssistantDemo(cse).recentActivity).toContain('CSE-only activity')
+  })
+
+  it('restores and scopes the existing Science Laboratory sample data without deleting the legacy record', () => {
+    const employee = { employeeId: 'SCI-01', departmentId: 'SCI', department: 'Science Laboratory' }
+    const scopedKey = 'cms-lab-assistant-demo-v1:sci:sci-01'
+    localStorage.setItem('cms-lab-assistant-demo-v1', JSON.stringify({ ...LAB_SAMPLE_DATA, stockRequests: [], recentActivity: [] }))
+    const restored = readLabAssistantDemo(employee)
+    expect(restored.laboratories).toHaveLength(LAB_SAMPLE_DATA.laboratories.length)
+    expect(restored.timetable.length).toBeGreaterThan(0)
+    expect(restored.equipment.length).toBeGreaterThan(0)
+    expect(restored.maintenance.length).toBeGreaterThan(0)
+    expect(restored.stock.length).toBeGreaterThan(0)
+    expect(restored.practicals.length).toBeGreaterThan(0)
+    expect(restored.safety.length).toBeGreaterThan(0)
+    expect(localStorage.getItem('cms-lab-assistant-demo-v1')).not.toBeNull()
+    writeLabAssistantDemo(restored, employee)
+    expect(localStorage.getItem(scopedKey)).not.toBeNull()
+    expect(readLabAssistantDemo(employee).laboratories).toHaveLength(LAB_SAMPLE_DATA.laboratories.length)
+  })
+})

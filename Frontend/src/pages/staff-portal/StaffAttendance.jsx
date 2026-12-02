@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiChevronLeft, FiChevronRight, FiClock, FiEye, FiFileText, FiLogIn, FiLogOut, FiMapPin, FiRefreshCw, FiX } from 'react-icons/fi'
 import TablePagination, { PAGE_SIZE } from '../../components/TablePagination.jsx'
-import { monthKeyOf, monthLabelOf, shiftMonthKey, todayIso } from './staffRealtimeService.js'
+import { localDateIso as todayIso, localMonthKey as monthKeyOf, localMonthLabel as monthLabelOf, shiftLocalMonth as shiftMonthKey, formatEmployeeShift, getLocalAttendanceSnapshot, isLocalScheduledWorkday, recordLocalCheckIn, recordLocalCheckOut, resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { isCheckInDateAllowed, paginateAttendanceRecords, summarizeAttendance } from './staffAttendanceUtils.js'
-import useStaffPortal from './useStaffPortal.js'
 import './staff-attendance.css'
 
 const formatDate = (iso, options = { day: '2-digit', month: 'short', year: 'numeric' }) => {
@@ -16,29 +15,54 @@ const statusKey = status => String(status || 'not-marked').toLowerCase().replace
 const EMPTY_RECORDS = []
 
 export default function StaffAttendance() {
-  const [selectedMonthKey, setSelectedMonthKey] = useState(monthKeyOf)
+  const [employeeProfile] = useState(() => resolveLocalStaffEmployee())
+  const [selectedMonthKey, setSelectedMonthKey] = useState(() => {
+    const current = monthKeyOf()
+    const joiningMonth = employeeProfile.joiningDate.slice(0, 7)
+    return joiningMonth > current ? joiningMonth : current
+  })
+  const [now, setNow] = useState(() => new Date())
+  const [snapshot, setSnapshot] = useState(() => getLocalAttendanceSnapshot({ monthKey: selectedMonthKey, identity: employeeProfile }))
+  const [syncing, setSyncing] = useState(false)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [page, setPage] = useState(1)
   const [selectedDayRecord, setSelectedDayRecord] = useState(null)
   const [actionError, setActionError] = useState('')
   const [actionBusy, setActionBusy] = useState('')
   const [toast, setToast] = useState('')
-  const { snapshot, loading, syncing, error, now, refresh, actions } = useStaffPortal({ monthKey: selectedMonthKey })
+  const loading = false
+  const refresh = useCallback(() => {
+    setSyncing(true)
+    try {
+      const refreshed = getLocalAttendanceSnapshot({ monthKey: selectedMonthKey, now: new Date(), identity: employeeProfile })
+      setSnapshot(refreshed)
+      setNow(new Date())
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : 'Attendance could not be loaded from this browser.')
+    } finally {
+      setSyncing(false)
+    }
+  }, [selectedMonthKey, employeeProfile])
   const identity = snapshot?.identity
+  const shiftDisplay = formatEmployeeShift(identity?.shift)
   const hasMonthSnapshot = snapshot?.monthKey === selectedMonthKey
-  const apiError = hasMonthSnapshot ? snapshot?.apiHealth?.attendance : null
-  const attendanceRestricted = apiError === 'restricted'
-  const attendanceUnavailable = Boolean(hasMonthSnapshot && (!identity?.facultyId || (apiError && apiError !== 'ok')))
+  const attendanceUnavailable = Boolean(hasMonthSnapshot && (!identity?.facultyId || !identity?.joiningDate))
   const attendanceMonth = hasMonthSnapshot && !attendanceUnavailable ? snapshot?.attendanceMonth : null
   const monthLoading = loading || (Boolean(snapshot) && snapshot.monthKey !== selectedMonthKey)
   const counts = attendanceMonth?.counts || {}
   const summary = summarizeAttendance(counts)
   const monthRecords = attendanceMonth?.records || EMPTY_RECORDS
   const currentMonthKey = monthKeyOf(now)
+  const joiningMonthKey = identity?.joiningDate?.slice(0, 7) || ''
   const selectedMonthLabel = attendanceMonth?.monthLabel || monthLabelOf(selectedMonthKey)
   const isCurrentMonth = selectedMonthKey === currentMonthKey
   const today = todayIso(now)
   const todayAttendance = snapshot?.todayAttendance
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const filteredRecords = useMemo(() => monthRecords
     .filter(record => statusFilter === 'ALL' || statusKey(record.status) === statusKey(statusFilter))
@@ -56,10 +80,10 @@ export default function StaffAttendance() {
       ...Array.from({ length: attendanceMonth.totalDays }, (_, index) => {
         const dayNum = index + 1
         const date = `${attendanceMonth.monthKey}-${String(dayNum).padStart(2, '0')}`
-        return { key: date, date, dayNum, record: recordsByDate.get(date) }
+        return { key: date, date, dayNum, record: recordsByDate.get(date), beforeJoining: Boolean(identity?.joiningDate && date < identity.joiningDate) }
       }),
     ]
-  }, [attendanceMonth, monthRecords])
+  }, [attendanceMonth, monthRecords, identity])
 
   const showToast = message => {
     setToast(message)
@@ -68,7 +92,10 @@ export default function StaffAttendance() {
 
   const changeMonth = delta => {
     setPage(1)
-    setSelectedMonthKey(value => shiftMonthKey(value, delta))
+    const candidate = shiftMonthKey(selectedMonthKey, delta)
+    const bounded = joiningMonthKey && candidate < joiningMonthKey ? joiningMonthKey : candidate > currentMonthKey ? currentMonthKey : candidate
+    setSelectedMonthKey(bounded)
+    setSnapshot(getLocalAttendanceSnapshot({ monthKey: bounded, now: new Date(), identity: employeeProfile }))
   }
 
   const runPunchAction = async (kind) => {
@@ -79,8 +106,11 @@ export default function StaffAttendance() {
     }
     setActionBusy(kind)
     try {
-      if (kind === 'check-in') await actions.checkIn(today)
-      else await actions.checkOut()
+      const currentIdentity = snapshot?.identity
+      if (!currentIdentity) throw new Error('Employee sample profile is not available.')
+      if (kind === 'check-in') recordLocalCheckIn(currentIdentity, new Date())
+      else recordLocalCheckOut(currentIdentity, new Date())
+      setSnapshot(getLocalAttendanceSnapshot({ monthKey: selectedMonthKey, now: new Date(), identity: employeeProfile }))
       showToast(kind === 'check-in' ? 'Check-in recorded successfully.' : 'Check-out recorded successfully.')
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : 'The attendance action could not be completed.')
@@ -89,7 +119,8 @@ export default function StaffAttendance() {
     }
   }
 
-  const punchEnabled = Boolean(identity?.facultyId && todayAttendance?.available) && !monthLoading && !actionBusy
+  const hasJoined = !identity?.joiningDate || today >= identity.joiningDate
+  const punchEnabled = Boolean(identity?.facultyId && identity?.joiningDate && identity?.hasActiveShift && todayAttendance?.available && hasJoined && isLocalScheduledWorkday(today) && identity?.status?.toLowerCase() !== 'inactive') && !monthLoading && !actionBusy
   const checkInComplete = Boolean(todayAttendance?.checkedIn)
   const checkOutComplete = Boolean(todayAttendance?.checkedOut)
   const recordCount = filteredRecords.length
@@ -107,20 +138,14 @@ export default function StaffAttendance() {
         </button>
       </header>
 
-      {(error || (apiError && apiError !== 'ok')) && (
-        <div className={`sa-alert ${attendanceRestricted ? 'is-restricted' : ''}`} role="alert">
-          <FiAlertCircle aria-hidden="true" />
-          <span>{attendanceRestricted ? 'Attendance records are restricted for this account. Contact your administrator to request access.' : 'Attendance records could not be fully loaded. Refresh to try again.'}</span>
-        </div>
-      )}
-      {!identity?.facultyId && snapshot && <div className="sa-alert" role="status"><FiAlertCircle aria-hidden="true" /><span>Your login is not linked to an employee attendance record yet. Attendance punches are unavailable until your administrator links the account.</span></div>}
+      {identity?.facultyId && !identity?.joiningDate && snapshot && <div className="sa-alert" role="status"><FiAlertCircle aria-hidden="true" /><span>Your employee profile does not include a valid Date of Joining. Attendance history and punches are unavailable until HR updates your profile.</span></div>}
       {actionError && <div className="sa-alert" role="alert"><FiAlertCircle aria-hidden="true" /><span>{actionError}</span></div>}
 
       <section className="sa-today" aria-labelledby="sa-today-title">
         <div className="sa-today-copy">
           <span className="sa-today-label"><FiClock aria-hidden="true" /> Today's shift</span>
           <h2 id="sa-today-title">{formatDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
-          <p><FiMapPin aria-hidden="true" /> {identity?.shift || 'Assigned shift'}{identity?.department ? ` · ${identity.department}` : ''}</p>
+          <p><FiMapPin aria-hidden="true" /> {shiftDisplay}{identity?.department ? ` · ${identity.department}` : ''}</p>
         </div>
         <div className="sa-punch-status">
           <span>Attendance status</span>
@@ -158,7 +183,7 @@ export default function StaffAttendance() {
             <p>{selectedMonthLabel} · Choose a recorded date to view its details.</p>
           </div>
           <div className="sa-month-controls">
-            <button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)} disabled={monthLoading || syncing}><FiChevronLeft /></button>
+            <button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)} disabled={monthLoading || syncing || Boolean(joiningMonthKey && selectedMonthKey <= joiningMonthKey)}><FiChevronLeft /></button>
             <span>{selectedMonthLabel}</span>
             <button type="button" aria-label="Next month" onClick={() => changeMonth(1)} disabled={isCurrentMonth || monthLoading || syncing}><FiChevronRight /></button>
           </div>
@@ -166,13 +191,13 @@ export default function StaffAttendance() {
 
         <div className="sa-calendar-grid" role="grid" aria-label={`${selectedMonthLabel} attendance calendar`}>
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <span className="sa-weekday" role="columnheader" key={day}>{day}</span>)}
-          {monthLoading && !attendanceMonth ? <div className="sa-calendar-loading" role="status">Loading attendance…</div> : attendanceUnavailable ? <div className="sa-calendar-loading" role="status">{attendanceRestricted ? 'Calendar unavailable for this account.' : 'Link your staff account to load attendance.'}</div> : monthCells.map(cell => {
+          {monthLoading && !attendanceMonth ? <div className="sa-calendar-loading" role="status">Loading attendance…</div> : attendanceUnavailable ? <div className="sa-calendar-loading" role="status">Employee attendance profile is unavailable.</div> : monthCells.map(cell => {
             if (cell.empty) return <span className="sa-calendar-blank" role="gridcell" key={cell.key} />
             const record = cell.record
             const isFuture = cell.date > today
             return (
-              <button type="button" role="gridcell" className={`sa-calendar-day is-${statusKey(record?.status || 'not-marked')} ${cell.date === today ? 'is-today' : ''} ${isFuture ? 'is-future' : ''}`} key={cell.key} onClick={() => record && setSelectedDayRecord(record)} disabled={!record || isFuture} aria-label={`${formatDate(cell.date)}, ${record?.status || 'No record'}${isFuture ? ', future date' : ''}`}>
-                <strong>{cell.dayNum}</strong><span>{record?.status || 'No record'}</span>
+              <button type="button" role="gridcell" className={`sa-calendar-day is-${statusKey(record?.status || 'not-marked')} ${cell.date === today ? 'is-today' : ''} ${isFuture ? 'is-future' : ''}`} key={cell.key} onClick={() => record && setSelectedDayRecord(record)} disabled={!record || isFuture || cell.beforeJoining} aria-label={`${formatDate(cell.date)}, ${cell.beforeJoining ? 'before date of joining' : record?.status || 'No record'}${isFuture ? ', future date' : ''}`}>
+                <strong>{cell.dayNum}</strong><span>{cell.beforeJoining ? 'Before joining' : record?.status || 'No record'}</span>
               </button>
             )
           })}
@@ -194,7 +219,7 @@ export default function StaffAttendance() {
             <thead><tr><th scope="col">Date</th><th scope="col">Day</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Hours</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
             <tbody>
               {monthLoading && !attendanceMonth ? <tr><td colSpan="7" className="sa-table-message">Loading attendance records…</td></tr>
-                : attendanceUnavailable ? <tr><td colSpan="7" className="sa-table-message">{attendanceRestricted ? 'You do not have permission to view attendance records.' : 'Link your staff account to load attendance records.'}</td></tr>
+                : attendanceUnavailable ? <tr><td colSpan="7" className="sa-table-message">Employee attendance profile is unavailable.</td></tr>
                   : pageRecords.length ? pageRecords.map(record => <tr key={record.date}>
                     <td><strong>{formatDate(record.date)}</strong></td><td>{record.day}</td><td>{record.checkIn}</td><td>{record.checkOut}</td><td>{record.hours}</td>
                     <td><span className={`sa-status sa-status--${statusKey(record.status)}`}>{record.status}</span></td>
@@ -210,7 +235,7 @@ export default function StaffAttendance() {
       {selectedDayRecord && <div className="sa-overlay" onClick={() => setSelectedDayRecord(null)}>
         <section className="sa-dialog" role="dialog" aria-modal="true" aria-labelledby="sa-detail-title" onClick={event => event.stopPropagation()}>
           <header><div><span className={`sa-status sa-status--${statusKey(selectedDayRecord.status)}`}>{selectedDayRecord.status}</span><h2 id="sa-detail-title">{selectedDayRecord.day}, {formatDate(selectedDayRecord.date)}</h2></div><button type="button" onClick={() => setSelectedDayRecord(null)} aria-label="Close attendance details"><FiX /></button></header>
-          <dl><div><dt>Check-in</dt><dd>{selectedDayRecord.checkIn}</dd></div><div><dt>Check-out</dt><dd>{selectedDayRecord.checkOut}</dd></div><div><dt>Worked hours</dt><dd>{selectedDayRecord.hours}</dd></div><div><dt>Shift</dt><dd>{identity?.shift || 'Assigned shift'}</dd></div><div className="sa-remarks"><dt>Remarks</dt><dd>{selectedDayRecord.remarks || 'No remarks recorded.'}</dd></div></dl>
+          <dl><div><dt>Check-in</dt><dd>{selectedDayRecord.checkIn}</dd></div><div><dt>Check-out</dt><dd>{selectedDayRecord.checkOut}</dd></div><div><dt>Worked hours</dt><dd>{selectedDayRecord.hours}</dd></div><div><dt>Shift</dt><dd>{shiftDisplay}</dd></div><div className="sa-remarks"><dt>Remarks</dt><dd>{selectedDayRecord.remarks || 'No remarks recorded.'}</dd></div></dl>
           <button type="button" className="sa-dialog-close" onClick={() => setSelectedDayRecord(null)}>Close</button>
         </section>
       </div>}
