@@ -49,7 +49,7 @@ function PlacementContent({ academic }) {
   const { data, state, reload, mutate } = useScopedModule(api.loadPlacements, scope, empty)
   const { canAction } = useScreenAccess()
   const [tab, setTab] = useState('drives')
-  const [filters, setFilters] = useState({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '' })
+  const [filters, setFilters] = useState({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [dialog, setDialog] = useState(null)
@@ -74,18 +74,20 @@ function PlacementContent({ academic }) {
   }))
   const filtered = rows.filter(row => {
     const rowDate = row.driveStartAt || row.scheduledAt || row.offerDate || row.appliedAt
-    return (!filters.query || [row.title, row.role, row.name, row.company, row.companyName, row.studentName, row.rollNumber, row.industry, row.contactPerson].some(value => String(value || '').toLowerCase().includes(filters.query.toLowerCase()))) &&
+    const searchFields = [row.title, row.driveCode, row.role, row.name, row.company, row.companyName, row.studentName, row.rollNumber, row.applicationNumber, row.industry, row.contactPerson, row.roundName, row.interviewerName, row.venue, row.jobLocation, row.location]
+    return (!filters.query || searchFields.some(value => String(value || '').toLowerCase().includes(filters.query.toLowerCase()))) &&
       (!filters.companyId || String(row.companyId) === filters.companyId) && (!filters.driveId || String(row.driveId) === filters.driveId) &&
       (!filters.branchId || String(row.branchId) === filters.branchId || row.eligibleBranches?.some(id => String(id) === filters.branchId)) &&
       (!filters.date || placementLocalInput(rowDate).slice(0, 10) === filters.date) && (!filters.round || row.roundName === filters.round) &&
-      (!filters.batch || String(row.batch) === filters.batch) && (!filters.eligibility || row.eligibilityStatus === filters.eligibility) &&
-      (!filters.status || String(tab === 'offers' ? row.offerStatus : row.status) === filters.status)
+      (!filters.batch || String(row.batch ?? '') === filters.batch) && (!filters.eligibility || row.eligibilityStatus === filters.eligibility) &&
+      (!filters.status || String(tab === 'offers' ? row.offerStatus : row.status) === filters.status) &&
+      (!filters.placementStatus || String(row.placementStatus) === filters.placementStatus)
   })
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pages)
   const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const changeFilter = (key, value) => { setFilters(current => ({ ...current, [key]: value })); setPage(1) }
-  const clearFilters = () => { setFilters({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '' }); setPage(1) }
+  const clearFilters = () => { setFilters({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' }); setPage(1) }
   const switchTab = next => { setTab(next); clearFilters() }
   const newRecord = (type, form = {}) => {
     if (!canCreate) return
@@ -181,7 +183,13 @@ function PlacementContent({ academic }) {
       )}
       <section className="placement-panel" aria-label={tabs.find(([key]) => key === tab)[1]}>
         <FilterPanel className="placement-filters" active={Object.entries(filters).some(([key, value]) => key !== 'query' && Boolean(value))} onClear={clearFilters}
-          search={<label className="placement-search"><FiSearch aria-hidden="true" /><input aria-label="Search placement records" placeholder="Search name, role, company or registration number" value={filters.query} onChange={event => changeFilter('query', event.target.value)} /></label>}
+          search={<label className="placement-search"><FiSearch aria-hidden="true" /><input aria-label="Search placement records" placeholder={({
+            drives: 'Search drive title, role, company or venue',
+            companies: 'Search company name, industry or contact person',
+            applications: 'Search student, roll number, role or company',
+            interviews: 'Search student, round, interviewer, role or company',
+            offers: 'Search student, offered role, company or location',
+          })[tab]} value={filters.query} onChange={event => changeFilter('query', event.target.value)} /></label>}
           leadingActions={tab === 'companies' ? (
             <div className="placement-status-pills" role="group" aria-label="Filter companies by status">
               {[['', 'All'], ['Active', 'Active'], ['Inactive', 'Inactive']].map(([value, title]) => (
@@ -199,8 +207,14 @@ function PlacementContent({ academic }) {
             {['drives', 'interviews'].includes(tab) && <label>Date<input type="date" value={filters.date} onChange={event => changeFilter('date', event.target.value)} /></label>}
             {tab === 'applications' && <FilterSelect name="Eligibility" value={filters.eligibility} options={['ELIGIBLE', 'NOT_ELIGIBLE', 'PENDING']} onChange={value => changeFilter('eligibility', value)} />}
             {tab === 'interviews' && <FilterSelect name="Round" value={filters.round} options={[...new Set(rows.map(row => row.roundName).filter(Boolean))]} onChange={value => changeFilter('round', value)} />}
-            {tab === 'offers' && <FilterSelect name="Batch" value={filters.batch} options={[...new Set(rows.map(row => String(row.batch)).filter(Boolean))]} onChange={value => changeFilter('batch', value)} />}
-            <FilterSelect name={tab === 'offers' ? 'Offer Status' : 'Status'} value={filters.status} options={[...new Set(rows.map(row => tab === 'offers' ? row.offerStatus : row.status).filter(Boolean))]} onChange={value => changeFilter('status', value)} />
+            {tab === 'offers' && <FilterSelect name="Batch" value={filters.batch} options={[...new Set(rows.map(row => row.batch).filter(value => value != null && String(value).trim() !== '').map(String))]} onChange={value => changeFilter('batch', value)} />}
+            <FilterSelect name={tab === 'offers' ? 'Offer Status' : 'Status'} value={filters.status} options={[...new Set([...(({
+              drives: ['Draft', 'Registration Open', 'Registration Closed', 'Ongoing', 'Completed', 'Cancelled'],
+              applications: ['Applied', 'Under Review', 'Shortlisted', 'Interview Scheduled', 'In Progress', 'On Hold', 'Selected', 'Rejected', 'Withdrawn'],
+              interviews: ['Scheduled', 'Completed', 'Cancelled', 'No Show'],
+              offers: ['NOT_ISSUED', 'ISSUED', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'REVOKED'],
+            })[tab] || []), ...rows.map(row => tab === 'offers' ? row.offerStatus : row.status).filter(Boolean)])]} onChange={value => changeFilter('status', value)} />
+            {tab === 'offers' && <FilterSelect name="Placement Status" value={filters.placementStatus} options={[...new Set(['Selected', 'Joined', 'On Hold', 'Rejected', ...rows.map(row => row.placementStatus).filter(Boolean)])]} onChange={value => changeFilter('placementStatus', value)} />}
           </>}
           actions={canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={tabs.find(([key]) => key === tab)[1]} filename={`placements-${tab}`} />} />
         <div className="placement-table-scroll"><table className="placement-table">
