@@ -46,7 +46,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
 
     public async Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, string? status, long? collegeId = null)
     {
-        var rows = await _repository.GetRolesAsync(Clean(search), Clean(category), ParseOptionalStatus(status));
+        var rows = await _repository.GetRolesAsync(Clean(search), Clean(category), ParseOptionalStatus(status), collegeId);
         if (collegeId.HasValue && collegeId.Value > 0)
         {
             rows = rows.Where(r => !string.Equals(r.Code, "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase)
@@ -61,7 +61,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     public async Task<AccessRoleDto> GetRoleAsync(long roleId, long? collegeId = null)
     {
         if (roleId <= 0) throw new ArgumentException("A valid role id is required.");
-        var role = await _repository.GetRoleAsync(roleId) ?? throw new KeyNotFoundException("Role not found.");
+        var role = await _repository.GetRoleAsync(roleId, collegeId) ?? throw new KeyNotFoundException("Role not found.");
         if (collegeId.HasValue && collegeId.Value > 0 &&
             (string.Equals(role.Code, "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase) ||
              string.Equals(role.Code, "SUPERADMIN", StringComparison.OrdinalIgnoreCase) ||
@@ -88,7 +88,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     public async Task<AccessRoleDto> CreateRoleAndPermissionsAsync(SaveAccessRoleRequest request, Dictionary<string, PermissionActionsDto> permissions, long? actorUserId, long? collegeId = null)
     {
         NormalizeAndValidateRole(request);
-        if (await _repository.RoleNameExistsAsync(request.Name)) throw new InvalidOperationException("Role name already exists.");
+        if (await _repository.RoleNameExistsAsync(request.Name, collegeId: collegeId)) throw new InvalidOperationException("Role name already exists.");
         if (await _repository.RoleCodeExistsAsync(request.Code)) throw new InvalidOperationException("A role with this code already exists.");
         var unsupported = permissions.Keys.FirstOrDefault(key => !SupportedModuleKeys.Contains(key));
         if (unsupported != null) throw new ArgumentException($"Unsupported permission module '{unsupported}'.");
@@ -194,7 +194,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     public async Task<DesignationDto> CreateDesignationAsync(long collegeId, SaveDesignationRequest request, long? actorUserId)
     {
         EnsureCollege(collegeId);
-        await NormalizeAndValidateDesignationAsync(request);
+        await NormalizeAndValidateDesignationAsync(request, collegeId);
         if (await _repository.DesignationCodeExistsAsync(collegeId, request.Code))
             throw new InvalidOperationException("A designation with this code already exists.");
         var id = await _repository.CreateDesignationAsync(collegeId, request, ParseRequiredStatus(request.Status), actorUserId);
@@ -205,7 +205,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     public async Task<DesignationDto> UpdateDesignationAsync(long designationId, long collegeId, SaveDesignationRequest request, long? actorUserId)
     {
         await GetDesignationAsync(designationId, collegeId);
-        await NormalizeAndValidateDesignationAsync(request);
+        await NormalizeAndValidateDesignationAsync(request, collegeId);
         if (await _repository.DesignationCodeExistsAsync(collegeId, request.Code, designationId))
             throw new InvalidOperationException("A designation with this code already exists.");
         if (!await _repository.UpdateDesignationAsync(designationId, collegeId, request, ParseRequiredStatus(request.Status), actorUserId))
@@ -253,7 +253,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         };
     }
 
-    private async Task NormalizeAndValidateDesignationAsync(SaveDesignationRequest request)
+    private async Task NormalizeAndValidateDesignationAsync(SaveDesignationRequest request, long collegeId)
     {
         request.Title = request.Title?.Trim() ?? string.Empty;
         request.Code = request.Code?.Trim().ToUpperInvariant() ?? string.Empty;
@@ -267,7 +267,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         if (!DesignationLevels.Contains(request.Level)) throw new ArgumentException("A valid hierarchy level band is required.");
         ParseRequiredStatus(request.Status);
         if (request.DefaultRoleId.HasValue && request.DefaultRoleId.Value > 0)
-            await GetRoleAsync(request.DefaultRoleId.Value);
+            await GetRoleAsync(request.DefaultRoleId.Value, collegeId);
         else
             request.DefaultRoleId = null;
     }
@@ -282,6 +282,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         request.Status = request.Status?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(request.Name)) throw new ArgumentException("Role name is required.");
         if (string.IsNullOrWhiteSpace(request.Code)) throw new ArgumentException("Role code is required.");
+        if (request.Code.Length > 50) throw new ArgumentException("Role code is too long. Enter a shorter code.");
         if (!RoleCategories.Contains(request.Category)) throw new ArgumentException("A valid role category is required.");
         if (!RoleLevels.Contains(request.Level)) throw new ArgumentException("A valid hierarchy level is required.");
         ParseRequiredStatus(request.Status);

@@ -4,9 +4,9 @@ namespace BTech.Repositories.Interfaces;
 
 public interface IAccessGovernanceRepository
 {
-    Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, byte? status);
-    Task<AccessRoleDto?> GetRoleAsync(long roleId);
-    Task<bool> RoleNameExistsAsync(string roleName, long? excludeRoleId = null);
+    Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, byte? status, long? collegeId = null);
+    Task<AccessRoleDto?> GetRoleAsync(long roleId, long? collegeId = null);
+    Task<bool> RoleNameExistsAsync(string roleName, long? excludeRoleId = null, long? collegeId = null);
     Task<bool> RoleCodeExistsAsync(string roleCode, long? excludeRoleId = null);
     Task<long> CreateRoleAsync(SaveAccessRoleRequest request, byte status, long? actorUserId);
     Task<long> CreateRoleAndPermissionsAsync(SaveAccessRoleRequest request, byte status, IReadOnlyDictionary<string, PermissionActionsDto> permissions, long? actorUserId, long? collegeId = null);
