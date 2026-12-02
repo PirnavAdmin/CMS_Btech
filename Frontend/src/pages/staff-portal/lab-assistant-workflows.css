@@ -18,6 +18,8 @@
 .la-form-wide{grid-column:1/-1}
 .la-form-actions{display:flex;justify-content:flex-end;gap:8px}
 .la-form-note{margin:0;color:var(--text-muted);font-size:10px}
+.la-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-top:1px solid var(--border);color:var(--text-secondary);font-size:10px}
+.la-pagination>div{display:flex;gap:6px}.la-pagination button{padding:6px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-primary);font:inherit;cursor:pointer}.la-pagination button:disabled{opacity:.45;cursor:not-allowed}
 .la-practical-list{display:grid;gap:12px}
 .la-practical{display:grid;gap:14px}
 .la-practical>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}

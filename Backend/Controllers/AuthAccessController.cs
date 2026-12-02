@@ -21,7 +21,7 @@ public sealed class AuthAccessController : ControllerBase
     private static readonly string[] ModuleKeys =
     [
         "dashboard", "my_profile", "notifications", "colleges", "departments", "academic_years", "courses", "branches",
-        "semesters", "sections", "rooms", "subjects", "timetable", "credits", "electives", "materials", "faculty_directory",
+        "semesters", "sections", "rooms", "subjects", "syllabus_management", "timetable", "credits", "electives", "materials", "faculty_directory",
         "faculty_attendance", "faculty_leaves", "faculty_payroll", "student_admissions", "student_profiles", "student_attendance",
         "student_promotions", "examinations", "marks", "results", "fees", "library", "meetings_events", "placement",
         "roles_permissions", "academic_settings"
@@ -159,7 +159,11 @@ public sealed class AuthAccessController : ControllerBase
             if (!isSuperAdmin && roleCodes.Contains("STUDENT", StringComparer.OrdinalIgnoreCase))
             {
                 var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                { "dashboard", "my_profile", "notifications", "subjects", "student_attendance", "results", "timetable", "materials", "fees" };
+                {
+                    "dashboard", "my_profile", "notifications", "subjects", "syllabus_management",
+                    "student_attendance", "examinations", "results", "timetable", "materials",
+                    "fees", "library", "academic_settings"
+                };
                 foreach (var key in matrix.Keys.Where(k => !allowed.Contains(k)).ToList()) matrix[key] = new PermissionActionsDto();
             }
 

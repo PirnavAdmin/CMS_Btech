@@ -2,18 +2,22 @@ import { useState } from 'react'
 import { FiAlertTriangle, FiAward, FiBriefcase, FiCalendar, FiCheck, FiCheckCircle, FiClock, FiDownload, FiEdit2, FiEye, FiFileText, FiInfo, FiMail, FiMapPin, FiPhone, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { STAFF_PROFILE } from './staffSampleData.js'
 import './staff-portal.css'
+import { getStaffEmployeeIdentity } from './staffPortalConfig.js'
+import { formatEmployeeShift } from './staffLocalAttendanceService.js'
 
 export default function StaffProfile() {
+  const identity = getStaffEmployeeIdentity()
+  const profileData = { ...STAFF_PROFILE, name: identity.name || STAFF_PROFILE.name, employeeId: identity.employeeId || STAFF_PROFILE.employeeId, designation: identity.designation || STAFF_PROFILE.designation, department: identity.department || STAFF_PROFILE.department, joiningDate: identity.joiningDate || STAFF_PROFILE.joiningDate, email: identity.email || STAFF_PROFILE.email, shift: formatEmployeeShift(identity.shift || STAFF_PROFILE.shift) }
   // Contact Information Form Local State
   const [contact, setContact] = useState({
-    mobile: STAFF_PROFILE.mobile,
-    email: STAFF_PROFILE.email,
-    currentAddress: STAFF_PROFILE.currentAddress,
-    permanentAddress: STAFF_PROFILE.permanentAddress,
-    sameAsCurrent: STAFF_PROFILE.sameAsCurrent,
-    emergencyContactName: STAFF_PROFILE.emergencyContactName,
-    emergencyContactRelationship: STAFF_PROFILE.emergencyContactRelationship,
-    emergencyContactNumber: STAFF_PROFILE.emergencyContactNumber,
+    mobile: profileData.mobile,
+    email: profileData.email,
+    currentAddress: profileData.currentAddress,
+    permanentAddress: profileData.permanentAddress,
+    sameAsCurrent: profileData.sameAsCurrent,
+    emergencyContactName: profileData.emergencyContactName,
+    emergencyContactRelationship: profileData.emergencyContactRelationship,
+    emergencyContactNumber: profileData.emergencyContactNumber,
   })
 
   // Draft state while in edit mode
@@ -24,7 +28,7 @@ export default function StaffProfile() {
   const [previewDoc, setPreviewDoc] = useState(null)
 
   // Document status toggle for demo/review: allows toggling Verified / Pending / Missing
-  const [documents, setDocuments] = useState(STAFF_PROFILE.documents)
+  const [documents, setDocuments] = useState(profileData.documents)
 
   const showToast = msg => {
     setToastMessage(msg)
@@ -194,23 +198,23 @@ export default function StaffProfile() {
           <section className="sp-profile-top-card">
             <div className="sp-profile-hero-left">
               <div className="sp-profile-avatar" aria-hidden="true">
-                {(STAFF_PROFILE.name || 'sirisha').trim().charAt(0).toUpperCase()}
+                {(profileData.name || 'Staff').trim().charAt(0).toUpperCase()}
               </div>
 
               <div className="sp-profile-hero-info">
                 <div className="sp-profile-name-row">
-                  <h2>{STAFF_PROFILE.name}</h2>
+                  <h2>{profileData.name}</h2>
                   <span className="sp-chip-role">
-                    {STAFF_PROFILE.designation}
+                    {profileData.designation}
                   </span>
                   <span className="sp-badge-active">
-                    {STAFF_PROFILE.status}
+                    {profileData.status}
                   </span>
                 </div>
 
                 <div className="sp-profile-subline">
                   <span>
-                    <FiMapPin /> {STAFF_PROFILE.department}
+                    <FiMapPin /> {profileData.department}
                   </span>
                   <span>·</span>
                   <span>
@@ -222,10 +226,10 @@ export default function StaffProfile() {
 
             <div className="sp-profile-hero-right">
               <span className="sp-profile-id-chip">
-                <strong>ID:</strong> {STAFF_PROFILE.employeeId}
+                <strong>ID:</strong> {profileData.employeeId}
               </span>
               <span className="sp-profile-id-chip">
-                <strong>Joined:</strong> {STAFF_PROFILE.joiningDate}
+                <strong>Joined:</strong> {profileData.joiningDate}
               </span>
             </div>
           </section>
@@ -247,42 +251,42 @@ export default function StaffProfile() {
                   <div className="sp-kv-grid">
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Employee ID</span>
-                      <span className="sp-kv-value">{STAFF_PROFILE.employeeId}</span>
+                      <span className="sp-kv-value">{profileData.employeeId}</span>
                     </div>
 
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Designation</span>
-                      <span className="sp-kv-value">{STAFF_PROFILE.designation}</span>
+                      <span className="sp-kv-value">{profileData.designation}</span>
                     </div>
 
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Department</span>
-                      <span className="sp-kv-value">{STAFF_PROFILE.department}</span>
+                      <span className="sp-kv-value">{profileData.department}</span>
                     </div>
 
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Employment Type</span>
-                      <span className="sp-kv-value">{STAFF_PROFILE.employmentType}</span>
+                      <span className="sp-kv-value">{profileData.employmentType}</span>
                     </div>
 
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Date of Joining</span>
-                      <span className="sp-kv-value">{STAFF_PROFILE.joiningDate}</span>
+                      <span className="sp-kv-value">{profileData.joiningDate}</span>
                     </div>
 
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Assigned Shift</span>
-                      <span className="sp-kv-value">{STAFF_PROFILE.shift}</span>
+                      <span className="sp-kv-value">{profileData.shift}</span>
                     </div>
 
                     <div className="sp-kv-item" style={{ gridColumn: '1 / -1' }}>
                       <span className="sp-kv-label">Reporting Officer</span>
-                      <span className="sp-kv-value">{STAFF_PROFILE.reportingOfficer}</span>
+                      <span className="sp-kv-value">{profileData.reportingOfficer}</span>
                     </div>
 
                     <div className="sp-kv-item" style={{ gridColumn: '1 / -1', borderBottom: 'none' }}>
                       <span className="sp-kv-label">Educational Qualification</span>
-                      <span className="sp-kv-value">{STAFF_PROFILE.qualification}</span>
+                      <span className="sp-kv-value">{profileData.qualification}</span>
                     </div>
                   </div>
 

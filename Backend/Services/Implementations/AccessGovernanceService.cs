@@ -13,7 +13,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     [
         "dashboard", "my_profile", "notifications",
         "colleges", "departments", "academic_years", "courses", "branches", "semesters", "sections", "rooms",
-        "subjects", "timetable", "credits", "electives", "materials",
+        "subjects", "syllabus_management", "timetable", "credits", "electives", "materials",
         "faculty_directory", "faculty_attendance", "faculty_leaves", "faculty_payroll",
         "student_admissions", "student_profiles", "student_attendance", "student_promotions",
         "examinations", "marks", "results", "fees",
@@ -235,6 +235,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         if (employeeProfileId <= 0) throw new ArgumentException("A valid employee profile id is required.");
         if (request.RoleId <= 0) throw new ArgumentException("A system role is required.");
         if (request.DesignationId <= 0) throw new ArgumentException("An official designation is required.");
+        request.Scope = NormalizeStaffScope(request.Scope);
         if (!Scopes.Contains(request.Scope)) throw new ArgumentException("Scope must be Department-scoped or College-wide.");
         request.Scope = Scopes.First(x => x.Equals(request.Scope, StringComparison.OrdinalIgnoreCase));
         return await _repository.SaveStaffAssignmentAsync(employeeProfileId, collegeId, request, actorUserId)
@@ -314,6 +315,25 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     private static void EnsureCollege(long collegeId)
     {
         if (collegeId <= 0) throw new ArgumentException("A valid college id is required.");
+    }
+
+    private static string NormalizeStaffScope(string? scope)
+    {
+        var trimmed = scope?.Trim() ?? string.Empty;
+        if (trimmed.Equals("Institution-wide", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("College-wide", StringComparison.OrdinalIgnoreCase))
+        {
+            return "College-wide";
+        }
+
+        if (trimmed.Equals("Self / Assigned Classes", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("Department-scoped", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Department:", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Department-scoped";
+        }
+
+        return trimmed;
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

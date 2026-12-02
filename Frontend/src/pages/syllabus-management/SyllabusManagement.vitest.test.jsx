@@ -63,6 +63,28 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('syllabus filters and subject workspace', () => {
+  test('downloads the subject syllabus template with export access', async () => {
+    const createUrl = vi.fn().mockReturnValue('blob:syllabus-template')
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = createUrl
+      static revokeObjectURL() {}
+    })
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      expect(this.download).toBe('subject-syllabus-template.txt')
+    })
+    try {
+      renderPage()
+      await screen.findByRole('table')
+      fireEvent.click(screen.getByRole('button', { name: 'Syllabus Templates' }))
+      expect(createUrl).toHaveBeenCalledWith(expect.objectContaining({ type: 'text/plain;charset=utf-8' }))
+      expect(download).toHaveBeenCalledOnce()
+      await new Promise(resolve => setTimeout(resolve, 0))
+    } finally {
+      vi.unstubAllGlobals()
+      download.mockRestore()
+    }
+  })
+
   test.each(combinations)('applies $program branch $branchId with $count semester options', async ({ program, courseId, departmentId, branchId, count }) => {
     renderPage()
     await screen.findByRole('table')

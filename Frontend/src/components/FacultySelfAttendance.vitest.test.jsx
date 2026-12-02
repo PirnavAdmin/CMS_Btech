@@ -7,7 +7,7 @@ import {localAttendanceDate} from '../utils/facultyAttendance'
 const fixture=vi.hoisted(()=>({edit:true,college:'7'}))
 vi.mock('../context/AcademicContext',()=>({useAcademic:()=>({selectedCollegeId:fixture.college,selectedAcademicYearId:'1'})}))
 vi.mock('../auth/ScreenAccess',()=>({useScreenAccess:()=>({canAction:()=>fixture.edit})}))
-vi.mock('../services/portals/teachingService',()=>({teachingService:{getFacultyIdentity:vi.fn(async()=>({facultyId:9,collegeId:7}))}}))
+vi.mock('../services/portals/teachingService',()=>({teachingService:{getSelfAttendanceIdentity:vi.fn(async()=>({facultyId:9,collegeId:7}))}}))
 vi.mock('../services/facultyService',()=>({default:{getAttendance:vi.fn(),checkIn:vi.fn(),checkOut:vi.fn(),createAttendance:vi.fn()}}))
 const today=localAttendanceDate(new Date()),row={faculty_id:9,attendance_id:41,attendance_date:today,status:'PRESENT'}
 beforeEach(()=>{vi.clearAllMocks();fixture.edit=true;fixture.college='7';facultyService.getAttendance.mockResolvedValue([row]);facultyService.checkIn.mockResolvedValue({});facultyService.checkOut.mockResolvedValue({})})
