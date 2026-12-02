@@ -94,7 +94,7 @@ function SelfAttendance({collegeId,year}){
   const filtered=records.filter(row=>!status||row.status===status)
   const totalPages=Math.max(1,Math.ceil(filtered.length/10)), current=Math.min(page,totalPages)
   return <main className="fsa-page"><PageHeader title="My Attendance" subtitle="Review your recorded attendance, check-in and check-out times, and leave status." compactSummary={[{label:'Today',value:loading?'Loading':error?'Unavailable':attendanceStatusLabel(todayRecord?.status || 'Not marked')},{label:'Check in',value:formatTime12(todayRecord?.checkIn)},{label:'Check out',value:formatTime12(todayRecord?.checkOut)}]}/>
-    <section className="erp-card">
+    <section className="erp-card fsa-daily-attendance">
       <div className="erp-card-header"><div><h2 className="erp-card-title">Daily attendance</h2><p>{today}</p></div>{canEdit && <div><button type="button" className="erp-btn erp-btn--primary" disabled={!canPunch||leaveDay||Boolean(todayRecord?.checkIn)||(!todayRecord?.attendanceId&&!canCreate)} onClick={()=>setConfirm('in')}>Check in</button> <button type="button" className="erp-btn erp-btn--secondary" disabled={!canPunch||leaveDay||!todayRecord?.checkIn||Boolean(todayRecord?.checkOut)} onClick={()=>setConfirm('out')}>Check out</button></div>}</div>
       {loading && <p role="status">Loading attendance…</p>}{notice && <p role="status">{notice}</p>}{error && <p role="alert">{error} <button type="button" onClick={()=>setAttempt(value=>value+1)}>{pending?'Retry saved attendance refresh':'Retry attendance'}</button></p>}
     </section>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FiPlus, FiSearch, FiBriefcase } from 'react-icons/fi'
+import { FiAward, FiBriefcase, FiCalendar, FiFileText, FiLayers, FiPlus, FiSearch } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
@@ -21,9 +21,16 @@ import './PlacementWorkspace.css'
 const route = '/placement'
 const empty = { companies: [], drives: [], applications: [], interviews: [], offers: [], students: [], rules: [], eligibility: [], relatedErrors: {} }
 const tabs = [
-  ['drives', 'Recruitment Drives'], ['companies', 'Companies'], ['applications', 'Applications'],
-  ['interviews', 'Interviews'], ['offers', 'Offers & Placements'],
+  ['drives', 'Recruitment Drives', FiBriefcase], ['companies', 'Companies', FiLayers], ['applications', 'Applications', FiFileText],
+  ['interviews', 'Interviews', FiCalendar], ['offers', 'Offers & Placements', FiAward],
 ]
+const emptyCopy = {
+  drives: 'Register at least one company first, then create a drive and configure eligibility rules.',
+  companies: 'Add recruiting partner companies here so you can launch campus drives under them.',
+  applications: 'Confirm student eligibility on an open drive, then submit or review student applications.',
+  interviews: 'Shortlist eligible applications and schedule Aptitude, Technical, or HR rounds.',
+  offers: 'Mark interviewed students Selected, issue and track offer letters, and confirm final joining.',
+}
 const singular = { drives: 'drive', companies: 'company', applications: 'application', interviews: 'interview', offers: 'offer' }
 const headings = {
   drives: [['title', 'Drive / Job Title'], ['company', 'Company'], ['branches', 'Eligible Branches'], ['driveStartAt', 'Drive Date'], ['package', 'Package / CTC'], ['applicantsCount', 'Applications'], ['status', 'Status']],
@@ -148,7 +155,7 @@ function PlacementContent({ academic }) {
     openAction(action, row, type)
   }
   const count = (resource, value) => ready(resource) ? value : '—'
-  const selectedStudents = new Set(data.offers.filter(row => row.selectionStatus === 'SELECTED').map(row => String(row.studentId)))
+  const selectedStudents = new Set(data.offers.filter(row => row.selectionStatus === 'SELECTED' && !['DECLINED', 'EXPIRED', 'REVOKED'].includes(status(row.offerStatus))).map(row => String(row.studentId)))
   const exportColumns = headings[tab].map(([key, title]) => ({ key, label: title }))
   const exportRows = filtered.map(row => ({ ...row,
     driveStartAt: placementDateLabel(row.driveStartAt), scheduledAt: placementDateLabel(row.scheduledAt),
@@ -168,8 +175,24 @@ function PlacementContent({ academic }) {
       <ScopedModuleNotice state={state} data={data} resource={tab} onRetry={reload} showRelated={false} />
       {notice && <p className="placement-notice" role="status">{notice}</p>}
       <nav className="placement-tabs" aria-label="Placement views">
-        {tabs.map(([key, title]) => <button key={key} aria-current={key === tab ? 'page' : undefined} onClick={() => switchTab(key)}>{title}</button>)}
+        {tabs.map(([key, title, TabIcon]) => <button key={key} aria-current={key === tab ? 'page' : undefined} onClick={() => switchTab(key)}><TabIcon aria-hidden="true" />{title}</button>)}
       </nav>
+      {tab === 'offers' && ready('offers') && data.offers.length > 0 && (() => {
+        const activeOffers = data.offers.filter(row => row.selectionStatus === 'SELECTED' && !['DECLINED', 'EXPIRED', 'REVOKED'].includes(status(row.offerStatus)))
+        const ctcs = activeOffers.map(row => Number(row.offeredCtc)).filter(value => Number.isFinite(value) && value > 0)
+        const highestCtc = ctcs.length ? Math.max(...ctcs) : null
+        const avgCtc = ctcs.length ? ctcs.reduce((sum, val) => sum + val, 0) / ctcs.length : null
+        const acceptedCount = activeOffers.filter(row => status(row.offerStatus) === 'ACCEPTED').length
+        const joinedCount = activeOffers.filter(row => Boolean(row.joinedAt)).length
+        return (
+          <div className="placement-offer-metrics" aria-label="Placement offer summary">
+            <div><small>Highest Package</small><strong>{highestCtc ? placementMoney(highestCtc) : '—'}</strong>{highestCtc && <span>{placementLpaHint(highestCtc)}</span>}</div>
+            <div><small>Average Package</small><strong>{avgCtc ? placementMoney(avgCtc) : '—'}</strong>{avgCtc && <span>{placementLpaHint(avgCtc)}</span>}</div>
+            <div><small>Offers Accepted</small><strong>{acceptedCount}</strong><span>of {activeOffers.length} active selections</span></div>
+            <div><small>Confirmed Joined</small><strong>{joinedCount}</strong><span>verified onboardings</span></div>
+          </div>
+        )
+      })()}
       {canCreate && ready('companies') && !data.companies.length && tab === 'drives' && (
         <div className="placement-prereq-banner" role="note">
           <span><strong>Start here:</strong> Add at least one recruiting company first, then create a drive and configure its eligibility rules before opening student registration.</span>
@@ -178,7 +201,7 @@ function PlacementContent({ academic }) {
       )}
       {canEdit && ready('drives') && tab === 'drives' && data.drives.some(d => status(d.driveStatus) === 'DRAFT' && !data.rules.some(r => String(r.driveId) === String(d.id))) && (
         <div className="placement-prereq-banner" role="note">
-          <span><strong>Next step for Draft drives:</strong> Use <em>More actions → Eligibility rules</em>, then <em>Verify eligibility</em>, and finally <em>Update status → Registration Open</em> so eligible students can apply.</span>
+          <span><strong>Next step for Draft drives:</strong> Use <em>More actions → Eligibility rules</em>, then <em>Verify eligibility</em>, then <em>Update status</em> (<em>Published</em> → <em>Registration Open</em>) so eligible students can apply.</span>
         </div>
       )}
       <section className="placement-panel" aria-label={tabs.find(([key]) => key === tab)[1]}>
@@ -219,23 +242,45 @@ function PlacementContent({ academic }) {
           actions={canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={tabs.find(([key]) => key === tab)[1]} filename={`placements-${tab}`} />} />
         <div className="placement-table-scroll"><table className="placement-table">
           <thead><tr>{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
-          <tbody>{ready(tab) && visible.map(row => <tr key={row.id}>
+          <tbody>{ready(tab) && visible.map(row => {
+            const activeRulesCount = tab === 'drives' ? data.rules.filter(rule => String(rule.driveId) === String(row.id) && rule.status !== 0 && rule.status !== false).length : 0
+            const driveReadyNote = tab === 'drives'
+              ? status(row.driveStatus) === 'DRAFT'
+                ? (activeRulesCount ? 'Ready to publish' : 'Needs eligibility rule')
+                : status(row.driveStatus) === 'PUBLISHED' ? 'Open registration next' : ''
+              : ''
+            return <tr key={row.id}>
             {headings[tab].map(([key]) => <td key={key}>{
               key === 'title' ? <><strong>{row.title}</strong><small>{row.role}</small></>
               : ['driveStartAt', 'scheduledAt', 'offerDate', 'joiningDate'].includes(key) ? <>{placementDateLabel(row[key])}{key === 'joiningDate' && !row.joinedAt && row.expectedJoiningDate && <small>Expected</small>}</>
               : key === 'package' ? <>{clean(row[key])}{placementLpaHint(tab === 'offers' ? row.offeredCtc : row.ctcMax ?? row.ctcMin, row.currencyCode || 'INR') && <small className="placement-subhint">{placementLpaHint(tab === 'offers' ? row.offeredCtc : row.ctcMax ?? row.ctcMin, row.currencyCode || 'INR')}</small>}</>
-              : ['status', 'eligibilityLabel', 'placementStatus'].includes(key) ? <span className={`placement-badge tone-${(() => { const code = status(key === 'eligibilityLabel' ? row.eligibilityStatus || row.eligibilityLabel : key === 'placementStatus' ? (row.joinedAt ? 'JOINED' : row.selectionStatus) : row[key]); return ['ELIGIBLE', 'PASSED', 'SELECTED', 'ACCEPTED', 'JOINED', 'COMPLETED', 'ACTIVE'].includes(code) ? 'success' : ['REGISTRATION_OPEN', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'IN_PROGRESS', 'ISSUED', 'SCHEDULED'].includes(code) ? 'open' : ['NOT_ELIGIBLE', 'FAILED', 'REJECTED', 'WITHDRAWN', 'DECLINED', 'EXPIRED', 'REVOKED', 'CANCELLED', 'NO_SHOW'].includes(code) ? 'danger' : 'neutral' })()}`}>{clean(row[key])}</span>
+              : key === 'totalDrives' && Number(row.totalDrives) > 0 ? <button type="button" className="placement-link-pill" onClick={() => { switchTab('drives'); changeFilter('companyId', row.id) }}>{row.totalDrives} {Number(row.totalDrives) === 1 ? 'drive' : 'drives'}</button>
+              : ['status', 'eligibilityLabel', 'placementStatus'].includes(key) ? <><span className={`placement-badge tone-${(() => { const code = status(key === 'eligibilityLabel' ? row.eligibilityStatus || row.eligibilityLabel : key === 'placementStatus' ? (row.joinedAt ? 'JOINED' : row.selectionStatus) : row[key]); return ['ELIGIBLE', 'PASSED', 'SELECTED', 'ACCEPTED', 'JOINED', 'COMPLETED', 'ACTIVE'].includes(code) ? 'success' : ['REGISTRATION_OPEN', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'IN_PROGRESS', 'ISSUED', 'SCHEDULED', 'PUBLISHED'].includes(code) ? 'open' : ['NOT_ELIGIBLE', 'FAILED', 'REJECTED', 'WITHDRAWN', 'DECLINED', 'EXPIRED', 'REVOKED', 'CANCELLED', 'NO_SHOW'].includes(code) ? 'danger' : 'neutral' })()}`}>{clean(row[key])}</span>{key === 'status' && driveReadyNote && <small className="placement-subhint">{driveReadyNote}</small>}</>
               : key === 'offerStatus' ? <span className={`placement-badge tone-${(() => { const code = status(row[key]); return ['ACCEPTED'].includes(code) ? 'success' : ['ISSUED'].includes(code) ? 'open' : ['DECLINED', 'EXPIRED', 'REVOKED'].includes(code) ? 'danger' : 'neutral' })()}`}>{label(row[key])}</span>
               : clean(row[key])
             }</td>)}
             <td><div className="placement-row-actions"><button onClick={() => setDialog({ mode: 'view', type: singular[tab], row })}>View</button>
               {actionsFor(row).length > 0 && <select aria-label={`Actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{actionsFor(row).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
             </div></td>
-          </tr>)}</tbody>
+          </tr>
+          })}</tbody>
         </table></div>
         {(!ready(tab) || !filtered.length) && <div className="placement-empty" role={data.resourceErrors?.[tab]?.status === 403 ? 'alert' : 'status'}>
           <FiBriefcase aria-hidden="true" />
           <p>{state.waitingForContext ? 'Select a college to load placements.' : state.loading ? 'Loading placement records…' : !ready(tab) ? data.resourceErrors?.[tab]?.status === 403 ? 'You do not have access to these records.' : 'Unable to load records. Please retry.' : rows.length ? 'No records match the selected filters.' : 'No records yet.'}</p>
+          {ready(tab) && !rows.length && <span className="placement-empty__sub">{emptyCopy[tab]}</span>}
+          {ready(tab) && rows.length > 0 && !filtered.length && <button type="button" onClick={clearFilters}>Reset Filters</button>}
+          {ready(tab) && !rows.length && canCreate && (
+            tab === 'applications' && !data.drives.length ? (
+              <button type="button" onClick={() => switchTab('drives')}>Go to Recruitment Drives</button>
+            ) : ['interviews', 'offers'].includes(tab) && !data.applications.length ? (
+              <button type="button" onClick={() => switchTab('applications')}>Go to Applications</button>
+            ) : (
+              <button type="button" className="placement-primary" disabled={tab === 'drives' ? (!ready('companies') || !academicYearId) : !ready(tab)} onClick={() => newRecord(tab === 'drives' && !data.companies.length ? 'company' : singular[tab])}>
+                <FiPlus aria-hidden="true" />{tab === 'drives' && !data.companies.length ? 'Register First Company' : ({ drives: 'Create First Drive', companies: 'Register Company', applications: 'Submit First Application', interviews: 'Schedule First Interview', offers: 'Record First Selection' })[tab]}
+              </button>
+            )
+          )}
           {!ready(tab) && !state.loading && !state.waitingForContext && <button onClick={() => reload().catch(() => {})}>Retry</button>}
         </div>}
         <footer className="placement-pagination">
@@ -295,12 +340,17 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
   const activeCompanies = data.companies.filter(row => row.status !== 'Inactive')
   const [form, setForm] = useState(() => {
     const row = dialog.form
+    const initApp = type === 'interview' && !old && row.applicationId ? data.applications.find(item => String(item.id) === String(row.applicationId)) : null
+    const initDrive = initApp ? data.drives.find(item => String(item.id) === String(initApp.driveId)) : null
+    const initRounds = initApp ? data.interviews.filter(item => String(item.applicationId) === String(initApp.id)).map(item => Number(item.roundNumber) || 0) : []
     return { ...row,
       companyId: type === 'drive' && !old && !row.companyId && activeCompanies.length === 1 ? String(activeCompanies[0].id) : row.companyId,
       employmentType: type === 'drive' && !old ? (row.employmentType || 'FULL_TIME') : row.employmentType,
       driveType: type === 'drive' && !old ? (row.driveType || 'ON_CAMPUS') : row.driveType,
       currencyCode: type === 'drive' && !old ? (row.currencyCode || 'INR') : row.currencyCode,
       selectionStatus: type === 'offer' && !old ? (row.selectionStatus || 'SELECTED') : row.selectionStatus,
+      roundNumber: type === 'interview' && !old && !row.roundNumber && initApp ? String((initRounds.length ? Math.max(...initRounds) : 0) + 1) : row.roundNumber,
+      venue: type === 'interview' && !old && !row.venue && initDrive?.venue ? initDrive.venue : row.venue,
       driveStartAt: dialog.localDates ? row.driveStartAt : placementLocalInput(row.driveStartAt), driveEndAt: dialog.localDates ? row.driveEndAt : placementLocalInput(row.driveEndAt),
       applicationOpenAt: dialog.localDates ? row.applicationOpenAt : placementLocalInput(row.applicationOpenAt), applicationCloseAt: dialog.localDates ? row.applicationCloseAt : placementLocalInput(row.applicationCloseAt),
       scheduledAt: placementLocalInput(row.scheduledAt), expectedJoiningDate: placementLocalInput(row.expectedJoiningDate),
@@ -416,10 +466,19 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
   </PlacementForm>
 }
 
+const hiddenDetailKeys = new Set(['collegeId', 'academicYearId', 'createdBy', 'updatedBy', 'deletedAt', 'deletedBy', 'decidedBy', 'evaluatedBy', 'coordinatorUserId', 'interviewerUserId'])
+const moneyDetailKeys = new Set(['ctcMin', 'ctcMax', 'offeredCtc', 'monthlyStipend'])
+const dateDetailKeys = new Set(['driveStartAt', 'driveEndAt', 'applicationOpenAt', 'applicationCloseAt', 'appliedAt', 'withdrawnAt', 'scheduledAt', 'completedAt', 'decisionAt', 'offerIssuedAt', 'offerExpiresAt', 'offerRespondedAt', 'expectedJoiningDate', 'joinedAt', 'createdAt', 'updatedAt'])
+const enumDetailKeys = new Set(['employmentType', 'driveType', 'driveStatus', 'eligibilityStatus', 'applicationStatus', 'roundType', 'interviewMode', 'interviewStatus', 'interviewResult', 'selectionStatus', 'offerStatus'])
 function recordFields(record) {
-  return Object.entries(record || {}).filter(([, value]) => value !== null && value !== undefined && value !== '').map(([key, value]) => [
+  const currency = record?.currencyCode || 'INR'
+  return Object.entries(record || {}).filter(([key, value]) => !hiddenDetailKeys.has(key) && value !== null && value !== undefined && value !== '').map(([key, value]) => [
     key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, first => first.toUpperCase()),
-    typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value),
+    typeof value === 'object' ? JSON.stringify(value, null, 2)
+      : moneyDetailKeys.has(key) ? placementMoney(value, currency)
+      : dateDetailKeys.has(key) ? placementDateLabel(value)
+      : enumDetailKeys.has(key) ? label(value)
+      : String(value),
   ])
 }
 
@@ -679,13 +738,13 @@ function PlacementAction({ dialog, data, scope, run, allowed, busy, onClose }) {
     {operation === 'selection' && <>
       {choice('selectionStatus', 'Decision *', ['SELECTED', 'REJECTED', 'ON_HOLD'])}{field('role', 'Offered Job Title', { required: form.selectionStatus === 'SELECTED', maxLength: 150 })}
       {field('offeredCtc', 'Offered Annual CTC (₹)', { type: 'number', min: 0, step: '.01', hint: placementLpaHint(form.offeredCtc) })}{field('location', 'Job Location', { maxLength: 250 })}
-      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local' })}{field('remarks', 'Remarks', { maxLength: 2000 })}
+      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local', presets: [{ label: '09:30 AM', time: '09:30', days: 7 }, { label: '10:00 AM', time: '10:00', days: 7 }] })}{field('remarks', 'Remarks', { maxLength: 2000 })}
       <p className="placement-hint placement-full">{selectionReady ? 'All interview rounds are completed and passed — ready to record selection.' : `Current status is ${label(row.applicationStatus)}. Marking Selected requires at least one completed and passed interview round.`}</p>
     </>}
     {operation === 'offer' && <>
       {choice('offerStatus', 'Offer Status *', offerTransitions[row.offerStatus] || [])}
-      {form.offerStatus === 'ISSUED' && <>{field('offerLetterPath', 'Offer Letter Document Path', { maxLength: 1000 })}{field('offerExpiresAt', 'Offer Expiry', { type: 'datetime-local' })}</>}
-      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local' })}
+      {form.offerStatus === 'ISSUED' && <>{field('offerLetterPath', 'Offer Letter Document Path', { maxLength: 1000 })}{field('offerExpiresAt', 'Offer Expiry', { type: 'datetime-local', presets: [{ label: '+7 Days 6 PM', time: '18:00', days: 7 }, { label: '11:59 PM', time: '23:59', days: 7 }] })}</>}
+      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local', presets: [{ label: '09:30 AM', time: '09:30', days: 7 }, { label: '10:00 AM', time: '10:00', days: 7 }] })}
     </>}
   </PlacementForm>
 }
