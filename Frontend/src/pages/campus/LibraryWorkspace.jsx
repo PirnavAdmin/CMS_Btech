@@ -763,6 +763,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const isBooks = tab === 'Books' || (tab === 'Reports' && ['Inventory', 'Category Statistics'].includes(report))
   const isLostFineView = (tab === 'Issue & Return' && mode === 'Lost Book Fines') || (tab === 'Reports' && report === 'Lost Book Fines')
   const isFines = tab === 'Reports' && report === 'Fine Collection'
+  const isFineManagement = tab === 'Reports' && ['pending-fines', 'paid-fines', 'fine-collection'].includes(portalScreen)
   const isBorrowers = tab === 'Borrowers'
   const resource = isBooks ? 'books' : isLostFineView ? 'issues' : isFines ? 'fines' : portalScreen === 'faculty-accounts' ? 'faculty' : isBorrowers ? 'students' : 'issues'
   const directoryReady = portalScreen === 'faculty-accounts' ? ready('faculty')
@@ -774,7 +775,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const filtered = records.filter(row => {
     const date = row.issueDate || row.assessedDate || row.lastIssueDate
     return matches(filters.query, row.category, row.title, row.author, row.isbn, row.bookTitle, row.accessionNo, row.accession, row.loanCount, row.lastIssueDate,
-      row.borrowerName, row.borrowerCode, row.admissionNumber, row.rollNumber, row.name, row.code, row.email, row.designation, row.id) &&
+      row.borrowerName, row.borrowerCode, row.admissionNumber, row.rollNumber, row.name, row.code, row.email, row.designation, row.fineId, row.fineCode, row.issueId, row.id) &&
       (!filters.category || row.category === filters.category) &&
       (!filters.department || row.department === filters.department) &&
       (!filters.type || (row.borrowerType || row.type) === filters.type) &&
@@ -1104,28 +1105,29 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
         {mode === 'Issue Book' && (canCreate || samplePreview) && <button type="button" className={primary} disabled={samplePreview ? !availableBooks.length || !eligibleBorrowers.length : !canIssue || !availableBooks.length || !eligibleBorrowers.length} onClick={() => open('issue')}>Start Issue</button>}
       </div>}
       {isFines && <p className="library-hint">Date filters apply to assessment dates. Paid amounts and balances come from the library service.</p>}
+      {isFineManagement && <p className="library-hint">Search by student, book, issue or fine reference. Use the status and assessment date filters to narrow the collection.</p>}
       {tab === 'Issue & Return' && <p className="library-hint">{mode === 'Issue Book' ? 'Select a student and an available catalog title to issue a book.' : mode === 'Issued Books' ? 'Review active and overdue loans. Return or renew a book directly from its row.' : 'Lost-book fines shown here are temporary frontend records and are not saved to the library service.'}</p>}
-      <div className={`library-toolbar${isBooks ? ' library-toolbar--catalog' : ''}`}>
-        {tab === 'Reports' && <label>Report Type<select className="erp-select" value={report} onChange={event => choose(setReport, event.target.value)}>{reports.map(item => <option key={item}>{item}</option>)}</select></label>}
-        <label className="library-search">Search
+      <div className={`library-toolbar${isBooks ? ' library-toolbar--catalog' : ''}${isFineManagement ? ' library-toolbar--fines' : ''}`}>
+        {tab === 'Reports' && !isFineManagement && <label>Report Type<select className="erp-select" value={report} onChange={event => choose(setReport, event.target.value)}>{reports.map(item => <option key={item}>{item}</option>)}</select></label>}
+        <label className="library-search">{isFineManagement ? 'Search fines' : 'Search'}
           <span className="library-search-control">
             <FiSearch aria-hidden="true" />
             <input type="search" className="erp-input" value={filters.query || ''} onChange={event => filter('query', event.target.value)}
-              placeholder={isBooks ? 'Search title, author, ISBN or accession' : 'Search borrower, book or reference'} />
+              placeholder={isBooks ? 'Search title, author, ISBN or accession' : isFineManagement ? 'Student, book, issue or fine ID' : 'Search borrower, book or reference'} />
           </span>
         </label>
-        {(isBooks || tab === 'Reports') && options('Category', 'category', records.map(row => row.category))}
+        {(isBooks || (tab === 'Reports' && (!isFineManagement || isFines))) && options('Category', 'category', records.map(row => row.category))}
         {isBooks && <label>Availability<select className="erp-select" value={filters.availability || ''} onChange={event => filter('availability', event.target.value)}>
           <option value="">All</option><option value="available">Available</option><option value="unavailable">Out of stock</option>
         </select></label>}
-        {(isBorrowers || (tab === 'Reports' && !isBooks)) && options('Department', 'department', records.map(row => row.department))}
+        {(isBorrowers || (tab === 'Reports' && !isBooks && (!isFineManagement || isFines))) && options('Department', 'department', records.map(row => row.department))}
         {isBorrowers && options('Member type', 'type', records.map(row => row.type))}
-        {tab === 'Reports' && !isBooks && options('Borrower Type', 'type', records.map(row => row.borrowerType))}
+        {tab === 'Reports' && !isBooks && !isFineManagement && options('Borrower Type', 'type', records.map(row => row.borrowerType))}
         {tab === 'Reports' && report === 'Borrower History' && <label>Borrower<select className="erp-select" value={filters.borrower || ''} onChange={event => filter('borrower', event.target.value)}>
           <option value="">All borrowers</option>{borrowers.map(row => <option key={row.id} value={row.id}>{row.name} · {row.code}</option>)}
         </select></label>}
         {tab !== 'Books' && options('Status', 'status', records.map(row => row.displayStatus || row.accountStatus || row.status))}
-        {tab === 'Reports' && !isBooks && ['from', 'to'].map(key => <label key={key}>{key === 'from' ? 'From' : 'To'}
+        {tab === 'Reports' && !isBooks && ['from', 'to'].map(key => <label key={key}>{isFineManagement ? (key === 'from' ? 'Assessed from' : 'Assessed to') : (key === 'from' ? 'From' : 'To')}
           <input className="erp-input" type="date" value={filters[key] || ''} min={key === 'to' ? filters.from : undefined} max={key === 'from' ? filters.to : undefined} onChange={event => filter(key, event.target.value)} />
         </label>)}
         {canExport && ready(resource) && (!isBorrowers || (ready('students') && ready('faculty'))) && <ExportMenu rows={filtered} columns={columns.map(([key, label]) => ({ key, label }))} title={tab === 'Reports' ? report : tab} filename={'library-' + (tab === 'Reports' ? report : tab).toLowerCase().replaceAll(' ', '-')} />}

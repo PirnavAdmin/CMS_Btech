@@ -33,7 +33,7 @@ export default function SubjectSyllabusTable({ rows, hasMappings, loading, error
         <tbody>{rows.map((row, index) => <tr key={row.id}>
           <td><input type="checkbox" aria-label={'Select ' + row.name} checked={selected.has(row.id)} onChange={() => toggle(row.id)} /></td>
           <td data-label="No.">{index + 1}</td><td data-label="Subject code">{row.code}</td><td data-label="Subject name"><strong>{row.name}</strong></td><td data-label="Credits">{row.credits}</td>
-          <td data-label="Syllabus status"><span className={'syllabus-status syllabus-status--' + row.status.toLowerCase()}>{row.status === 'Published' ? <CheckCircle2 size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />}{row.status}</span></td>
+          <td data-label="Syllabus status"><span className={'syllabus-status syllabus-status--' + row.status.toLowerCase().replace(/\s+/g, '-')}>{row.status === 'Published' ? <CheckCircle2 size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />}{row.status}</span></td>
           <td data-label="Syllabus Document">{row.documents.length ? <SubjectDocument file={row.documents[0]} extra={row.documents.length - 1} canOpen={canDownload} onOpen={onDocument} onMore={() => onView(row)} /> : <span aria-label={row.unavailable ? 'Unavailable' : 'Not Uploaded'}>&mdash;</span>}{row.documentFailed && <small className="syllabus-table-upload-error">Upload Failed</small>}</td>
           <td data-label="Actions"><div className="syllabus-inline-subject-actions">
             <button type="button" disabled={row.unavailable || !(row.target ? canEdit : canCreate)} onClick={() => row.content ? onEdit(row) : onCreate(row)}><Pencil size={14} />Create/Edit Syllabus</button>

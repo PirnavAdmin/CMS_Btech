@@ -351,6 +351,7 @@ public sealed class ModulePermissionMiddleware
         var resource=parts.Length>index?parts[index]:"";
         var mapped=resource switch
         {
+            "teaching-faculty" => "teaching_faculty_self",
             "campuses" or "campus-workspace" => "colleges",
             "results" or "grades" or "grade-policies" => "results",
             "marks" => "marks",
