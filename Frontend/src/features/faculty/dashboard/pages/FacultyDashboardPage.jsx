@@ -5,7 +5,7 @@ import FacultyPortalLayout from '../../components/FacultyPortalLayout.jsx'
 import { getAuthStorage } from '../../../../auth/auth.js'
 import FacultyCardSkeleton from '../../components/FacultyCardSkeleton.jsx'
 import FacultyEmptyState from '../../components/FacultyEmptyState.jsx'
-import { facultyService } from '../../services/facultyService.js'
+import { useLiveFacultyService } from '../../services/liveFacultyService.js'
 import useFacultyDashboard from '../hooks/useFacultyDashboard.js'
 import '../../dashboard.css'
 
@@ -150,7 +150,8 @@ function DashboardError({ message, retry, loading }) {
 }
 
 export default function FacultyDashboardPage() {
-  const { snapshot, loading, error, retry } = useFacultyDashboard(facultyService)
+  const service = useLiveFacultyService()
+  const { snapshot, loading, error, retry } = useFacultyDashboard(service)
   const [facultyName, setFacultyName] = useState(() => getAuthStorage()?.getItem('btech-user-name')?.trim() || '')
   useEffect(() => {
     const syncFacultyName = event => {

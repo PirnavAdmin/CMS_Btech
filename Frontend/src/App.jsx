@@ -197,7 +197,7 @@ export default function App() {
           <Route path="/register" element={<Register />} />
 
           <Route path="/portal-preview" element={<PortalPreview />} />
-          <Route element={<AcademicProvider><ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.STAFF]} /></AcademicProvider>}>
+          <Route element={<AcademicProvider><ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY]} /></AcademicProvider>}>
             <Route path="/my-profile" element={<MyProfile />} />
           </Route>
           <Route path="/dashboard" element={<RoleDashboard><AcademicProvider><ScreenPermissionBoundary><Dashboard /></ScreenPermissionBoundary></AcademicProvider></RoleDashboard>} />

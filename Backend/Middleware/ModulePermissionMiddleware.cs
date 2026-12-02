@@ -344,6 +344,27 @@ public sealed class ModulePermissionMiddleware
     private static string? ResolveModule(string path)
     {
         var p = path.ToLowerInvariant();
+        const string teachingSelf = "/api/v1/teaching-faculty/me/";
+        if (p.StartsWith(teachingSelf, StringComparison.Ordinal))
+        {
+            return p[teachingSelf.Length..].Split('/')[0] switch
+            {
+                "identity" or "documents" => "my_profile",
+                "dashboard" => "dashboard",
+                "allocations" => "subjects",
+                "students" => "student_profiles",
+                "timetable" => "timetable",
+                "attendance" => "faculty_attendance",
+                "materials" => "materials",
+                "notifications" => "notifications",
+                "leave" => "faculty_leaves",
+                "exams" or "exam-schedules" => "examinations",
+                "electives" => "electives",
+                "meetings" or "events" => "meetings_events",
+                "placements" => "placement",
+                _ => null
+            };
+        }
         // Classify the collection, so nested "students", "subjects", "rooms"
         // and "faculty" segments cannot change the permission being enforced.
         var parts=p.Split('/',StringSplitOptions.RemoveEmptyEntries);
