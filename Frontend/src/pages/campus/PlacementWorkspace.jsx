@@ -168,20 +168,6 @@ function PlacementContent({ academic }) {
       <nav className="placement-tabs" aria-label="Placement views">
         {tabs.map(([key, title]) => <button key={key} aria-current={key === tab ? 'page' : undefined} onClick={() => switchTab(key)}>{title}</button>)}
       </nav>
-      <div className="placement-guide-strip" aria-label="Placement workflow steps">
-        {[
-          ['companies', '1. Companies', `${data.companies.length} registered`],
-          ['drives', '2. Drives & Rules', `${data.drives.length} drives · ${data.rules.length} rules`],
-          ['applications', '3. Applications', `${data.applications.length} applied`],
-          ['interviews', '4. Interviews', `${data.interviews.length} scheduled`],
-          ['offers', '5. Offers & Joining', `${data.offers.length} decisions`],
-        ].map(([key, stepTitle, stepMeta]) => (
-          <button key={key} type="button" className={`placement-guide-step ${tab === key ? 'is-active' : ''}`} onClick={() => setTab(key)}>
-            <strong>{stepTitle}</strong>
-            <small>{stepMeta}</small>
-          </button>
-        ))}
-      </div>
       {canCreate && ready('companies') && !data.companies.length && tab === 'drives' && (
         <div className="placement-prereq-banner" role="note">
           <span><strong>Start here:</strong> Add at least one recruiting company first, then create a drive and configure its eligibility rules before opening student registration.</span>

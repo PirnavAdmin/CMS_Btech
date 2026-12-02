@@ -102,36 +102,6 @@
 .placement-rule-table { min-width: 620px; }
 .placement-dialog .placement-checkbox { display: flex; align-items: center; gap: 8px; }
 .placement-dialog .placement-checkbox input { width: 16px; height: 16px; min-height: 0; accent-color: var(--brand); }
-.placement-guide-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
-  padding: 10px 12px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #dfe5dc);
-  border-radius: 12px;
-}
-.placement-guide-step {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: var(--surface-alt, #f6f8f4);
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.placement-guide-step:hover { border-color: var(--brand, #4a5a44); }
-.placement-guide-step.is-active {
-  background: #edf3ea;
-  border-color: var(--brand, #4a5a44);
-}
-.placement-guide-step strong { font-size: 12px; font-weight: 700; color: var(--text, #1f2a1d); }
-.placement-guide-step small { font-size: 11px; color: var(--muted, #5c6859); line-height: 1.3; }
 .placement-prereq-banner {
   display: flex;
   flex-wrap: wrap;
