@@ -16,12 +16,25 @@ import SyllabusFileDropzone from './SyllabusFileDropzone.jsx'
 import { SYLLABUS_MAX_FILE_SIZE, classifySyllabusFile, fileIdentity, formatFileSize, validateSyllabusFile } from './syllabusFiles.js'
 import SubjectContentEditor from './SubjectContentEditor.jsx'
 import SubjectSyllabusTable from './SubjectSyllabusTable.jsx'
-import { hasSubjectContent, readSubjectContent, serializeSubjectContent, validateSubjectContent, UPLOAD_ONLY_HEADER } from './subjectSyllabusContent.js'
+import { hasSubjectContent, readSubjectContent, serializeSubjectContent, subjectSyllabusTemplate, validateSubjectContent, UPLOAD_ONLY_HEADER } from './subjectSyllabusContent.js'
 import { getYearSyllabusCounts, useSyllabusYearOverview } from './syllabusYearOverview.js'
 import { buildProgramSemesterCards } from './programSemesterCards.js'
 import './SyllabusManagement.css'
 
 const EMPTY_ROWS = Object.freeze([])
+function downloadBlob(objectUrl, name) {
+  const anchor = document.createElement('a')
+  anchor.href = objectUrl
+  anchor.download = name
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 0)
+}
+
+function downloadSyllabusTemplate() {
+  const blob = new Blob([subjectSyllabusTemplate()], { type: 'text/plain;charset=utf-8' })
+  downloadBlob(URL.createObjectURL(blob), 'subject-syllabus-template.txt')
+}
+
 const EMPTY_FILTERS = Object.freeze({ academicYearId: '', program: '', courseId: '', departmentId: '', branchId: '', semesterId: '', batchId: '' })
 const value = (row, ...keys) => {
   for (const key of keys) {
@@ -538,8 +551,17 @@ export default function SyllabusManagement() {
     setFormErrors([])
     setModalOpen(true)
   }
-  const openEdit = (record, mode = 'add') => {
+  const openEdit = async (record, mode = 'add') => {
     if (!record) return
+    const collegeAtRequest = currentCollege
+    try {
+      const id = recordId(record)
+      if (id) record = await syllabusApi.get(id, { collegeId: collegeAtRequest })
+    } catch (error) {
+      showError(readableError(error))
+      return
+    }
+    if (!same(collegeAtRequest, String(academic.selectedCollegeId || ''))) return
     setModalRevision(current => current + 1)
     setSubjectOnly(Boolean(value(record, 'subjectId')))
     setSubjectLocked(Boolean(value(record, 'subjectId')))
@@ -652,7 +674,7 @@ export default function SyllabusManagement() {
         savedChanges = true
       }
       if (!id) {
-        const created = await syllabusApi.create({ ...payload, status: 'Draft' })
+        const created = await syllabusApi.create(payload)
         savedChanges = true
         id = value(created, 'syllabusId', 'id')
         if (!id) throw new Error('The syllabus service did not return a record ID, so document uploads cannot continue safely.')
@@ -720,13 +742,8 @@ export default function SyllabusManagement() {
       const result = await syllabusApi.downloadDocument(id, { collegeId: currentCollege })
       const objectUrl = URL.createObjectURL(result.blob)
       const name = value(document, 'fileName', 'originalFileName', 'name') || 'syllabus-document'
-      if (download) {
-        const anchor = window.document.createElement('a')
-        anchor.href = objectUrl
-        anchor.download = name
-        anchor.click()
-        URL.revokeObjectURL(objectUrl)
-      } else setPreview({ url: objectUrl, type: result.contentType, name })
+      if (download) downloadBlob(objectUrl, name)
+      else setPreview({ url: objectUrl, type: result.contentType, name })
       return true
     } catch (error) { showError(readableError(error)); return false }
   }
@@ -751,6 +768,22 @@ export default function SyllabusManagement() {
     input.click()
   }
   const confirmArchive = record => setConfirmation({ kind: 'archive', record })
+
+  const viewSubjectSyllabus = async row => {
+    const record = row?.target || row?.content || row?.sourceRecords?.find(item => statusKey(item) !== 'archived')
+    const id = recordId(record)
+    if (!id) { setSubjectView(row); return }
+    const collegeAtRequest = currentCollege
+    setSubjectView({ ...row, loading: true })
+    try {
+      const details = await syllabusApi.get(id, { collegeId: collegeAtRequest })
+      if (!same(collegeAtRequest, String(academic.selectedCollegeId || ''))) return
+      setSubjectView({ ...row, content: details, documents: documentsOf(details), status: statusText(details), loading: false })
+    } catch (error) {
+      setSubjectView(null)
+      showError(readableError(error))
+    }
+  }
 
   const chooseModalSubject = subjectId => {
     const sameContext = record => same(semId(record), form.semesterId) && same(branchIdOf(record), form.branchId) && same(value(record, 'academicYearId'), form.academicYearId) && same(courseIdOf(record), form.courseId) && (!form.regulationId || same(value(record, 'regulationId'), form.regulationId))
@@ -823,7 +856,7 @@ export default function SyllabusManagement() {
       name: value(subject, 'subjectName', 'name') || '—',
       type: value(subject, 'subjectType', 'type') || '—',
       credits: value(subject, 'credits', 'creditPoints') || (value(subject, 'credits', 'creditPoints') === 0 ? 0 : '—'),
-      status: recordsError ? 'Unavailable' : content ? statusText(content) : archive && !target ? 'Archived' : 'Pending',
+      status: recordsError ? 'Unavailable' : content ? statusText(content) : archive && !target ? 'Archived' : 'Not Created',
       documentFailed: Boolean(failedUploads[subjectIdentity(scope, id)]),
       updated: dateLabel(value(target || archive, 'updatedAt', 'publishedAt', 'createdAt')),
       publishable: Boolean(content && statusKey(content) === 'draft' && documentsOf(content).length),
@@ -901,7 +934,7 @@ export default function SyllabusManagement() {
       canCreate={canCreate} canEdit={canEdit} canUpload={canUpload} canDownload={canDownload} canPublish={canPublish} canArchive={canArchive}
       onCreate={row => row.target ? openEdit(row.target) : openCreate(scope.semester, scope.branch, 'add', row.subject)}
       onUpload={row => row.target ? openEdit(row.target, 'upload') : openCreate(scope.semester, scope.branch, 'upload', row.subject)}
-      onView={row => setSubjectView(row)}
+      onView={viewSubjectSyllabus}
       onEdit={row => openEdit(row.content)}
       onDownload={documentBlob}
       onDocument={document => documentBlob(document, !/\.(pdf|txt|csv|png|jpg|jpeg)$/i.test(value(document, 'fileName', 'name')))}
@@ -995,7 +1028,7 @@ export default function SyllabusManagement() {
       <div className="syllabus-summary-tools">
         <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled={!overviewYear} onClick={() => setShowCommon(true)}><Layers size={15} />Common Syllabus</button>
         <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled={!canUpload || !activeScope || !bulkSelection || recordsLoading || Boolean(recordsError)} title={!bulkSelection ? 'Select subjects in the table to upload files' : undefined} onClick={() => setBulkRequest(request => request + 1)}><Upload size={15} />Bulk Upload</button>
-        <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled title="Syllabus templates are unavailable in the current service"><FileText size={15} />Syllabus Templates</button>
+        <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled={!canDownload} onClick={downloadSyllabusTemplate}><FileText size={15} />Syllabus Templates</button>
       </div>
     </header>
     <section className="syllabus-year-summary" aria-label="Academic year syllabus summary">
@@ -1062,7 +1095,7 @@ export default function SyllabusManagement() {
     </main>
     <SyllabusModal key={modalRevision} subjectOnly={subjectOnly} subjectLocked={subjectLocked} open={modalOpen && same(modalCollege.current, currentCollege)} mode={modalMode} locked={lockedContext} canUpload={canUpload} uploadTargets={uploadTargets} onClose={closeModal} form={form} setForm={setForm} academic={academic} courses={lockedContext ? courses : courses.filter(course => programForCourse(course) === program)} branches={branches} subjects={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.rows : EMPTY_ROWS} subjectsError={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.error : ''} files={files} setFiles={setFiles} errors={formErrors} setErrors={setFormErrors} onSave={saveSyllabus} saving={saving} canPublish={canPublish} onRetryFile={retryFile} onCancelFile={cancelFile} onChooseSubject={chooseModalSubject} onPreviewFile={file => setPreview({ url: URL.createObjectURL(file), name: file.name, type: file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : /\.(txt|csv)$/i.test(file.name) ? 'text/plain' : '') })} />
     {!detailMode && showCommon && renderCommon()}
-    {subjectView && <div className="syllabus-modal-backdrop"><section className="syllabus-modal" role="dialog" aria-modal="true" aria-label="View Syllabus"><header className="syllabus-modal__header"><div><h2>{subjectView.name}</h2><p>{subjectView.code} &middot; {subjectView.status}</p></div><button type="button" className="syllabus-icon-button" onClick={() => setSubjectView(null)} aria-label="Close syllabus"><X size={18} /></button></header><div className="syllabus-form syllabus-content-preview"><h3>{value(subjectView.content, 'title')}</h3>{subjectView.content && <pre>{contentOf(subjectView.content) || 'No syllabus description provided.'}</pre>}<ul>{subjectView.documents.map(document => <li key={value(document, 'documentId', 'id')}>{value(document, 'fileName', 'name')}{canDownload && <button type="button" className="syllabus-btn syllabus-btn--secondary" onClick={() => documentBlob(document, true)}>Download</button>}</li>)}</ul></div></section></div>}
+    {subjectView && <div className="syllabus-modal-backdrop"><section className="syllabus-modal" role="dialog" aria-modal="true" aria-label="View Syllabus"><header className="syllabus-modal__header"><div><h2>{subjectView.name}</h2><p>{subjectView.code} &middot; {subjectView.status}</p></div><button type="button" className="syllabus-icon-button" onClick={() => setSubjectView(null)} aria-label="Close syllabus"><X size={18} /></button></header><div className="syllabus-form syllabus-content-preview">{subjectView.loading ? <div className="syllabus-loading-line" role="status"><LoaderCircle size={17} className="syllabus-spin" />Loading syllabus details</div> : <><h3>{value(subjectView.content, 'title')}</h3>{subjectView.content && <pre>{contentOf(subjectView.content) || 'No syllabus description provided.'}</pre>}<ul>{subjectView.documents.map(document => <li key={value(document, 'documentId', 'id')}>{value(document, 'fileName', 'name')}{canDownload && <button type="button" className="syllabus-btn syllabus-btn--secondary" onClick={() => documentBlob(document, true)}>Download</button>}</li>)}</ul></>}</div></section></div>}
     {readingSubject && <SubjectReader subject={readingSubject} semester={detailMode ? selectedSemester : activeScope?.semester} branch={detailMode ? selectedBranch : activeScope?.branch} onClose={() => setReadingSubject(null)} />}
     {preview && <div className="syllabus-preview-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPreview(null) }}><section className="syllabus-preview" role="dialog" aria-modal="true" aria-label={'Preview ' + preview.name}><header><strong>{preview.name}</strong><button type="button" className="syllabus-icon-button" onClick={() => setPreview(null)} aria-label="Close preview"><X size={18} /></button></header>{preview.type.startsWith('image/') ? <img src={preview.url} alt={preview.name} /> : preview.type.includes('pdf') || preview.name.toLowerCase().endsWith('.pdf') || preview.type.startsWith('text/') ? <iframe src={preview.url} title={preview.name} /> : <div className="syllabus-empty"><FileText size={25} /><h3>Preview unavailable</h3><p>This format must be downloaded to open.</p></div>}</section></div>}
     {confirmation && <div className="syllabus-modal-backdrop" role="presentation"><section className="syllabus-confirm" role="alertdialog" aria-modal="true" aria-labelledby="syllabus-confirm-title"><span><Archive size={20} /></span><h2 id="syllabus-confirm-title">Archive this syllabus?</h2><p>Archived documents are no longer shown as active to students and faculty. The record and its versions remain available for audit.</p><footer><button className="syllabus-btn syllabus-btn--quiet" type="button" onClick={() => setConfirmation(null)}>Cancel</button><button className="syllabus-btn syllabus-btn--danger" type="button" onClick={async () => { const record = confirmation.record; setConfirmation(null); await executeAction('archive', record, true) }}>Archive syllabus</button></footer></section></div>}

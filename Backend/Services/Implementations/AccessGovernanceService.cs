@@ -13,7 +13,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     [
         "dashboard", "my_profile", "notifications",
         "colleges", "departments", "academic_years", "courses", "branches", "semesters", "sections", "rooms",
-        "subjects", "timetable", "credits", "electives", "materials",
+        "subjects", "syllabus_management", "timetable", "credits", "electives", "materials",
         "faculty_directory", "faculty_attendance", "faculty_leaves", "faculty_payroll",
         "student_admissions", "student_profiles", "student_attendance", "student_promotions",
         "examinations", "marks", "results", "fees",

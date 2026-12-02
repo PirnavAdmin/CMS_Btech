@@ -11,15 +11,15 @@ const groups = [
   { label: 'My workday', items: [['daily-attendance', 'Daily Attendance', FiClock]] },
   { label: 'Students & members', items: [['members', 'All Members', FiUsers], ['student-accounts', 'Student Library Accounts', FiUser], ['faculty-accounts', 'Faculty Library Accounts', FiBriefcase]] },
   { label: 'Fine management', items: [['pending-fines', 'Pending Fines', FiAlertCircle], ['paid-fines', 'Paid Fines', FiCheckSquare], ['fine-rules', 'Fine Rules', FiSettings]] },
-  { label: 'Inventory', items: [['inventory', 'Inventory Overview', FiLayers], ['damaged-books', 'Damaged Books', FiAlertCircle], ['lost-books', 'Lost Books', FiAlertCircle], ['stock-verification', 'Stock Verification', FiCheckSquare]] },
-  { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiGrid], ['overdue-report', 'Overdue Books Report', FiAlertCircle], ['member-activity', 'Borrower History', FiUsers], ['most-borrowed', 'Most Borrowed Books', FiBookOpen]] },
+  { label: 'Inventory', items: [['inventory', 'Inventory', FiLayers], ['stock-verification', 'Stock Verification', FiCheckSquare]] },
+  { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiGrid]] },
   { label: 'Account', items: [['notifications', 'Notifications', FiBell], ['settings', 'Library Settings', FiSettings], ['profile', 'My Profile', FiUser]] },
 ]
 
 export default function LibrarianPortalLayout({ children, title, basePath = '/faculty-portal' }) {
   const { screen = 'dashboard' } = useParams()
   const navigate = useNavigate()
-  const groupAliases = { 'return-books': 'issue-books', 'renew-books': 'issue-books', 'issued-books': 'issue-books' }
+  const groupAliases = { 'return-books': 'issue-books', 'renew-books': 'issue-books', 'issued-books': 'issue-books', 'damaged-books': 'inventory', 'lost-books': 'inventory', 'overdue-report': 'reports', 'member-activity': 'reports', 'most-borrowed': 'reports' }
   const currentGroup = groups.find(group => group.items.some(([key]) => key === (groupAliases[screen] || screen)) || (group.label === 'Book management' && screen === 'add-book'))?.label
   const navigationRef = useRef(null)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -70,7 +70,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
       {!collapsed && <div className="librarian-sidebar-card"><FiBookOpen aria-hidden="true" /><strong>Central Library</strong><span>Knowledge is Power</span></div>}
     </aside>
     <div className="portal-content"><header className="dashboard-header">
-      <button className="header-sidebar-toggle portal-menu" type="button" aria-label="Open library navigation" onClick={() => setMobileOpen(true)}><FiMenu /></button>
+      <button className="header-sidebar-toggle portal-menu" type="button" aria-label={mobileOpen ? 'Close library navigation' : 'Open library navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)}><FiMenu /></button>
       <div className="global-search"><FiSearch aria-hidden="true" /><input type="search" aria-label="Search library screens" placeholder="Search library menu..." value={query} onChange={event => setQuery(event.target.value)} /></div>
       <div className="dashboard-header__actions"><Link className="portal-notification-link" to={href('notifications')} aria-label="Notifications"><FiBell aria-hidden="true" /></Link><ThemeColorPicker />
         <details className="account-menu faculty-account-menu"><summary aria-label="Open librarian account menu"><span className="account-avatar faculty-account-avatar"><FiUser aria-hidden="true" /></span><span className="faculty-account-identity"><strong>{name}</strong><small>{roleLabel}</small></span><FiChevronDown className="faculty-account-chevron" aria-hidden="true" /></summary>

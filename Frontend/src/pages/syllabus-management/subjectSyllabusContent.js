@@ -26,6 +26,15 @@ export function serializeSubjectContent(content) {
   return [CONTENT_HEADER, ...fieldBlock(content, contentFields), ...units, ...outcomes].join('\n')
 }
 
+export function subjectSyllabusTemplate() {
+  const placeholders = fields => Object.fromEntries(fields.map(([key, label]) => [key, '[' + label + ']']))
+  return serializeSubjectContent({
+    ...placeholders(contentFields),
+    units: [placeholders(unitFields)],
+    outcomes: [placeholders(outcomeFields)],
+  }) + '\n'
+}
+
 export function readSubjectContent(description = '') {
   const lines = String(description).split(/\r?\n/)
   const content = { units: [], outcomes: [] }

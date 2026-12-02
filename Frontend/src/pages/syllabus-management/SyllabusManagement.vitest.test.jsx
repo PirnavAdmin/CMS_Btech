@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   academic: {},
   permissions: new Set(),
   list: vi.fn(),
+  get: vi.fn(),
   subjects: vi.fn(),
   update: vi.fn(),
   create: vi.fn(),
@@ -18,7 +19,7 @@ vi.mock('../../layouts/DashboardLayout.jsx', () => ({ default: ({ children }) =>
 vi.mock('../../context/AcademicContext.jsx', () => ({ useAcademic: () => mocks.academic }))
 vi.mock('../../auth/ScreenAccess.jsx', () => ({ useScreenAccess: () => ({ canAction: (_, action) => mocks.permissions.has(action) }) }))
 vi.mock('../../api/apiEndpoints.js', () => ({ subjectApi: { list: mocks.subjects } }))
-vi.mock('../../services/syllabusApi.js', () => ({ syllabusApi: { list: mocks.list, create: mocks.create, update: mocks.update, uploadDocument: mocks.upload } }))
+vi.mock('../../services/syllabusApi.js', () => ({ syllabusApi: { list: mocks.list, get: mocks.get, create: mocks.create, update: mocks.update, uploadDocument: mocks.upload } }))
 vi.mock('../../utils/toast.js', () => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 
 const combinations = [
@@ -54,6 +55,7 @@ beforeEach(() => {
     ),
   }
   mocks.list.mockImplementation(async params => !params.branchId || String(params.branchId) === '101' ? [syllabus] : [])
+  mocks.get.mockResolvedValue(syllabus)
   mocks.subjects.mockResolvedValue([subject, nextSubject])
   mocks.upload.mockReturnValue({ promise: Promise.resolve({ documentId: 900 }), cancel: vi.fn() })
 })
@@ -61,6 +63,28 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('syllabus filters and subject workspace', () => {
+  test('downloads the subject syllabus template with export access', async () => {
+    const createUrl = vi.fn().mockReturnValue('blob:syllabus-template')
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = createUrl
+      static revokeObjectURL() {}
+    })
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      expect(this.download).toBe('subject-syllabus-template.txt')
+    })
+    try {
+      renderPage()
+      await screen.findByRole('table')
+      fireEvent.click(screen.getByRole('button', { name: 'Syllabus Templates' }))
+      expect(createUrl).toHaveBeenCalledWith(expect.objectContaining({ type: 'text/plain;charset=utf-8' }))
+      expect(download).toHaveBeenCalledOnce()
+      await new Promise(resolve => setTimeout(resolve, 0))
+    } finally {
+      vi.unstubAllGlobals()
+      download.mockRestore()
+    }
+  })
+
   test.each(combinations)('applies $program branch $branchId with $count semester options', async ({ program, courseId, departmentId, branchId, count }) => {
     renderPage()
     await screen.findByRole('table')
@@ -120,7 +144,8 @@ describe('syllabus filters and subject workspace', () => {
     renderPage()
     const table = await screen.findByRole('table')
     fireEvent.click(within(table).getByRole('button', { name: 'Create/Edit Syllabus' }))
-    const draft = screen.getByRole('dialog', { name: 'Edit syllabus details' })
+    const draft = await screen.findByRole('dialog', { name: 'Edit syllabus details' })
+    expect(mocks.get).toHaveBeenCalledWith(800, { collegeId: '7' })
     await within(draft).findByRole('option', { name: /Algorithms/ })
     expect(within(draft).getByRole('textbox', { name: 'Subject Code' }).readOnly).toBe(true)
     fireEvent.click(within(draft).getByRole('button', { name: 'Add Unit' }))
@@ -130,7 +155,7 @@ describe('syllabus filters and subject workspace', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     mocks.update.mockClear()
     fireEvent.click(within(await screen.findByRole('table')).getByRole('button', { name: 'Upload Syllabus' }))
-    const upload = screen.getByRole('dialog', { name: 'Upload Syllabus' })
+    const upload = await screen.findByRole('dialog', { name: 'Upload Syllabus' })
     fireEvent.change(within(upload).getByLabelText('Choose syllabus documents'), { target: { files: [new File(['test'], 'lecture.pdf', { type: 'application/pdf' })] } })
     fireEvent.click(within(upload).getByRole('button', { name: 'Upload Syllabus', exact: true }))
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith('800', expect.objectContaining({ name: 'lecture.pdf' }), expect.any(Function), undefined, '7'))

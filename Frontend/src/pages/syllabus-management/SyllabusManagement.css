@@ -112,7 +112,7 @@
 .syllabus-status--draft { color: #926718; background: #fff5dc; }
 .syllabus-status--archived { color: #66717b; background: #eef1f4; }
 .syllabus-status--sample { color: #65539a; background: #f0ebfb; }
-.syllabus-status--pending,.syllabus-status--neutral { color: #6a7770; background: #f1f4f1; }
+.syllabus-status--pending,.syllabus-status--not-created,.syllabus-status--neutral { color: #6a7770; background: #f1f4f1; }
 .syllabus-status--unavailable { color: #90621d; background: #fff4dc; }
 .syllabus-more { position: relative; margin-left: auto; }
 .syllabus-more summary { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 8px; color: var(--syllabus-muted); cursor: pointer; list-style: none; }

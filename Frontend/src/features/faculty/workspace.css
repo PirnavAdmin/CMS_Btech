@@ -1895,6 +1895,7 @@
 }
 
 #root .faculty-portal-shell .fw-student-directory-card {
+  display: grid;
   gap: 18px;
 }
 
@@ -1986,6 +1987,7 @@
   flex-wrap: wrap;
   gap: 10px;
   min-height: 32px;
+  margin-block: -4px;
 }
 
 #root .faculty-portal-shell .fw-student-results > div:first-child {
@@ -2033,10 +2035,10 @@
   gap: 8px;
   min-height: 34px;
   padding: 7px 10px;
-  border: 1px solid rgb(255 255 255 / 22%);
+  border: 1px solid var(--border);
   border-radius: 9px;
-  background: rgb(255 255 255 / 10%);
-  color: var(--text-on-dark);
+  background: var(--table-head);
+  color: var(--text-secondary);
   font-size: 11px;
   font-weight: 750;
   text-transform: uppercase;
@@ -2045,12 +2047,13 @@
 
 #root .faculty-portal-shell .fw-student-table .fw-table th .fw-sort:hover,
 #root .faculty-portal-shell .fw-student-table .fw-table th .fw-sort.is-active {
-  border-color: rgb(255 255 255 / 38%);
-  background: rgb(255 255 255 / 18%);
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 
 #root .faculty-portal-shell .fw-student-table .fw-table th .fw-sort:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 

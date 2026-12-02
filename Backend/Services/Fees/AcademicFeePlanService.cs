@@ -235,7 +235,7 @@ public sealed class AcademicFeePlanService(IConfiguration config, FeePlanAccess 
         {
             q.CollegeId, q.AcademicYearId, q.CourseId, q.BranchId, q.SemesterId
         }, tx, commandType: System.Data.CommandType.StoredProcedure)).Select(AcademicFeePlanStore.Hydrate);
-        var result = candidates.Where(p => FeePlanRules.Available(p, q, DateTime.UtcNow)).ToArray();
+        var result = candidates.Where(p => FeePlanRules.Available(p, q, DateTime.Now)).ToArray();
         await tx.CommitAsync();
         return result;
     }

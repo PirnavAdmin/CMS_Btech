@@ -769,14 +769,14 @@ export default function StudentProfile() {
     const requestedId = rawParam && rawParam !== "undefined" && rawParam !== "null" ? rawParam : null;
     try {
       const [directory, profile, admissions] = await Promise.allSettled([
-        studentProfilesApi.getAll(),
+        studentProfilesApi.getAll({ collegeId: selectedCollegeId }),
         requestedId
           ? Promise.all([
               studentProfilesApi.preview(requestedId),
               studentDocumentApi.getAll(requestedId).catch(() => []),
             ])
           : Promise.resolve(null),
-        studentAdmissionApi.getAll(),
+        studentAdmissionApi.getAll({ collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId }),
       ]);
       if (requestId !== directorySequence.current) return;
       let rawDirectoryRows =
@@ -800,8 +800,8 @@ export default function StudentProfile() {
       }
 
       const rawAdmissions = admissions.status === 'fulfilled' && Array.isArray(admissions.value) ? admissions.value : [];
-      const effectiveCollege = selectedCollege || { id: selectedCollegeId || 1, collegeId: selectedCollegeId || 1, name: 'raghavendra engineering college' };
-      const effectiveYear = selectedAcademicYear || { id: selectedAcademicYearId || 1, academicYearId: selectedAcademicYearId || 1, name: '2026-27' };
+      const effectiveCollege = selectedCollege || (selectedCollegeId ? { id: selectedCollegeId, collegeId: selectedCollegeId } : null);
+      const effectiveYear = selectedAcademicYear || (selectedAcademicYearId ? { id: selectedAcademicYearId, academicYearId: selectedAcademicYearId } : null);
       const allAdmissions = markApiResult(mergeWithDemoAdmissions(rawAdmissions, effectiveCollege, effectiveYear));
 
       // 1. Scoped admissions matching current college and academic year (matching StudentAdmission.jsx scopedRows)

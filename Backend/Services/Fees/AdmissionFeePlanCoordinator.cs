@@ -76,7 +76,7 @@ public sealed class AdmissionFeePlanCoordinator(ApplicationDbContext db, FeePlan
             "feePlanChangeReason is required when replacing an assigned fee plan.");
         plan = await AcademicFeePlanStore.GetAsync(Connection, selected.Value, row.CollegeId, Transaction, true)
             ?? throw new FeePlanException(404, "Selected fee plan does not exist in the admission college.");
-        FeePlanRules.Require(FeePlanRules.Available(plan, row, DateTime.UtcNow),
+        FeePlanRules.Require(FeePlanRules.Available(plan, row, DateTime.Now),
             "Selected fee plan must be published, currently effective, and match the admission's college, academic year, course, branch, semester, batch, quota and student category.");
         FeePlanRules.Require(!dto.FeePlanVersion.HasValue || dto.FeePlanVersion == plan.Version,
             "Selected plan version is stale. Reload the admission fee picker.", 409);

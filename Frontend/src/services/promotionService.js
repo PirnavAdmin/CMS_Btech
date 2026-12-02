@@ -8,19 +8,23 @@ const isEligible = (student) =>
 const semesterNumber = (value) => parseInt(String(value ?? '').replace(/\D/g, ''), 10) || 0
 
 class PromotionService {
-  async setEligibilityStatus(studentId, eligibilityStatus) {
+  async setEligibilityStatus(studentId, eligibilityStatus, collegeId) {
     const id = eligibilityKey(studentId)
     if (!id) throw new Error('A valid student is required to update promotion eligibility.')
     const normalized = String(eligibilityStatus || '').trim().toUpperCase()
     if (!['ELIGIBLE', 'INELIGIBLE'].includes(normalized)) throw new Error('Invalid promotion eligibility status.')
 
-    await studentPromotionApi.updateEligibilityStatus(id, normalized)
+    if (collegeId) {
+      await studentPromotionApi.updateEligibilityStatus(id, normalized, { collegeId })
+    } else {
+      await studentPromotionApi.updateEligibilityStatus(id, normalized)
+    }
     return normalized
   }
 
-  async getDashboard() {
+  async getDashboard(params = {}) {
     try {
-      return await studentPromotionApi.getDashboard()
+      return await studentPromotionApi.getDashboard(params)
     } catch {
       return null
     }
@@ -64,6 +68,7 @@ class PromotionService {
     }
 
     const result = await studentPromotionApi.promoteBulkAtomic({
+      ...(promotionScope.collegeId ? { collegeId: Number(promotionScope.collegeId) || promotionScope.collegeId } : {}),
       studentIds, branchId, academicYearId, targetAcademicYearId, targetSemesterId,
       targetSectionId: Number(promotionScope.targetSectionId) || null,
       currentSemester, nextSemester: degreeConferred ? currentSemester : currentSemester + 1,

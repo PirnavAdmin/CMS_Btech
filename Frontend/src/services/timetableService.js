@@ -30,8 +30,8 @@ export const timetableService = {
     ])
     return { years: normalizeTimetableMasterRows(years, 'academicYear'), courses: normalizeTimetableMasterRows(courses, 'course'), branches: normalizeTimetableMasterRows(branches, 'branch'), semesters: normalizeTimetableMasterRows(semesters, 'semester'), sections: normalizeTimetableMasterRows(sections, 'section'), subjects: normalizeTimetableMasterRows(subjects, 'subject'), faculty: normalizeTimetableMasterRows(faculty, 'faculty'), allocations }
   },
-  async getStudents() {
-    const [profiles, admissions] = await Promise.all([studentProfilesApi.getAll(), studentAdmissionApi.getAll()])
+  async getStudents(params = {}) {
+    const [profiles, admissions] = await Promise.all([studentProfilesApi.getAll(params), studentAdmissionApi.getAll(params)])
     return sectionStudentProfiles(profiles, admissions)
   },
   async list() { return timetableEntryApi.list() },

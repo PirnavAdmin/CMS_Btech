@@ -1,0 +1,117 @@
+using BTech.DTOs.TeachingFaculty;
+using BTech.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BTech.Controllers.V1;
+
+[ApiController]
+[Authorize]
+[Route("api/v1/teaching-faculty/me")]
+public sealed class TeachingFacultySelfController(ITeachingFacultyService service) : ControllerBase
+{
+    private IActionResult ToResponse(TeachingFacultyResult result)
+    {
+        if (result.Download is { } file)
+        {
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            Response.Headers["Cache-Control"] = "no-store";
+            return File(file.Content, "application/octet-stream", file.FileName);
+        }
+        return StatusCode(result.StatusCode, result.Body);
+    }
+    [HttpGet("identity")]
+    public async Task<IActionResult> Identity()
+        => ToResponse(await service.Identity());
+
+    [HttpGet("allocations")]
+    public async Task<IActionResult> Allocations([FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.Allocations(campusId, academicYearId));
+
+    [HttpGet("students")]
+    public async Task<IActionResult> Students([FromQuery] long? campusId, [FromQuery] long? academicYearId, [FromQuery] long? sectionId)
+        => ToResponse(await service.Students(campusId, academicYearId, sectionId));
+
+    [HttpGet("timetable")]
+    public async Task<IActionResult> Timetable([FromQuery] long? campusId,[FromQuery] long? academicYearId,[FromQuery] DateOnly? date)
+        => ToResponse(await service.Timetable(campusId, academicYearId, date));
+
+    [HttpGet("attendance")]
+    public async Task<IActionResult> Attendance([FromQuery] DateOnly? fromDate,[FromQuery] DateOnly? toDate)
+        => ToResponse(await service.Attendance(fromDate, toDate));
+
+    [HttpGet("documents")]
+    public async Task<IActionResult> Documents()
+        => ToResponse(await service.Documents());
+
+    [HttpGet("notifications")]
+    public async Task<IActionResult> Notifications()
+        => ToResponse(await service.Notifications());
+
+    [HttpPatch("notifications/{id:long}/read")]
+    public async Task<IActionResult> MarkRead(long id)
+        => ToResponse(await service.MarkRead(id));
+
+    [HttpPatch("notifications/read-all")]
+    public async Task<IActionResult> MarkAllRead()
+        => ToResponse(await service.MarkAllRead());
+
+    [HttpPatch("leave/{id:long}/cancel")]
+    public async Task<IActionResult> CancelLeave(long id)
+        => ToResponse(await service.CancelLeave(id));
+
+    [HttpGet("dashboard")]
+    public async Task<IActionResult> Dashboard([FromQuery] long? campusId,[FromQuery] long? academicYearId,[FromQuery] DateOnly? date)
+        => ToResponse(await service.Dashboard(campusId, academicYearId, date));
+
+    [HttpGet("electives")]
+    public async Task<IActionResult> Electives([FromQuery] long? campusId,[FromQuery] long? academicYearId)
+        => ToResponse(await service.Electives(campusId, academicYearId));
+
+    [HttpGet("exams")]
+    public async Task<IActionResult> Exams([FromQuery] long? campusId,[FromQuery] long? academicYearId)
+        => ToResponse(await service.Exams(campusId, academicYearId));
+
+    [HttpGet("exam-schedules")]
+    public async Task<IActionResult> ExamSchedules([FromQuery] long? campusId,[FromQuery] long? academicYearId)
+        => ToResponse(await service.ExamSchedules(campusId, academicYearId));
+
+    [HttpGet("meetings")]
+    public async Task<IActionResult> Meetings()
+        => ToResponse(await service.Meetings());
+
+    [HttpPatch("meetings/{id:long}/response")]
+    public async Task<IActionResult> Respond(long id,[FromBody] MeetingResponse request)
+        => ToResponse(await service.Respond(id, request));
+
+    [HttpGet("events")]
+    public async Task<IActionResult> Events([FromQuery] long? campusId,[FromQuery] long? academicYearId)
+        => ToResponse(await service.Events(campusId, academicYearId));
+
+    [HttpGet("placements")]
+    public async Task<IActionResult> Placements([FromQuery] long? campusId,[FromQuery] long? academicYearId)
+        => ToResponse(await service.Placements(campusId, academicYearId));
+
+    [HttpGet("materials")]
+    public async Task<IActionResult> Materials([FromQuery] long? campusId,[FromQuery] long? academicYearId)
+        => ToResponse(await service.Materials(campusId, academicYearId));
+
+    [HttpPost("materials")]
+    [RequestSizeLimit(12*1024*1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit=12*1024*1024)]
+    public async Task<IActionResult> Upload([FromForm] MaterialUpload form)
+        => ToResponse(await service.Upload(form));
+
+    [HttpPut("materials/{id:long}")]
+    public async Task<IActionResult> Edit(long id,[FromBody] MaterialEdit form)
+        => ToResponse(await service.Edit(id, form));
+
+    [HttpDelete("materials/{id:long}")]
+    public async Task<IActionResult> DeleteMaterial(long id,[FromQuery] long? campusId,[FromQuery] long? academicYearId)
+        => ToResponse(await service.DeleteMaterial(id, campusId, academicYearId));
+
+    [HttpGet("materials/{id:long}/download")]
+    public async Task<IActionResult> DownloadMaterial(long id,[FromQuery] long? campusId,[FromQuery] long? academicYearId)
+        => ToResponse(await service.DownloadMaterial(id, campusId, academicYearId));
+
+}

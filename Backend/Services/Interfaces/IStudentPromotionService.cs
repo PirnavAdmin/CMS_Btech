@@ -1,4 +1,4 @@
-﻿using BTech.DTOs.StudentPromotion;
+using BTech.DTOs.StudentPromotion;
 
 namespace BTech.Services.Interfaces
 {
@@ -28,7 +28,8 @@ namespace BTech.Services.Interfaces
         // =====================================================
 
         Task<PromotionResponseDto?> PromoteStudentAsync(
-            PromoteStudentRequestDto request);
+            PromoteStudentRequestDto request,
+            long? collegeId = null);
 
 
         // =====================================================
@@ -44,6 +45,7 @@ namespace BTech.Services.Interfaces
         // =====================================================
 
         Task<List<PromotionResponseDto>> GetPromotedStudentsAsync(
+            long? collegeId,
             long? branchId,
             long? academicYearId,
             int? semesterNumber);
@@ -54,6 +56,7 @@ namespace BTech.Services.Interfaces
         // =====================================================
 
         Task<List<PromotionResponseDto>> GetPromotionHistoryAsync(
+            long? collegeId,
             long studentId);
 
 
@@ -62,7 +65,7 @@ namespace BTech.Services.Interfaces
         // =====================================================
 
         Task<List<CompletePromotionHistoryDto>>
-            GetCompletePromotionHistoryAsync(long studentId);
+            GetCompletePromotionHistoryAsync(long? collegeId, long studentId);
 
 
         // =====================================================

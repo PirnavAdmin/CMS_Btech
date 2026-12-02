@@ -29,6 +29,7 @@ import {
 import { academicYearApi } from '../../api/apiEndpoints'
 
 const fixture = vi.hoisted(() => ({
+  selectedAcademicYearId: '5',
   departments: [
     { departmentId: 1, departmentName: 'Computer Science', departmentCode: 'CSE', description: 'Computing Dept', status: 1 },
     { departmentId: 2, departmentName: 'Mechanical Engineering', departmentCode: 'ME', description: 'Mech Dept', status: 1 },
@@ -70,6 +71,9 @@ vi.mock('../admin-management/AdminManagement', () => ({
     : <table aria-label="Department directory" />,
 }))
 vi.mock('../../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: () => true }) }))
+vi.mock('./ProgramCreationWizard', () => ({
+  default: ({ selectedAcademicYearId }) => <div role="dialog" aria-label="Add Program">Academic year {selectedAcademicYearId}</div>,
+}))
 
 vi.mock('../../layouts/DashboardLayout', () => ({
   default: ({ children }) => <div data-testid="dashboard-layout">{children}</div>,
@@ -79,6 +83,7 @@ vi.mock('../../context/AcademicContext', () => ({
   useAcademic: () => ({
     selectedCollegeId: '7',
     selectedCollege: { id: '7', name: 'B.Tech Engineering College' },
+    selectedAcademicYearId: fixture.selectedAcademicYearId,
   }),
 }))
 
@@ -113,6 +118,7 @@ vi.mock('../../api/apiEndpoints', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  fixture.selectedAcademicYearId = '5'
   getDepartments.mockResolvedValue({ data: fixture.departments })
   getCourses.mockResolvedValue({ data: fixture.courses })
   getBranches.mockResolvedValue({ data: fixture.branches })
@@ -139,6 +145,27 @@ function renderPage(initialEntry = '/academic-structure') {
     </MemoryRouter>
   )
 }
+
+test.each([
+  ['no selected academic year', '', []],
+  ['a selected year from another college', '5', [{ academicYearId: 5, collegeId: 8 }]],
+])('Add Program stays closed with %s', async (_scenario, selectedId, years) => {
+  fixture.selectedAcademicYearId = selectedId
+  academicYearApi.getAll.mockResolvedValue(years)
+  renderPage()
+  await screen.findByText('B.Tech Computer Science')
+  fireEvent.click(screen.getByRole('button', { name: 'Add Program' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Select an academic year for this college before adding a program/)
+  expect(screen.queryByRole('dialog', { name: 'Add Program' })).toBeNull()
+  expect(createCourse).not.toHaveBeenCalled()
+})
+
+test('Add Program opens when the selected year belongs to the current college', async () => {
+  renderPage()
+  await screen.findByText('B.Tech Computer Science')
+  fireEvent.click(screen.getByRole('button', { name: 'Add Program' }))
+  expect((await screen.findByRole('dialog', { name: 'Add Program' })).textContent).toBe('Academic year 5')
+})
 
 test('renders header, breadcrumbs, and Programs and Departments with refresh button removed', async () => {
   renderPage()

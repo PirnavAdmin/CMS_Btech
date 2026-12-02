@@ -46,6 +46,7 @@ namespace BTech.Services.Implementations
             await SaveFormDataAsync(result.AdmissionId, dto.FormData, userId);
             await PersistAcademicMappingAsync(result.AdmissionId, dto, userId);
             var snapshot = await _fees.AssignAsync(result.AdmissionId, dto, userId!.Value, null);
+            await LinkReimbursementAsync(result.AdmissionId, dto, snapshot?.FeeStructureId, userId.Value);
             var response = Map(await _repository.GetByIdAsync(result.AdmissionId) ?? result);
             response.AcademicFeePlan = snapshot;
             response.FeeStructureId = snapshot?.FeeStructureId;
@@ -81,6 +82,7 @@ namespace BTech.Services.Implementations
 
             await SaveFormDataAsync(admissionId, dto.FormData, userId);
             var snapshot = await _fees.AssignAsync(admissionId, dto, userId!.Value, previousStatus);
+            await LinkReimbursementAsync(admissionId, dto, snapshot?.FeeStructureId, userId.Value);
             var response = Map(await _repository.GetByIdAsync(admissionId) ?? result);
             response.AcademicFeePlan = snapshot;
             response.FeeStructureId = snapshot?.FeeStructureId;
@@ -105,7 +107,7 @@ namespace BTech.Services.Implementations
             string? search,
             string? admissionStatus,
             int pageNumber,
-            int pageSize, long? courseId = null, long? departmentId = null, long? branchId = null, long? semesterId = null, long? academicYearId = null)
+            int pageSize, long? courseId = null, long? departmentId = null, long? branchId = null, long? semesterId = null, long? academicYearId = null, long? collegeId = null)
         {
             if (pageNumber <= 0)
                 throw new ArgumentException("PageNumber must be greater than zero.");
@@ -117,7 +119,7 @@ namespace BTech.Services.Implementations
                 Clean(search),
                 Clean(admissionStatus),
                 pageNumber,
-                pageSize, courseId, departmentId, branchId, semesterId, academicYearId);
+                pageSize, courseId, departmentId, branchId, semesterId, academicYearId, collegeId);
 
             return new StudentAdmissionPagedResponseDto
             {
@@ -570,6 +572,31 @@ namespace BTech.Services.Implementations
             var frontendStatus = JsonText(root, "status");
             if (!string.IsNullOrWhiteSpace(frontendStatus))
                 dto.AdmissionStatus = NormalizeFrontendAdmissionStatus(frontendStatus);
+        }
+
+        private async Task LinkReimbursementAsync(long admissionId, CreateStudentAdmissionDto dto, long? feeStructureId, long actor)
+        {
+            if (dto.CollegeId is not > 0) return;
+            var hallTicket = dto.FormData.HasValue && dto.FormData.Value.ValueKind == JsonValueKind.Object
+                ? (JsonText(dto.FormData.Value, "application", "hallTicketNo")
+                   ?? JsonText(dto.FormData.Value, "academic", "hallTicketNo")
+                   ?? dto.ApplicationNo)
+                : dto.ApplicationNo;
+            var entranceExam = dto.FormData.HasValue && dto.FormData.Value.ValueKind == JsonValueKind.Object
+                ? (JsonText(dto.FormData.Value, "application", "entranceExam")
+                   ?? JsonText(dto.FormData.Value, "academic", "entranceExam"))
+                : null;
+            await FeeReimbursementService.LinkToAdmissionAsync(
+                _db.Database.GetDbConnection(),
+                _db.Database.CurrentTransaction?.GetDbTransaction(),
+                dto.CollegeId.Value,
+                admissionId,
+                dto.AcademicYearId,
+                feeStructureId,
+                hallTicket,
+                entranceExam,
+                null,
+                actor);
         }
 
         private static string NormalizeFrontendAdmissionStatus(string status) =>
