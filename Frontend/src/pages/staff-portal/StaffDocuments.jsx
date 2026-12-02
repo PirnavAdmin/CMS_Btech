@@ -35,12 +35,9 @@ export default function StaffDocuments() {
           <h1>My Documents</h1>
           <p>View your employment records and check their verification status.</p>
         </div>
-        <button className="sp-btn-secondary sd-refresh-button" type="button" onClick={() => refresh()} disabled={loading || syncing}>
-          <FiRefreshCw aria-hidden="true" className={syncing ? 'sd-spinning' : ''} /> {syncing ? 'Refreshing…' : 'Refresh'}
-        </button>
-      </header>
 
-      <section className="sd-summary-grid" aria-label="Document summary">
+        <div className="sd-heading-aside">
+          <section className="sd-summary-grid" aria-label="Document summary">
         {[
           ['Total documents', documents.length, FiFileText, 'neutral'],
           ['Verified', verified, FiCheckCircle, 'success'],
@@ -52,7 +49,12 @@ export default function StaffDocuments() {
             <div><span>{label}</span><strong>{loading && !snapshot ? '—' : value}</strong></div>
           </article>
         ))}
-      </section>
+          </section>
+          <button className="sp-btn-secondary sd-refresh-button" type="button" onClick={() => refresh()} disabled={loading || syncing}>
+            <FiRefreshCw aria-hidden="true" className={syncing ? 'sd-spinning' : ''} /> {syncing ? 'Refreshing...' : 'Refresh'}
+          </button>
+        </div>
+      </header>
 
       <section className="sd-documents-card" aria-labelledby="sd-documents-title">
         <header className="sd-card-heading">

@@ -2203,7 +2203,7 @@
 
 @media (min-width: 900px) {
   .rbac-table-wrap {
-    overflow-x: hidden;
+    overflow-x: auto;
   }
 }
 
@@ -2262,21 +2262,23 @@
 }
 
 .rbac-data-table th {
-  height: 40px;
-  padding: 10px 12px;
+  height: auto;
+  min-height: 40px;
+  padding: 9px 8px;
   background: var(--table-head) !important;
   color: var(--text-secondary) !important;
-  font-size: 11px !important;
+  font-size: 10.5px !important;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   border-bottom: 2px solid var(--brand-hover) !important;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.25;
 }
 
 .rbac-data-table td {
-  height: 56px;
-  padding: 8px 12px;
+  min-height: 52px;
+  padding: 8px 8px;
   font-size: 12px !important;
   color: var(--text-secondary, var(--text-secondary));
   background: var(--surface, var(--surface));
@@ -2292,8 +2294,8 @@
 .rbac-profile-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 170px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .rbac-avatar-box {
@@ -2405,14 +2407,19 @@
 .rbac-code-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  justify-content: center;
+  max-width: 132px;
+  padding: 3px 7px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   background: var(--brand-soft);
   border: 1px solid var(--border);
   color: var(--brand-hover);
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .rbac-tag {
@@ -2463,10 +2470,11 @@
 }
 
 .rbac-level-text {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 650;
   color: var(--text-secondary);
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.3;
   display: inline-block;
 }
 

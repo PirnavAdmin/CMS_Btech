@@ -6250,14 +6250,14 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th className="rbac-col-left" style={{ minWidth: '220px' }}>System Access Role</th>
-                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Role Code</th>
-                    <th className="rbac-col-center" style={{ minWidth: '95px' }}>Category</th>
-                    <th className="rbac-col-left" style={{ minWidth: '195px' }}>Hierarchy Level</th>
-                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Assigned Staff</th>
-                    <th className="rbac-col-center" style={{ minWidth: '155px' }}>Permission Matrix</th>
-                    <th className="rbac-col-center" style={{ minWidth: '80px' }}>Status</th>
-                    <th className="rbac-col-center" style={{ minWidth: '85px' }}>Actions</th>
+                    <th className="rbac-col-left">System Access Role</th>
+                    <th className="rbac-col-center">Role Code</th>
+                    <th className="rbac-col-center">Category</th>
+                    <th className="rbac-col-left">Hierarchy Level</th>
+                    <th className="rbac-col-center">Assigned Staff</th>
+                    <th className="rbac-col-center">Permission Matrix</th>
+                    <th className="rbac-col-center">Status</th>
+                    <th className="rbac-col-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -6378,14 +6378,14 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th className="rbac-col-left" style={{ minWidth: '200px' }}>Official Designation</th>
-                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Code</th>
-                    <th className="rbac-col-center" style={{ minWidth: '95px' }}>Category</th>
-                    <th className="rbac-col-left" style={{ minWidth: '175px' }}>Hierarchy Band</th>
-                    <th className="rbac-col-left" style={{ minWidth: '160px' }}>Applicable Department</th>
-                    <th className="rbac-col-center" style={{ minWidth: '160px' }}>Default / Recommended Role</th>
-                    <th className="rbac-col-center" style={{ minWidth: '80px' }}>Status</th>
-                    <th className="rbac-col-center" style={{ minWidth: '85px' }}>Actions</th>
+                    <th className="rbac-col-left">Official Designation</th>
+                    <th className="rbac-col-center">Code</th>
+                    <th className="rbac-col-center">Category</th>
+                    <th className="rbac-col-left">Hierarchy Band</th>
+                    <th className="rbac-col-left">Applicable Department</th>
+                    <th className="rbac-col-center">Default / Recommended Role</th>
+                    <th className="rbac-col-center">Status</th>
+                    <th className="rbac-col-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -6477,13 +6477,13 @@ function RolesAndDesignationsWorkspace() {
               <table className="rbac-data-table">
                 <thead>
                   <tr>
-                    <th className="rbac-col-left" style={{ minWidth: '180px' }}>Academic Staff Member</th>
-                    <th className="rbac-col-center" style={{ minWidth: '100px' }}>Employee ID</th>
-                    <th className="rbac-col-left" style={{ minWidth: '160px' }}>Department</th>
-                    <th className="rbac-col-left" style={{ minWidth: '140px' }}>Official Designation</th>
-                    <th className="rbac-col-left" style={{ minWidth: '140px' }}>System Access Role</th>
-                    <th className="rbac-col-center" style={{ minWidth: '120px' }}>Access Scope</th>
-                    <th className="rbac-col-center" style={{ minWidth: '110px' }}>Actions</th>
+                    <th className="rbac-col-left">Academic Staff Member</th>
+                    <th className="rbac-col-center">Employee ID</th>
+                    <th className="rbac-col-left">Department</th>
+                    <th className="rbac-col-left">Official Designation</th>
+                    <th className="rbac-col-left">System Access Role</th>
+                    <th className="rbac-col-center">Access Scope</th>
+                    <th className="rbac-col-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
