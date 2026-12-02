@@ -5820,7 +5820,7 @@ export const FeeManagementModule = (() => {
           };
         }
         const status = s.paymentStatus || acc.status;
-        const statusSlug = status === 'Paid' ? 'paid' : status === 'Partial' ? 'partial' : status === 'Fee Not Assigned' ? 'unassigned' : status === 'Pending Govt' ? 'pending' : acc.statusSlug;
+        const statusSlug = status === 'Paid' ? 'paid' : (status === 'Partial' || status === 'Partially Paid') ? 'partial' : status === 'Fee Not Assigned' ? 'unassigned' : (status === 'Pending Govt' || status === 'Student Share Paid (Govt Pending)') ? 'pending' : acc.statusSlug;
         return {
           ...acc,
           reimbursementId: s.reimbursementId ?? null,

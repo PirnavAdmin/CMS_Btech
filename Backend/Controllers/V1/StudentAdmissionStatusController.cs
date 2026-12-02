@@ -318,7 +318,17 @@ namespace BTech.Controllers.V1
             {
                 generatedStudentId = await EnsureApprovedStudentAsync(admissionId);
                 if (generatedStudentId.HasValue)
+                {
                     await EnsureParentFromAdmissionAsync(generatedStudentId.Value, admission);
+                    var actorId = long.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var parsedActorId) ? parsedActorId : 0L;
+                    await BTech.Services.Fees.AdmissionFeeLedger.EnsureAsync(
+                        _context.Database.GetDbConnection(),
+                        transaction.GetDbTransaction(),
+                        admissionId,
+                        generatedStudentId.Value,
+                        actorId,
+                        HttpContext.TraceIdentifier);
+                }
             }
 
             await transaction.CommitAsync();
