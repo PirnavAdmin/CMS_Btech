@@ -182,9 +182,18 @@ public sealed class AccessGovernanceController : ControllerBase
     public async Task<IActionResult> SaveStaffAssignment(long employeeProfileId, [FromQuery] long? collegeId, [FromBody] SaveStaffAccessAssignmentRequest request)
     {
         var actorContext = await GetActorContextAsync();
-        if (!actorContext.IsSuperAdmin)
-            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Use POST /api/roles/assign for tenant-scoped role assignment; this legacy governance assignment endpoint is Super Admin-only." });
         var effectiveCollegeId = ResolveCollegeId(collegeId);
+        if (!actorContext.IsSuperAdmin)
+        {
+            if (!actorContext.IsCollegeAdmin || !actorContext.CanDelegateAccess || actorContext.CollegeId != effectiveCollegeId)
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "You may assign roles only within your own college." });
+            var targetRole = await _service.GetRoleAsync(request.RoleId, effectiveCollegeId);
+            var targetRoleCode = CanonicalRoleCode.Normalize(targetRole.Code);
+            if (targetRoleCode is "SUPER_ADMIN" or "COLLEGE_ADMIN")
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "College Admin cannot assign administrator roles." });
+            if (!IsPermissionSubset(targetRole.Permissions, actorContext.Permissions))
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "The target role grants permissions beyond your effective permissions." });
+        }
         var actor = GetUserId();
         var data = await _service.SaveStaffAssignmentAsync(employeeProfileId, effectiveCollegeId, request, actor);
         return Ok(new { success = true, message = "Staff role and designation assigned successfully.", data });
@@ -216,14 +225,74 @@ public sealed class AccessGovernanceController : ControllerBase
             SELECT DISTINCT r.role_code FROM user_roles ur INNER JOIN roles r ON r.role_id=ur.role_id
             WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL AND r.status=1 AND r.deleted_at IS NULL;
             """, new { userId = userId.Value })).Select(CanonicalRoleCode.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return new ActorContext(codes.Contains("SUPER_ADMIN") ? account.CollegeId
-            : BTech.Services.CollegeRequestScope.GetCollegeId(HttpContext) ?? account.CollegeId, codes);
+        var effectiveCollege = codes.Contains("SUPER_ADMIN") ? account.CollegeId
+            : BTech.Services.CollegeRequestScope.GetCollegeId(HttpContext) ?? account.CollegeId;
+        var permissions = await LoadActorPermissionsAsync(connection, userId.Value, effectiveCollege, codes);
+        return new ActorContext(effectiveCollege, codes, permissions);
+    }
+
+    private static async Task<Dictionary<string, PermissionActionsDto>> LoadActorPermissionsAsync(
+        MySqlConnection connection, long userId, long? collegeId, HashSet<string> codes)
+    {
+        var permissions = new Dictionary<string, PermissionActionsDto>(StringComparer.OrdinalIgnoreCase);
+        if (codes.Contains("SUPER_ADMIN")) return permissions;
+        var rows = await connection.QueryAsync<ActorPermissionRow>("""
+            SELECT rp.module_key AS ModuleKey,
+                   MAX(CASE WHEN rp.can_view=1 THEN 1 ELSE 0 END) AS CanView,
+                   MAX(CASE WHEN rp.can_create=1 THEN 1 ELSE 0 END) AS CanCreate,
+                   MAX(CASE WHEN rp.can_edit=1 THEN 1 ELSE 0 END) AS CanEdit,
+                   MAX(CASE WHEN rp.can_delete=1 THEN 1 ELSE 0 END) AS CanDelete,
+                   MAX(CASE WHEN rp.can_export=1 THEN 1 ELSE 0 END) AS CanExport
+            FROM user_roles ur
+            INNER JOIN roles r ON r.role_id=ur.role_id
+            INNER JOIN role_permissions rp ON rp.role_id=r.role_id
+            WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL
+              AND r.status=1 AND r.deleted_at IS NULL
+              AND (r.college_id IS NULL OR r.college_id=@collegeId)
+              AND EXISTS (SELECT 1 FROM permission_modules pm WHERE pm.module_key=rp.module_key AND pm.status=1)
+              AND (rp.college_id IS NULL OR rp.college_id=@collegeId)
+              AND NOT (rp.college_id IS NULL AND EXISTS (
+                  SELECT 1 FROM role_permissions scoped WHERE scoped.role_id=rp.role_id
+                    AND scoped.module_key=rp.module_key AND scoped.college_id=@collegeId))
+            GROUP BY rp.module_key;
+            """, new { userId, collegeId });
+        foreach (var row in rows)
+            permissions[row.ModuleKey] = new PermissionActionsDto { View = row.CanView == 1, Create = row.CanCreate == 1, Edit = row.CanEdit == 1, Delete = row.CanDelete == 1, Export = row.CanExport == 1 };
+        return permissions;
+    }
+
+    private static bool IsPermissionSubset(
+        Dictionary<string, PermissionActionsDto> target,
+        Dictionary<string, PermissionActionsDto> caller)
+    {
+        foreach (var item in target)
+        {
+            caller.TryGetValue(item.Key, out var allowed);
+            allowed ??= new PermissionActionsDto();
+            if (item.Value.View && !allowed.View) return false;
+            if (item.Value.Create && !allowed.Create) return false;
+            if (item.Value.Edit && !allowed.Edit) return false;
+            if (item.Value.Delete && !allowed.Delete) return false;
+            if (item.Value.Export && !allowed.Export) return false;
+        }
+        return true;
     }
 
     private sealed class AccountRow { public long? CollegeId { get; set; } }
-    private sealed record ActorContext(long? CollegeId, HashSet<string> RoleCodes)
+    private sealed class ActorPermissionRow
+    {
+        public string ModuleKey { get; set; } = string.Empty;
+        public int CanView { get; set; }
+        public int CanCreate { get; set; }
+        public int CanEdit { get; set; }
+        public int CanDelete { get; set; }
+        public int CanExport { get; set; }
+    }
+    private sealed record ActorContext(long? CollegeId, HashSet<string> RoleCodes, Dictionary<string, PermissionActionsDto> Permissions)
     {
         public bool IsSuperAdmin => RoleCodes.Contains("SUPER_ADMIN");
+        public bool IsCollegeAdmin => RoleCodes.Contains("COLLEGE_ADMIN");
+        public bool CanDelegateAccess => Permissions.TryGetValue("roles_permissions", out var p) && p.View && p.Create && p.Edit;
     }
 
     private long? GetUserId()

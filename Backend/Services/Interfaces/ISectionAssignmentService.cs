@@ -15,5 +15,7 @@ namespace BTech.Services.Interfaces
         Task<IEnumerable<SectionStudentDto>> GetStudentsAsync(long sectionId);
         Task<AssignStudentsResultDto> AssignStudentsAsync(long sectionId, IReadOnlyCollection<long> studentIds, long assignedBy);
         Task RemoveStudentAsync(long sectionId, long studentId, long removedBy);
+        Task<AutoAllocateSectionsPreviewDto> PreviewAutoAllocateAsync(long collegeId, AutoAllocateSectionsRequestDto request);
+        Task<AutoAllocateSectionsResultDto> AutoAllocateAsync(long collegeId, AutoAllocateSectionsRequestDto request, long assignedBy);
     }
 }
