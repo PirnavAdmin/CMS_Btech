@@ -605,8 +605,8 @@ function EmptyState({ hasRows = false, filtered = false, onCreate, onClear }) {
 }
 
 export function PassportPhotoModal({ student, onClose, onPhotoUpload }) {
+  const [currentPhoto, setCurrentPhoto] = useState(student?.personal?.photo || student?.personal?.photoUrl || '')
   if (!student) return null
-  const [currentPhoto, setCurrentPhoto] = useState(student.personal?.photo || student.personal?.photoUrl || '')
   const sName = studentName(student)
   const regNo = student.application?.admissionNumber || student.application?.number || 'Pending'
   const course = display(student.academic?.course)

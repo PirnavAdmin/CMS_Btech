@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { FiAlertCircle, FiBookOpen, FiCheckCircle, FiEdit2, FiFileText, FiInfo, FiMail, FiMapPin, FiPhone, FiUser, FiX } from 'react-icons/fi'
 import { API_BASE_URL, profileApi } from '../../api/apiEndpoints'
 import './student-profile.css'
@@ -64,6 +65,7 @@ function EditProfileDialog({ profile, onClose, onSaved }) {
 }
 
 export default function StudentProfile() {
+  const [searchParams] = useSearchParams()
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -77,6 +79,7 @@ export default function StudentProfile() {
     finally { setLoading(false) }
   }, [])
   useEffect(() => { load() }, [load])
+  useEffect(() => { if (!loading && !error && searchParams.get('edit') === '1') setEditing(true) }, [loading, error, searchParams])
   const saveProfile = async updated => {
     const latest = await profileApi.getProfile()
     setProfile(latest || updated); setEditing(false); setNotice('Your profile was updated successfully.')
