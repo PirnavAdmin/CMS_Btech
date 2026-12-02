@@ -26,6 +26,8 @@ function normalizeStoredRole(role) {
   const normalizedRole = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 
   if (['admin', 'college_admin', 'collegeadmin', 'super_admin', 'superadmin'].includes(normalizedRole)) return 'admin'
+  if (librarianLabel(rawRole)) return 'staff'
+  if (/^college_[1-9]\d*_/.test(normalizedRole)) return 'staff'
   if (['staff', 'non_teaching', 'non_teaching_staff', 'nonteaching', 'nonteaching_staff', 'nonteachingstaff', 'principal', 'hod', 'accountant', 'librarian'].includes(normalizedRole)) return 'staff'
   return normalizedRole
 }
@@ -55,7 +57,8 @@ function roleFromAccessToken() {
 }
 
 function librarianLabel(value) {
-  return roleDisplayValue(value).split(/[,/|]/).some(role => role.trim().toLowerCase().replace(/[\s-]+/g, '_') === 'librarian')
+  return roleDisplayValue(value).split(/[,/|]/).some(role =>
+    /^(?:college_[1-9]\d*_)?(?:(?:non[_\s-]*teaching|staff)[_\s-]+)?librarian$/i.test(role.trim()))
 }
 
 function tokenHasLibrarianIdentity() {
@@ -165,7 +168,8 @@ export function signIn(role, accessToken, refreshToken, rememberMe = false, user
   const displayRole = isAssignedLibrarian ? 'Librarian' : roleDisplayValue(assignedRole) || roleDisplayValue(role) || roleDisplayValue(user.role)
 
   storage.setItem(AUTH_STORAGE_KEY, 'true')
-  storage.setItem(ROLE_STORAGE_KEY, normalizeStoredRole(role))
+  const portalRole = normalizeStoredRole(role)
+  storage.setItem(ROLE_STORAGE_KEY, isAssignedLibrarian && portalRole !== 'admin' && portalRole !== 'student' ? 'staff' : portalRole)
   storage.setItem(DISPLAY_ROLE_STORAGE_KEY, displayRole)
   storage.setItem('btech-user-designation', String(user.designation ?? user.jobTitle ?? user.position ?? '').trim())
   storage.setItem('btech-designation-checked', String(user.designation != null || user.jobTitle != null || user.position != null))
@@ -234,7 +238,7 @@ export function getUserRoleDisplayName() {
 export function isLibrarian() {
   const localRole = normalizeStoredRole(readStorageValue(safeStorage('localStorage'), ROLE_STORAGE_KEY))
   const sessionRole = normalizeStoredRole(readStorageValue(safeStorage('sessionStorage'), ROLE_STORAGE_KEY))
-  if ([localRole, sessionRole].includes('admin')) return false
+  if ([localRole, sessionRole].some(role => role === 'admin' || role === 'student')) return false
   return storedLibrarianIdentity()
 }
 

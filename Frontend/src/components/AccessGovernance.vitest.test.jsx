@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { RolesAndDesignations } from '../pages/admin-management/AdminManagement'
+import { RolesAndDesignations, SYSTEM_MODULES } from '../pages/admin-management/AdminManagement'
 import { accessGovernance } from '../services/accessGovernanceService'
 import { roleApi } from '../api/apiEndpoints'
 const fixture=vi.hoisted(()=>({scope:rows=>rows,collegeId:'7',denied:[]}))
@@ -47,6 +47,24 @@ test('create-only access cannot edit or delete roles', async () => {
   expect(screen.getByRole('button', { name: /Edit Role Details/i }).disabled).toBe(true)
   expect(screen.getByRole('button', { name: /Delete Custom Role/i }).disabled).toBe(true)
   expect(screen.getByRole('button', { name: 'Create New Role' }).disabled).toBe(false)
+})
+
+test.each([
+  ['Librarian', 'LIBRARIAN', true],
+  ['Lab Assistant', 'LAB_ASSISTANT', false],
+])('college admin can create a separate %s role from its template', async (name, code, libraryView) => {
+  roleApi.create.mockResolvedValue({ roleId: 55, roleCode: `COLLEGE_7_${code}` })
+  render(<RolesAndDesignations />)
+  await screen.findByText(/No.*roles/i)
+  fireEvent.click(screen.getByRole('button', { name: 'Create New Role' }))
+  const dialog = screen.getByRole('dialog', { name: 'Access Role' })
+  fireEvent.change(within(dialog).getByLabelText('Quick Select Standard Role Template'), { target: { value: name } })
+  fireEvent.submit(dialog.querySelector('form'))
+  await waitFor(() => expect(roleApi.create).toHaveBeenCalledOnce())
+  const [payload] = roleApi.create.mock.calls[0]
+  expect(payload).toMatchObject({ name, code })
+  expect(JSON.parse(payload.permissions).library.view).toBe(libraryView)
+  await screen.findByText(`COLLEGE_7_${code}`)
 })
 
 test('college changes close access drafts before loading another college', async () => {
@@ -308,9 +326,9 @@ test('permissions matrix quick preset buttons populate permissions cleanly', asy
   const dialog = screen.getByRole('dialog', { name: 'Module Permissions' })
 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Read Only' }))
-  expect(within(dialog).getByText(/50 of 125 Actions Granted/i)).toBeTruthy()
+  expect(within(dialog).getByText(`${SYSTEM_MODULES.length * 2} of ${SYSTEM_MODULES.length * 5} Actions Granted`)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Full Access' }))
-  expect(within(dialog).getByText(/125 of 125 Actions Granted/i)).toBeTruthy()
+  expect(within(dialog).getByText(`${SYSTEM_MODULES.length * 5} of ${SYSTEM_MODULES.length * 5} Actions Granted`)).toBeTruthy()
 })
 
 test('student and faculty roles show only their scoped portal screens in the permission matrix', async () => {

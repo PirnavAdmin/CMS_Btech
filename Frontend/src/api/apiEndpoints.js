@@ -761,6 +761,7 @@ export async function login({ identifier, password, rememberMe = false }) {
       id: data.userId,
       name: data.fullName,
       role: normalizeFrontendRole(roleValue),
+      designation: data.designation || undefined,
       collegeId: data.collegeId,
       mustChangePassword: data.mustChangePassword,
       profileCompleted: data.profileCompleted !== false,
