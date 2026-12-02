@@ -34,3 +34,13 @@ test('material upload sends the actual file and section IDs as multipart data', 
   expect(request.body.getAll('visibleSections')).toEqual(['3', '5'])
   expect(request.body.get('academicYearId')).toBe('4')
 })
+
+test('assignments use the faculty scope and send only the assignment write contract', async () => {
+  authenticatedRequest.mockResolvedValue({ data: { id: 22 } })
+  const service = createLiveFacultyService({ collegeId: 7, academicYearId: 4 })
+  await service.saveAssignment(null, { title: 'Lab', allocationId: '8', studentIds: ['3'], status: 'Draft', referenceFiles: [] })
+  const [url, request] = authenticatedRequest.mock.calls[0]
+  expect(url).toBe('/api/v1/teaching-faculty/me/assignments?collegeId=7&academicYearId=4')
+  expect(request.method).toBe('POST')
+  expect(JSON.parse(request.body)).toEqual({ title: 'Lab', allocationId: 8, studentIds: [3], status: 'Draft' })
+})

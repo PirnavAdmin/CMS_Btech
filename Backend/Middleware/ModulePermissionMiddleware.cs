@@ -344,6 +344,9 @@ public sealed class ModulePermissionMiddleware
     private static string? ResolveModule(string path)
     {
         var p = path.ToLowerInvariant();
+        if (p is "/api/v1/student-portal/assignments" ||
+            p.StartsWith("/api/v1/student-portal/assignments/", StringComparison.Ordinal))
+            return "materials";
         const string teachingSelf = "/api/v1/teaching-faculty/me/";
         if (p.StartsWith(teachingSelf, StringComparison.Ordinal))
         {
@@ -355,7 +358,7 @@ public sealed class ModulePermissionMiddleware
                 "students" => "student_profiles",
                 "timetable" => "timetable",
                 "attendance" => "faculty_attendance",
-                "materials" => "materials",
+                "materials" or "assignments" => "materials",
                 "notifications" => "notifications",
                 "leave" => "faculty_leaves",
                 "exams" or "exam-schedules" => "examinations",

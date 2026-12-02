@@ -31,6 +31,9 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
     const response = await authenticatedRequest(urlFor(path), { method, ...options })
     return response?.data
   }
+  const writeAssignment = (path, method, body) => read(path, method, body === undefined ? undefined : {
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
   const getTimetable = async () => {
     const weekly = list(await read('timetable'))
     return { weekly, today: weekly.filter(row => row.day === localDay()) }
@@ -66,6 +69,35 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
   }
   return {
     getStudents, getSubjects, getTimetable,
+    async getAssignments() { return list(await read('assignments')) },
+    getAssignment: id => read(`assignments/${id}`),
+    saveAssignment(id, assignment) {
+      const { allocationId, title, description, instructions, type, startDate, dueDate, submissionDeadline,
+        maxMarks, priority, difficulty, status, allowResubmission, studentIds } = assignment
+      return writeAssignment(id ? `assignments/${id}` : 'assignments', id ? 'PUT' : 'POST', {
+        allocationId: Number(allocationId), title, description, instructions, type, startDate, dueDate, submissionDeadline,
+        maxMarks, priority, difficulty, status, allowResubmission, studentIds: studentIds.map(Number),
+      })
+    },
+    changeAssignmentStatus: (id, status) => writeAssignment(`assignments/${id}/status`, 'PATCH', { status }),
+    deleteAssignment: id => writeAssignment(`assignments/${id}`, 'DELETE'),
+    getAssignmentGrading: () => read('assignments/grading'),
+    saveAssignmentGrading: criteria => writeAssignment('assignments/grading', 'PUT', criteria),
+    saveAssignmentSubmission(id, studentId, submission) {
+      const { status, submittedAt, marks, grade, gradeOverride, feedback } = submission
+      return writeAssignment(`assignments/${id}/submissions/${studentId}`, 'PUT', {
+        status, submittedAt: submittedAt || null, marks: marks === '' ? null : Number(marks),
+        grade: grade || null, gradeOverride: marks !== '' && Boolean(gradeOverride), feedback,
+      })
+    },
+    uploadAssignmentFile(id, file, studentId) {
+      const body = new FormData()
+      body.append('file', file)
+      if (studentId) body.append('studentId', studentId)
+      return read(`assignments/${id}/files`, 'POST', { body })
+    },
+    deleteAssignmentFile: (id, fileId) => read(`assignments/${id}/files/${fileId}`, 'DELETE'),
+    downloadAssignmentFile: (id, fileId) => blobRequest(urlFor(`assignments/${id}/files/${fileId}/download`)),
     async getExams() {
       const [exams, schedule] = await Promise.all([read('exams'), read('exam-schedules')])
       return {
