@@ -3,6 +3,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import MyProfile from '../pages/profile/MyProfile'
+import ProtectedRoute from '../components/ProtectedRoute'
+import PortalRoute, { RoleDashboard } from '../components/portals/PortalRoute'
+import { ROLES } from './roles'
+import { signIn } from './auth'
 import { profileApi } from '../api/apiEndpoints'
 
 vi.mock('../layouts/DashboardLayout', () => ({ default: ({ children }) => <>{children}</> }))
@@ -12,6 +16,44 @@ const profile = { id: 41, identifier: 'ADMIN-41', fullName: 'College Administrat
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); profileApi.getProfile.mockReset().mockResolvedValue({ ...profile }); profileApi.updateProfile.mockReset().mockResolvedValue({ ...profile, profileCompleted: true }) })
 afterEach(cleanup)
 const mount = (path = '/my-profile?profileSetup=1') => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/my-profile" element={<MyProfile />} /><Route path="/dashboard" element={<h1>Dashboard reached</h1>} /><Route path="/login" element={<h1>Sign in</h1>} /></Routes></MemoryRouter>)
+
+test.each(['/dashboard', '/faculty-portal/dashboard'])('a librarian with a legacy Faculty role reaches the librarian workspace from %s', async path => {
+ signIn('FACULTY', 'access', 'refresh')
+ sessionStorage.setItem('btech-user-designation', 'Librarian')
+ render(<MemoryRouter initialEntries={[path]}><Routes>
+   <Route path="/dashboard" element={<RoleDashboard />} />
+   <Route element={<PortalRoute roles={[ROLES.FACULTY]} />}>
+     <Route path="/faculty-portal/dashboard" element={<h1>Teaching dashboard</h1>} />
+   </Route>
+   <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
+     <Route path="/staff-portal/dashboard" element={<h1>Librarian dashboard</h1>} />
+   </Route>
+ </Routes></MemoryRouter>)
+ await screen.findByRole('heading', { name: 'Librarian dashboard' })
+ expect(screen.queryByRole('heading', { name: 'Teaching dashboard' })).toBeNull()
+})
+
+test.each([
+ ['NON_TEACHING_LIBRARIAN', {}],
+ ['COLLEGE_7_LIBRARIAN', {}],
+ ['LIBRARY_OPERATIONS', { designation: 'Librarian' }],
+])('librarian with role %s can complete setup and reach the staff dashboard', async (role, identity) => {
+ signIn(role, 'access', 'refresh', false, { ...identity, profileCompleted: false })
+ const librarian = { ...profile, role: 'NON_TEACHING', designation: 'Librarian' }
+ profileApi.getProfile.mockResolvedValueOnce(librarian).mockResolvedValue({ ...librarian, profileCompleted: true })
+ profileApi.updateProfile.mockResolvedValue({ ...librarian, profileCompleted: true })
+ render(<MemoryRouter initialEntries={['/my-profile?profileSetup=1']}><Routes>
+   <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.STAFF]} />}>
+     <Route path="/my-profile" element={<MyProfile />} />
+   </Route>
+   <Route path="/dashboard" element={<RoleDashboard />} />
+   <Route path="/staff-portal/dashboard" element={<h1>Librarian dashboard</h1>} />
+   <Route path="/unauthorized" element={<h1>Access restricted</h1>} />
+ </Routes></MemoryRouter>)
+ await screen.findByRole('heading', { name: 'Complete Your Profile' })
+ fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+ await screen.findByRole('heading', { name: 'Librarian dashboard' })
+})
 
 test('profileSetup route renders the real profile screen and opens required setup without a hook crash', async () => {
  mount('/my-profile?profileSetup=1'); await screen.findByRole('heading', { name: 'My Profile' }); expect(await screen.findByRole('dialog')).toBeTruthy(); expect(screen.getByText(/Complete your profile setup to continue/)).toBeTruthy()

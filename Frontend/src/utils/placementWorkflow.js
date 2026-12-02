@@ -52,6 +52,64 @@ export function placementMoney(value, currency = 'INR') {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(Number(value))
 }
 
+export function placementMoneyRange(min, max, currency = 'INR') {
+  const hasMin = min != null && min !== '' && Number.isFinite(Number(min))
+  const hasMax = max != null && max !== '' && Number.isFinite(Number(max))
+  if (!hasMin && !hasMax) return '—'
+  if (hasMin && hasMax && Number(min) !== Number(max)) return `${placementMoney(min, currency)} – ${placementMoney(max, currency)}`
+  return placementMoney(hasMax ? max : min, currency)
+}
+
+export function placementLpaHint(value, currency = 'INR') {
+  if (value == null || value === '' || (currency || 'INR') !== 'INR') return ''
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric) || numeric <= 0) return ''
+  if (numeric < 1000) return `Entered ₹${numeric}/year — for ${numeric} LPA enter ${Math.round(numeric * 100000).toLocaleString('en-IN')}`
+  return `≈ ${(numeric / 100000).toFixed(2)} LPA`
+}
+
+export function isHttpUrl(value) {
+  const trimmed = String(value || '').trim()
+  if (!trimmed) return true
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+export function applyTimePreset(currentValue, timeHHMM, fallbackDateValue = '', offsetDays = 0) {
+  const existingDate = String(currentValue || '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1]
+  const baseDate = existingDate || String(fallbackDateValue || '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1]
+  let dateStr = baseDate
+  if (!dateStr) {
+    const d = new Date()
+    d.setDate(d.getDate() + offsetDays)
+    const pad = n => String(n).padStart(2, '0')
+    dateStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  } else if (offsetDays && !existingDate) {
+    const [y, m, day] = dateStr.split('-').map(Number)
+    const d = new Date(y, m - 1, day + offsetDays)
+    const pad = n => String(n).padStart(2, '0')
+    dateStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }
+  if (timeHHMM === 'now') {
+    const d = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+  return `${dateStr}T${timeHHMM}`
+}
+
+export function canFinalizeSelection(application, interviews = []) {
+  const code = String(application?.applicationStatus || application?.status || '').toUpperCase().replace(/\s+/g, '_')
+  if (!['IN_PROGRESS', 'ON_HOLD'].includes(code)) return false
+  if (!interviews.length) return true
+  const rounds = interviews.filter(item => String(item.applicationId) === String(application?.applicationId || application?.id))
+  return rounds.length > 0 && rounds.every(item => String(item.interviewStatus || '').toUpperCase() === 'COMPLETED' && String(item.interviewResult || '').toUpperCase() === 'PASSED')
+}
+
 export function validatePlacementForm(type, form, data = {}, edit = false) {
   const errors = {}
   const required = (key, message) => { if (!String(form[key] ?? '').trim()) errors[key] = message }
@@ -68,8 +126,13 @@ export function validatePlacementForm(type, form, data = {}, edit = false) {
     if (form.applicationCloseAt && new Date(form.applicationCloseAt) > new Date(form.driveEndAt || form.driveStartAt)) errors.applicationCloseAt = 'Deadline must be on or before the drive ends.'
     if (form.applicationOpenAt && new Date(form.applicationOpenAt) > new Date(form.driveStartAt)) errors.applicationOpenAt = 'Applications must open before the drive starts.'
     if (form.applicationOpenAt && form.applicationCloseAt && new Date(form.applicationOpenAt) > new Date(form.applicationCloseAt)) errors.applicationCloseAt = 'Deadline must follow the opening date.'
+    if (form.ctcMin !== '' && form.ctcMin != null && Number(form.ctcMin) < 0) errors.ctcMin = 'Minimum CTC cannot be negative.'
+    if (form.ctcMax !== '' && form.ctcMax != null && Number(form.ctcMax) < 0) errors.ctcMax = 'Maximum CTC cannot be negative.'
     if (form.ctcMin !== '' && form.ctcMin != null && form.ctcMax !== '' && form.ctcMax != null && Number(form.ctcMin) > Number(form.ctcMax)) errors.ctcMax = 'Maximum CTC must be at least the minimum.'
+    if (form.monthlyStipend !== '' && form.monthlyStipend != null && Number(form.monthlyStipend) < 0) errors.monthlyStipend = 'Monthly stipend cannot be negative.'
+    if (form.vacancies !== '' && form.vacancies != null && (!Number.isInteger(Number(form.vacancies)) || Number(form.vacancies) <= 0)) errors.vacancies = 'Vacancies must be a positive whole number.'
     if (form.driveType === 'VIRTUAL') required('meetingUrl', 'Enter the online meeting URL.')
+    if (form.meetingUrl && !isHttpUrl(form.meetingUrl)) errors.meetingUrl = 'Enter a valid http:// or https:// meeting URL.'
   }
   if (type === 'application') {
     required('driveId', 'Select a drive.')
@@ -87,8 +150,23 @@ export function validatePlacementForm(type, form, data = {}, edit = false) {
     if (drive && (scheduled < placementDate(drive.driveStartAt) || (drive.driveEndAt && scheduled > placementDate(drive.driveEndAt)))) errors.scheduledAt = 'Schedule the interview within the drive dates.'
     if (data.interviews?.some(row => String(row.id) !== String(form.id) && String(row.applicationId) === String(form.applicationId) && Number(row.roundNumber) === Number(form.roundNumber))) errors.roundNumber = 'This application already has that round number.'
     if (form.interviewMode === 'ONLINE') required('meetingUrl', 'Enter the meeting URL.')
+    if (form.meetingUrl && !isHttpUrl(form.meetingUrl)) errors.meetingUrl = 'Enter a valid http:// or https:// meeting URL.'
     if (form.interviewMode === 'OFFLINE') required('venue', 'Enter the venue.')
   }
-  if (type === 'offer') required('applicationId', 'Select an application.')
+  if (type === 'offer') {
+    required('applicationId', 'Select an application.')
+    if (!edit) {
+      const targetStatus = String(form.selectionStatus || 'SELECTED').toUpperCase()
+      const application = data.applications?.find(row => String(row.id) === String(form.applicationId))
+      if (targetStatus === 'SELECTED') {
+        if (!String(form.role ?? '').trim()) errors.role = 'Enter the offered job title when marking selected.'
+        if (application && !canFinalizeSelection(application, data.interviews || [])) {
+          errors.selectionStatus = 'Complete and pass at least one interview round before marking Selected (or mark On Hold / Rejected).'
+        }
+      }
+      if (form.offeredCtc !== '' && form.offeredCtc != null && Number(form.offeredCtc) < 0) errors.offeredCtc = 'Offered CTC cannot be negative.'
+      if (form.expectedJoiningDate && new Date(`${form.expectedJoiningDate}T23:59:59`) < new Date().setHours(0, 0, 0, 0)) errors.expectedJoiningDate = 'Expected joining date cannot be in the past.'
+    }
+  }
   return errors
 }

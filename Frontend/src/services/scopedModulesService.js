@@ -37,7 +37,7 @@ export async function call(path, { method = 'GET', body, query = {}, signal } = 
 // must not discard an otherwise successful screen response.
 export async function readModuleResources(resources) {
   const entries = Object.entries(resources)
-  const settled = await Promise.allSettled(entries.map(([,load]) => load()))
+  const settled = await Promise.allSettled(entries.map(([, load]) => Promise.resolve().then(load)))
   const values = {}, resourceErrors = {}
   settled.forEach((result,index) => {
     const key = entries[index][0]
@@ -109,7 +109,7 @@ export async function loadLibrary(scope) {
     fines: () => list('library/fines', { collegeId }),
     categories: () => list('library/categories', { collegeId }),
     students: () => list('students', { collegeId }),
-    faculty: () => facultyApi.getAll({ collegeId }),
+    faculty: () => scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
   })
   const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === collegeId
   const borrowers = values.students.filter(belongs).map(row => ({

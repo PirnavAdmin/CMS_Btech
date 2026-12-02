@@ -691,7 +691,11 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const canDelete = canAction('/library', 'delete')
   const canManageFaculty = canAction('/faculty', 'edit')
   const canExport = canAction('/library', 'export')
-  const scope = { collegeId, enabled: Boolean(collegeId) }
+  const scope = {
+    collegeId,
+    enabled: Boolean(collegeId),
+    area: portalScreen && !['members', 'faculty-accounts', 'member-history'].includes(portalScreen) ? 'circulation' : undefined,
+  }
   const { data, state, reload, mutate } = useScopedModule(loadLibrary, scope, empty)
   const [tab, setTab] = useState(() => librarianScreenTab(portalScreen))
   const [mode, setMode] = useState(() => ['renew-books', 'return-books', 'issued-books'].includes(portalScreen) ? 'Issued Books' : 'Issue Book')
@@ -713,7 +717,8 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const [renewalDates, setRenewalDates] = useState({})
   const errors = data.resourceErrors || {}
   const hasRecords = [data.books, data.circulation, data.borrowers, data.fines, data.categories].some(rows => rows.length > 0)
-  const samplePreview = Boolean(portalScreen) && !state.loading && !state.waitingForContext && !hasRecords
+  const libraryAccessDenied = ['books', 'issues', 'fines', 'categories'].some(key => errors[key]?.status === 403)
+  const samplePreview = Boolean(portalScreen) && !state.loading && !state.waitingForContext && !state.error && !Object.keys(errors).length && !hasRecords
   const savedPreviewBorrowers = sampleBorrowerRows || librarySampleData.borrowers
   const previewFaculty = librarySampleData.borrowers.filter(row => norm(row.type) === 'faculty' && !savedPreviewBorrowers.some(saved => norm(saved.type) === 'faculty' && same(saved.id, row.id)))
   const displayData = samplePreview ? { ...librarySampleData, books: sampleBooks, borrowers: [...savedPreviewBorrowers, ...previewFaculty], circulation: sampleCirculationRows } : data
@@ -1059,7 +1064,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
       stat('Available Copies', 'books', catalog.reduce((sum, book) => sum + book.availableCopies, 0)),
       stat('Overdue Books', 'issues', loans.filter(row => row.status === 'Overdue').length),
     ]} />
-    {samplePreview ? <div className="library-sample-notice" role="status"><FiBookOpen aria-hidden="true" /><span><strong>Sample data preview</strong><small>Changes stay in this browser and never reach the live library service.</small></span><button type="button" onClick={() => reload().catch(() => {})} aria-label="Retry loading live library data"><FiRefreshCw />Retry live data</button></div> : <ScopedModuleNotice state={state} data={data} resource={resource} onRetry={reload} showRelated={!isBorrowers} />}
+    {samplePreview ? <div className="library-sample-notice" role="status"><FiBookOpen aria-hidden="true" /><span><strong>Sample data preview</strong><small>Changes stay in this browser and never reach the live library service.</small></span><button type="button" onClick={() => reload().catch(() => {})} aria-label="Retry loading live library data"><FiRefreshCw />Retry live data</button></div> : <ScopedModuleNotice state={state} data={data} resource={resource} onRetry={reload} showRelated={!isBorrowers} permissionMessage={portalScreen && libraryAccessDenied ? 'Library access was denied. The assigned role needs Library Catalog & Circulation → View in this college.' : undefined} />}
     {notice && <p className="library-notice" role="status">{notice}</p>}
     {isBorrowers && <p className="library-hint">{portalScreen === 'student-accounts' ? 'Student accounts are managed in the campus student directory and listed here for library reference.' : portalScreen === 'faculty-accounts' ? 'Faculty profiles are shown from the campus faculty directory. Faculty circulation is not supported by the current library service.' : 'All Members combines the campus student and faculty directories. Circulation currently supports student accounts; faculty records are shown for reference.'}</p>}
     {isBorrowers && !samplePreview && portalScreen !== 'faculty-accounts' && errors.faculty && <p className="library-error" role="status">The faculty directory could not be loaded. Retry to refresh the member list.</p>}

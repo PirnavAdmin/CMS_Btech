@@ -148,6 +148,16 @@ describe('scoped module API contracts', () => {
 })
 
 describe('campus screens with institutional data',()=>{
+  it('does not request the faculty directory on librarian circulation screens', async () => {
+    transport.mockResolvedValue(response([]))
+    const { loadLibrary } = await import('../services/scopedModulesService')
+    await loadLibrary({ collegeId: 1, area: 'circulation' })
+    const paths = transport.mock.calls.map(([url]) => urlPath(url))
+    expect(paths).toContain('/api/v1/library/issues')
+    expect(paths).toContain('/api/v1/students')
+    expect(paths).not.toContain('/api/v1/faculty')
+  })
+
   it('keeps the library catalog usable when student lookup is denied and ISBN is null',async()=>{
     transport.mockImplementation(url=>urlPath(url)==='/api/v1/students'?Promise.reject(Object.assign(new Error('No student permission'),{status:403})):Promise.resolve(response(urlPath(url)==='/api/v1/library/books'?[{book_id:2,college_id:1,title:'Catalog Book',author:'Author',isbn:null,category_name:'Science',total_copies:2,available_copies:1}]:[])))
     render(<MemoryRouter><LibraryWorkspace /></MemoryRouter>)

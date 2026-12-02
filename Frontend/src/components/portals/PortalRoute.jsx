@@ -21,14 +21,17 @@ export default function PortalRoute({ roles, permissionCheckedByChild = false })
   }, [needsDesignationLookup])
   if (!isAuthenticated()) return <Navigate to="/login" state={{ from: location }} replace />
   if (needsDesignationLookup && designationLookup === 'loading') return <main className="screen-access-loading" role="status" aria-busy="true"><span className="screen-access-loading__spinner" aria-hidden="true" />Loading your workspace...</main>
-  if (isLibrarian() && roles.some(allowedRole => ['faculty', 'staff'].includes(allowedRole))) return <Outlet />
+  if (isLibrarian()) {
+    if (roles.includes('staff')) return <Outlet />
+    if (roles.includes('faculty')) return <Navigate to="/staff-portal/dashboard" replace />
+  }
   if (!roles.includes(getUserRole())) return <Navigate to="/unauthorized" replace />
   return permissionCheckedByChild ? <Outlet /> : <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>
 }
 export function RoleDashboard({ children }) {
   const role = getUserRole()
   if (!isAuthenticated()) return <Navigate to="/login" replace />
-  if (role === 'staff' && isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
+  if (isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
   if (role === 'admin') return isPortalPreview() ? <Navigate to="/user-access" replace /> : children
   if (!['faculty', 'student', 'staff'].includes(role)) return <Navigate to="/unauthorized" replace />
   return <Navigate to={portalHome(role)} replace />
