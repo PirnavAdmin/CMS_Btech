@@ -2170,7 +2170,7 @@
   min-width: 0;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sp-calendar-box, .sl-card, .sa-records-card, .sa-calendar-card, .dr-panel, .dr-category-card, .dr-category-panel, .dr-upcoming-panel, .la-card:not(.la-records)) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sp-calendar-box, .sl-card, .sa-records-card, .sa-calendar-card, .dr-panel, .dr-category-card, .dr-category-panel, .dr-upcoming-panel, .la-card:not(.la-records):not(.la-practical)) {
   padding: var(--staff-card-padding);
 }
 
@@ -2305,7 +2305,7 @@
 
   #root .staff-portal-shell .sp-today-card,
   #root .staff-portal-shell .sp-calendar-box,
-  #root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sl-card, .sa-records-card, .sa-calendar-card, .dr-panel, .dr-category-card, .dr-category-panel, .dr-upcoming-panel, .la-card:not(.la-records)) {
+  #root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sl-card, .sa-records-card, .sa-calendar-card, .dr-panel, .dr-category-card, .dr-category-panel, .dr-upcoming-panel, .la-card:not(.la-records):not(.la-practical)) {
     padding: var(--staff-compact-padding);
   }
 
