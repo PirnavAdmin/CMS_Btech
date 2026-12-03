@@ -196,29 +196,24 @@ function FeatureScreen({ screen, employee }) {
 
 function Dashboard({ employee }) {
   const name = employee?.name || getAuthStorage()?.getItem('btech-user-name')?.trim() || 'Staff member'
-  const weekday = todayWeekday()
   const department = employee?.department || 'your department'
   const { data } = useLabAssistantDemo(employee)
-  const [timetable, setTimetable] = useState({ loading: true, source: 'live', sessions: [] })
+  const [timetable, setTimetable] = useState({ loading: true, source: 'live', sessions: [], error: false })
+  const [timetableRetry, setTimetableRetry] = useState(0)
+  const timetableDate = collegeDate()
   const [, setClock] = useState(0)
   useEffect(() => {
     let active = true
-    const date = collegeDate()
-    setTimetable({ loading: true, source: 'live', sessions: [] })
-    backendTimetableService.occurrences({ date }).then(response => {
+    setTimetable({ loading: true, source: 'live', sessions: [], error: false })
+    backendTimetableService.occurrences({ date: timetableDate }).then(response => {
       const sessions = responseRows(response).map(normalizeTodaySession).filter(Boolean)
         .sort((left, right) => timeToMinutes(left.startTime) - timeToMinutes(right.startTime))
-      if (active) setTimetable({ loading: false, source: 'live', sessions })
+      if (active) setTimetable({ loading: false, source: 'live', sessions, error: false })
     }).catch(() => {
-      const demoSessions = data.timetable.filter(item => item.day === weekday).map((item, index) => {
-        const [startTime = '', endTime = ''] = String(item.time || '').split('-')
-        return { id: `demo-${date}-${index}-${item.batch}`, subject: item.subject, lab: item.lab, department: employee?.department || 'Laboratory', faculty: item.faculty, batch: item.batch, startTime, endTime }
-      }).filter(item => timeToMinutes(item.startTime) != null && timeToMinutes(item.endTime) != null)
-        .sort((left, right) => timeToMinutes(left.startTime) - timeToMinutes(right.startTime))
-      if (active) setTimetable({ loading: false, source: 'demo', sessions: demoSessions })
+      if (active) setTimetable({ loading: false, source: 'live', sessions: [], error: true })
     })
     return () => { active = false }
-  }, [employee?.department, weekday, data.timetable])
+  }, [timetableDate, timetableRetry])
   useEffect(() => {
     const timer = window.setInterval(() => setClock(value => value + 1), 30_000)
     return () => window.clearInterval(timer)
@@ -227,12 +222,13 @@ function Dashboard({ employee }) {
   const availableEquipment = countEquipment(data.equipment.filter(item => item.availability === 'Available'))
   const lowStock = data.stock.filter(item => item.available <= item.minimum)
   const metrics = [
-    ['Assigned laboratories', FiGrid, data.laboratories.length], ['Today\'s practicals', FiCalendar, timetable.sessions.length], ['Total equipment', FiTool, totalEquipment], ['Working equipment', FiCheckCircle, availableEquipment], ['Pending maintenance', FiAlertCircle, data.maintenance.filter(item => !['Resolved', 'Rejected'].includes(item.status)).length], ['Low stock items', FiPackage, lowStock.length],
+    ['Assigned laboratories', FiGrid, data.laboratories.length], ['Today\'s practicals', FiCalendar, timetable.loading || timetable.error ? '—' : timetable.sessions.length], ['Total equipment', FiTool, totalEquipment], ['Working equipment', FiCheckCircle, availableEquipment], ['Pending maintenance', FiAlertCircle, data.maintenance.filter(item => !['Resolved', 'Rejected'].includes(item.status)).length], ['Low stock items', FiPackage, lowStock.length],
   ]
   const activity = [...(data.recentActivity || []), `${data.maintenance[0]?.id || 'Maintenance'}: ${data.maintenance[0]?.status || 'No recent request'}`, `${lowStock.length} consumables are at or below minimum level`].slice(0, 4)
   return <div className="la-page"><header className="la-heading"><div><p className="la-eyebrow">DIGITAL CAMPUS / {employee?.department || 'LABORATORY'} OPERATIONS</p><h1>Good day, {name}</h1><p>Review your laboratory assignments, practical schedule, equipment and safety activity.</p></div><Link className="la-button" to="/staff-portal/my-laboratories">My laboratories <FiArrowRight /></Link></header><StaffDashboardData /><DemoBanner dashboard />
-    <section className="la-metrics" aria-label="Laboratory overview metrics">{metrics.map(([label, Icon, value]) => <article className="la-metric" key={label}><span><Icon /></span><p>{label}</p><strong>{value}</strong><small>{label === "Today's practicals" ? timetable.source === 'demo' ? 'Demo data' : 'Live timetable' : 'Sample data'}</small></article>)}</section>
+    <section className="la-metrics" aria-label="Laboratory overview metrics">{metrics.map(([label, Icon, value]) => <article className="la-metric" key={label}><span><Icon /></span><p>{label}</p><strong>{value}</strong><small>{label === "Today's practicals" ? timetable.loading ? 'Loading' : timetable.error ? 'Unavailable' : 'Live timetable' : 'Sample data'}</small></article>)}</section>
     <div className="la-dashboard-grid">
+      {timetable.error && <div className="la-timetable-error" role="alert"><p><FiAlertCircle /> Today’s live timetable could not be loaded. Check the backend connection and try again.</p><button type="button" onClick={() => setTimetableRetry(value => value + 1)}>Retry</button></div>}
       <section className="la-card"><header><div><h2>Today's laboratory timetable</h2><p>{collegeDate()} · {timetable.source === 'demo' ? 'Demo timetable' : 'Today’s practical sessions'}</p></div><Link to="/staff-portal/lab-timetable">View all <FiArrowRight /></Link></header><div className="la-today-list">{timetable.loading ? <p className="la-inline-empty" role="status">Loading today’s practical sessions…</p> : timetable.sessions.length ? timetable.sessions.slice(0, 6).map(session => <article key={session.id}><time>{timeLabel(session.startTime)} – {timeLabel(session.endTime)}</time><div><strong>{session.subject}</strong><span>Laboratory: {session.lab} · Department: {session.department} · Faculty: {session.faculty} · Batch / year: {session.batch}</span></div><Status value={sessionStatus(session)} /></article>) : <p className="la-inline-empty">No practical sessions are scheduled for today.</p>}</div>{timetable.source === 'demo' && !timetable.loading && <small className="la-timetable-demo-label">Demo data · Not live college data</small>}</section>
       <section className="la-card"><header><div><h2>Assigned laboratories</h2><p>Capacity and current availability</p></div><Link to="/staff-portal/my-laboratories">View all <FiArrowRight /></Link></header><div className="la-lab-summary">{data.laboratories.map(lab => <div key={lab.id}><span><strong>{lab.name}</strong><small>{lab.block} · {lab.capacity} seats · {lab.faculty}</small></span><Status value={lab.availability} /></div>)}{!data.laboratories.length && <p className="la-inline-empty">No laboratories are assigned to this employee yet.</p>}</div></section>
       <section className="la-card"><header><div><h2>Recent maintenance</h2><p>Current repair requests</p></div><Link to="/staff-portal/maintenance-requests">View all <FiArrowRight /></Link></header><div className="la-lab-summary">{data.maintenance.slice(0, 3).map(item => <div key={item.id}><span><strong>{item.id} · {item.item}</strong><small>{item.lab} · Priority {item.priority}</small></span><Status value={item.status} /></div>)}</div></section>
