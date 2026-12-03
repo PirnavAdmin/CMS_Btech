@@ -86,7 +86,9 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
     {
         if(request.FacultyId<=0 || string.IsNullOrWhiteSpace(request.PolicyId) || string.IsNullOrWhiteSpace(request.LeaveTypeId)) return BadRequest(new {success=false,message="Faculty, policy and leave type are required."});
         if(request.ToDate.Date < request.FromDate.Date) return BadRequest(new {success=false,message="To date must be on or after from date."});
-        if(request.Days<=0) return BadRequest(new {success=false,message="Days must be greater than zero."});
+        if((request.ToDate.Date-request.FromDate.Date).TotalDays>366) return BadRequest(new {success=false,message="Leave requests cannot exceed 367 calendar days."});
+        var days=CalculateLeaveDays(request.FromDate.Date,request.ToDate.Date);
+        if(days<=0) return BadRequest(new {success=false,message="The selected range contains no working leave days."});
         try
         {
             await using var c=Connection(); await c.OpenAsync();
@@ -109,7 +111,7 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
             if(policy is null) return BadRequest(new {success=false,message="No active policy covers this faculty's college, employee type, department/branch, leave type and full requested date range."});
             var code=$"FL-{request.FromDate.Year}-{DateTime.UtcNow:MMddHHmmssfff}";
             const string sql=@"INSERT INTO faculty_leave_requests(request_code,faculty_id,policy_id,leave_type_id,from_date,to_date,days,applied_on,reason,status,created_at,created_by) VALUES(@Code,@FacultyId,@PolicyId,@LeaveTypeId,@FromDate,@ToDate,@Days,@AppliedOn,@Reason,'Pending',UTC_TIMESTAMP(),@CreatedBy); SELECT LAST_INSERT_ID();";
-            var id=await c.ExecuteScalarAsync<long>(sql,new {Code=code,request.FacultyId,request.PolicyId,request.LeaveTypeId,FromDate=request.FromDate.Date,ToDate=request.ToDate.Date,request.Days,AppliedOn=(request.AppliedOn??DateTime.UtcNow).Date,request.Reason,CreatedBy=CurrentUserId()});
+            var id=await c.ExecuteScalarAsync<long>(sql,new {Code=code,request.FacultyId,request.PolicyId,request.LeaveTypeId,FromDate=request.FromDate.Date,ToDate=request.ToDate.Date,Days=days,AppliedOn=(request.AppliedOn??DateTime.UtcNow).Date,request.Reason,CreatedBy=CurrentUserId()});
             return CreatedAtAction(nameof(GetRequest),new {id},new {success=true,message="Leave request created successfully.",data=new {id,requestId=code}});
         }
         catch(MySqlException ex){return DbError(ex);}
@@ -668,6 +670,18 @@ ORDER BY f.faculty_name,t.name;";
               AND (a.academic_year_id IS NULL OR fn_flp_academic_year_key(ay.academic_year_name)=fn_flp_academic_year_key(p.academic_year))))";
 
     private static string? Null(string? value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
+    private static int CalculateLeaveDays(DateTime from,DateTime to)
+    {
+        var days=0;
+        for(var date=from.Date;date<=to.Date;date=date.AddDays(1))
+        {
+            if(date.DayOfWeek==DayOfWeek.Sunday) continue;
+            var saturdayOfMonth=(date.Day-1)/7+1;
+            if(date.DayOfWeek==DayOfWeek.Saturday && saturdayOfMonth is 2 or 4) continue;
+            days++;
+        }
+        return days;
+    }
     private async Task<IActionResult> Query(string sql,object args,string message,bool includePolicyEntitlements=false)
     {
         try

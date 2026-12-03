@@ -2,7 +2,7 @@ export const unwrap = value => value?.data ?? value
 export function rows(value) {
   const data = unwrap(value)
   if (Array.isArray(data)) return data
-  for (const key of ['items', 'records', 'students', 'sessions', 'entries', 'exams']) if (Array.isArray(data?.[key])) return data[key]
+  for (const key of ['items', 'records', 'students', 'sessions', 'entries', 'exams', 'requests', 'leaveRequests', 'balances', 'leaveBalances', 'types', 'leaveTypes', 'policies', 'leavePolicies']) if (Array.isArray(data?.[key])) return data[key]
   if (data?.data) return rows(data)
   throw new Error('The backend returned an unexpected list format. Please contact support.')
 }
@@ -202,8 +202,21 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
       return send('/api/v1/marks', 'POST', { examId: Number(examId), subjectId: Number(a.subjectId), sectionId: Number(a.sectionId), studentId: Number(studentId), marksObtained: Number(marksObtained), maxMarks: Number(maxMarks) })
     },
     async leaveOptions() {
-      const [types, policies] = await Promise.all([get('/api/v1/faculty-leave/types'), get('/api/v1/faculty-leave/policies', { status: 'Active' })])
-      return { types: rows(types).filter(r => enabled(r.status) && String(r.status).toLowerCase() !== 'inactive'), policies: rows(policies).filter(r => ['teaching', 'both'].includes(String(r.applicableTo).toLowerCase())) }
+      const [types, policies] = await Promise.all([get('/api/v1/faculty-leave/types'), get('/api/v1/faculty-leave/policies')])
+      const allPolicies = rows(policies)
+      return { types: rows(types).filter(r => enabled(r.status) && String(r.status).toLowerCase() !== 'inactive'), policies: allPolicies.filter(r => enabled(r.status) && String(r.status).toLowerCase() !== 'inactive' && ['teaching', 'both'].includes(String(r.applicableTo).toLowerCase())), allPolicies }
+    },
+    async getLeaveData() {
+      const identity = await this.getSelfAttendanceIdentity()
+      const currentCollege = collegeId(), accountIdentity = getIdentity()
+      workspace = { me: identity, facultyId: identity.facultyId, collegeId: currentCollege, identity: accountIdentity, mode: 'live' }
+      const [requestResponse, balanceResponse, options] = await Promise.all([
+        get('/api/v1/faculty-leave/requests'),
+        get('/api/v1/faculty-leave/balances', { facultyId: identity.facultyId }),
+        this.leaveOptions(),
+      ])
+      if (!same(currentCollege, collegeId()) || !same(accountIdentity, getIdentity()) || !same(workspace?.facultyId, identity.facultyId)) throw new Error('Your faculty account changed. Reload Leave Management.')
+      return { me: identity, requests: rows(requestResponse), balances: rows(balanceResponse), ...options }
     },
     async requestLeave(form) {
       if (!workspace || !same(workspace.collegeId, collegeId()) || !same(workspace.identity, getIdentity())) throw new Error('Reload your faculty workspace.')
@@ -211,7 +224,14 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
       if (!Number.isFinite(+from) || !Number.isFinite(+to) || to < from || String(form.reason || '').trim().length < 10) throw new Error('Choose a valid leave period and enter a reason of at least 10 characters.')
       const options = await this.leaveOptions()
       if (!options.types.some(r => same(r.id ?? r.leaveTypeId, form.typeId)) || !options.policies.some(r => same(r.id ?? r.policyId, form.policyId) && String(r.from).slice(0, 10) <= form.from && String(r.to).slice(0, 10) >= form.to)) throw new Error('Choose an active leave type and a policy covering the requested dates.')
-      return send('/api/v1/faculty-leave/requests', 'POST', { facultyId: Number(workspace.facultyId), policyId: form.policyId, leaveTypeId: form.typeId, fromDate: form.from, toDate: form.to, days: Math.round((to - from) / 86400000) + 1, reason: form.reason.trim() })
+      const days = Number(form.days)
+      if (!Number.isFinite(days) || days <= 0) throw new Error('Select dates that include at least one working leave day.')
+      return send('/api/v1/faculty-leave/requests', 'POST', { facultyId: Number(workspace.facultyId), policyId: form.policyId, leaveTypeId: form.typeId, fromDate: form.from, toDate: form.to, days, reason: form.reason.trim() })
+    },
+    async cancelLeaveRequest(requestId) {
+      if (!workspace || !same(workspace.collegeId, collegeId()) || !same(workspace.identity, getIdentity())) throw new Error('Reload your faculty workspace.')
+      if (!positive(requestId)) throw new Error('Choose a valid pending leave request.')
+      return request(scoped(`/api/v1/teaching-faculty/me/leave/${Number(requestId)}/cancel`), { method: 'PATCH' })
     },
   }
 }
