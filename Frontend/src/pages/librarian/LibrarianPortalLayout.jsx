@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
-import { FiAlertCircle, FiBell, FiBookOpen, FiBriefcase, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiGrid, FiLayers, FiLogOut, FiMenu, FiSearch, FiSettings, FiTag, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiAlertCircle, FiBell, FiBookOpen, FiBriefcase, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiSearch, FiSettings, FiTag, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../auth/auth.js'
 import ThemeColorPicker from '../../components/ThemeColorPicker.jsx'
+import FacultyChangePassword from '../../components/portals/FacultyChangePassword.jsx'
 import './LibrarianPortal.css'
 
 const groups = [
@@ -22,11 +23,13 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
   const groupAliases = { 'return-books': 'issue-books', 'renew-books': 'issue-books', 'issued-books': 'issue-books', 'damaged-books': 'inventory', 'lost-books': 'inventory', 'overdue-report': 'reports', 'member-activity': 'reports', 'most-borrowed': 'reports' }
   const currentGroup = groups.find(group => group.items.some(([key]) => key === (groupAliases[screen] || screen)) || (group.label === 'Book management' && screen === 'add-book'))?.label
   const navigationRef = useRef(null)
+  const accountTriggerRef = useRef(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState({ route: null, values: {} })
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-librarian-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
   const [confirmLogout, setConfirmLogout] = useState(false)
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const name = getAuthStorage()?.getItem('btech-user-name') || 'Librarian'
   const roleLabel = getUserRoleDisplayName() || 'Librarian'
   const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(([, label]) => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase())) })).filter(group => group.items.length)
@@ -73,13 +76,14 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
       <button className="header-sidebar-toggle portal-menu" type="button" aria-label={mobileOpen ? 'Close library navigation' : 'Open library navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)}><FiMenu /></button>
       <div className="global-search"><FiSearch aria-hidden="true" /><input type="search" aria-label="Search library screens" placeholder="Search library menu..." value={query} onChange={event => setQuery(event.target.value)} /></div>
       <div className="dashboard-header__actions"><Link className="portal-notification-link" to={href('notifications')} aria-label="Notifications"><FiBell aria-hidden="true" /></Link><ThemeColorPicker />
-        <details className="account-menu faculty-account-menu"><summary aria-label="Open librarian account menu"><span className="account-avatar faculty-account-avatar"><FiUser aria-hidden="true" /></span><span className="faculty-account-identity"><strong>{name}</strong><small>{roleLabel}</small></span><FiChevronDown className="faculty-account-chevron" aria-hidden="true" /></summary>
-          <div className="account-menu__panel"><Link to={href('profile')}><FiUser aria-hidden="true" />My Profile</Link><button type="button" className="account-menu__signout" onClick={() => setConfirmLogout(true)}><FiLogOut aria-hidden="true" />Logout</button></div>
+        <details className="account-menu faculty-account-menu"><summary ref={accountTriggerRef} aria-label="Open librarian account menu"><span className="account-avatar faculty-account-avatar"><FiUser aria-hidden="true" /></span><span className="faculty-account-identity"><strong>{name}</strong><small>{roleLabel}</small></span><FiChevronDown className="faculty-account-chevron" aria-hidden="true" /></summary>
+          <div className="account-menu__panel faculty-account-panel"><Link to={href('profile')}><FiUser aria-hidden="true" />My Profile</Link><button type="button" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); setChangePasswordOpen(true) }}><FiLock aria-hidden="true" />Change Password</button><button type="button" className="faculty-account-signout" onClick={() => setConfirmLogout(true)}><FiLogOut aria-hidden="true" />Sign Out</button></div>
         </details>
       </div>
     </header>
       <div className="page-content portal-workspace"><nav className="app-breadcrumb" aria-label="Breadcrumb"><Link to={href('dashboard')}>Home</Link><span aria-hidden="true">/</span><span>Library Management</span><span aria-hidden="true">/</span><strong>{title}</strong></nav>{children}</div>
     </div>
+    {changePasswordOpen && <FacultyChangePassword onClose={() => { setChangePasswordOpen(false); accountTriggerRef.current?.focus() }} />}
     {confirmLogout && <div className="librarian-confirm-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setConfirmLogout(false) }}><section className="librarian-confirm" role="alertdialog" aria-modal="true" aria-labelledby="librarian-logout-title"><h2 id="librarian-logout-title">Sign out of the library portal?</h2><p>You can sign in again to continue managing library operations.</p><div><button type="button" onClick={() => setConfirmLogout(false)}>Cancel</button><button type="button" className="is-primary" onClick={finishLogout}>Sign out</button></div></section></div>}
   </div>
 }
