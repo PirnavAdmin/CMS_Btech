@@ -16,6 +16,7 @@ vi.mock('../services/academicService', () => ({ isRecordActive: row => !['inacti
   getCourses: vi.fn(async () => [{ id: '2', collegeId: 7, name: 'B.Tech', status: 'Active' }]),
   getBranches: vi.fn(async () => [{ id: '3', collegeId: 7, courseId: '2', name: 'CSE' }]),
   getSemesters: vi.fn(async () => [{ id: '4', collegeId: 7, courseId: '2', branchId: '3', academicYearId: '1', name: 'Semester 1', semesterNumber: 1 }]),
+  getDepartments: vi.fn(async () => [{ id: '25', collegeId: 7, name: 'Common Teaching', departmentType: 'NON_COURSE', unitType: 'COMMON_TEACHING', status: 'Active' }]),
 } }))
 vi.mock('../auth/collegeApi', () => {
   const lookup = method => async (...args) => {
@@ -25,7 +26,7 @@ vi.mock('../auth/collegeApi', () => {
   }
   return { getCourses: lookup('getCourses'), getBranches: lookup('getBranches'), getSemesters: lookup('getSemesters') }
 })
-vi.mock('../services/subjectService', () => ({ default: { getSubjects: vi.fn(), getSubject: vi.fn(), createSubject: vi.fn(), updateSubject: vi.fn(), updateSubjectStatus: vi.fn(),deleteSubject:vi.fn(async()=>({})),getSubjectDependencies:vi.fn(async()=>[]) } }))
+vi.mock('../services/subjectService', () => ({ default: { getSubjects: vi.fn(), getSubject: vi.fn(), createSubject: vi.fn(), createCommonSubject: vi.fn(async () => ({ id: '12', subjectId: '12' })), updateCommonSubjectMappings: vi.fn(async () => ({})), updateSubject: vi.fn(), updateSubjectStatus: vi.fn(),deleteSubject:vi.fn(async()=>({})),getSubjectDependencies:vi.fn(async()=>[]) } }))
 const subject = { id: '5', collegeId: 7, academicYearId: '1', courseId: '2', branchId: '3', semesterId: '4', subjectCode: 'CS101', subjectName: 'Programming', subjectType: 'Theory', electiveType: 'Core Subject', credits: 4, status: 'Active', lectureHours: 3, internalMarks: 30, externalMarks: 70 }
 beforeEach(() => { vi.clearAllMocks(); fixture.edit = true; subjectService.getSubjects.mockResolvedValue([subject]); subjectService.getSubject.mockResolvedValue(subject) })
 afterEach(cleanup)
@@ -122,7 +123,7 @@ test('subject creation preserves engineering fields and uses the existing create
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
 })
 
-test('common subject editor loads live branch options, reviews selected mappings, and blocks unsupported creation', async () => {
+test('common subject editor creates one master and maps selected active branches using the authenticated college scope', async () => {
   academicService.getBranches.mockResolvedValue([
     { id: '3', collegeId: 7, courseId: '2', name: 'CSE', status: 'Active' },
     { id: '9', collegeId: 7, courseId: '2', name: 'ECE', status: 'Active' },
@@ -137,13 +138,15 @@ test('common subject editor loads live branch options, reviews selected mappings
   const form = within(dialog)
 
   await waitFor(() => expect(form.getByLabelText('Program').options.length).toBeGreaterThan(1))
+  await waitFor(() => expect(form.getByLabelText('Common Teaching Department').options.length).toBeGreaterThan(1))
+  fireEvent.change(form.getByLabelText('Common Teaching Department'), { target: { value: '25' } })
   fireEvent.change(form.getByLabelText('Program'), { target: { value: '2' } })
   await waitFor(() => expect(form.getByLabelText('CSE').checked).toBe(true))
   expect(form.getByLabelText('ECE').checked).toBe(true)
   expect(form.getByText('2 selected')).toBeTruthy()
   expect(form.getByLabelText('Regulation').disabled).toBe(true)
 
-  fireEvent.click(form.getByRole('radio', { name: 'Selected Branches' }))
+  fireEvent.click(form.getByRole('radio', { name: 'Selected Branches / Degree Groups' }))
   fireEvent.click(form.getByRole('button', { name: 'Clear All' }))
   fireEvent.click(form.getByLabelText('CSE'))
   expect(form.getByText('1 selected')).toBeTruthy()
@@ -156,11 +159,13 @@ test('common subject editor loads live branch options, reviews selected mappings
   fireEvent.change(form.getByLabelText('Credits'), { target: { value: '4' } })
   fireEvent.click(form.getByRole('button', { name: /Continue/ }))
 
-  expect(form.getByText('1 common subject will be mapped to 1 branch.')).toBeTruthy()
-  expect(form.getByText('Backend support is required before this can be created.')).toBeTruthy()
+  expect(form.getByText('One subject master will be created and mapped to 1 applicable branch/group semester.')).toBeTruthy()
   fireEvent.click(form.getByRole('button', { name: 'Create Common Subject' }))
-  expect(await form.findByText(/current API accepts one branch per subject/)).toBeTruthy()
+  await waitFor(() => expect(subjectService.createCommonSubject).toHaveBeenCalledWith(expect.objectContaining({
+    collegeId: 7, academicYearId: 1, teachingDepartmentId: 25, courseId: 2, semesterNumber: 1, semesterIds: [4], subjectCode: 'COM101', subjectName: 'Common Programming',
+  })))
   expect(subjectService.createSubject).not.toHaveBeenCalled()
+  expect(await screen.queryByRole('dialog')).toBeNull()
 })
 
 test('subject directory shows and filters common subjects with branch details', async () => {
@@ -188,6 +193,36 @@ test('subject directory shows and filters common subjects with branch details', 
   fireEvent.change(screen.getByLabelText('Applicability'), { target: { value: 'common' } })
   expect(screen.getByRole('button', { name: 'View COM101' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'View CS101' })).toBeNull()
+})
+
+test('common subject applicability can remove an unused branch mapping while keeping one master', async () => {
+  const common = {
+    ...subject, id: '12', subjectCode: 'COM101', subjectName: 'Common Foundations', isCommonSubject: true,
+    applicableBranches: [{ branchId: '3', branchName: 'CSE' }, { branchId: '9', branchName: 'ECE' }],
+    applicableBranchCount: 2,
+  }
+  subjectService.getSubjects.mockResolvedValue([common])
+  academicService.getBranches.mockResolvedValue([
+    { id: '3', collegeId: 7, courseId: '2', name: 'CSE', status: 'Active' },
+    { id: '9', collegeId: 7, courseId: '2', name: 'ECE', status: 'Active' },
+  ])
+  academicService.getSemesters.mockResolvedValue([
+    { id: '4', collegeId: 7, courseId: '2', branchId: '3', academicYearId: '1', name: 'Semester 1', semesterNumber: 1 },
+    { id: '10', collegeId: 7, courseId: '2', branchId: '9', academicYearId: '1', name: 'Semester 1', semesterNumber: 1 },
+  ])
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  mount()
+  fireEvent.click(await screen.findByRole('button', { name: 'View COM101' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Common Foundations' })).getByRole('button', { name: 'Manage Applicability' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Manage Common Subject Applicability' })
+  await waitFor(() => expect(within(dialog).getByLabelText('ECE').checked).toBe(true))
+  fireEvent.click(within(dialog).getByLabelText('ECE'))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save Applicability' }))
+  await waitFor(() => expect(subjectService.updateCommonSubjectMappings).toHaveBeenCalledWith('12', expect.objectContaining({
+    collegeId: 7, academicYearId: 1, courseId: 2, semesterNumber: 1, semesterIds: [4],
+  })))
+  expect(subjectService.createSubject).not.toHaveBeenCalled()
+  expect(subjectService.createCommonSubject).not.toHaveBeenCalled()
 })
 
 test('subject status deactivation requires confirmation and propagates through the status service',async()=>{

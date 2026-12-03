@@ -9,7 +9,6 @@ import { getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth'
 import { changePassword, profileApi } from '../api/apiEndpoints'
 import Sidebar from '../components/Sidebar'
 import ThemeColorPicker from '../components/ThemeColorPicker'
-import LanguageSwitcher from '../components/LanguageSwitcher.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import AcademicContextSelect from '../components/AcademicContextSelect'
 import HeaderAcademicYear from '../components/HeaderAcademicYear'
@@ -365,7 +364,6 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
             <AcademicContextSelect kind="college" compact />
             <HeaderAcademicYear />
           </div>}
-          <LanguageSwitcher className="language-switcher--compact" />
           <ThemeColorPicker />
 
           <details className="account-menu" ref={accountMenuRef}>

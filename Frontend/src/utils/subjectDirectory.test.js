@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { academicFilterOptions, changeAcademicFilter, departmentOfBranch, enrichSubject, eligibleForGroup, hasAcademicFilter, matchesSubject, subjectQuery } from './subjectDirectory.js'
-import { mapApiSubject, readSubjectPages, subjectApiPayload } from './subjectApiData.js'
+import { expandSubjectMappings, mapApiSubject, readSubjectPages, subjectApiPayload } from './subjectApiData.js'
 
 const masters = {
   departments: [{ departmentId: 10, departmentName: 'CSE' }, { departmentId: 20, departmentName: 'ECE' }],
@@ -32,6 +32,19 @@ test('create payload preserves the existing classification and academic year wit
   assert.equal(payload.courseId, 1)
   assert.equal(payload.subjectCode, 'CS501')
   assert.equal('departmentId' in payload, false) // derived from the saved academic mapping
+})
+
+test('common subject expansion preserves one master ID and exposes only active academic mappings', () => {
+  const expanded = expandSubjectMappings({
+    subjectId: 44, subjectCode: 'CM101', subjectName: 'Common Foundations', status: 'Active',
+    mappings: [
+      { courseId: 2, branchId: 3, semesterId: 5, academicYearId: 7, branch: 'MPC', status: 1 },
+      { courseId: 2, branchId: 4, semesterId: 6, academicYearId: 7, branch: 'CBZ', status: 1 },
+      { courseId: 2, branchId: 5, semesterId: 7, academicYearId: 7, branch: 'Unrelated', status: 0 },
+    ],
+  })
+  assert.deepEqual(expanded.map(row => [row.id, row.branchId, row.semesterId]), [[44, '3', '5'], [44, '4', '6']])
+  assert.ok(expanded.every(row => row.subjectId === 44 && row.subjectName === 'Common Foundations'))
 })
 
 test('saved list shows AI/ML under Elective and only OS under Core Subject', async () => {

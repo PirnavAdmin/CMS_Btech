@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://mic-modified-upgrade-hunting.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://moonstone-breeze-passport.ngrok-free.dev'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -226,6 +226,8 @@ export const API_ENDPOINTS = Object.freeze({
   }),
   subjectManagementSubjects: Object.freeze({
     list: endpoint('/api/v1/subjects'),
+    common: endpoint('/api/v1/subject-management/subjects/common'),
+    commonMappings: id => endpoint(`/api/v1/subject-management/subjects/common/${id}/mappings`),
     search: endpoint('/api/v1/subjects/search'),
     detail: id => endpoint(`/api/v1/subjects/${id}`),
     status: id => endpoint(`/api/v1/subject-management/subjects/${id}/status`),
@@ -2095,6 +2097,8 @@ export const subjectApi = {
   search: async params => listData(await request(withQuery(API_ENDPOINTS.subjectManagementSubjects.search, params))),
   getById: async id => dataResponse(await request(API_ENDPOINTS.subjectManagementSubjects.detail(requiredId(id, 'Subject ID')))),
   create: async payload => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.list, 'POST', payload)),
+  createCommon: async payload => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.common, 'POST', payload)),
+  updateCommonMappings: async (id, payload) => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.commonMappings(requiredId(id, 'Subject ID')), 'PUT', payload)),
   update: async (id, payload) => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.detail(requiredId(id, 'Subject ID')), 'PUT', payload)),
   remove: async id => request(API_ENDPOINTS.subjectManagementSubjects.detail(requiredId(id, 'Subject ID')), { method: 'DELETE' }),
   updateStatus: async (id, status) => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.status(requiredId(id, 'Subject ID')), 'PATCH', { status: status === 'Inactive' ? 0 : 1 })),
@@ -2302,4 +2306,19 @@ export const feeReimbursementApi = {
     }), { silentStatuses: [404] })),
   studentSummary: async ({ collegeId, academicYearId } = {}) =>
     dataResponse(await request(withQuery(endpoint('/api/v1/fee-reimbursements/student-summary'), { collegeId, academicYearId }), { silentStatuses: [404] })),
+};
+
+export const globalSettingsApi = {
+  listNumberSeries: async (collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/college-settings/global/number-series'), { collegeId }))),
+  getNumberSeries: async (seriesId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/college-settings/global/number-series/${encodeURIComponent(seriesId)}`), { collegeId }))),
+  saveNumberSeries: async (seriesId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/number-series/${encodeURIComponent(seriesId)}`), { collegeId }), 'PUT', payload)),
+  getPolicies: async (collegeId) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }))),
+  getAttendancePolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), options)),
+  saveAttendancePolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), 'PUT', payload)),
 };

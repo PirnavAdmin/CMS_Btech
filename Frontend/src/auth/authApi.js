@@ -21,9 +21,9 @@ export class AuthRequestError extends Error {
     super(userErrorMessage(message))
     this.name = 'AuthRequestError'
   }
-}
+} 
 
-const DEFAULT_API_BASE_URL = 'https://mic-modified-upgrade-hunting.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://moonstone-breeze-passport.ngrok-free.dev'
 const authEndpoint = import.meta.env.DEV
   ? '/api/v1/auth/login'
   : (import.meta.env.VITE_AUTH_API_URL || `${String(import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/+$/, '')}/api/v1/auth/login`)

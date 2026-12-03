@@ -29,8 +29,8 @@
 .meetings-calendar-nav strong { margin-inline: 4px; font-size: 15px; }
 .meetings-view { gap: 4px; }
 .meetings-create { position: relative; flex-shrink: 0; }
-.meetings-create-options { position: absolute; top: calc(100% + 4px); right: 0; min-width: 150px; padding: 4px; z-index: 8; display: grid; gap: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-sm); }
-.meetings-create-options button { justify-content: flex-start; border: 0; }
+.meetings-create-options { position: absolute; top: calc(100% + 4px); right: 0; min-width: 190px; padding: 4px; z-index: 8; display: grid; gap: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.meetings-create-options button { width: 100%; justify-content: flex-start; text-align: left; white-space: nowrap; border: 0; }
 .meetings-create-options button:hover { background: var(--brand-soft); }
 .meetings-calendar { padding: 12px 14px; min-width: 0; }
 .meetings-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; font-size: 11px; color: var(--text-muted); }

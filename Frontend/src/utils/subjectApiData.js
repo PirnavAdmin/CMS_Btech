@@ -16,6 +16,22 @@ export const mapApiSubject = subject => ({
   status: Number(subject.status) === 0 || String(subject.status).toLowerCase() === 'inactive' ? 'Inactive' : 'Active',
 })
 
+export const expandSubjectMappings = subject => {
+  if (!Array.isArray(subject?.mappings) || !subject.mappings.length) return [mapApiSubject(subject)]
+  return subject.mappings.filter(mapping => {
+    const status = mapping.mappingStatus ?? mapping.status
+    return status == null || status === true || Number(status) === 1 || String(status).toLowerCase() === 'active'
+  }).map(mapping => mapApiSubject({
+    ...subject,
+    ...mapping,
+    id: subject.subjectId ?? subject.id,
+    subjectId: subject.subjectId ?? subject.id,
+    subjectCode: subject.subjectCode,
+    subjectName: subject.subjectName,
+    status: subject.status,
+  }))
+}
+
 const optionalNumber = value => value === '' || value == null ? null : Number(value)
 
 export const subjectApiPayload = subject => ({
