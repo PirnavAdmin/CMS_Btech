@@ -343,6 +343,10 @@ public sealed class ModulePermissionMiddleware
 
     private static string? ResolveModule(string path)
     {
+        if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
+            return "examinations";
+        if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
+    return "examinations";
         var p = path.ToLowerInvariant();
         if (p is "/api/v1/student-portal/assignments" ||
             p.StartsWith("/api/v1/student-portal/assignments/", StringComparison.Ordinal))
