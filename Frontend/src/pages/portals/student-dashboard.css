@@ -154,6 +154,22 @@
 .live-student-dashboard .live-progress-grid>div{min-width:0;min-height:150px;padding:12px;box-sizing:border-box}
 .live-student-dashboard .live-progress-grid h3{min-height:30px;margin:0;text-align:center;line-height:1.35}
 .reference-progress-visual{min-width:0;justify-content:center}.reference-empty-chart{box-sizing:border-box;width:100%;min-width:0}
+/* Give each progress panel a clear color cue while keeping the unavailable state calm. */
+.live-student-dashboard .live-progress{border-color:#dbe7f5;background:linear-gradient(135deg,#fff 0%,#f8fbff 100%)}
+.live-student-dashboard .live-progress>.student-section-heading h2{color:#17345f}
+.live-student-dashboard .live-progress>.student-section-heading>a{padding:6px 10px;border:1px solid #cfe0fb;border-radius:7px;background:#eff6ff;color:#185fc3}
+.live-student-dashboard .live-progress-grid>div{border-right-color:#dbe6f3}
+.live-student-dashboard .live-progress-grid>div:nth-child(1){background:linear-gradient(145deg,#f2f7ff,#fff 72%)}
+.live-student-dashboard .live-progress-grid>div:nth-child(2){background:linear-gradient(145deg,#effaf7,#fff 72%)}
+.live-student-dashboard .live-progress-grid>div:nth-child(3){background:linear-gradient(145deg,#f7f3ff,#fff 72%)}
+.live-student-dashboard .live-progress-grid>div:nth-child(1) h3{color:#2463bb}
+.live-student-dashboard .live-progress-grid>div:nth-child(2) h3{color:#19856b}
+.live-student-dashboard .live-progress-grid>div:nth-child(3) h3{color:#7650b4}
+.live-student-dashboard .reference-empty-ring{border-color:#d5e5ff;background:#fff;color:#5684c4}
+.live-student-dashboard .live-progress-grid>div:nth-child(3) .reference-empty-ring{border-color:#e5dcfa;color:#8262bc}
+.live-student-dashboard .reference-empty-track{background:linear-gradient(90deg,#75a9f2,#dceaff)}
+.live-student-dashboard .reference-empty-chart{border-color:#d5e8e2;background:repeating-linear-gradient(to bottom,transparent 0,transparent 29px,#e1f0ec 30px);color:#438c79}
+.live-student-dashboard .reference-empty-chart span{border-radius:6px;background:#f5fbf9}
 @media(max-width:1200px){.live-student-dashboard{grid-template-columns:minmax(0,1fr) 220px}}
 @media(max-width:992px){.live-student-dashboard .live-student-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.live-student-dashboard .live-student-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){.live-student-dashboard{grid-template-columns:1fr}.reference-dashboard-aside{grid-template-columns:repeat(2,minmax(0,1fr))}.live-student-dashboard .live-progress-grid{grid-template-columns:1fr}.live-student-dashboard .live-progress-grid>div{min-height:100px;border-right:0;border-bottom:1px solid #e8edf3}.live-student-dashboard .live-progress-grid>div:last-child{border-bottom:0}}

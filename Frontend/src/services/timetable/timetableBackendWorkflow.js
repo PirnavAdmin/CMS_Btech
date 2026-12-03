@@ -8,11 +8,12 @@ import { periodSessions } from '../../utils/timetablePeriods'
 import { getUserRole } from '../../auth/auth'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
 import { scopeTimetableData } from './timetableCollegeScope.js'
+import { expandSubjectMappings } from '../../utils/subjectApiData.js'
 
 export async function loadBackendWorkflow() {
   const collegeId = selectedCollegeId()
   const [raw, departments, subjects, tables] = await Promise.all([service.getSources(), departmentApi.getAll(), subjectApi.list(), service.list()])
-  const scoped = scopeTimetableData({ ...raw, departments: normalizeTimetableMasterRows(departments, 'department'), subjects: subjects.map(row => ({ ...row, id: row.subjectId ?? row.id, name: row.subjectName ?? row.name })) }, tables, collegeId)
+  const scoped = scopeTimetableData({ ...raw, departments: normalizeTimetableMasterRows(departments, 'department'), subjects: subjects.flatMap(expandSubjectMappings).map(row => ({ ...row, id: row.subjectId ?? row.id, name: row.subjectName ?? row.name })) }, tables, collegeId)
   const sources = scoped.sources
   const contextual = scoped.tables.map(table => ({ ...table, departmentId: sources.branches.find(row => same(row.id, table.branchId))?.departmentId || '', level: academicLevel(sources.semesters.find(row => same(row.id, table.semesterId)) || {}) }))
   return { sources, tables: contextual, backend: backendEntries(contextual) }

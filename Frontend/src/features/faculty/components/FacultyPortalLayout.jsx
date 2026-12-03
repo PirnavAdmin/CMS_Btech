@@ -15,7 +15,7 @@ const SIDEBAR_STORAGE_KEY = 'pirnav-faculty-sidebar-collapsed'
 const sidebarIcons = {
   dashboard: FiGrid, students: FiUsers, subjects: FiBook, syllabus: FiBookOpen,
   attendance: FiCheckSquare, 'my-attendance': FiClock, marks: FiEdit3,
-  timetable: FiCalendar, materials: FiBookOpen, leave: FiCalendar,
+  timetable: FiCalendar, announcements: FiBell, materials: FiBookOpen, leave: FiCalendar,
   meetings: FiCalendar, placements: FiBriefcase, exams: FiFileText,
   electives: FiFileText, documents: FiFileText, notifications: FiBell,
   profile: FiUser, fees: FiCreditCard, users: FiShield, assignments: FiFileText,
