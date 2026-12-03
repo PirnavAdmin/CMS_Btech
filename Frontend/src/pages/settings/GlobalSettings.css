@@ -23,6 +23,10 @@
   color:var(--text-primary);
 }
 .configuration-context-card { padding:12px; margin-bottom:10px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.configuration-context-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.configuration-context-header > div:first-child { display:flex; align-items:center; gap:10px; }
+.configuration-context-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.configuration-card header svg { width:20px; height:20px; color:var(--brand); flex:none; }
 .configuration-context-card h2 { font-size:14px; margin:0; }
 .configuration-context-card header svg { width:20px; height:20px; color:var(--brand); }
 .configuration-context { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px; }

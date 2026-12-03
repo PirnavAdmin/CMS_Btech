@@ -2,7 +2,7 @@ import collegeImage from '../../assets/inter-reference/college-configuration.png
 import yearImage from '../../assets/inter-reference/academic-year-configuration.png'
 import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { ArrowRight, Hash, Image, Settings2, ClipboardList } from 'lucide-react'
+import { ArrowRight, Hash, Image, RotateCcw, Settings2, ClipboardList, UserCheck } from 'lucide-react'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import AcademicContextSelect from '../../components/AcademicContextSelect.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
@@ -111,12 +111,34 @@ function DemoRequestRecipient() {
 }
 
 function CollegeSettings({ screenAccess }) {
-  const { selectedCollegeId, selectedCollege, selectedAcademicYear, loading, error, refreshHierarchy } = useAcademic()
+  const {
+    selectedCollegeId,
+    selectedCollege,
+    selectedAcademicYearId,
+    selectedAcademicYear,
+    academicYears = [],
+    applyAcademicContext,
+    loading,
+    error,
+    refreshHierarchy,
+  } = useAcademic()
   const { canView, canAction, loading: accessLoading, error: accessError } = screenAccess
+  const defaultActiveYear = academicYears.find(year =>
+    year?.isCurrent === true || String(year?.status ?? '').trim().toLowerCase() === 'active',
+  )
+  const defaultActiveYearId = String(defaultActiveYear?.id ?? defaultActiveYear?.academicYearId ?? '')
+  const currentYearId = String(selectedAcademicYearId || selectedAcademicYear?.id || selectedAcademicYear?.academicYearId || '')
+  const showResetYear = Boolean(selectedCollegeId && defaultActiveYearId && defaultActiveYearId !== currentYearId && applyAcademicContext)
   return <>
     <PageHeader title="Global Settings" subtitle="College configuration and the working academic context." />
     <section className="configuration-context-card" aria-labelledby="working-context-heading">
-      <header><Settings2 aria-hidden="true" /><h2 id="working-context-heading">Working Context</h2></header>
+      <header className="configuration-context-header">
+        <div><Settings2 aria-hidden="true" /><h2 id="working-context-heading">Working Context</h2></div>
+        {!loading && <div className="configuration-context-actions">
+          {showResetYear && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => applyAcademicContext(selectedCollegeId, defaultActiveYearId)}><RotateCcw size={14} aria-hidden="true" /> Reset to Active Year</button>}
+          {refreshHierarchy && <button type="button" className="erp-btn erp-btn--secondary" onClick={refreshHierarchy}><RotateCcw size={14} aria-hidden="true" /> Refresh Context</button>}
+        </div>}
+      </header>
       {loading ? <AsyncState status="loading" title="Loading authorized academic context…" /> : error ? <AsyncState status="error" message={error} onRetry={refreshHierarchy} /> : <>
         <div className="configuration-context"><AcademicContextSelect kind="college" /><AcademicContextSelect kind="academicYear" activeOnly /></div>
         <p>Selected: {selectedCollege?.name || selectedCollege?.collegeName || 'No college'} · {selectedAcademicYear?.name || selectedAcademicYear?.academicYearName || 'No academic year'}</p>
@@ -128,7 +150,8 @@ function CollegeSettings({ screenAccess }) {
       {canView('/college-institution-management') && <section className="configuration-card" aria-labelledby="college-configuration-heading"><header><img src={collegeImage} alt="" /><h2 id="college-configuration-heading">College Profile</h2></header><p>View and edit college details, affiliation, contact information, branding and status.</p><footer><Link className="erp-btn erp-btn--primary" to="/college-profile">View college profile <ArrowRight aria-hidden="true" /></Link></footer></section>}
       {canView('/college-institution-management') && <section className="configuration-card"><header><Settings2 aria-hidden="true" /><h2>Campus Management</h2></header><p>View campus availability for your assigned college.</p><footer><Link className="erp-btn erp-btn--primary" to="/campus-management">Manage campuses <ArrowRight aria-hidden="true" /></Link></footer></section>}
       {canView('/academic-year-management') && <section className="configuration-card" aria-labelledby="year-configuration-heading"><header><img src={yearImage} alt="" /><h2 id="year-configuration-heading">Academic Year Configuration</h2></header><p>View, edit and manage dates and activation for the selected college’s academic years.</p>{!loading && !selectedCollegeId && <small>Select a working college to configure academic years.</small>}<footer><Link className="erp-btn erp-btn--primary" to="/academic-year-management">Configure academic years <ArrowRight aria-hidden="true" /></Link>{selectedCollegeId && !loading && !error && canAction('/academic-year-management', 'create') && <Link className="erp-btn erp-btn--secondary" to="/academic-year-management?action=add">Add academic year</Link>}</footer></section>}
-      {canView('/settings') && <section className="configuration-card" aria-labelledby="number-series-heading"><header><Hash aria-hidden="true" /><h2 id="number-series-heading">ID &amp; Number Series</h2></header><p>Configure automatic student admission numbers, teaching staff IDs, non-teaching staff IDs, examination codes, and other institutional numbering formats.</p><footer><Link className="erp-btn erp-btn--primary" to="/settings/number-series">Manage Number Series <ArrowRight aria-hidden="true" /></Link></footer></section>}
+      {canView('/settings') && <section className="configuration-card" aria-labelledby="number-series-heading"><header><Hash aria-hidden="true" /><h2 id="number-series-heading">ID &amp; Number Series</h2></header><p>Configure automatic student admission numbers, teaching staff IDs, non-teaching staff IDs, examination codes, and fee receipt formats.</p><footer><Link className="erp-btn erp-btn--primary" to="/settings/number-series">Manage Number Series <ArrowRight aria-hidden="true" /></Link></footer></section>}
+      {canView('/settings') && <section className="configuration-card" aria-labelledby="attendance-policy-heading"><header><UserCheck aria-hidden="true" /><h2 id="attendance-policy-heading">Attendance Policy</h2></header><p>Set institution-wide minimum attendance eligibility percentage, critical shortage threshold, and faculty edit lock window.</p><footer><Link className="erp-btn erp-btn--primary" to="/settings/attendance-policy">Configure Attendance Policy <ArrowRight aria-hidden="true" /></Link></footer></section>}
     </div>
   </>
 }
