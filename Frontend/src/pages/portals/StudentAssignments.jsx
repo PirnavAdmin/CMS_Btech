@@ -5,22 +5,41 @@ import { FiBookOpen, FiCalendar, FiCheckCircle, FiClock, FiFileText, FiSearch } 
 import './student-assignments.css'
 
 const endpoint = API_BASE_URL + '/api/v1/student-portal/assignments'
-const columns = ['#', 'Subject', 'Assignment Title', 'Description', 'Start Date', 'Due Date', 'Max Marks', 'Status', 'Action']
+const columns = ['#', 'Subject', 'Assignment Title', 'Description', 'Start Date', 'Due Date', 'Max Marks', 'Status', 'Action', 'Submission']
 const pageSize = 10
 const dateKey = date => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
 const isSubmitted = row => ['Submitted', 'Late'].includes(row.submissionStatus)
+const maxSubmissionBytes = 5 * 1024 * 1024
+
+function submissionRestriction(row, today) {
+  if (!row.startDate || !row.submissionDeadline) return 'Submission dates have not been set.'
+  if (today < row.startDate) return 'Submissions open on ' + row.startDate + '.'
+  if (today > row.submissionDeadline) return 'The submission deadline has passed.'
+  if (isSubmitted(row) && row.allowResubmission !== true) return 'Your work has already been submitted.'
+  return ''
+}
 
 export default function StudentAssignments() {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
-  const [selected, setSelected] = useState(null)
+  const [dialog, setDialog] = useState(null)
+  const selected = dialog?.assignment
   const [downloadError, setDownloadError] = useState('')
   const [downloading, setDownloading] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [submissionError, setSubmissionError] = useState('')
+  const [submissionNotice, setSubmissionNotice] = useState('')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [subject, setSubject] = useState('')
   const [submittedOnly, setSubmittedOnly] = useState(false)
   const [page, setPage] = useState(1)
+
+  function openAssignment(assignment, mode) {
+    setDownloadError('')
+    setSubmissionError('')
+    setDialog({ assignment, mode })
+  }
 
   useEffect(() => {
     let active = true
@@ -49,6 +68,39 @@ export default function StudentAssignments() {
       setDownloadError(error.message)
     } finally {
       setDownloading(null)
+    }
+  }
+
+  async function submitWork(event) {
+    event.preventDefault()
+    if (dialog?.mode !== 'submit' || submitting) return
+    const restriction = submissionRestriction(selected, dateKey(new Date()))
+    if (restriction) {
+      setSubmissionError(restriction)
+      return
+    }
+    const file = event.currentTarget.elements.namedItem('file')?.files?.[0]
+    if (!file?.size || file.size > maxSubmissionBytes || !file.name.toLowerCase().endsWith('.pdf')) {
+      setSubmissionError('Choose a PDF file up to 5 MB.')
+      return
+    }
+    const body = new FormData()
+    body.append('file', file)
+    setSubmitting(true)
+    setSubmissionError('')
+    setSubmissionNotice('')
+    try {
+      const response = await authenticatedRequest(`${endpoint}/${selected.id}/submission`, { method: 'POST', body })
+      if (response?.success !== true) throw new Error('The college service could not confirm the submission.')
+      setDialog(null)
+      setSubmissionNotice('Work submitted successfully.')
+      setAttempt(value => value + 1)
+    } catch (error) {
+      setSubmissionError(error.status === 403
+        ? 'Submission access was denied. Ask your college administrator to check your assignment submission permission.'
+        : error.backendMessage || error.message || 'Could not submit your work.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -89,6 +141,7 @@ export default function StudentAssignments() {
       <button type="button" role="tab" aria-selected={!submittedOnly} onClick={() => { setSubmittedOnly(false); setPage(1) }}>My Assignments</button>
       <button type="button" role="tab" aria-selected={submittedOnly} onClick={() => { setSubmittedOnly(true); setPage(1) }}>Submitted Assignments</button>
     </div>
+    {submissionNotice && <p role="status">{submissionNotice}</p>}
     <section className="sassign-table-card" aria-label="My assignments">
       <div className="sassign-table-scroll"><table>
         <thead><tr>{columns.map(column => <th key={column}>{column}</th>)}</tr></thead>
@@ -96,26 +149,44 @@ export default function StudentAssignments() {
           {!current ? <p role="status">Loading assignments…</p> : current.error
             ? <><p role="alert">{current.error}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></>
             : <p role="status">{rows.length ? 'No assignments match these filters.' : 'No assignments have been published for you.'}</p>}
-        </div></td></tr> : matched.slice(offset, offset + pageSize).map((row, index) => <tr className="sassign-assignment-row" key={row.id}>
-          <td>{offset + index + 1}</td><td>{row.subjectName}</td><td>{row.title}</td><td>{row.description || '—'}</td>
-          <td>{row.startDate}</td><td>{row.dueDate}</td><td>{row.maxMarks}</td><td>{row.submissionStatus}</td>
-          <td><button type="button" onClick={() => { setSelected(row); setDownloadError('') }}>View {row.title}</button></td>
-        </tr>)}</tbody>
+        </div></td></tr> : matched.slice(offset, offset + pageSize).map((row, index) => {
+          const restriction = submissionRestriction(row, today)
+          const alreadySubmitted = isSubmitted(row)
+          return <tr className="sassign-assignment-row" key={row.id}>
+            <td>{offset + index + 1}</td><td>{row.subjectName}</td><td>{row.title}</td><td>{row.description || '—'}</td>
+            <td>{row.startDate}</td><td>{row.dueDate}</td><td>{row.maxMarks}</td><td>{row.submissionStatus}</td>
+            <td><button type="button" onClick={() => openAssignment(row, 'view')}>View {row.title}</button></td>
+            <td>{restriction ? (alreadySubmitted ? 'Submitted' : restriction) :
+              <button type="button" onClick={() => openAssignment(row, 'submit')}>
+                {alreadySubmitted ? 'Resubmit PDF' : 'Submit PDF'}
+              </button>}
+            </td>
+          </tr>
+        })}</tbody>
       </table></div>
       <footer className="sassign-pagination"><span>{matched.length} assignments</span><nav aria-label="Assignment pages">
         <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
         <button type="button" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</button>
       </nav></footer>
     </section>
-    {selected && <PortalDialog title={selected.title} onClose={() => setSelected(null)}>
+    {selected && <PortalDialog title={dialog.mode === 'submit' ? `Submit PDF for ${selected.title}` : selected.title} onClose={() => { if (!submitting) setDialog(null) }}>
       <p>{selected.subjectName} · {selected.facultyName}</p>
       {selected.description && <p>{selected.description}</p>}
       {selected.instructions && <><h3>Instructions</h3><p>{selected.instructions}</p></>}
       <p>Submission deadline {selected.submissionDeadline}</p>
-      {selected.referenceFiles?.length > 0 && <ul>{selected.referenceFiles.map(file => <li key={file.id}>
-        <button type="button" disabled={downloading != null} onClick={() => download(selected, file)}>Download {file.name}</button>
-      </li>)}</ul>}
-      {downloadError && <p role="alert">{downloadError}</p>}
+      {dialog.mode === 'view' && <>
+        {selected.referenceFiles?.length > 0 && <ul>{selected.referenceFiles.map(file => <li key={file.id}>
+          <button type="button" disabled={downloading != null} onClick={() => download(selected, file)}>Download {file.name}</button>
+        </li>)}</ul>}
+        {downloadError && <p role="alert">{downloadError}</p>}
+      </>}
+      {dialog.mode === 'submit' && <form onSubmit={submitWork}>
+        <label>PDF file (up to 5 MB) <input name="file" type="file" accept=".pdf,application/pdf" required disabled={submitting} /></label>
+        <button className="sassign-primary" type="submit" disabled={submitting}>
+          {submitting ? 'Submitting…' : isSubmitted(selected) ? 'Resubmit PDF' : 'Submit PDF'}
+        </button>
+        {submissionError && <p role="alert">{submissionError}</p>}
+      </form>}
     </PortalDialog>}
   </main>
 }
