@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { FiAlertCircle, FiBookOpen, FiCheckCircle, FiEdit2, FiFileText, FiInfo, FiMail, FiMapPin, FiPhone, FiUser, FiX } from 'react-icons/fi'
+import { FiAlertCircle, FiBookOpen, FiCamera, FiCheckCircle, FiEdit2, FiFileText, FiInfo, FiMail, FiMapPin, FiPhone, FiUser, FiX } from 'react-icons/fi'
 import { API_BASE_URL, profileApi } from '../../api/apiEndpoints'
 import './student-profile.css'
 
@@ -72,6 +72,9 @@ export default function StudentProfile() {
   const [activeTab, setActiveTab] = useState('personal')
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState('')
+  const [photoError, setPhotoError] = useState('')
+  const [photoUploading, setPhotoUploading] = useState(false)
+  const photoInputRef = useRef(null)
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try { setProfile(await profileApi.getProfile()) }
@@ -84,6 +87,33 @@ export default function StudentProfile() {
     const latest = await profileApi.getProfile()
     setProfile(latest || updated); setEditing(false); setNotice('Your profile was updated successfully.')
     window.setTimeout(() => setNotice(''), 3500)
+  }
+  const uploadProfilePhoto = async event => {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setPhotoError('Choose a PNG, JPEG, or WebP image.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoError('Choose an image smaller than 5 MB.')
+      return
+    }
+    setPhotoError('')
+    setPhotoUploading(true)
+    try {
+      const imagePath = await profileApi.uploadPhoto(file)
+      if (!imagePath) throw new Error('The profile photo could not be saved. Please try again.')
+      setProfile(current => ({ ...current, profileImagePath: imagePath }))
+      setNotice('Profile photo updated successfully.')
+      window.setTimeout(() => setNotice(''), 3500)
+    } catch (reason) {
+      setPhotoError(reason.message || 'The profile photo could not be uploaded. Please try again.')
+    } finally {
+      setPhotoUploading(false)
+    }
   }
   if (loading) return <main className="portal-page sp-page"><div className="sp-state" role="status"><span className="sp-spinner" /><strong>Loading your profile…</strong><p>Retrieving your saved account and academic information.</p></div></main>
   if (error || !profile) return <main className="portal-page sp-page"><header className="sp-heading"><span><FiUser /></span><div><h1>My Profile</h1><p>View and manage your personal and academic details.</p></div></header><div className="sp-state sp-state-error" role="alert"><FiAlertCircle /><strong>Profile information is unavailable</strong><p>{error || 'Your profile could not be loaded.'}</p><button type="button" className="sp-button" onClick={load}>Try again</button></div></main>
@@ -116,8 +146,9 @@ export default function StudentProfile() {
   return <main className="portal-page sp-page">
     <header className="sp-heading"><span><FiUser aria-hidden="true" /></span><div><h1>My Profile</h1><p>View and manage your personal and academic details.</p></div></header>
     {notice && <div className="sp-notice" role="status"><FiCheckCircle />{notice}</div>}
+    {photoError && <div className="sp-photo-error" role="alert"><FiAlertCircle />{photoError}</div>}
     <section className="sp-overview">
-      <article className="student-portal-profile-identity"><div className="student-portal-profile-avatar">{profile.profileImagePath ? <img src={photoUrl(profile.profileImagePath)} alt={`${profile.fullName || 'Student'} profile`} /> : <span>{initials(profile.fullName)}</span>}</div><div className="sp-identity-copy"><span className="sp-kicker">STUDENT PROFILE</span><div className="sp-name-row"><h2>{display(profile.fullName)}</h2><span className={`sp-status ${status.toLowerCase() === 'active' ? 'is-active' : ''}`}>{status}</span></div><p className="sp-designation">{display(designation)}</p><div className="sp-identity-facts"><span><FiUser /> Registration No. <strong>{display(profile.registrationNumber)}</strong></span><span><FiBookOpen /> Student ID <strong>{display(profile.studentId)}</strong></span><span><FiMail /> Email <strong>{display(profile.email)}</strong></span><span><FiPhone /> Mobile <strong>{display(profile.mobile)}</strong></span></div></div><div className="sp-identity-action"><button type="button" className="sp-button" onClick={() => setEditing(true)}><FiEdit2 /> Edit profile</button><span><FiCheckCircle />{profile.profileCompleted === true ? 'Profile complete' : profile.profileCompleted === false ? 'Profile needs attention' : 'Completion status unavailable'}</span></div></article>
+      <article className="student-portal-profile-identity"><div className="sp-avatar-control"><div className="student-portal-profile-avatar">{profile.profileImagePath ? <img src={photoUrl(profile.profileImagePath)} alt={`${profile.fullName || 'Student'} profile`} /> : <span>{initials(profile.fullName)}</span>}</div><button type="button" className="sp-avatar-upload" aria-label="Upload profile photo" title="Upload profile photo" disabled={photoUploading} onClick={() => photoInputRef.current?.click()}>{photoUploading ? <span className="sp-photo-spinner" aria-hidden="true" /> : <FiCamera aria-hidden="true" />}</button><input ref={photoInputRef} className="sp-photo-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a profile photo" onChange={uploadProfilePhoto} /></div><div className="sp-identity-copy"><span className="sp-kicker">STUDENT PROFILE</span><div className="sp-name-row"><h2>{display(profile.fullName)}</h2><span className={`sp-status ${status.toLowerCase() === 'active' ? 'is-active' : ''}`}>{status}</span></div><p className="sp-designation">{display(designation)}</p><div className="sp-identity-facts"><span><FiUser /> Registration No. <strong>{display(profile.registrationNumber)}</strong></span><span><FiBookOpen /> Student ID <strong>{display(profile.studentId)}</strong></span><span><FiMail /> Email <strong>{display(profile.email)}</strong></span><span><FiPhone /> Mobile <strong>{display(profile.mobile)}</strong></span></div></div><div className="sp-identity-action"><button type="button" className="sp-button" onClick={() => setEditing(true)}><FiEdit2 /> Edit profile</button><span><FiCheckCircle />{profile.profileCompleted === true ? 'Profile complete' : profile.profileCompleted === false ? 'Profile needs attention' : 'Completion status unavailable'}</span></div></article>
     </section>
     <section className="sp-information">
       <nav className="sp-tabs" role="tablist" aria-label="Profile details">{tabs.map(({ id, label, icon: Icon }) => <button key={id} id={`sp-tab-${id}`} type="button" role="tab" aria-selected={activeTab === id} aria-controls="sp-tab-panel" className={activeTab === id ? 'is-active' : ''} onClick={() => setActiveTab(id)}><Icon aria-hidden="true" />{label}</button>)}</nav>

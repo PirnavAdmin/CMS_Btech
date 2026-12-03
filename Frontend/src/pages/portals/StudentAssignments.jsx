@@ -70,39 +70,39 @@ export default function StudentAssignments() {
     { label: 'Due This Week', value: rows.filter(row => !isSubmitted(row) && row.dueDate >= today && row.dueDate <= weekEnd).length, icon: FiCalendar, tone: 'orange' },
   ]
   return <main className="portal-page student-dashboard student-assignments">
-    <header className="sa-heading">
-      <span className="sa-heading-icon"><FiFileText aria-hidden="true" /></span>
+    <header className="sassign-heading">
+      <span className="sassign-heading-icon"><FiFileText aria-hidden="true" /></span>
       <div><h1>Assignments</h1><p>Review work assigned by your faculty.</p></div>
     </header>
-    <form className="sa-filters" onSubmit={event => { event.preventDefault(); setQuery(search.trim().toLowerCase()); setPage(1) }}>
-      <label className="sa-search"><FiSearch aria-hidden="true" /><span className="sr-only">Search assignments</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by subject or assignment title" /></label>
-      <label className="sa-subject"><span className="sr-only">Filter by subject</span><FiBookOpen aria-hidden="true" /><select value={subject} onChange={event => { setSubject(event.target.value); setPage(1) }}><option value="">All Subjects</option>{[...new Set(rows.map(row => row.subjectName).filter(Boolean))].map(name => <option key={name}>{name}</option>)}</select></label>
-      <button type="submit" className="sa-primary">Search</button>
-      <button type="button" className="sa-clear" onClick={() => { setSearch(''); setQuery(''); setSubject(''); setPage(1) }}>Clear</button>
+    <form className="sassign-filters" onSubmit={event => { event.preventDefault(); setQuery(search.trim().toLowerCase()); setPage(1) }}>
+      <label className="sassign-search"><FiSearch aria-hidden="true" /><span className="sr-only">Search assignments</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by subject or assignment title" /></label>
+      <label className="sassign-subject"><span className="sr-only">Filter by subject</span><FiBookOpen aria-hidden="true" /><select value={subject} onChange={event => { setSubject(event.target.value); setPage(1) }}><option value="">All Subjects</option>{[...new Set(rows.map(row => row.subjectName).filter(Boolean))].map(name => <option key={name}>{name}</option>)}</select></label>
+      <button type="submit" className="sassign-primary">Search</button>
+      <button type="button" className="sassign-clear" onClick={() => { setSearch(''); setQuery(''); setSubject(''); setPage(1) }}>Clear</button>
     </form>
-    <section className="sa-summary" aria-label="Assignment summary">
-      {summary.map(({ label, value, icon: Icon, tone }) => <article className={`sa-summary-card sa-${tone}`} key={label}>
-        <span className="sa-summary-icon"><Icon aria-hidden="true" /></span><span><small>{label}</small><strong>{current?.rows ? value : '—'}</strong></span>
+    <section className="sassign-summary" aria-label="Assignment summary">
+      {summary.map(({ label, value, icon: Icon, tone }) => <article className={`sassign-summary-card sassign-${tone}`} key={label}>
+        <span className="sassign-summary-icon"><Icon aria-hidden="true" /></span><span><small>{label}</small><strong>{current?.rows ? value : '—'}</strong></span>
       </article>)}
     </section>
-    <div className="sa-tabs" role="tablist" aria-label="Assignment views">
+    <div className="sassign-tabs" role="tablist" aria-label="Assignment views">
       <button type="button" role="tab" aria-selected={!submittedOnly} onClick={() => { setSubmittedOnly(false); setPage(1) }}>My Assignments</button>
       <button type="button" role="tab" aria-selected={submittedOnly} onClick={() => { setSubmittedOnly(true); setPage(1) }}>Submitted Assignments</button>
     </div>
-    <section className="sa-table-card" aria-label="My assignments">
-      <div className="sa-table-scroll"><table>
+    <section className="sassign-table-card" aria-label="My assignments">
+      <div className="sassign-table-scroll"><table>
         <thead><tr>{columns.map(column => <th key={column}>{column}</th>)}</tr></thead>
-        <tbody>{!current || current.error || !matched.length ? <tr><td colSpan={columns.length}><div className="sa-empty">
+        <tbody>{!current || current.error || !matched.length ? <tr><td colSpan={columns.length}><div className="sassign-empty">
           {!current ? <p role="status">Loading assignments…</p> : current.error
             ? <><p role="alert">{current.error}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></>
             : <p role="status">{rows.length ? 'No assignments match these filters.' : 'No assignments have been published for you.'}</p>}
-        </div></td></tr> : matched.slice(offset, offset + pageSize).map((row, index) => <tr className="sa-assignment-row" key={row.id}>
+        </div></td></tr> : matched.slice(offset, offset + pageSize).map((row, index) => <tr className="sassign-assignment-row" key={row.id}>
           <td>{offset + index + 1}</td><td>{row.subjectName}</td><td>{row.title}</td><td>{row.description || '—'}</td>
           <td>{row.startDate}</td><td>{row.dueDate}</td><td>{row.maxMarks}</td><td>{row.submissionStatus}</td>
           <td><button type="button" onClick={() => { setSelected(row); setDownloadError('') }}>View {row.title}</button></td>
         </tr>)}</tbody>
       </table></div>
-      <footer className="sa-pagination"><span>{matched.length} assignments</span><nav aria-label="Assignment pages">
+      <footer className="sassign-pagination"><span>{matched.length} assignments</span><nav aria-label="Assignment pages">
         <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
         <button type="button" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</button>
       </nav></footer>
