@@ -1260,13 +1260,15 @@
   justify-content: space-between;
   width: 100%;
   box-sizing: border-box;
-  padding-right: 8px;
+  padding-left: calc(18px + 8px);
+  padding-right: 4px;
 }
 
 .ym-x-lbl {
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 750;
   color: var(--text-muted, var(--brand-hover));
+  white-space: nowrap;
   cursor: pointer;
   transition: color 0.15s ease;
 }
@@ -2049,13 +2051,15 @@
 .ym-welcome-visual { position: absolute; right: 25px; bottom: 12px; width: 200px; height: 130px; align-items: center; }
 .ym-campus-art { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 12px 18px rgba(35,35,90,.18)); animation: ymCampusFloat 5s ease-in-out infinite; }
 @keyframes ymCampusFloat { 0%,100% { transform: translateY(2px); } 50% { transform: translateY(-5px); } }
-.ym-summary-chips.ym-hero-stats { position: absolute; z-index: 2; top: 28px; right: 28px; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; grid-auto-flow: row; gap: 0; width: min(510px, calc(100% - 36px)); min-width: 0; margin-top: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.48); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 24px rgba(20,30,65,.12); }
-:root #root .ym-dashboard-wrapper .ym-summary-chips.ym-hero-stats { border-radius: 14px; }
+.ym-summary-chips.ym-hero-stats,
+:root #root .ym-dashboard-wrapper .ym-summary-chips.ym-hero-stats:not([hidden]) { position: absolute; z-index: 2; top: 28px; right: 28px; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; grid-auto-flow: row; gap: 0; width: min(510px, calc(100% - 36px)); min-width: 0; margin-top: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.48); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 24px rgba(20,30,65,.12); }
 :root #root .ym-dashboard-wrapper .ym-summary-chips.ym-hero-stats > .ym-hero-stat:first-child { border-radius: 0; }
 :root #root .ym-dashboard-wrapper .ym-summary-chips.ym-hero-stats > .ym-hero-stat:last-child { border-radius: 0; }
-.ym-hero-stat { display: flex; flex: none; width: 100%; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; padding: 7px 4px; text-align: center; border: 0; border-right: 1px solid var(--border); border-radius: 0; color: var(--text-primary); background: var(--surface); cursor: pointer; transition: background .2s ease; }
+.ym-hero-stat,
+:root #root .ym-dashboard-wrapper .ym-summary-chips.ym-hero-stats:not([hidden]) > .ym-hero-stat:not([hidden]) { display: flex; flex: none; width: 100%; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; padding: 7px 4px; text-align: center; border: 0; border-right: 1px solid var(--border); border-radius: 0; color: var(--text-primary); background: var(--surface); cursor: pointer; transition: background .2s ease; }
 .ym-hero-stat:hover { background: var(--surface-hover); }
-.ym-hero-stat:last-child { border-right: 0; }
+.ym-hero-stat:last-child,
+:root #root .ym-dashboard-wrapper .ym-summary-chips.ym-hero-stats:not([hidden]) > .ym-hero-stat:last-child { border-right: 0; }
 .ym-hero-stat > span:last-child { display: grid; gap: 2px; }
 .ym-hero-stat strong { font-size: 1.15rem; line-height: 1.1; color: var(--text-primary); }
 .ym-hero-stat small { font-size: .63rem; color: var(--text-secondary); font-weight: 750; text-transform: uppercase; white-space: nowrap; }
@@ -2142,7 +2146,8 @@
   .ym-welcome-card { min-height: auto; padding: 25px; }
   .ym-welcome-visual { display: none; }
   .ym-welcome-text { grid-template-columns: 1fr; gap: 16px; }
-  .ym-summary-chips.ym-hero-stats { position: static; width: 100%; }
+  .ym-summary-chips.ym-hero-stats,
+  :root #root .ym-dashboard-wrapper .ym-summary-chips.ym-hero-stats:not([hidden]) { position: static; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .ym-grid-row-1, .ym-grid-row-2, .ym-grid-row-3 { grid-template-columns: minmax(0, 1fr); }
   .ym-grid-row-1 .ym-chart-card, .ym-grid-row-1 .ym-donut-card { min-height: 0; }
 }

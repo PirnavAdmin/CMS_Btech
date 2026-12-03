@@ -191,7 +191,7 @@ function Dashboard() {
         studentAdmissionApi.getAll({ collegeId: selectedCollegeId }),
         studentProfilesApi.getAll({ collegeId: selectedCollegeId }),
         facultyService.list({ collegeId: selectedCollegeId }),
-        subjectService.getSubjects({ collegeId: selectedCollegeId }),
+        subjectService.getSubjects({ collegeId: selectedCollegeId, liveOnly: true }),
       ])
         .then(([admRes, studentRes, facRes, subRes]) => {
           if (!active) return
@@ -265,23 +265,34 @@ function Dashboard() {
     return matchesCollege && matchesYear
   }), [students, selectedCollegeId, selectedAcademicYearId, selectedAcademicYear])
 
+  const normalizeAdmissionStatus = (item) =>
+    String(item?.status || item?.currentStatus || '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+
   const approvedAdmissions = useMemo(() => {
     return scopedAdmissions.filter((item) => {
-      const s = String(item.status || item.currentStatus || '').toUpperCase()
+      const s = normalizeAdmissionStatus(item)
       return s === 'APPROVED' || s === 'ADMITTED'
     })
   }, [scopedAdmissions])
 
   const pendingAdmissions = useMemo(() => {
     return scopedAdmissions.filter((item) => {
-      const s = String(item.status || item.currentStatus || '').toUpperCase()
-      return ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED'].includes(s)
+      const s = normalizeAdmissionStatus(item)
+      return ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'PENDING_REVIEW', 'UNDER_VERIFICATION', 'VERIFIED'].includes(s)
     })
+  }, [scopedAdmissions])
+
+  const draftAdmissions = useMemo(() => {
+    return scopedAdmissions.filter((item) => ['DRAFT', 'IN_PROGRESS'].includes(normalizeAdmissionStatus(item)))
+  }, [scopedAdmissions])
+
+  const rejectedAdmissions = useMemo(() => {
+    return scopedAdmissions.filter((item) => ['REJECTED', 'CANCELLED'].includes(normalizeAdmissionStatus(item)))
   }, [scopedAdmissions])
 
   const otherAdmissions = Math.max(
     0,
-    scopedAdmissions.length - approvedAdmissions.length - pendingAdmissions.length
+    scopedAdmissions.length - approvedAdmissions.length - pendingAdmissions.length - draftAdmissions.length - rejectedAdmissions.length
   )
 
   // Context-scoped counts
@@ -364,10 +375,12 @@ function Dashboard() {
     }
     return [
       { label: 'Approved', value: approvedAdmissions.length, color: 'var(--success)' },
-      { label: 'Under Review', value: pendingAdmissions.length, color: 'var(--info)' },
-      { label: 'Under Verification', value: otherAdmissions, color: 'var(--warning)' },
-    ].filter((item) => item.value > 0 || total === 0)
-  }, [scopedAdmissions.length, approvedAdmissions.length, pendingAdmissions.length, otherAdmissions])
+      { label: 'In Review', value: pendingAdmissions.length, color: 'var(--info)' },
+      { label: 'Draft', value: draftAdmissions.length, color: 'var(--warning)' },
+      { label: 'Rejected', value: rejectedAdmissions.length, color: 'var(--danger, #c24155)' },
+      { label: 'Other', value: otherAdmissions, color: '#64748b' },
+    ].filter((item) => item.value > 0)
+  }, [scopedAdmissions.length, approvedAdmissions.length, pendingAdmissions.length, draftAdmissions.length, rejectedAdmissions.length, otherAdmissions])
 
   // Donut 2 Segments (Real Branch Distribution: Exact Counts)
   const branchSegments = useMemo(() => {
@@ -410,15 +423,22 @@ function Dashboard() {
             item.academic?.branch ||
             'Engineering'
           const appNo = item.applicationNumber || item.admissionNumber || 'Not provided'
-          const status = String(item.status || item.currentStatus || 'Pending').toUpperCase()
-          const isApproved = status === 'APPROVED' || status === 'ADMITTED'
+          const normStatus = normalizeAdmissionStatus(item) || 'PENDING'
+          const isApproved = normStatus === 'APPROVED' || normStatus === 'ADMITTED'
+          const displayStatus = isApproved
+            ? 'Approved'
+            : normStatus === 'DRAFT' || normStatus === 'IN_PROGRESS'
+              ? 'Draft'
+              : normStatus === 'REJECTED' || normStatus === 'CANCELLED'
+                ? 'Rejected'
+                : 'In Review'
 
           return {
             id: item.id || idx,
             name,
             branch,
             appNo,
-            status: isApproved ? 'Approved' : 'Under Review',
+            status: displayStatus,
             isApproved,
           }
         })
@@ -965,8 +985,8 @@ function ExplicitWaveChart({ labels = [], points = [], color = 'var(--brand)', g
 
   const width = 300
   const height = 90
-  const paddingLeft = 24
-  const paddingRight = 14
+  const paddingLeft = 10
+  const paddingRight = 10
   const paddingTop = 14
   const paddingBottom = 16
 
@@ -1110,7 +1130,7 @@ function ExplicitWaveChart({ labels = [], points = [], color = 'var(--brand)', g
       </div>
 
       {/* Explicit X-Axis Label Row underneath the chart */}
-      <div className="ym-explicit-x-axis" style={{ paddingLeft: '24px' }}>
+      <div className="ym-explicit-x-axis">
         {labels.map((lbl, idx) => (
           <span
             key={idx}
