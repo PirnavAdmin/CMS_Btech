@@ -1,5 +1,7 @@
-import { API_ENDPOINTS, authenticatedRequest } from '../../api/apiEndpoints.js'
+import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
+
+const dashboardUrl = `${API_BASE_URL}/api/v1/staff/dashboard`
 
 export const staffDashboardApi = Object.freeze({
-  getDashboard: () => authenticatedRequest(API_ENDPOINTS.staff.dashboard, { silentStatuses: [401, 403] }),
+  getDashboard: () => authenticatedRequest(dashboardUrl, { silentStatuses: [401, 403] }),
 })
