@@ -65,11 +65,51 @@ namespace BTech.Services
                     await _userRoleRepository
                         .GetRoleCodesByUserIdAsync(userId);
 
+                
                 var employeeProfile =
                     await _employeeProfileRepository
                         .GetByUserIdAsync(userId);
 
+                Faculty? faculty = null;
+                FacultyProfile? facultyProfile = null;
+
+                bool isNonTeachingStaff = roles.Any(role =>
+                    string.Equals(
+                        role,
+                        "NON_TEACHING",
+                        StringComparison.OrdinalIgnoreCase));
+
+                if (isNonTeachingStaff)
+                {
+                    faculty = await _context.Faculties
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(f =>
+                            f.UserId == userId &&
+                            f.DeletedAt == null);
+
+                    if (faculty != null)
+                    {
+                        facultyProfile = await _context.FacultyProfiles
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(fp =>
+                                fp.FacultyId == faculty.FacultyId &&
+                                fp.UserId == userId &&
+                                fp.DeletedAt == null);
+                    }
+                }
                 DateTime? updatedAt = user.UpdatedAt;
+
+                if (faculty?.UpdatedAt != null &&
+      (updatedAt == null || faculty.UpdatedAt > updatedAt))
+                {
+                    updatedAt = faculty.UpdatedAt;
+                }
+
+                if (facultyProfile?.UpdatedAt != null &&
+                    (updatedAt == null || facultyProfile.UpdatedAt > updatedAt))
+                {
+                    updatedAt = facultyProfile.UpdatedAt;
+                }
 
                 if (employeeProfile?.UpdatedAt != null &&
                     (updatedAt == null ||
@@ -91,10 +131,10 @@ namespace BTech.Services
                     Roles = roles,
 
                     DateOfBirth =
-                        employeeProfile?.DateOfBirth,
+    facultyProfile?.DateOfBirth ?? employeeProfile?.DateOfBirth,
 
                     Gender =
-                        employeeProfile?.Gender,
+    facultyProfile?.Gender ?? employeeProfile?.Gender,
 
                     DepartmentId =
                         employeeProfile?.DepartmentId,
@@ -103,7 +143,19 @@ namespace BTech.Services
                         employeeProfile?.DepartmentName,
 
                     Designation =
-                        employeeProfile?.Designation,
+    employeeProfile?.Designation ?? faculty?.Designation,
+
+                    FacultyCode = faculty?.FacultyCode,
+                    Qualification = faculty?.Qualification,
+                    Specialization = faculty?.Specialization,
+                    ExperienceYears = faculty?.ExperienceYears,
+                    EmploymentType = faculty?.EmploymentType,
+                    DateOfJoining = faculty?.DateOfJoining,
+                    OfficialEmail = faculty?.OfficialEmail,
+
+                    EmergencyContactName = facultyProfile?.EmergencyContactName,
+                    EmergencyContactRelation = facultyProfile?.EmergencyContactRelation,
+                    EmergencyContactNumber = facultyProfile?.EmergencyContactNumber,
 
                     Address =
                         employeeProfile?.Address,

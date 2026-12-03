@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://snake-frederick-travelling-allowed.trycloudflare.com'
+const DEFAULT_API_BASE_URL = ' https://races-gotten-spy-thinkpad.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -213,6 +213,9 @@ export const API_ENDPOINTS = Object.freeze({
     policy: id => endpoint('/api/v1/faculty-leave/policies/' + id),
     activate: id => endpoint('/api/v1/faculty-leave/policies/' + id + '/activate'),
     deactivate: id => endpoint('/api/v1/faculty-leave/policies/' + id + '/deactivate'),
+  }),
+    staffDutyRoster: Object.freeze({
+    daily: endpoint('/api/v1/staff/duty-roster'),
   }),
   facultyPayroll: Object.freeze({
     list: endpoint('/api/v1/faculty-payroll'),
@@ -2004,6 +2007,13 @@ export const facultyLeaveApi = {
   updatePolicy: async (id, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.policy(requiredId(id, 'Policy ID')), 'PUT', payload)),
   activatePolicy: async id => request(API_ENDPOINTS.facultyLeave.activate(requiredId(id, 'Policy ID')), { method: 'POST' }),
   deactivatePolicy: async id => request(API_ENDPOINTS.facultyLeave.deactivate(requiredId(id, 'Policy ID')), { method: 'POST' }),
+}
+export const staffDutyRosterApi = {
+  getDailyRoster: async (params, requestOptions) =>
+    request(
+      withQuery(API_ENDPOINTS.staffDutyRoster.daily, params),
+      requestOptions
+    ),
 }
 export const facultyPayrollApi = {
   getAll: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.list, params), requestOptions)),

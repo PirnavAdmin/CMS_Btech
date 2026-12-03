@@ -55,6 +55,7 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options 
     };
 });
 
+
 builder.Services.AddScoped<SemesterRequestDiagnosticsFilter>();
 builder.Services.AddScoped<ApiErrorSanitizationFilter>();
 builder.Services.AddScoped<ForeignRecordScopeFilter>();
@@ -62,13 +63,28 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IFacultyDocumentService, FacultyDocumentService>();
 builder.Services.AddScoped<IFacultyService, FacultyService>();
+
+// Staff Duty Roster Service
 builder.Services.AddScoped<
     BTech.Services.Interfaces.IStaffDutyRosterService,
     BTech.Services.StaffDutyRosterService>();
 
+// Staff Dashboard Service
+builder.Services.AddScoped<
+    BTech.Services.Interfaces.IStaffDashboardService,
+    BTech.Services.StaffDashboardService>();
+
+// Staff Duty Roster Repository
 builder.Services.AddScoped<
     BTech.Repositories.Interfaces.IStaffDutyRosterRepository,
     BTech.Repositories.Implementations.StaffDutyRosterRepository>();
+
+// Staff Dashboard Repository
+builder.Services.AddScoped<
+    BTech.Repositories.Interfaces.IStaffDashboardRepository,
+    BTech.Repositories.Implementations.StaffDashboardRepository>();
+
+
 
 
 

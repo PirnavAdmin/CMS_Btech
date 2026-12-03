@@ -24,6 +24,19 @@ namespace BTech.DTOs.Profile
         public string? DepartmentName { get; set; }
 
         public string? Designation { get; set; }
+        // Staff employment details
+        public string? FacultyCode { get; set; }
+        public string? Qualification { get; set; }
+        public string? Specialization { get; set; }
+        public decimal? ExperienceYears { get; set; }
+        public string? EmploymentType { get; set; }
+        public DateTime? DateOfJoining { get; set; }
+        public string? OfficialEmail { get; set; }
+
+        // Emergency contact
+        public string? EmergencyContactName { get; set; }
+        public string? EmergencyContactRelation { get; set; }
+        public string? EmergencyContactNumber { get; set; }
 
         public string? Address { get; set; }
         public string? HouseNumber { get; set; }
