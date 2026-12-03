@@ -18,6 +18,19 @@ vi.mock('./services/liveFacultyService.js', () => ({ useLiveFacultyService: () =
 vi.mock('../../auth/ScreenAccess.jsx', () => ({ useScreenAccess: () => ({ canAction: () => true }) }))
 
 let records
+test('refreshes newly uploaded student PDFs when the faculty opens submissions', async () => {
+  render(<FacultyAssignmentsScreen />)
+  const tab = await screen.findByRole('tab', { name: 'Student submissions' })
+  const assignment = records[0]
+  const studentId = assignment.studentIds[0]
+  assignment.submissions[studentId] = {
+    status: 'Submitted', submittedAt: '2026-12-03T16:00:00', files: [{ id: 55, name: 'new-submission.pdf' }],
+  }
+  fireEvent.click(tab)
+  await screen.findByTitle('Download new-submission.pdf')
+  expect(api.getAssignments).toHaveBeenCalledTimes(2)
+})
+
 const thresholds = { 'A+': 90, A: 80, 'B+': 70, B: 60, C: 50 }
 const seed = (id, index, title, status, type, dueDate) => {
   const allocation = subjectAllocations[index]
@@ -171,6 +184,7 @@ test('retrying a failed attachment resumes the saved draft before publishing', a
 test('submission dates, files, status, evaluation, grades, and student history update together', async () => {
   await mount()
   fireEvent.click(screen.getByRole('tab', { name: 'Student submissions' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh submissions' }).disabled).toBe(false))
   const reviewButton = screen.getByRole('button', { name: `Review ${students[0].name} Data Structures Problem Set` })
   fireEvent.click(reviewButton)
   const dialog = screen.getByRole('dialog')
@@ -225,6 +239,7 @@ test('reference and submission files upload and download, and CSV/Excel exports 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }))
 
   fireEvent.click(screen.getByRole('tab', { name: 'Student submissions' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh submissions' }).disabled).toBe(false))
   fireEvent.click(screen.getByRole('button', { name: `Review ${students[2].name} Data Structures Problem Set` }))
   const submissionDialog = screen.getByRole('dialog')
   const input = within(submissionDialog).getByLabelText('Submission file(s)')
