@@ -23,7 +23,7 @@ export default function ViewDialog({
   const dialog = useRef(null)
   // Mutation dialogs share the compact College-form shell.  Individual screens
   // can still add a class for their field grids or stepper content.
-  const isFormDialog = typeof title === 'string' && /^(add|create|edit|configure|register|invite)\b/i.test(title)
+  const isFormDialog = typeof title === 'string' && /^(add|create|edit|configure|register|invite|publish|new)\b/i.test(title)
 
   useEffect(() => {
     const element = dialog.current

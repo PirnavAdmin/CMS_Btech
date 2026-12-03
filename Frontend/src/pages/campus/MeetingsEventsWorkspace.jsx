@@ -59,7 +59,7 @@ function Workspace({ academic }) {
   const { data, state, reload, mutate } = useScopedModule(api.loadMeetingsEvents, scope, empty)
   const { canAction } = useScreenAccess()
   const [tab, setTab] = useState('calendar')
-  const [filters, setFilters] = useState({ query: '', kind: '', department: '', status: '', from: '', to: '', eventId: '' })
+  const [filters, setFilters] = useState({ query: '', kind: '', category: '', audience: '', department: '', status: '', from: '', to: '', eventId: '' })
   const [selectedDate, setSelectedDate] = useState(() => localDay(new Date()))
   const [view, setView] = useState('month')
   const [page, setPage] = useState(1)
@@ -120,8 +120,12 @@ function Workspace({ academic }) {
     const activity = row.kind ? row : enriched.find(item => item.kind === 'event' && String(item.id) === String(row.eventId))
     const start = activity?.start?.slice(0, 10) || ''
     return (!filters.query || [row.title, row.description, row.referenceNo, row.category, row.audienceLabel, row.studentName, row.participantCode, row.eventTitle, row.venue, row.organizer].some(value => String(value || '').toLowerCase().includes(filters.query.toLowerCase()))) &&
-      (!filters.kind || activity?.kind === filters.kind) && (!filters.department || activity?.department === filters.department) &&
-      (!filters.status || row.status === filters.status) && (!filters.from || (activity?.end || activity?.start || '').slice(0, 10) >= filters.from) &&
+      (!filters.kind || activity?.kind === filters.kind) &&
+      (!filters.category || String(row.category || '').toLowerCase() === filters.category.toLowerCase()) &&
+      (!filters.audience || String(row.targetAudience || '').toUpperCase() === filters.audience.toUpperCase()) &&
+      (!filters.department || activity?.department === filters.department) &&
+      (!filters.status || String(row.status || '').toLowerCase() === filters.status.toLowerCase()) &&
+      (!filters.from || (activity?.end || activity?.start || '').slice(0, 10) >= filters.from) &&
       (!filters.to || start <= filters.to) && (!filters.eventId || String(row.eventId) === filters.eventId)
   }
   const activities = enriched.filter(matches).filter(row => row.kind !== 'announcement' || !['DRAFT', 'ARCHIVED'].includes(String(row.rawStatus || '').toUpperCase())).sort((a, b) => String(a.start).localeCompare(String(b.start)))
@@ -214,10 +218,27 @@ function Workspace({ academic }) {
   }
   const showRegistrations = row => { setTab('registrations'); setFilters({ query: '', kind: '', department: '', status: '', from: '', to: '', eventId: String(row.id) }); setPage(1) }
   const createMenu = <CreateMenu disabled={state.loading || state.saving} onCreate={create} visible={canAction(path, 'create')} />
+  const departmentOptions = [...new Set([
+    ...departments.map(item => item.name || item.departmentName).filter(Boolean),
+    ...enriched.map(row => row.department).filter(Boolean),
+  ])]
+  const statusFilterOptions = tab === 'announcements'
+    ? ['Active', 'Scheduled', 'Draft', 'Expired', 'Archived']
+    : tab === 'meetings'
+      ? statusOptions.meeting.map(label)
+      : tab === 'events'
+        ? statusOptions.event.map(label)
+        : tab === 'registrations'
+          ? [...new Set(['Registered', 'Confirmed', 'Attended', 'Cancelled', ...registrations.map(row => row.status).filter(Boolean)])]
+          : [...new Set(['Scheduled', 'Ongoing', 'Published', 'Active', 'Completed', 'Cancelled', 'Draft', 'Archived', ...enriched.map(row => row.status).filter(Boolean)])]
   const filterFields = <>
     {tab === 'calendar' && <Select label="Activity Type" value={filters.kind} onChange={value => changeFilter('kind', value)} options={['meeting', 'event', 'announcement']} />}
-    <Select label="Department" value={filters.department} onChange={value => changeFilter('department', value)} options={[...new Set(enriched.map(row => row.department).filter(Boolean))]} />
-    <Select label="Status" value={filters.status} onChange={value => changeFilter('status', value)} options={[...new Set((tab === 'registrations' ? registrations : enriched).map(row => row.status))]} />
+    {tab === 'announcements' && <>
+      <Select label="Category" value={filters.category} onChange={value => changeFilter('category', value)} options={announcementCategories.map(item => ({ value: item, label: item }))} />
+      <Select label="Audience" value={filters.audience} onChange={value => changeFilter('audience', value)} options={audienceOptions.map(([value, name]) => ({ value, label: name }))} />
+    </>}
+    <Select label="Department" value={filters.department} onChange={value => changeFilter('department', value)} options={departmentOptions.map(name => ({ value: name, label: name }))} />
+    <Select label="Status" value={filters.status} onChange={value => changeFilter('status', value)} options={statusFilterOptions.map(name => ({ value: name, label: name }))} />
     {tab === 'registrations' && <Select label="Event" value={filters.eventId} onChange={value => changeFilter('eventId', value)} options={data.events.map(row => ({ value: String(row.id), label: row.title }))} />}
     <label>From<input type="date" value={filters.from} max={filters.to} onChange={event => changeFilter('from', event.target.value)} /></label>
     <label>To<input type="date" value={filters.to} min={filters.from} onChange={event => changeFilter('to', event.target.value)} /></label>
@@ -230,9 +251,9 @@ function Workspace({ academic }) {
     ]} />
     <ScopedModuleNotice state={state} data={data} resource={resource} onRetry={reload} showRelated={false} />
     {notice && <p className="meetings-notice" role="status">{notice}</p>}
-    <nav className="meetings-tabs" aria-label="Workspace views">{['calendar', 'meetings', 'events', 'announcements', 'registrations'].map(item => <button key={item} aria-current={tab === item ? 'page' : undefined} onClick={() => { setTab(item); setPage(1); setFilters(current => ({ ...current, status: '', eventId: '' })) }}>{label(item)}</button>)}</nav>
+    <nav className="meetings-tabs" aria-label="Workspace views">{['calendar', 'meetings', 'events', 'announcements', 'registrations'].map(item => <button key={item} aria-current={tab === item ? 'page' : undefined} onClick={() => { setTab(item); setPage(1); setFilters(current => ({ ...current, category: '', audience: '', status: '', eventId: '' })) }}>{label(item)}</button>)}</nav>
     <section className="meetings-panel">
-      <FilterPanel className="meetings-filters" active={Object.entries(filters).some(([key, value]) => key !== 'query' && value)} onClear={() => { setFilters({ query: '', kind: '', department: '', status: '', from: '', to: '', eventId: '' }); setPage(1) }}
+      <FilterPanel className="meetings-filters" active={Object.entries(filters).some(([key, value]) => key !== 'query' && value)} onClear={() => { setFilters({ query: '', kind: '', category: '', audience: '', department: '', status: '', from: '', to: '', eventId: '' }); setPage(1) }}
         search={tab === 'calendar' ? <div className="meetings-calendar-nav">
           <button aria-label="Previous period" onClick={() => setSelectedDate(shiftDate(selectedDate, view, -1))}><FiChevronLeft /></button>
           <button aria-label="Next period" onClick={() => setSelectedDate(shiftDate(selectedDate, view, 1))}><FiChevronRight /></button>
@@ -435,7 +456,13 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
             <button type="button" onClick={() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); set('publishedOn', d.toISOString().slice(0, 16)) }}>Tomorrow 9 AM</button>
           </div>
         </div>
-        {field('validTill', 'Valid Till / Expiry (Optional)', { type: 'datetime-local', min: form.publishedOn })}
+        <div>
+          {field('validTill', 'Valid Till / Expiry (Optional)', { type: 'datetime-local', min: form.publishedOn })}
+          <div className="meetings-preset-row">
+            <button type="button" onClick={() => set('validTill', `${(form.holidayEndDate || form.holidayDate || form.publishedOn || localNowMinute()).slice(0, 10)}T23:59`)}>End of Day</button>
+            <button type="button" onClick={() => set('validTill', '')}>No Expiry</button>
+          </div>
+        </div>
         <div className="meetings-full meetings-toggle-row">
           <label className="meetings-checkbox"><input type="checkbox" checked={Boolean(form.isHoliday) || form.category === 'Holiday'} onChange={event => setForm(current => ({ ...current, isHoliday: event.target.checked, holidayDate: event.target.checked && !current.holidayDate ? (current.publishedOn || localNowMinute()).slice(0, 10) : current.holidayDate }))} /><span>Mark as Campus Holiday (highlights on Calendar)</span></label>
           <label className="meetings-checkbox"><input type="checkbox" checked={Boolean(form.isImportant)} onChange={event => set('isImportant', event.target.checked)} /><span>Pin as Important Notice</span></label>
