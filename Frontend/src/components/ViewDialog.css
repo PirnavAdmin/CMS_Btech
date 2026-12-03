@@ -79,14 +79,24 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border: 1px solid var(--border, var(--border));
   border-radius: 8px;
   background: var(--surface, var(--surface));
   color: var(--text-secondary, var(--text-secondary));
+  line-height: 1;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.shared-view-dialog__close-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: block;
 }
 
 .shared-view-dialog__close-btn:hover {

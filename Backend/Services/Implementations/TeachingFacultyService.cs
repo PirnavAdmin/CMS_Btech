@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using BTech.Middleware;
 using BTech.DTOs.TeachingFaculty;
 using BTech.Repositories.Interfaces;
@@ -18,6 +20,161 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
     private static TeachingFacultyResult BadRequest(object body) => new(400, body);
     private static TeachingFacultyResult StatusCode(int code, object body) => new(code, body);
     private static TeachingFacultyResult Forbid() => new(403, new { success=false, message="An active teaching faculty account is required." });
+    private static readonly JsonSerializerOptions AssignmentJson = new(JsonSerializerDefaults.Web);
+    private static readonly string[] AssignmentStatuses = ["Draft", "Published", "Closed", "Archived"];
+    private static readonly string[] Grades = ["A+", "A", "B+", "B", "C"];
+    private static Dictionary<string, decimal> DefaultThresholds() => new() { ["A+"] = 90, ["A"] = 80, ["B+"] = 70, ["B"] = 60, ["C"] = 50 };
+    private static TeachingFacultyResult AssignmentError(string message) => BadRequest(new { success = false, message });
+    private static TeachingFacultyResult AssignmentMissing() => StatusCode(404, new { success = false, message = "Assignment or related record was not found." });
+
+    public Task<TeachingFacultyResult> ListAssignments(long? id, long? campus, long? year)
+        => Run("sp_tf_self_assignment_list", async args =>
+        {
+            var rows = await repository.ListAsync<AssignmentReadRow>("sp_tf_self_assignment_list", args, Cancellation);
+            if (id.HasValue && rows.Count == 0) return AssignmentMissing();
+            var faculty = GetScope()!;
+            var criteria = await LoadThresholds(new { p_user = faculty.UserId, p_college = faculty.CollegeId, p_thresholds = (string?)null });
+            return AssignmentResponse(rows, id, criteria);
+        }, new { p_id = id, p_campus = campus, p_year = year });
+
+    public Task<TeachingFacultyResult> SaveAssignment(long? id, AssignmentRequest request, long? campus, long? year)
+    {
+        if (!AssignmentStatuses.Contains(request.Status) || request.AllocationId <= 0 || string.IsNullOrWhiteSpace(request.Title) ||
+            request.StartDate == default || request.DueDate < request.StartDate || request.SubmissionDeadline < request.DueDate ||
+            request.StudentIds.Any(student => student <= 0) || request.StudentIds.Distinct().Count() != request.StudentIds.Length)
+            return Task.FromResult(AssignmentError("Enter valid dates, assignment status, and distinct student IDs."));
+        var details = JsonSerializer.SerializeToNode(request with { Title = request.Title.Trim() }, AssignmentJson)!.AsObject();
+        details.Remove("studentIds");
+        details.Remove("status");
+        return Run("sp_tf_self_assignment_save", async args =>
+        {
+            var savedId = await repository.SingleAsync<long>("sp_tf_self_assignment_save", args, Cancellation);
+            return StatusCode(id.HasValue ? 200 : 201, new { success = true, data = new { id = savedId, request.Status } });
+        }, new { p_id = id, p_campus = campus, p_year = year, p_allocation = request.AllocationId, p_status = request.Status,
+            p_details = details.ToJsonString(), p_students = JsonSerializer.Serialize(request.StudentIds) });
+    }
+
+    public Task<TeachingFacultyResult> ChangeAssignmentStatus(long id, string status, long? campus, long? year)
+        => AssignmentStatuses.Contains(status)
+            ? Write("sp_tf_self_assignment_change", new { p_id = id, p_campus = campus, p_year = year, p_status = status })
+            : Task.FromResult(AssignmentError("Choose a valid assignment status."));
+
+    public Task<TeachingFacultyResult> DeleteAssignment(long id, long? campus, long? year)
+        => Write("sp_tf_self_assignment_change", new { p_id = id, p_campus = campus, p_year = year, p_status = (string?)null });
+
+    public Task<TeachingFacultyResult> SaveAssignmentSubmission(long id, long studentId, AssignmentSubmissionRequest request, long? campus, long? year)
+    {
+        var submitted = request.Status is "Submitted" or "Late";
+        if ((!submitted && request.Status is not ("Pending" or "Not Submitted")) || request.Marks < 0 ||
+            (!submitted && request.Marks.HasValue) ||
+            request.GradeOverride && (request.Marks == null || !(Grades.Contains(request.Grade) || request.Grade == "F")))
+            return Task.FromResult(AssignmentError("Enter a valid submission status, marks, and grade."));
+        var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromMinutes(330));
+        var data = new { request.Status, submittedAt = submitted ? request.SubmittedAt ?? now.DateTime : (DateTime?)null,
+            request.Marks, grade = request.GradeOverride ? request.Grade : null, request.GradeOverride, request.Feedback,
+            evaluatedAt = request.Marks.HasValue ? now : (DateTimeOffset?)null };
+        return Write("sp_tf_self_assignment_submission", new { p_id = id, p_student = studentId, p_campus = campus,
+            p_year = year, p_submission = JsonSerializer.Serialize(data, AssignmentJson) });
+    }
+
+    public Task<TeachingFacultyResult> AssignmentGrading(Dictionary<string, decimal>? thresholds)
+    {
+        if (thresholds != null)
+        {
+            var values = Grades.Select(grade => thresholds.GetValueOrDefault(grade, -1)).ToArray();
+            if (thresholds.Count != Grades.Length || values.Any(value => value is < 0 or > 100) ||
+                values.Zip(values.Skip(1)).Any(pair => pair.First <= pair.Second))
+                return Task.FromResult(AssignmentError("Enter descending thresholds for A+, A, B+, B, and C between 0 and 100."));
+        }
+        return Run("sp_tf_self_assignment_grading", async args => Ok(new { success = true, data = await LoadThresholds(args) }),
+            new { p_thresholds = thresholds == null ? null : JsonSerializer.Serialize(thresholds) });
+    }
+
+    private async Task<Dictionary<string, decimal>> LoadThresholds(object parameters)
+    {
+        var json = await repository.SingleAsync<string?>("sp_tf_self_assignment_grading", parameters, Cancellation);
+        return json == null ? DefaultThresholds() : JsonSerializer.Deserialize<Dictionary<string, decimal>>(json)!;
+    }
+
+    public async Task<TeachingFacultyResult> UploadAssignmentFile(long id, long? studentId, IFormFile file, long? campus, long? year)
+    {
+        if (GetScope() is null) return Forbid();
+        var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
+        if (file.Length is <= 0 or > 5 * 1024 * 1024 || string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Any(char.IsControl))
+            return AssignmentError("Select an attachment up to 5 MB with a valid file name.");
+        await using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, Cancellation);
+        return await Run("sp_tf_self_assignment_upload", async args =>
+        {
+            var fileId = await repository.SingleAsync<long>("sp_tf_self_assignment_upload", args, Cancellation);
+            return StatusCode(201, new { success = true, data = new { id = fileId, name, studentId, size = file.Length } });
+        }, new { p_id = id, p_student = studentId, p_campus = campus, p_year = year, p_name = name, p_bytes = buffer.ToArray() });
+    }
+
+    public Task<TeachingFacultyResult> AssignmentFile(long id, long fileId, bool delete, long? campus, long? year)
+    {
+        const string procedure = "sp_tf_self_assignment_file";
+        var values = new { p_id = id, p_file = fileId, p_delete = delete, p_campus = campus, p_year = year };
+        return delete ? Write(procedure, values) : Run(procedure, async args =>
+            new TeachingFacultyResult(200, Download: await repository.SingleAsync<MaterialFile>(procedure, args, Cancellation)), values);
+    }
+
+    public async Task<TeachingFacultyResult> StudentAssignments(long? id, long? fileId = null)
+    {
+        if (!CollegeDataScope.HasRole(HttpContext, "STUDENT"))
+            return StatusCode(403, new { success = false, message = "An active student account is required." });
+        try
+        {
+            var user = CollegeDataScope.Actor(HttpContext);
+            var college = CollegeDataScope.Resolve(HttpContext, required: true);
+            if (fileId.HasValue)
+            {
+                var file = await repository.SingleAsync<MaterialFile>("sp_tf_student_assignment_file",
+                    new { p_user = user, p_college = college, p_id = id, p_file = fileId }, Cancellation);
+                return new TeachingFacultyResult(200, Download: file);
+            }
+            var rows = await repository.ListAsync<AssignmentReadRow>("sp_tf_student_assignments",
+                new { p_user = user, p_college = college, p_id = id }, Cancellation);
+            return AssignmentResponse(rows, id);
+        }
+        catch (ContractException ex) { return StatusCode(ex.StatusCode, new { success = false, message = ex.Message }); }
+        catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_NOT_FOUND")
+        { return AssignmentMissing(); }
+    }
+
+    private static TeachingFacultyResult AssignmentResponse(IReadOnlyList<AssignmentReadRow> rows, long? id,
+        Dictionary<string, decimal>? thresholds = null)
+    {
+        if (id.HasValue && rows.Count == 0) return AssignmentMissing();
+        var assignments = rows.Select(row =>
+        {
+            var details = JsonNode.Parse(row.Details)!.AsObject();
+            details["id"] = row.Id;
+            details["status"] = row.Status;
+            details["academicYear"] = row.AcademicYear;
+            details["referenceFiles"] = JsonNode.Parse(row.ReferenceFiles ?? "[]");
+            if (thresholds == null)
+            {
+                details["subjectName"] = row.SubjectName;
+                details["facultyName"] = row.FacultyName;
+                details["submissionStatus"] = row.SubmissionStatus ?? "Pending";
+            }
+            else
+            {
+                details["studentIds"] = JsonNode.Parse(row.StudentIds ?? "[]");
+                var submissions = JsonNode.Parse(row.Submissions ?? "{}")!.AsObject();
+                foreach (var (_, submission) in submissions)
+                    if (submission?["marks"] is JsonValue marks && submission["gradeOverride"]?.GetValue<bool>() != true)
+                    {
+                        var percent = marks.GetValue<decimal>() / details["maxMarks"]!.GetValue<decimal>() * 100;
+                        submission["grade"] = Grades.FirstOrDefault(grade => percent >= thresholds[grade]) ?? "F";
+                    }
+                details["submissions"] = submissions;
+            }
+            return details;
+        }).ToArray();
+        return Ok(new { success = true, data = id.HasValue ? (object)assignments[0] : assignments });
+    }
     private TeachingFacultyScope? GetScope()
     {
         if (HttpContext.Items[ModulePermissionMiddleware.ActiveRolesItem] is not HashSet<string> roles ||

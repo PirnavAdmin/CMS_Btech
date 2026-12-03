@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiCalendar, FiCheckCircle, FiAward, FiBarChart2, FiStar, FiArrowRight, FiBookOpen, FiClipboard, FiFileText, FiCreditCard, FiBell, FiClock } from 'react-icons/fi'
-import { profileApi, timetableManagementApi } from '../../api/apiEndpoints'
+import { profileApi, studentAnnouncementsApi, timetableManagementApi } from '../../api/apiEndpoints'
 import studentIllustration from '../../assets/student-dashboard-illustration.png'
 import './student-dashboard.css'
 import StudentTimetable from './StudentTimetable'
@@ -44,15 +44,36 @@ function ProgressOverview() {
   </div></section>
 }
 
+function AnnouncementsSummaryCard({ items, error }) {
+  const formatDay = value => {
+    const t = value ? new Date(value).getTime() : NaN
+    return Number.isFinite(t) ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(t) : ''
+  }
+  return <section className="student-dashboard-card live-student-timetable">
+    <header className="student-section-heading"><h2>College announcements</h2><FiBell aria-hidden="true" /></header>
+    {error ? <p className="student-empty" role="alert">{error}</p>
+      : !items ? <p className="student-empty" role="status">Loading announcements…</p>
+      : !items.length ? <p className="student-empty">No college notices or holiday circulars yet.</p>
+      : <div className="student-class-list">{items.slice(0, 4).map((row, index) => <article className="student-class" key={row.announcementId ?? row.id ?? index}>
+        <time>{row.holidayDate ? 'Holiday' : row.categoryName || 'Notice'}<span>{formatDay(row.holidayDate || row.publishedOn)}</span></time>
+        <div><strong>{row.title}</strong><small>{row.priorityName || 'Normal'} priority · {row.publishedByName || 'Administration'}</small></div>
+      </article>)}</div>}
+    <Link className="student-card-link" to="/student-portal/notifications">View all announcements <FiArrowRight aria-hidden="true" /></Link>
+  </section>
+}
+
 export default function LiveStudentDashboard() {
-  const [state, setState] = useState({ loading: true, profile: null, timetable: null, error: '', timetableError: '' })
+  const [state, setState] = useState({ loading: true, profile: null, timetable: null, announcements: null, error: '', timetableError: '', announcementsError: '' })
   const [retry, setRetry] = useState(0)
   const load = useCallback(async (isActive) => {
-    setState({ loading: true, profile: null, timetable: null, error: '', timetableError: '' })
+    setState({ loading: true, profile: null, timetable: null, announcements: null, error: '', timetableError: '', announcementsError: '' })
     try {
       const profile = await profileApi.getProfile()
       if (!isActive()) return
       setState(current => ({ ...current, profile, loading: false }))
+      studentAnnouncementsApi.list({ page: 1, pageSize: 5 })
+        .then(rows => { if (isActive()) setState(current => ({ ...current, announcements: Array.isArray(rows) ? rows : [] })) })
+        .catch(error => { if (isActive()) setState(current => ({ ...current, announcements: [], announcementsError: error.message || 'Could not load announcements.' })) })
       if (!/^\d+$/.test(String(profile.studentId)) || Number(profile.studentId) < 1) {
         setState(current => ({ ...current, timetableError: 'Your student record is not linked to this account.' }))
         return
@@ -103,7 +124,7 @@ export default function LiveStudentDashboard() {
         <Link className="student-card-link" to="/student-portal/timetable">View full timetable <FiArrowRight aria-hidden="true" /></Link>
       </section>
       <FeeReminder />
-      <EmptyCard title="Teacher announcements" message="College notices are not available yet." to="/student-portal/notifications" icon={FiBell} />
+      <AnnouncementsSummaryCard items={state.announcements} error={state.announcementsError} />
       <EmptyCard title="Upcoming tasks" message="Upcoming tasks are not available yet." to="/student-portal/assignments" icon={FiClock} />
     </aside>
   </main>

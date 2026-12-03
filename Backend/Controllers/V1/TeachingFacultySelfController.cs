@@ -118,4 +118,61 @@ public sealed class TeachingFacultySelfController(ITeachingFacultyService servic
     public async Task<IActionResult> DownloadMaterial(long id,[FromQuery] long? campusId,[FromQuery] long? academicYearId)
         => ToResponse(await service.DownloadMaterial(id, campusId, academicYearId));
 
+    [HttpGet("assignments")]
+    [HttpGet("assignments/{id:long}")]
+    public async Task<IActionResult> ListAssignments([FromRoute] long? id, [FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.ListAssignments(id, campusId, academicYearId));
+
+    [HttpPost("assignments")]
+    [HttpPut("assignments/{id:long}")]
+    [RequestSizeLimit(131072)]
+    public async Task<IActionResult> SaveAssignment([FromRoute] long? id, AssignmentRequest request, [FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.SaveAssignment(id, request, campusId, academicYearId));
+
+    [HttpPatch("assignments/{id:long}/status")]
+    public async Task<IActionResult> ChangeAssignmentStatus(long id, AssignmentStatusRequest request, [FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.ChangeAssignmentStatus(id, request.Status, campusId, academicYearId));
+
+    [HttpDelete("assignments/{id:long}")]
+    public async Task<IActionResult> DeleteAssignment(long id, [FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.DeleteAssignment(id, campusId, academicYearId));
+
+    [HttpPut("assignments/{id:long}/submissions/{studentId:long}")]
+    [RequestSizeLimit(32768)]
+    public async Task<IActionResult> SaveAssignmentSubmission(long id, long studentId, AssignmentSubmissionRequest request,
+        [FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.SaveAssignmentSubmission(id, studentId, request, campusId, academicYearId));
+
+    [HttpGet("assignments/grading")]
+    public async Task<IActionResult> AssignmentGrading() => ToResponse(await service.AssignmentGrading(null));
+
+    [HttpPut("assignments/grading")]
+    [RequestSizeLimit(4096)]
+    public async Task<IActionResult> SaveAssignmentGrading(Dictionary<string, decimal> thresholds)
+        => ToResponse(await service.AssignmentGrading(thresholds));
+
+    [HttpPost("assignments/{id:long}/files")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> UploadAssignmentFile(long id, [FromForm] AssignmentFileUpload form,
+        [FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.UploadAssignmentFile(id, form.StudentId, form.File, campusId, academicYearId));
+
+    [HttpGet("assignments/{id:long}/files/{fileId:long}/download")]
+    public async Task<IActionResult> DownloadAssignmentFile(long id, long fileId, [FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.AssignmentFile(id, fileId, false, campusId, academicYearId));
+
+    [HttpDelete("assignments/{id:long}/files/{fileId:long}")]
+    public async Task<IActionResult> DeleteAssignmentFile(long id, long fileId, [FromQuery] long? campusId, [FromQuery] long? academicYearId)
+        => ToResponse(await service.AssignmentFile(id, fileId, true, campusId, academicYearId));
+
+    [HttpGet("/api/v1/student-portal/assignments")]
+    [HttpGet("/api/v1/student-portal/assignments/{id:long}")]
+    public async Task<IActionResult> StudentAssignments([FromRoute] long? id)
+        => ToResponse(await service.StudentAssignments(id));
+
+    [HttpGet("/api/v1/student-portal/assignments/{id:long}/files/{fileId:long}")]
+    public async Task<IActionResult> StudentAssignmentFile(long id, long fileId)
+        => ToResponse(await service.StudentAssignments(id, fileId));
+
 }

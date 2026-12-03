@@ -27,4 +27,13 @@ public interface ITeachingFacultyService
     Task<TeachingFacultyResult> Edit(long id,MaterialEdit form);
     Task<TeachingFacultyResult> DeleteMaterial(long id,long? campusId,long? academicYearId);
     Task<TeachingFacultyResult> DownloadMaterial(long id,long? campusId,long? academicYearId);
+    Task<TeachingFacultyResult> ListAssignments(long? id, long? campus, long? year);
+    Task<TeachingFacultyResult> SaveAssignment(long? id, AssignmentRequest request, long? campus, long? year);
+    Task<TeachingFacultyResult> ChangeAssignmentStatus(long id, string status, long? campus, long? year);
+    Task<TeachingFacultyResult> DeleteAssignment(long id, long? campus, long? year);
+    Task<TeachingFacultyResult> SaveAssignmentSubmission(long id, long studentId, AssignmentSubmissionRequest request, long? campus, long? year);
+    Task<TeachingFacultyResult> AssignmentGrading(Dictionary<string, decimal>? thresholds);
+    Task<TeachingFacultyResult> UploadAssignmentFile(long id, long? studentId, IFormFile file, long? campus, long? year);
+    Task<TeachingFacultyResult> AssignmentFile(long id, long fileId, bool delete, long? campus, long? year);
+    Task<TeachingFacultyResult> StudentAssignments(long? id, long? fileId = null);
 }

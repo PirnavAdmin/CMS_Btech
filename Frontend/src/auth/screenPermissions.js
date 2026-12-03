@@ -69,6 +69,7 @@ const portalModules = {
   results: 'results',
   timetable: 'timetable',
   materials: 'materials',
+  assignments: 'materials',
   exams: 'examinations',
   library: 'library',
   leave: 'faculty_leaves',

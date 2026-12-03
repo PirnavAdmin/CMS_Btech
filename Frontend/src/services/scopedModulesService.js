@@ -210,9 +210,27 @@ export async function saveBook(form, old, scope, categories) {
 
 export async function loadMeetingsEvents(scope) {
   requireId(scope.collegeId, 'college')
-  const {values:{meetings:meetingRows,events:eventRows},resourceErrors} = await readModuleResources({meetings:()=>list('meetings',{collegeId:scope.collegeId}),events:()=>list('events',{collegeId:scope.collegeId})})
+  const {values:{meetings:meetingRows,events:eventRows,announcements:announcementRows},resourceErrors} = await readModuleResources({
+    meetings:()=>list('meetings',{collegeId:scope.collegeId}),
+    events:()=>list('events',{collegeId:scope.collegeId}),
+    announcements:()=>list('announcements/manage',{collegeId:scope.collegeId,...(scope.academicYearId?{academicYearId:scope.academicYearId}:{})}),
+  })
   const meetings = meetingRows.filter(m => String(m.collegeId) === String(scope.collegeId)).map(m => ({ ...m, id: String(m.meetingId), status: statusLabel(m.status), start: `${dateOnly(m.meetingDate)}T${m.startTime || '00:00:00'}`, end: `${dateOnly(m.meetingDate)}T${m.endTime || m.startTime || '00:00:00'}`, category: m.meetingType || '', organizer: m.organizerName || '', agenda: m.description || '' }))
   const events = eventRows.filter(e => !scope.academicYearId || String(e.academicYearId) === String(scope.academicYearId)).map(e => ({ ...e, id: String(e.eventId), title: e.eventName, start: dateTime(e.startAt), end: dateTime(e.endAt), category: e.eventType, capacity: e.maxParticipants, deadline: dateTime(e.registrationClosesAt), registeredCount: e.registrationCount || 0 }))
+  const announcements = announcementRows.filter(a => String(a.collegeId) === String(scope.collegeId)).map(a => {
+    const startDay = a.holidayDate || dateOnly(a.publishedOn)
+    const endDay = a.holidayEndDate || a.holidayDate || dateOnly(a.validTill || a.publishedOn)
+    return {
+      ...a,
+      id: String(a.announcementId ?? a.id),
+      category: a.categoryName || a.category || 'General',
+      priority: a.priorityName || a.priority || 'Medium',
+      start: a.holidayDate ? `${startDay}T09:00:00` : dateTime(a.publishedOn),
+      end: a.holidayDate ? `${endDay}T18:00:00` : dateTime(a.validTill || a.publishedOn),
+      organizer: a.publishedByName || 'Administration',
+      venue: a.audienceLabel || a.targetAudience || 'All Campus',
+    }
+  })
   const nested = await readModuleResources({
     registrations:()=>Promise.all(events.map(async e => (await list(`events/${e.id}/registrations`, {collegeId:scope.collegeId})).map(r => ({ ...r, id: `event-${e.id}-${r.registrationId}`, apiId: r.registrationId, eventId: e.id, eventTitle: e.title, studentName: r.participantName || r.studentName, registeredAt: r.registeredAt, status: statusLabel(r.registrationStatus || r.status) })))),
     attendance:()=>Promise.all(meetings.map(async m => (await list(`meetings/${m.id}/attendance`, {collegeId:scope.collegeId})).map(a => ({ ...a, id: `meeting-${m.id}-${a.attendanceId}`, apiId: a.attendanceId, meetingId: m.id, title: m.title, studentName: a.userName || a.participantName || a.fullName, status: statusLabel(a.attendanceStatus), checkInTime: a.checkInAt || '—' })))),
@@ -222,7 +240,7 @@ export async function loadMeetingsEvents(scope) {
   if (resourceErrors.meetings) { nested.resourceErrors.attendance = resourceErrors.meetings; nested.resourceErrors.minutes = resourceErrors.meetings }
   const registrations = nested.values.registrations.flat()
   const countedEvents = events.map(event => ({ ...event, registeredCount: nested.resourceErrors.registrations ? null : registrations.filter(row => String(row.eventId) === String(event.id) && ['REGISTERED', 'CONFIRMED'].includes(statusCode(row.status))).length }))
-  return { meetings, events: countedEvents, registrations, attendance: nested.values.attendance.flat(), minutes: nested.values.minutes.flat(), resourceErrors:{...resourceErrors,...nested.resourceErrors} }
+  return { meetings, events: countedEvents, announcements, registrations, attendance: nested.values.attendance.flat(), minutes: nested.values.minutes.flat(), resourceErrors:{...resourceErrors,...nested.resourceErrors} }
 }
 export async function saveMeetingEvent(type, form, old, scope) {
   const assignedCollege = getUserCollegeId()
@@ -243,6 +261,32 @@ export async function saveMeetingEvent(type, form, old, scope) {
   } else if (type === 'minute') {
     path = `meetings/${requireId(form.meetingId, 'meeting')}/minutes${old ? `/${requireId(old.apiId)}` : ''}`
     body = { minutesTitle: form.title || form.meetingTitle, minutesText: form.minutes || form.actionItem, approvalStatus: statusCode(form.approvalStatus || 'Draft') }
+  } else if (type === 'announcement') {
+    const audience = String(form.targetAudience || 'ALL').toUpperCase()
+    const category = form.category || 'General'
+    const isHoliday = Boolean(form.isHoliday) || category === 'Holiday'
+    path = `announcements/manage${old ? `/${requireId(old.announcementId || old.id)}` : ''}`
+    body = {
+      collegeId: query.collegeId,
+      academicYearId: scope.academicYearId ? requireId(scope.academicYearId, 'academic year') : null,
+      title: String(form.title || '').trim(),
+      description: String(form.description || '').trim(),
+      category,
+      priority: form.priority || 'Medium',
+      isImportant: Boolean(form.isImportant) || form.priority === 'High' || category === 'Important',
+      isHoliday,
+      holidayDate: isHoliday && form.holidayDate ? dateOnly(form.holidayDate) : null,
+      holidayEndDate: isHoliday && form.holidayEndDate ? dateOnly(form.holidayEndDate) : null,
+      targetAudience: audience,
+      departmentId: form.departmentId ? requireId(form.departmentId, 'department') : null,
+      courseId: audience === 'STUDENTS' && form.courseId ? requireId(form.courseId, 'course') : null,
+      branchId: audience === 'STUDENTS' && form.branchId ? requireId(form.branchId, 'branch') : null,
+      semesterId: audience === 'STUDENTS' && form.semesterId ? requireId(form.semesterId, 'semester') : null,
+      referenceNo: form.referenceNo?.trim() || null,
+      publishedOn: dateTime(form.publishedOn),
+      validTill: form.validTill ? dateTime(form.validTill) : null,
+      status: statusCode(form.status || 'Active'),
+    }
   } else throw new Error('This action is not supported by the matching API.')
   await call(path, { method, body, query })
 }

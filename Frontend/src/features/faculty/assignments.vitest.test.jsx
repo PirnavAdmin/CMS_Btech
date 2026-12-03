@@ -6,15 +6,79 @@ import { facultyNavigation } from '../../components/portals/portalNavigation.js'
 import { facultyRoutes } from './routeConfig.js'
 import { isPersonalWorkspace } from '../../auth/screenPermissions.js'
 import { students } from './mock-data/students.js'
+import { subjectAllocations } from './mock-data/subjects.js'
 
-const STORAGE_KEY = 'pirnav-faculty-assignments-sample-v2'
+const api = vi.hoisted(() => ({
+  getAssignments: vi.fn(), getSubjects: vi.fn(), getStudents: vi.fn(), getAssignmentGrading: vi.fn(),
+  getAssignment: vi.fn(), saveAssignment: vi.fn(), changeAssignmentStatus: vi.fn(), deleteAssignment: vi.fn(),
+  saveAssignmentGrading: vi.fn(), saveAssignmentSubmission: vi.fn(), uploadAssignmentFile: vi.fn(),
+  deleteAssignmentFile: vi.fn(), downloadAssignmentFile: vi.fn(),
+}))
+vi.mock('./services/liveFacultyService.js', () => ({ useLiveFacultyService: () => api }))
+vi.mock('../../auth/ScreenAccess.jsx', () => ({ useScreenAccess: () => ({ canAction: () => true }) }))
+
+let records
+const thresholds = { 'A+': 90, A: 80, 'B+': 70, B: 60, C: 50 }
+const seed = (id, index, title, status, type, dueDate) => {
+  const allocation = subjectAllocations[index]
+  const roster = students.filter(student => student.sectionId === allocation.sectionId).slice(0, 8)
+  return {
+    id, allocationId: allocation.id, title, status, type, dueDate, submissionDeadline: dueDate,
+    startDate: '2026-11-20', maxMarks: 20, academicYear: allocation.academicYear,
+    priority: 'Medium', difficulty: 'Intermediate', allowResubmission: true, referenceFiles: [],
+    studentIds: roster.map(student => student.id),
+    submissions: Object.fromEntries(roster.map((student, index) => [student.id, { status: index === 1 ? 'Late' : 'Submitted', files: [] }])),
+  }
+}
 Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', '') } })
 Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.removeAttribute('open') } })
 beforeEach(() => {
+  vi.clearAllMocks()
   localStorage.clear()
+  records = [
+    seed('assignment-btech-1', 0, 'Data Structures Problem Set', 'Published', 'Programming', '2026-12-10'),
+    seed('assignment-btech-2', 1, 'Relational Database Design', 'Published', 'Practical', '2026-11-30'),
+    seed('assignment-btech-3', 3, 'Cloud Architecture Mini Project', 'Draft', 'Mini Project', '2026-12-15'),
+    seed('assignment-btech-4', 2, 'ER Modelling Case Study', 'Closed', 'Case Study', '2026-11-25'),
+  ]
+  records[0].referenceFiles.push({ id: 1, name: 'Stack_Queue_Reference.txt' })
+  records[2].submissions = {}
+  const get = id => records.find(row => String(row.id) === String(id))
+  api.getAssignments.mockImplementation(async () => structuredClone(records))
+  api.getAssignment.mockImplementation(async id => structuredClone(get(id)))
+  api.getSubjects.mockResolvedValue({ allocations: subjectAllocations })
+  api.getStudents.mockResolvedValue({ students })
+  api.getAssignmentGrading.mockResolvedValue(thresholds)
+  api.saveAssignment.mockImplementation(async (id, values) => {
+    const { referenceFiles, submissions, ...details } = values
+    if (id) Object.assign(get(id), details)
+    else {
+      id = 'new'
+      records.unshift({ ...details, id, referenceFiles: [], submissions: {} })
+    }
+    return { id }
+  })
+  api.changeAssignmentStatus.mockImplementation(async (id, status) => { get(id).status = status })
+  api.deleteAssignment.mockImplementation(async id => { records = records.filter(row => row.id !== id) })
+  api.saveAssignmentGrading.mockImplementation(async criteria => criteria)
+  api.saveAssignmentSubmission.mockImplementation(async (id, studentId, submission) => {
+    Object.assign(get(id).submissions[studentId], submission)
+  })
+  api.uploadAssignmentFile.mockImplementation(async (id, file, studentId) => {
+    const saved = { id: 22, name: file.name }
+    const row = get(id)
+    if (studentId) (row.submissions[studentId].files ||= []).push(saved)
+    else row.referenceFiles.push(saved)
+    return saved
+  })
+  api.downloadAssignmentFile.mockResolvedValue({ blob: new Blob(['reference']) })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
-function mount() { return render(<FacultyAssignmentsScreen />) }
+async function mount() {
+  const view = render(<FacultyAssignmentsScreen />)
+  await screen.findByRole('heading', { name: 'Assignments' })
+  return view
+}
 function openCreate() { fireEvent.click(screen.getByRole('button', { name: /new assignment/i })) }
 function fillRequiredAssignment(title = 'Graph Traversal Lab') {
   fireEvent.change(screen.getByLabelText('Assignment title'), { target: { value: title } })
@@ -33,8 +97,8 @@ test('faculty route and sidebar restore Assignments at the center of the existin
   expect(isPersonalWorkspace('/student-portal/assignments', 'student')).toBe(false)
 })
 
-test('sample assignment CRUD, publishing, search, filters, and storage stay dynamic', async () => {
-  mount()
+test('assignment CRUD, publishing, search and filters use API data', async () => {
+  await mount()
   expect(screen.getByText('Data Structures Problem Set')).toBeTruthy()
   expect(screen.getByText('4', { selector: '.fw-assignment-stat strong' })).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Search assignments'), { target: { value: 'Relational Database' } })
@@ -50,23 +114,26 @@ test('sample assignment CRUD, publishing, search, filters, and storage stay dyna
   fireEvent.click(screen.getByRole('button', { name: 'Create & publish' }))
   await waitFor(() => expect(screen.getByText('Graph Traversal Lab')).toBeTruthy())
   expect(screen.getByRole('status').textContent).toMatch(/published/i)
-  const savedNew = JSON.parse(localStorage.getItem(STORAGE_KEY))
+  const savedNew = records
   expect(savedNew).toHaveLength(5)
   expect(savedNew[0].referenceFiles[0].name).toBe('lab-brief.pdf')
+  expect(api.saveAssignment).toHaveBeenCalledWith(null, expect.objectContaining({ status: 'Draft' }))
+  expect(api.changeAssignmentStatus).toHaveBeenCalledWith('new', 'Published')
+  expect(api.uploadAssignmentFile.mock.invocationCallOrder[0]).toBeLessThan(api.changeAssignmentStatus.mock.invocationCallOrder[0])
 
   fireEvent.click(screen.getByRole('button', { name: 'Edit Graph Traversal Lab' }))
   fireEvent.change(screen.getByLabelText('Assignment title'), { target: { value: 'Graph Traversal Lab Updated' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-  expect(screen.getByText('Graph Traversal Lab Updated')).toBeTruthy()
+  await screen.findByText('Graph Traversal Lab Updated')
 
   fireEvent.click(screen.getByRole('button', { name: 'Delete Graph Traversal Lab Updated' }))
   fireEvent.click(screen.getByRole('button', { name: 'Delete assignment' }))
   await waitFor(() => expect(screen.queryByText('Graph Traversal Lab Updated')).toBeNull())
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY))).toHaveLength(4)
+  expect(records).toHaveLength(4)
 })
 
-test('subject, semester, section, year, type, status, submission, and due-date filters work', () => {
-  mount()
+test('subject, semester, section, year, type, status, submission, and due-date filters work', async () => {
+  await mount()
   const expectVisible = title => expect(screen.getByText(title)).toBeTruthy()
   const expectHidden = title => expect(screen.queryByText(title)).toBeNull()
   const clear = () => { const button = screen.queryByRole('button', { name: 'Clear filters' }); if (button) fireEvent.click(button) }
@@ -80,8 +147,29 @@ test('subject, semester, section, year, type, status, submission, and due-date f
   fireEvent.change(screen.getByLabelText('Due date from'), { target: { value: '2026-12-01' } }); fireEvent.change(screen.getByLabelText('Due date to'), { target: { value: '2026-12-12' } }); expectVisible('Data Structures Problem Set'); expectHidden('ER Modelling Case Study')
 })
 
+test('retrying a failed attachment resumes the saved draft before publishing', async () => {
+  api.uploadAssignmentFile.mockRejectedValueOnce(new Error('Upload unavailable'))
+  await mount()
+  openCreate()
+  fillRequiredAssignment('Retry assignment')
+  const dialog = within(screen.getByRole('dialog'))
+  fireEvent.change(dialog.getByLabelText(/Reference files/), {
+    target: { files: [new File(['notes'], 'retry.pdf', { type: 'application/pdf' })] },
+  })
+  fireEvent.change(dialog.getByLabelText('Status'), { target: { value: 'Published' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Create & publish' }))
+  await dialog.findByText('Upload unavailable')
+  expect(api.changeAssignmentStatus).not.toHaveBeenCalled()
+  await waitFor(() => expect(dialog.getByRole('button', { name: 'Create & publish' }).disabled).toBe(false))
+  fireEvent.click(dialog.getByRole('button', { name: 'Create & publish' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(api.saveAssignment.mock.calls.map(([id, value]) => [id, value.status])).toEqual([[null, 'Draft'], ['new', 'Draft']])
+  expect(api.changeAssignmentStatus).toHaveBeenCalledOnce()
+  expect(records.filter(row => row.title === 'Retry assignment')).toHaveLength(1)
+})
+
 test('submission dates, files, status, evaluation, grades, and student history update together', async () => {
-  mount()
+  await mount()
   fireEvent.click(screen.getByRole('tab', { name: 'Student submissions' }))
   const reviewButton = screen.getByRole('button', { name: `Review ${students[0].name} Data Structures Problem Set` })
   fireEvent.click(reviewButton)
@@ -92,7 +180,7 @@ test('submission dates, files, status, evaluation, grades, and student history u
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save evaluation' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(screen.getByRole('status').textContent).toMatch(/evaluation saved/i)
-  const updated = JSON.parse(localStorage.getItem(STORAGE_KEY))
+  const updated = records
   const first = updated.find(row => row.id === 'assignment-btech-1')
   const evaluated = first.submissions['std-1']
   expect(evaluated.marks).toBe(18)
@@ -104,15 +192,16 @@ test('submission dates, files, status, evaluation, grades, and student history u
   const reevaluation = screen.getByRole('dialog')
   fireEvent.change(within(reevaluation).getByLabelText('Marks / 20'), { target: { value: '16' } })
   fireEvent.click(within(reevaluation).getByRole('button', { name: 'Save evaluation' }))
-  const reevaluated = JSON.parse(localStorage.getItem(STORAGE_KEY)).find(row => row.id === 'assignment-btech-1').submissions['std-1']
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  const reevaluated = records.find(row => row.id === 'assignment-btech-1').submissions['std-1']
   expect(reevaluated.marks).toBe(16)
-  expect(reevaluated.reEvaluatedAt).toBeTruthy()
+  expect(reevaluated.evaluatedAt).toBeTruthy()
 
   fireEvent.click(screen.getByRole('tab', { name: 'Student performance' }))
   fireEvent.click(screen.getByText(/Grade thresholds/))
   fireEvent.change(screen.getByLabelText('A+ minimum %'), { target: { value: '95' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save grade thresholds' }))
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).find(row => row.id === 'assignment-btech-1').submissions['std-1'].grade).toBe('A')
+  await waitFor(() => expect(api.saveAssignmentGrading).toHaveBeenCalledWith({ ...thresholds, 'A+': 95 }))
   fireEvent.change(screen.getByLabelText('Search students'), { target: { value: '23CSE001' } })
   fireEvent.click(screen.getByRole('button', { name: /23CSE001/ }))
   expect(screen.getAllByText('16 / 20')).toHaveLength(2)
@@ -123,7 +212,7 @@ test('reference and submission files upload and download, and CSV/Excel exports 
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:assignment-report')
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
-  mount()
+  await mount()
   fireEvent.click(screen.getByRole('button', { name: /csv report/i }))
   fireEvent.click(screen.getByRole('button', { name: /excel report/i }))
   expect(click).toHaveBeenCalledTimes(2)
@@ -132,7 +221,7 @@ test('reference and submission files upload and download, and CSV/Excel exports 
   const dialog = screen.getByRole('dialog')
   const fileDownload = within(dialog).getByRole('button', { name: /Stack_Queue_Reference.txt/ })
   fireEvent.click(fileDownload)
-  expect(click).toHaveBeenCalledTimes(3)
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(3))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }))
 
   fireEvent.click(screen.getByRole('tab', { name: 'Student submissions' }))
@@ -145,7 +234,7 @@ test('reference and submission files upload and download, and CSV/Excel exports 
   expect(within(submissionDialog).getByLabelText('Submission status').value).toBe('Submitted')
   fireEvent.click(within(submissionDialog).getByRole('button', { name: 'Save submission' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  const updated = JSON.parse(localStorage.getItem(STORAGE_KEY)).find(row => row.id === 'assignment-btech-1')
+  const updated = records.find(row => row.id === 'assignment-btech-1')
   expect(updated.submissions['std-3'].files.at(-1).name).toBe('solution.pdf')
   expect(updated.submissions['std-3'].status).toBe('Submitted')
 })
