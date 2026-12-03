@@ -309,7 +309,11 @@ function TimetableScreen({ data }) {
   const todayName = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date())
   const dayEntries = mode === 'Day' ? data.weekly.filter(row => row.day === day) : data.weekly
   const normalizedSearch = search.trim().toLowerCase()
-  const entries = dayEntries.filter(row => !normalizedSearch || [row.day, row.startTime, row.endTime, row.subjectCode, row.subjectName, row.sectionName, row.room, row.type].some(value => String(value || '').toLowerCase().includes(normalizedSearch)))
+  const dayOrder = new Map([...weekdays, 'Sunday'].map((name, index) => [name, index]))
+  const entries = dayEntries
+    .filter(row => !normalizedSearch || [row.day, row.startTime, row.endTime, row.subjectCode, row.subjectName, row.sectionName, row.room, row.type].some(value => String(value || '').toLowerCase().includes(normalizedSearch)))
+    .sort((a, b) => (dayOrder.get(a.day) ?? dayOrder.size) - (dayOrder.get(b.day) ?? dayOrder.size)
+      || (a.startTime || '').localeCompare(b.startTime || ''))
   const todayRows = data.today
   const teachingDays = new Set(data.weekly.map(row => row.day)).size
   const assignedSections = new Set(data.weekly.map(row => row.sectionId || row.sectionName).filter(Boolean)).size
@@ -360,7 +364,7 @@ function TimetableScreen({ data }) {
             </thead>
             <tbody>
               {entries.map(row => {
-                const subjectKey = row.subjectId || row.subjectCode || ''
+                const subjectKey = String(row.subjectId || row.subjectCode || '')
                 const colorIndex = [...subjectKey].reduce((total, character) => total + character.charCodeAt(0), 0) % 4
                 return <tr key={row.id} className={`subject-color-${colorIndex}${row.isNow ? ' is-now' : ''}${row.isNext ? ' is-next' : ''}`}>
                   {mode !== 'Day' && <td><span className={`fw-schedule-day${row.day === todayName ? ' is-today' : ''}`}>{row.day}{row.day === todayName && <small>Today</small>}</span></td>}
