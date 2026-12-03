@@ -11,6 +11,12 @@ const subjectTypes = { THEORY: 'Theory', PRACTICAL: 'Practical', LAB: 'Lab' }
 const subjectType = value => subjectTypes[value] || value
 const subjectColumns = ['S.No', 'Subject Code', 'Subject Name', 'Type', 'Credits', 'Faculty', 'Internal Marks', 'Status', 'Action']
 
+function formatInternalMark(mark) {
+  if (mark?.isAbsent) return 'Absent'
+  if (mark?.marksObtained == null) return ''
+  return mark.maximumMarks == null ? String(mark.marksObtained) : `${mark.marksObtained} / ${mark.maximumMarks}`
+}
+
 function subjectErrorMessage(error) {
   if (error.status === 403) return 'Access to subjects was denied. Ask your college administrator to check your Subjects view permission and college access.'
   if (error.code === 'STUDENT_RECORD_UNAVAILABLE' || error.code === 'ACADEMIC_ASSIGNMENT_REQUIRED') {
@@ -23,8 +29,8 @@ function subjectErrorMessage(error) {
 function downloadSubjects(rows) {
   const csvCell = value => `"${String(value ?? '').replace(/^(?:\s*[=+@-]|[\t\r\n])/, "'$&").replaceAll('"', '""')}"`
   const values = [
-    ['Subject Code', 'Subject Name', 'Type', 'Credits', 'Status'],
-    ...rows.map(row => [row.subjectCode, row.subjectName, subjectType(row.subjectType), row.credits, 'Active']),
+    ['Subject Code', 'Subject Name', 'Type', 'Credits', 'Faculty', 'Internal Marks', 'Status'],
+    ...rows.map(row => [row.subjectCode, row.subjectName, subjectType(row.subjectType), row.credits, row.facultyName, row.internalMark, 'Active']),
   ]
   const csv = values.map(row => row.map(csvCell).join(',')).join('\r\n')
   downloadText(`\uFEFF${csv}`, 'my-subjects.csv', 'text/csv;charset=utf-8')
@@ -42,6 +48,7 @@ export default function MyAcademics() {
   const [state, setState] = useState({ loading: true, profile: null, error: '' })
   const [retry, setRetry] = useState(0)
   const [subjects, setSubjects] = useState({ loading: true, rows: [], semesterName: '', error: '' })
+  const [internalMarks, setInternalMarks] = useState({ bySubject: new Map(), error: '' })
   const [subjectRetry, setSubjectRetry] = useState(0)
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
@@ -56,15 +63,34 @@ export default function MyAcademics() {
   useEffect(() => {
     let active = true
     setSubjects({ loading: true, rows: [], semesterName: '', error: '' })
+    setInternalMarks({ bySubject: new Map(), error: '' })
     authenticatedRequest(`${API_BASE_URL}/api/v1/student-portal/subjects`, { suppressApiFailureNotice: true })
       .then(response => {
         if (!Array.isArray(response?.data)) throw new Error('Missing subject list')
-        if (active) setSubjects({
+        if (!active) return
+        setSubjects({
           loading: false,
           rows: response.data,
           semesterName: response.academicScope?.semesterName,
           error: '',
         })
+        if (!response.data.length) return
+        authenticatedRequest(`${API_BASE_URL}/api/v1/results/student/me/internal-marks`, { suppressApiFailureNotice: true })
+          .then(marks => {
+            if (!Array.isArray(marks?.data)) throw new Error('Missing internal marks')
+            if (active) setInternalMarks({
+              bySubject: new Map(marks.data.map(mark => [String(mark.subjectId), formatInternalMark(mark)])),
+              error: '',
+            })
+          })
+          .catch(error => {
+            if (active) setInternalMarks({
+              bySubject: new Map(),
+              error: error.status === 403
+                ? 'Internal marks require Results view permission.'
+                : 'Could not load internal marks.',
+            })
+          })
       })
       .catch(error => {
         if (active) setSubjects({ loading: false, rows: [], semesterName: '', error: subjectErrorMessage(error) })
@@ -82,7 +108,7 @@ export default function MyAcademics() {
   const visibleSubjects = subjects.rows.filter(row =>
     (!selectedType || row.subjectType === selectedType) &&
     [row.subjectCode, row.subjectName].some(value => String(value ?? '').toLowerCase().includes(term))
-  )
+  ).map(row => ({ ...row, internalMark: internalMarks.bySubject.get(String(row.subjectId)) }))
   const totalCredits = subjectsLoaded &&
     subjects.rows.every(row => row.credits != null && Number.isFinite(Number(row.credits)))
     ? subjects.rows.reduce((sum, row) => sum + Number(row.credits), 0)
@@ -112,6 +138,7 @@ export default function MyAcademics() {
         </div>
       </header>
       {subjects.error && <div role="alert" className="my-academics-alert">{subjects.error} <button type="button" onClick={() => setSubjectRetry(value => value + 1)}>Retry</button></div>}
+      {internalMarks.error && <p role="status">{internalMarks.error}</p>}
       <div className="my-academics-table-scroll">
         <table>
           <thead><tr>{subjectColumns.map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
@@ -124,7 +151,7 @@ export default function MyAcademics() {
               <td>{text(row.subjectName)}</td>
               <td>{text(subjectType(row.subjectType))}</td>
               <td>{text(row.credits)}</td>
-              <td>—</td><td>—</td><td>Active</td><td>—</td>
+              <td>{text(row.facultyName)}</td><td>{text(row.internalMark)}</td><td>Active</td><td>—</td>
             </tr>)}
           </tbody>
         </table>

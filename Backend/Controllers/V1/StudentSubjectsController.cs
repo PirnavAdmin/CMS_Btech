@@ -15,7 +15,94 @@ public sealed class StudentSubjectsController(
     ILogger<StudentSubjectsController> logger) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Get(CancellationToken cancellationToken)
+    public Task<IActionResult> Get(CancellationToken cancellationToken)
+        => ReadCurrentAcademicScope(async (connection, transaction, studentId, collegeId, semester) =>
+        {
+            var subjects = (await connection.QueryAsync<SubjectRow>(new CommandDefinition("""
+                SELECT sub.subject_id AS SubjectId, sub.subject_code AS SubjectCode,
+                       sub.subject_name AS SubjectName, sub.subject_type AS SubjectType,
+                       sub.elective_type AS ElectiveType, sub.credits AS Credits,
+                       (SELECT GROUP_CONCAT(DISTINCT f.faculty_name ORDER BY f.faculty_name SEPARATOR ', ')
+                        FROM faculty_subject_allocations fa
+                        JOIN faculty f ON f.faculty_id=fa.faculty_id AND f.college_id=@CollegeId
+                            AND f.status=1 AND f.deleted_at IS NULL
+                        WHERE fa.subject_id=sub.subject_id AND fa.section_id=@SectionId
+                          AND fa.academic_year_id=@AcademicYearId AND fa.semester_id=@SemesterId
+                          AND fa.branch_id=@BranchId AND (fa.course_id IS NULL OR fa.course_id=@CourseId)
+                          AND fa.status=1 AND fa.deleted_at IS NULL) AS FacultyName
+                FROM subjects sub
+                WHERE sub.college_id = @CollegeId AND sub.status = 1 AND sub.deleted_at IS NULL
+                  AND EXISTS (
+                      SELECT 1
+                      FROM subject_semesters m
+                      WHERE m.subject_id = sub.subject_id AND m.semester_id = @SemesterId
+                        AND m.course_id = @CourseId AND m.branch_id = @BranchId AND m.status = 1
+                  )
+                  AND (
+                      UPPER(TRIM(COALESCE(sub.elective_type, ''))) <> 'ELECTIVE'
+                      OR EXISTS (
+                          SELECT 1
+                          FROM elective_allocations e
+                          WHERE e.student_id = @StudentId AND e.subject_id = sub.subject_id
+                            AND e.semester_id = @SemesterId AND e.academic_year_id = @AcademicYearId
+                            AND e.allocation_status IN ('ALLOCATED', 'CONFIRMED')
+                      )
+                  )
+                ORDER BY sub.subject_code, sub.subject_id
+                """, new
+            {
+                CollegeId = collegeId,
+                StudentId = studentId,
+                semester.SectionId,
+                semester.SemesterId,
+                semester.CourseId,
+                semester.BranchId,
+                semester.AcademicYearId
+            }, transaction, cancellationToken: cancellationToken))).AsList();
+
+            return Ok(new { success = true, data = subjects, count = subjects.Count, academicScope = semester });
+        }, cancellationToken);
+
+    [HttpGet("/api/v1/results/student/me/internal-marks")]
+    public Task<IActionResult> GetInternalMarks(CancellationToken cancellationToken)
+        => ReadCurrentAcademicScope(async (connection, transaction, studentId, collegeId, semester) =>
+        {
+            var marks = (await connection.QueryAsync<InternalMark>(new CommandDefinition("""
+                WITH published_internal AS (
+                    SELECT es.subject_id AS SubjectId, er.marks_obtained AS MarksObtained,
+                           er.maximum_marks AS MaximumMarks, er.is_absent AS IsAbsent,
+                           ROW_NUMBER() OVER (PARTITION BY es.subject_id ORDER BY es.exam_date DESC,
+                               es.exam_schedule_id DESC, er.attempt_number DESC, er.result_id DESC) AS result_order
+                    FROM exam_results er
+                    JOIN exam_schedules es ON es.exam_schedule_id=er.exam_schedule_id AND es.deleted_at IS NULL
+                    JOIN exams e ON e.exam_id=es.exam_id AND e.college_id=@CollegeId AND e.deleted_at IS NULL
+                    JOIN exam_types et ON et.exam_type_id=e.exam_type_id AND et.college_id=e.college_id
+                    JOIN subjects sub ON sub.subject_id=es.subject_id AND sub.college_id=e.college_id
+                    WHERE er.student_id=@StudentId AND er.published_at IS NOT NULL
+                      AND er.status=1 AND er.deleted_at IS NULL AND UPPER(TRIM(et.type_code))='INTERNAL_ASSESSMENT'
+                      AND e.academic_year_id=@AcademicYearId AND e.semester_id=@SemesterId
+                      AND e.course_id=@CourseId AND e.branch_id=@BranchId
+                      AND (es.section_id IS NULL OR es.section_id=@SectionId)
+                )
+                SELECT SubjectId, MarksObtained, MaximumMarks, IsAbsent
+                FROM published_internal WHERE result_order=1 ORDER BY SubjectId
+                """, new
+            {
+                CollegeId = collegeId,
+                StudentId = studentId,
+                semester.SectionId,
+                semester.SemesterId,
+                semester.CourseId,
+                semester.BranchId,
+                semester.AcademicYearId
+            }, transaction, cancellationToken: cancellationToken))).AsList();
+
+            return Ok(new { success = true, data = marks });
+        }, cancellationToken);
+
+    private async Task<IActionResult> ReadCurrentAcademicScope(
+        Func<MySqlConnection, MySqlTransaction, long, long, AcademicScope, Task<IActionResult>> read,
+        CancellationToken cancellationToken)
     {
         if (!CollegeDataScope.HasRole(HttpContext, "STUDENT"))
             return Forbid();
@@ -86,47 +173,15 @@ public sealed class StudentSubjectsController(
                     message = "No active section with a valid semester is assigned to your student record. Contact your college administrator."
                 });
 
-            var subjects = (await connection.QueryAsync<SubjectRow>(new CommandDefinition("""
-                SELECT sub.subject_id AS SubjectId, sub.subject_code AS SubjectCode,
-                       sub.subject_name AS SubjectName, sub.subject_type AS SubjectType,
-                       sub.elective_type AS ElectiveType, sub.credits AS Credits
-                FROM subjects sub
-                WHERE sub.college_id = @CollegeId AND sub.status = 1 AND sub.deleted_at IS NULL
-                  AND EXISTS (
-                      SELECT 1
-                      FROM subject_semesters m
-                      WHERE m.subject_id = sub.subject_id AND m.semester_id = @SemesterId
-                        AND m.course_id = @CourseId AND m.branch_id = @BranchId AND m.status = 1
-                  )
-                  AND (
-                      UPPER(TRIM(COALESCE(sub.elective_type, ''))) <> 'ELECTIVE'
-                      OR EXISTS (
-                          SELECT 1
-                          FROM elective_allocations e
-                          WHERE e.student_id = @StudentId AND e.subject_id = sub.subject_id
-                            AND e.semester_id = @SemesterId AND e.academic_year_id = @AcademicYearId
-                            AND e.allocation_status IN ('ALLOCATED', 'CONFIRMED')
-                      )
-                  )
-                ORDER BY sub.subject_code, sub.subject_id
-                """, new
-            {
-                CollegeId = collegeId,
-                StudentId = studentId,
-                semester.SemesterId,
-                semester.CourseId,
-                semester.BranchId,
-                semester.AcademicYearId
-            }, transaction, cancellationToken: cancellationToken))).AsList();
-
+            var response = await read(connection, transaction, studentId, collegeId, semester);
             await transaction.CommitAsync(cancellationToken);
-            return Ok(new { success = true, data = subjects, count = subjects.Count, academicScope = semester });
+            return response;
         }
         catch (MySqlException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(ex, "Could not load subjects for UserId={UserId} in CollegeId={CollegeId}.", userId, collegeId);
+            logger.LogError(ex, "Could not load academics for UserId={UserId} in CollegeId={CollegeId}.", userId, collegeId);
             return StatusCode(StatusCodes.Status500InternalServerError,
-                new { success = false, message = "Unable to retrieve your subjects." });
+                new { success = false, message = "Unable to retrieve your academic records." });
         }
     }
 
@@ -150,5 +205,14 @@ public sealed class StudentSubjectsController(
         public string? SubjectType { get; set; }
         public string? ElectiveType { get; set; }
         public decimal? Credits { get; set; }
+        public string? FacultyName { get; set; }
+    }
+
+    private sealed class InternalMark
+    {
+        public long SubjectId { get; set; }
+        public decimal? MarksObtained { get; set; }
+        public decimal? MaximumMarks { get; set; }
+        public bool IsAbsent { get; set; }
     }
 }
