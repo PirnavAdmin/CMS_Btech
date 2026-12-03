@@ -7,6 +7,7 @@ import './index.css'
 import './App.css'
 import './styles/global.css'
 import App from './App.jsx'
+import { LanguageProvider } from './context/LanguageContext.jsx'
 import { ThemeSync } from './components/ThemeColorPicker.jsx'
 import ToastProvider from './components/ToastProvider.jsx'
 import './styles/dark-mode.css'
@@ -19,6 +20,6 @@ import './components/CompactSummary.css'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ThemeSync />
-    <ToastProvider><BrowserRouter><App /></BrowserRouter></ToastProvider>
+    <LanguageProvider><ToastProvider><BrowserRouter><App /></BrowserRouter></ToastProvider></LanguageProvider>
   </StrictMode>,
 )

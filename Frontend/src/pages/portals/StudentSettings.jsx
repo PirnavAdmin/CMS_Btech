@@ -3,6 +3,7 @@ import { FiAlertCircle, FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiEye, Fi
 import { profileApi } from '../../api/apiEndpoints'
 import { useTheme } from '../../hooks/useTheme'
 import FacultyChangePassword from '../../components/portals/FacultyChangePassword'
+import { LANGUAGE_OPTIONS, useLanguage } from '../../context/LanguageContext.jsx'
 import './student-settings.css'
 
 const DISPLAY_KEY = 'pirnav-student-display-preferences'
@@ -33,6 +34,7 @@ function SettingRow({ icon: Icon, label, description, children }) {
 function Unavailable({ children = 'Unavailable' }) { return <span className="ss-unavailable" title={children}>{children}</span> }
 
 export default function StudentSettings() {
+  const { language, setLanguage, t } = useLanguage()
   const theme = useTheme()
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -57,14 +59,14 @@ export default function StudentSettings() {
   const status = profile?.status || 'Not available'
 
   return <main className={`portal-page ss-page${displaySettings.compact ? ' ss-compact' : ''}`}>
-    <header className="ss-heading"><span><FiSettings aria-hidden="true" /></span><div><h1>Settings</h1><p>Manage your account preferences and portal settings.</p></div>{saved && <span className="ss-saved" role="status"><FiCheckCircle /> Saved on this device</span>}</header>
+    <header className="ss-heading"><span><FiSettings aria-hidden="true" /></span><div><h1>{t('Settings')}</h1><p>{t('Manage your account preferences and portal settings.')}</p></div>{saved && <span className="ss-saved" role="status"><FiCheckCircle /> {t('Saved on this device')}</span>}</header>
     {loadError && <div className="ss-load-error" role="alert"><FiAlertCircle /><span>{loadError}</span><button type="button" onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Retry'}</button></div>}
 
     <div className="ss-grid">
-      <SettingsCard icon={FiUser} title="Account Preferences">
-        <SettingRow icon={FiMonitor} label="Language" description="Portal translations are not configured"><select value="English" disabled aria-label="Language"><option>English</option></select></SettingRow>
+      <SettingsCard icon={FiUser} title={t('Account Preferences')}>
+        <SettingRow icon={FiMonitor} label={t('Language')} description={t('Choose the language for the application interface.')}><select value={language} onChange={event => setLanguage(event.target.value)} aria-label={t('Language')}>{LANGUAGE_OPTIONS.map(option => <option key={option.code} value={option.code}>{option.nativeName}</option>)}</select></SettingRow>
         <SettingRow icon={theme.effectiveTheme === 'dark' ? FiMoon : FiSun} label="Theme" description="Applied across the portal"><select value={theme.appearance} onChange={event => theme.setAppearance(event.target.value)} aria-label="Theme"><option value="light">Light Mode</option><option value="dark">Dark Mode</option><option value="system">System Default</option></select></SettingRow>
-        <div className="ss-card-note">English is currently the only available portal language.</div>
+        <div className="ss-card-note">{t('Language changes are saved on this device and applied throughout the interface.')}</div>
       </SettingsCard>
 
       <SettingsCard icon={FiBell} title="Notification Settings">
