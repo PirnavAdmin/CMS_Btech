@@ -633,13 +633,19 @@ namespace BTech.Services.Implementations
 
             if (gender.Equals(
                 "Other",
+                StringComparison.OrdinalIgnoreCase) ||
+                gender.Equals(
+                "Non-binary",
+                StringComparison.OrdinalIgnoreCase) ||
+                gender.Equals(
+                "Non binary",
                 StringComparison.OrdinalIgnoreCase))
             {
                 return "Other";
             }
 
             throw new ArgumentException(
-                "Gender must be Male, Female, Other, or empty.");
+                "Gender must be Male, Female, Non-binary, Other, or empty.");
         }
 
         // =========================================================

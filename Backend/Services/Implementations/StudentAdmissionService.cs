@@ -214,8 +214,10 @@ namespace BTech.Services.Implementations
             var gender = dto.Gender.Trim();
             if (!gender.Equals("Male", StringComparison.OrdinalIgnoreCase) &&
                 !gender.Equals("Female", StringComparison.OrdinalIgnoreCase) &&
-                !gender.Equals("Other", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Gender must be Male, Female, or Other.");
+                !gender.Equals("Other", StringComparison.OrdinalIgnoreCase) &&
+                !gender.Equals("Non-binary", StringComparison.OrdinalIgnoreCase) &&
+                !gender.Equals("Non binary", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Gender must be Male, Female, Non-binary, or Other.");
 
             if (dto.DateOfBirth == default)
                 throw new ArgumentException("Date of birth is required.");
