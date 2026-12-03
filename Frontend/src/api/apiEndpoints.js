@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://mic-modified-upgrade-hunting.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://moonstone-breeze-passport.ngrok-free.dev'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -2302,4 +2302,19 @@ export const feeReimbursementApi = {
     }), { silentStatuses: [404] })),
   studentSummary: async ({ collegeId, academicYearId } = {}) =>
     dataResponse(await request(withQuery(endpoint('/api/v1/fee-reimbursements/student-summary'), { collegeId, academicYearId }), { silentStatuses: [404] })),
+};
+
+export const globalSettingsApi = {
+  listNumberSeries: async (collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/college-settings/global/number-series'), { collegeId }))),
+  getNumberSeries: async (seriesId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/college-settings/global/number-series/${encodeURIComponent(seriesId)}`), { collegeId }))),
+  saveNumberSeries: async (seriesId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/number-series/${encodeURIComponent(seriesId)}`), { collegeId }), 'PUT', payload)),
+  getPolicies: async (collegeId) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }))),
+  getAttendancePolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), options)),
+  saveAttendancePolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), 'PUT', payload)),
 };
