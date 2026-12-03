@@ -74,6 +74,20 @@ public sealed class SubjectManagementRepository
         {
             var subjectId = Convert.ToInt64(row["subjectId"]);
             row["mappings"] = mappings.TryGetValue(subjectId, out var items) ? items : new();
+            var activeMappings = mappings.TryGetValue(subjectId, out items)
+                ? items.Where(item => item.GetValueOrDefault("status") is not null and not DBNull
+                    && Convert.ToInt32(item["status"]) == 1).ToList()
+                : new List<Dictionary<string, object?>>();
+            row["applicableBranchCount"] = activeMappings.Count;
+            row["applicableBranches"] = activeMappings.Select(item => new
+            {
+                branchId = item.GetValueOrDefault("branchId"),
+                branchName = item.GetValueOrDefault("branch"),
+                courseId = item.GetValueOrDefault("courseId"),
+                semesterId = item.GetValueOrDefault("semesterId"),
+                academicYearId = item.GetValueOrDefault("academicYearId"),
+                semesterNumber = item.GetValueOrDefault("semesterNumber")
+            }).ToArray();
             if (row.TryGetValue("teaching_department_id", out var departmentId) && departmentId is not null and not DBNull)
             {
                 row["isCommonSubject"] = true;
@@ -201,12 +215,114 @@ public sealed class SubjectManagementRepository
         return id;
     }
 
+    public async Task UpdateCommonMappingsAsync(long subjectId, UpdateCommonSubjectMappingsRequest request, long actor, CancellationToken ct)
+    {
+        var collegeId = Scope(request.CollegeId)!.Value;
+        await using var connection = Connection();
+        await connection.OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+
+        var subject = await connection.QuerySingleOrDefaultAsync<CommonMappingScope>(new CommandDefinition("""
+            SELECT sub.teaching_department_id AS TeachingDepartmentId, sub.primary_semester_id AS PrimarySemesterId,
+                   sem.course_id AS CourseId, sem.academic_year_id AS AcademicYearId, sem.semester_number AS SemesterNumber
+            FROM subjects sub
+            JOIN subject_semester_assignments assignment ON assignment.subject_id=sub.subject_id AND assignment.status=1
+            JOIN semesters sem ON sem.semester_id=assignment.semester_id
+            JOIN courses c ON c.course_id=sem.course_id AND c.college_id=@collegeId
+            WHERE sub.subject_id=@subjectId AND sub.teaching_department_id IS NOT NULL AND sub.deleted_at IS NULL
+            ORDER BY (sem.semester_id=sub.primary_semester_id) DESC, sem.semester_id LIMIT 1 FOR UPDATE
+            """, new { subjectId, collegeId }, transaction, cancellationToken: ct));
+        if (subject is null)
+            throw new ContractException(404, "RECORD_NOT_FOUND", "Common subject not found in the selected college.");
+        if (subject.CourseId != request.CourseId || subject.AcademicYearId != request.AcademicYearId || subject.SemesterNumber != request.SemesterNumber)
+            throw new ArgumentException("The academic year, course and semester context of a common subject cannot be changed while editing its mappings.", "semesterIds");
+
+        var candidateMappings = (await connection.QueryAsync<CommonSubjectMapping>(new CommandDefinition("""
+            SELECT sem.semester_id AS SemesterId, sem.course_id AS CourseId, sem.branch_id AS BranchId,
+                   d.department_id AS DepartmentId
+            FROM semesters sem
+            JOIN courses c ON c.course_id=sem.course_id AND c.college_id=@collegeId AND c.status=1 AND c.deleted_at IS NULL
+            JOIN branches b ON b.branch_id=sem.branch_id AND b.course_id=c.course_id AND b.status=1 AND b.deleted_at IS NULL
+            JOIN academicyears y ON y.academic_year_id=sem.academic_year_id AND y.college_id=c.college_id AND y.status=1 AND y.deleted_at IS NULL AND y.is_archived=0
+            LEFT JOIN departments d ON d.department_id=COALESCE(b.department_id,c.department_id)
+            WHERE sem.semester_id IN @semesterIds AND sem.academic_year_id=@academicYearId AND sem.course_id=@courseId
+              AND sem.semester_number=@semesterNumber AND sem.status=1 AND sem.is_archived=0
+              AND (COALESCE(b.department_id,c.department_id) IS NULL OR
+                   (d.college_id=c.college_id AND d.department_type='COURSE' AND d.status=1 AND d.deleted_at IS NULL))
+            ORDER BY sem.branch_id,sem.semester_id
+            FOR SHARE
+            """, new { semesterIds = request.SemesterIds, collegeId, academicYearId = request.AcademicYearId, courseId = request.CourseId, semesterNumber = request.SemesterNumber }, transaction, cancellationToken: ct))).ToArray();
+        if (candidateMappings.Length != request.SemesterIds.Length || candidateMappings.Select(mapping => mapping.BranchId).Distinct().Count() != candidateMappings.Length)
+            throw new ArgumentException("Choose exactly one active semester for each applicable branch or degree group in this academic scope.", "semesterIds");
+
+        var currentSemesterIds = (await connection.QueryAsync<long>(new CommandDefinition("""
+            SELECT assignment.semester_id FROM subject_semester_assignments assignment
+            JOIN semesters sem ON sem.semester_id=assignment.semester_id
+            WHERE assignment.subject_id=@subjectId AND assignment.status=1 AND sem.course_id=@courseId
+              AND sem.academic_year_id=@academicYearId AND sem.semester_number=@semesterNumber
+            FOR UPDATE
+            """, new { subjectId, courseId = request.CourseId, academicYearId = request.AcademicYearId, semesterNumber = request.SemesterNumber }, transaction, cancellationToken: ct))).ToHashSet();
+        var targetSemesterIds = candidateMappings.Select(mapping => mapping.SemesterId).ToHashSet();
+        var removed = currentSemesterIds.Except(targetSemesterIds).ToArray();
+        var added = candidateMappings.Where(mapping => !currentSemesterIds.Contains(mapping.SemesterId)).ToArray();
+
+        if (removed.Length > 0 && await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS(SELECT 1 FROM vw_sm_subject_dependencies WHERE subject_id=@subjectId AND total_count>0)",
+                new { subjectId }, transaction, cancellationToken: ct)))
+            throw new ContractException(409, "SUBJECT_MAPPING_HAS_DEPENDENCIES", "This common subject has academic records. Its branch/group mappings cannot be removed; preserve the mappings or resolve dependent records first.");
+
+        if (removed.Length > 0)
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE subject_semesters SET status=0,updated_by=@actor,updated_at=CURRENT_TIMESTAMP
+                WHERE subject_id=@subjectId AND semester_id IN @removed;
+                UPDATE subject_semester_assignments SET status=0,updated_by=@actor,updated_at=CURRENT_TIMESTAMP
+                WHERE subject_id=@subjectId AND semester_id IN @removed;
+                """, new { subjectId, actor, removed }, transaction, cancellationToken: ct));
+        }
+        foreach (var mapping in added)
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO subject_course_branches(subject_id,course_id,branch_id,status,created_by,updated_by)
+                VALUES(@subjectId,@CourseId,@BranchId,1,@actor,@actor)
+                ON DUPLICATE KEY UPDATE status=1,updated_by=@actor,updated_at=CURRENT_TIMESTAMP;
+                INSERT INTO subject_semesters(subject_id,course_id,branch_id,semester_id,status,created_by,updated_by)
+                VALUES(@subjectId,@CourseId,@BranchId,@SemesterId,1,@actor,@actor)
+                ON DUPLICATE KEY UPDATE status=1,updated_by=@actor,updated_at=CURRENT_TIMESTAMP;
+                INSERT INTO subject_semester_assignments(subject_id,semester_id,status,created_by,updated_by)
+                VALUES(@subjectId,@SemesterId,1,@actor,@actor)
+                ON DUPLICATE KEY UPDATE status=1,updated_by=@actor,updated_at=CURRENT_TIMESTAMP;
+                """, new { subjectId, actor, mapping.CourseId, mapping.BranchId, mapping.SemesterId }, transaction, cancellationToken: ct));
+        }
+        if (!targetSemesterIds.Contains(subject.PrimarySemesterId))
+            await connection.ExecuteAsync(new CommandDefinition("UPDATE subjects SET primary_semester_id=@semesterId,updated_by=@actor,updated_at=CURRENT_TIMESTAMP WHERE subject_id=@subjectId", new { semesterId = candidateMappings[0].SemesterId, actor, subjectId }, transaction, cancellationToken: ct));
+
+        if (removed.Length > 0)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE subject_course_branches cb SET cb.status=0,cb.updated_by=@actor,cb.updated_at=CURRENT_TIMESTAMP
+                WHERE cb.subject_id=@subjectId AND cb.status=1
+                  AND NOT EXISTS(SELECT 1 FROM vw_sm_subject_mappings m WHERE m.subject_id=@subjectId
+                    AND m.course_id=cb.course_id AND m.branch_id=cb.branch_id AND m.mapping_status=1)
+                """, new { subjectId, actor }, transaction, cancellationToken: ct));
+
+        await transaction.CommitAsync(ct);
+    }
+
     private sealed class CommonSubjectMapping
     {
         public long SemesterId { get; set; }
         public long CourseId { get; set; }
         public long BranchId { get; set; }
         public long? DepartmentId { get; set; }
+    }
+
+    private sealed class CommonMappingScope
+    {
+        public long TeachingDepartmentId { get; set; }
+        public long PrimarySemesterId { get; set; }
+        public long CourseId { get; set; }
+        public long AcademicYearId { get; set; }
+        public int SemesterNumber { get; set; }
     }
 
     public async Task<long> SaveAsync(long id, SubjectWriteRequestBase r, long? actor, CancellationToken ct)
