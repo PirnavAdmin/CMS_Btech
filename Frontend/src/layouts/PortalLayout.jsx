@@ -30,9 +30,10 @@ const navigationIcons = {
   assignments: [FiFileText, 'gold'], exams: [FiFileText, 'purple'], library: [FiBookOpen, 'blue'], messages: [FiMessageSquare, 'cyan'], settings: [FiSettings, 'blue'],
 }
 
-export default function PortalLayout({ children, title }) {
+export default function PortalLayout({ children, title, screen }) {
   const { t } = useLanguage()
   const role = getUserRole(), navigate = useNavigate()
+  const breadcrumbTitle = title || (role === 'faculty' ? facultyNavigation.find(([key]) => key === screen)?.[1] : '')
   const { canView } = useScreenAccess()
   const [open, setOpen] = useState(false), [logout, setLogout] = useState(false)
   const accountMenuRef = useRef(null)
@@ -78,7 +79,7 @@ export default function PortalLayout({ children, title }) {
       <div className="page-content portal-workspace">
         {role === 'faculty' ? (
           <div className="faculty-page-container">
-            <FacultyBreadcrumbs crumbs={[{ label: title }]} />
+            <FacultyBreadcrumbs crumbs={breadcrumbTitle ? [{ label: breadcrumbTitle }] : []} />
             <div className="faculty-page-container__content">{children}</div>
           </div>
         ) : (
