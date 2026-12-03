@@ -69,7 +69,7 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
   }
   return {
     getStudents, getSubjects, getTimetable,
-    async getAssignments() { return list(await read('assignments')) },
+    async getAssignments() { return list(await read('assignments', 'GET', { cache: 'no-store' })) },
     getAssignment: id => read(`assignments/${id}`),
     saveAssignment(id, assignment) {
       const { allocationId, title, description, instructions, type, startDate, dueDate, submissionDeadline,

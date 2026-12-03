@@ -176,6 +176,10 @@ export const subjectService = {
     return mapApiSubject(await subjectApi.create(subjectApiPayload(payload)))
   },
 
+  createCommonSubject: async payload => subjectApi.createCommon(payload),
+
+  updateCommonSubjectMappings: async (id, payload) => subjectApi.updateCommonMappings(id, payload),
+
 
   /* =======================================================
      UPDATE SUBJECT

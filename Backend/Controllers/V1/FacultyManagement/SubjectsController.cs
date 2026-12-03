@@ -89,6 +89,14 @@ public class SubjectsController : ControllerBase
         });
     });
 
+    [HttpPut("common/{subjectId:long}/mappings")]
+    public Task<IActionResult> UpdateCommonMappings(long subjectId, [FromBody] UpdateCommonSubjectMappingsRequest request) => Execute(async () =>
+    {
+        RequireId(subjectId);
+        await _repository.UpdateCommonMappingsAsync(subjectId, request, BTech.Services.CollegeDataScope.Actor(HttpContext), Cancellation);
+        return Ok(new { success = true, message = "Common subject mappings updated successfully." });
+    });
+
     [HttpPut("{subjectId:long}")]
     public Task<IActionResult> Update(long subjectId, [FromBody] UpdateSubjectRequest request) => Execute(async () =>
     {

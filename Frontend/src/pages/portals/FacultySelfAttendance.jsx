@@ -20,7 +20,7 @@ const normalize=row=>normalizeAttendanceRow({...row,facultyId:row.facultyId ?? r
 const columns=[{label:'Date',value:'date'},{label:'Status',value:row=>attendanceStatusLabel(row.status)},{label:'Check in',value:row=>formatTime12(row.checkIn)},{label:'Check out',value:row=>formatTime12(row.checkOut)},{label:'Remarks',value:'remarks'}]
 
 export function FacultySelfAttendancePage(){
-  return <PortalLayout role="faculty" screen="my-attendance"><FacultySelfAttendance/></PortalLayout>
+  return <PortalLayout role="faculty" screen="my-attendance" title="My Attendance"><FacultySelfAttendance/></PortalLayout>
 }
 
 export default function FacultySelfAttendance(){

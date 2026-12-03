@@ -167,7 +167,7 @@ export default function FacultyDashboardPage() {
   return <FacultyPortalLayout title="Dashboard">
     <main className="portal-page faculty-dashboard-page">
       <header className="faculty-dashboard-heading">
-        <div><p className="portal-eyebrow">DIGITAL CAMPUS / TEACHING FACULTY</p><h1>Dashboard</h1><p>Welcome back, {facultyName || snapshot?.faculty?.fullName || 'Faculty'}. Review your classes, pending actions and academic schedule.</p></div>
+        <div><h1>Dashboard</h1><p>Welcome back, {facultyName || snapshot?.faculty?.fullName || 'Faculty'}. Review your classes, pending actions and academic schedule.</p></div>
         <div className="faculty-dashboard-heading-aside">
           {snapshot && <DashboardMetrics snapshot={snapshot} />}
         </div>

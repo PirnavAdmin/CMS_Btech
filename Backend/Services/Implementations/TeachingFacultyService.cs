@@ -142,6 +142,39 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
         { return AssignmentMissing(); }
     }
 
+    public async Task<TeachingFacultyResult> SubmitStudentAssignment(long id, IFormFile file)
+    {
+        if (!CollegeDataScope.HasRole(HttpContext, "STUDENT"))
+            return StatusCode(403, new { success = false, message = "An active student account is required." });
+
+        var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
+        if (file.Length is < 5 or > 5 * 1024 * 1024 || name.Length > 255 || name.Any(char.IsControl) ||
+            !string.Equals(Path.GetExtension(name), ".pdf", StringComparison.OrdinalIgnoreCase))
+            return AssignmentError("Select a PDF file up to 5 MB.");
+
+        await using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, Cancellation);
+        var bytes = buffer.ToArray();
+        if (!bytes.AsSpan().StartsWith("%PDF-"u8))
+            return AssignmentError("Select a valid PDF file.");
+
+        try
+        {
+            var user = CollegeDataScope.Actor(HttpContext);
+            var college = CollegeDataScope.Resolve(HttpContext, required: true);
+            var status = await repository.SingleAsync<string>("sp_tf_student_assignment_submit",
+                new { p_user = user, p_college = college, p_id = id, p_name = name, p_bytes = bytes }, Cancellation);
+            return StatusCode(201, new { success = true, data = new { id, submissionStatus = status } });
+        }
+        catch (ContractException ex) { return StatusCode(ex.StatusCode, new { success = false, message = ex.Message }); }
+        catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_NOT_FOUND")
+        { return AssignmentMissing(); }
+        catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_SUBMISSION_CLOSED")
+        { return StatusCode(409, new { success = false, message = "This assignment is not accepting submissions." }); }
+        catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_RESUBMISSION_DENIED")
+        { return StatusCode(409, new { success = false, message = "This assignment does not allow another submission." }); }
+    }
+
     private static TeachingFacultyResult AssignmentResponse(IReadOnlyList<AssignmentReadRow> rows, long? id,
         Dictionary<string, decimal>? thresholds = null)
     {

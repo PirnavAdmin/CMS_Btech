@@ -175,4 +175,10 @@ public sealed class TeachingFacultySelfController(ITeachingFacultyService servic
     public async Task<IActionResult> StudentAssignmentFile(long id, long fileId)
         => ToResponse(await service.StudentAssignments(id, fileId));
 
+    [HttpPost("/api/v1/student-portal/assignments/{id:long}/submission")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> SubmitStudentAssignment(long id, IFormFile file)
+        => ToResponse(await service.SubmitStudentAssignment(id, file));
+
 }

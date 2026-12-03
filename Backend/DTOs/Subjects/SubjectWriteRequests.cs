@@ -108,6 +108,21 @@ public sealed class CreateCommonSubjectRequest : SubjectDefinitionRequest, IVali
     }
 }
 
+public sealed class UpdateCommonSubjectMappingsRequest : IValidatableObject
+{
+    [Range(1, long.MaxValue)] public long CollegeId { get; set; }
+    [Range(1, long.MaxValue)] public long AcademicYearId { get; set; }
+    [Range(1, long.MaxValue)] public long CourseId { get; set; }
+    [Range(1, 100)] public int SemesterNumber { get; set; }
+    [MinLength(1), MaxLength(500)] public long[] SemesterIds { get; set; } = [];
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (SemesterIds.Any(id => id <= 0) || SemesterIds.Distinct().Count() != SemesterIds.Length)
+            yield return new ValidationResult("Choose distinct, valid semester mappings.", [nameof(SemesterIds)]);
+    }
+}
+
 public sealed class CreateSubjectRequest : SubjectWriteRequestBase { }
 public sealed class UpdateSubjectRequest : SubjectWriteRequestBase { }
 public sealed class SubjectStatusRequest

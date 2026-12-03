@@ -36,4 +36,5 @@ public interface ITeachingFacultyService
     Task<TeachingFacultyResult> UploadAssignmentFile(long id, long? studentId, IFormFile file, long? campus, long? year);
     Task<TeachingFacultyResult> AssignmentFile(long id, long fileId, bool delete, long? campus, long? year);
     Task<TeachingFacultyResult> StudentAssignments(long? id, long? fileId = null);
+    Task<TeachingFacultyResult> SubmitStudentAssignment(long id, IFormFile file);
 }

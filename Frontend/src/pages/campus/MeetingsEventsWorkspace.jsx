@@ -137,18 +137,19 @@ function Workspace({ academic }) {
   const upcoming = kind => ready(kind === 'meeting' ? 'meetings' : 'events') ? all.filter(row => row.kind === kind && !isCancelled(row) && new Date(row.start) >= new Date()).length : '—'
   const create = kind => {
     if (!canAction(path, 'create')) return
-    if (kind === 'announcement') {
+    if (kind === 'announcement' || kind === 'holiday') {
+      const isHolidayPreset = kind === 'holiday'
       const holidayDefault = selectedDate || localNowMinute().slice(0, 10)
       setEditor({
-        kind,
+        kind: 'announcement',
         form: {
           title: '',
           referenceNo: '',
-          category: 'Holiday',
-          priority: 'High',
-          isImportant: true,
-          isHoliday: true,
-          holidayDate: holidayDefault,
+          category: isHolidayPreset ? 'Holiday' : 'General',
+          priority: isHolidayPreset ? 'High' : 'Medium',
+          isImportant: isHolidayPreset,
+          isHoliday: isHolidayPreset,
+          holidayDate: isHolidayPreset ? holidayDefault : '',
           holidayEndDate: '',
           targetAudience: 'ALL',
           departmentId: '',
@@ -156,7 +157,7 @@ function Workspace({ academic }) {
           branchId: '',
           semesterId: '',
           publishedOn: localNowMinute(),
-          validTill: `${holidayDefault}T23:59`,
+          validTill: isHolidayPreset ? `${holidayDefault}T23:59` : '',
           status: 'ACTIVE',
           description: '',
         },
@@ -265,9 +266,7 @@ function Workspace({ academic }) {
           {canAction(path, 'export') && tab !== 'calendar' && <ExportMenu rows={records} columns={columns[tab].map(([key, name]) => ({ key, label: name }))} title={label(tab)} filename={tab} />}
           {tab === 'registrations'
             ? canAction(path, 'create') && <button className="meetings-primary" disabled={!ready('events')} onClick={() => create('registration')}><FiPlus /> Register Participant</button>
-            : tab === 'announcements'
-              ? canAction(path, 'create') && <button className="meetings-primary" disabled={state.loading || state.saving} onClick={() => create('announcement')}><FiPlus /> New Announcement / Holiday</button>
-              : createMenu}
+            : createMenu}
         </>} />
       {tab === 'calendar' ? <Calendar date={selectedDate} onDate={setSelectedDate} view={view} items={activities} onView={setDetail} /> : <>
         <div className="meetings-table-scroll"><table className="meetings-table"><thead><tr>{columns[tab].map(([key, name]) => <th key={key} scope="col">{name}</th>)}<th scope="col">Actions</th></tr></thead>
@@ -336,7 +335,7 @@ function CreateMenu({ visible, disabled, onCreate }) {
   if (!visible) return null
   return <div ref={root} className="meetings-create" onKeyDown={event => { if (event.key === 'Escape') { setOpen(false); root.current.querySelector('button')?.focus() } }}>
     <button className="meetings-primary" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}><FiPlus /> Create</button>
-    {open && <div className="meetings-create-options">{[['meeting', 'Meeting'], ['event', 'Campus Event'], ['announcement', 'Announcement / Holiday']].map(([kind, name]) => <button key={kind} onClick={() => { setOpen(false); onCreate(kind) }}>{name}</button>)}</div>}
+    {open && <div className="meetings-create-options">{[['meeting', 'Meeting'], ['event', 'Campus Event'], ['announcement', 'Announcement'], ['holiday', 'Holiday']].map(([kind, name]) => <button key={kind} onClick={() => { setOpen(false); onCreate(kind) }}>{name}</button>)}</div>}
   </div>
 }
 
