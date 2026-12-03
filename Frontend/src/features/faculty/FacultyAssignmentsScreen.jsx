@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiArchive, FiCheck, FiDownload, FiEdit2, FiEye, FiFileText, FiPlus, FiSearch, FiSend, FiTrash2, FiX } from 'react-icons/fi'
+import { FiArchive, FiCheck, FiDownload, FiEdit2, FiEye, FiFileText, FiPlus, FiRefreshCw, FiSearch, FiSend, FiTrash2, FiX } from 'react-icons/fi'
 import { PortalDialog, Status } from '../../components/portals/PortalUI.jsx'
 import { useLiveFacultyService } from './services/liveFacultyService.js'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
@@ -262,6 +262,24 @@ function AssignmentWorkspace({ service, initial }) {
   const uploaded = useRef(new WeakMap())
   const today = isoToday()
   const refresh = async () => setAssignments((await service.getAssignments()).map(normalizeAssignment))
+  const refreshSubmissions = async () => {
+    if (sending.current) return
+    sending.current = true
+    setSaving(true)
+    setError('')
+    try {
+      await refresh()
+    } catch (reason) {
+      setError(reason.message || 'Unable to refresh submissions.')
+    } finally {
+      sending.current = false
+      setSaving(false)
+    }
+  }
+  const selectTab = key => {
+    setTab(key)
+    if (key === 'submissions') refreshSubmissions()
+  }
   const run = async (operation, success) => {
     if (sending.current) return
     sending.current = true
@@ -450,7 +468,7 @@ function AssignmentWorkspace({ service, initial }) {
     <header className="fw-heading fw-assignment-heading"><div><p className="portal-eyebrow">TEACHING WORKSPACE</p><h1>Assignments</h1><p>Manage coursework, submissions and student performance.</p></div><div className="fw-heading-actions"><button className="fw-button" disabled={!canExport || saving} title="Download filtered performance as CSV" onClick={() => exportReport(reportRows, 'assignment-performance')}><FiDownload /> CSV report</button><button className="fw-button" disabled={!canExport || saving} title="Download filtered performance as Excel" onClick={() => exportReport(reportRows, 'assignment-performance', true)}><FiDownload /> Excel report</button><button className="fw-button fw-button-primary" disabled={!canCreate || saving || !subjectAllocations.length} onClick={() => { setError(''); setFormTarget({}) }}><FiPlus /> New assignment</button></div></header>
     {error && <p className="fw-inline-error" role="alert">{error}</p>}{notice && <p className="fw-inline-success" role="status">{notice}</p>}
     <section className="fw-assignment-summary" aria-label="Assignment dashboard statistics">{summary.map(([label, value], index) => <SummaryCard key={label} label={label} value={value} tone={index === 4 && value ? 'is-warning' : ''} />)}</section>
-    <div className="fw-tabs fw-assignment-tabs" role="tablist" aria-label="Assignment views">{[['assignments', 'Assignments'], ['submissions', 'Student submissions'], ['students', 'Student performance']].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
+    <div className="fw-tabs fw-assignment-tabs" role="tablist" aria-label="Assignment views">{[['assignments', 'Assignments'], ['submissions', 'Student submissions'], ['students', 'Student performance']].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-active' : ''} onClick={() => selectTab(key)}>{label}</button>)}</div>
 
     {tab === 'assignments' && <section className="fw-card fw-assignment-library">
       <div className="fw-assignment-filters">
@@ -477,8 +495,9 @@ function AssignmentWorkspace({ service, initial }) {
     </section>}
 
     {tab === 'submissions' && <section className="fw-card fw-assignment-library">
+      <button type="button" className="fw-button" disabled={saving} onClick={refreshSubmissions}><FiRefreshCw /> Refresh submissions</button>
       <div className="fw-assignment-filters fw-submission-filters"><label className="fw-search"><FiSearch /><input aria-label="Search submissions" placeholder="Search student, roll number or assignment" value={query} onChange={event => setQuery(event.target.value)} /></label><label className="fw-field"><span>Assignment</span><select value={submissionAssignment} onChange={event => setSubmissionAssignment(event.target.value)}><option value="">All assignments</option>{assignments.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}</select></label><label className="fw-field"><span>Status</span><select aria-label="Submission status filter" value={submissionFilter} onChange={event => setSubmissionFilter(event.target.value)}><option value="">All statuses</option>{[...SUBMISSION_STATES, 'Evaluated'].map(status => <option key={status}>{status}</option>)}</select></label><button className="fw-button" onClick={() => exportReport(submissions, 'student-submissions') }><FiDownload /> Export submissions</button></div>
-      {submissions.length ? <div className="fw-assignment-table-scroll"><table className="fw-assignment-table fw-assignment-submission-table"><thead><tr><th>Student</th><th>Roll number</th><th>Assignment</th><th>Subject / section</th><th>Status</th><th>Submitted</th><th>Marks / grade</th><th>Actions</th></tr></thead><tbody>{submissions.map(row => <tr key={`${row.assignment.id}-${row.student.id}`}><td data-label="Student">{row.student.name}</td><td data-label="Roll number">{row.student.rollNumber}</td><td data-label="Assignment">{row.assignment.title}</td><td data-label="Subject / section">{row.allocation.subjectCode} · {row.allocation.sectionName}</td><td data-label="Status"><Status>{visibleState(row.submission)}</Status></td><td data-label="Submitted">{row.submission.submittedAt || '—'}</td><td data-label="Marks / grade">{row.submission.evaluatedAt ? `${row.submission.marks} / ${row.assignment.maxMarks} · ${row.submission.grade}` : '—'}</td><td data-label="Actions"><div className="fw-assignment-row-actions">{row.submission.files.map((file, index) => <button key={`${file.name}-${index}`} className="fw-assignment-icon-button" aria-label={`Download ${row.student.name} ${file.name}`} title={`Download ${file.name}`} onClick={() => downloadFile(file)}><FiDownload /></button>)}<button className="fw-assignment-icon-button" aria-label={`Review ${row.student.name} ${row.assignment.title}`} title="Review / evaluate" onClick={() => openSubmission(row.assignment, row.student)}><FiEdit2 /></button></div></td></tr>)}</tbody></table></div> : <div className="fw-assignment-empty"><FiFileText /><strong>No submissions match these filters</strong><span>Try another status or search term.</span></div>}
+      {submissions.length ? <div className="fw-assignment-table-scroll"><table className="fw-assignment-table fw-assignment-submission-table"><thead><tr><th>Student</th><th>Roll number</th><th>Assignment</th><th>Subject / section</th><th>Status</th><th>Submitted</th><th>Marks / grade</th><th>Actions</th></tr></thead><tbody>{submissions.map(row => <tr key={`${row.assignment.id}-${row.student.id}`}><td data-label="Student">{row.student.name}</td><td data-label="Roll number">{row.student.rollNumber}</td><td data-label="Assignment">{row.assignment.title}</td><td data-label="Subject / section">{row.allocation.subjectCode} · {row.allocation.sectionName}</td><td data-label="Status"><Status>{visibleState(row.submission)}</Status></td><td data-label="Submitted">{row.submission.submittedAt || '—'}</td><td data-label="Marks / grade">{row.submission.evaluatedAt ? `${row.submission.marks} / ${row.assignment.maxMarks} · ${row.submission.grade}` : '—'}</td><td data-label="Actions"><div className="fw-assignment-row-actions">{row.submission.files.map((file, index) => <button key={`${file.name}-${index}`} className="fw-assignment-icon-button" aria-label={`Download ${row.student.name} ${file.name}`} title={`Download ${file.name}`} onClick={() => downloadFile(file)}><FiDownload /></button>)}<button className="fw-assignment-icon-button" aria-label={`Review ${row.student.name} ${row.assignment.title}`} title="Review / evaluate" disabled={!canEdit || saving} onClick={() => openSubmission(row.assignment, row.student)}><FiEdit2 /></button></div></td></tr>)}</tbody></table></div> : <div className="fw-assignment-empty"><FiFileText /><strong>No submissions match these filters</strong><span>Try another status or search term.</span></div>}
       <footer className="fw-assignment-table-footer"><span>{submissions.length} student assignment records</span><span>{submissions.filter(row => row.submission.evaluatedAt).length} evaluated</span></footer>
     </section>}
 
