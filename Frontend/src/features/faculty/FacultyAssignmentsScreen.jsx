@@ -239,9 +239,9 @@ function AssignmentWorkspace({ service, initial }) {
   const [tab, setTab] = useState('assignments')
   const [query, setQuery] = useState('')
   const [subjectFilter, setSubjectFilter] = useState('')
+  const [branchFilter, setBranchFilter] = useState('')
   const [semesterFilter, setSemesterFilter] = useState('')
   const [sectionFilter, setSectionFilter] = useState('')
-  const [yearFilter, setYearFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [submissionFilter, setSubmissionFilter] = useState('')
@@ -305,13 +305,13 @@ function AssignmentWorkspace({ service, initial }) {
     const submissionMatch = !submissionFilter || row.studentIds.some(id => visibleState(row.submissions[id] || defaultStatus()) === submissionFilter)
     return (!query || text.includes(query.trim().toLowerCase()))
       && (!subjectFilter || allocation?.subjectId === subjectFilter)
-      && (!semesterFilter || String(allocation?.semesterId) === semesterFilter)
-      && (!sectionFilter || allocation?.sectionId === sectionFilter)
-      && (!yearFilter || row.academicYear === yearFilter)
+      && (!branchFilter || String(allocation?.branchId ?? '') === branchFilter)
+      && (!semesterFilter || String(allocation?.semesterId ?? '') === semesterFilter)
+      && (!sectionFilter || String(allocation?.sectionId ?? '') === sectionFilter)
       && (!typeFilter || row.type === typeFilter)
       && (!statusFilter || row.status === statusFilter)
       && submissionMatch && (!fromDate || row.dueDate >= fromDate) && (!toDate || row.dueDate <= toDate)
-  }), [assignments, query, subjectFilter, semesterFilter, sectionFilter, yearFilter, typeFilter, statusFilter, submissionFilter, fromDate, toDate])
+  }), [assignments, query, subjectFilter, branchFilter, semesterFilter, sectionFilter, typeFilter, statusFilter, submissionFilter, fromDate, toDate])
   const reportRows = useMemo(() => allReportRows.filter(row => filteredAssignments.some(assignment => assignment.id === row.assignment.id)), [allReportRows, filteredAssignments])
   const submissions = useMemo(() => allReportRows.filter(row => (!submissionAssignment || row.assignment.id === submissionAssignment) && (!submissionFilter || visibleState(row.submission) === submissionFilter) && (!query || `${row.student.name} ${row.student.rollNumber} ${row.assignment.title}`.toLowerCase().includes(query.toLowerCase()))), [allReportRows, submissionAssignment, submissionFilter, query])
   const metrics = useMemo(() => ({
@@ -337,7 +337,7 @@ function AssignmentWorkspace({ service, initial }) {
     if (row.submission.evaluatedAt && row.submission.marks !== '') { total.evaluated++; total.marks += Number(row.submission.marks); total.max += Number(row.assignment.maxMarks) }
     return total
   }, { received: 0, submitted: 0, pending: 0, late: 0, evaluated: 0, marks: 0, max: 0 })
-  const clearFilters = () => { setQuery(''); setSubjectFilter(''); setSemesterFilter(''); setSectionFilter(''); setYearFilter(''); setTypeFilter(''); setStatusFilter(''); setSubmissionFilter(''); setFromDate(''); setToDate('') }
+  const clearFilters = () => { setQuery(''); setSubjectFilter(''); setBranchFilter(''); setSemesterFilter(''); setSectionFilter(''); setTypeFilter(''); setStatusFilter(''); setSubmissionFilter(''); setFromDate(''); setToDate('') }
   const saveCriteria = () => {
     if (!canEdit) return
     const thresholds = Object.keys(DEFAULT_GRADING).map(key => criteriaDraft[key] === '' ? NaN : Number(criteriaDraft[key]))
@@ -426,7 +426,21 @@ function AssignmentWorkspace({ service, initial }) {
   }
   const activeAssignment = assignments.find(row => row.id === submissionTarget?.assignmentId)
   const activeStudent = studentFor(submissionTarget?.studentId)
-  const years = [...new Set(assignments.map(row => row.academicYear))]
+  const uniqueAllocations = rows => [...new Map(rows.map(row => [String(row.id), row])).values()]
+  const assignedSubjects = uniqueAllocations(subjectAllocations.map(row => ({ ...row, id: String(row.subjectId) })))
+  const assignedBranches = uniqueAllocations(subjectAllocations
+    .filter(row => !subjectFilter || String(row.subjectId) === subjectFilter)
+    .filter(row => row.branchId != null)
+    .map(row => ({ ...row, id: String(row.branchId) })))
+  const assignedSemesters = uniqueAllocations(subjectAllocations
+    .filter(row => !subjectFilter || String(row.subjectId) === subjectFilter)
+    .filter(row => !branchFilter || String(row.branchId ?? '') === branchFilter)
+    .map(row => ({ ...row, id: String(row.semesterId) })))
+  const assignedSections = uniqueAllocations(subjectAllocations
+    .filter(row => !subjectFilter || String(row.subjectId) === subjectFilter)
+    .filter(row => !branchFilter || String(row.branchId ?? '') === branchFilter)
+    .filter(row => !semesterFilter || String(row.semesterId) === semesterFilter)
+    .map(row => ({ ...row, id: String(row.sectionId) })))
   const summary = [
     ['Assignments', metrics.assignments], ['Published', metrics.published], ['Students assigned', metrics.students],
     ['Submissions', metrics.received], ['Pending', metrics.pending], ['Late', metrics.late], ['Evaluated', metrics.evaluated],
@@ -441,16 +455,16 @@ function AssignmentWorkspace({ service, initial }) {
     {tab === 'assignments' && <section className="fw-card fw-assignment-library">
       <div className="fw-assignment-filters">
         <label className="fw-search"><FiSearch /><input aria-label="Search assignments" placeholder="Search assignment, student or roll number" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        <label className="fw-field"><span>Subject</span><select aria-label="Filter subject" value={subjectFilter} onChange={event => setSubjectFilter(event.target.value)}><option value="">All subjects</option>{[...new Map(subjectAllocations.map(row => [row.subjectId, row])).values()].map(row => <option key={row.subjectId} value={row.subjectId}>{row.subjectCode}</option>)}</select></label>
-        <label className="fw-field"><span>Semester</span><select aria-label="Filter semester" value={semesterFilter} onChange={event => setSemesterFilter(event.target.value)}><option value="">All semesters</option>{[...new Map(subjectAllocations.map(row => [row.semesterId, row])).values()].map(row => <option key={row.semesterId} value={row.semesterId}>{row.semesterName}</option>)}</select></label>
-        <label className="fw-field"><span>Section</span><select aria-label="Filter section" value={sectionFilter} onChange={event => setSectionFilter(event.target.value)}><option value="">All sections</option>{[...new Map(subjectAllocations.map(row => [row.sectionId, row])).values()].map(row => <option key={row.sectionId} value={row.sectionId}>{row.sectionName}</option>)}</select></label>
-        <label className="fw-field"><span>Academic year</span><select aria-label="Filter academic year" value={yearFilter} onChange={event => setYearFilter(event.target.value)}><option value="">All years</option>{years.map(year => <option key={year}>{year}</option>)}</select></label>
+        <label className="fw-field"><span>Subject</span><select aria-label="Filter subject" value={subjectFilter} onChange={event => { setSubjectFilter(event.target.value); setBranchFilter(''); setSemesterFilter(''); setSectionFilter('') }}><option value="">All subjects</option>{assignedSubjects.map(row => <option key={row.id} value={row.id}>{row.subjectCode || row.subjectName}</option>)}</select></label>
+        <label className="fw-field"><span>Branch</span><select aria-label="Filter branch" value={branchFilter} onChange={event => { setBranchFilter(event.target.value); setSemesterFilter(''); setSectionFilter('') }}><option value="">All branches</option>{assignedBranches.map(row => <option key={row.id} value={row.id}>{row.branchName || row.branchCode || row.branchId}</option>)}</select></label>
+        <label className="fw-field"><span>Semester</span><select aria-label="Filter semester" value={semesterFilter} onChange={event => { setSemesterFilter(event.target.value); setSectionFilter('') }}><option value="">All semesters</option>{assignedSemesters.map(row => <option key={row.id} value={row.id}>{row.semesterName || row.semesterNumber || row.semesterId}</option>)}</select></label>
+        <label className="fw-field"><span>Section</span><select aria-label="Filter section" value={sectionFilter} onChange={event => setSectionFilter(event.target.value)}><option value="">All sections</option>{assignedSections.map(row => <option key={row.id} value={row.id}>{row.sectionName || row.sectionCode || row.sectionId}</option>)}</select></label>
         <label className="fw-field"><span>Type</span><select aria-label="Filter assignment type" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="">All types</option>{TYPES.map(type => <option key={type}>{type}</option>)}</select></label>
         <label className="fw-field"><span>Status</span><select aria-label="Filter assignment status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="">All statuses</option>{['Draft', 'Published', 'Closed', 'Archived'].map(status => <option key={status}>{status}</option>)}</select></label>
         <label className="fw-field"><span>Submission</span><select aria-label="Filter submission status" value={submissionFilter} onChange={event => setSubmissionFilter(event.target.value)}><option value="">All submissions</option>{[...SUBMISSION_STATES, 'Evaluated'].map(status => <option key={status}>{status}</option>)}</select></label>
         <label className="fw-field"><span>Due from</span><input aria-label="Due date from" type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} /></label>
         <label className="fw-field"><span>Due to</span><input aria-label="Due date to" type="date" value={toDate} onChange={event => setToDate(event.target.value)} /></label>
-        {(query || subjectFilter || semesterFilter || sectionFilter || yearFilter || typeFilter || statusFilter || submissionFilter || fromDate || toDate) && <button className="fw-button fw-assignment-clear" onClick={clearFilters}>Clear filters</button>}
+        {(query || subjectFilter || branchFilter || semesterFilter || sectionFilter || typeFilter || statusFilter || submissionFilter || fromDate || toDate) && <button className="fw-button fw-assignment-clear" onClick={clearFilters}>Clear filters</button>}
       </div>
       {filteredAssignments.length ? <div className="fw-assignment-table-scroll"><table className="fw-assignment-table fw-assignment-list-table"><caption className="fw-assignment-sr-only">Assignment management and submission tracking</caption><thead><tr><th>Assignment</th><th>Subject · semester · section</th><th>Due / deadline</th><th>Students</th><th>Submitted</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         {filteredAssignments.map(assignment => {

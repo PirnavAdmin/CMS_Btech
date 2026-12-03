@@ -47,6 +47,10 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const [logoutOpen, setLogoutOpen] = useState(false)
   const menuRef = useRef(null)
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [currentScreen])
+
   const toggleCollapse = () => {
     setCollapsed(prev => {
       const next = !prev

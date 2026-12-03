@@ -13,6 +13,7 @@ import {
 import './staff-portal.css'
 import { getStaffEmployeeIdentity } from './staffPortalConfig.js'
 import { formatEmployeeShift } from './staffLocalAttendanceService.js'
+import StaffDashboardData from './StaffDashboardData.jsx'
 
 export default function StaffDashboard() {
   const identity = getStaffEmployeeIdentity()
@@ -58,6 +59,8 @@ export default function StaffDashboard() {
           </p>
         </div>
       </header>
+
+      <StaffDashboardData />
 
       <div className="sp-dashboard">
           {/* Welcome Card */}

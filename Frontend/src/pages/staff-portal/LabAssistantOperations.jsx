@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { FiAlertCircle, FiArrowRight, FiCalendar, FiCheckCircle, FiPackage, FiTool, FiGrid, FiPlus, FiSearch } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { getAuthStorage } from '../../auth/auth.js'
+import { backendTimetableService } from '../../services/backendTimetableService.js'
 import { useLabAssistantDemo } from './labAssistantDemoStore.js'
+import StaffDashboardData from './StaffDashboardData.jsx'
 import './lab-assistant-portal.css'
 import './lab-assistant-workflows.css'
 
@@ -23,11 +25,55 @@ const SHORTCUTS = [
 
 const nextId = (prefix, rows) => `${prefix}-${String(Math.max(0, ...rows.map(row => Number(String(row.id).match(/\d+$/)?.[0]) || 0)) + 1).padStart(3, '0')}`
 const todayLabel = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-const todayWeekday = () => new Date().toLocaleDateString('en-US', { weekday: 'long' })
+const todayWeekday = () => new Date().toLocaleDateString('en-US', { weekday: 'long', timeZone: 'Asia/Kolkata' })
+const collegeDate = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date)
+  return `${parts.find(part => part.type === 'year')?.value}-${parts.find(part => part.type === 'month')?.value}-${parts.find(part => part.type === 'day')?.value}`
+}
+const collegeTimeMinutes = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date)
+  return Number(parts.find(part => part.type === 'hour')?.value || 0) * 60 + Number(parts.find(part => part.type === 'minute')?.value || 0)
+}
+const sessionStatus = (session, now = collegeTimeMinutes()) => {
+  const start = timeToMinutes(session.startTime)
+  const end = timeToMinutes(session.endTime)
+  if (start == null || end == null) return 'Upcoming'
+  if (now < start) return 'Upcoming'
+  if (now < end) return 'Ongoing'
+  return 'Completed'
+}
+const timeToMinutes = value => {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(value || '').trim())
+  return match && Number(match[1]) < 24 && Number(match[2]) < 60 ? Number(match[1]) * 60 + Number(match[2]) : null
+}
+const responseRows = response => {
+  if (Array.isArray(response)) return response
+  for (const value of [response?.occurrences, response?.items, response?.data]) if (Array.isArray(value)) return value
+  throw new Error('The timetable API returned an unsupported response format.')
+}
+const normalizeTodaySession = row => {
+  const startTime = row.startTime ?? row.timetableSlot?.startTime ?? ''
+  const endTime = row.endTime ?? row.timetableSlot?.endTime ?? ''
+  if (String(row.entryType || '').toUpperCase() !== 'PRACTICAL' || timeToMinutes(startTime) == null || timeToMinutes(endTime) == null) return null
+  return {
+    id: row.timetableEntryId ?? row.id ?? `${startTime}-${row.subjectId ?? 'session'}`,
+    subject: row.subjectName || (row.subjectId ? `Subject ${row.subjectId}` : 'Subject not provided'),
+    lab: row.classroom || 'Laboratory not provided',
+    department: 'Not provided by timetable API',
+    faculty: row.facultyName || (row.facultyId ? `Faculty ${row.facultyId}` : 'Faculty not provided'),
+    batch: [row.sectionName || (row.sectionId ? `Section ${row.sectionId}` : ''), row.academicYearId ? `Academic year ID ${row.academicYearId}` : ''].filter(Boolean).join(' · ') || 'Batch / year not provided',
+    startTime,
+    endTime,
+  }
+}
+const timeLabel = value => {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(value || '').trim())
+  return match ? `${match[1].padStart(2, '0')}:${match[2]}` : value
+}
 const countEquipment = rows => rows.reduce((sum, row) => sum + Number(row.quantity || 0), 0)
 
-function DemoBanner() {
-  return <div className="la-demo" role="note"><strong>Sample data · Demo only</strong><span>These example records are stored in this browser and are not live college data. They are not submitted to the backend.</span></div>
+function DemoBanner({ dashboard = false }) {
+  return <div className="la-demo" role="note"><strong>Sample data · Demo only</strong><span>{dashboard ? 'Laboratory, equipment, stock and activity examples are stored in this browser. The timetable card loads live backend sessions when available and labels any fallback demo records.' : 'These example records are stored in this browser and are not live college data. They are not submitted to the backend.'}</span></div>
 }
 
 function MissingData({ items }) {
@@ -153,20 +199,50 @@ function Dashboard({ employee }) {
   const weekday = todayWeekday()
   const department = employee?.department || 'your department'
   const { data } = useLabAssistantDemo(employee)
+  const [timetable, setTimetable] = useState({ loading: true, source: 'live', sessions: [] })
+  const [, setClock] = useState(0)
+  useEffect(() => {
+    let active = true
+    const date = collegeDate()
+    setTimetable({ loading: true, source: 'live', sessions: [] })
+    backendTimetableService.occurrences({ date }).then(response => {
+      const sessions = responseRows(response).map(normalizeTodaySession).filter(Boolean)
+        .sort((left, right) => timeToMinutes(left.startTime) - timeToMinutes(right.startTime))
+      if (active) setTimetable({ loading: false, source: 'live', sessions })
+    }).catch(() => {
+      const demoSessions = data.timetable.filter(item => item.day === weekday).map((item, index) => {
+        const [startTime = '', endTime = ''] = String(item.time || '').split('-')
+        return { id: `demo-${date}-${index}-${item.batch}`, subject: item.subject, lab: item.lab, department: employee?.department || 'Laboratory', faculty: item.faculty, batch: item.batch, startTime, endTime }
+      }).filter(item => timeToMinutes(item.startTime) != null && timeToMinutes(item.endTime) != null)
+        .sort((left, right) => timeToMinutes(left.startTime) - timeToMinutes(right.startTime))
+      if (active) setTimetable({ loading: false, source: 'demo', sessions: demoSessions })
+    })
+    return () => { active = false }
+  }, [employee?.department, weekday, data.timetable])
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(value => value + 1), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const totalEquipment = countEquipment(data.equipment)
   const availableEquipment = countEquipment(data.equipment.filter(item => item.availability === 'Available'))
   const lowStock = data.stock.filter(item => item.available <= item.minimum)
   const metrics = [
-    ['Assigned laboratories', FiGrid, data.laboratories.length], ['Today\'s practicals', FiCalendar, data.timetable.filter(item => item.day === weekday).length], ['Total equipment', FiTool, totalEquipment], ['Working equipment', FiCheckCircle, availableEquipment], ['Pending maintenance', FiAlertCircle, data.maintenance.filter(item => !['Resolved', 'Rejected'].includes(item.status)).length], ['Low stock items', FiPackage, lowStock.length],
+    ['Assigned laboratories', FiGrid, data.laboratories.length], ['Today\'s practicals', FiCalendar, timetable.sessions.length], ['Total equipment', FiTool, totalEquipment], ['Working equipment', FiCheckCircle, availableEquipment], ['Pending maintenance', FiAlertCircle, data.maintenance.filter(item => !['Resolved', 'Rejected'].includes(item.status)).length], ['Low stock items', FiPackage, lowStock.length],
   ]
   const activity = [...(data.recentActivity || []), `${data.maintenance[0]?.id || 'Maintenance'}: ${data.maintenance[0]?.status || 'No recent request'}`, `${lowStock.length} consumables are at or below minimum level`].slice(0, 4)
-  return <div className="la-page"><header className="la-heading"><div><p className="la-eyebrow">DIGITAL CAMPUS / {employee?.department || 'LABORATORY'} OPERATIONS</p><h1>Good day, {name}</h1><p>Review your laboratory assignments, practical schedule, equipment and safety activity.</p></div><Link className="la-button" to="/staff-portal/my-laboratories">My laboratories <FiArrowRight /></Link></header><DemoBanner />
-    <section className="la-metrics" aria-label="Laboratory overview metrics">{metrics.map(([label, Icon, value]) => <article className="la-metric" key={label}><span><Icon /></span><p>{label}</p><strong>{value}</strong><small>Sample data</small></article>)}</section>
-    <div className="la-dashboard-grid"><section className="la-card"><header><div><h2>Today's laboratory timetable</h2><p>{weekday} · Sample practical sessions</p></div><Link to="/staff-portal/lab-timetable">View all <FiArrowRight /></Link></header><div className="la-today-list">{data.timetable.filter(item => item.day === weekday).slice(0, 6).map(session => <article key={`${session.time}-${session.batch}`}><time>{session.time}</time><div><strong>{session.subject} · {session.batch}</strong><span>{session.faculty} · {session.lab}</span></div><Status value={session.status} /></article>)}{!data.timetable.some(item => item.day === weekday) && <p className="la-inline-empty">No sample practicals are scheduled today.</p>}</div></section><section className="la-card"><header><div><h2>Assigned laboratories</h2><p>Capacity and current availability</p></div><Link to="/staff-portal/my-laboratories">View all <FiArrowRight /></Link></header><div className="la-lab-summary">{data.laboratories.map(lab => <div key={lab.id}><span><strong>{lab.name}</strong><small>{lab.block} · {lab.capacity} seats · {lab.faculty}</small></span><Status value={lab.availability} /></div>)}{!data.laboratories.length && <p className="la-inline-empty">No laboratories are assigned to this employee yet.</p>}</div></section></div>
-    <div className="la-dashboard-grid"><section className="la-card"><header><div><h2>Recent maintenance</h2><p>Current repair requests</p></div><Link to="/staff-portal/maintenance-requests">View all <FiArrowRight /></Link></header><div className="la-lab-summary">{data.maintenance.slice(0, 3).map(item => <div key={item.id}><span><strong>{item.id} · {item.item}</strong><small>{item.lab} · Priority {item.priority}</small></span><Status value={item.status} /></div>)}</div></section><section className="la-card"><header><div><h2>Low-stock alerts</h2><p>Items at or below minimum</p></div><Link to="/staff-portal/stock-management">Manage stock <FiArrowRight /></Link></header><div className="la-lab-summary">{lowStock.map(item => <div key={item.item}><span><strong>{item.item}</strong><small>{item.available} {item.unit} available · Minimum {item.minimum}</small></span><Status value="Low Stock" /></div>)}{!lowStock.length && <p className="la-inline-empty">No low stock items.</p>}</div></section></div>
-    <div className="la-dashboard-grid"><section className="la-card"><header><div><h2>Session readiness</h2><p>Preparation status updates from Practical Support</p></div><Link to="/staff-portal/practical-support">Open checklist <FiArrowRight /></Link></header><div className="la-lab-summary">{data.practicals.map(item => <div key={item.subject}><span><strong>{item.subject} · {item.batch}</strong><small>{(item.checked || []).length} of {item.checklist.length} preparation tasks complete</small></span><Status value={item.status} /></div>)}</div></section><section className="la-card"><header><div><h2>Recent laboratory activity</h2><p>Updates from your demo workspace</p></div></header><div className="la-activity-list">{activity.map((item, index) => <p key={`${item}-${index}`}><FiTool /> {item}<time>Demo</time></p>)}</div></section></div>
-    <div className="la-dashboard-grid"><section className="la-card"><header><div><h2>Safety reminders</h2><p>Items requiring attention</p></div><Link to="/staff-portal/safety-inspection">Open checklist <FiArrowRight /></Link></header><div className="la-lab-summary">{data.safety.filter(item => item.status !== 'Pass').map(item => <div key={item.item}><span><strong>{item.item} · {item.area}</strong><small>{item.note}</small></span><Status value={item.status} /></div>)}{!data.safety.some(item => item.status !== 'Pass') && <p className="la-inline-empty">No safety items currently need attention.</p>}</div></section><section className="la-card"><header><div><h2>Important notices</h2><p>Staff announcements and reminders</p></div><Link to="/staff-portal/notices">View notices <FiArrowRight /></Link></header><div className="la-activity-list"><p><FiCalendar /> {department} laboratory maintenance and availability updates <time>Important</time></p><p><FiCheckCircle /> Complete the monthly equipment inspection by 5 Dec <time>Reminder</time></p><p><FiAlertCircle /> Prepare assigned laboratories for practical examinations <time>Announcement</time></p></div></section></div>
-    <section className="la-shortcuts"><h2>Workspace</h2>{SHORTCUTS.map(([key, label, Icon]) => <Link key={key} to={`/staff-portal/${key}`}><Icon /><span>{label}</span><FiArrowRight /></Link>)}</section>
+  return <div className="la-page"><header className="la-heading"><div><p className="la-eyebrow">DIGITAL CAMPUS / {employee?.department || 'LABORATORY'} OPERATIONS</p><h1>Good day, {name}</h1><p>Review your laboratory assignments, practical schedule, equipment and safety activity.</p></div><Link className="la-button" to="/staff-portal/my-laboratories">My laboratories <FiArrowRight /></Link></header><StaffDashboardData /><DemoBanner dashboard />
+    <section className="la-metrics" aria-label="Laboratory overview metrics">{metrics.map(([label, Icon, value]) => <article className="la-metric" key={label}><span><Icon /></span><p>{label}</p><strong>{value}</strong><small>{label === "Today's practicals" ? timetable.source === 'demo' ? 'Demo data' : 'Live timetable' : 'Sample data'}</small></article>)}</section>
+    <div className="la-dashboard-grid">
+      <section className="la-card"><header><div><h2>Today's laboratory timetable</h2><p>{collegeDate()} · {timetable.source === 'demo' ? 'Demo timetable' : 'Today’s practical sessions'}</p></div><Link to="/staff-portal/lab-timetable">View all <FiArrowRight /></Link></header><div className="la-today-list">{timetable.loading ? <p className="la-inline-empty" role="status">Loading today’s practical sessions…</p> : timetable.sessions.length ? timetable.sessions.slice(0, 6).map(session => <article key={session.id}><time>{timeLabel(session.startTime)} – {timeLabel(session.endTime)}</time><div><strong>{session.subject}</strong><span>Laboratory: {session.lab} · Department: {session.department} · Faculty: {session.faculty} · Batch / year: {session.batch}</span></div><Status value={sessionStatus(session)} /></article>) : <p className="la-inline-empty">No practical sessions are scheduled for today.</p>}</div>{timetable.source === 'demo' && !timetable.loading && <small className="la-timetable-demo-label">Demo data · Not live college data</small>}</section>
+      <section className="la-card"><header><div><h2>Assigned laboratories</h2><p>Capacity and current availability</p></div><Link to="/staff-portal/my-laboratories">View all <FiArrowRight /></Link></header><div className="la-lab-summary">{data.laboratories.map(lab => <div key={lab.id}><span><strong>{lab.name}</strong><small>{lab.block} · {lab.capacity} seats · {lab.faculty}</small></span><Status value={lab.availability} /></div>)}{!data.laboratories.length && <p className="la-inline-empty">No laboratories are assigned to this employee yet.</p>}</div></section>
+      <section className="la-card"><header><div><h2>Recent maintenance</h2><p>Current repair requests</p></div><Link to="/staff-portal/maintenance-requests">View all <FiArrowRight /></Link></header><div className="la-lab-summary">{data.maintenance.slice(0, 3).map(item => <div key={item.id}><span><strong>{item.id} · {item.item}</strong><small>{item.lab} · Priority {item.priority}</small></span><Status value={item.status} /></div>)}</div></section>
+      <section className="la-card"><header><div><h2>Low-stock alerts</h2><p>Items at or below minimum</p></div><Link to="/staff-portal/stock-management">Manage stock <FiArrowRight /></Link></header><div className="la-lab-summary">{lowStock.map(item => <div key={item.item}><span><strong>{item.item}</strong><small>{item.available} {item.unit} available · Minimum {item.minimum}</small></span><Status value="Low Stock" /></div>)}{!lowStock.length && <p className="la-inline-empty">No low stock items.</p>}</div></section>
+      <section className="la-card"><header><div><h2>Session readiness</h2><p>Preparation status updates from Practical Support</p></div><Link to="/staff-portal/practical-support">Open checklist <FiArrowRight /></Link></header><div className="la-lab-summary">{data.practicals.map(item => <div key={item.subject}><span><strong>{item.subject} · {item.batch}</strong><small>{(item.checked || []).length} of {item.checklist.length} preparation tasks complete</small></span><Status value={item.status} /></div>)}</div></section>
+      <section className="la-card"><header><div><h2>Safety reminders</h2><p>Items requiring attention</p></div><Link to="/staff-portal/safety-inspection">Open checklist <FiArrowRight /></Link></header><div className="la-lab-summary">{data.safety.filter(item => item.status !== 'Pass').map(item => <div key={item.item}><span><strong>{item.item} · {item.area}</strong><small>{item.note}</small></span><Status value={item.status} /></div>)}{!data.safety.some(item => item.status !== 'Pass') && <p className="la-inline-empty">No safety items currently need attention.</p>}</div></section>
+      <section className="la-card"><header><div><h2>Recent laboratory activity</h2><p>Updates from your demo workspace</p></div></header><div className="la-activity-list">{activity.map((item, index) => <p key={`${item}-${index}`}><FiTool /> {item}<time>Demo</time></p>)}</div></section>
+      <section className="la-card"><header><div><h2>Important notices</h2><p>Staff announcements and reminders</p></div><Link to="/staff-portal/notices">View notices <FiArrowRight /></Link></header><div className="la-activity-list"><p><FiCalendar /> {department} laboratory maintenance and availability updates <time>Important</time></p><p><FiCheckCircle /> Complete the monthly equipment inspection by 5 Dec <time>Reminder</time></p><p><FiAlertCircle /> Prepare assigned laboratories for practical examinations <time>Announcement</time></p></div></section>
+      <section className="la-shortcuts la-card"><h2>Workspace</h2>{SHORTCUTS.map(([key, label, Icon]) => <Link key={key} to={`/staff-portal/${key}`}><Icon /><span>{label}</span><FiArrowRight /></Link>)}</section>
+    </div>
   </div>
 }
 

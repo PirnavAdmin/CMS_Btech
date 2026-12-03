@@ -1,0 +1,75 @@
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+
+export const LANGUAGE_OPTIONS = [
+  { code: 'en', name: 'English', nativeName: 'English', htmlLang: 'en' },
+  { code: 'te', name: 'Telugu', nativeName: 'తెలుగు', htmlLang: 'te-IN' },
+  { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी', htmlLang: 'hi-IN' },
+  { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்', htmlLang: 'ta-IN' },
+  { code: 'kn', name: 'Kannada', nativeName: 'ಕನ್ನಡ', htmlLang: 'kn-IN' },
+]
+
+const LANGUAGE_KEY = 'pirnav-language'
+const translations = {
+  te: {
+    'Dashboard': 'డ్యాష్‌బోర్డ్', 'Overview': 'అవలోకనం', 'Students': 'విద్యార్థులు', 'Student Management': 'విద్యార్థుల నిర్వహణ', 'Student Attendance': 'విద్యార్థుల హాజరు', 'Student Admissions': 'విద్యార్థుల ప్రవేశాలు', 'Student Profiles': 'విద్యార్థుల ప్రొఫైళ్లు', 'Student Promotions': 'విద్యార్థుల తరగతి పెంపు', 'Faculty': 'బోధకులు', 'Faculty Management': 'బోధకుల నిర్వహణ', 'Faculty Attendance': 'బోధకుల హాజరు', 'Settings': 'సెట్టింగ్‌లు', 'Global Settings': 'సాధారణ సెట్టింగ్‌లు', 'Profile': 'ప్రొఫైల్', 'My Profile': 'నా ప్రొఫైల్', 'View Profile': 'ప్రొఫైల్ చూడండి', 'Edit My Profile': 'నా ప్రొఫైల్ సవరించండి', 'Account Settings': 'ఖాతా సెట్టింగ్‌లు', 'Language': 'భాష', 'Search': 'వెతకండి', 'Search modules': 'మాడ్యూల్‌లను వెతకండి', 'Save': 'సేవ్ చేయండి', 'Cancel': 'రద్దు చేయండి', 'Delete': 'తొలగించండి', 'Edit': 'సవరించండి', 'Add': 'జోడించండి', 'Close': 'మూసివేయండి', 'Loading': 'లోడ్ అవుతోంది', 'Loading…': 'లోడ్ అవుతోంది…', 'Retry': 'మళ్లీ ప్రయత్నించండి', 'Notifications': 'నోటిఫికేషన్‌లు', 'Results': 'ఫలితాలు', 'Exams & Results': 'పరీక్షలు మరియు ఫలితాలు', 'Timetable': 'సమయ పట్టిక', 'Attendance': 'హాజరు', 'Courses': 'కోర్సులు', 'Branches': 'విభాగాలు', 'Departments': 'డిపార్ట్‌మెంట్‌లు', 'Semesters': 'సెమిస్టర్‌లు', 'Sections': 'సెక్షన్‌లు', 'Sign out': 'సైన్ అవుట్', 'Logout': 'లాగ్ అవుట్', 'Home': 'హోమ్', 'Platform': 'ప్లాట్‌ఫారమ్', 'Academic Configuration': 'విద్యా కాన్ఫిగరేషన్', 'Campus Services': 'క్యాంపస్ సేవలు', 'Digital Campus': 'డిజిటల్ క్యాంపస్', 'My workspace': 'నా కార్యస్థలం', 'Permissions': 'అనుమతులు', 'Organizations': 'సంస్థలు', 'College Profile': 'కళాశాల ప్రొఫైల్', 'Campus Management': 'క్యాంపస్ నిర్వహణ', 'Academic Years': 'విద్యా సంవత్సరాలు', 'Placements': 'ఉద్యోగ నియామకాలు', 'Library Management': 'గ్రంథాలయ నిర్వహణ', 'Meetings & Events': 'సమావేశాలు మరియు కార్యక్రమాలు', 'User Access Management': 'వినియోగదారు యాక్సెస్ నిర్వహణ', 'My Subjects': 'నా సబ్జెక్టులు', 'Dashboard language': 'డ్యాష్‌బోర్డ్ భాష', 'Choose the language for the application interface.': 'అప్లికేషన్ ఇంటర్‌ఫేస్ కోసం భాషను ఎంచుకోండి.',
+  },
+  hi: {
+    'Dashboard': 'डैशबोर्ड', 'Overview': 'अवलोकन', 'Students': 'छात्र', 'Student Management': 'छात्र प्रबंधन', 'Student Attendance': 'छात्र उपस्थिति', 'Student Admissions': 'छात्र प्रवेश', 'Student Profiles': 'छात्र प्रोफ़ाइल', 'Student Promotions': 'छात्र पदोन्नति', 'Faculty': 'शिक्षक', 'Faculty Management': 'शिक्षक प्रबंधन', 'Faculty Attendance': 'शिक्षक उपस्थिति', 'Settings': 'सेटिंग्स', 'Global Settings': 'सामान्य सेटिंग्स', 'Profile': 'प्रोफ़ाइल', 'My Profile': 'मेरी प्रोफ़ाइल', 'View Profile': 'प्रोफ़ाइल देखें', 'Edit My Profile': 'मेरी प्रोफ़ाइल संपादित करें', 'Account Settings': 'खाता सेटिंग्स', 'Language': 'भाषा', 'Search': 'खोजें', 'Search modules': 'मॉड्यूल खोजें', 'Save': 'सहेजें', 'Cancel': 'रद्द करें', 'Delete': 'हटाएं', 'Edit': 'संपादित करें', 'Add': 'जोड़ें', 'Close': 'बंद करें', 'Loading': 'लोड हो रहा है', 'Loading…': 'लोड हो रहा है…', 'Retry': 'फिर से प्रयास करें', 'Notifications': 'सूचनाएं', 'Results': 'परिणाम', 'Exams & Results': 'परीक्षाएं और परिणाम', 'Timetable': 'समय सारणी', 'Attendance': 'उपस्थिति', 'Courses': 'पाठ्यक्रम', 'Branches': 'शाखाएं', 'Departments': 'विभाग', 'Semesters': 'सेमेस्टर', 'Sections': 'अनुभाग', 'Sign out': 'साइन आउट', 'Logout': 'लॉग आउट', 'Home': 'होम', 'Platform': 'प्लेटफ़ॉर्म', 'Academic Configuration': 'शैक्षणिक कॉन्फ़िगरेशन', 'Campus Services': 'कैंपस सेवाएं', 'Digital Campus': 'डिजिटल कैंपस', 'My workspace': 'मेरा कार्यक्षेत्र', 'Permissions': 'अनुमतियां', 'Organizations': 'संस्थाएं', 'College Profile': 'कॉलेज प्रोफ़ाइल', 'Campus Management': 'कैंपस प्रबंधन', 'Academic Years': 'शैक्षणिक वर्ष', 'Placements': 'प्लेसमेंट', 'Library Management': 'पुस्तकालय प्रबंधन', 'Meetings & Events': 'बैठकें और कार्यक्रम', 'User Access Management': 'उपयोगकर्ता पहुंच प्रबंधन', 'My Subjects': 'मेरे विषय', 'Dashboard language': 'डैशबोर्ड भाषा', 'Choose the language for the application interface.': 'एप्लिकेशन इंटरफ़ेस के लिए भाषा चुनें।',
+  },
+  ta: {
+    'Dashboard': 'டாஷ்போர்டு', 'Overview': 'மேலோட்டம்', 'Students': 'மாணவர்கள்', 'Student Management': 'மாணவர் மேலாண்மை', 'Student Attendance': 'மாணவர் வருகை', 'Student Admissions': 'மாணவர் சேர்க்கை', 'Student Profiles': 'மாணவர் சுயவிவரங்கள்', 'Student Promotions': 'மாணவர் வகுப்பு உயர்வு', 'Faculty': 'ஆசிரியர்கள்', 'Faculty Management': 'ஆசிரியர் மேலாண்மை', 'Faculty Attendance': 'ஆசிரியர் வருகை', 'Settings': 'அமைப்புகள்', 'Global Settings': 'பொது அமைப்புகள்', 'Profile': 'சுயவிவரம்', 'My Profile': 'எனது சுயவிவரம்', 'View Profile': 'சுயவிவரத்தைக் காண்க', 'Edit My Profile': 'எனது சுயவிவரத்தைத் திருத்து', 'Account Settings': 'கணக்கு அமைப்புகள்', 'Language': 'மொழி', 'Search': 'தேடல்', 'Search modules': 'தொகுதிகளைத் தேடுங்கள்', 'Save': 'சேமி', 'Cancel': 'ரத்து செய்', 'Delete': 'நீக்கு', 'Edit': 'திருத்து', 'Add': 'சேர்', 'Close': 'மூடு', 'Loading': 'ஏற்றுகிறது', 'Loading…': 'ஏற்றுகிறது…', 'Retry': 'மீண்டும் முயற்சிக்கவும்', 'Notifications': 'அறிவிப்புகள்', 'Results': 'முடிவுகள்', 'Exams & Results': 'தேர்வுகள் மற்றும் முடிவுகள்', 'Timetable': 'கால அட்டவணை', 'Attendance': 'வருகை', 'Courses': 'பாடநெறிகள்', 'Branches': 'கிளைகள்', 'Departments': 'துறைகள்', 'Semesters': 'பருவங்கள்', 'Sections': 'பிரிவுகள்', 'Sign out': 'வெளியேறு', 'Logout': 'வெளியேறு', 'Home': 'முகப்பு', 'Platform': 'தளம்', 'Academic Configuration': 'கல்வி அமைப்பு', 'Campus Services': 'வளாகச் சேவைகள்', 'Digital Campus': 'டிஜிட்டல் வளாகம்', 'My workspace': 'எனது பணியிடம்', 'Permissions': 'அனுமதிகள்', 'Organizations': 'நிறுவனங்கள்', 'College Profile': 'கல்லூரி சுயவிவரம்', 'Campus Management': 'வளாக மேலாண்மை', 'Academic Years': 'கல்வியாண்டுகள்', 'Placements': 'வேலைவாய்ப்புகள்', 'Library Management': 'நூலக மேலாண்மை', 'Meetings & Events': 'கூட்டங்கள் மற்றும் நிகழ்வுகள்', 'User Access Management': 'பயனர் அணுகல் மேலாண்மை', 'My Subjects': 'எனது பாடங்கள்', 'Dashboard language': 'டாஷ்போர்டு மொழி', 'Choose the language for the application interface.': 'பயன்பாட்டு இடைமுகத்திற்கான மொழியைத் தேர்ந்தெடுக்கவும்.',
+  },
+  kn: {
+    'Dashboard': 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್', 'Overview': 'ಅವಲೋಕನ', 'Students': 'ವಿದ್ಯಾರ್ಥಿಗಳು', 'Student Management': 'ವಿದ್ಯಾರ್ಥಿ ನಿರ್ವಹಣೆ', 'Student Attendance': 'ವಿದ್ಯಾರ್ಥಿ ಹಾಜರಾತಿ', 'Student Admissions': 'ವಿದ್ಯಾರ್ಥಿ ಪ್ರವೇಶಗಳು', 'Student Profiles': 'ವಿದ್ಯಾರ್ಥಿ ಪ್ರೊಫೈಲ್‌ಗಳು', 'Student Promotions': 'ವಿದ್ಯಾರ್ಥಿ ಉನ್ನತೀಕರಣ', 'Faculty': 'ಬೋಧಕವರ್ಗ', 'Faculty Management': 'ಬೋಧಕವರ್ಗ ನಿರ್ವಹಣೆ', 'Faculty Attendance': 'ಬೋಧಕವರ್ಗ ಹಾಜರಾತಿ', 'Settings': 'ಸೆಟ್ಟಿಂಗ್‌ಗಳು', 'Global Settings': 'ಸಾಮಾನ್ಯ ಸೆಟ್ಟಿಂಗ್‌ಗಳು', 'Profile': 'ಪ್ರೊಫೈಲ್', 'My Profile': 'ನನ್ನ ಪ್ರೊಫೈಲ್', 'View Profile': 'ಪ್ರೊಫೈಲ್ ವೀಕ್ಷಿಸಿ', 'Edit My Profile': 'ನನ್ನ ಪ್ರೊಫೈಲ್ ಸಂಪಾದಿಸಿ', 'Account Settings': 'ಖಾತೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು', 'Language': 'ಭಾಷೆ', 'Search': 'ಹುಡುಕಿ', 'Search modules': 'ಮಾಡ್ಯೂಲ್‌ಗಳನ್ನು ಹುಡುಕಿ', 'Save': 'ಉಳಿಸಿ', 'Cancel': 'ರದ್ದುಮಾಡಿ', 'Delete': 'ಅಳಿಸಿ', 'Edit': 'ಸಂಪಾದಿಸಿ', 'Add': 'ಸೇರಿಸಿ', 'Close': 'ಮುಚ್ಚಿ', 'Loading': 'ಲೋಡ್ ಆಗುತ್ತಿದೆ', 'Loading…': 'ಲೋಡ್ ಆಗುತ್ತಿದೆ…', 'Retry': 'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', 'Notifications': 'ಅಧಿಸೂಚನೆಗಳು', 'Results': 'ಫಲಿತಾಂಶಗಳು', 'Exams & Results': 'ಪರೀಕ್ಷೆಗಳು ಮತ್ತು ಫಲಿತಾಂಶಗಳು', 'Timetable': 'ಸಮಯಪಟ್ಟಿ', 'Attendance': 'ಹಾಜರಾತಿ', 'Courses': 'ಕೋರ್ಸ್‌ಗಳು', 'Branches': 'ಶಾಖೆಗಳು', 'Departments': 'ವಿಭಾಗಗಳು', 'Semesters': 'ಸೆಮಿಸ್ಟರ್‌ಗಳು', 'Sections': 'ವಿಭಾಗಗಳು', 'Sign out': 'ಸೈನ್ ಔಟ್', 'Logout': 'ಲಾಗ್ ಔಟ್', 'Home': 'ಮುಖಪುಟ', 'Platform': 'ವೇದಿಕೆ', 'Academic Configuration': 'ಶೈಕ್ಷಣಿಕ ಸಂರಚನೆ', 'Campus Services': 'ಕ್ಯಾಂಪಸ್ ಸೇವೆಗಳು', 'Digital Campus': 'ಡಿಜಿಟಲ್ ಕ್ಯಾಂಪಸ್', 'My workspace': 'ನನ್ನ ಕಾರ್ಯಸ್ಥಳ', 'Permissions': 'ಅನುಮತಿಗಳು', 'Organizations': 'ಸಂಸ್ಥೆಗಳು', 'College Profile': 'ಕಾಲೇಜು ಪ್ರೊಫೈಲ್', 'Campus Management': 'ಕ್ಯಾಂಪಸ್ ನಿರ್ವಹಣೆ', 'Academic Years': 'ಶೈಕ್ಷಣಿಕ ವರ್ಷಗಳು', 'Placements': 'ಉದ್ಯೋಗ ನಿಯೋಜನೆಗಳು', 'Library Management': 'ಗ್ರಂಥಾಲಯ ನಿರ್ವಹಣೆ', 'Meetings & Events': 'ಸಭೆಗಳು ಮತ್ತು ಕಾರ್ಯಕ್ರಮಗಳು', 'User Access Management': 'ಬಳಕೆದಾರ ಪ್ರವೇಶ ನಿರ್ವಹಣೆ', 'My Subjects': 'ನನ್ನ ವಿಷಯಗಳು', 'Dashboard language': 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ಭಾಷೆ', 'Choose the language for the application interface.': 'ಅಪ್ಲಿಕೇಶನ್ ಇಂಟರ್ಫೇಸ್‌ಗಾಗಿ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.',
+  },
+}
+
+const extraTranslations = {
+  te: {
+    Student: 'విద్యార్థి', 'Student Portal': 'విద్యార్థి పోర్టల్', 'Faculty Portal': 'బోధకుల పోర్టల్', 'Staff Portal': 'సిబ్బంది పోర్టల్', 'My Attendance': 'నా హాజరు', 'My Academics': 'నా విద్యా వివరాలు', 'My Fees': 'నా ఫీజులు', 'My Assignments': 'నా అసైన్‌మెంట్‌లు', 'My Examinations': 'నా పరీక్షలు', 'My Results': 'నా ఫలితాలు', 'My Timetable': 'నా సమయ పట్టిక', 'My Library': 'నా గ్రంథాలయం', 'My Events': 'నా కార్యక్రమాలు', 'Account Preferences': 'ఖాతా ప్రాధాన్యతలు', 'Language changes are saved on this device and applied throughout the interface.': 'భాషా మార్పులు ఈ పరికరంలో సేవ్ చేయబడి ఇంటర్‌ఫేస్ అంతటా వర్తిస్తాయి.', 'Change Password': 'పాస్‌వర్డ్ మార్చండి', 'Sign Out': 'సైన్ అవుట్', 'Search workspace': 'కార్యస్థలాన్ని వెతకండి', 'No matching modules': 'సరిపోలే మాడ్యూల్‌లు లేవు', 'Breadcrumb': 'నావిగేషన్ మార్గం', Messages: 'సందేశాలు', 'Open account menu': 'ఖాతా మెనూను తెరవండి', 'College Administration': 'కళాశాల పరిపాలన', 'Group of Institutions': 'విద్యాసంస్థల సమూహం',
+  },
+  hi: {
+    Student: 'छात्र', 'Student Portal': 'छात्र पोर्टल', 'Faculty Portal': 'शिक्षक पोर्टल', 'Staff Portal': 'कर्मचारी पोर्टल', 'My Attendance': 'मेरी उपस्थिति', 'My Academics': 'मेरी पढ़ाई', 'My Fees': 'मेरी फीस', 'My Assignments': 'मेरे असाइनमेंट', 'My Examinations': 'मेरी परीक्षाएं', 'My Results': 'मेरे परिणाम', 'My Timetable': 'मेरी समय सारणी', 'My Library': 'मेरा पुस्तकालय', 'My Events': 'मेरे कार्यक्रम', 'Account Preferences': 'खाता प्राथमिकताएं', 'Language changes are saved on this device and applied throughout the interface.': 'भाषा परिवर्तन इस डिवाइस पर सहेजे जाते हैं और पूरे इंटरफ़ेस पर लागू होते हैं।', 'Change Password': 'पासवर्ड बदलें', 'Sign Out': 'साइन आउट', 'Search workspace': 'कार्यस्थल खोजें', 'No matching modules': 'कोई मेल खाता मॉड्यूल नहीं', 'Breadcrumb': 'नेविगेशन पथ', Messages: 'संदेश', 'Open account menu': 'खाता मेनू खोलें', 'College Administration': 'कॉलेज प्रशासन', 'Group of Institutions': 'शिक्षण संस्थानों का समूह',
+  },
+  ta: {
+    Student: 'மாணவர்', 'Student Portal': 'மாணவர் தளம்', 'Faculty Portal': 'ஆசிரியர் தளம்', 'Staff Portal': 'பணியாளர் தளம்', 'My Attendance': 'எனது வருகை', 'My Academics': 'எனது கல்வி', 'My Fees': 'எனது கட்டணம்', 'My Assignments': 'எனது பணிகள்', 'My Examinations': 'எனது தேர்வுகள்', 'My Results': 'எனது முடிவுகள்', 'My Timetable': 'எனது கால அட்டவணை', 'My Library': 'எனது நூலகம்', 'My Events': 'எனது நிகழ்வுகள்', 'Account Preferences': 'கணக்கு விருப்பங்கள்', 'Language changes are saved on this device and applied throughout the interface.': 'மொழி மாற்றங்கள் இந்தச் சாதனத்தில் சேமிக்கப்பட்டு இடைமுகம் முழுவதும் பயன்படுத்தப்படும்.', 'Change Password': 'கடவுச்சொல்லை மாற்று', 'Sign Out': 'வெளியேறு', 'Search workspace': 'பணியிடத்தைத் தேடு', 'No matching modules': 'பொருந்தும் தொகுதிகள் இல்லை', 'Breadcrumb': 'வழிசெலுத்தல் பாதை', Messages: 'செய்திகள்', 'Open account menu': 'கணக்கு மெனுவைத் திற', 'College Administration': 'கல்லூரி நிர்வாகம்', 'Group of Institutions': 'கல்வி நிறுவனங்களின் குழு',
+  },
+  kn: {
+    Student: 'ವಿದ್ಯಾರ್ಥಿ', 'Student Portal': 'ವಿದ್ಯಾರ್ಥಿ ಪೋರ್ಟಲ್', 'Faculty Portal': 'ಬೋಧಕವರ್ಗ ಪೋರ್ಟಲ್', 'Staff Portal': 'ಸಿಬ್ಬಂದಿ ಪೋರ್ಟಲ್', 'My Attendance': 'ನನ್ನ ಹಾಜರಾತಿ', 'My Academics': 'ನನ್ನ ಶಿಕ್ಷಣ', 'My Fees': 'ನನ್ನ ಶುಲ್ಕಗಳು', 'My Assignments': 'ನನ್ನ ಕಾರ್ಯಗಳು', 'My Examinations': 'ನನ್ನ ಪರೀಕ್ಷೆಗಳು', 'My Results': 'ನನ್ನ ಫಲಿತಾಂಶಗಳು', 'My Timetable': 'ನನ್ನ ವೇಳಾಪಟ್ಟಿ', 'My Library': 'ನನ್ನ ಗ್ರಂಥಾಲಯ', 'My Events': 'ನನ್ನ ಕಾರ್ಯಕ್ರಮಗಳು', 'Account Preferences': 'ಖಾತೆ ಆದ್ಯತೆಗಳು', 'Language changes are saved on this device and applied throughout the interface.': 'ಭಾಷಾ ಬದಲಾವಣೆಗಳನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಿ ಇಂಟರ್ಫೇಸ್‌ನಾದ್ಯಂತ ಅನ್ವಯಿಸಲಾಗುತ್ತದೆ.', 'Change Password': 'ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ', 'Sign Out': 'ಸೈನ್ ಔಟ್', 'Search workspace': 'ಕಾರ್ಯಸ್ಥಳವನ್ನು ಹುಡುಕಿ', 'No matching modules': 'ಹೊಂದಾಣಿಕೆಯ ಮಾಡ್ಯೂಲ್‌ಗಳಿಲ್ಲ', 'Breadcrumb': 'ನ್ಯಾವಿಗೇಶನ್ ಮಾರ್ಗ', Messages: 'ಸಂದೇಶಗಳು', 'Open account menu': 'ಖಾತೆ ಮೆನು ತೆರೆಯಿರಿ', 'College Administration': 'ಕಾಲೇಜು ಆಡಳಿತ', 'Group of Institutions': 'ಶಿಕ್ಷಣ ಸಂಸ್ಥೆಗಳ ಗುಂಪು',
+  },
+}
+
+const LanguageContext = createContext({ language: 'en', setLanguage: () => {}, t: value => value })
+
+function readLanguage() {
+  try {
+    const saved = localStorage.getItem(LANGUAGE_KEY)
+    return LANGUAGE_OPTIONS.some(option => option.code === saved) ? saved : 'en'
+  } catch { return 'en' }
+}
+
+export function LanguageProvider({ children }) {
+  const [language, setLanguageState] = useState(readLanguage)
+  const setLanguage = code => {
+    const next = LANGUAGE_OPTIONS.some(option => option.code === code) ? code : 'en'
+    setLanguageState(next)
+    try { localStorage.setItem(LANGUAGE_KEY, next) } catch { /* Keep the current choice for this session. */ }
+  }
+
+  useEffect(() => {
+    const option = LANGUAGE_OPTIONS.find(item => item.code === language)
+    document.documentElement.lang = option?.htmlLang || 'en'
+  }, [language])
+
+  const value = useMemo(() => ({
+    language,
+    setLanguage,
+    t: text => translations[language]?.[String(text)] || extraTranslations[language]?.[String(text)] || String(text),
+  }), [language])
+
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
+}
+
+export function useLanguage() {
+  return useContext(LanguageContext)
+}

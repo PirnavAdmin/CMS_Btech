@@ -5,6 +5,8 @@ export const LAB_SAMPLE_DATA = {
     { id: 'LAB-CSE-02', name: 'Python Lab', building: 'Engineering Block A', block: 'Block A', floor: '1st Floor', room: 'A-102', capacity: 35, faculty: 'Mrs. Priya', inCharge: 'Dr. Suresh Reddy', equipment: 38, availability: 'In Use', description: 'Python programming and scripting practicals.' },
     { id: 'LAB-CSE-03', name: 'Networking Lab', building: 'Engineering Block B', block: 'Block B', floor: 'Ground Floor', room: 'B-008', capacity: 30, faculty: 'Mr. Ravi', inCharge: 'Dr. Suresh Reddy', equipment: 32, availability: 'Available', description: 'Network configuration, routing and switching practicals.' },
     { id: 'LAB-CSE-04', name: 'Project Lab', building: 'Engineering Block B', block: 'Block B', floor: '2nd Floor', room: 'B-205', capacity: 25, faculty: 'Mr. Anand', inCharge: 'Dr. Suresh Reddy', equipment: 26, availability: 'Available', description: 'Project work, demonstrations and team reviews.' },
+    { id: 'LAB-CSE-05', name: 'Database Lab', building: 'Engineering Block A', block: 'Block A', floor: '2nd Floor', room: 'A-203', capacity: 32, faculty: 'Mr. Kumar', inCharge: 'Dr. Suresh Reddy', equipment: 34, availability: 'Available', description: 'Database design, SQL and data management practicals.' },
+    { id: 'LAB-CSE-06', name: 'Cybersecurity Lab', building: 'Engineering Block B', block: 'Block B', floor: 'Ground Floor', room: 'B-010', capacity: 28, faculty: 'Mr. Ravi', inCharge: 'Dr. Suresh Reddy', equipment: 30, availability: 'Available', description: 'Secure systems, ethical hacking and network security exercises.' },
   ],
   timetable: [
     { day: 'Monday', time: '09:00-10:00', subject: 'Java', batch: 'CSE-A', faculty: 'Mr. Anand', lab: 'Programming Lab', students: 40, status: 'Upcoming' },
@@ -15,6 +17,9 @@ export const LAB_SAMPLE_DATA = {
     { day: 'Monday', time: '15:00-16:00', subject: 'Project Work', batch: 'CSE-A', faculty: 'Mr. Anand', lab: 'Project Lab', students: 25, status: 'Upcoming' },
     { day: 'Tuesday', time: '09:00-10:00', subject: 'Java', batch: 'CSE-B', faculty: 'Mr. Anand', lab: 'Programming Lab', students: 38, status: 'Upcoming' },
     { day: 'Tuesday', time: '11:00-12:00', subject: 'Network Security', batch: 'CSE-C', faculty: 'Mr. Ravi', lab: 'Networking Lab', students: 30, status: 'Upcoming' },
+    { day: 'Wednesday', time: '09:00-10:00', subject: 'Database Systems', batch: 'CSE-A', faculty: 'Mr. Kumar', lab: 'Database Lab', students: 32, status: 'Upcoming' },
+    { day: 'Wednesday', time: '11:00-12:00', subject: 'Cybersecurity Fundamentals', batch: 'CSE-C', faculty: 'Mr. Ravi', lab: 'Cybersecurity Lab', students: 28, status: 'Upcoming' },
+    { day: 'Thursday', time: '13:00-14:00', subject: 'Database Systems', batch: 'CSE-B', faculty: 'Mr. Kumar', lab: 'Database Lab', students: 30, status: 'Upcoming' },
   ],
   equipment: [
     { id: 'PC-001', name: 'Desktop Computer', brand: 'Dell', model: 'OptiPlex 7010', serial: 'DL-PC-001', quantity: 40, purchaseDate: '2024-06-15', warranty: '2027-06-14', location: 'Programming Lab', condition: 'Good', availability: 'Available' },
@@ -24,6 +29,8 @@ export const LAB_SAMPLE_DATA = {
     { id: 'PRN-001', name: 'Printer', brand: 'Brother', model: 'HL-L2370DN', serial: 'BR-PRN-001', quantity: 2, purchaseDate: '2022-11-01', warranty: '2025-10-31', location: 'Project Lab', condition: 'Needs Repair', availability: 'Unavailable' },
     { id: 'UPS-001', name: 'UPS', brand: 'APC', model: 'BX1100C', serial: 'AP-UPS-001', quantity: 48, purchaseDate: '2023-04-10', warranty: '2026-04-09', location: 'All laboratories', condition: 'Good', availability: 'Available' },
     { id: 'UPS-049', name: 'UPS', brand: 'APC', model: 'BX1100C', serial: 'AP-UPS-049', quantity: 6, purchaseDate: '2022-05-04', warranty: '2025-05-03', location: 'Programming Lab', condition: 'Needs Repair', availability: 'Unavailable' },
+    { id: 'DB-001', name: 'Database Server', brand: 'Dell', model: 'PowerEdge T150', serial: 'DL-DB-001', quantity: 2, purchaseDate: '2024-02-12', warranty: '2027-02-11', location: 'Database Lab', condition: 'Good', availability: 'Available' },
+    { id: 'FW-001', name: 'Firewall Appliance', brand: 'Fortinet', model: 'FortiGate 60F', serial: 'FT-FW-001', quantity: 4, purchaseDate: '2024-03-08', warranty: '2027-03-07', location: 'Cybersecurity Lab', condition: 'Good', availability: 'Available' },
   ],
   maintenance: [
     { id: 'MT-2026-015', item: 'Desktop PC-012', equipmentId: 'PC-001', lab: 'Programming Lab', priority: 'High', reported: '28 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Suresh', status: 'In Progress', description: 'System not starting after power interruption.', resolution: '' },
@@ -31,6 +38,7 @@ export const LAB_SAMPLE_DATA = {
     { id: 'MT-2026-010', item: 'UPS UPS-049', equipmentId: 'UPS-049', lab: 'Programming Lab', priority: 'High', reported: '21 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Suresh', status: 'Pending', description: 'Battery backup is below expected runtime.', resolution: '' },
     { id: 'MT-2026-009', item: 'Desktop PC-021', equipmentId: 'PC-021', lab: 'Python Lab', priority: 'Low', reported: '20 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Pending assignment', status: 'Pending', description: 'Keyboard key is intermittently unresponsive.', resolution: '' },
     { id: 'MT-2026-007', item: 'Projector PR-001', equipmentId: 'PR-001', lab: 'Programming Lab', priority: 'Medium', reported: '18 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Pending assignment', status: 'Pending', description: 'Display flickers after extended use.', resolution: '' },
+    { id: 'MT-2026-016', item: 'Firewall Appliance FW-001', equipmentId: 'FW-001', lab: 'Cybersecurity Lab', priority: 'Medium', reported: '30 Nov 2026', reportedBy: 'Ravi Kumar', technician: 'Suresh', status: 'Assigned', description: 'Firmware update and configuration health check required.', resolution: '' },
   ],
   stock: [
     { item: 'HDMI Cables', category: 'AV accessories', available: 12, unit: 'pieces', minimum: 5, used: 3, status: 'In Stock' },
@@ -38,11 +46,14 @@ export const LAB_SAMPLE_DATA = {
     { item: 'Ethernet Cables', category: 'Networking', available: 18, unit: 'pieces', minimum: 10, used: 6, status: 'In Stock' },
     { item: 'Keyboard', category: 'Computer accessories', available: 3, unit: 'pieces', minimum: 5, used: 7, status: 'Low Stock' },
     { item: 'Mouse', category: 'Computer accessories', available: 15, unit: 'pieces', minimum: 5, used: 4, status: 'In Stock' },
+    { item: 'Patch Cables', category: 'Networking', available: 6, unit: 'pieces', minimum: 8, used: 5, status: 'Low Stock' },
   ],
   stockRequests: [],
   practicals: [
     { subject: 'Java Programming', batch: 'CSE-A', faculty: 'Mr. Anand', lab: 'Programming Lab', time: '09:00-10:00', students: 40, requiredSystems: 40, materials: ['40 desktop systems', 'Java JDK', 'Projector', 'Practical manuals'], checklist: ['Switch on all 40 computers', 'Check Java JDK installation', 'Verify internet connectivity', 'Check projector and display', 'Arrange practical manuals', 'Confirm faculty requirements'], checked: [], status: 'Preparation pending', remarks: '' },
     { subject: 'Python Programming', batch: 'CSE-B', faculty: 'Mrs. Priya', lab: 'Python Lab', time: '10:00-11:00', students: 35, requiredSystems: 35, materials: ['35 desktop systems', 'Python 3', 'Projector'], checklist: ['Check Python installation', 'Verify network access', 'Test projector'], checked: [], status: 'Preparation pending', remarks: '' },
+    { subject: 'Database Systems', batch: 'CSE-A', faculty: 'Mr. Kumar', lab: 'Database Lab', time: '09:00-10:00', students: 32, requiredSystems: 32, materials: ['32 desktop systems', 'Database server', 'SQL workbooks'], checklist: ['Start the database server', 'Verify SQL client access', 'Check all student workstations', 'Prepare SQL workbooks'], checked: [], status: 'Preparation pending', remarks: '' },
+    { subject: 'Cybersecurity Fundamentals', batch: 'CSE-C', faculty: 'Mr. Ravi', lab: 'Cybersecurity Lab', time: '11:00-12:00', students: 28, requiredSystems: 28, materials: ['28 desktop systems', 'Firewall appliance', 'Network patch cables'], checklist: ['Check isolated lab network', 'Verify firewall test configuration', 'Inspect patch cables', 'Confirm student workstation access'], checked: [], status: 'Preparation pending', remarks: '' },
   ],
   safety: [
     { item: 'Fire extinguisher', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Pass', note: 'Available; pressure gauge in range.' },
@@ -51,5 +62,7 @@ export const LAB_SAMPLE_DATA = {
     { item: 'Emergency exit', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Pass', note: 'Exit clear and signage visible.' },
     { item: 'Cable management', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Attention', note: 'Secure loose cables near row 2.' },
     { item: 'Laboratory cleanliness', area: 'Programming Lab', checked: '29 Nov 2026', status: 'Pass', note: 'Benches clear; floor clean.' },
+    { item: 'Network isolation', area: 'Cybersecurity Lab', checked: '30 Nov 2026', status: 'Pass', note: 'Practical network is separated from the campus production network.' },
+    { item: 'Server ventilation', area: 'Database Lab', checked: '30 Nov 2026', status: 'Pass', note: 'Server cabinet vents are clear and cooling is operational.' },
   ],
 }
