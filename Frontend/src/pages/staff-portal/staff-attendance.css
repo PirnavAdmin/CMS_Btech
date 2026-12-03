@@ -76,7 +76,7 @@
 .sa-table th { padding: 9px 11px; background: var(--table-head, var(--surface-soft)); color: var(--text-secondary); font-size: 9px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .sa-table td { padding: 8px 11px; border-top: 1px solid var(--border); color: var(--text-primary); font-size: 11px; vertical-align: middle; }
 .sa-table td strong { font-weight: 650; }
-.sa-table-message { padding: 26px 12px !important; color: var(--text-secondary) !important; text-align: center; }
+.sa-table-message { padding: 16px 12px; color: var(--text-secondary); text-align: center; }
 .sa-status { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); font-size: 9px; font-weight: 700; white-space: nowrap; }
 .sa-status--present { color: #176b49; background: #e5f4eb; }
 .sa-status--late { color: #8a5a10; background: #fff1d6; }

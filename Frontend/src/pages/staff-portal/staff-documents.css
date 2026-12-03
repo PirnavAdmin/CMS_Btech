@@ -51,7 +51,7 @@
 .sd-action { display: inline-flex; align-items: center; gap: 5px; color: var(--brand); font-size: 11px; font-weight: 650; text-decoration: none; }
 .sd-action:hover { text-decoration: underline; }
 .sd-no-file { color: var(--text-muted); font-size: 10px; }
-.sd-empty-state { display: grid; justify-items: center; padding: 34px 18px; text-align: center; color: var(--text-secondary); font-size: 12px; }
+.sd-empty-state { display: grid; justify-items: center; padding: 16px 12px; text-align: center; color: var(--text-secondary); font-size: 12px; }
 .sd-empty-state > span { width: 46px; height: 46px; margin-bottom: 10px; font-size: 20px; }
 .sd-empty-state h3 { margin: 0; color: var(--text-primary); font-size: 14px; }
 .sd-empty-state p { max-width: 520px; margin: 6px 0 0; line-height: 1.55; }

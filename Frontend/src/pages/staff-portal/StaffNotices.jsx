@@ -5,7 +5,10 @@ import { getAccessToken } from '../../auth/auth'
 import './staff-notices.css'
 
 const SAMPLE_NOTICES = [
-  { id: 'NT-01', title: 'Monthly Laboratory Safety Inspection Schedule', category: 'Safety', priority: 'High', author: 'Campus Operations', date: '05 Dec 2026', deadline: '06 Dec 2026', attachment: 'Safety_Checklist_Dec2026.pdf', summary: 'Complete the monthly fire extinguisher and electrical panel checklist across assigned blocks.', body: 'All staff members must inspect fire extinguishers, first-aid kits, and emergency exits across assigned blocks and submit inspection logs by 5:00 PM.', pinned: true, read: false },
+  { id: 'NT-01', title: 'Laboratory Safety Inspection Reminder', category: 'Safety', priority: 'High', author: 'Sample notice', date: 'This week', deadline: 'Please check your assigned schedule', attachment: '', summary: 'Review the fire extinguisher, first-aid kit and emergency-exit checklist for your assigned area.', body: 'Sample reminder: review the safety checklist for your assigned area and record any items that need attention. Confirm the schedule with your supervisor before carrying out an inspection.', pinned: true, read: false },
+  { id: 'NT-02', title: 'Practical Room Readiness', category: 'Laboratory', priority: 'Normal', author: 'Sample notice', date: 'This week', deadline: 'Before your next assigned session', attachment: '', summary: 'Check room access, equipment availability and required materials before the next practical session.', body: 'Sample reminder: check that the assigned room is accessible and report equipment or material shortages through the usual department process.', pinned: false, read: false },
+  { id: 'NT-03', title: 'Attendance Record Review', category: 'Administrative', priority: 'Normal', author: 'Sample notice', date: 'This week', deadline: 'Review when convenient', attachment: '', summary: 'Please review your recent attendance entries and contact HR if you notice a discrepancy.', body: 'Sample reminder: verify your recent check-in and check-out entries in the portal. Contact HR through the established channel if anything needs correction.', pinned: false, read: false },
+  { id: 'NT-04', title: 'Consumables and Stock Register', category: 'Stores', priority: 'Info', author: 'Sample notice', date: 'This week', deadline: 'During your next stock check', attachment: '', summary: 'Keep the consumables register up to date and report items that are running low.', body: 'Sample reminder: reconcile recently issued consumables with the department register and notify the store team about low-stock items.', pinned: false, read: true },
 ]
 
 const formatShortDate = value => {
@@ -46,6 +49,7 @@ const mapNotice = row => {
 
 export default function StaffNotices() {
   const [notices, setNotices] = useState([])
+  const [showingSampleNotices, setShowingSampleNotices] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('All')
@@ -61,17 +65,28 @@ export default function StaffNotices() {
     let active = true
     async function load() {
       if (!getAccessToken()) {
-        if (active) { setNotices(SAMPLE_NOTICES); setLoading(false) }
+        if (active) { setNotices(SAMPLE_NOTICES); setShowingSampleNotices(true); setLoading(false) }
         return
       }
       setLoading(true)
       setError('')
+      setShowingSampleNotices(false)
       try {
         const rows = await announcementsApi.list({ page: 1, pageSize: 100 })
         if (!active) return
-        setNotices((Array.isArray(rows) ? rows : []).map(mapNotice))
+        const liveNotices = (Array.isArray(rows) ? rows : []).map(mapNotice)
+        if (liveNotices.length) {
+          setNotices(liveNotices)
+        } else {
+          setNotices(SAMPLE_NOTICES)
+          setShowingSampleNotices(true)
+        }
       } catch (err) {
-        if (active) setError(err?.message || 'Unable to load notices.')
+        if (active) {
+          setError(err?.message || 'Unable to load notices.')
+          setNotices(SAMPLE_NOTICES)
+          setShowingSampleNotices(true)
+        }
       } finally {
         if (active) setLoading(false)
       }
@@ -141,6 +156,7 @@ export default function StaffNotices() {
         </div>
       </div>
 
+      {showingSampleNotices && <p className="nt-sample-note" role="status"><strong>Sample notices · Demo only</strong> These temporary reminders are for preview and are not official college circulars.</p>}
       {error && <p className="nt-empty" role="alert">{error}</p>}
       {loading ? <p className="nt-empty" role="status">Loading announcements…</p> : (
         <ul className="nt-list">

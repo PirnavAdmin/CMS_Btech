@@ -22,7 +22,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .me-eyebrow { margin: 0; color: var(--me-muted); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
@@ -68,7 +68,7 @@
 .me-btn { min-height: 35px; padding: 7px 12px; border: 1px solid var(--me-line); border-radius: 8px; background: transparent; color: var(--me-text); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
 .me-btn:disabled { opacity: .45; cursor: not-allowed; }
 .me-btn.me-primary { border-color: var(--me-accent); background: var(--me-accent); color: var(--text-on-dark, #fff); }
-.me-empty { margin: 0; padding: 30px 16px; border: 1px dashed var(--me-line); border-radius: 12px; color: var(--me-muted); text-align: center; font-size: 13px; }
+.me-empty { margin: 0; padding: 16px 12px; border: 1px dashed var(--me-line); border-radius: 12px; color: var(--me-muted); text-align: center; font-size: 13px; }
 
 .me-overlay { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(8 20 40 / 55%); }
 .me-dialog { display: flex; width: min(520px, 100%); max-height: 90vh; flex-direction: column; gap: 12px; overflow: auto; padding: 20px; border: 1px solid var(--me-line); border-radius: 14px; background: var(--me-card); color: var(--me-text); box-shadow: 0 18px 60px rgb(8 20 40 / 22%); }
