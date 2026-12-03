@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { authenticatedRequest } from '../../api/apiEndpoints'
 import StudentAssignments from './StudentAssignments'
@@ -30,4 +31,29 @@ test('shows the API error and retries without substituting sample assignments', 
   await screen.findByText('Access denied')
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   await screen.findByText('No assignments have been published for you.')
+})
+
+test('uploads the PDF to the student assignment endpoint and confirms the assigned faculty', async () => {
+  authenticatedRequest.mockResolvedValueOnce({ data: [{
+    id: 42, title: 'Circuit analysis', subjectName: 'Electronics', facultyName: 'Tharun',
+    startDate: '2020-01-01', dueDate: '2099-01-01', submissionDeadline: '2099-01-02',
+    submissionStatus: 'Pending',
+  }] }).mockResolvedValueOnce({ data: { id: 42, submissionStatus: 'Submitted' } })
+
+  render(<StudentAssignments />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Submit PDF' }))
+  const dialog = within(screen.getByRole('dialog'))
+  const file = new File(['%PDF-'], 'work.pdf', { type: 'application/pdf' })
+  const user = userEvent.setup()
+  await user.upload(dialog.getByLabelText('PDF file (up to 5 MB)'), file)
+  await user.click(dialog.getByRole('button', { name: 'Submit PDF' }))
+
+  await screen.findByText('Submitted to Tharun.')
+  const [url, request] = authenticatedRequest.mock.calls[1]
+  expect(url).toBe('/api/v1/student-portal/assignments/42/submission')
+  expect(request.method).toBe('POST')
+  expect([...request.body.keys()]).toEqual(['file'])
+  expect(request.body.get('file').name).toBe('work.pdf')
+  fireEvent.click(screen.getByRole('tab', { name: 'Submitted Assignments' }))
+  expect(screen.getByText('Circuit analysis')).toBeTruthy()
 })

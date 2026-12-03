@@ -1,0 +1,89 @@
+using BTech.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using MySqlConnector;
+
+namespace BTech.Settings;
+
+[ApiController]
+[Authorize]
+[Route("api/v1/college-settings/global")]
+public sealed class CollegeGlobalSettingsController : ControllerBase
+{
+    private readonly CollegeGlobalSettingsStore _store;
+    private readonly ILogger<CollegeGlobalSettingsController> _logger;
+
+    public CollegeGlobalSettingsController(IConfiguration configuration, ILogger<CollegeGlobalSettingsController> logger)
+    {
+        _store = new CollegeGlobalSettingsStore(configuration);
+        _logger = logger;
+    }
+
+    private async Task<IActionResult> Run(string action, long? requestedCollegeId, Func<long, long, CancellationToken, Task<object>> op, CancellationToken ct = default)
+    {
+        try
+        {
+            var collegeId = CollegeDataScope.Resolve(HttpContext, requestedCollegeId, required: true)!.Value;
+            var actorId = CollegeDataScope.Actor(HttpContext);
+            var data = await op(collegeId, actorId, ct);
+            return Ok(new { success = true, message = $"{action} completed successfully.", data });
+        }
+        catch (ContractException ex)
+        {
+            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
+        }
+        catch (MySqlException ex) when (ex.Number is 1213 or 1205)
+        {
+            _logger.LogWarning(ex, "Transient database error during {Action}. TraceId={TraceId}", action, HttpContext.TraceIdentifier);
+            return Conflict(new { success = false, message = "A concurrent global settings update occurred. Please retry." });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Global settings action {Action} failed. TraceId={TraceId}", action, HttpContext.TraceIdentifier);
+            return StatusCode(500, new { success = false, message = "Global settings operation failed.", correlationId = HttpContext.TraceIdentifier });
+        }
+    }
+
+    [HttpGet("number-series")]
+    public Task<IActionResult> ListNumberSeries([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("List number series", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.ListNumberSeriesAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpGet("number-series/{seriesId}")]
+    public Task<IActionResult> GetNumberSeries(string seriesId, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get number series", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetNumberSeriesAsync(resolvedCollege, seriesId, ct);
+        }, cancellationToken);
+
+    [HttpPut("number-series/{seriesId}")]
+    public Task<IActionResult> SaveNumberSeries(
+        string seriesId,
+        [FromBody] NumberSeriesUpdateRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update number series", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveNumberSeriesAsync(resolvedCollege, actorId, seriesId, request, ct),
+        cancellationToken);
+
+    [HttpGet("attendance-policy")]
+    public Task<IActionResult> GetAttendancePolicy([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get attendance policy", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetAttendancePolicyAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpPut("attendance-policy")]
+    public Task<IActionResult> SaveAttendancePolicy(
+        [FromBody] AttendancePolicyUpdateRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update attendance policy", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveAttendancePolicyAsync(resolvedCollege, actorId, request, ct),
+        cancellationToken);
+}

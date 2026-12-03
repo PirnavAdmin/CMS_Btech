@@ -2307,3 +2307,18 @@ export const feeReimbursementApi = {
   studentSummary: async ({ collegeId, academicYearId } = {}) =>
     dataResponse(await request(withQuery(endpoint('/api/v1/fee-reimbursements/student-summary'), { collegeId, academicYearId }), { silentStatuses: [404] })),
 };
+
+export const globalSettingsApi = {
+  listNumberSeries: async (collegeId) =>
+    listData(await request(withQuery(endpoint('/api/v1/college-settings/global/number-series'), { collegeId }))),
+  getNumberSeries: async (seriesId, collegeId) =>
+    dataResponse(await request(withQuery(endpoint(`/api/v1/college-settings/global/number-series/${encodeURIComponent(seriesId)}`), { collegeId }))),
+  saveNumberSeries: async (seriesId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/number-series/${encodeURIComponent(seriesId)}`), { collegeId }), 'PUT', payload)),
+  getPolicies: async (collegeId) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }))),
+  getAttendancePolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), options)),
+  saveAttendancePolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), 'PUT', payload)),
+};

@@ -66,6 +66,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
+  const sidebarNavigation = navigation.filter(item => item.key !== 'my-profile')
 
   const closeMenu = () => {
     menuRef.current?.removeAttribute('open')
@@ -113,7 +114,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
 
         <nav className="sidebar-navigation">
           <p className="sidebar-section-label">MY WORKSPACE</p>
-          {navigation.map(item => {
+          {sidebarNavigation.map(item => {
             const Icon = item.icon
             return (
               <NavLink

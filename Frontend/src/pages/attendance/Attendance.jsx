@@ -21,7 +21,7 @@ import TablePaginationImports_default from '../../components/TablePagination'
 import ExportMenuImports_default from '../../components/ExportMenu'
 import ViewDialogImports_default from '../../components/ViewDialog'
 import { useAcademic as AcademicContextImports_useAcademic } from '../../context/AcademicContext'
-import { facultyMasterApi as apiEndpointsImports_facultyMasterApi } from '../../api/apiEndpoints'
+import { facultyMasterApi as apiEndpointsImports_facultyMasterApi, globalSettingsApi as apiEndpointsImports_globalSettingsApi } from '../../api/apiEndpoints'
 import attendanceServiceImports_default from '../../services/attendanceService'
 import studentServiceImports_default from '../../services/studentService'
 import facultyServiceImports_default from '../../services/facultyService'
@@ -191,6 +191,28 @@ function Attendance() {
 
   // Shortage list state
   const [allProfiles, setAllProfiles] = useCollegeState([])
+  const [attendancePolicy, setAttendancePolicy] = useState({ minAttendancePercent: 75, condonationAttendancePercent: 65 })
+  const minThreshold = Number(attendancePolicy.minAttendancePercent) || 75
+  const criticalThreshold = Number.isFinite(Number(attendancePolicy.condonationAttendancePercent))
+    ? Number(attendancePolicy.condonationAttendancePercent)
+    : 65
+
+  useEffect(() => {
+    if (!selectedCollegeId || typeof apiEndpointsImports_globalSettingsApi?.getAttendancePolicy !== 'function') return undefined
+    let active = true
+    Promise.resolve(apiEndpointsImports_globalSettingsApi.getAttendancePolicy(selectedCollegeId, { silentStatuses: [403, 404] }))
+      .then(policy => {
+        if (!active || !policy) return
+        const minPct = Number(policy.minAttendancePercent)
+        const critPct = Number(policy.condonationAttendancePercent)
+        setAttendancePolicy({
+          minAttendancePercent: Number.isFinite(minPct) && minPct >= 40 && minPct <= 99 ? minPct : 75,
+          condonationAttendancePercent: Number.isFinite(critPct) && critPct >= 0 && critPct <= 99 ? critPct : 65,
+        })
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [selectedCollegeId])
 
   const notify = useCallback((msg,type='success')=>setToast(msg,type),[setToast])
 
@@ -839,8 +861,10 @@ function Attendance() {
     }
     return [...totals.values()]
   }
-  const shortageStudents = studentAttendance.filter(row => row.rate < 75 && matchesStudent(row)).map(row => ({
-    ...row, deficit: 75 - row.rate, recovery: Math.ceil((75 * row.total - 100 * row.present) / 25),
+  const shortageStudents = studentAttendance.filter(row => row.rate < minThreshold && matchesStudent(row)).map(row => ({
+    ...row,
+    deficit: minThreshold - row.rate,
+    recovery: minThreshold < 100 ? Math.max(0, Math.ceil((minThreshold * row.total - 100 * row.present) / (100 - minThreshold))) : 0,
   }))
   const shortagePageCount = Math.max(1, Math.ceil(shortageStudents.length / pageSize))
   const shortagePage = Math.min(currentPage, shortagePageCount)
@@ -1021,7 +1045,7 @@ function Attendance() {
             className={`attendance-tab ${activeTab === 'shortage' ? 'active' : ''}`}
             onClick={() => { if (!savingSession && confirmDiscard()) { setMarkingStudents(originalRoster.current); setActiveTab('shortage') } }}
           >
-            <FiAlertTriangle /> Shortage List (&lt;75%)
+            <FiAlertTriangle /> Shortage List (&lt;{minThreshold}%)
           </button>
         </nav>
 
@@ -1403,7 +1427,7 @@ function Attendance() {
                                 <span className="text-danger font-semibold">{session.absentCount} A</span>
                               </td>
                               <td>
-                                <span className={`erp-status-badge erp-status-badge--${rate >= 75 ? 'active' : 'pending'}`}>
+                                <span className={`erp-status-badge erp-status-badge--${rate >= minThreshold ? 'active' : 'pending'}`}>
                                   <i aria-hidden="true" />
                                   {rate==null?'Unavailable':rate+'%'}
                                 </span>
@@ -1448,8 +1472,8 @@ function Attendance() {
             </div>
             {reportView === 'subject' && <article className="erp-card"><ReportTable rows={subjectAttendance} empty="No confirmed subject sessions." columns={[
               ['Subject', row => row.subject], ['Code', row => row.code], ['Faculty', row => row.faculty], ['Conducted Sessions', row => row.sessions],
-              ['Present Marks', row => row.present], ['Absent Marks', row => row.absent], ['Attendance', row => <AttendanceRateBadge rate={row.rate} />],
-              ['Status', row => row.rate == null ? 'Unavailable' : row.rate < 75 ? 'Below threshold' : 'Meets threshold'],
+              ['Present Marks', row => row.present], ['Absent Marks', row => row.absent], ['Attendance', row => <AttendanceRateBadge rate={row.rate} minThreshold={minThreshold} />],
+              ['Status', row => row.rate == null ? 'Unavailable' : row.rate < minThreshold ? 'Below threshold' : 'Meets threshold'],
             ]} /></article>}
             {['daily', 'weekly', 'monthly'].includes(reportView) && !reportLoading && !reportError && <article className="erp-card">
               <div className="erp-card-header"><label>{reportView === 'monthly' ? 'Month' : reportView === 'weekly' ? 'Week starting' : 'Date'}
@@ -1460,7 +1484,7 @@ function Attendance() {
               </label></div>
               <ReportTable rows={matrixRows} columns={matrixColumns} empty="No confirmed attendance for this period." />
             </article>}
-            {reportView === 'student' && !reportLoading && !reportError && <article className="erp-card"><div className="erp-card-header"><div><h2 className="erp-card-title">Student Attendance Report</h2><p className="erp-card-subtitle">Student-wise attendance calculated from all recorded subject sessions.</p></div><label>Student<select value={reportStudent} onChange={event=>setReportStudent(event.target.value)}><option value="">All students</option>{studentAttendance.map(row=><option value={row.id} key={row.id}>{row.name} · {row.rollNumber}</option>)}</select></label></div><ReportTable rows={filteredStudentAttendance} empty="No student attendance records available." columns={[['Roll Number', row => row.rollNumber], ['Student', row => row.name], ['Course / Branch', row => `${row.course} | ${row.branch}`], ['Present / Total', row => `${row.present} / ${row.total}`], ['Attendance', row => <AttendanceRateBadge rate={row.rate} criticalThreshold={65} />], ['Action', row => <button type="button" className="erp-btn erp-btn--icon" title="View Student Report" aria-label="View Student Report" onClick={() => setSelectedStudentReport(row)}><FiEye /></button>]]} /></article>}
+            {reportView === 'student' && !reportLoading && !reportError && <article className="erp-card"><div className="erp-card-header"><div><h2 className="erp-card-title">Student Attendance Report</h2><p className="erp-card-subtitle">Student-wise attendance calculated from all recorded subject sessions.</p></div><label>Student<select value={reportStudent} onChange={event=>setReportStudent(event.target.value)}><option value="">All students</option>{studentAttendance.map(row=><option value={row.id} key={row.id}>{row.name} · {row.rollNumber}</option>)}</select></label></div><ReportTable rows={filteredStudentAttendance} empty="No student attendance records available." columns={[['Roll Number', row => row.rollNumber], ['Student', row => row.name], ['Course / Branch', row => `${row.course} | ${row.branch}`], ['Present / Total', row => `${row.present} / ${row.total}`], ['Attendance', row => <AttendanceRateBadge rate={row.rate} minThreshold={minThreshold} criticalThreshold={criticalThreshold} />], ['Action', row => <button type="button" className="erp-btn erp-btn--icon" title="View Student Report" aria-label="View Student Report" onClick={() => setSelectedStudentReport(row)}><FiEye /></button>]]} /></article>}
           </section>
         )}
 
@@ -1474,10 +1498,10 @@ function Attendance() {
                 ['Course / Branch', row => row.course + ' / ' + row.branch],
                 ['Semester / Section', row => [row.semester, row.section].filter(Boolean).join(' / ')],
                 ['Conducted', row => row.total], ['Attended', row => row.present],
-                ['Attendance', row => <AttendanceRateBadge rate={Number(row.rate.toFixed(2))} />],
+                ['Attendance', row => <AttendanceRateBadge rate={Number(row.rate.toFixed(2))} minThreshold={minThreshold} />],
                 ['Deficit', row => row.deficit.toFixed(2) + ' pp'],
                 ['Sessions Needed', row => row.recovery],
-                ['Status', row => <StatusBadge status={row.rate < 65 ? 'Danger' : 'Warning'} label={row.rate < 65 ? 'Critical' : 'Shortage'} />],
+                ['Status', row => <StatusBadge status={row.rate < criticalThreshold ? 'Danger' : 'Warning'} label={row.rate < criticalThreshold ? 'Critical' : 'Shortage'} />],
                 ['Actions', row => <button type="button" className="erp-btn erp-btn--icon" aria-label={'View attendance for ' + row.name} onClick={() => setSelectedStudentReport(row)}><FiEye /></button>],
               ]} />
             {shortagePageCount > 1 && <TablePagination page={shortagePage} totalPages={shortagePageCount} onPageChange={setCurrentPage} />}
@@ -1493,8 +1517,8 @@ function Attendance() {
             onClose={() => setSelectedStudentReport(null)}
           >
             <div className="attendance-student-detail">
-              <div className="attendance-student-metric"><small>Attendance</small><strong className={selectedStudentReport.rate < 65 ? 'text-danger' : selectedStudentReport.rate < 75 ? 'text-warning' : 'text-success'}>{Number(selectedStudentReport.rate.toFixed(2))}%</strong><StatusBadge status={selectedStudentReport.rate >= 75 ? 'Active' : selectedStudentReport.rate >= 65 ? 'Warning' : 'Danger'} label={selectedStudentReport.rate >= 75 ? 'Eligible' : selectedStudentReport.rate >= 65 ? 'Shortage' : 'Critical'} /></div>
-              <InfoCard icon={FiCalendar} title="Attendance Summary" items={[{ label: 'Classes attended', value: selectedStudentReport.present ?? 0 }, { label: 'Classes recorded', value: selectedStudentReport.total ?? 0 }, { label: 'Required attendance', value: '75%' }, { label: 'Shortfall', value: `${Math.max(0, 75 - Number(selectedStudentReport.rate || 0))}%` }]} />
+              <div className="attendance-student-metric"><small>Attendance</small><strong className={selectedStudentReport.rate < criticalThreshold ? 'text-danger' : selectedStudentReport.rate < minThreshold ? 'text-warning' : 'text-success'}>{Number(selectedStudentReport.rate.toFixed(2))}%</strong><StatusBadge status={selectedStudentReport.rate >= minThreshold ? 'Active' : selectedStudentReport.rate >= criticalThreshold ? 'Warning' : 'Danger'} label={selectedStudentReport.rate >= minThreshold ? 'Eligible' : selectedStudentReport.rate >= criticalThreshold ? 'Shortage' : 'Critical'} /></div>
+              <InfoCard icon={FiCalendar} title="Attendance Summary" items={[{ label: 'Classes attended', value: selectedStudentReport.present ?? 0 }, { label: 'Classes recorded', value: selectedStudentReport.total ?? 0 }, { label: 'Required attendance', value: `${minThreshold}%` }, { label: 'Shortfall', value: `${Math.max(0, minThreshold - Number(selectedStudentReport.rate || 0))}%` }]} />
             </div>
             {[['Subject-wise attendance', 'subject'], ['Monthly trends', 'month']].map(([title, field]) => <section key={field}>
               <h3>{title}</h3>
@@ -1510,10 +1534,10 @@ function Attendance() {
   )
 }
 
-function AttendanceRateBadge({ rate, criticalThreshold = null }) {
+function AttendanceRateBadge({ rate, minThreshold = 75, criticalThreshold = null }) {
   const percentage = knownAttendanceRate(rate)
   if (percentage == null) return <span className="erp-status-badge">Unavailable</span>
-  const tone = percentage >= 75 ? 'active' : criticalThreshold !== null && percentage < criticalThreshold ? 'rejected' : 'pending'
+  const tone = percentage >= minThreshold ? 'active' : criticalThreshold !== null && percentage < criticalThreshold ? 'rejected' : 'pending'
   return <span className={`erp-status-badge erp-status-badge--${tone}`}><i aria-hidden="true" />{`${percentage}%`}</span>
 }
 

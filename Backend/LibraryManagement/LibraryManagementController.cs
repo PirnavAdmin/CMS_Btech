@@ -59,14 +59,37 @@ public sealed class LibraryManagementController : ControllerBase
             return StatusCode(500, new { success = false, message = "Library operation failed. Check the server log and library SQL setup.", correlationId = HttpContext.TraceIdentifier });
         }
     }
+    private bool IsStudentLibraryReader => CollegeDataScope.HasRole(HttpContext, "STUDENT");
+
+    private async Task<long?> ResolveLibraryStudentAsync(long collegeId, long? requestedStudentId)
+    {
+        if (!IsStudentLibraryReader) return requestedStudentId;
+
+        var userId = Actor();
+        var students = await _store.Query("""
+            SELECT student_id FROM students
+            WHERE user_id=@userId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL
+            LIMIT 2
+            """, new { userId, collegeId });
+        LibraryStore.Require(students.Count == 1, "Your account is not linked to one active student record.", 404);
+        var studentId = (long)students[0].student_id;
+        LibraryStore.Require(requestedStudentId is null || requestedStudentId == studentId,
+            "You can only access your own library records.", 403);
+        Response.Headers.CacheControl = "no-store";
+        return studentId;
+    }
+
     private static void Page(int page, int pageSize) => LibraryStore.Require(page >= 1 && pageSize is >= 1 and <= 200 && page <= 1000000, "page must be 1–1000000 and pageSize must be 1–200.");
 
     [HttpGet("categories")]
     public Task<IActionResult> Categories([FromQuery] long collegeId, [FromQuery] string? search = null, [FromQuery] bool? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List categories", async () =>
     {
         College(collegeId); Page(page, pageSize);
-        return await _store.Query("""
-            SELECT * FROM library_categories WHERE college_id=@collegeId AND (@status IS NULL OR status=@status)
+        var studentView = IsStudentLibraryReader;
+        if (studentView) status = true;
+        var columns = studentView ? "category_id, category_code, category_name, description, status" : "*";
+        return await _store.Query($"""
+            SELECT {columns} FROM library_categories WHERE college_id=@collegeId AND (@status IS NULL OR status=@status)
             AND (@search IS NULL OR category_name LIKE @term OR category_code LIKE @term)
             ORDER BY category_id DESC LIMIT @pageSize OFFSET @offset
             """, new { collegeId, status, search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
@@ -88,13 +111,19 @@ public sealed class LibraryManagementController : ControllerBase
     public Task<IActionResult> Books([FromQuery] long collegeId, [FromQuery] long? categoryId = null, [FromQuery] string? search = null, [FromQuery] bool? status = null, [FromQuery] bool availableOnly = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List books", async () =>
     {
         College(collegeId); Page(page, pageSize);
-        return await _store.Query("""
-            SELECT b.*,c.category_name FROM library_books b JOIN library_categories c ON c.category_id=b.category_id
+        var studentView = IsStudentLibraryReader;
+        if (studentView) status = true;
+        var columns = studentView
+            ? "b.book_id,b.category_id,b.isbn,b.accession_no,b.title,b.author,b.publisher,b.edition,b.publication_year,b.language,b.available_copies,b.shelf_location,b.description,b.status"
+            : "b.*";
+        return await _store.Query($"""
+            SELECT {columns},c.category_name FROM library_books b JOIN library_categories c ON c.category_id=b.category_id
             WHERE b.college_id=@collegeId AND (@categoryId IS NULL OR b.category_id=@categoryId)
+            AND (@studentView=0 OR (c.college_id=b.college_id AND c.status=1))
             AND (@status IS NULL OR b.status=@status) AND (@availableOnly=0 OR (b.available_copies>0 AND b.status=1 AND c.status=1))
             AND (@search IS NULL OR b.title LIKE @term OR b.author LIKE @term OR b.isbn LIKE @term OR b.accession_no LIKE @term)
             ORDER BY b.book_id DESC LIMIT @pageSize OFFSET @offset
-            """, new { collegeId, categoryId, status, availableOnly, search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
+            """, new { collegeId, categoryId, status, availableOnly, studentView, search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
     });
     [HttpGet("books/{id:long}")]
     public Task<IActionResult> Book(long id, [FromQuery] long collegeId) => Run("Get book", async () => (object)await _store.One("library_books", "book_id", id, College(collegeId)));
@@ -113,16 +142,21 @@ public sealed class LibraryManagementController : ControllerBase
     {
         College(collegeId); Page(page, pageSize); status = LibraryStore.Optional(status)?.ToUpperInvariant();
         LibraryStore.Require(status == null || new[] { "ISSUED", "RETURNED", "OVERDUE", "LOST", "CANCELLED" }.Contains(status), "Invalid issue status.");
-        return await _store.Query("""
-            SELECT i.*,b.title,b.accession_no,
+        studentId = await ResolveLibraryStudentAsync(collegeId, studentId);
+        var studentView = IsStudentLibraryReader;
+        var columns = studentView
+            ? "i.issue_id,i.book_id,i.issue_date,i.due_date,i.return_date,i.status,b.author"
+            : "i.*";
+        return await _store.Query($"""
+            SELECT {columns},b.title,b.accession_no,
             CASE WHEN i.status='ISSUED' AND i.due_date<CURDATE() THEN 'OVERDUE' ELSE i.status END AS effective_status,
             CASE WHEN i.status IN ('ISSUED','OVERDUE','RETURNED') THEN GREATEST(DATEDIFF(COALESCE(i.return_date,CURDATE()),i.due_date),0) ELSE 0 END AS overdue_days
             FROM library_issues i JOIN library_books b ON b.book_id=i.book_id
-            WHERE i.college_id=@collegeId AND (@studentId IS NULL OR i.student_id=@studentId) AND (@bookId IS NULL OR i.book_id=@bookId)
+            WHERE i.college_id=@collegeId AND (@studentView=0 OR b.college_id=i.college_id) AND (@studentId IS NULL OR i.student_id=@studentId) AND (@bookId IS NULL OR i.book_id=@bookId)
             AND (@returnsOnly=0 OR i.status='RETURNED')
             AND (@status IS NULL OR (CASE WHEN i.status='ISSUED' AND i.due_date<CURDATE() THEN 'OVERDUE' ELSE i.status END)=@status)
             ORDER BY i.issue_id DESC LIMIT @pageSize OFFSET @offset
-            """, new { collegeId, studentId, bookId, status, returnsOnly, pageSize, offset = (page - 1) * pageSize });
+            """, new { collegeId, studentId, bookId, status, returnsOnly, studentView, pageSize, offset = (page - 1) * pageSize });
     }
     [HttpGet("issues")]
     public Task<IActionResult> Issues([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List issues", () => IssueList(collegeId, studentId, bookId, status, false, page, pageSize));
@@ -142,13 +176,19 @@ public sealed class LibraryManagementController : ControllerBase
     {
         College(collegeId); Page(page, pageSize); status = LibraryStore.Optional(status)?.ToUpperInvariant();
         LibraryStore.Require(status == null || new[] { "UNPAID", "PARTIALLY_PAID", "PAID", "WAIVED" }.Contains(status), "Invalid fine status.");
-        return await _store.Query("""
-            SELECT f.*,i.student_id,i.book_id,CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
+        studentId = await ResolveLibraryStudentAsync(collegeId, studentId);
+        var studentView = IsStudentLibraryReader;
+        var columns = studentView
+            ? "f.fine_id,f.issue_id,f.fine_reason,f.fine_amount,f.paid_amount,f.status,f.assessed_date,f.paid_date,f.payment_method,i.book_id"
+            : "f.*,i.student_id,i.book_id";
+        return await _store.Query($"""
+            SELECT {columns},CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
             FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id
-            WHERE f.college_id=@collegeId AND (@studentId IS NULL OR i.student_id=@studentId)
+            WHERE f.college_id=@collegeId AND (@studentView=0 OR i.college_id=f.college_id)
+            AND (@studentId IS NULL OR i.student_id=@studentId)
             AND (@issueId IS NULL OR f.issue_id=@issueId) AND (@status IS NULL OR f.status=@status)
             ORDER BY f.fine_id DESC LIMIT @pageSize OFFSET @offset
-            """, new { collegeId, studentId, issueId, status, pageSize, offset = (page - 1) * pageSize });
+            """, new { collegeId, studentId, issueId, status, studentView, pageSize, offset = (page - 1) * pageSize });
     });
     [HttpGet("fines/{id:long}")]
     public Task<IActionResult> Fine(long id, [FromQuery] long collegeId) => Run("Get fine", async () =>
@@ -452,7 +492,21 @@ public sealed class LibraryManagementController : ControllerBase
     public Task<IActionResult> Settings([FromQuery] long collegeId) => Run("Get library settings", async () =>
     {
         College(collegeId);
-        return await _store.GetSettings(collegeId);
+        if (!IsStudentLibraryReader) return await _store.GetSettings(collegeId);
+
+        try
+        {
+            var settings = await _store.Query("""
+                SELECT library_name,opening_time,closing_time,max_student_books,borrowing_days
+                FROM library_settings WHERE college_id=@collegeId
+                """, new { collegeId });
+            return settings.Count == 0 ? new { } : (object)settings[0];
+        }
+        catch (MySqlException ex) when (ex.Number == 1146)
+        {
+            // Settings are optional for the student portal on older databases.
+            return new { };
+        }
     });
 
     [HttpPost("settings")]
