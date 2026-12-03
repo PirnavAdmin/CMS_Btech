@@ -9,10 +9,10 @@ vi.mock('../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: (_
 const actionState = vi.hoisted(() => ({allowed:true, denied:[]}))
 const myProfile = vi.hoisted(() => vi.fn())
 const academic = vi.hoisted(() => ({ selectedCollegeId: 1, selectedAcademicYearId: 10, courses: [], branches: [], semesters: [], sections: [], scopeRecords: rows => rows.filter(row => String(row.collegeId) === String(academic.selectedCollegeId)) }))
-vi.mock('../api/apiEndpoints', () => ({ API_BASE_URL: '', authenticatedRequest: transport, studentProfileApi: {getMyProfile:myProfile} }))
+vi.mock('../api/apiEndpoints', () => ({ API_BASE_URL: '', authenticatedRequest: transport, studentProfileApi: {getMyProfile:myProfile}, lookupIndianPincode: vi.fn(), profileApi: {} }))
 vi.mock('../context/AcademicContext', () => ({ useAcademic: () => academic }))
 vi.mock('../layouts/DashboardLayout', () => ({ default: ({children}) => <div>{children}</div> }))
-vi.mock('../auth/auth', () => ({ getUserRole: () => roleState.role, getUserCollegeId: () => '' }))
+vi.mock('../auth/auth', () => ({ getUserRole: () => roleState.role, getUserCollegeId: () => '', getAccessToken: () => '', signOut: vi.fn() }))
 vi.mock('../components/SearchableSelect', async importOriginal => ({ ...await importOriginal(), ProjectSelect: props => <select {...props} /> }))
 vi.mock('../services/academicService',()=>({default:{getDepartments:async()=>[]}}))
 vi.mock('../services/roomService',()=>({default:{getRooms:async()=>[]}}))
@@ -22,6 +22,7 @@ import LiveExaminationWorkspace from '../pages/examinations/LiveExaminationWorks
 import { GradeConfiguration, CGPACalculatorPage } from '../pages/examinations/grade-result-management/GradeResultManagement'
 import { loadExaminationData, scheduleConflict } from '../services/examinationWorkspaceService'
 import { LibraryWorkspace, MeetingsEventsWorkspace, PlacementWorkspace } from '../pages/campus/CampusWorkspace'
+import LibrarianWorkspace from '../pages/librarian/LibrarianWorkspace'
 
 const response = data => ({ success: true, data })
 const scope = { collegeId: 1, academicYearId: 10 }
@@ -241,6 +242,39 @@ describe('campus screens with institutional data',()=>{
     expect((await api.loadMeetingsEvents(scope)).events[0].registeredCount).toBe(1)
     transport.mockImplementation(url => urlPath(url).endsWith('/registrations') ? Promise.reject(new Error('Unavailable')) : Promise.resolve(response(urlPath(url) === '/api/v1/events' ? [{ eventId: 8, academicYearId: 10, eventName: 'Workshop' }] : [])))
     expect((await api.loadMeetingsEvents(scope)).events[0].registeredCount).toBeNull()
+  })
+})
+
+describe('librarian directory and inventory screens', () => {
+  it('creates a server-backed book category from the librarian screen', async () => {
+    transport.mockResolvedValue(response([{ category_id: 4, college_id: 1, category_code: 'CS', category_name: 'Computer Science', description: 'Computing', status: 1 }]))
+    render(<LibrarianWorkspace screen="book-categories" />)
+    await screen.findByText('Computer Science')
+    fireEvent.click(screen.getByRole('button', { name: 'Add category' }))
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'MATH' } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mathematics' } })
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Applied mathematics' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(transport.mock.calls.some(([, options]) => options.method === 'POST' && JSON.parse(options.body).categoryCode === 'MATH')).toBe(true))
+    expect(JSON.parse(transport.mock.calls.find(([, options]) => options.method === 'POST')[1].body)).toMatchObject({ collegeId: 1, categoryCode: 'MATH', categoryName: 'Mathematics', status: true })
+  })
+  it('registers individual inventory copies using a real catalog book ID', async () => {
+    transport.mockImplementation((url, options = {}) => {
+      const path = urlPath(url)
+      if (path === '/api/v1/library/books') return Promise.resolve(response([{ book_id: 8, college_id: 1, title: 'Catalog Title', author: 'Writer', status: 1 }]))
+      if (path === '/api/v1/library/inventory' && options.method === 'POST') return Promise.resolve(response({ inventory_id: 11 }))
+      return Promise.resolve(response([]))
+    })
+    render(<LibrarianWorkspace screen="inventory" />)
+    await screen.findByText('No registered copies')
+    fireEvent.click(screen.getByRole('button', { name: 'Add copy' }))
+    fireEvent.change(screen.getByLabelText('Catalog book'), { target: { value: '8' } })
+    fireEvent.change(screen.getByLabelText('Copy accession number'), { target: { value: 'ACC-11' } })
+    fireEvent.change(screen.getByLabelText('Shelf / rack location'), { target: { value: 'A-2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save copy' }))
+    await waitFor(() => expect(transport.mock.calls.some(([url, options]) => urlPath(url) === '/api/v1/library/inventory' && options.method === 'POST')).toBe(true))
+    const create = transport.mock.calls.find(([url, options]) => urlPath(url) === '/api/v1/library/inventory' && options.method === 'POST')
+    expect(JSON.parse(create[1].body)).toMatchObject({ collegeId: 1, bookId: 8, accessionNo: 'ACC-11', shelfLocation: 'A-2', condition: 'Available' })
   })
 })
 

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { FiBell, FiBook, FiBookOpen, FiBriefcase, FiCalendar, FiCheckSquare, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiEdit3, FiFileText, FiGrid, FiMessageSquare, FiMenu, FiSearch, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { useScreenAccess } from '../../../auth/ScreenAccess.jsx'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../../auth/auth.js'
@@ -12,6 +12,7 @@ import FacultyBreadcrumbs from './FacultyBreadcrumbs.jsx'
 import './FacultyPortalLayout.css'
 
 const SIDEBAR_STORAGE_KEY = 'pirnav-faculty-sidebar-collapsed'
+const SIDEBAR_SCROLL_STORAGE_KEY = 'pirnav-faculty-sidebar-scroll-top'
 const sidebarIcons = {
   dashboard: FiGrid, students: FiUsers, subjects: FiBook, syllabus: FiBookOpen,
   attendance: FiCheckSquare, 'my-attendance': FiClock, marks: FiEdit3,
@@ -24,7 +25,10 @@ const sidebarIcons = {
 
 export default function FacultyPortalLayout({ children, title = 'Teaching Faculty' }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { canView } = useScreenAccess()
+  const navigationRef = useRef(null)
+  const pendingNavigationScroll = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true')
@@ -45,6 +49,34 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
     return next
   })
 
+  useLayoutEffect(() => {
+    const navigation = navigationRef.current
+    if (!navigation) return
+    let savedPosition = 0
+    try { savedPosition = Number(sessionStorage.getItem(SIDEBAR_SCROLL_STORAGE_KEY)) || 0 } catch { /* Storage may be unavailable in restricted browsing contexts. */ }
+    if (pendingNavigationScroll.current !== null) savedPosition = pendingNavigationScroll.current
+    const previousBehavior = navigation.style.scrollBehavior
+    navigation.style.scrollBehavior = 'auto'
+    navigation.scrollTop = savedPosition
+    pendingNavigationScroll.current = null
+    requestAnimationFrame(() => {
+      if (navigation.isConnected) navigation.style.scrollBehavior = previousBehavior
+    })
+  }, [location.pathname])
+
+  const rememberNavigationScroll = event => {
+    if (pendingNavigationScroll.current !== null) return
+    try { sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(event.currentTarget.scrollTop)) } catch { /* The sidebar remains usable without session storage. */ }
+  }
+
+  const preserveNavigationScroll = event => {
+    const navigation = navigationRef.current
+    if (!navigation) return
+    const position = navigation.scrollTop
+    try { sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(position)) } catch { /* The sidebar remains usable without session storage. */ }
+    if (event.currentTarget.pathname !== location.pathname) pendingNavigationScroll.current = position
+  }
+
   return <div className={`faculty-portal-shell${collapsed ? ' is-sidebar-collapsed' : ''}`}>
     <button className={`faculty-shell-scrim${menuOpen ? ' is-visible' : ''}`} type="button" onClick={() => setMenuOpen(false)} aria-label="Close navigation" tabIndex={menuOpen ? 0 : -1} />
     <aside className={`faculty-shell-sidebar${menuOpen ? ' is-open' : ''}${collapsed ? ' is-collapsed' : ''}`} aria-label="Teaching Faculty navigation">
@@ -54,9 +86,9 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
         <button className="faculty-shell-collapse" type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button>
         <button className="faculty-shell-close" type="button" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><FiX /></button>
       </div>
-      <nav className="faculty-shell-navigation">
+      <nav ref={navigationRef} onScroll={rememberNavigationScroll} className="faculty-shell-navigation">
         <p className="faculty-shell-section-label">My workspace</p>
-        {sidebarNav.map(([key, label]) => { const Icon = sidebarIcons[key] || FiGrid; return <NavLink key={key} to={`/faculty-portal/${key}`} onClick={() => { setMenuOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `faculty-shell-link${isActive ? ' is-active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink> })}
+        {sidebarNav.map(([key, label]) => { const Icon = sidebarIcons[key] || FiGrid; return <NavLink key={key} to={`/faculty-portal/${key}`} onClick={event => { preserveNavigationScroll(event); setMenuOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `faculty-shell-link${isActive ? ' is-active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink> })}
       </nav>
     </aside>
     <div className="faculty-shell-main">
