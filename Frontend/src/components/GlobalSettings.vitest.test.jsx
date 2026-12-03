@@ -127,3 +127,19 @@ test('loading, empty and failed context are distinct and failed context can retr
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(access.retry).toHaveBeenCalledOnce()
 })
+
+test('Global Settings renders attendance policy card and context actions', async () => {
+  render(<Harness overrides={{
+    selectedAcademicYearId: '10',
+    academicYears: [
+      { id: '9', name: '2026-27', status: 'Active', isCurrent: true },
+      { id: '10', name: '2025-26', status: 'Active', isCurrent: false },
+    ],
+  }} />)
+  expect(screen.getByRole('link', { name: /Configure Attendance Policy/ }).getAttribute('href')).toBe('/settings/attendance-policy')
+  expect(screen.queryByRole('link', { name: /Configure Notifications/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh Context' }))
+  expect(access.retry).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: 'Reset to Active Year' }))
+  await waitFor(() => expect(access.apply).toHaveBeenCalledWith('7', '9'))
+})
