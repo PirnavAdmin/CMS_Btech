@@ -310,3 +310,302 @@ BEGIN
  ORDER BY requestedAt DESC,id DESC;
 END$$
 DELIMITER ;
+
+-- Requires the Teaching Faculty self-service allocation view and scope procedures.
+CREATE TABLE IF NOT EXISTS tf_course_assignments (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    college_id BIGINT NOT NULL,
+    faculty_id BIGINT NOT NULL,
+    allocation_id BIGINT NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    details JSON NOT NULL,
+    INDEX ix_tf_course_assignment_owner (college_id, faculty_id, allocation_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS tf_course_assignment_students (
+    assignment_id BIGINT NOT NULL,
+    student_id BIGINT NOT NULL,
+    submission JSON NULL,
+    PRIMARY KEY (assignment_id, student_id),
+    INDEX ix_tf_course_assignment_student (student_id, assignment_id),
+    CONSTRAINT fk_tf_course_assignment_roster
+        FOREIGN KEY (assignment_id) REFERENCES tf_course_assignments(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS tf_course_assignment_files (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    assignment_id BIGINT NOT NULL,
+    student_id BIGINT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    content MEDIUMBLOB NOT NULL,
+    CONSTRAINT fk_tf_course_assignment_file
+        FOREIGN KEY (assignment_id) REFERENCES tf_course_assignments(id) ON DELETE CASCADE,
+    CONSTRAINT fk_tf_course_assignment_submission_file
+        FOREIGN KEY (assignment_id, student_id)
+        REFERENCES tf_course_assignment_students(assignment_id, student_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS tf_course_assignment_grading (
+    college_id BIGINT NOT NULL,
+    faculty_id BIGINT NOT NULL,
+    thresholds JSON NOT NULL,
+    PRIMARY KEY (college_id, faculty_id)
+) ENGINE=InnoDB;
+
+DELIMITER $$
+DROP PROCEDURE IF EXISTS sp_tf_self_assignment_list$$
+CREATE PROCEDURE sp_tf_self_assignment_list(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_faculty BIGINT;
+    DECLARE v_year BIGINT;
+    CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+    SELECT a.id,a.status,a.details,allocation.academic_year_name AS AcademicYear,
+        (SELECT JSON_ARRAYAGG(r.student_id) FROM tf_course_assignment_students r WHERE r.assignment_id=a.id) AS StudentIds,
+        (SELECT JSON_OBJECTAGG(r.student_id,JSON_SET(COALESCE(r.submission,JSON_OBJECT('status','Pending')),'$.files',
+            COALESCE((SELECT JSON_ARRAYAGG(JSON_OBJECT('id',f.id,'name',f.file_name,'size',OCTET_LENGTH(f.content)))
+                FROM tf_course_assignment_files f WHERE f.assignment_id=r.assignment_id AND f.student_id=r.student_id),JSON_ARRAY())))
+            FROM tf_course_assignment_students r WHERE r.assignment_id=a.id) AS Submissions,
+        (SELECT JSON_ARRAYAGG(JSON_OBJECT('id',f.id,'name',f.file_name,'size',OCTET_LENGTH(f.content)))
+            FROM tf_course_assignment_files f WHERE f.assignment_id=a.id AND f.student_id IS NULL) AS ReferenceFiles
+    FROM tf_course_assignments a JOIN vw_tf_self_allocations allocation
+        ON allocation.allocation_id=a.allocation_id AND allocation.college_id=a.college_id AND allocation.faculty_id=a.faculty_id
+    WHERE a.college_id=p_college AND a.faculty_id=v_faculty AND allocation.academic_year_id=v_year
+        AND (p_campus IS NULL OR allocation.campus_id=p_campus) AND (p_id IS NULL OR a.id=p_id)
+    ORDER BY a.id DESC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_assignment_lock$$
+CREATE PROCEDURE sp_tf_self_assignment_lock(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT,
+    IN p_campus BIGINT, IN p_year BIGINT, OUT v_allocation BIGINT, OUT v_details JSON)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_faculty BIGINT;
+    DECLARE v_year BIGINT;
+    CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+    SET v_allocation=NULL;
+    SELECT a.allocation_id,a.details INTO v_allocation,v_details
+    FROM tf_course_assignments a JOIN vw_tf_self_allocations allocation
+        ON allocation.allocation_id=a.allocation_id AND allocation.college_id=a.college_id AND allocation.faculty_id=a.faculty_id
+    WHERE a.id=p_id AND a.college_id=p_college AND a.faculty_id=v_faculty AND allocation.academic_year_id=v_year
+        AND (p_campus IS NULL OR allocation.campus_id=p_campus)
+    FOR UPDATE;
+    IF v_allocation IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_assignment_save$$
+CREATE PROCEDURE sp_tf_self_assignment_save(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT,
+    IN p_campus BIGINT, IN p_year BIGINT, IN p_allocation BIGINT, IN p_status VARCHAR(20), IN p_details JSON, IN p_students JSON)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_faculty BIGINT;
+    DECLARE v_year BIGINT;
+    DECLARE v_id BIGINT;
+    DECLARE v_section BIGINT;
+    DECLARE v_previous BIGINT;
+    DECLARE v_previous_details JSON;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+    START TRANSACTION;
+    SET v_id=p_id;
+    IF v_id IS NOT NULL THEN
+        CALL sp_tf_self_assignment_lock(p_user,p_college,v_id,p_campus,p_year,v_previous,v_previous_details);
+        IF v_previous<>p_allocation THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_CONFLICT'; END IF;
+    END IF;
+    SELECT section_id INTO v_section FROM vw_tf_self_allocations
+    WHERE allocation_id=p_allocation AND faculty_id=v_faculty AND college_id=p_college AND academic_year_id=v_year
+        AND (p_campus IS NULL OR campus_id=p_campus);
+    IF v_section IS NULL OR EXISTS(
+        SELECT 1 FROM JSON_TABLE(p_students,'$[*]' COLUMNS(student_id BIGINT PATH '$')) requested
+        WHERE NOT EXISTS(
+            SELECT 1 FROM student_section_assignments r JOIN students s ON s.student_id=r.student_id
+            WHERE r.student_id=requested.student_id AND r.section_id=v_section AND r.academic_year_id=v_year
+                AND r.status=1 AND r.removed_at IS NULL AND s.college_id=p_college
+                AND s.academic_year_id=v_year AND s.status=1 AND s.deleted_at IS NULL)
+        AND NOT EXISTS(SELECT 1 FROM tf_course_assignment_students prior
+            WHERE prior.assignment_id=v_id AND prior.student_id=requested.student_id)
+    ) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_INVALID'; END IF;
+
+    IF v_id IS NULL THEN
+        INSERT INTO tf_course_assignments(college_id,faculty_id,allocation_id,status,details)
+        VALUES(p_college,v_faculty,p_allocation,p_status,p_details);
+        SET v_id=LAST_INSERT_ID();
+    ELSE
+        IF EXISTS(
+            SELECT 1 FROM tf_course_assignment_students s WHERE s.assignment_id=v_id AND (
+                (NOT EXISTS(SELECT 1 FROM JSON_TABLE(p_students,'$[*]' COLUMNS(student_id BIGINT PATH '$')) requested
+                    WHERE requested.student_id=s.student_id)
+                    AND (s.submission IS NOT NULL OR EXISTS(SELECT 1 FROM tf_course_assignment_files f
+                        WHERE f.assignment_id=s.assignment_id AND f.student_id=s.student_id)))
+                OR (JSON_TYPE(JSON_EXTRACT(s.submission,'$.marks')) IN ('INTEGER','DOUBLE','DECIMAL')
+                    AND CAST(JSON_UNQUOTE(JSON_EXTRACT(s.submission,'$.marks')) AS DECIMAL(12,4)) >
+                        CAST(JSON_UNQUOTE(JSON_EXTRACT(p_details,'$.maxMarks')) AS DECIMAL(12,4)))
+            )
+        ) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_CONFLICT'; END IF;
+        UPDATE tf_course_assignments SET details=p_details,status=p_status WHERE id=v_id;
+        DELETE s FROM tf_course_assignment_students s WHERE s.assignment_id=v_id
+            AND NOT EXISTS(SELECT 1 FROM JSON_TABLE(p_students,'$[*]' COLUMNS(student_id BIGINT PATH '$')) requested
+                WHERE requested.student_id=s.student_id);
+    END IF;
+    INSERT INTO tf_course_assignment_students(assignment_id,student_id)
+    SELECT v_id,requested.student_id FROM JSON_TABLE(p_students,'$[*]' COLUMNS(student_id BIGINT PATH '$')) requested
+    WHERE NOT EXISTS(SELECT 1 FROM tf_course_assignment_students s WHERE s.assignment_id=v_id AND s.student_id=requested.student_id);
+    COMMIT;
+    SELECT v_id;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_assignment_change$$
+CREATE PROCEDURE sp_tf_self_assignment_change(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT,
+    IN p_campus BIGINT, IN p_year BIGINT, IN p_status VARCHAR(20))
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_allocation BIGINT;
+    DECLARE v_details JSON;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    START TRANSACTION;
+    CALL sp_tf_self_assignment_lock(p_user,p_college,p_id,p_campus,p_year,v_allocation,v_details);
+    IF p_status IS NULL THEN DELETE FROM tf_course_assignments WHERE id=p_id;
+    ELSE UPDATE tf_course_assignments SET status=p_status WHERE id=p_id;
+    END IF;
+    COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_assignment_submission$$
+CREATE PROCEDURE sp_tf_self_assignment_submission(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT,
+    IN p_student BIGINT, IN p_campus BIGINT, IN p_year BIGINT, IN p_submission JSON)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_allocation BIGINT;
+    DECLARE v_details JSON;
+    DECLARE v_status VARCHAR(20);
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    START TRANSACTION;
+    CALL sp_tf_self_assignment_lock(p_user,p_college,p_id,p_campus,p_year,v_allocation,v_details);
+    IF NOT EXISTS(SELECT 1 FROM tf_course_assignment_students WHERE assignment_id=p_id AND student_id=p_student)
+        THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+    IF JSON_TYPE(JSON_EXTRACT(p_submission,'$.marks')) IN ('INTEGER','DOUBLE','DECIMAL') AND
+        CAST(JSON_UNQUOTE(JSON_EXTRACT(p_submission,'$.marks')) AS DECIMAL(12,4)) >
+        CAST(JSON_UNQUOTE(JSON_EXTRACT(v_details,'$.maxMarks')) AS DECIMAL(12,4))
+        THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_INVALID'; END IF;
+    SET v_status=JSON_UNQUOTE(JSON_EXTRACT(p_submission,'$.status'));
+    IF v_status IN ('Submitted','Late') THEN
+        SET v_status=IF(LEFT(JSON_UNQUOTE(JSON_EXTRACT(p_submission,'$.submittedAt')),10) >
+            JSON_UNQUOTE(JSON_EXTRACT(v_details,'$.submissionDeadline')),'Late','Submitted');
+    END IF;
+    UPDATE tf_course_assignment_students SET submission=JSON_SET(p_submission,'$.status',v_status)
+    WHERE assignment_id=p_id AND student_id=p_student;
+    COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_assignment_grading$$
+CREATE PROCEDURE sp_tf_self_assignment_grading(IN p_user BIGINT, IN p_college BIGINT, IN p_thresholds JSON)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_faculty BIGINT;
+    CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+    IF p_thresholds IS NOT NULL THEN
+        INSERT INTO tf_course_assignment_grading(college_id,faculty_id,thresholds)
+        VALUES(p_college,v_faculty,p_thresholds) ON DUPLICATE KEY UPDATE thresholds=p_thresholds;
+    END IF;
+    SELECT (SELECT g.thresholds FROM tf_course_assignment_grading g WHERE g.college_id=p_college AND g.faculty_id=v_faculty) AS Thresholds;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_assignment_upload$$
+CREATE PROCEDURE sp_tf_self_assignment_upload(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT,
+    IN p_student BIGINT, IN p_campus BIGINT, IN p_year BIGINT, IN p_name VARCHAR(255), IN p_bytes MEDIUMBLOB)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_allocation BIGINT;
+    DECLARE v_details JSON;
+    DECLARE v_file BIGINT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    START TRANSACTION;
+    CALL sp_tf_self_assignment_lock(p_user,p_college,p_id,p_campus,p_year,v_allocation,v_details);
+    IF p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM tf_course_assignment_students WHERE assignment_id=p_id AND student_id=p_student)
+        THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+    INSERT INTO tf_course_assignment_files(assignment_id,student_id,file_name,content)
+    VALUES(p_id,p_student,p_name,p_bytes);
+    SET v_file=LAST_INSERT_ID();
+    COMMIT;
+    SELECT v_file;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_self_assignment_file$$
+CREATE PROCEDURE sp_tf_self_assignment_file(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT,
+    IN p_file BIGINT, IN p_delete BOOLEAN, IN p_campus BIGINT, IN p_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_allocation BIGINT;
+    DECLARE v_details JSON;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    START TRANSACTION;
+    CALL sp_tf_self_assignment_lock(p_user,p_college,p_id,p_campus,p_year,v_allocation,v_details);
+    IF NOT EXISTS(SELECT 1 FROM tf_course_assignment_files WHERE id=p_file AND assignment_id=p_id)
+        THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+    IF p_delete THEN DELETE FROM tf_course_assignment_files WHERE id=p_file AND assignment_id=p_id;
+    ELSE SELECT file_name AS FileName,content FROM tf_course_assignment_files WHERE id=p_file AND assignment_id=p_id;
+    END IF;
+    COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_student_assignment_owner$$
+CREATE PROCEDURE sp_tf_student_assignment_owner(IN p_user BIGINT, IN p_college BIGINT, OUT v_student BIGINT, OUT v_year BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+    SET v_student=NULL;
+    SELECT MAX(s.student_id),MAX(s.academic_year_id) INTO v_student,v_year
+    FROM students s JOIN users u ON u.user_id=s.user_id AND u.college_id=s.college_id AND u.status=1 AND u.deleted_at IS NULL
+    WHERE s.user_id=p_user AND s.college_id=p_college AND s.status=1 AND s.deleted_at IS NULL
+      AND (u.academic_year_restricted=0 OR EXISTS(
+        SELECT 1 FROM user_academic_year_access y WHERE y.user_id=p_user AND y.college_id=p_college AND y.academic_year_id=s.academic_year_id))
+    HAVING COUNT(*)=1;
+    IF v_student IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_student_assignments$$
+CREATE PROCEDURE sp_tf_student_assignments(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_student BIGINT;
+    DECLARE v_year BIGINT;
+    CALL sp_tf_student_assignment_owner(p_user,p_college,v_student,v_year);
+    SELECT a.id,a.status,a.details,allocation.academic_year_name AS AcademicYear,
+        allocation.subject_name AS SubjectName,f.faculty_name AS FacultyName,
+        JSON_UNQUOTE(JSON_EXTRACT(r.submission,'$.status')) AS SubmissionStatus,
+        (SELECT JSON_ARRAYAGG(JSON_OBJECT('id',artifact.id,'name',artifact.file_name,'size',OCTET_LENGTH(artifact.content)))
+            FROM tf_course_assignment_files artifact WHERE artifact.assignment_id=a.id AND artifact.student_id IS NULL) AS ReferenceFiles
+    FROM tf_course_assignments a JOIN tf_course_assignment_students r ON r.assignment_id=a.id AND r.student_id=v_student
+    JOIN vw_tf_self_allocations allocation ON allocation.allocation_id=a.allocation_id
+        AND allocation.college_id=a.college_id AND allocation.faculty_id=a.faculty_id
+    JOIN faculty f ON f.faculty_id=a.faculty_id
+    WHERE a.college_id=p_college AND a.status='Published' AND allocation.academic_year_id=v_year
+      AND (p_id IS NULL OR a.id=p_id)
+      AND EXISTS(SELECT 1 FROM student_section_assignments roster
+        WHERE roster.student_id=v_student AND roster.section_id=allocation.section_id AND roster.academic_year_id=v_year
+          AND roster.status=1 AND roster.removed_at IS NULL)
+    ORDER BY a.id DESC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tf_student_assignment_file$$
+CREATE PROCEDURE sp_tf_student_assignment_file(IN p_user BIGINT, IN p_college BIGINT, IN p_id BIGINT, IN p_file BIGINT)
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE v_student BIGINT;
+    DECLARE v_year BIGINT;
+    DECLARE v_name VARCHAR(255);
+    DECLARE v_bytes MEDIUMBLOB;
+    CALL sp_tf_student_assignment_owner(p_user,p_college,v_student,v_year);
+    SELECT artifact.file_name,artifact.content INTO v_name,v_bytes
+    FROM tf_course_assignment_files artifact
+    JOIN tf_course_assignments a ON a.id=artifact.assignment_id AND a.college_id=p_college AND a.status='Published'
+    JOIN tf_course_assignment_students r ON r.assignment_id=a.id AND r.student_id=v_student
+    JOIN vw_tf_self_allocations allocation ON allocation.allocation_id=a.allocation_id
+        AND allocation.college_id=a.college_id AND allocation.faculty_id=a.faculty_id
+    WHERE a.id=p_id AND artifact.id=p_file AND artifact.student_id IS NULL AND allocation.academic_year_id=v_year
+      AND EXISTS(SELECT 1 FROM student_section_assignments roster
+        WHERE roster.student_id=v_student AND roster.section_id=allocation.section_id AND roster.academic_year_id=v_year
+          AND roster.status=1 AND roster.removed_at IS NULL);
+    IF v_name IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+    SELECT v_name AS FileName,v_bytes AS Content;
+END$$
+DELIMITER ;

@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://direct-colored-consider-prospect.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://mic-modified-upgrade-hunting.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -544,7 +544,7 @@ export const campusApi = {
   }),
 }
 
-const blobRequest = async (url, options = {}, retried = false) => {
+export const blobRequest = async (url, options = {}, retried = false) => {
   const token = getAccessToken()
   let response
   try { response = await fetch(url, { ...options, headers: { 'ngrok-skip-browser-warning': 'true', ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) } }) }
@@ -738,7 +738,7 @@ export async function login({ identifier, password, rememberMe = false }) {
     })
   } catch {
     notifyApiUnavailable()
-    throw new AuthRequestError('We’re having trouble signing you in right now. Please try again shortly.')
+    throw new AuthRequestError('Weâ€™re having trouble signing you in right now. Please try again shortly.')
   }
   const body = await readBody(response)
   if (!response.ok || body?.success === false) {
@@ -747,11 +747,11 @@ export async function login({ identifier, password, rememberMe = false }) {
       ? 'The email, mobile number, or password is incorrect.'
       : response.status === 429
         ? 'Too many sign-in attempts. Please wait a moment and try again.'
-        : 'We couldn’t sign you in right now. Please try again.'
+        : 'We couldnâ€™t sign you in right now. Please try again.'
     throw new AuthRequestError(message, response.status || 400)
   }
   const data = body?.data
-  if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldn’t complete sign in. Please try again.')
+  if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldnâ€™t complete sign in. Please try again.')
 
   const roleValue = data.roles ?? data.role
   return {
@@ -761,6 +761,7 @@ export async function login({ identifier, password, rememberMe = false }) {
       id: data.userId,
       name: data.fullName,
       role: normalizeFrontendRole(roleValue),
+      designation: data.designation || undefined,
       collegeId: data.collegeId,
       mustChangePassword: data.mustChangePassword,
       profileCompleted: data.profileCompleted !== false,
@@ -800,7 +801,7 @@ const normalizeProfile = (source) => {
 export const profileApi = {
   getProfile: async () => {
     const response = await request(API_ENDPOINTS.profile.get)
-    if (!response?.data) throw new Error('We couldn’t load your profile right now. Please try again.')
+    if (!response?.data) throw new Error('We couldnâ€™t load your profile right now. Please try again.')
     return { ...normalizeProfile(response.data), profileCompleted: response.data.profileCompleted ?? response.data.isProfileCompleted }
   },
   updateProfile: async (profile, { clearBlankAddresses = false } = {}) => {
@@ -1898,11 +1899,23 @@ export const studentExaminationApi = {
   },
 }
 
-// Read-only student announcements. Student audience/college targeting must be
-// applied by the authenticated API; callers never submit a student identity.
-export const studentAnnouncementsApi = {
+// Read-only + read-state portal announcements API. Backend enforces college
+// isolation and role/academic audience targeting from the authenticated user.
+export const announcementsApi = {
   list: async params => listData(await request(withQuery(endpoint('/api/v1/announcements'), params))),
-  get: async id => normalizeRecord(await request(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}`))),
+  get: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}`), params))),
+  markRead: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/read`), params), { method: 'PATCH' })),
+  markAllRead: async params => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/read-all'), params), { method: 'PATCH' })),
+  listManage: async params => listData(await request(withQuery(endpoint('/api/v1/announcements/manage'), params))),
+  create: async (payload, params) => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/manage'), params), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
+  update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
+  updateStatus: async (id, status, collegeId) => normalizeRecord(await request(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}/status`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(collegeId ? { collegeId: Number(collegeId) } : {}) }) })),
+  remove: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'DELETE' })),
+}
+
+export const studentAnnouncementsApi = {
+  list: async params => announcementsApi.list(params),
+  get: async id => announcementsApi.get(id),
 }
 
 export async function lookupIndianPostOffices(pincode) {

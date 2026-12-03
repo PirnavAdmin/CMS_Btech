@@ -174,9 +174,9 @@ export const FACULTY_PORTAL_MODULES = buildPortalList([
 export const LIBRARIAN_PORTAL_MODULES = buildPortalList([
   { id: 'dashboard', category: 'Library Portal — Workspace', name: 'Dashboard' },
   { id: 'my_profile', category: 'Library Portal — Workspace', name: 'My Profile' },
-  { id: 'library', category: 'Library Portal — Operations', name: 'Library Catalog & Circulation' },
-  { id: 'student_profiles', category: 'Library Portal — Operations', name: 'Student Borrowers Lookup' },
-  { id: 'faculty_directory', category: 'Library Portal — Operations', name: 'Faculty Directory' },
+  { id: 'library', category: 'Library Portal — Operations', name: 'Library Catalog & Circulation', description: 'Covers All Books, Add Book, Issue & Return, fines, inventory records, and library reports.' },
+  { id: 'student_profiles', category: 'Library Portal — Operations', name: 'Student Borrowers Lookup', description: 'Covers Student Library Accounts, All Members, and the student lookup in Issue & Return.' },
+  { id: 'faculty_directory', category: 'Library Portal — Operations', name: 'Faculty Borrowers Lookup', description: 'Covers Faculty Library Accounts and faculty results in All Members.' },
   { id: 'notifications', category: 'Library Portal — Operations', name: 'Notifications & Notices' },
 ])
 
@@ -187,7 +187,7 @@ const FACULTY_ROLE_CODES = new Set([
 ])
 const LIBRARIAN_ROLE_CODES = new Set(['LIBRARIAN', 'LIBRARY_ADMIN', 'ASSISTANT_LIBRARIAN'])
 
-const normalizeRoleCode = (role) => String(role?.code || role?.roleCode || '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+const normalizeRoleCode = (role) => String(role?.code || role?.roleCode || '').trim().toUpperCase().replace(/[\s-]+/g, '_').replace(/^COLLEGE_[1-9]\d*_/, '')
 
 export const resolvePortalScopeKey = (role) => {
   const code = normalizeRoleCode(role)

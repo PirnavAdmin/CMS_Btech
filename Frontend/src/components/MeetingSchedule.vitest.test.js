@@ -24,5 +24,26 @@ describe('meeting and event scheduling', () => {
     expect(localDay(new Date(2026, 0, 1, 0, 1))).toBe('2026-01-01')
     expect(localDay('invalid')).toBe('')
   })
+  it('validates announcement and holiday circulars', () => {
+    const notice = {
+      title: 'Sankranti Holidays',
+      description: 'College remains closed from Jan 14 to Jan 16.',
+      category: 'Holiday',
+      isHoliday: true,
+      holidayDate: '2027-01-14',
+      holidayEndDate: '2027-01-16',
+      publishedOn: '2027-01-10T09:00',
+      validTill: '2027-01-16T23:59',
+    }
+    expect(validateActivity(notice, 'announcement')).toEqual({})
+    expect(validateActivity({}, 'announcement')).toMatchObject({
+      title: expect.any(String),
+      description: expect.any(String),
+      publishedOn: expect.any(String),
+    })
+    expect(validateActivity({ ...notice, holidayDate: '' }, 'announcement').holidayDate).toBeTruthy()
+    expect(validateActivity({ ...notice, holidayEndDate: '2027-01-13' }, 'announcement').holidayEndDate).toBeTruthy()
+    expect(validateActivity({ ...notice, validTill: '2027-01-09T09:00' }, 'announcement').validTill).toBeTruthy()
+  })
 })
 

@@ -8,9 +8,12 @@ import FacultyCardSkeleton from './components/FacultyCardSkeleton.jsx'
 import FacultyEmptyState from './components/FacultyEmptyState.jsx'
 import { facultyRouteByPath, restoredFacultyScreens } from './routeConfig.js'
 import { facultyService } from './services/facultyService.js'
+import { useLiveFacultyService } from './services/liveFacultyService.js'
 import { buildAttendanceRecords, getAttendanceCounts, validateMarks } from './domain/validation.js'
 import './workspace.css'
 import SyllabusPortalView from '../../pages/portals/SyllabusPortalView.jsx'
+import FacultyAssignmentsScreen from './FacultyAssignmentsScreen.jsx'
+import MyProfile from '../../pages/profile/MyProfile.jsx'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const safeText = value => String(value ?? '')
@@ -35,40 +38,31 @@ function calculateWorkedDuration(checkInTime, checkOutTime) {
   return `${Math.floor(elapsedMinutes / 60)}h ${elapsedMinutes % 60}m`
 }
 
-function downloadFixtureDetails(record) {
-  const contents = [
-    'Digital Campus faculty portal preview',
-    'The original uploaded file is not included in local fixture data.',
-    '',
-    ...Object.entries(record).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : safeText(value)}`),
-  ].join('\r\n')
-  const filename = `${safeText(record.fileName || record.title || 'faculty-document').replace(/[^\w.-]+/g, '-')}.preview.txt`
-  const url = URL.createObjectURL(new Blob([contents], { type: 'text/plain;charset=utf-8' }))
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
-async function loadScreen(screen) {
+
+async function loadScreen(screen, liveService) {
   switch (screen) {
     case 'students': {
-      const [students, sections] = await Promise.all([
-        facultyService.getStudents({ page: 1, pageSize: 1000 }),
-        facultyService.getSections(),
-      ])
-      return { students: students.items, sections }
+      const [roster, teaching] = await Promise.all([liveService.getStudents(), liveService.getSubjects()])
+      const sections = [...new Map(teaching.allocations.map(row => {
+        const id = safeText(row.sectionId)
+        return [id, { id, name: row.sectionName, shortName: row.sectionName, courseId: safeText(row.courseId), courseName: row.courseName, branchId: safeText(row.branchId), branchName: row.branchName, semesterId: safeText(row.semesterId), semesterName: row.semesterName }]
+      }).filter(([id]) => id)).values()]
+      const assignedSectionIds = new Set(sections.map(row => row.id))
+      return { ...roster, sections, students: roster.students.filter(row => assignedSectionIds.has(safeText(row.sectionId))) }
     }
     case 'subjects': {
       const [subjectData, students] = await Promise.all([
-        facultyService.getSubjects(),
-        facultyService.getStudents({ page: 1, pageSize: 1000 }),
+        liveService.getSubjects(),
+        liveService.getStudents().catch(error => {
+          if (error.status === 403) return { students: [] }
+          throw error
+        }),
       ])
-      return { ...subjectData, students: students.items }
+      return { ...subjectData, students: students.students }
     }
     case 'my-attendance': return { myAttendance: await facultyService.getMyAttendance() }
-    case 'timetable': return facultyService.getTimetable()
+    case 'timetable': return liveService.getTimetable()
     case 'attendance': {
       const [sessions, students, sections, assignments, myAttendance, shortageAlerts] = await Promise.all([
         facultyService.getAttendanceSessions(),
@@ -87,20 +81,19 @@ async function loadScreen(screen) {
       ])
       return { assessments, students: students.items }
     }
-    case 'exams': return facultyService.getExams()
+    case 'exams': return liveService.getExams()
     case 'electives': return facultyService.getElectives()
     case 'materials': {
       const [materials, allocations] = await Promise.all([
-        facultyService.getStudyMaterials(),
-        facultyService.getSubjects(),
+        liveService.getStudyMaterials(),
+        liveService.getSubjects(),
       ])
       return { materials, allocations: allocations.allocations }
     }
     case 'leave': return facultyService.getLeaveData()
-    case 'documents': return facultyService.getDocuments()
+    case 'documents': return liveService.getDocuments()
     case 'meetings': return facultyService.getMeetingsAndEvents()
-    case 'profile': return facultyService.getProfile()
-    case 'notifications': return facultyService.getNotifications()
+    case 'notifications': return liveService.getNotifications()
     default: return null
   }
 }
@@ -133,7 +126,11 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
   const [ascending, setAscending] = useState(true)
   const [student, setStudent] = useState(null)
   const [tab, setTab] = useState('Overview')
-  const sections = data.sections.filter(row => data.students.some(item => item.sectionId === row.id))
+  const sections = data.sections
+  const courseSections = sections
+  const branchSections = sections.filter(row => !courseId || safeText(row.courseId) === courseId)
+  const semesterSections = branchSections.filter(row => !branchId || safeText(row.branchId) === branchId)
+  const sectionOptions = semesterSections.filter(row => !semesterId || safeText(row.semesterId) === semesterId)
   const filtered = useMemo(() => data.students.filter(row => (!sectionId || row.sectionId === sectionId)
     && (!courseId || row.courseId === courseId || sections.find(section => section.id === row.sectionId)?.courseId === courseId)
     && (!branchId || row.branchId === branchId || sections.find(section => section.id === row.sectionId)?.branchId === branchId)
@@ -143,13 +140,17 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
   const pages = Math.max(1, Math.ceil(filtered.length / studentPageSize))
   const rows = filtered.slice((page - 1) * studentPageSize, page * studentPageSize)
   const activeStudents = filtered.filter(row => String(row.status).toLowerCase() === 'active').length
-  const attendanceWatch = filtered.filter(row => Number(row.overallAttendance) < 75).length
-  const cgpaValues = filtered.map(row => Number(row.cgpa)).filter(Number.isFinite)
+  const attendanceRows = filtered.filter(row => row.overallAttendance != null)
+  const attendanceWatch = attendanceRows.length ? attendanceRows.filter(row => Number(row.overallAttendance) < 75).length : '—'
+  const cgpaValues = filtered.filter(row => row.cgpa != null).map(row => Number(row.cgpa)).filter(Number.isFinite)
   const averageCgpa = cgpaValues.length ? (cgpaValues.reduce((total, value) => total + value, 0) / cgpaValues.length).toFixed(2) : '—'
   const setFilter = (key, value) => {
     const next = new URLSearchParams(searchParams)
     if (value) next.set(key, value)
     else next.delete(key)
+    if (key === 'course') ['branch', 'semester', 'section'].forEach(child => next.delete(child))
+    if (key === 'branch') ['semester', 'section'].forEach(child => next.delete(child))
+    if (key === 'semester') next.delete('section')
     next.delete('page')
     setSearchParams(next, { replace: true })
   }
@@ -196,7 +197,13 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
       setAscending(true)
     }
   }
-  const unique = key => [...new Map(sections.map(row => [String(row[key]), { value: row[key], label: row[`${key.replace('Id', '')}Name`] || row[key] }])).values()]
+  const unique = (source, key) => [...new Map(source.filter(row => row[key] != null && row[key] !== '').map(row => [String(row[key]), { value: String(row[key]), label: row[`${key.replace('Id', '')}Name`] || row[key] }])).values()]
+  useEffect(() => {
+    if (courseId && !courseSections.some(row => safeText(row.courseId) === courseId)) setFilter('course', '')
+    else if (branchId && !branchSections.some(row => safeText(row.branchId) === branchId)) setFilter('branch', '')
+    else if (semesterId && !semesterSections.some(row => safeText(row.semesterId) === semesterId)) setFilter('semester', '')
+    else if (sectionId && !sectionOptions.some(row => row.id === sectionId)) setFilter('section', '')
+  }, [sections, courseId, branchId, semesterId, sectionId])
   const exportRows = () => {
     const csv = [['Roll number', 'Student', 'Section', 'Email'], ...filtered.map(row => [row.rollNumber, row.name, row.sectionName, row.email])]
       .map(row => row.map(cell => `"${safeText(cell).replaceAll('"', '""')}"`).join(',')).join('\r\n')
@@ -209,7 +216,7 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
     { key: 'rollNumber', label: <button type="button" className={`fw-sort${sort === 'rollNumber' ? ' is-active' : ''}`} aria-label={`Sort by roll number${sort === 'rollNumber' ? ascending ? ', ascending' : ', descending' : ''}`} aria-pressed={sort === 'rollNumber'} onClick={() => changeSort('rollNumber')}>Roll number <FiArrowDown className={sort === 'rollNumber' && ascending ? 'is-ascending' : ''} /></button>, render: row => <span className="fw-student-roll">{row.rollNumber}</span> },
     { key: 'name', label: <button type="button" className={`fw-sort${sort === 'name' ? ' is-active' : ''}`} aria-label={`Sort by student${sort === 'name' ? ascending ? ', ascending' : ', descending' : ''}`} aria-pressed={sort === 'name'} onClick={() => changeSort('name')}>Student <FiArrowDown className={sort === 'name' && ascending ? 'is-ascending' : ''} /></button>, render: row => <button type="button" className="fw-link-button fw-student-identity-button" aria-label={`Open details for ${row.name}`} onClick={() => { setStudent(row); setTab('Overview') }}><span className="fw-student-avatar" aria-hidden="true">{safeText(row.name).trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase()}</span><span className="fw-student-identity"><strong>{row.name}</strong><small>{row.email}</small></span><FiArrowRight aria-hidden="true" /></button> },
     { key: 'sectionName', label: 'Section' },
-    { key: 'overallAttendance', label: 'Attendance', render: row => { const attendance = Math.min(100, Math.max(0, Number(row.overallAttendance) || 0)); return <div className={`fw-student-attendance${attendance < 75 ? ' is-at-risk' : ''}`}><div><strong>{attendance}%</strong><small>{attendance < 75 ? 'Needs attention' : 'On track'}</small></div><span className="fw-student-attendance__track" role="progressbar" aria-label={`${row.name} attendance`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={attendance}><i style={{ width: `${attendance}%` }} /></span></div> } },
+    { key: 'overallAttendance', label: 'Attendance', render: row => { if (row.overallAttendance == null) return '—'; const attendance = Math.min(100, Math.max(0, Number(row.overallAttendance) || 0)); return <div className={`fw-student-attendance${attendance < 75 ? ' is-at-risk' : ''}`}><div><strong>{attendance}%</strong><small>{attendance < 75 ? 'Needs attention' : 'On track'}</small></div><span className="fw-student-attendance__track" role="progressbar" aria-label={`${row.name} attendance`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={attendance}><i style={{ width: `${attendance}%` }} /></span></div> } },
     { key: 'cgpa', label: 'CGPA' },
     { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> },
   ]
@@ -234,13 +241,13 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
       <div className="fw-student-filters">
         <div className="fw-student-filter-heading"><div><h3>Refine directory</h3><p>Choose a course, branch, semester, or section.</p></div></div>
         <div className="fw-student-filter-grid">
-        <label className="fw-field"><span>Course</span><select value={courseId} onChange={event => setFilter('course', event.target.value)}><option value="">All courses</option>{unique('courseId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
-        <label className="fw-field"><span>Branch</span><select value={branchId} onChange={event => setFilter('branch', event.target.value)}><option value="">All branches</option>{unique('branchId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
-        <label className="fw-field"><span>Semester</span><select value={semesterId} onChange={event => setFilter('semester', event.target.value)}><option value="">All semesters</option>{unique('semesterId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
-        <SectionSelect sections={sections.filter(row => (!courseId || row.courseId === courseId) && (!branchId || row.branchId === branchId) && (!semesterId || String(row.semesterId) === semesterId))} value={sectionId} onChange={value => setFilter('section', value)} />
+        <label className="fw-field"><span>Course</span><select value={courseId} onChange={event => setFilter('course', event.target.value)}><option value="">All courses</option>{unique(courseSections, 'courseId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+        <label className="fw-field"><span>Branch</span><select value={branchId} onChange={event => setFilter('branch', event.target.value)}><option value="">All branches</option>{unique(branchSections, 'branchId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+        <label className="fw-field"><span>Semester</span><select value={semesterId} onChange={event => setFilter('semester', event.target.value)}><option value="">All semesters</option>{unique(semesterSections, 'semesterId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+        <SectionSelect sections={sectionOptions} value={sectionId} onChange={value => setFilter('section', value)} />
         </div>
       </div>
-      <div className="fw-student-results"><div><strong>{filtered.length}</strong><span>students found</span></div><div className="fw-chip-list">{[['course', courseId, 'Course'], ['branch', branchId, 'Branch'], ['semester', semesterId, 'Semester'], ['section', sectionId, 'Section']].filter(([, value]) => value).map(([key, value, label]) => <button type="button" key={key} className="fw-chip" aria-label={`Remove ${label} filter`} onClick={() => setFilter(key, '')}>{key === 'section' ? sections.find(row => row.id === value)?.shortName || label : unique(`${key}Id`).find(row => String(row.value) === value)?.label || `${label} ${value}`} <FiX /></button>)}</div></div>
+      <div className="fw-student-results"><div><strong>{filtered.length}</strong><span>students found</span></div><div className="fw-chip-list">{[['course', courseId, 'Course'], ['branch', branchId, 'Branch'], ['semester', semesterId, 'Semester'], ['section', sectionId, 'Section']].filter(([, value]) => value).map(([key, value, label]) => <button type="button" key={key} className="fw-chip" aria-label={`Remove ${label} filter`} onClick={() => setFilter(key, '')}>{key === 'section' ? sections.find(row => row.id === value)?.shortName || label : unique(sections, `${key}Id`).find(row => String(row.value) === value)?.label || `${label} ${value}`} <FiX /></button>)}</div></div>
       <div className="fw-student-table"><FeatureTable columns={columns} rows={rows} empty="No students match these filters" /></div>
       <Pager page={Math.min(page, pages)} pages={pages} total={filtered.length} pageSize={studentPageSize} onChange={next => { const params = new URLSearchParams(searchParams); params.set('page', String(next)); setSearchParams(params, { replace: true }) }} />
     </section>
@@ -258,7 +265,7 @@ function StudentDetails({ student, tab }) {
   if (tab === 'Credits') return <DetailPairs rows={[['Credits earned', student.creditsEarned], ['Credits required', student.totalCreditsRequired], ['CGPA', student.cgpa]]} />
   if (tab === 'Electives') return <div className="fw-detail-list"><h3>Selected electives</h3>{student.electives.map(item => <p key={item}>{item}</p>)}</div>
   if (tab === 'Documents') return <FeatureTable columns={[{ key: 'name', label: 'Document' }, { key: 'type', label: 'Type' }, { key: 'verified', label: 'Review', render: row => row.verified ? 'Verified' : 'Pending' }]} rows={student.documents} empty="No documents available" />
-  if (tab === 'Academic') return <DetailPairs rows={[['Course', 'B.Tech'], ['Branch', student.branch], ['Semester', student.semesterName], ['Section', student.sectionName], ['Academic year', student.academicYear], ['Admission type', student.category]]} />
+  if (tab === 'Academic') return <DetailPairs rows={[['Course', student.courseName], ['Branch', student.branch], ['Semester', student.semesterName], ['Section', student.sectionName], ['Academic year', student.academicYear], ['Admission type', student.category]]} />
   return <DetailPairs rows={[['Email', student.email], ['Phone', student.phone], ['Guardian', student.guardianName], ['Blood group', student.bloodGroup], ['Enrollment status', student.status]]} />
 }
 
@@ -267,7 +274,8 @@ function SubjectsScreen({ data }) {
   const [selected, setSelected] = useState(null)
   const [tab, setTab] = useState('Overview')
   const usedHours = data.workload.totalHoursPerWeek
-  const percent = Math.min(100, Math.round(usedHours / data.workload.capacityHoursPerWeek * 100))
+  const capacity = data.workload.capacityHoursPerWeek
+  const percent = capacity > 0 ? Math.min(100, Math.round(usedHours / capacity * 100)) : null
   const columns = [
     { key: 'subjectCode', label: 'Code' }, { key: 'subjectName', label: 'Subject' },
     { key: 'credits', label: 'Credits', render: row => data.subjects.find(subject => subject.id === row.subjectId)?.credits ?? '—' },
@@ -279,7 +287,7 @@ function SubjectsScreen({ data }) {
   const allocations = subject ? data.allocations.filter(row => row.subjectId === subject.id) : []
   return <>
     <FeatureHeading eyebrow="TEACHING ASSIGNMENTS" title="My Subjects" subtitle="Review allocated courses, sections and weekly workload." />
-    <section className="fw-workload-card"><div><p className="fw-eyebrow">WEEKLY WORKLOAD</p><strong>{usedHours} <small>/ {data.workload.capacityHoursPerWeek} hours</small></strong><p>{percent}% of teaching capacity allocated</p></div><progress max="100" value={percent} aria-label={`${percent}% teaching capacity allocated`} /></section>
+    <section className="fw-workload-card"><div><p className="fw-eyebrow">WEEKLY WORKLOAD</p><strong>{usedHours} <small>periods per week</small></strong>{percent != null && <p>{percent}% of teaching capacity allocated</p>}</div>{percent != null && <progress max="100" value={percent} aria-label={`${percent}% teaching capacity allocated`} />}</section>
     <section className="fw-card"><div className="fw-card-heading"><div><h2>Allocated subjects</h2><p>{data.subjects.length} subjects · {data.allocations.length} class allocations</p></div><Tabs items={['Cards', 'Table']} value={view} onChange={setView} /></div>
       {view === 'Table' ? <FeatureTable columns={columns} rows={data.allocations} empty="No teaching allocations" /> : <div className="fw-subject-grid">{data.subjects.map(subjectRow => <button className="fw-subject-card" key={subjectRow.id} onClick={() => { setSelected(subjectRow.id); setTab('Overview') }}><span className="fw-subject-code">{subjectRow.code}</span><h3>{subjectRow.name}</h3><p>{subjectRow.type}</p><div><span>{subjectRow.credits} credits</span><span>{subjectRow.totalHoursPerWeek} hours / week</span></div><small>{subjectRow.sections.length} assigned sections <FiArrowRight /></small></button>)}</div>}
     </section>
@@ -713,13 +721,10 @@ function MarksScreen({ data, action }) {
 
 function ExamsScreen({ data }) {
   const [tab, setTab] = useState('Exam list')
-  return <><FeatureHeading eyebrow="EXAMINATION OFFICE" title="Exams" subtitle="View department exam schedules, rules and invigilation assignments." /><Tabs items={['Exam list', 'Exam schedule', 'Exam rules', 'Department timetable', 'Halls & duties', 'Results overview']} value={tab} onChange={setTab} />
+  return <><FeatureHeading eyebrow="EXAMINATION OFFICE" title="Exams" subtitle="View exams and schedules for your assigned classes." /><Tabs items={['Exam list', 'Exam schedule']} value={tab} onChange={setTab} />
     <section className="fw-card">
       {tab === 'Exam list' && <FeatureTable columns={[{ key: 'name', label: 'Examination' }, { key: 'type', label: 'Type' }, { key: 'startDate', label: 'Starts' }, { key: 'endDate', label: 'Ends' }, { key: 'semester', label: 'Semester' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }]} rows={data.exams} empty="No exams scheduled" />}
-      {['Exam schedule', 'Department timetable'].includes(tab) && <FeatureTable columns={[{ key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'subjectCode', label: 'Code' }, { key: 'subjectName', label: 'Subject' }, { key: 'semester', label: 'Semester' }, { key: 'room', label: 'Halls' }, { key: 'invigilator', label: 'Invigilators' }]} rows={data.schedule} empty="No exam schedule is published" />}
-      {tab === 'Exam rules' && <ol className="fw-rule-list">{data.rules.map(rule => <li key={rule}>{rule}</li>)}</ol>}
-      {tab === 'Halls & duties' && <FeatureTable columns={[{ key: 'date', label: 'Date' }, { key: 'session', label: 'Session' }, { key: 'hallNumber', label: 'Hall' }, { key: 'subject', label: 'Subject' }, { key: 'reportingTime', label: 'Report by' }, { key: 'status', label: 'Status' }]} rows={data.invigilationDuties} empty="No invigilation duties" />}
-      {tab === 'Results overview' && <><div className="fw-leave-balance-grid"><article><span>Published examination</span><strong className="fw-category-title">{data.results.examName}</strong><small>Published {data.results.publishedOn}</small></article><article><span>Pass percentage</span><strong>{data.results.passPercentage}%</strong></article><article><span>Students passed</span><strong>{data.results.studentsPassed}<small> / {data.results.studentsAppeared}</small></strong></article><article><span>Backlog entries</span><strong>{data.results.backlogCount}</strong></article></div><h3>Top performers</h3><FeatureTable columns={[{ key: 'rollNumber', label: 'Roll number' }, { key: 'name', label: 'Student' }, { key: 'cgpa', label: 'CGPA' }, { key: 'result', label: 'Result' }]} rows={data.results.toppers} empty="No published topper records" /><h3>Backlog overview</h3><FeatureTable columns={[{ key: 'rollNumber', label: 'Roll number' }, { key: 'name', label: 'Student' }, { key: 'subjectCode', label: 'Subject code' }, { key: 'subjectName', label: 'Subject' }, { key: 'attempts', label: 'Attempts' }]} rows={data.results.backlogs} empty="No backlog records" /><p className="fw-muted">Read-only local result preview. Student marks and results cannot be edited from this screen.</p></>}
+      {tab === 'Exam schedule' && <FeatureTable columns={[{ key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'subjectCode', label: 'Code' }, { key: 'subjectName', label: 'Subject' }, { key: 'semester', label: 'Semester' }, { key: 'room', label: 'Halls' }, { key: 'invigilator', label: 'Invigilators' }]} rows={data.schedule} empty="No exam schedule is published" />}
     </section>
   </>
 }
@@ -753,7 +758,17 @@ function ElectivesScreen({ data, action }) {
   </section></>
 }
 
-function MaterialsScreen({ data, action }) {
+function MaterialsScreen({ data, action, service }) {
+  const downloadMaterial = row => action(async () => {
+    const { blob } = await service.downloadStudyMaterial(row.id)
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = row.fileName
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return true
+  }, 'Study material downloaded.')
   const [search, setSearch] = useState('')
   const [subject, setSubject] = useState('')
   const [type, setType] = useState('')
@@ -764,7 +779,7 @@ function MaterialsScreen({ data, action }) {
   const [rows, setRows] = useState(data.materials)
   const [uploadSubject, setUploadSubject] = useState(data.allocations[0]?.subjectId || '')
   const [visibleSections, setVisibleSections] = useState(data.allocations.filter(row => row.subjectId === (data.allocations[0]?.subjectId || '')).map(row => row.sectionId))
-  const [uploadProgress, setUploadProgress] = useState(0)
+  const [uploading, setUploading] = useState(false)
   const [fileError, setFileError] = useState('')
   const [viewMaterial, setViewMaterial] = useState(null)
   const [editMaterial, setEditMaterial] = useState(null)
@@ -808,37 +823,22 @@ function MaterialsScreen({ data, action }) {
   const selectUploadFile = candidate => {
     setFile(candidate || null)
     setFileError(candidate && !allowedFile(candidate) ? 'Choose a supported file smaller than 10 MB.' : '')
-    setUploadProgress(0)
   }
   const upload = async event => {
     event.preventDefault()
-    if (!file || !allowedFile(file) || !title.trim() || !uploadSubject || !visibleSections.length) return
+    if (uploading || !file || !allowedFile(file) || !title.trim() || !uploadSubject || !visibleSections.length) return
+    setUploading(true)
     try {
-      await new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onprogress = event => {
-          if (event.lengthComputable) setUploadProgress(Math.min(90, Math.round(event.loaded / event.total * 90)))
-        }
-        reader.onload = () => resolve()
-        reader.onerror = () => reject(reader.error || new Error('The selected file could not be read.'))
-        reader.readAsArrayBuffer(file)
-      })
-      setUploadProgress(100)
-      const allocation = uploadAllocations[0]
-      const created = await action(() => facultyService.uploadStudyMaterial({
-        title: title.trim(), fileName: file.name, fileSize: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
-        subjectId: allocation.subjectId, subjectName: allocation.subjectName, subjectCode: allocation.subjectCode,
-        unit: 1, unitTitle: 'New teaching material', type: file.name.split('.').pop().toUpperCase(),
-        visibleSections, downloadsCount: 0,
-      }), 'Material metadata saved to the local preview. The original file is not retained.')
+      const created = await action(() => service.uploadStudyMaterial({
+        title: title.trim(), file, subjectId: uploadSubject, visibleSections: [...new Set(visibleSections)],
+      }), 'Study material uploaded.')
       if (created) {
         setUploadOpen(false)
         setTitle('')
         setFile(null)
-        setUploadProgress(0)
       }
-    } catch (reason) {
-      setFileError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setUploading(false)
     }
   }
   const beginEdit = row => {
@@ -855,10 +855,10 @@ function MaterialsScreen({ data, action }) {
     event.preventDefault()
     if (!editMaterial || !editTitle.trim() || !editSections.length || editSaving) return
     setEditSaving(true)
-    const updated = await action(() => facultyService.updateStudyMaterial(editMaterial.id, { title: editTitle.trim(), visibleSections: editSections }), 'Study material updated.')
+    const updated = await action(() => service.updateStudyMaterial(editMaterial.id, { title: editTitle.trim(), visibleSections: editSections }), 'Study material updated.')
     setEditSaving(false)
     if (updated) {
-      setRows(current => current.map(row => row.id === updated.id ? updated : row))
+      setRows(current => current.map(row => row.id === updated.id ? { ...row, title: editTitle.trim(), visibleSections: editSections } : row))
       setEditMaterial(null)
     } else {
       setEditError('The material could not be updated. Retry the save.')
@@ -873,7 +873,7 @@ function MaterialsScreen({ data, action }) {
     if (!deleteMaterial || deletePending) return
     setDeletePending(true)
     setDeleteError('')
-    const ok = await action(() => facultyService.deleteStudyMaterial(deleteMaterial.id), 'Material removed.')
+    const ok = await action(() => service.deleteStudyMaterial(deleteMaterial.id), 'Material removed.')
     setDeletePending(false)
     if (ok) {
       setRows(current => current.filter(item => item.id !== deleteMaterial.id))
@@ -930,7 +930,7 @@ function MaterialsScreen({ data, action }) {
         </table> : <FacultyEmptyState title="No materials found" description={search || subject || type ? 'Try another search or clear one of the filters.' : 'Upload your first teaching resource to share it with your assigned classes.'} />}
       </div>
     </section>
-    {uploadOpen && <PortalDialog title="Upload study material" onClose={() => setUploadOpen(false)}><form className="fw-form" onSubmit={upload}><label className="fw-field"><span>Material title</span><input required value={title} onChange={event => setTitle(event.target.value)} /></label><label className="fw-field"><span>Subject</span><select value={uploadSubject} onChange={event => { setUploadSubject(event.target.value); setVisibleSections(data.allocations.filter(row => row.subjectId === event.target.value).map(row => row.sectionId)) }}>{[...new Map(data.allocations.map(row => [row.subjectId, row])).values()].map(row => <option key={row.subjectId} value={row.subjectId}>{row.subjectCode} · {row.subjectName}</option>)}</select></label><label className="fw-file-drop"><FiUpload /><span>{file?.name || 'Choose a PDF, office document or ZIP (max 10 MB)'}</span><input type="file" accept=".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.zip" onChange={event => selectUploadFile(event.target.files?.[0])} /></label>{fileError && <p className="fw-risk-text" role="alert">{fileError}</p>}<label className="fw-field"><span>Visible sections</span><select multiple value={visibleSections} onChange={event => setVisibleSections([...event.target.selectedOptions].map(option => option.value))}>{uploadAllocations.map(row => <option key={row.sectionId} value={row.sectionId}>{row.sectionName}</option>)}</select></label>{uploadProgress > 0 && <label className="fw-field"><span>Reading file locally · {uploadProgress}%</span><progress max="100" value={uploadProgress} /></label>}<p className="fw-muted">The selected file is read locally for preview; only fixture metadata is saved.</p><div className="fw-dialog-actions"><button className="fw-button fw-button-primary" disabled={!file || !!fileError || !visibleSections.length || !title.trim()}>Upload</button></div></form></PortalDialog>}
+    {uploadOpen && <PortalDialog title="Upload study material" onClose={() => setUploadOpen(false)}><form className="fw-form" onSubmit={upload}><label className="fw-field"><span>Material title</span><input required value={title} onChange={event => setTitle(event.target.value)} /></label><label className="fw-field"><span>Subject</span><select value={uploadSubject} onChange={event => { setUploadSubject(event.target.value); setVisibleSections(data.allocations.filter(row => row.subjectId === event.target.value).map(row => row.sectionId)) }}>{[...new Map(data.allocations.map(row => [row.subjectId, row])).values()].map(row => <option key={row.subjectId} value={row.subjectId}>{row.subjectCode} · {row.subjectName}</option>)}</select></label><label className="fw-file-drop"><FiUpload /><span>{file?.name || 'Choose a PDF, office document or ZIP (max 10 MB)'}</span><input type="file" accept=".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.zip" onChange={event => selectUploadFile(event.target.files?.[0])} /></label>{fileError && <p className="fw-risk-text" role="alert">{fileError}</p>}<label className="fw-field"><span>Visible sections</span><select multiple value={visibleSections} onChange={event => setVisibleSections([...event.target.selectedOptions].map(option => option.value))}>{uploadAllocations.map(row => <option key={row.sectionId} value={row.sectionId}>{row.sectionName}</option>)}</select></label><div className="fw-dialog-actions"><button className="fw-button fw-button-primary" disabled={uploading || !file || !!fileError || !visibleSections.length || !title.trim()}>{uploading ? 'Uploading…' : 'Upload'}</button></div></form></PortalDialog>}
     {viewMaterial && <PortalDialog title={<><span className="fw-material-modal-heading-icon is-view"><FiFileText aria-hidden="true" /></span><span>{viewMaterial.title}</span></>} onClose={() => setViewMaterial(null)}><div className="fw-material-view-dialog"><MaterialDetailPairs rows={[
       [FiBookOpen, 'Subject', viewMaterial.subjectName, 'blue'],
       [FiGrid, 'Unit', viewMaterial.unitTitle, 'violet'],
@@ -939,7 +939,7 @@ function MaterialsScreen({ data, action }) {
       [FiFileText, 'File size', viewMaterial.fileSize, 'green'],
       [FiDownload, 'Downloads', viewMaterial.downloadsCount, 'blue'],
       [FiUsers, 'Sections', viewMaterial.visibleSections.map(id => data.allocations.find(item => item.sectionId === id)?.sectionName || id).join(', ') || 'None', 'violet'],
-    ]} /><div className="fw-material-view-note"><FiAlertCircle aria-hidden="true" /><p>Original file content is not included in local fixture data. Download a metadata preview instead.</p></div><div className="fw-dialog-actions"><button type="button" className="fw-button fw-material-download-button" onClick={() => downloadFixtureDetails(viewMaterial)}><FiDownload aria-hidden="true" /> Download fixture details</button></div></div></PortalDialog>}
+    ]} /><div className="fw-dialog-actions"><button type="button" className="fw-button fw-material-download-button" onClick={() => downloadMaterial(viewMaterial)}><FiDownload aria-hidden="true" /> Download file</button></div></div></PortalDialog>}
     {editMaterial && <PortalDialog title={<><span className="fw-material-modal-heading-icon is-edit"><FiEdit2 aria-hidden="true" /></span><span>Edit study material</span></>} onClose={closeEditDialog}><form className="fw-form fw-material-edit-dialog" onSubmit={saveEdit} aria-busy={editSaving}>
       <div className="fw-material-edit-intro"><span aria-hidden="true"><FiFileText /></span><div><strong>Update resource details</strong><p>Keep the title clear and choose which class sections can access this material.</p></div></div>
       <label className="fw-field"><span className="fw-material-edit-label"><FiEdit2 aria-hidden="true" />Resource title</span><input required value={editTitle} disabled={editSaving} onChange={event => setEditTitle(event.target.value)} /></label>
@@ -1070,29 +1070,13 @@ function LeaveScreen({ data }) {
     </div></PortalDialog>}
   </>
 }
-function DocumentsScreen({ data, action }) {
-  const [rows, setRows] = useState(data)
-  const [fileError, setFileError] = useState('')
+function DocumentsScreen({ data: rows }) {
   const [selectedDocument, setSelectedDocument] = useState(null)
-  const upload = async event => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    const valid = file.size <= 10 * 1024 * 1024 && /\.(pdf|jpe?g|png|docx?)$/i.test(file.name)
-    if (!valid) {
-      setFileError('Choose a PDF, image or Word document smaller than 10 MB.')
-      event.target.value = ''
-      return
-    }
-    setFileError('')
-    const created = await action(() => facultyService.uploadDocument({ title: file.name.replace(/\.[^.]+$/, ''), category: 'Faculty uploads', fileName: file.name, fileSize: `${(file.size / 1024 / 1024).toFixed(1)} MB`, validUntil: 'Not specified' }), 'Document uploaded to local preview.')
-    if (created) setRows(current => [created, ...current])
-  }
-  return <><FeatureHeading eyebrow="FACULTY RECORDS" title="Documents" subtitle="View and organize your employment, qualification and certification records." actions={<label className="fw-button fw-button-primary"><FiUpload /> Upload document<input hidden type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={upload} /></label>} />
-    {fileError && <p className="fw-inline-error" role="alert">{fileError}</p>}
+  return <><FeatureHeading eyebrow="FACULTY RECORDS" title="Documents" subtitle="View and organize your employment, qualification and certification records." />
     <section className="fw-leave-balance-grid">{[...new Set(rows.map(row => row.category))].map(category => <article key={category}><span>Category</span><strong className="fw-category-title">{category}</strong><small>{rows.filter(row => row.category === category).length} documents</small></article>)}</section>
-    <section className="fw-card"><FeatureTable columns={[{ key: 'title', label: 'Document' }, { key: 'category', label: 'Category' }, { key: 'fileName', label: 'File' }, { key: 'uploadedOn', label: 'Uploaded' }, { key: 'validUntil', label: 'Valid until' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }, { key: 'action', label: 'Action', render: row => <button className="fw-button fw-button-small" onClick={() => setSelectedDocument(row)}>View / download</button> }]} rows={rows} empty="No faculty documents on record" /></section>
+    <section className="fw-card"><FeatureTable columns={[{ key: 'title', label: 'Document' }, { key: 'category', label: 'Category' }, { key: 'fileName', label: 'File' }, { key: 'uploadedOn', label: 'Uploaded' }, { key: 'validUntil', label: 'Valid until' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }, { key: 'action', label: 'Action', render: row => <button className="fw-button fw-button-small" onClick={() => setSelectedDocument(row)}>View details</button> }]} rows={rows} empty="No faculty documents on record" /></section>
     <section className="fw-card"><h2>Expired documents</h2><FeatureTable columns={[{ key: 'title', label: 'Document' }, { key: 'fileName', label: 'File' }, { key: 'validUntil', label: 'Expired on' }, { key: 'status', label: 'Status' }]} rows={rows.filter(row => row.status === 'Expired')} empty="No expired documents" /></section>
-    {selectedDocument && <PortalDialog title={selectedDocument.title} onClose={() => setSelectedDocument(null)}><DetailPairs rows={[['Category', selectedDocument.category], ['File', selectedDocument.fileName], ['Size', selectedDocument.fileSize], ['Uploaded', selectedDocument.uploadedOn], ['Valid until', selectedDocument.validUntil], ['Status', selectedDocument.status]]} /><p className="fw-muted">Original file content is not included in local fixture data. Download a metadata preview instead.</p><button className="fw-button" onClick={() => downloadFixtureDetails(selectedDocument)}><FiDownload /> Download fixture details</button></PortalDialog>}
+    {selectedDocument && <PortalDialog title={selectedDocument.title} onClose={() => setSelectedDocument(null)}><DetailPairs rows={[['Category', selectedDocument.category], ['File', selectedDocument.fileName], ['Size', selectedDocument.fileSize], ['Uploaded', selectedDocument.uploadedOn], ['Valid until', selectedDocument.validUntil], ['Status', selectedDocument.status]]} /></PortalDialog>}
   </>
 }
 
@@ -1170,25 +1154,8 @@ function MeetingsScreen({ data, action }) {
   </>
 }
 
-function ProfileScreen({ data, action }) {
-  const [form, setForm] = useState({ fullName: data.fullName, mobile: data.mobile, alternatePhone: data.alternatePhone, address: data.address.city, bio: data.bio })
-  const [photo, setPhoto] = useState(null)
-  const update = key => event => setForm(current => ({ ...current, [key]: event.target.value }))
-  const updatePhoto = async event => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    const saved = await action(() => facultyService.updateProfile({ avatarFileName: file.name }), 'Profile photo selected for the local preview.')
-    if (saved) setPhoto(file)
-  }
-  return <><FeatureHeading eyebrow="FACULTY ACCOUNT" title="My Profile" subtitle="Review your faculty information and update editable contact details." />
-    <section className="fw-profile-hero"><span className="fw-profile-avatar">{data.fullName.split(' ').map(part => part[0]).slice(0, 2).join('')}</span><div><h2>{data.fullName}</h2><p>{data.designation} · {data.department}</p><Status>{data.status}</Status>{photo && <small className="fw-muted">{photo.name} selected</small>}</div><label className="fw-button"><FiUpload /> Update photo<input hidden type="file" accept="image/*" onChange={updatePhoto} /></label></section>
-    {photo && <p className="fw-success-note">Selected profile photo: {photo.name} (local preview only).</p>}
-    <div className="fw-two-column"><section className="fw-card"><h2>Personal & professional details</h2><form className="fw-form" onSubmit={async event => { event.preventDefault(); const updated = await action(() => facultyService.updateProfile({ ...form, address: { ...data.address, city: form.address } }), 'Profile details updated locally.'); if (updated?.fullName) window.dispatchEvent(new CustomEvent('btech-profile-updated', { detail: { fullName: updated.fullName } })) }}><label className="fw-field"><span>Full name</span><input value={form.fullName} onChange={update('fullName')} /></label><label className="fw-field"><span>Email</span><input value={data.email} disabled /></label><label className="fw-field"><span>Mobile</span><input value={form.mobile} onChange={update('mobile')} /></label><label className="fw-field"><span>City</span><input value={form.address} onChange={update('address')} /></label><label className="fw-field"><span>Qualification (read-only)</span><textarea value={data.qualification} readOnly rows="2" /></label><label className="fw-field"><span>Designation (read-only)</span><input value={data.designation} readOnly /></label><label className="fw-field"><span>About</span><textarea rows="3" value={form.bio} onChange={update('bio')} /></label><button className="fw-button fw-button-primary">Save profile</button></form></section><section className="fw-card"><h2>Employment details</h2><DetailPairs rows={[['Faculty ID', data.facultyId], ['Employee ID', data.employeeId], ['Date joined', data.dateOfJoining], ['Experience', `${data.experienceYears} years`], ['Specialization', data.specialization], ['Cabin', data.cabinRoom], ['Consultation hours', data.consultationHours]]} /><h3>Status history</h3><div className="fw-timeline"><article><i /><div><strong>Active faculty</strong><small>Current employment status · {data.dateOfJoining}</small></div></article></div><p className="fw-muted">Documents are available in the Documents workspace.</p></section></div>
-  </>
-}
-
-function NotificationsScreen({ data, action, reload }) {
-  return <><FeatureHeading eyebrow="CAMPUS UPDATES" title="Notifications" subtitle="Review academic announcements and reminders." actions={<button className="fw-button" onClick={() => action(() => facultyService.markAllNotificationsRead(), 'Notifications marked as read.', reload)}>Mark all read</button>} /><section className="fw-card"><div className="fw-notifications">{data.map(row => <article key={row.id} className={!row.read ? 'is-unread' : ''}><span className="fw-notification-icon"><FiAlertCircle /></span><div><div className="fw-card-heading"><h2>{row.title}</h2><Status>{row.priority}</Status></div><p>{row.message}</p><small>{row.sender} · {row.date} · {row.timestamp}</small></div>{!row.read && <button className="fw-button fw-button-small" onClick={() => action(() => facultyService.markNotificationRead(row.id), 'Notification marked as read.', reload)}>Mark read</button>}</article>)}</div>{!data.length && <FacultyEmptyState title="You're all caught up" description="New campus announcements will appear here." />}</section></>
+function NotificationsScreen({ data, action, reload, service }) {
+  return <><FeatureHeading eyebrow="CAMPUS UPDATES" title="Notifications" subtitle="Review academic announcements and reminders." actions={<button className="fw-button" onClick={() => action(() => service.markAllNotificationsRead(), 'Notifications marked as read.', reload)}>Mark all read</button>} /><section className="fw-card"><div className="fw-notifications">{data.map(row => <article key={row.id} className={!row.read ? 'is-unread' : ''}><span className="fw-notification-icon"><FiAlertCircle /></span><div><div className="fw-card-heading"><h2>{row.title}</h2><Status>{row.priority}</Status></div><p>{row.message}</p><small>{row.sender} · {row.date} · {row.timestamp}</small></div>{!row.read && <button className="fw-button fw-button-small" onClick={() => action(() => service.markNotificationRead(row.id), 'Notification marked as read.', reload)}>Mark read</button>}</article>)}</div>{!data.length && <FacultyEmptyState title="You're all caught up" description="New campus announcements will appear here." />}</section></>
 }
 
 function FeatureHeading({ eyebrow, title, subtitle, actions }) {
@@ -1218,20 +1185,24 @@ function UnavailableScreen({ screen }) {
 export default function FacultyWorkspacePage() {
   const { screen = 'dashboard' } = useParams()
   if (screen === 'syllabus') return <FacultyPortalLayout title="Syllabus Library"><main className="portal-page fw-page"><SyllabusPortalView role="faculty" /></main></FacultyPortalLayout>
+  if (screen === 'assignments') return <FacultyPortalLayout title="Assignments"><main className="portal-page fw-page fw-assignment-page-shell"><FacultyAssignmentsScreen /></main></FacultyPortalLayout>
+  if (screen === 'profile') return <MyProfile layout={FacultyPortalLayout} />
   if (restoredFacultyScreens.includes(screen)) return <FacultyRestoredScreen key={screen} screen={screen} />
   return <FacultyCurrentWorkspacePage />
 }
 function FacultyCurrentWorkspacePage() {
   const { screen = 'dashboard' } = useParams()
+  const liveService = useLiveFacultyService()
   const [searchParams, setSearchParams] = useSearchParams()
   const [loadResult, setLoadResult] = useState({ key: '', data: null, error: '' })
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const requestKey = `${screen}:${refreshKey}`
-  const data = loadResult.key === requestKey ? loadResult.data : null
-  const loading = loadResult.key !== requestKey
-  const error = actionError || (loadResult.key === requestKey ? loadResult.error : '')
+  const current = loadResult.key === requestKey && loadResult.service === liveService
+  const data = current ? loadResult.data : null
+  const loading = !current
+  const error = actionError || (current ? loadResult.error : '')
   const reload = useCallback(() => {
     setActionError('')
     setNotice('')
@@ -1239,11 +1210,11 @@ function FacultyCurrentWorkspacePage() {
   }, [])
   useEffect(() => {
     let active = true
-    loadScreen(screen)
-      .then(result => { if (active) setLoadResult({ key: requestKey, data: result, error: '' }) })
-      .catch(reason => { if (active) setLoadResult({ key: requestKey, data: null, error: reason instanceof Error ? reason.message : String(reason) }) })
+    loadScreen(screen, liveService)
+      .then(result => { if (active) setLoadResult({ key: requestKey, service: liveService, data: result, error: '' }) })
+      .catch(reason => { if (active) setLoadResult({ key: requestKey, service: liveService, data: null, error: reason instanceof Error ? reason.message : String(reason) }) })
     return () => { active = false }
-  }, [screen, refreshKey, requestKey])
+  }, [screen, refreshKey, requestKey, liveService])
   const runAction = async (operation, success, after) => {
     setNotice('')
     setActionError('')
@@ -1274,12 +1245,11 @@ function FacultyCurrentWorkspacePage() {
       {screen === 'marks' && <MarksScreen data={data} action={runAction} />}
       {screen === 'exams' && <ExamsScreen data={data} />}
       {screen === 'electives' && <ElectivesScreen data={data} action={runAction} />}
-      {screen === 'materials' && <MaterialsScreen data={data} action={runAction} />}
+      {screen === 'materials' && <MaterialsScreen data={data} action={runAction} service={liveService} />}
       {screen === 'leave' && <LeaveScreen data={data} action={runAction} />}
-      {screen === 'documents' && <DocumentsScreen data={data} action={runAction} />}
+      {screen === 'documents' && <DocumentsScreen data={data} />}
       {screen === 'meetings' && <MeetingsScreen data={data} action={runAction} />}
-      {screen === 'profile' && <ProfileScreen data={data} action={runAction} />}
-      {screen === 'notifications' && <NotificationsScreen data={data} action={runAction} reload={reload} />}
+      {screen === 'notifications' && <NotificationsScreen data={data} action={runAction} reload={reload} service={liveService} />}
     </>}
   </main></FacultyPortalLayout>
 }

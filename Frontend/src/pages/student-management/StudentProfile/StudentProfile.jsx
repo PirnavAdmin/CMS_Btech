@@ -1154,7 +1154,7 @@ export default function StudentProfile() {
           filters.gender === 'ALL' ||
           (filters.gender === 'Male' && (rawGender === 'male' || rawGender === 'm')) ||
           (filters.gender === 'Female' && (rawGender === 'female' || rawGender === 'f')) ||
-          (filters.gender === 'Non-binary' && (rawGender === 'non-binary' || rawGender === 'other'));
+          (filters.gender === 'Other' && (rawGender === 'other' || rawGender === 'non-binary' || rawGender === 'non binary'));
 
         const rawStatus = String(x.status || '').trim().toLowerCase();
         const matchesStatus =
@@ -1779,7 +1779,7 @@ export default function StudentProfile() {
                       <option value="ALL">All Genders</option>
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
-                      <option value="Non-binary">Non-binary</option>
+                      <option value="Other">Other</option>
                     </select>
                   </div>
 
@@ -3943,7 +3943,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
                 [
                   "personal.gender",
                   "Gender",
-                  { options: ["Female", "Male", "Non-binary"], required: true },
+                  { options: ["Male", "Female", "Other"], required: true },
                 ],
                 [
                   "personal.dob",

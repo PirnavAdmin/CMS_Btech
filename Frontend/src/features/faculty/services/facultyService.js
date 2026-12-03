@@ -1,6 +1,8 @@
 // Faculty Service layer accessing mock data with simulated asynchronous latency
 // Ready to be replaced by real API calls in future without UI changes.
 
+import { announcementsApi } from '../../../api/apiEndpoints.js'
+import { getAccessToken } from '../../../auth/auth.js'
 import {
   facultyProfile,
   subjects,
@@ -523,11 +525,39 @@ export const facultyService = {
 
   // --- Notifications ---
   async getNotifications() {
+    if (shouldSimulateError) throw new Error('Unable to load announcements. Please retry.')
+    if (getAccessToken()) {
+      const rows = await announcementsApi.list({ page: 1, pageSize: 100 })
+      const formatDate = value => {
+        const dt = value ? new Date(value) : null
+        return dt && Number.isFinite(dt.getTime()) ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(dt) : '—'
+      }
+      const formatTime = value => {
+        const dt = value ? new Date(value) : null
+        return dt && Number.isFinite(dt.getTime()) ? new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(dt) : ''
+      }
+      return (Array.isArray(rows) ? rows : []).map(row => ({
+        id: row.announcementId ?? row.id,
+        title: row.holidayDate ? `[Holiday · ${formatDate(row.holidayDate)}] ${row.title}` : row.title,
+        priority: row.priorityName || row.priority || 'Medium',
+        category: row.categoryName || row.category || 'General',
+        message: row.description || '',
+        sender: row.publishedByName || 'Administration',
+        date: formatDate(row.holidayDate || row.publishedOn),
+        timestamp: row.holidayDate ? (row.holidayEndDate && row.holidayEndDate !== row.holidayDate ? `Until ${formatDate(row.holidayEndDate)}` : 'Holiday') : formatTime(row.publishedOn),
+        read: Boolean(row.isRead),
+        fromApi: true,
+      }))
+    }
     await sleep()
     return [...inMemoryNotifications]
   },
 
   async markNotificationRead(id) {
+    if (getAccessToken() && /^\d+$/.test(String(id))) {
+      await announcementsApi.markRead(id)
+      return { success: true }
+    }
     await sleep(150)
     inMemoryNotifications = inMemoryNotifications.map(n =>
       n.id === id ? { ...n, read: true } : n
@@ -536,6 +566,10 @@ export const facultyService = {
   },
 
   async markAllNotificationsRead() {
+    if (getAccessToken()) {
+      await announcementsApi.markAllRead()
+      return { success: true }
+    }
     await sleep(150)
     inMemoryNotifications = inMemoryNotifications.map(n => ({ ...n, read: true }))
     return { success: true }

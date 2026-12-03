@@ -820,7 +820,11 @@ export const normalizeCanonicalStudent = (source = {}) => {
       middleName,
       lastName,
       fullName,
-      gender: firstFilled(personalRaw.gender, raw.gender, '') ?? '',
+      gender: (() => {
+        const rawGender = firstFilled(personalRaw.gender, raw.gender, '') ?? ''
+        const lower = String(rawGender).trim().toLowerCase()
+        return ['non-binary', 'non binary', 'other'].includes(lower) ? 'Other' : rawGender
+      })(),
       dob: dateInputValue(firstFilled(personalRaw.dob, personalRaw.dateOfBirth, raw.dob, raw.dateOfBirth, '')),
       bloodGroup: firstFilled(personalRaw.bloodGroup, raw.bloodGroup, '') ?? '',
       nationality: firstFilled(personalRaw.nationality, raw.nationality, 'Indian') ?? 'Indian',

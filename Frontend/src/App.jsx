@@ -15,7 +15,6 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import ScreenPermissionBoundary from './auth/ScreenPermissionBoundary.jsx'
 import PortalRoute, { RoleDashboard, RoleAlias } from './components/portals/PortalRoute.jsx'
-import { isLibrarian } from './auth/auth.js'
 import { facultyRouteByPath } from './features/faculty/routeConfig.js'
 const AcademicPortal = lazy(() => import('./pages/portals/AcademicPortal.jsx'))
 const StaffPortal = lazy(() => import('./pages/staff-portal/StaffPortal.jsx'))
@@ -28,15 +27,6 @@ const FacultyDashboardPage = lazy(() => import('./features/faculty/dashboard/pag
 const FacultyWorkspacePage = lazy(() => import('./features/faculty/FacultyWorkspacePage.jsx'))
 const FacultyRouteErrorBoundary = lazy(() => import('./features/faculty/FacultyRouteErrorBoundary.jsx'))
 const FacultySessionExpiredPage = lazy(() => import('./features/faculty/FacultySessionExpiredPage.jsx'))
-const LibrarianPortal = lazy(() => import('./pages/librarian/LibrarianPortal.jsx'))
-
-function FacultyDashboardEntry() {
-  return isLibrarian() ? <LibrarianPortal basePath="/faculty-portal" /> : <FacultyDashboardPage />
-}
-
-function FacultyWorkspaceEntry() {
-  return isLibrarian() ? <LibrarianPortal basePath="/faculty-portal" /> : <FacultyWorkspacePage />
-}
 
 function FacultyScreenBoundary({ children }) {
   const { pathname } = useLocation()
@@ -207,18 +197,21 @@ export default function App() {
           <Route path="/register" element={<Register />} />
 
           <Route path="/portal-preview" element={<PortalPreview />} />
+          <Route element={<AcademicProvider><ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY]} /></AcademicProvider>}>
+            <Route path="/my-profile" element={<MyProfile />} />
+          </Route>
           <Route path="/dashboard" element={<RoleDashboard><AcademicProvider><ScreenPermissionBoundary><Dashboard /></ScreenPermissionBoundary></AcademicProvider></RoleDashboard>} />
           <Route path="/faculty-portal/session-expired" element={<AcademicProvider><FacultyRouteErrorBoundary><FacultySessionExpiredPage /></FacultyRouteErrorBoundary></AcademicProvider>} />
           <Route element={<AcademicProvider><PortalRoute roles={[ROLES.FACULTY]} /></AcademicProvider>}>
             <Route path="/faculty-portal" element={<Navigate to="/faculty-portal/dashboard" replace />} />
-            <Route path={facultyRouteByPath['/faculty-portal/dashboard'].path} element={<FacultyRouteErrorBoundary><FacultyDashboardEntry /></FacultyRouteErrorBoundary>} />
-            <Route path="/faculty-portal/:screen?" element={<FacultyScreenBoundary><FacultyWorkspaceEntry /></FacultyScreenBoundary>} />
+            <Route path={facultyRouteByPath['/faculty-portal/dashboard'].path} element={<FacultyRouteErrorBoundary><FacultyDashboardPage /></FacultyRouteErrorBoundary>} />
+            <Route path="/faculty-portal/:screen?" element={<FacultyScreenBoundary><FacultyWorkspacePage /></FacultyScreenBoundary>} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STUDENT]} />}>
             <Route path="/student-portal/:screen?" element={<AcademicPortal role="student" />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
-            <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
+            <Route path="/staff-portal/:screen?" element={<AcademicProvider><StaffPortal /></AcademicProvider>} />
           </Route>
           <Route element={<AcademicProvider><PortalRoute roles={[ROLES.ADMIN]} /></AcademicProvider>}>
             <Route path="/user-access" element={<UserAccessManagement />} />
@@ -246,7 +239,6 @@ export default function App() {
               <Route path="/results/consolidated-marks-memo" element={<ConsolidatedMarksMemo />} />
               <Route path="/results/backlog-report" element={<BacklogReport />} />
               <Route path="/results/student-result" element={<StudentResult />} />
-              <Route path="/my-profile" element={<MyProfile />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/global-settings" element={<Settings />} />
               <Route path="/settings/academic-context" element={<Settings />} />

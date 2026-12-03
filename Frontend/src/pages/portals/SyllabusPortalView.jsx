@@ -71,10 +71,10 @@ export default function SyllabusPortalView({ role }) {
       <div><h1 id="portal-syllabus-title">Published syllabus library</h1><p>Documents shared with your assigned courses and semesters.</p></div>
       <button type="button" className="portal-syllabus-refresh" onClick={load} disabled={loading} aria-label="Refresh syllabus library"><RefreshCw size={16} /> Refresh</button>
     </header>
-    <label className="portal-syllabus-search"><Search size={16} /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search published syllabi" aria-label="Search published syllabi" /></label>
+    <label className="portal-syllabus-search"><Search size={16} /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search published syllabus" aria-label="Search published syllabus" /></label>
     {error && <p className="portal-feedback error" role="alert">{error} <button type="button" onClick={load}>Retry</button></p>}
     {loading ? <p role="status">Loading published syllabi…</p> : !error && !visible.length
-      ? <div className="portal-syllabus-empty"><BookOpenCheck size={25} /><strong>{records.length ? 'No syllabi match your search' : 'No published syllabi available'}</strong><span>{records.length ? 'Try another search.' : 'Published course documents will appear here when your college shares them.'}</span></div>
+      ? <div className="portal-syllabus-empty"><BookOpenCheck size={25} /><strong>{records.length ? 'No syllabi match your search' : 'No published syllabus available'}</strong><span>{records.length ? 'Try another search.' : 'Published course documents will appear here when your college shares them.'}</span></div>
       : <div className="portal-syllabus-list">{visible.map((record, index) => {
         const documents = docsFor(record)
         return <article className="portal-syllabus-record" key={field(record, 'syllabusId', 'id') || index}>

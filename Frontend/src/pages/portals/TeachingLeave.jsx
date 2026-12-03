@@ -1,338 +1,182 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FiAlertCircle, FiCalendar, FiCheck, FiCheckCircle, FiChevronDown, FiChevronUp, FiClock, FiDownload, FiEye, FiFileText, FiInfo, FiPaperclip, FiPlus, FiPrinter, FiSearch, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiAlertCircle, FiCalendar, FiCheck, FiCheckCircle, FiChevronDown, FiChevronUp, FiClock, FiDownload, FiEye, FiFileText, FiInfo, FiPaperclip, FiPlus, FiPrinter, FiSearch, FiUser, FiX } from 'react-icons/fi'
 import { PortalDialog } from '../../components/portals/PortalUI.jsx'
-import { getAuthStorage } from '../../auth/auth.js'
 import { teachingService as service } from '../../services/portals/teachingService.js'
 import './teaching-leave.css'
 
-// Default College Leave Types (Synchronized with Admin Portal)
-const DEFAULT_LEAVE_TYPES = [
-  { id: 'lt-cl', name: 'Casual Leave', code: 'CL', payCategory: 'Paid Leave', entitlement: 12, maxConsecutive: 3, description: 'For personal and unforeseen domestic commitments' },
-  { id: 'lt-sl', name: 'Sick / Medical Leave', code: 'SL', payCategory: 'Paid Leave', entitlement: 10, maxConsecutive: 7, description: 'Medical illness or health recuperation (Doc required if > 2 days)' },
-  { id: 'lt-el', name: 'Earned Leave', code: 'EL', payCategory: 'Paid Leave', entitlement: 15, maxConsecutive: 15, description: 'Annual accumulated leave quota (Min 7 days advance notice)' },
-  { id: 'lt-od', name: 'On-Duty (OD) / Academic Leave', code: 'OD', payCategory: 'Paid Leave', entitlement: 10, maxConsecutive: 5, description: 'Conferences, workshops, PhD reviews, and university exam duties' },
-  { id: 'lt-lop', name: 'Loss of Pay (LOP)', code: 'LOP', payCategory: 'Unpaid Leave', entitlement: 0, maxConsecutive: 30, description: 'Leave without pay when all regular quotas are exhausted' }
-]
-
-// Default College Leave Policy 2026-27 (Synchronized with Admin Faculty Leave Policy)
-const DEFAULT_ACTIVE_POLICY = {
-  id: 'lp-2026-27',
-  name: 'Faculty Annual Leave Policy 2026-27 (Active)',
-  academicYear: '2026-27',
-  applicableTo: 'Teaching Faculty',
-  from: '2026-06-01',
-  to: '2027-05-31',
-  status: 'Active',
-  guidelines: [
-    'Casual Leave (CL) can be availed up to 3 consecutive working days at a time.',
-    'For Sick / Medical Leave (SL) exceeding 2 continuous days, a medical practitioner certificate is compulsory.',
-    'On-Duty (OD) requires an official conference invitation, workshop letter, or university order attached.',
-    'Teaching faculty must ensure Alternate Class Arrangement is documented for all assigned classroom and lab periods.',
-    'Leave requests should be submitted at least 24 hours in advance, except in medical emergency cases.'
-  ]
+const parseDate = value => new Date(`${value}T00:00:00`)
+const formatDateFormatted = value => {
+  if (!value) return '—'
+  const date = parseDate(String(value).slice(0, 10))
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
-
-// Initial realistic leave applications for Dr. Kavya Sharma (EEE Dept)
-const INITIAL_LEAVE_REQUESTS = [
-  {
-    id: 'REQ-2026-881',
-    typeId: 'lt-cl',
-    typeName: 'Casual Leave',
-    typeCode: 'CL',
-    policyId: 'lp-2026-27',
-    policyName: 'Faculty Annual Leave Policy 2026-27',
-    appliedDate: '2026-10-12',
-    from: '2026-10-14',
-    to: '2026-10-14',
-    days: 1,
-    isHalfDay: false,
-    session: 'Full Day',
-    reason: 'Family religious ceremony and personal commitments at home.',
-    substituteFaculty: 'Prof. Rajesh Kumar (Assistant Professor · EEE)',
-    workloadArrangement: 'Period 3 (Circuit Theory - Section A) & Period 5 (Lab Batch 2)',
-    documentName: '',
-    status: 'Approved',
-    approvedBy: 'Dr. S. K. Rao (HOD - Electrical Engineering)',
-    remarks: 'Approved. Alternate class arrangement verified.',
-    timeline: [
-      { step: 'Application Submitted', date: '2026-10-12 11:30 AM', actor: 'Dr. Kavya Sharma', status: 'done' },
-      { step: 'Alternate Arrangement Verified', date: '2026-10-12 02:15 PM', actor: 'Prof. Rajesh Kumar', status: 'done' },
-      { step: 'HOD Recommendation & Approval', date: '2026-10-13 10:00 AM', actor: 'Dr. S. K. Rao (HOD)', status: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2026-882',
-    typeId: 'lt-sl',
-    typeName: 'Sick / Medical Leave',
-    typeCode: 'SL',
-    policyId: 'lp-2026-27',
-    policyName: 'Faculty Annual Leave Policy 2026-27',
-    appliedDate: '2026-09-17',
-    from: '2026-09-18',
-    to: '2026-09-18',
-    days: 1,
-    isHalfDay: false,
-    session: 'Full Day',
-    reason: 'Acute fever, severe migraine, and doctor prescription rest.',
-    substituteFaculty: 'Dr. Ananya Sen (Associate Professor · EEE)',
-    workloadArrangement: 'Period 2 (Power Systems Lecture) rescheduled to library study.',
-    documentName: 'medical_prescription_sep18.pdf',
-    status: 'Approved',
-    approvedBy: 'Dr. S. K. Rao (HOD - Electrical Engineering)',
-    remarks: 'Medical certificate accepted. Leave regularized.',
-    timeline: [
-      { step: 'Emergency Request Logged', date: '2026-09-17 08:15 AM', actor: 'Dr. Kavya Sharma', status: 'done' },
-      { step: 'Medical Certificate Uploaded', date: '2026-09-19 09:30 AM', actor: 'Dr. Kavya Sharma', status: 'done' },
-      { step: 'Approved by HOD', date: '2026-09-19 11:45 AM', actor: 'Dr. S. K. Rao (HOD)', status: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2026-883',
-    typeId: 'lt-od',
-    typeName: 'On-Duty (OD) / Academic Leave',
-    typeCode: 'OD',
-    policyId: 'lp-2026-27',
-    policyName: 'Faculty Annual Leave Policy 2026-27',
-    appliedDate: '2026-10-02',
-    from: '2026-10-08',
-    to: '2026-10-08',
-    days: 1,
-    isHalfDay: false,
-    session: 'Full Day',
-    reason: 'Keynote Paper Presentation at the IEEE National Renewable Energy Symposium.',
-    substituteFaculty: 'Prof. S. N. Murthy (Assistant Professor · EEE)',
-    workloadArrangement: 'Period 1 (Electrical Machines) & Period 4 (Tutorials) swapped with Friday.',
-    documentName: 'ieee_symposium_invitation.pdf',
-    status: 'Approved',
-    approvedBy: 'Prof. K. Venkatesh (Dean Academics)',
-    remarks: 'Approved under Faculty Academic Development policy with attendance credit.',
-    timeline: [
-      { step: 'Application with Invitation Letter', date: '2026-10-02 04:00 PM', actor: 'Dr. Kavya Sharma', status: 'done' },
-      { step: 'HOD Endorsement', date: '2026-10-03 11:20 AM', actor: 'Dr. S. K. Rao (HOD)', status: 'done' },
-      { step: 'Sanctioned by Dean Academics', date: '2026-10-04 03:30 PM', actor: 'Prof. K. Venkatesh', status: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2026-884',
-    typeId: 'lt-cl',
-    typeName: 'Casual Leave',
-    typeCode: 'CL',
-    policyId: 'lp-2026-27',
-    policyName: 'Faculty Annual Leave Policy 2026-27',
-    appliedDate: '2026-10-25',
-    from: '2026-11-04',
-    to: '2026-11-04',
-    days: 1,
-    isHalfDay: false,
-    session: 'Full Day',
-    reason: 'Personal administrative work at Government Sub-Registrar Office.',
-    substituteFaculty: 'Prof. Rajesh Kumar (Assistant Professor · EEE)',
-    workloadArrangement: 'Period 2 (Circuit Theory) covered by Prof. Rajesh Kumar.',
-    documentName: '',
-    status: 'Pending',
-    approvedBy: '',
-    remarks: 'Awaiting HOD approval during weekly departmental review.',
-    timeline: [
-      { step: 'Application Submitted', date: '2026-10-25 10:15 AM', actor: 'Dr. Kavya Sharma', status: 'done' },
-      { step: 'Class Adjustment Acknowledged', date: '2026-10-25 01:00 PM', actor: 'Prof. Rajesh Kumar', status: 'done' },
-      { step: 'Pending HOD Approval', date: 'In Progress', actor: 'Dr. S. K. Rao (HOD)', status: 'pending' }
-    ]
+const academicYearForDate = value => {
+  const date = parseDate(String(value || '').slice(0, 10))
+  if (Number.isNaN(date.getTime())) return ''
+  const start = date.getMonth() >= 5 ? date.getFullYear() : date.getFullYear() - 1
+  return `${start}-${String(start + 1).slice(-2)}`
+}
+const normalizeAcademicYear = value => {
+  const match = String(value || '').match(/(\d{4})\D+(\d{2,4})/)
+  return match ? `${match[1]}-${match[2].slice(-2)}` : ''
+}
+const currentAcademicYear = () => academicYearForDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()))
+const normalizeStatus = value => {
+  const status = String(value || '').trim().toLowerCase()
+  return status ? status[0].toUpperCase() + status.slice(1) : 'Unknown'
+}
+const leaveDays = (from, to) => {
+  const start = parseDate(from), end = parseDate(to)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0
+  let count = 0
+  for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
+    const day = date.getDay(), saturdayOfMonth = Math.ceil(date.getDate() / 7)
+    if (day !== 0 && !(day === 6 && [2, 4].includes(saturdayOfMonth))) count += 1
   }
-]
-
-const STORAGE_KEY = 'btech_teaching_leave_records_v1'
-
-const loadStoredRequests = () => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
-  } catch (err) {
-    console.error('Failed to load leave requests from localStorage:', err)
-  }
-  return INITIAL_LEAVE_REQUESTS
+  return count
 }
 
-const saveStoredRequests = requests => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(requests))
-  } catch (err) {
-    console.error('Failed to save leave requests to localStorage:', err)
-  }
-}
-
-// Helpers for dates and day counting
-const parseDate = str => new Date(`${str}T00:00:00`)
-const formatDateFormatted = str => {
-  if (!str) return '—'
-  const d = parseDate(str)
-  if (isNaN(d.getTime())) return str
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-
-// Calculate working days skipping Sundays and 2nd/4th Saturdays
-export default function TeachingLeave({ data, summaryTarget }) {
-  const [requests, setRequests] = useState(loadStoredRequests)
-  const [leaveTypes, setLeaveTypes] = useState(DEFAULT_LEAVE_TYPES)
-  const [policies, setPolicies] = useState([DEFAULT_ACTIVE_POLICY])
-  const [activeTab, setActiveTab] = useState('ALL') // 'ALL' | 'Pending' | 'Approved' | 'Rejected'
+export default function TeachingLeave({ summaryTarget }) {
+  const [requests, setRequests] = useState([])
+  const [leaveTypes, setLeaveTypes] = useState([])
+  const [policies, setPolicies] = useState([])
+  const [allPolicies, setAllPolicies] = useState([])
+  const [balancesFromApi, setBalancesFromApi] = useState([])
+  const [faculty, setFaculty] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [actionBusy, setActionBusy] = useState(false)
+  const [activeTab, setActiveTab] = useState('ALL')
   const [search, setSearch] = useState('')
-  const [selectedYear, setSelectedYear] = useState('2026-27')
+  const [selectedYear, setSelectedYear] = useState(currentAcademicYear)
   const [showApplyModal, setShowApplyModal] = useState(false)
   const [selectedDetail, setSelectedDetail] = useState(null)
   const [cancelModalItem, setCancelModalItem] = useState(null)
   const [showGuidelines, setShowGuidelines] = useState(false)
   const [toast, setToast] = useState('')
-
-  // Empty application form state
-  const todayStr = '2026-10-27'
-  const [form, setForm] = useState({
-    typeId: 'lt-cl',
-    policyId: 'lp-2026-27',
-    reason: '',
-    substituteFaculty: 'Prof. Rajesh Kumar (Assistant Professor · EEE)',
-    workloadArrangement: '',
-    documentName: ''
-  })
+  const [form, setForm] = useState({ typeId: '', policyId: '', from: '', to: '', reason: '', substituteFaculty: '', workloadArrangement: '', documentName: '' })
   const [formErrors, setFormErrors] = useState({})
 
-  const showToastMsg = msg => {
-    setToast(msg)
+  const showToastMsg = message => {
+    setToast(message)
     setTimeout(() => setToast(''), 4000)
   }
-
-  // Load live options from backend if available, fallback smoothly
-  useEffect(() => {
-    let isMounted = true
-    service.leaveOptions()
-      .then(res => {
-        if (!isMounted) return
-        if (Array.isArray(res?.types) && res.types.length > 0) {
-          setLeaveTypes(res.types)
-        }
-        if (Array.isArray(res?.policies) && res.policies.length > 0) {
-          setPolicies(res.policies)
-        }
-      })
-      .catch(() => {
-        // Fallback to active college leave policies silently
-      })
-    return () => { isMounted = false }
-  }, [])
-
-  // Faculty details
-  const facultyName = data?.me?.fullName || getAuthStorage()?.getItem('btech-user-name') || 'Dr. Kavya Sharma'
-  const facultyDept = data?.me?.department || 'Electrical & Electronics Engineering'
-  const facultyEmpId = data?.me?.employeeId || 'EMP-2024-8842'
-
-  // Computed Leave Balances for 2026-27
-  const balances = useMemo(() => {
-    return leaveTypes.map(lt => {
-      const typeRequests = requests.filter(r => r.typeId === lt.id || r.typeCode === lt.code || r.typeName === lt.name)
-      const used = typeRequests.filter(r => r.status === 'Approved').reduce((acc, r) => acc + (Number(r.days) || 0), 0)
-      const pending = typeRequests.filter(r => r.status === 'Pending').reduce((acc, r) => acc + (Number(r.days) || 0), 0)
-      const entitled = lt.entitlement || 0
-      const available = Math.max(0, entitled - used - pending)
-
-      return {
-        ...lt,
-        entitled,
-        used,
-        pending,
-        available
-      }
-    })
-  }, [leaveTypes, requests])
-
-  // Summary Metrics
-  const summaryMetrics = useMemo(() => {
-    const totalEntitled = balances.reduce((sum, b) => sum + b.entitled, 0)
-    const totalUsed = balances.reduce((sum, b) => sum + b.used, 0)
-    const totalPending = balances.reduce((sum, b) => sum + b.pending, 0)
-    const totalAvailable = balances.reduce((sum, b) => sum + b.available, 0)
-    const pendingCount = requests.filter(r => r.status === 'Pending').length
-
-    return {
-      totalEntitled,
-      totalUsed,
-      totalPending,
-      totalAvailable,
-      pendingCount
-    }
-  }, [balances, requests])
-
-  // Filtered requests list
-  const filteredRequests = useMemo(() => {
-    return requests
-      .filter(r => {
-        if (activeTab !== 'ALL' && r.status !== activeTab) return false
-        if (search.trim()) {
-          const q = search.toLowerCase()
-          const matchesId = (r.id || '').toLowerCase().includes(q)
-          const matchesType = (r.typeName || '').toLowerCase().includes(q)
-          const matchesReason = (r.reason || '').toLowerCase().includes(q)
-          const matchesSub = (r.substituteFaculty || '').toLowerCase().includes(q)
-          if (!matchesId && !matchesType && !matchesReason && !matchesSub) return false
-        }
-        return true
-      })
-      .sort((a, b) => b.appliedDate.localeCompare(a.appliedDate))
-  }, [requests, activeTab, search])
-
-  // Handle Submit Application
-  const handleSubmitApplication = e => {
-    e.preventDefault()
-    setFormErrors({ submit: 'Leave applications require dates to calculate duration and balance. Contact HR or your administrator to submit a request.' })
-  }
-
-  // Handle Cancel Request
-  const handleConfirmCancel = () => {
-    if (!cancelModalItem) return
-    const updated = requests.map(r => {
-      if (r.id === cancelModalItem.id) {
+  const loadData = async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const result = await service.getLeaveData()
+      const typeRows = result.types.map(row => ({ ...row, id: String(row.id ?? row.leaveTypeId), name: row.name ?? row.leaveTypeName, code: row.code ?? row.leaveTypeCode ?? '', entitlement: Number(row.entitlement ?? 0) }))
+      const policyRows = result.allPolicies.map(row => ({ ...row, id: String(row.id ?? row.policyId), academicYear: normalizeAcademicYear(row.academicYear) }))
+      const activePolicyRows = result.policies.map(row => ({ ...row, id: String(row.id ?? row.policyId), academicYear: normalizeAcademicYear(row.academicYear) }))
+      const typesById = new Map(typeRows.map(row => [row.id, row]))
+      const policiesById = new Map(policyRows.map(row => [row.id, row]))
+      const requestRows = result.requests.map(row => {
+        const typeId = String(row.typeId ?? row.leaveTypeId ?? '')
+        const policyId = String(row.policyId ?? '')
+        const type = typesById.get(typeId), policy = policiesById.get(policyId)
+        const from = String(row.from ?? row.fromDate ?? '').slice(0, 10)
+        const to = String(row.to ?? row.toDate ?? '').slice(0, 10)
         return {
-          ...r,
-          status: 'Cancelled',
-          remarks: 'Cancelled by faculty member',
-          timeline: [
-            ...r.timeline,
-            { step: 'Application Cancelled', date: `${todayStr} 04:00 PM`, actor: facultyName, status: 'cancelled' }
-          ]
+          ...row,
+          id: String(row.requestId ?? row.id), recordId: row.id, typeId,
+          typeName: row.leaveTypeName ?? type?.name ?? 'Leave type unavailable',
+          typeCode: row.leaveTypeCode ?? type?.code ?? 'LEAVE', policyId,
+          policyName: row.policyName ?? policy?.name ?? 'Policy unavailable',
+          academicYear: policy?.academicYear || academicYearForDate(from),
+          appliedDate: String(row.applied ?? row.appliedOn ?? '').slice(0, 10),
+          from, to, days: Number(row.days) || 0, reason: row.reason || '',
+          status: normalizeStatus(row.status), substituteFaculty: row.substituteFaculty || '',
+          workloadArrangement: row.workloadArrangement || '', documentName: row.documentName || '',
+          remarks: row.rejectionReason || row.remarks || '', timeline: [],
         }
-      }
-      return r
+      })
+      setFaculty(result.me)
+      setLeaveTypes(typeRows)
+      setPolicies(activePolicyRows)
+      setAllPolicies(policyRows)
+      setBalancesFromApi(result.balances)
+      setRequests(requestRows)
+      setForm(current => ({
+        ...current,
+        typeId: current.typeId && typeRows.some(row => row.id === current.typeId) ? current.typeId : typeRows[0]?.id || '',
+        policyId: current.policyId && activePolicyRows.some(row => row.id === current.policyId) ? current.policyId : activePolicyRows[0]?.id || '',
+      }))
+    } catch (error) {
+      setLoadError(error.message || 'Unable to load leave data from the college service.')
+    } finally { setLoading(false) }
+  }
+  useEffect(() => { loadData() }, [])
+
+  const facultyName = faculty?.fullName || 'Faculty member'
+  const facultyDept = faculty?.departmentName || 'Department unavailable'
+  const facultyEmpId = faculty?.employeeId || faculty?.facultyCode || '—'
+  const balances = useMemo(() => balancesFromApi.map(row => {
+    const typeId = String(row.leaveTypeId ?? row.typeId ?? '')
+    const type = leaveTypes.find(item => item.id === typeId)
+    const entitled = Number(row.entitlement ?? 0), used = Number(row.used ?? 0), pending = Number(row.pending ?? 0)
+    return { ...type, id: typeId, name: row.leaveTypeName ?? type?.name ?? 'Leave type unavailable', code: row.leaveTypeCode ?? type?.code ?? 'LEAVE', entitlement: entitled, entitled, used, pending, available: Math.max(0, entitled - used - pending), description: type?.description || '' }
+  }), [balancesFromApi, leaveTypes])
+  const summaryMetrics = useMemo(() => ({
+    totalEntitled: balances.reduce((sum, row) => sum + row.entitled, 0),
+    totalUsed: balances.reduce((sum, row) => sum + row.used, 0),
+    totalPending: balances.reduce((sum, row) => sum + row.pending, 0),
+    totalAvailable: balances.reduce((sum, row) => sum + row.available, 0),
+    pendingCount: requests.filter(row => row.status === 'Pending').length,
+  }), [balances, requests])
+  const yearOptions = [...new Set([currentAcademicYear(), ...allPolicies.map(row => row.academicYear), ...requests.map(row => row.academicYear)].filter(Boolean))].sort().reverse()
+  const yearRequests = requests.filter(row => !selectedYear || row.academicYear === selectedYear)
+  const filteredRequests = useMemo(() => yearRequests
+    .filter(row => activeTab === 'ALL' || row.status === activeTab || (activeTab === 'Cancelled' && row.status === 'Rejected'))
+    .filter(row => {
+      const query = search.trim().toLowerCase()
+      return !query || [row.id, row.typeName, row.reason].some(value => String(value || '').toLowerCase().includes(query))
     })
-    setRequests(updated)
-    saveStoredRequests(updated)
-    setCancelModalItem(null)
-    showToastMsg(`Leave request ${cancelModalItem.id} cancelled. ${cancelModalItem.days} day(s) restored to your available balance.`)
+    .sort((a, b) => b.appliedDate.localeCompare(a.appliedDate)), [requests, selectedYear, activeTab, search])
+
+  const handleSubmitApplication = async event => {
+    event.preventDefault()
+    const days = leaveDays(form.from, form.to)
+    if (!form.typeId || !form.policyId || !form.from || !form.to || days <= 0 || form.reason.trim().length < 10) {
+      setFormErrors({ submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 10 characters.' })
+      return
+    }
+    setActionBusy(true)
+    setFormErrors({})
+    try {
+      await service.requestLeave({ ...form, days })
+      await loadData()
+      setShowApplyModal(false)
+      setForm(current => ({ ...current, from: '', to: '', reason: '', substituteFaculty: '', workloadArrangement: '', documentName: '' }))
+      showToastMsg('Leave application submitted to the college service.')
+    } catch (error) {
+      setFormErrors({ submit: error.message || 'Unable to submit the leave application.' })
+    } finally { setActionBusy(false) }
   }
 
-  // Export CSV Statement
+  const handleConfirmCancel = async () => {
+    if (!cancelModalItem || actionBusy) return
+    setActionBusy(true)
+    try {
+      await service.cancelLeaveRequest(cancelModalItem.recordId)
+      await loadData()
+      setCancelModalItem(null)
+      showToastMsg(`Leave request ${cancelModalItem.id} cancelled.`)
+    } catch (error) {
+      setLoadError(error.message || 'Unable to cancel this leave request.')
+    } finally { setActionBusy(false) }
+  }
+
   const handleExportCsv = () => {
     const filename = `faculty-leave-statement-${selectedYear}.csv`
-    const headers = ['Request ID', 'Leave Type', 'From Date', 'To Date', 'Days', 'Status', 'Reason', 'Alternate Faculty', 'Approved By / Remarks']
-    const cell = v => `"${String(v ?? '').replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`
-
-    const rows = filteredRequests.map(r => [
-      r.id,
-      r.typeName,
-      r.from,
-      r.to,
-      r.days,
-      r.status,
-      r.reason,
-      r.substituteFaculty,
-      r.remarks || r.approvedBy || ''
-    ].map(cell).join(','))
-
-    const csvContent = [headers.map(cell).join(','), ...rows].join('\r\n')
-    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
+    const headers = ['Request ID', 'Leave Type', 'From Date', 'To Date', 'Days', 'Status', 'Reason', 'Academic Year']
+    const cell = value => `"${String(value ?? '').replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`
+    const csvRows = filteredRequests.map(row => [row.id, row.typeName, row.from, row.to, row.days, row.status, row.reason, row.academicYear].map(cell).join(','))
+    const content = [headers.map(cell).join(','), ...csvRows].join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' }))
     const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    link.click()
+    link.href = url; link.download = filename; link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
     showToastMsg('Leave statement CSV exported.')
   }
@@ -389,6 +233,8 @@ export default function TeachingLeave({ data, summaryTarget }) {
   return (
     <div className="tl-container">
       {summaryTarget && createPortal(summary, summaryTarget)}
+      {loadError && <p className="tl-field-error" role="alert">{loadError} <button type="button" onClick={loadData}>Retry</button></p>}
+      {loading && <p role="status">Loading leave records from the college service…</p>}
       {/* Toast Notification */}
       {toast && (
         <div className="tl-toast" role="status">
@@ -442,7 +288,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
         <div className="tl-section-header">
           <div>
             <h3>Leave Categories & Quota Breakdown</h3>
-            <p>Active entitlements according to College Leave Policy 2026-27.</p>
+            <p>Active leave entitlements returned by the college service.</p>
           </div>
           <button
             type="button"
@@ -460,15 +306,10 @@ export default function TeachingLeave({ data, summaryTarget }) {
           <div className="tl-guidelines-box">
             <div className="tl-guidelines-head">
               <FiFileText aria-hidden="true" />
-              <strong>College Leave Policy Guidelines · Academic Year 2026-27</strong>
+              <strong>Leave policy records</strong>
             </div>
             <ul>
-              {DEFAULT_ACTIVE_POLICY.guidelines.map((rule, idx) => (
-                <li key={idx}>
-                  <FiCheck aria-hidden="true" />
-                  <span>{rule}</span>
-                </li>
-              ))}
+              {policies.map(policy => <li key={policy.id}><FiCheck aria-hidden="true" /><span>{policy.name} · {policy.academicYear || 'Academic year unavailable'} · {formatDateFormatted(policy.from)} – {formatDateFormatted(policy.to)}</span></li>)}
             </ul>
           </div>
         )}
@@ -526,10 +367,10 @@ export default function TeachingLeave({ data, summaryTarget }) {
         <div className="tl-nav-bar">
           <div className="tl-tabs" role="tablist">
             {[
-              { id: 'ALL', label: 'All Applications', count: requests.length },
-              { id: 'Pending', label: 'Pending Review', count: requests.filter(r => r.status === 'Pending').length },
-              { id: 'Approved', label: 'Approved Leaves', count: requests.filter(r => r.status === 'Approved').length },
-              { id: 'Cancelled', label: 'Cancelled / Rejected', count: requests.filter(r => ['Cancelled', 'Rejected'].includes(r.status)).length }
+              { id: 'ALL', label: 'All Applications', count: yearRequests.length },
+              { id: 'Pending', label: 'Pending Review', count: yearRequests.filter(r => r.status === 'Pending').length },
+              { id: 'Approved', label: 'Approved Leaves', count: yearRequests.filter(r => r.status === 'Approved').length },
+              { id: 'Cancelled', label: 'Cancelled / Rejected', count: yearRequests.filter(r => ['Cancelled', 'Rejected'].includes(r.status)).length }
             ].map(tab => (
               <button
                 key={tab.id}
@@ -573,7 +414,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
             <FiSearch aria-hidden="true" />
             <input
               type="search"
-              placeholder="Search by reason, leave type or substitute faculty..."
+              placeholder="Search by reason or leave type..."
               value={search}
               onChange={e => setSearch(e.target.value)}
               aria-label="Search applications"
@@ -587,8 +428,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
               onChange={e => setSelectedYear(e.target.value)}
               aria-label="Filter by Academic Year"
             >
-              <option value="2026-27">Academic Year 2026-27</option>
-              <option value="2025-26">Academic Year 2025-26</option>
+              {yearOptions.map(year => <option key={year} value={year}>Academic Year {year}</option>)}
             </select>
 
             <span className="tl-count-pill">
@@ -626,7 +466,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
                       </td>
 
                       <td>
-                        <span className={`tl-type-pill type-${row.typeCode.toLowerCase()}`}>
+                        <span className={`tl-type-pill type-${String(row.typeCode).toLowerCase()}`}>
                           {row.typeName}
                         </span>
                       </td>
@@ -720,10 +560,11 @@ export default function TeachingLeave({ data, summaryTarget }) {
           <form className="tl-apply-form" onSubmit={handleSubmitApplication}>
             <div className="tl-dialog-subtitle">
               <span>{facultyName} · {facultyDept}</span>
-              <span className="tl-policy-tag">{DEFAULT_ACTIVE_POLICY.name}</span>
+              <span className="tl-policy-tag">{policies.find(policy => policy.id === form.policyId)?.name || 'Select an active policy'}</span>
             </div>
-            <p className="tl-field-error" role="status">Date selection has been removed. Leave requests require a date range; contact HR or your administrator to submit a request.</p>
             {formErrors.submit && <p className="tl-field-error" role="alert">{formErrors.submit}</p>}
+            <div className="tl-form-group"><label>Academic leave policy *</label><select value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
+            <div className="tl-form-group"><label>Leave dates *</label><div className="tl-date-fields"><input aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required /><input aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required /></div><span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span></div>
 
             {/* Leave Category Selector */}
             <div className="tl-form-group">
@@ -744,15 +585,14 @@ export default function TeachingLeave({ data, summaryTarget }) {
 
             {/* Substitute Faculty (Teaching specific feature) */}
             <div className="tl-form-group">
-              <label>Alternate Teaching Arrangement (Substitute Faculty) *</label>
+              <label>Alternate Teaching Arrangement (Substitute Faculty)</label>
               <input
                 type="text"
-                placeholder="e.g. Prof. Rajesh Kumar (Assistant Professor · EEE)"
+                placeholder="e.g. Substitute faculty name"
                 value={form.substituteFaculty}
                 onChange={e => setForm({ ...form, substituteFaculty: e.target.value })}
-                required
               />
-              <span className="tl-field-hint">Colleagues nominated to handle classes during your leave.</span>
+              <span className="tl-field-hint">The current leave API does not persist alternate faculty details.</span>
             </div>
 
             {/* Workload Handover Details */}
@@ -764,6 +604,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
                 value={form.workloadArrangement}
                 onChange={e => setForm({ ...form, workloadArrangement: e.target.value })}
               />
+              <span className="tl-field-hint">The current leave API does not persist workload handover notes.</span>
             </div>
 
             {/* Reason */}
@@ -791,6 +632,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
                   onChange={e => setForm({ ...form, documentName: e.target.files[0]?.name || '' })}
                 />
               </div>
+              <span className="tl-field-hint">The current leave API does not accept document uploads.</span>
             </div>
 
             {/* Form Actions */}
@@ -804,7 +646,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
               <button
                 type="submit"
                 className="primary"
-                disabled
+                disabled={actionBusy || loading || !policies.length || !balances.length}
               >
                 Submit Leave Application
               </button>
@@ -888,7 +730,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
             <div className="tl-timeline-wrap">
               <h4>Approval Workflow Timeline</h4>
               <ol className="tl-timeline">
-                {(selectedDetail.timeline || []).map((step, idx) => (
+                {selectedDetail.timeline?.length ? selectedDetail.timeline.map((step, idx) => (
                   <li key={idx} className={step.status}>
                     <div className="tl-timeline-dot" />
                     <div className="tl-timeline-body">
@@ -896,7 +738,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
                       <span className="tl-timeline-meta">{step.actor} · {step.date}</span>
                     </div>
                   </li>
-                ))}
+                )) : <li><div className="tl-timeline-body"><strong>No approval timeline was returned by the leave service.</strong></div></li>}
               </ol>
             </div>
 
@@ -931,6 +773,7 @@ export default function TeachingLeave({ data, summaryTarget }) {
               <button
                 type="button"
                 className="danger"
+                disabled={actionBusy}
                 onClick={handleConfirmCancel}
               >
                 Yes, Cancel Leave

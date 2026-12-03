@@ -4306,6 +4306,7 @@ const getPermissionsByPresetKey = (presetKey) => {
     case 'ops': return operationsCoordinatorPresetPermissions()
     case 'placement': return placementOfficerPresetPermissions()
     case 'support': return campusSupportPresetPermissions()
+    case 'library': return buildScopedPermissions({ editIds: ['library'], viewIds: [] })
     case 'student': return studentPortalPresetPermissions()
     case 'read': return readOnlyPermissions()
     case 'none':
@@ -4402,7 +4403,15 @@ const STANDARD_ROLE_TEMPLATES = [
     category: 'Administrative',
     level: 'Level 4 (Administrative Staff)',
     description: 'Library book cataloging, circulation, student issue/return records, and book overdue tracking.',
-    presetPerms: 'support',
+    presetPerms: 'library',
+  },
+  {
+    name: 'Lab Assistant',
+    code: 'LAB_ASSISTANT',
+    category: 'Administrative',
+    level: 'Level 4 (Administrative Staff)',
+    description: 'Supports assigned laboratories, equipment, and practical sessions.',
+    presetPerms: 'none',
   },
   {
     name: 'Hostel Warden',
@@ -5018,6 +5027,17 @@ function RolesAndDesignationsWorkspace() {
   const canCreateAccess = canAction('/roles-designations', 'create')
   const canEditAccess = canAction('/roles-designations', 'edit')
   const canDeleteAccess = canAction('/roles-designations', 'delete')
+  const roleStarterPermissions = preset => {
+    const permissions = getPermissionsByPresetKey(preset)
+    if (isSuperAdmin) return permissions
+    for (const [module, actions] of Object.entries(permissions)) {
+      const allowed = access?.permissions?.[module]
+      for (const action of Object.keys(actions)) {
+        actions[action] = actions[action] && allowed?.view === true && allowed[action] === true
+      }
+    }
+    return permissions
+  }
   const [activeTab, setActiveTab] = useState('roles') // 'roles' | 'designations' | 'assignments'
   const [query, setQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
@@ -5277,7 +5297,7 @@ function RolesAndDesignationsWorkspace() {
         if (!customizedRoleFields.category) updated.category = suggestion.category
         if (!customizedRoleFields.level) updated.level = suggestion.level
         if (!customizedRoleFields.description) updated.description = suggestion.description
-        updated.permissions = getPermissionsByPresetKey(suggestion.presetPerms)
+        updated.permissions = roleStarterPermissions(suggestion.presetPerms)
       }
       return updated
     })
@@ -5337,7 +5357,7 @@ function RolesAndDesignationsWorkspace() {
     }
     const tmpl = availableRoleTemplates.find((t) => t.name === tmplName)
     if (!tmpl) return
-    const perms = getPermissionsByPresetKey(tmpl.presetPerms)
+    const perms = roleStarterPermissions(tmpl.presetPerms)
 
     setIsRoleCodeCustomized(false)
     setCustomizedRoleFields({ category: false, level: false, description: false })
@@ -5408,6 +5428,7 @@ function RolesAndDesignationsWorkspace() {
 
     const isExistingNumeric = Number.isInteger(Number(editingRole.id)) && Number(editingRole.id) > 0
     let savedId = editingRole.id
+    let savedCode = normalizedCode
 
     governanceLock.current = true
     setIsSavingRole(true)
@@ -5419,13 +5440,14 @@ function RolesAndDesignationsWorkspace() {
         if (!(created?.roleId || created?.id || created?.data?.roleId || created?.data?.id)) { setRoleModalError('The server did not return a saved role identity. Refresh roles before another creation.'); setIsRoleModalOpen(false); await loadRoles(); return }
         if (created?.roleId || created?.id || created?.data?.roleId || created?.data?.id) {
           savedId = String(created.roleId || created.id || created?.data?.roleId || created?.data?.id)
+          savedCode = created.roleCode || created.code || created.data?.roleCode || created.data?.code || normalizedCode
         }
       }
 
       // API succeeded -> Mutate state, notify, and close modal
       setRoles((current) => {
         const exists = current.some((r) => r.id === editingRole.id)
-        const finalRole = { ...editingRole, id: savedId, roleId: savedId, code: normalizedCode }
+        const finalRole = { ...editingRole, id: savedId, roleId: savedId, code: savedCode }
         if (exists) {
           return current.map((r) => (r.id === editingRole.id ? finalRole : r))
         }

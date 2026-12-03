@@ -1,10 +1,26 @@
 /* Faculty Self Attendance Styles - Modern Premium UI */
 
+.fsa-history .filter-disclosure__bar > .export-control .export-button {
+  box-sizing: border-box;
+  width: 110px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 5px;
+  border-color: var(--border);
+  border-radius: 9px;
+  font: 600 12px var(--font-family);
+}
+
 .fsa-container {
   display: flex;
   flex-direction: column;
   gap: 20px;
   min-width: 0;
+}
+
+.fsa-daily-attendance .erp-card-header {
+  margin-bottom: 6px;
 }
 
 /* ==========================================================================

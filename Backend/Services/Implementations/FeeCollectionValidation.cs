@@ -35,6 +35,8 @@ internal static class FeeCollectionValidation
             throw new ArgumentException("FineId must be omitted when FineAmount is zero.");
         r.PaymentMode = Mode(r.PaymentMode);
         r.TransactionReference = string.IsNullOrWhiteSpace(r.TransactionReference) ? null : r.TransactionReference.Trim();
+        if (r.PaymentMode == "CASH" && string.Equals(r.TransactionReference, "Cash payment", StringComparison.OrdinalIgnoreCase))
+            r.TransactionReference = null;
         if (r.PaymentMode != "CASH" && r.TransactionReference is null)
             throw new ArgumentException("TransactionReference is required for non-cash payments.");
         if (r.TransactionReference?.Length > 150) throw new ArgumentException("TransactionReference cannot exceed 150 characters.");

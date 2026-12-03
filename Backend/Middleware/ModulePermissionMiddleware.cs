@@ -30,9 +30,8 @@ public sealed class ModulePermissionMiddleware
 
     private static readonly HashSet<string> StudentModules = new(StringComparer.OrdinalIgnoreCase)
     {
-        "dashboard", "my_profile", "notifications", "subjects", "syllabus_management",
-        "student_attendance", "examinations", "results", "timetable", "materials",
-        "fees", "library", "academic_settings"
+        "dashboard", "my_profile", "notifications", "subjects", "student_attendance",
+        "results", "timetable", "materials", "fees", "examinations"
     };
 
     public ModulePermissionMiddleware(RequestDelegate next, IConfiguration configuration, ILogger<ModulePermissionMiddleware> logger)
@@ -198,29 +197,9 @@ public sealed class ModulePermissionMiddleware
 
             // A student assignment always restricts the account to the student portal,
             // even when another non-super-admin role contains administrative grants.
-            var studentLibraryRead = HttpMethods.IsGet(context.Request.Method) &&
-                (path.ToLowerInvariant() is "/api/v1/library/me/books" or
-                    "/api/v1/library/me/issues" or "/api/v1/library/me/fines");
-            if (roleCodes.Contains("STUDENT") && (module == "library" ? !studentLibraryRead : !StudentModules.Contains(module)))
+            if (roleCodes.Contains("STUDENT") && !StudentModules.Contains(module))
             {
                 await Deny(context, StatusCodes.Status403Forbidden, "Student accounts may only access student-portal modules.");
-                return false;
-            }
-
-            if (roleCodes.Contains("STUDENT") && module == "fees" &&
-                !(HttpMethods.IsGet(context.Request.Method) &&
-                  (path.Equals("/api/v1/fee-collection/me", StringComparison.OrdinalIgnoreCase) ||
-                   path.StartsWith("/api/v1/fee-collection/me/receipts/", StringComparison.OrdinalIgnoreCase))))
-            {
-                await Deny(context, StatusCodes.Status403Forbidden, "Student accounts may only view their own fees and receipts.");
-                return false;
-            }
-
-            if (roleCodes.Contains("STUDENT") && module == "examinations" &&
-                (!HttpMethods.IsGet(context.Request.Method) ||
-                 !path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase)))
-            {
-                await Deny(context, StatusCodes.Status403Forbidden, "Students may only view their own examination schedules.");
                 return false;
             }
 
@@ -364,7 +343,35 @@ public sealed class ModulePermissionMiddleware
 
     private static string? ResolveModule(string path)
     {
+        if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
+            return "examinations";
+        if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
+    return "examinations";
         var p = path.ToLowerInvariant();
+        if (p is "/api/v1/student-portal/assignments" ||
+            p.StartsWith("/api/v1/student-portal/assignments/", StringComparison.Ordinal))
+            return "materials";
+        const string teachingSelf = "/api/v1/teaching-faculty/me/";
+        if (p.StartsWith(teachingSelf, StringComparison.Ordinal))
+        {
+            return p[teachingSelf.Length..].Split('/')[0] switch
+            {
+                "identity" or "documents" => "my_profile",
+                "dashboard" => "dashboard",
+                "allocations" => "subjects",
+                "students" => "student_profiles",
+                "timetable" => "timetable",
+                "attendance" => "faculty_attendance",
+                "materials" or "assignments" => "materials",
+                "notifications" => "notifications",
+                "leave" => "faculty_leaves",
+                "exams" or "exam-schedules" => "examinations",
+                "electives" => "electives",
+                "meetings" or "events" => "meetings_events",
+                "placements" => "placement",
+                _ => null
+            };
+        }
         // Classify the collection, so nested "students", "subjects", "rooms"
         // and "faculty" segments cannot change the permission being enforced.
         var parts=p.Split('/',StringSplitOptions.RemoveEmptyEntries);
@@ -378,13 +385,14 @@ public sealed class ModulePermissionMiddleware
             "syllabi" when p == "/api/v1/syllabi/published" => "subjects",
             "syllabi" or "syllabus-documents" => "syllabus_management",
             "exams" or "exam-types" or "exam-schedules" => "examinations",
-            "student-portal" when p == "/api/v1/student-portal/examinations" => "examinations",
             "electives" or "elective-approvals" or "elective-allocations" or "student-electives" => "electives",
             "credits" or "credit-configurations" or "credit-registrations" => "credits",
             "timetables" or "timetable-entries" or "timetable-management" => "timetable",
             "library" => "library",
             "placements" => "placement",
             "meetings" or "events" => "meetings_events",
+            "student-portal" when p == "/api/v1/student-portal/events" ||
+                p.StartsWith("/api/v1/student-portal/events/", StringComparison.Ordinal) => "notifications",
             "faculty-attendance" => "faculty_attendance",
             "faculty-leave" => "faculty_leaves",
             "faculty-payroll" => "faculty_payroll",
@@ -392,7 +400,7 @@ public sealed class ModulePermissionMiddleware
             "student-attendance" => "student_attendance",
             "student-admissions" or "admissions" => "student_admissions",
             "promotions" => "student_promotions",
-            "academic-fee-plans" or "fee-students" or "fee-structures" or "fee-categories" or "fee-components" or "fee-assignments" or "fee-collection" or "hostel-fees" or "transport-fees" or "fee-reimbursements" or "fees" => "fees",
+            "academic-fee-plans" or "fee-students" or "fee-structures" or "fee-categories" or "fee-components" or "fee-assignments" or "fee-collection" or "hostel-fees" or "transport-fees" => "fees",
             _ => null
         };
         if(mapped!=null)return mapped;
@@ -439,6 +447,8 @@ public sealed class ModulePermissionMiddleware
         if (p.Contains("result")) return "results";
         if (p.Contains("fee") || p.Contains("hostel-fee") || p.Contains("transport-fee")) return "fees";
         if (p.Contains("library")) return "library";
+        if (p.Contains("/announcements/manage")) return "meetings_events";
+        if (p.Contains("/announcements")) return "notifications";
         if (p.Contains("meeting") || p.Contains("event")) return "meetings_events";
         if (p.Contains("placement")) return "placement";
         if (p.Contains("profile")) return "my_profile";
@@ -463,11 +473,13 @@ public sealed class ModulePermissionMiddleware
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/academic-fee-plans/", StringComparison.Ordinal)) return "edit";
-        if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/fee-reimbursements/", StringComparison.Ordinal) &&
-            p.EndsWith("/government-receipt", StringComparison.Ordinal)) return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/student-admissions/", StringComparison.Ordinal) && p.EndsWith("/fee-ledger",StringComparison.Ordinal)) return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/faculty-leave/policies/", StringComparison.Ordinal) &&
             (p.EndsWith("/activate", StringComparison.Ordinal) || p.EndsWith("/deactivate", StringComparison.Ordinal))) return "edit";
+        if ((method.Equals("PATCH", StringComparison.OrdinalIgnoreCase) || method.Equals("POST", StringComparison.OrdinalIgnoreCase)) &&
+            p.StartsWith("/api/v1/announcements", StringComparison.Ordinal) &&
+            (p.EndsWith("/read", StringComparison.Ordinal) || p.EndsWith("/read-all", StringComparison.Ordinal)))
+            return "view";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
             (p.Contains("/search") || p.Contains("/filter") || p.Contains("/summary") || p.Contains("/query") || p.Contains("/list") || p.Contains("/preview") || p.Contains("/validate")))
             return "view";

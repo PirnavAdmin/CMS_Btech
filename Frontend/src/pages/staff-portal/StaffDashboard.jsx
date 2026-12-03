@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiArrowRight, FiBell, FiCalendar, FiCheckCircle, FiClock, FiFileText, FiInbox, FiMapPin, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
-import { getAuthStorage } from '../../auth/auth.js'
+import { announcementsApi } from '../../api/apiEndpoints.js'
+import { getAccessToken, getAuthStorage } from '../../auth/auth.js'
 import {
   getDashboardMetrics,
   RECENT_NOTICES,
@@ -21,6 +22,29 @@ export default function StaffDashboard() {
   // Interactive local states
   const [selectedNotice, setSelectedNotice] = useState(null)
   const [selectedEvent, setSelectedEvent] = useState(null)
+  const [liveNotices, setLiveNotices] = useState(null)
+
+  useEffect(() => {
+    if (!getAccessToken()) return
+    let active = true
+    announcementsApi.list({ page: 1, pageSize: 5 })
+      .then(rows => {
+        if (!active || !Array.isArray(rows)) return
+        setLiveNotices(rows.map(r => ({
+          id: r.announcementId ?? r.id,
+          title: r.title,
+          preview: r.description,
+          date: r.holidayDate ? `Holiday: ${new Date(r.holidayDate).toLocaleDateString([], { dateStyle: 'medium' })}` : new Date(r.publishedOn).toLocaleDateString([], { dateStyle: 'medium' }),
+          department: r.categoryName || 'Circular',
+          priority: r.priorityName || 'Medium',
+          publishedBy: r.publishedByName || 'Administration',
+        })))
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  const dashboardNotices = liveNotices ?? RECENT_NOTICES
 
   return (
     <div className="sp-page sp-dashboard-page">
@@ -177,7 +201,7 @@ export default function StaffDashboard() {
               </header>
 
                 <div className="sp-notice-list">
-                  {RECENT_NOTICES.map(notice => (
+                  {dashboardNotices.map(notice => (
                     <article
                       key={notice.id}
                       className="sp-notice-item"

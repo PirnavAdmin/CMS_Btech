@@ -7,6 +7,7 @@ export const facultyNavigation = [
   ['my-attendance', 'My Attendance'],
   ['marks', 'Marks Entry'],
   ['timetable', 'My Timetable'],
+  ['assignments', 'Assignments'],
   ['materials', 'Study Materials'],
   ['leave', 'Leave Management'],
   ['meetings', 'Meetings & Events'],
@@ -40,4 +41,4 @@ export const portalHome = (role, isNonTeaching = false) => {
   return role === 'faculty' ? '/faculty-portal/dashboard' : role === 'student' ? '/student-portal/dashboard' : '/dashboard'
 }
 // Visible teaching workspace entries; account actions remain in the navbar.
-export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'marks', 'timetable', 'materials', 'leave', 'meetings', 'placements'])
+export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'materials', 'leave', 'meetings', 'placements'])

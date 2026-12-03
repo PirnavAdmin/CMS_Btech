@@ -4126,7 +4126,7 @@ export const ServerFeeCollectionModule = (() => {
           feeAmount: Number(form.feeAmount),
           fineAmount: 0,
           paymentMode: form.paymentMode,
-          transactionReference: form.transactionReference || "Cash payment",
+          transactionReference: form.transactionReference?.trim() || null,
           paymentDate: form.paymentDate,
           remarks: form.remarks,
         };
@@ -5350,7 +5350,7 @@ export const FeeManagementModule = (() => {
           feeAmount: numAmount,
           fineAmount: 0,
           paymentMode,
-          transactionReference: reference.trim() || "Cash payment",
+          transactionReference: reference.trim() || null,
           paymentDate: paymentDate || feeToday(),
           remarks: remarks.trim() || undefined,
         };
@@ -5820,7 +5820,7 @@ export const FeeManagementModule = (() => {
           };
         }
         const status = s.paymentStatus || acc.status;
-        const statusSlug = status === 'Paid' ? 'paid' : status === 'Partial' ? 'partial' : status === 'Fee Not Assigned' ? 'unassigned' : status === 'Pending Govt' ? 'pending' : acc.statusSlug;
+        const statusSlug = status === 'Paid' ? 'paid' : (status === 'Partial' || status === 'Partially Paid') ? 'partial' : status === 'Fee Not Assigned' ? 'unassigned' : (status === 'Pending Govt' || status === 'Student Share Paid (Govt Pending)') ? 'pending' : acc.statusSlug;
         return {
           ...acc,
           reimbursementId: s.reimbursementId ?? null,
@@ -5867,15 +5867,6 @@ export const FeeManagementModule = (() => {
     }, [studentRows, query, academicYearId, courseId, branchId, semesterId, categoryFilter, statusFilter, masters]);
 
     // Financial Summary KPI metrics calculated from active filtered student records
-    const summaryMetrics = useMemo(() => {
-      if (error || rosterError || loading || rosterLoading) return { payable: null, collected: null, balance: null, overdue: null };
-      const payable = filteredStudents.length && filteredStudents.every(s => s.totalFee != null) ? filteredStudents.reduce((sum, s) => sum + s.totalFee, 0) : null;
-      const collected = filteredStudents.length && filteredStudents.every(s => s.paid != null) ? filteredStudents.reduce((sum, s) => sum + s.paid, 0) : null;
-      const balance = filteredStudents.length && filteredStudents.every(s => s.balance != null) ? filteredStudents.reduce((sum, s) => sum + s.balance, 0) : null;
-      const overdue = filteredStudents.reduce((sum, s) => sum + (s.overdue ? s.balance : 0), 0);
-      return { payable, collected, balance, overdue: filteredStudents.length ? overdue : null };
-    }, [filteredStudents, error, rosterError, loading, rosterLoading]);
-
     // Open receipt modal for a student
     const handleOpenReceipt = async (student, payment = null) => {
       try {
@@ -5968,68 +5959,9 @@ export const FeeManagementModule = (() => {
           { label: "Upload Fee Reimbursement List", to: "/fees/reimbursement", active: false, icon: FiUpload },
         ]} />
 
-        {/* DIRECTORY VIEW: SUMMARY CARDS + STUDENT TABLE */}
+        {/* DIRECTORY VIEW: STUDENT TABLE */}
         {activeView === "directory" && (
           <>
-            <p className="fm-data-note" role="status">One account per student. Outstanding covers pending obligations. Complete assigned totals and settled semester details are currently unavailable.</p>
-            {/* Financial Summary Cards */}
-            <div className="fm-summary-cards-grid fm-student-fee-summary-strip">
-              {/* 1. Total Payable - Royal Blue */}
-              <div className="fm-summary-card fm-summary-card--blue">
-                <div className="fm-summary-card__header">
-                  <span className="fm-summary-card__label">Total Payable</span>
-                  <span className="fm-summary-card__icon-box">
-                    <FiLayers />
-                  </span>
-                </div>
-                <strong className="fm-summary-card__value">
-                  {reportedMoney(summaryMetrics.payable)}
-                </strong>
-                <span className="fm-summary-card__meta">Total student fee demand</span>
-              </div>
-
-              {/* 2. Total Collected - Emerald Green */}
-              <div className="fm-summary-card fm-summary-card--green">
-                <div className="fm-summary-card__header">
-                  <span className="fm-summary-card__label">Total Collected</span>
-                  <span className="fm-summary-card__icon-box">
-                    <FiCheckCircle />
-                  </span>
-                </div>
-                <strong className="fm-summary-card__value">
-                  {reportedMoney(summaryMetrics.collected)}
-                </strong>
-                <span className="fm-summary-card__meta">Total payments received</span>
-              </div>
-
-              {/* 3. Outstanding Balance - Amber */}
-              <div className="fm-summary-card fm-summary-card--amber">
-                <div className="fm-summary-card__header">
-                  <span className="fm-summary-card__label">Outstanding Balance</span>
-                  <span className="fm-summary-card__icon-box">
-                    <FiClock />
-                  </span>
-                </div>
-                <strong className="fm-summary-card__value">
-                  {reportedMoney(summaryMetrics.balance)}
-                </strong>
-                <span className="fm-summary-card__meta">Remaining student fee balance</span>
-              </div>
-
-              {/* 4. Overdue Amount - Soft Red */}
-              <div className="fm-summary-card fm-summary-card--red">
-                <div className="fm-summary-card__header">
-                  <span className="fm-summary-card__label">Overdue Amount</span>
-                  <span className="fm-summary-card__icon-box">
-                    <FiAlertCircle />
-                  </span>
-                </div>
-                <strong className="fm-summary-card__value">
-                  {reportedMoney(summaryMetrics.overdue)}
-                </strong>
-                <span className="fm-summary-card__meta">Total overdue amount</span>
-              </div>
-            </div>
             {/* Main Content Workspace */}
             <div className="fm-workspace">
               <div className="fm-workspace-heading">

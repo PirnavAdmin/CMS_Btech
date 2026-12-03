@@ -12,6 +12,8 @@ import { PortalDialog } from '../components/portals/PortalUI.jsx'
 import FacultyNavbarActions from '../components/portals/FacultyNavbarActions.jsx'
 import FacultySignOutDialog from '../components/portals/FacultySignOutDialog.jsx'
 import ThemeColorPicker from '../components/ThemeColorPicker.jsx'
+import LanguageSwitcher from '../components/LanguageSwitcher.jsx'
+import { useLanguage } from '../context/LanguageContext.jsx'
 import FacultyBreadcrumbs from '../features/faculty/components/FacultyBreadcrumbs.jsx'
 import './DashboardLayout.css'
 import './AccountMenu.css'
@@ -29,6 +31,7 @@ const navigationIcons = {
 }
 
 export default function PortalLayout({ children, title }) {
+  const { t } = useLanguage()
   const role = getUserRole(), navigate = useNavigate()
   const { canView } = useScreenAccess()
   const [open, setOpen] = useState(false), [logout, setLogout] = useState(false)
@@ -62,15 +65,15 @@ export default function PortalLayout({ children, title }) {
     <button className={`sidebar-scrim ${open ? 'is-visible' : ''}`} onClick={() => setOpen(false)} aria-label="Close navigation" tabIndex={open ? 0 : -1} />
     <aside className={`sidebar ${open ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`} aria-label="Portal navigation">
       <div className="sidebar-brand"><span className="sidebar-brand__mark" aria-hidden="true"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong>{isPortalPreview() ? 'Campus Preview' : studentProfile?.collegeName || 'Digital Campus'}</strong><span className="sidebar-brand__subtitle">{role === 'faculty' ? 'Teaching Faculty' : role} Portal</span></div><button className="sidebar-collapse" onClick={toggleCollapse} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button><button className="sidebar-close" onClick={() => setOpen(false)} aria-label="Close navigation"><FiX /></button></div>
-      <nav className="sidebar-navigation"><p className="sidebar-section-label">My workspace</p>{sidebarNav.map(([key, label]) => {
+      <nav className="sidebar-navigation"><p className="sidebar-section-label">{t('My workspace')}</p>{sidebarNav.map(([key, label]) => {
         const [Icon, tone] = navigationIcons[key] || [FiGrid, 'blue']
-        return <NavLink key={key} to={destination(key)} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink>
+        return <NavLink key={key} to={destination(key)} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{t(label)}</span></NavLink>
       })}</nav>
     </aside>
     <div className="portal-content"><header className="dashboard-header">
       <button className="header-sidebar-toggle portal-menu" aria-label="Open navigation" onClick={() => setOpen(true)}><FiMenu /></button>
-      <div className="global-search"><FiSearch aria-hidden="true" /><input aria-label="Search workspace" placeholder="Search modules" value={query} onChange={event => setQuery(event.target.value)} />{query.trim() && <div className="global-search-results">{results.length ? results.map(([key, label]) => <Link key={key} to={destination(key)} onClick={() => setQuery('')}>{label}</Link>) : <p>No matching modules</p>}</div>}</div>
-      <div className="dashboard-header__actions">{role === 'faculty' ? <><FacultyNavbarActions name={name} roleLabel={roleDisplayName} onSignOut={() => setLogout(true)} /><ThemeColorPicker /></> : <>{['faculty', 'student'].includes(role) && canView(destination('notifications')) && <Link className="portal-notification-link" to={destination('notifications')} aria-label="Notifications"><FiBell aria-hidden="true" /></Link>}{role === 'student' && <Link className="portal-notification-link" to={destination('messages')} aria-label="Messages"><FiMessageSquare aria-hidden="true" /></Link>}<ThemeColorPicker />{role === 'student' && canView(profileUrl) && <button type="button" className="student-edit-profile" aria-label="Edit My Profile" title="Edit My Profile" onClick={() => navigate(profileUrl)}><FiEdit3 aria-hidden="true" /><span>Edit My Profile</span></button>}<details ref={accountMenuRef} className="account-menu"><summary aria-label="Open account menu"><span className="account-avatar">{photoSrc ? <img src={photoSrc} alt="" /> : <FiUser aria-hidden="true" />}</span><span><strong>{name}</strong><small>{studentProfile?.registrationNumber || roleDisplayName}</small></span><i className="account-menu__chevron" aria-hidden="true" /></summary><div className="account-menu__panel">{canView(profileUrl) && <><button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(profileUrl) }}><FiUser aria-hidden="true" />{role === 'student' ? 'View Profile' : 'My Profile'}</button>{role === 'student' && <button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(`${profileUrl}?edit=1`) }}><FiEdit3 aria-hidden="true" />Edit My Profile</button>}</>}{role === 'student' && <button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(destination('settings')) }}><FiSettings aria-hidden="true" />Account Settings</button>}<button className="account-menu__signout" onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); setLogout(true) }}><FiLogOut aria-hidden="true" />{role === 'student' ? 'Logout' : 'Sign out'}</button></div></details></>}</div>
+      <div className="global-search"><FiSearch aria-hidden="true" /><input aria-label={t('Search workspace')} placeholder={t('Search modules')} value={query} onChange={event => setQuery(event.target.value)} />{query.trim() && <div className="global-search-results">{results.length ? results.map(([key, label]) => <Link key={key} to={destination(key)} onClick={() => setQuery('')}>{t(label)}</Link>) : <p>{t('No matching modules')}</p>}</div>}</div>
+      <div className="dashboard-header__actions"><LanguageSwitcher className="language-switcher--compact" />{role === 'faculty' ? <><FacultyNavbarActions name={name} roleLabel={t(roleDisplayName)} onSignOut={() => setLogout(true)} /><ThemeColorPicker /></> : <>{['faculty', 'student'].includes(role) && canView(destination('notifications')) && <Link className="portal-notification-link" to={destination('notifications')} aria-label={t('Notifications')}><FiBell aria-hidden="true" /></Link>}{role === 'student' && <Link className="portal-notification-link" to={destination('messages')} aria-label={t('Messages')}><FiMessageSquare aria-hidden="true" /></Link>}<ThemeColorPicker /><details ref={accountMenuRef} className="account-menu"><summary aria-label={t('Open account menu')}><span className="account-avatar">{photoSrc ? <img src={photoSrc} alt="" /> : <FiUser aria-hidden="true" />}</span><span><strong>{name}</strong><small>{studentProfile?.registrationNumber || t(roleDisplayName)}</small></span><i className="account-menu__chevron" aria-hidden="true" /></summary><div className="account-menu__panel">{canView(profileUrl) && <><button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(profileUrl) }}><FiUser aria-hidden="true" />{role === 'student' ? t('View Profile') : t('My Profile')}</button>{role === 'student' && <button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(`${profileUrl}?edit=1`) }}><FiEdit3 aria-hidden="true" />{t('Edit My Profile')}</button>}</>}{role === 'student' && <button onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); navigate(destination('settings')) }}><FiSettings aria-hidden="true" />{t('Account Settings')}</button>}<button className="account-menu__signout" onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); setLogout(true) }}><FiLogOut aria-hidden="true" />{t(role === 'student' ? 'Logout' : 'Sign out')}</button></div></details></>}</div>
     </header>
       <div className="page-content portal-workspace">
         {role === 'faculty' ? (
@@ -80,7 +83,7 @@ export default function PortalLayout({ children, title }) {
           </div>
         ) : (
           <>
-            <nav className="app-breadcrumb" aria-label="Breadcrumb"><Link to={destination('dashboard')}>Home</Link><span aria-hidden="true">/</span><span>{role} Portal</span><span aria-hidden="true">/</span><strong>{title}</strong></nav>
+            <nav className="app-breadcrumb" aria-label={t('Breadcrumb')}><Link to={destination('dashboard')}>{t('Home')}</Link><span aria-hidden="true">/</span><span>{t(`${role} Portal`)}</span><span aria-hidden="true">/</span><strong>{t(title)}</strong></nav>
             {children}
           </>
         )}
