@@ -10,6 +10,7 @@ import useSidebarAccess from '../hooks/useSidebarAccess.js'
 import { getUserRole, getAccessToken } from '../auth/auth'
 import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../auth/collegeApi'
 import { collegeLogoValue } from '../utils/collegeLogo'
+import { useLanguage } from '../context/LanguageContext.jsx'
 import { useAcademic } from '../context/AcademicContext'
 import './Sidebar.css'
 
@@ -22,6 +23,7 @@ function PlatformBrandMark({ platformMode }) {
 }
 
 export default function Sidebar({ open = false, onClose = () => {}, collapsed = false, onToggleCollapse = () => {}, platformMode = false }) {
+  const { t } = useLanguage()
   const userRole = getUserRole()
   const { pathname } = useLocation()
   const navigationRef = useRef(null)
@@ -112,17 +114,17 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
         </span>
         <div className="sidebar-brand__copy">
           <strong title={showCollegeBrand ? collegeName : 'Pirnav Group of Institutions'}>{showCollegeBrand ? collegeName : 'Pirnav'}</strong>
-          <span>{showCollegeBrand ? 'College Administration' : 'Group of Institutions'}</span>
+          <span>{t(showCollegeBrand ? 'College Administration' : 'Group of Institutions')}</span>
         </div>
         <button className="sidebar-collapse" onClick={onToggleCollapse} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button>
         <button className="sidebar-close" onClick={onClose} aria-label="Close navigation"><FiX /></button>
       </div>
       <nav ref={navigationRef} onScroll={rememberScrollPosition} className="sidebar-navigation">
-        {status === 'loading' && <p className="sidebar-access-state" role="status">Loading navigation…</p>}
-        {status === 'signed-out' && <p className="sidebar-access-state" role="status">Sign in to load navigation.</p>}
-        {status === 'ready' && !selectedCollegeId && <p className="sidebar-access-state" role="status">Select a college for college-specific records.</p>}
-        {status === 'ready' && !groups.length && <p className="sidebar-access-state" role="status">No navigation modules are available for your current access.</p>}
-        <SidebarNavigation groups={groups} activeId={activeId} pathname={pathname} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onNavigate={onClose} />
+        {status === 'loading' && <p className="sidebar-access-state" role="status">{t('Loading navigation…')}</p>}
+        {status === 'signed-out' && <p className="sidebar-access-state" role="status">{t('Sign in to load navigation.')}</p>}
+        {status === 'ready' && !selectedCollegeId && <p className="sidebar-access-state" role="status">{t('Select a college for college-specific records.')}</p>}
+        {status === 'ready' && !groups.length && <p className="sidebar-access-state" role="status">{t('No navigation modules are available for your current access.')}</p>}
+        <SidebarNavigation groups={groups.map(group => ({ ...group, label: t(group.label), items: group.items.map(entry => ({ ...entry, label: t(entry.label), children: entry.children?.map(child => ({ ...child, label: t(child.label) })) })) }))} activeId={activeId} pathname={pathname} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onNavigate={onClose} />
       </nav>
     </aside>
   </>
