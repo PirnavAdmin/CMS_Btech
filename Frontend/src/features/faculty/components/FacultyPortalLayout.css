@@ -17,10 +17,14 @@
   z-index: 60;
   display: flex;
   width: var(--faculty-sidebar-width);
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
   flex-direction: column;
+  overflow: hidden;
   border-right: 1px solid var(--border);
   color: var(--cms-text-secondary);
-  background: var(--sidebar-bg);
+  background: color-mix(in srgb, var(--sidebar-bg) 94%, var(--brand) 6%);
   transition: width .25s ease, transform .25s ease;
 }
 #root .faculty-portal-shell .faculty-shell-brand {
@@ -44,7 +48,7 @@
 #root .faculty-portal-shell .faculty-shell-collapse,
 #root .faculty-portal-shell .faculty-shell-close { display: grid; width: 28px; height: 30px; flex: 0 0 28px; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 7px; color: var(--text-secondary); background: var(--surface); cursor: pointer; }
 #root .faculty-portal-shell .faculty-shell-close { display: none; }
-#root .faculty-portal-shell .faculty-shell-navigation { min-height: 0; flex: 1; overflow-y: auto; padding: 10px 4px 24px; scrollbar-width: thin; }
+#root .faculty-portal-shell .faculty-shell-navigation { min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; padding: 10px 4px 24px; scrollbar-width: thin; }
 #root .faculty-portal-shell .faculty-shell-section-label { margin: 0; padding: 14px 8px 7px; color: var(--text-muted); font-size: 10px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
 #root .faculty-portal-shell .faculty-shell-link { display: flex; width: calc(100% - 8px); min-height: 42px; box-sizing: border-box; align-items: center; gap: 9px; margin: 0 4px 3px; padding: 8px 9px; border-radius: 9px; color: var(--cms-text-secondary); font-size: 12px; font-weight: 650; text-decoration: none; }
 #root .faculty-portal-shell .faculty-shell-link > svg { width: 17px; height: 17px; flex: 0 0 17px; }
