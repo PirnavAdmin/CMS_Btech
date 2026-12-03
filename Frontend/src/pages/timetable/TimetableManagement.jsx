@@ -66,7 +66,21 @@ export default function TimetableManagement() {
     mutationLock.current=true;setBusy(true);setError('')
     let committed=false
     try {const result=await action();committed=true;await refresh();showToast(successMessage,'success');return result || true}
-    catch(reason) {if(committed){setRefreshPending(true);reason.committed=true;setError('The timetable change was saved, but refresh failed. Retry refresh before another change. '+reason.message)}else{try{await refresh()}catch{setRefreshPending(true)}setError(reason.message);showToast(reason.message,'error')}throw reason}
+    catch (reason) {
+      if (committed) {
+        setRefreshPending(true)
+        reason.committed = true
+        setError('The timetable change was saved, but refresh failed. Retry refresh before another change. ' + reason.message)
+      } else {
+        try { await refresh() } catch { setRefreshPending(true) }
+        const message = reason.message?.startsWith('Generation cancelled for all selected sections.')
+          ? 'Timetable generation cancelled. Review the scheduling requirements and try again.'
+          : reason.message
+        setError(message)
+        showToast(message, 'error')
+      }
+      throw reason
+    }
     finally {mutationLock.current=false;setBusy(false)}
   }
   const retrySavedRefresh = async () => {

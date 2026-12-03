@@ -17,18 +17,18 @@ public sealed class MaterialFile { public byte[] Content {get;set;}=[]; public s
 
 public sealed record AssignmentRequest(
     long AllocationId,
-    [property: Required, StringLength(250)] string Title,
-    [property: StringLength(8000)] string? Description,
-    [property: StringLength(8000)] string? Instructions,
-    [property: Required, StringLength(40)] string Type,
+    [Required, StringLength(250)] string Title,
+    [StringLength(8000)] string? Description,
+    [StringLength(8000)] string? Instructions,
+    [Required, StringLength(40)] string Type,
     DateOnly StartDate, DateOnly DueDate, DateOnly SubmissionDeadline,
-    [property: Range(0.01, 10000)] decimal MaxMarks,
-    [property: Required, StringLength(20)] string Priority,
-    [property: Required, StringLength(20)] string Difficulty,
-    [property: Required] string Status, bool AllowResubmission,
-    [property: Required, MinLength(1), MaxLength(1000)] long[] StudentIds);
+    [Range(0.01, 10000)] decimal MaxMarks,
+    [Required, StringLength(20)] string Priority,
+    [Required, StringLength(20)] string Difficulty,
+    [Required] string Status, bool AllowResubmission,
+    [Required, MinLength(1), MaxLength(1000)] long[] StudentIds);
 
-public sealed record AssignmentStatusRequest([property: Required] string Status);
+public sealed record AssignmentStatusRequest([Required] string Status);
 
 public sealed class AssignmentFileUpload
 {
@@ -38,8 +38,8 @@ public sealed class AssignmentFileUpload
 }
 
 public sealed record AssignmentSubmissionRequest(
-    [property: Required] string Status, DateTime? SubmittedAt, decimal? Marks, string? Grade, bool GradeOverride,
-    [property: StringLength(8000)] string? Feedback);
+    [Required] string Status, DateTime? SubmittedAt, decimal? Marks, string? Grade, bool GradeOverride,
+    [StringLength(8000)] string? Feedback);
 
 public sealed class AssignmentReadRow
 {

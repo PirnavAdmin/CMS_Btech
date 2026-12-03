@@ -425,7 +425,7 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       <p className="placement-hint placement-full">{old ? 'Manage course, branch and academic criteria in Eligibility rules.' : 'The drive is saved as a draft. Configure eligibility rules next.'}</p>
     </>}
     {type === 'application' && <>
-      {choice('driveId', 'Drive *', data.drives.map(row => ({ value: row.id, label: `${row.title} · ${row.company || row.companyId}` })), { required: true, disabled: Boolean(old), searchable: true, hideSearch: true })}
+      {choice('driveId', 'Drive *', [...data.drives].sort((a, b) => Number(b.driveStatus === 'REGISTRATION_OPEN') - Number(a.driveStatus === 'REGISTRATION_OPEN')).map(row => ({ value: row.id, label: `${row.title} · ${row.company || row.companyId} (${row.status || label(row.driveStatus)})` })), { required: true, disabled: Boolean(old), searchable: true, hideSearch: true })}
       {choice('studentId', 'Student *', data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` })), { required: true, disabled: Boolean(old), searchable: true, hideSearch: true })}
       <section className="placement-application-summary placement-full" aria-label="Application details">
         <div className="placement-application-summary__heading"><h3>Application details</h3><p>Details are filled from the selected student and drive.</p></div>
@@ -441,10 +441,12 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
           ].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{clean(value)}</dd></div>)}
         </dl>
         {eligible?.reason && <p className="placement-hint">{eligible.reason}</p>}
+        {!old && drive && drive.driveStatus !== 'REGISTRATION_OPEN' && <p className="placement-hint">This drive is currently {drive.status || label(drive.driveStatus)}. Only Registration Open drives accept applications.</p>}
+        {!old && drive && student && eligible?.eligibilityStatus !== 'ELIGIBLE' && !eligible?.reason && <p className="placement-hint">Only Eligible students can apply. Evaluate this student’s eligibility on the drive first.</p>}
       </section>
-      {field('resumeUrl', 'Resume Document Path', { maxLength: 1000 })}
-      <label className="placement-full">Cover Letter<textarea rows={3} value={form.coverLetter || ''} onChange={event => setForm(current => ({ ...current, coverLetter: event.target.value }))} /></label>
-      {field('remarks', 'Remarks', { maxLength: 2000 })}
+      {field('resumeUrl', 'Resume Document Path', { maxLength: 1000, placeholder: 'e.g. https://... or /uploads/resumes/cv.pdf' })}
+      {field('remarks', 'Remarks', { maxLength: 2000, placeholder: 'Optional recruiter / TPO notes' })}
+      <label className="placement-full">Cover Letter<textarea rows={3} maxLength={10000} placeholder="Optional applicant cover letter..." value={form.coverLetter || ''} onChange={event => setForm(current => ({ ...current, coverLetter: event.target.value }))} /></label>
     </>}
     {type === 'interview' && <>
       {choice('applicationId', 'Application *', data.applications.filter(row => !finalApplication(row) || row.id === form.applicationId).map(row => ({ value: row.id, label: `${row.studentName || row.studentId} · ${row.role} · ${row.companyName || row.companyId} (${label(row.applicationStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
