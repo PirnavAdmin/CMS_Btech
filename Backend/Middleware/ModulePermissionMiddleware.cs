@@ -480,6 +480,10 @@ public sealed class ModulePermissionMiddleware
     {
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
+        var assignmentPath = p.Split('/');
+        if (HttpMethods.IsPost(method) && assignmentPath is ["", "api", "v1", "student-portal", "assignments", var assignmentId, "submission"] &&
+            long.TryParse(assignmentId, out var id) && id > 0)
+            return "view"; // Students submit their own work under the assignment view grant. The service checks roster ownership.
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/academic-fee-plans/", StringComparison.Ordinal)) return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/student-admissions/", StringComparison.Ordinal) && p.EndsWith("/fee-ledger",StringComparison.Ordinal)) return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/faculty-leave/policies/", StringComparison.Ordinal) &&
