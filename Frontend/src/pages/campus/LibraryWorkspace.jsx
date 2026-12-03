@@ -10,6 +10,7 @@ import StatusBadge from '../../components/StatusBadge'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
 import { useAcademic } from '../../context/AcademicContext'
 import { useScreenAccess } from '../../auth/ScreenAccess'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import { facultyApi, studentApi } from '../../api/apiEndpoints'
 import useScopedModule from '../../services/useScopedModule'
 import { call, LIBRARY_DEFAULT_CATEGORIES, loadLibrary, requireId, saveBook } from '../../services/scopedModulesService'
@@ -718,7 +719,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const errors = data.resourceErrors || {}
   const hasRecords = [data.books, data.circulation, data.borrowers, data.fines, data.categories].some(rows => rows.length > 0)
   const libraryAccessDenied = ['books', 'issues', 'fines', 'categories'].some(key => errors[key]?.status === 403)
-  const samplePreview = Boolean(portalScreen) && !state.loading && !state.waitingForContext && !state.error && !Object.keys(errors).length && !hasRecords
+  const samplePreview = Boolean(portalScreen) && isPortalPreview() && !state.loading && !state.waitingForContext && !state.error && !Object.keys(errors).length && !hasRecords
   const savedPreviewBorrowers = sampleBorrowerRows || librarySampleData.borrowers
   const previewFaculty = librarySampleData.borrowers.filter(row => norm(row.type) === 'faculty' && !savedPreviewBorrowers.some(saved => norm(saved.type) === 'faculty' && same(saved.id, row.id)))
   const displayData = samplePreview ? { ...librarySampleData, books: sampleBooks, borrowers: [...savedPreviewBorrowers, ...previewFaculty], circulation: sampleCirculationRows } : data
