@@ -194,10 +194,9 @@ public sealed class ModulePermissionMiddleware
                 await Deny(context, StatusCodes.Status403Forbidden, "No permission mapping exists for this API endpoint.");
                 return false;
             }
-
             // A student assignment always restricts the account to the student portal,
             // even when another non-super-admin role contains administrative grants.
-            var studentLibraryRead = HttpMethods.IsGet(context.Request.Method) && (path.ToLowerInvariant() is "/api/v1/library/books"
+            var studentLibraryRead = HttpMethods.IsGet(context.Request.Method) &&(path.ToLowerInvariant() is "/api/v1/library/books"
          or "/api/v1/library/categories"
          or "/api/v1/library/issues"
          or "/api/v1/library/fines"
@@ -210,7 +209,6 @@ public sealed class ModulePermissionMiddleware
                     "Student accounts may only access student-portal modules.");
                 return false;
             }
-
             // Resolve academic setup records and explicit college selections against live ownership.
             // Mapped College Admin access still requires the selected college permission matrix.
             dependency = "academic-record-ownership";
@@ -480,10 +478,6 @@ public sealed class ModulePermissionMiddleware
     {
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
-        var assignmentPath = p.Split('/');
-        if (HttpMethods.IsPost(method) && assignmentPath is ["", "api", "v1", "student-portal", "assignments", var assignmentId, "submission"] &&
-            long.TryParse(assignmentId, out var id) && id > 0)
-            return "view"; // Students submit their own work under the assignment view grant. The service checks roster ownership.
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/academic-fee-plans/", StringComparison.Ordinal)) return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/student-admissions/", StringComparison.Ordinal) && p.EndsWith("/fee-ledger",StringComparison.Ordinal)) return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/faculty-leave/policies/", StringComparison.Ordinal) &&
