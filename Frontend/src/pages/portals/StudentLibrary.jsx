@@ -47,6 +47,7 @@ export default function StudentLibrary() {
     try {
       if (!/^\d+$/.test(String(collegeId)) || Number(collegeId) < 1) throw new Error('Your account is not linked to a college.')
       const profile = await profileApi.getProfile()
+      if (signal.aborted) return
       const studentId = Number(profile?.studentId)
       if (!Number.isSafeInteger(studentId) || studentId < 1) throw new Error('Your student record is not linked to this account.')
       const [books, issues, fines, categories, settingsBody] = await Promise.all([
@@ -54,7 +55,7 @@ export default function StudentLibrary() {
         list('library/issues', { collegeId, studentId, pageSize: 200 }),
         list('library/fines', { collegeId, studentId, pageSize: 200 }),
         list('library/categories', { collegeId, pageSize: 200 }),
-        call('library/settings', { query: { collegeId }, signal }),
+        call('library/settings', { query: { collegeId } }),
       ])
       if (signal?.aborted) return
       setData({ books: normalizeRows(books), issues: normalizeRows(issues), fines: normalizeRows(fines), categories: normalizeRows(categories), reservations: [], settings: record(unwrap(settingsBody)) })
