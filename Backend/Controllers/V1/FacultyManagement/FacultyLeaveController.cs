@@ -86,7 +86,9 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
     {
         if(request.FacultyId<=0 || string.IsNullOrWhiteSpace(request.PolicyId) || string.IsNullOrWhiteSpace(request.LeaveTypeId)) return BadRequest(new {success=false,message="Faculty, policy and leave type are required."});
         if(request.ToDate.Date < request.FromDate.Date) return BadRequest(new {success=false,message="To date must be on or after from date."});
-        if(request.Days<=0) return BadRequest(new {success=false,message="Days must be greater than zero."});
+        if((request.ToDate.Date-request.FromDate.Date).TotalDays>366) return BadRequest(new {success=false,message="Leave requests cannot exceed 367 calendar days."});
+        var days=CalculateLeaveDays(request.FromDate.Date,request.ToDate.Date);
+        if(days<=0) return BadRequest(new {success=false,message="The selected range contains no working leave days."});
         try
         {
             await using var c=Connection(); await c.OpenAsync();
@@ -109,7 +111,7 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
             if(policy is null) return BadRequest(new {success=false,message="No active policy covers this faculty's college, employee type, department/branch, leave type and full requested date range."});
             var code=$"FL-{request.FromDate.Year}-{DateTime.UtcNow:MMddHHmmssfff}";
             const string sql=@"INSERT INTO faculty_leave_requests(request_code,faculty_id,policy_id,leave_type_id,from_date,to_date,days,applied_on,reason,status,created_at,created_by) VALUES(@Code,@FacultyId,@PolicyId,@LeaveTypeId,@FromDate,@ToDate,@Days,@AppliedOn,@Reason,'Pending',UTC_TIMESTAMP(),@CreatedBy); SELECT LAST_INSERT_ID();";
-            var id=await c.ExecuteScalarAsync<long>(sql,new {Code=code,request.FacultyId,request.PolicyId,request.LeaveTypeId,FromDate=request.FromDate.Date,ToDate=request.ToDate.Date,request.Days,AppliedOn=(request.AppliedOn??DateTime.UtcNow).Date,request.Reason,CreatedBy=CurrentUserId()});
+            var id=await c.ExecuteScalarAsync<long>(sql,new {Code=code,request.FacultyId,request.PolicyId,request.LeaveTypeId,FromDate=request.FromDate.Date,ToDate=request.ToDate.Date,Days=days,AppliedOn=(request.AppliedOn??DateTime.UtcNow).Date,request.Reason,CreatedBy=CurrentUserId()});
             return CreatedAtAction(nameof(GetRequest),new {id},new {success=true,message="Leave request created successfully.",data=new {id,requestId=code}});
         }
         catch(MySqlException ex){return DbError(ex);}
@@ -445,8 +447,7 @@ ORDER BY f.faculty_name,t.name;";
             FROM faculty_leave_policies WHERE policy_id=@id AND (@scope IS NULL OR college_id=@scope)",new{id,scope});
             if(policy is null)return NotFound(new{success=false,message="Leave policy not found."});
             var data=new Dictionary<string,object>((IDictionary<string,object>)policy,StringComparer.OrdinalIgnoreCase);
-            data["entitlements"]=(await c.QueryAsync<PolicyEntitlementView>("sp_flp_policy_entitlements",
-                new {p_college_id=scope,p_policy_id=id},commandType:System.Data.CommandType.StoredProcedure)).ToList();
+            data["entitlements"]=await ReadPolicyEntitlements(c,scope,id);
             return Ok(new{success=true,data});
         }
         catch(MySqlException ex){return DbError(ex);}
@@ -509,9 +510,7 @@ ORDER BY f.faculty_name,t.name;";
             if (!policy.Status.Equals("Active",StringComparison.OrdinalIgnoreCase))
                 await c.ExecuteAsync(@"UPDATE faculty_leave_policies SET status='Active',updated_at=UTC_TIMESTAMP(),updated_by=@By
                     WHERE policy_id=@id AND college_id=@CollegeId",new{id,policy.CollegeId,By=CurrentUserId()},tx);
-            var entitlements=(await c.QueryAsync<PolicyEntitlementView>("sp_flp_policy_entitlements",
-                new {p_college_id=policy.CollegeId,p_policy_id=id},tx,
-                commandType:System.Data.CommandType.StoredProcedure)).ToList();
+            var entitlements=await ReadPolicyEntitlements(c,policy.CollegeId,id,tx);
             await tx.CommitAsync();
             _logger.LogInformation("Leave policy activated. PolicyId={PolicyId}, CollegeId={CollegeId}, AcademicYear={AcademicYear}",id,policy.CollegeId,policy.AcademicYear);
             return Ok(new {success=true,message="Leave policy activated successfully.",
@@ -668,6 +667,34 @@ ORDER BY f.faculty_name,t.name;";
               AND (a.academic_year_id IS NULL OR fn_flp_academic_year_key(ay.academic_year_name)=fn_flp_academic_year_key(p.academic_year))))";
 
     private static string? Null(string? value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
+    private static int CalculateLeaveDays(DateTime from,DateTime to)
+    {
+        var days=0;
+        for(var date=from.Date;date<=to.Date;date=date.AddDays(1))
+        {
+            if(date.DayOfWeek==DayOfWeek.Sunday) continue;
+            var saturdayOfMonth=(date.Day-1)/7+1;
+            if(date.DayOfWeek==DayOfWeek.Saturday && saturdayOfMonth is 2 or 4) continue;
+            days++;
+        }
+        return days;
+    }
+    private static async Task<List<PolicyEntitlementView>> ReadPolicyEntitlements(
+        MySqlConnection connection, long? collegeId, string? policyId, MySqlTransaction? transaction=null)
+    {
+        const string sql=@"SELECT e.policy_id AS PolicyId,e.leave_type_id AS TypeId,
+            t.name AS Name,t.code AS Code,t.pay_category AS PayCategory,
+            e.entitlement AS Entitlement,e.max_days AS MaxDays,e.carry_forward AS CarryForward,
+            e.max_carry_forward AS MaxCarryForward,e.document_required AS DocumentRequired
+            FROM faculty_leave_policy_entitlements e
+            JOIN faculty_leave_policies p ON p.policy_id=e.policy_id
+            JOIN faculty_leave_types t ON t.leave_type_id=e.leave_type_id
+            WHERE (@collegeId IS NULL OR p.college_id=@collegeId)
+              AND (@policyId IS NULL OR e.policy_id=@policyId)
+            ORDER BY e.policy_id,t.name,e.leave_type_id";
+        return (await connection.QueryAsync<PolicyEntitlementView>(sql,new {collegeId,policyId},transaction)).ToList();
+    }
+
     private async Task<IActionResult> Query(string sql,object args,string message,bool includePolicyEntitlements=false)
     {
         try
@@ -683,9 +710,7 @@ ORDER BY f.faculty_name,t.name;";
             {
                 var policyRows=rows.Select(row=>new Dictionary<string,object>(
                     (IDictionary<string,object>)row,StringComparer.OrdinalIgnoreCase)).ToList();
-                var children=(await c.QueryAsync<PolicyEntitlementView>("sp_flp_policy_entitlements",
-                    new {p_college_id=collegeScope,p_policy_id=(string?)null},
-                    commandType:System.Data.CommandType.StoredProcedure)).ToList();
+                var children=await ReadPolicyEntitlements(c,collegeScope,null);
                 var byPolicy=children.GroupBy(x=>x.PolicyId,StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(x=>x.Key,x=>x.ToList(),StringComparer.OrdinalIgnoreCase);
                 foreach(var fields in policyRows)

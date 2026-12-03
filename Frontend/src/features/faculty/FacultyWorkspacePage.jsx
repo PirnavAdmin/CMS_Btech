@@ -43,7 +43,13 @@ function calculateWorkedDuration(checkInTime, checkOutTime) {
 async function loadScreen(screen, liveService) {
   switch (screen) {
     case 'students': {
-      return liveService.getStudents()
+      const [roster, teaching] = await Promise.all([liveService.getStudents(), liveService.getSubjects()])
+      const sections = [...new Map(teaching.allocations.map(row => {
+        const id = safeText(row.sectionId)
+        return [id, { id, name: row.sectionName, shortName: row.sectionName, courseId: safeText(row.courseId), courseName: row.courseName, branchId: safeText(row.branchId), branchName: row.branchName, semesterId: safeText(row.semesterId), semesterName: row.semesterName }]
+      }).filter(([id]) => id)).values()]
+      const assignedSectionIds = new Set(sections.map(row => row.id))
+      return { ...roster, sections, students: roster.students.filter(row => assignedSectionIds.has(safeText(row.sectionId))) }
     }
     case 'subjects': {
       const [subjectData, students] = await Promise.all([
@@ -120,7 +126,11 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
   const [ascending, setAscending] = useState(true)
   const [student, setStudent] = useState(null)
   const [tab, setTab] = useState('Overview')
-  const sections = data.sections.filter(row => data.students.some(item => item.sectionId === row.id))
+  const sections = data.sections
+  const courseSections = sections
+  const branchSections = sections.filter(row => !courseId || safeText(row.courseId) === courseId)
+  const semesterSections = branchSections.filter(row => !branchId || safeText(row.branchId) === branchId)
+  const sectionOptions = semesterSections.filter(row => !semesterId || safeText(row.semesterId) === semesterId)
   const filtered = useMemo(() => data.students.filter(row => (!sectionId || row.sectionId === sectionId)
     && (!courseId || row.courseId === courseId || sections.find(section => section.id === row.sectionId)?.courseId === courseId)
     && (!branchId || row.branchId === branchId || sections.find(section => section.id === row.sectionId)?.branchId === branchId)
@@ -138,6 +148,9 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
     const next = new URLSearchParams(searchParams)
     if (value) next.set(key, value)
     else next.delete(key)
+    if (key === 'course') ['branch', 'semester', 'section'].forEach(child => next.delete(child))
+    if (key === 'branch') ['semester', 'section'].forEach(child => next.delete(child))
+    if (key === 'semester') next.delete('section')
     next.delete('page')
     setSearchParams(next, { replace: true })
   }
@@ -184,7 +197,13 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
       setAscending(true)
     }
   }
-  const unique = key => [...new Map(sections.map(row => [String(row[key]), { value: row[key], label: row[`${key.replace('Id', '')}Name`] || row[key] }])).values()]
+  const unique = (source, key) => [...new Map(source.filter(row => row[key] != null && row[key] !== '').map(row => [String(row[key]), { value: String(row[key]), label: row[`${key.replace('Id', '')}Name`] || row[key] }])).values()]
+  useEffect(() => {
+    if (courseId && !courseSections.some(row => safeText(row.courseId) === courseId)) setFilter('course', '')
+    else if (branchId && !branchSections.some(row => safeText(row.branchId) === branchId)) setFilter('branch', '')
+    else if (semesterId && !semesterSections.some(row => safeText(row.semesterId) === semesterId)) setFilter('semester', '')
+    else if (sectionId && !sectionOptions.some(row => row.id === sectionId)) setFilter('section', '')
+  }, [sections, courseId, branchId, semesterId, sectionId])
   const exportRows = () => {
     const csv = [['Roll number', 'Student', 'Section', 'Email'], ...filtered.map(row => [row.rollNumber, row.name, row.sectionName, row.email])]
       .map(row => row.map(cell => `"${safeText(cell).replaceAll('"', '""')}"`).join(',')).join('\r\n')
@@ -222,13 +241,13 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
       <div className="fw-student-filters">
         <div className="fw-student-filter-heading"><div><h3>Refine directory</h3><p>Choose a course, branch, semester, or section.</p></div></div>
         <div className="fw-student-filter-grid">
-        <label className="fw-field"><span>Course</span><select value={courseId} onChange={event => setFilter('course', event.target.value)}><option value="">All courses</option>{unique('courseId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
-        <label className="fw-field"><span>Branch</span><select value={branchId} onChange={event => setFilter('branch', event.target.value)}><option value="">All branches</option>{unique('branchId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
-        <label className="fw-field"><span>Semester</span><select value={semesterId} onChange={event => setFilter('semester', event.target.value)}><option value="">All semesters</option>{unique('semesterId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
-        <SectionSelect sections={sections.filter(row => (!courseId || row.courseId === courseId) && (!branchId || row.branchId === branchId) && (!semesterId || String(row.semesterId) === semesterId))} value={sectionId} onChange={value => setFilter('section', value)} />
+        <label className="fw-field"><span>Course</span><select value={courseId} onChange={event => setFilter('course', event.target.value)}><option value="">All courses</option>{unique(courseSections, 'courseId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+        <label className="fw-field"><span>Branch</span><select value={branchId} onChange={event => setFilter('branch', event.target.value)}><option value="">All branches</option>{unique(branchSections, 'branchId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+        <label className="fw-field"><span>Semester</span><select value={semesterId} onChange={event => setFilter('semester', event.target.value)}><option value="">All semesters</option>{unique(semesterSections, 'semesterId').map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+        <SectionSelect sections={sectionOptions} value={sectionId} onChange={value => setFilter('section', value)} />
         </div>
       </div>
-      <div className="fw-student-results"><div><strong>{filtered.length}</strong><span>students found</span></div><div className="fw-chip-list">{[['course', courseId, 'Course'], ['branch', branchId, 'Branch'], ['semester', semesterId, 'Semester'], ['section', sectionId, 'Section']].filter(([, value]) => value).map(([key, value, label]) => <button type="button" key={key} className="fw-chip" aria-label={`Remove ${label} filter`} onClick={() => setFilter(key, '')}>{key === 'section' ? sections.find(row => row.id === value)?.shortName || label : unique(`${key}Id`).find(row => String(row.value) === value)?.label || `${label} ${value}`} <FiX /></button>)}</div></div>
+      <div className="fw-student-results"><div><strong>{filtered.length}</strong><span>students found</span></div><div className="fw-chip-list">{[['course', courseId, 'Course'], ['branch', branchId, 'Branch'], ['semester', semesterId, 'Semester'], ['section', sectionId, 'Section']].filter(([, value]) => value).map(([key, value, label]) => <button type="button" key={key} className="fw-chip" aria-label={`Remove ${label} filter`} onClick={() => setFilter(key, '')}>{key === 'section' ? sections.find(row => row.id === value)?.shortName || label : unique(sections, `${key}Id`).find(row => String(row.value) === value)?.label || `${label} ${value}`} <FiX /></button>)}</div></div>
       <div className="fw-student-table"><FeatureTable columns={columns} rows={rows} empty="No students match these filters" /></div>
       <Pager page={Math.min(page, pages)} pages={pages} total={filtered.length} pageSize={studentPageSize} onChange={next => { const params = new URLSearchParams(searchParams); params.set('page', String(next)); setSearchParams(params, { replace: true }) }} />
     </section>

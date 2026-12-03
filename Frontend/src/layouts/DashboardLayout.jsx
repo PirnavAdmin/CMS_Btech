@@ -9,6 +9,8 @@ import { getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth'
 import { changePassword, profileApi } from '../api/apiEndpoints'
 import Sidebar from '../components/Sidebar'
 import ThemeColorPicker from '../components/ThemeColorPicker'
+import LanguageSwitcher from '../components/LanguageSwitcher.jsx'
+import { useLanguage } from '../context/LanguageContext.jsx'
 import AcademicContextSelect from '../components/AcademicContextSelect'
 import HeaderAcademicYear from '../components/HeaderAcademicYear'
 import { feeBreadcrumbs } from '../utils/feeNavigation'
@@ -107,6 +109,7 @@ function PageErrorNotices({ pathname }) {
 }
 
 export default function DashboardLayout({ children, hideBreadcrumb = false }) {
+  const { t } = useLanguage()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -138,7 +141,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
     if (mustChangePassword && !pathname.startsWith('/my-profile')) navigate('/my-profile?setup=1', { replace: true })
     else if (!mustChangePassword && profileIncomplete && pathname !== '/my-profile') navigate('/my-profile?profileSetup=1', { replace: true })
   }, [mustChangePassword, profileIncomplete, pathname, navigate])
-  const roleLabel = account.role || getUserRoleDisplayName()
+  const roleLabel = t(account.role || getUserRoleDisplayName())
   const isMarksWorkspace = pathname === '/marks-management' || /^\/marks-management\/(marks-entry|bulk-marks-upload|submitted-marks|marks-approval|publish-results)\/?$/.test(pathname)
   const pageName = isMarksWorkspace ? 'Marks Management' : ({
     '/library': 'Library Management', '/placement': 'Placements', '/meetings-events': 'Meetings & Events', '/user-access': 'User Access Management', '/dashboard': 'Overview', '/academic-structure': 'Program Configuration', '/my-profile': 'My Profile', '/settings': 'Settings',
@@ -177,7 +180,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
 
   const globalLinks = MODULE_REGISTRY.filter(module => module.navigation || module.id === 'my_profile')
   const globalResults = globalQuery.trim() ? globalLinks.filter(module => module.label.toLowerCase().includes(globalQuery.trim().toLowerCase()) && canView(module.path))
-    .slice(0, 10).map(module => [module.label, module.path, module.permission?.module]) : []
+    .slice(0, 10).map(module => [t(module.label), module.path, module.permission?.module]) : []
   const rules = useMemo(
     () => requirements(values.newPassword),
     [values.newPassword]
@@ -355,13 +358,14 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
         <header className="dashboard-header">
           <button type="button" className="mobile-navigation-toggle" aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><FiMenu aria-hidden="true" /></button>
 
-          <div className="global-search"><FiSearch aria-hidden="true" /><input aria-label="Search modules" value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} placeholder="Search" />{globalResults.length > 0 && <div className="global-search-results">{globalResults.map(([label, to]) => <Link to={to} key={to} onClick={() => setGlobalQuery('')}>{label}</Link>)}</div>}</div>
+          <div className="global-search"><FiSearch aria-hidden="true" /><input aria-label={t('Search modules')} value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} placeholder={t('Search')} />{globalResults.length > 0 && <div className="global-search-results">{globalResults.map(([label, to]) => <Link to={to} key={to} onClick={() => setGlobalQuery('')}>{label}</Link>)}</div>}</div>
 
           <div className="dashboard-header__actions">
           {showAdminHeaderContext && <div className="dashboard-header__academic-context" data-no-print>
             <AcademicContextSelect kind="college" compact />
             <HeaderAcademicYear />
           </div>}
+          <LanguageSwitcher className="language-switcher--compact" />
           <ThemeColorPicker />
 
           <details className="account-menu" ref={accountMenuRef}>
@@ -411,7 +415,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
           </div>
         </header>
 
-        <section className="page-content" key={`${pathname}:${campusGeneration}`}><PageErrorNotices pathname={pathname} />{!hideBreadcrumb && !(pathname === '/faculty' || pathname.startsWith('/faculty/')) && <nav className="app-breadcrumb" aria-label="Breadcrumb"><Link to="/dashboard">Home</Link>{financeBreadcrumbs ? financeBreadcrumbs.map((crumb, index) => <span className="app-breadcrumb__item" key={`${crumb.label}:${index}`}><span aria-hidden="true">/</span>{index === financeBreadcrumbs.length - 1 ? <strong>{crumb.label}</strong> : crumb.to ? <Link to={crumb.to}>{crumb.label}</Link> : <span>{crumb.label}</span>}</span>) : <><span aria-hidden="true">/</span><span>{breadcrumbSection}</span>{pageName !== breadcrumbSection && <><span aria-hidden="true">/</span><strong>{pageName}</strong></>}</>}</nav>}{children}</section>
+        <section className="page-content" key={`${pathname}:${campusGeneration}`}><PageErrorNotices pathname={pathname} />{!hideBreadcrumb && !(pathname === '/faculty' || pathname.startsWith('/faculty/')) && <nav className="app-breadcrumb" aria-label={t('Breadcrumb')}><Link to="/dashboard">{t('Home')}</Link>{financeBreadcrumbs ? financeBreadcrumbs.map((crumb, index) => <span className="app-breadcrumb__item" key={`${crumb.label}:${index}`}><span aria-hidden="true">/</span>{index === financeBreadcrumbs.length - 1 ? <strong>{t(crumb.label)}</strong> : crumb.to ? <Link to={crumb.to}>{t(crumb.label)}</Link> : <span>{t(crumb.label)}</span>}</span>) : <><span aria-hidden="true">/</span><span>{t(breadcrumbSection)}</span>{pageName !== breadcrumbSection && <><span aria-hidden="true">/</span><strong>{t(pageName)}</strong></>}</>}</nav>}{children}</section>
         <DeactivationBlockedDialog />
 
         {/* Logout Confirmation Modal */}
