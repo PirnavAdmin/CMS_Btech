@@ -226,6 +226,8 @@ export const API_ENDPOINTS = Object.freeze({
   }),
   subjectManagementSubjects: Object.freeze({
     list: endpoint('/api/v1/subjects'),
+    common: endpoint('/api/v1/subject-management/subjects/common'),
+    commonMappings: id => endpoint(`/api/v1/subject-management/subjects/common/${id}/mappings`),
     search: endpoint('/api/v1/subjects/search'),
     detail: id => endpoint(`/api/v1/subjects/${id}`),
     status: id => endpoint(`/api/v1/subject-management/subjects/${id}/status`),
@@ -2095,6 +2097,8 @@ export const subjectApi = {
   search: async params => listData(await request(withQuery(API_ENDPOINTS.subjectManagementSubjects.search, params))),
   getById: async id => dataResponse(await request(API_ENDPOINTS.subjectManagementSubjects.detail(requiredId(id, 'Subject ID')))),
   create: async payload => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.list, 'POST', payload)),
+  createCommon: async payload => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.common, 'POST', payload)),
+  updateCommonMappings: async (id, payload) => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.commonMappings(requiredId(id, 'Subject ID')), 'PUT', payload)),
   update: async (id, payload) => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.detail(requiredId(id, 'Subject ID')), 'PUT', payload)),
   remove: async id => request(API_ENDPOINTS.subjectManagementSubjects.detail(requiredId(id, 'Subject ID')), { method: 'DELETE' }),
   updateStatus: async (id, status) => dataResponse(await jsonRequest(API_ENDPOINTS.subjectManagementSubjects.status(requiredId(id, 'Subject ID')), 'PATCH', { status: status === 'Inactive' ? 0 : 1 })),

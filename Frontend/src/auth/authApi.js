@@ -21,7 +21,7 @@ export class AuthRequestError extends Error {
     super(userErrorMessage(message))
     this.name = 'AuthRequestError'
   }
-}
+} 
 
 const DEFAULT_API_BASE_URL = 'https://moonstone-breeze-passport.ngrok-free.dev'
 const authEndpoint = import.meta.env.DEV
