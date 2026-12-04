@@ -1,55 +1,171 @@
-.student-timetable { display: grid; align-content: start; gap: 12px; color: #17345f; }
-.student-timetable .st-heading { display: flex; align-items: center; gap: 10px; margin: 0; }
-.student-timetable .st-heading > span { width: 38px; height: 38px; flex: 0 0 38px; display: grid; place-items: center; border-radius: 10px; background: #eaf2ff; color: #1260bf; font-size: 20px; }
-.student-timetable .st-heading h1 { margin: 0; color: #102d59; font-size: 1.35rem; line-height: 1.2; }
-.student-timetable .st-heading p { margin: 3px 0 0; color: #657891; font-size: .75rem; }
-.st-details { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin: 0; }
-.st-details > div { min-width: 0; padding: 8px 10px; border: 1px solid #dce6f3; border-radius: 8px; background: #fff; }
-.st-details dt { overflow: hidden; color: #70829a; font-size: .65rem; text-overflow: ellipsis; white-space: nowrap; }
-.st-details dd { overflow: hidden; margin: 3px 0 0; color: #19365f; font-size: .77rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.st-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
-.st-metrics article { min-width: 0; min-height: 64px; display: grid; align-content: center; gap: 4px; padding: 9px 11px; border: 1px solid #dce6f3; border-radius: 9px; background: linear-gradient(135deg, #fff, #f5f9ff); }
-.st-metrics span { overflow: hidden; color: #657891; font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
-.st-metrics strong { overflow: hidden; color: #163967; font-size: .94rem; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
-.st-schedule { min-width: 0; overflow: hidden; border: 1px solid #dce5f1; border-radius: 10px; background: #fff; box-shadow: 0 3px 14px #1834540a; }
-.st-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 9px; border-bottom: 1px solid #e4ebf4; }
-.st-tabs, .st-export { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.st-tabs { overflow-x: auto; scrollbar-width: thin; }
-.student-timetable .st-tabs button, .student-timetable .st-export button, .student-timetable .st-clear, .student-timetable .st-state button { min-height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d5e0ee; border-radius: 7px; background: #fff; color: #244365; font: inherit; font-size: .7rem; font-weight: 650; white-space: nowrap; cursor: pointer; }
-.student-timetable .st-tabs button[aria-selected="true"] { border-color: #193967; background: #193967; color: #fff; }
-.student-timetable .st-export button:hover, .student-timetable .st-clear:hover { background: #f2f7ff; border-color: #b8cde8; }
-.student-timetable .st-export svg { font-size: 13px; }
-.st-filters { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(115px, 150px) minmax(145px, 180px) auto; align-items: center; gap: 7px; padding: 8px 9px; border-bottom: 1px solid #e4ebf4; }
-.st-search { min-width: 0; height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid #d7e1ed; border-radius: 7px; color: #54708f; }
-.st-search svg { flex: 0 0 auto; font-size: 14px; }
-.st-search input, .st-filters select { width: 100%; min-width: 0; height: 32px; border: 1px solid #d7e1ed; border-radius: 7px; background: #fff; color: #254365; font: inherit; font-size: .7rem; }
-.st-search input { height: 28px; border: 0; outline: 0; }
-.st-filters select { padding: 0 8px; }
-.student-timetable .st-clear { min-height: 32px; }
-.student-timetable .st-clear:disabled { opacity: .52; cursor: default; }
-.st-scroll { width: 100%; overflow-x: auto; }
-.st-scroll table { width: 100%; min-width: 850px; border-collapse: collapse; table-layout: auto; }
-.st-scroll th { position: sticky; top: 0; background: #1b365f; color: #fff; font-size: .68rem; font-weight: 700; text-align: left; white-space: nowrap; }
-.st-scroll th, .st-scroll td { padding: 7px 9px; border: 1px solid #e0e7f0; vertical-align: middle; }
-.st-scroll td { color: #263f60; font-size: .7rem; white-space: nowrap; }
-.st-scroll td.st-day-cell { vertical-align: middle; background: #f0f5fc; color: #1b365f; font-weight: 750; }
-.st-scroll tbody tr:nth-child(even) { background: #f6f9fd; }
-.st-scroll tbody tr:hover { background: #eef5ff; }
-.st-state { margin: 0; padding: 16px; color: #637790; font-size: .78rem; }
-.st-state--error { border: 1px solid #f0c9ce; border-radius: 8px; background: #fff6f6; color: #9f2f3d; }
-.st-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-@media (max-width: 900px) { .st-details { grid-template-columns: repeat(4, minmax(0, 1fr)); } .st-filters { grid-template-columns: minmax(170px, 1fr) minmax(110px, 140px) minmax(130px, 170px) auto; } }
-@media (max-width: 680px) { .student-timetable { gap: 9px; } .st-details { grid-template-columns: repeat(2, minmax(0, 1fr)); } .st-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .st-toolbar { align-items: stretch; flex-direction: column; } .st-tabs { width: 100%; } .st-export { justify-content: flex-end; } .st-filters { grid-template-columns: 1fr 1fr; } .st-search { grid-column: 1 / -1; } .st-filters label:nth-of-type(2) { grid-column: 1; } .st-clear { grid-column: 2; } }
-@media (max-width: 380px) { .st-details > div { padding: 7px; } .st-metrics article { padding: 8px; } .st-export button { flex: 1; } }
+.student-timetable {
+  --st-ink: #142644;
+  --st-muted: #496078;
+  --st-line: #d7e1ed;
+  --st-blue: #145ecc;
+  --st-theory: #deeffe;
+  --st-lab: #eee3ff;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 16px;
+  color: var(--st-ink);
+}
+
+.student-timetable .st-heading,
+.student-timetable .st-controls,
+.student-timetable .st-week-nav,
+.student-timetable .st-switch {
+  display: flex;
+  align-items: center;
+}
+
+.student-timetable .st-heading { justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; }
+.student-timetable .st-heading h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); }
+.student-timetable .st-heading p { margin: 5px 0 0; color: var(--st-muted); }
+.student-timetable .st-controls { flex-wrap: wrap; gap: 10px; }
+.student-timetable .st-week-nav { flex-wrap: wrap; gap: 8px; font-size: .88rem; }
+.student-timetable .st-switch { overflow: hidden; border: 1px solid var(--st-line); border-radius: 8px; }
+
+.student-timetable button,
+.student-timetable select {
+  font: inherit;
+  font-size: .84rem;
+}
+
+.student-timetable button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 35px;
+  padding: 6px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--st-ink);
+  cursor: pointer;
+}
+
+.student-timetable button:not(:disabled):hover { border-color: #9bbce6; }
+.student-timetable button:disabled { opacity: .55; cursor: default; }
+.student-timetable button:focus-visible,
+.student-timetable input:focus-visible,
+.student-timetable select:focus-visible,
+.student-timetable .st-scroll:focus-visible { outline: 2px solid var(--st-blue); outline-offset: -2px; }
+.student-timetable .st-switch button { border: 0; border-radius: 0; }
+.student-timetable .st-switch button[aria-pressed="true"] { background: var(--st-blue); color: #fff; }
+
+.student-timetable .st-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 16px;
+  padding: 13px 16px;
+  border-radius: 9px;
+  background: #dcecff;
+  font-size: .9rem;
+}
+.student-timetable .st-next strong { display: inline-flex; align-items: center; gap: 7px; color: #124788; }
+
+.student-timetable .st-schedule { min-width: 0; overflow: hidden; border: 1px solid var(--st-line); border-radius: 9px; background: #fff; }
+.student-timetable .st-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-bottom: 1px solid var(--st-line);
+}
+.student-timetable .st-search {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 9px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+}
+.student-timetable .st-search svg { flex: none; }
+.student-timetable .st-search input { width: 100%; min-width: 0; min-height: 33px; border: 0; font: inherit; font-size: .84rem; }
+.student-timetable select { max-width: 100%; min-height: 35px; border: 1px solid var(--st-line); border-radius: 7px; padding: 4px 8px; color: var(--st-ink); background: #fff; }
+
+.student-timetable .st-scroll { overflow-x: auto; }
+.student-timetable table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
+.student-timetable th,
+.student-timetable td { padding: 10px; border-right: 1px solid var(--st-line); border-bottom: 1px solid var(--st-line); font-size: .85rem; }
+.student-timetable th:last-child,
+.student-timetable td:last-child { border-right: 0; }
+.student-timetable tr:last-child > td,
+.student-timetable tbody tr:last-child > th { border-bottom: 0; }
+.student-timetable thead th { background: #f3f6fb; font-weight: 700; white-space: nowrap; }
+.student-timetable .st-grid thead th { min-width: 124px; text-align: center; }
+.student-timetable .st-grid thead th:first-child,
+.student-timetable .st-grid tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 102px;
+  text-align: left;
+  white-space: nowrap;
+  background: #edf3fb;
+}
+.student-timetable .st-grid tbody .st-today > th { background: #dcecff; color: #104e9e; }
+.student-timetable .st-grid td { vertical-align: middle; padding: 7px; min-width: 124px; }
+.student-timetable .st-entry {
+  display: grid;
+  gap: 2px;
+  padding: 8px 9px;
+  border-radius: 7px;
+  color: var(--st-ink);
+  overflow-wrap: anywhere;
+}
+.student-timetable .st-entry + .st-entry { margin-top: 4px; }
+.student-timetable .st-entry strong { line-height: 1.25; }
+.student-timetable .st-entry > span { font-size: .8rem; }
+.student-timetable .st-entry--theory { background: var(--st-theory); }
+.student-timetable .st-entry--lab { background: var(--st-lab); }
+.student-timetable .st-break { background: #eef1f5; }
+.student-timetable .st-break-label,
+.student-timetable .st-free { display: block; text-align: center; color: var(--st-muted); }
+.student-timetable .st-break-label { font-weight: 650; }
+.student-timetable .st-exam-grid { min-width: 620px; }
+
+.student-timetable .st-state { margin: 0; padding: 16px; color: var(--st-muted); }
+.student-timetable .st-state--error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; background: #fff4f5; color: #962939; }
+.student-timetable .st-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.student-timetable .st-legend li { display: flex; align-items: center; gap: 6px; font-size: .85rem; }
+.student-timetable .st-legend li > span { width: 20px; height: 13px; border: 1px solid var(--st-line); border-radius: 4px; }
+.student-timetable .st-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 600px) {
+  .student-timetable { gap: 10px; }
+  .student-timetable .st-heading { align-items: flex-start; }
+  .student-timetable .st-grid thead th:first-child,
+  .student-timetable .st-grid tbody th { min-width: 86px; }
+  .student-timetable .st-grid td,
+  .student-timetable .st-grid thead th { min-width: 114px; }
+}
+
 @media print {
   @page { size: landscape; margin: 12mm; }
-  body * { visibility: hidden !important; }
-  .student-timetable, .student-timetable * { visibility: visible !important; }
-  .student-timetable { position: absolute; inset: 0; width: 100%; display: block; color: #111; }
-  .student-timetable > .st-heading, .student-timetable > .st-details, .student-timetable > .st-metrics, .st-toolbar, .st-filters { display: none !important; }
-  .st-schedule { overflow: visible; border: 0; box-shadow: none; }
-  .st-scroll { overflow: visible; }
-  .st-scroll table { width: 100%; min-width: 0; font-size: 9pt; }
-  .st-scroll th, .st-scroll td { padding: 5px; border: 1px solid #bbb; color: #111; }
-  .st-scroll th { background: #dce6f3 !important; color: #111 !important; print-color-adjust: exact; }
+  body:has(.student-timetable) * { visibility: hidden !important; }
+  .student-timetable,
+  .student-timetable * { visibility: visible !important; }
+  .student-timetable { position: absolute; inset: 0; width: 100%; display: block; }
+  .student-timetable .st-switch,
+  .student-timetable .st-week-nav button,
+  .student-timetable .st-filters { display: none !important; }
+  .student-timetable .st-scroll,
+  .student-timetable .st-schedule { overflow: visible; }
+  .student-timetable .st-heading { margin-bottom: 8px; }
+  .student-timetable .st-next { margin-bottom: 8px; }
+  .student-timetable .st-grid th,
+  .student-timetable .st-grid td { position: static; min-width: 0; padding: 4px; font-size: 8pt; }
+  .student-timetable .st-entry { padding: 3px; }
+  .student-timetable .st-entry > span { font-size: 8pt; }
+  .student-timetable .st-grid tr { break-inside: avoid; }
+  .student-timetable .st-grid { print-color-adjust: exact; }
+  .student-timetable .st-legend { margin-top: 8px; }
 }
