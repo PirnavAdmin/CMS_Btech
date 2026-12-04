@@ -25,6 +25,10 @@
 .la-practical > .la-button{justify-self:start}
 .la-practical>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .la-practical>header h2{margin:0;font-size:16px}.la-practical>header p:not(.la-eyebrow){margin:4px 0 0;color:var(--text-secondary);font-size:11px}
+.la-practical-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.la-practical-empty{grid-column:1/-1;display:grid;justify-items:start;gap:8px;padding:18px}
+.la-practical-empty h2,.la-practical-empty p{margin:0}
+.la-practical-empty p{color:var(--text-secondary);font-size:12px}
 .la-practical-body{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:stretch;gap:12px}
 .la-practical-body>div{min-width:0;padding:11px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
 .la-practical-body h3{margin:0 0 6px;font-size:12px}.la-practical-body ul{margin:0;padding-left:18px;color:var(--text-secondary);font-size:11px;line-height:1.5}

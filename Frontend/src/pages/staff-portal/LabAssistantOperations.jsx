@@ -111,6 +111,7 @@ export default function LabAssistantOperations({ screen, employee }) {
   const writing = useRef(false)
   const [revision, setRevision] = useState(0)
   const [issue, setIssue] = useState(null)
+  const [issueContext, setIssueContext] = useState('')
   const [stockRequest, setStockRequest] = useState(null)
   const [selectedLab, setSelectedLab] = useState(null)
   const [inspectionLab, setInspectionLab] = useState('')
@@ -145,6 +146,7 @@ export default function LabAssistantOperations({ screen, employee }) {
 
   const rooms = useMemo(() => new Map((workspace?.laboratories || []).map(room => [String(room.id), room])), [workspace])
   const roomName = id => rooms.get(String(id))?.name || '—'
+  const roomNumber = id => rooms.get(String(id))?.room || '—'
   const recentInspections = workspace?.safetyHistory || []
   const checklist = (workspace?.safety || []).filter(item => String(item.classroomId) === inspectionLab)
 
@@ -209,6 +211,7 @@ export default function LabAssistantOperations({ screen, employee }) {
     <header className="la-heading">
       <div><p className="la-eyebrow">{employee?.department || 'Laboratory'}</p><h1>{title}</h1><p>{description}</p></div>
       {dashboard && <Link className="la-button" to="/staff-portal/my-laboratories">My laboratories <FiArrowRight /></Link>}
+      {screen === 'practical-support' && <Link className="la-button" to="/staff-portal/lab-timetable"><FiCalendar /> View Lab Timetable</Link>}
       {['equipment-inventory', 'maintenance-requests'].includes(screen) && <button className="la-button" type="button" disabled={controlsDisabled || !workspace?.equipment.length} onClick={() => setIssue(initialIssue)}><FiPlus /> Report issue</button>}
       {screen === 'stock-management' && <button className="la-button" type="button" disabled={controlsDisabled || !workspace?.stock.length} onClick={() => setStockRequest(initialStock)}><FiPlus /> Request stock</button>}
     </header>
@@ -237,9 +240,11 @@ export default function LabAssistantOperations({ screen, employee }) {
 
       {issue && <form className="la-card la-form" onSubmit={event => {
         event.preventDefault()
-        runAction(() => labAssistantApi.maintenance(issue), 'Maintenance request submitted.', () => setIssue(null))
+        const request = { ...issue, description: [issueContext, issue.description.trim()].filter(Boolean).join('\n\n') }
+        runAction(() => labAssistantApi.maintenance(request), 'Maintenance request submitted.', () => { setIssue(null); setIssueContext('') })
       }}>
         <h2>Report equipment issue</h2>
+        {issueContext && <p className="la-form-note">{issueContext} will be included in the maintenance request description.</p>}
         <div className="la-form-grid">
           <label>Equipment <select required value={issue.equipmentId} onChange={event => setIssue({ ...issue, equipmentId: event.target.value })}>
             <option value="">Select equipment</option>{workspace.equipment.map(item => <option key={item.id} value={item.id}>{item.assetCode} · {item.name} · {item.location}</option>)}
@@ -248,7 +253,7 @@ export default function LabAssistantOperations({ screen, employee }) {
           <label>Issue photo <input type="file" accept={photoTypes} onChange={event => setIssue({ ...issue, photo: event.target.files?.[0] })} /></label>
           <label className="la-form-wide">Description <textarea required minLength={8} maxLength={2000} value={issue.description} onChange={event => setIssue({ ...issue, description: event.target.value })} /></label>
         </div>
-        <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => setIssue(null)}>Cancel</button><button className="la-button" disabled={controlsDisabled}>Submit request</button></div>
+        <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => { setIssue(null); setIssueContext('') }}>Cancel</button><button className="la-button" disabled={controlsDisabled}>Submit request</button></div>
       </form>}
 
       {stockRequest && <form className="la-card la-form" onSubmit={event => {
@@ -289,22 +294,42 @@ export default function LabAssistantOperations({ screen, employee }) {
       </>}
 
       {screen === 'practical-support' && <section className="la-practical-list">
-        {workspace.practicals.map(session => {
+        {workspace.timetable.length ? workspace.timetable.map(session => {
           const key = sessionKey(session)
-          const checked = session.checked || []
-          const note = remarks[key] ?? session.remarks ?? ''
+          const preparation = workspace.practicals.find(row => String(row.id) === String(session.id) && row.date === session.date)
+          const checked = preparation?.checked || []
+          const checklist = preparation?.checklist || []
+          const materials = preparation?.materials || []
+          const note = remarks[key] ?? preparation?.remarks ?? ''
+          const complete = checklist.length > 0 && checklist.every(step => checked.includes(step))
+          const statusLabel = !preparation ? 'Checklist unavailable'
+            : preparation.status === 'Completed' ? 'Completed'
+              : complete ? 'Ready'
+                : preparation.status === 'Preparation Pending' ? 'Pending' : preparation.status
           return <article className="la-card la-practical" key={key}>
-            <header><div><p className="la-eyebrow">{session.time} · {session.batch}</p><h2>{session.subject}</h2><p>{session.faculty} · {session.lab} · {session.students} students · {session.requiredSystems} systems</p></div><Status value={session.status} /></header>
-            <div className="la-practical-body"><div><h3>Required materials</h3><ul>{session.materials.map(item => <li key={item}>{item}</li>)}</ul></div>
-              <div><h3>Preparation checklist</h3>{session.checklist.map(step => <label className="la-check-row" key={step}>
-                <input type="checkbox" checked={checked.includes(step)} disabled={controlsDisabled} onChange={() => savePractical(session, checked.includes(step) ? checked.filter(item => item !== step) : [...checked, step])} />{step}
-              </label>)}</div></div>
-            <label className="la-remarks">Session remarks <textarea maxLength={1000} value={note} onChange={event => setRemarks(current => ({ ...current, [key]: event.target.value }))} /></label>
-            <button className="la-button la-button-secondary" type="button" disabled={controlsDisabled || note === (session.remarks || '')} onClick={() => savePractical(session, checked)}>Save remarks</button>
-            <button className="la-button la-button-secondary" type="button" disabled={controlsDisabled || !session.checklist.every(step => checked.includes(step)) || session.status === 'Completed'} onClick={() => savePractical(session, checked, true)}>Mark preparation complete</button>
+            <header><div><p className="la-eyebrow">{displayDate(session.date)} · {session.day} · {session.time} · {session.batch}</p><h2>{session.subject}</h2>
+              <p>{session.faculty} · {session.lab || roomName(session.classroomId)} · Room {roomNumber(session.classroomId)}</p>
+              <p>{session.students} students{preparation?.requiredSystems ? ` · ${preparation.requiredSystems} required systems` : ''}</p>
+            </div><Status value={statusLabel} /></header>
+            {preparation ? <>
+              <div className="la-practical-body">
+                <div><h3>Required materials</h3>{materials.length ? <ul>{materials.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul> : <p className="la-form-note">No materials are configured for this session.</p>}</div>
+                <div><h3>Preparation checklist</h3>{checklist.length ? checklist.map((step, index) => <label className="la-check-row" key={`${step}-${index}`}>
+                  <input type="checkbox" checked={checked.includes(step)} disabled={controlsDisabled} onChange={() => savePractical(preparation, checked.includes(step) ? checked.filter(item => item !== step) : [...checked, step])} />{step}
+                </label>) : <p className="la-form-note">No checklist items are configured for this session.</p>}</div>
+              </div>
+              <label className="la-remarks">Session remarks <textarea maxLength={1000} value={note} disabled={controlsDisabled} onChange={event => setRemarks(current => ({ ...current, [key]: event.target.value }))} /></label>
+              <div className="la-practical-actions">
+                <button className="la-button la-button-secondary" type="button" disabled={controlsDisabled || note === (preparation.remarks || '')} onClick={() => savePractical(preparation, checked)}>Save remarks</button>
+                <button className="la-button" type="button" disabled={controlsDisabled || !complete || preparation.status === 'Completed'} onClick={() => savePractical(preparation, checked, true)}>Complete preparation</button>
+                <button className="la-button la-button-secondary" type="button" disabled={controlsDisabled || !workspace.equipment.length} onClick={() => {
+                  setIssue({ ...initialIssue })
+                  setIssueContext(`Practical preparation issue · ${session.subject} · ${session.batch} · ${session.date} ${session.time} · ${session.lab || roomName(session.classroomId)}`)
+                }}>Report equipment issue</button>
+              </div>
+            </> : <p className="la-inline-empty">The timetable session is live, but no preparation template is configured for this laboratory and subject.</p>}
           </article>
-        })}
-        {!workspace.practicals.length && <p className="la-inline-empty">No practical preparation checklists are scheduled for today.</p>}
+        }) : <div className="la-card la-practical-empty"><h2>No practical sessions scheduled today</h2><p>The live timetable has no sessions for your assigned laboratories today.</p></div>}
       </section>}
 
       {screen === 'safety-inspection' && <>

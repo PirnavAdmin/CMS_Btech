@@ -23,6 +23,7 @@ export const facultyNavigation = [
 export const studentNavigation = [
   ['dashboard', 'Dashboard'],
   ['subjects', 'My Academics'],
+  ['syllabus', 'Syllabus'],
   ['timetable', 'My Timetable'],
   ['assignments', 'Assignments'],
   ['exams', 'Examinations'],

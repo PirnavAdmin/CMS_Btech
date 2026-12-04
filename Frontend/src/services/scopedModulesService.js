@@ -29,7 +29,7 @@ export async function call(path, { method = 'GET', body, query = {}, signal, sup
       signal,
       ...(suppressApiFailureNotice === undefined ? {} : { suppressApiFailureNotice }),
       ...(silentStatuses === undefined ? {} : { silentStatuses }),
-      ...(body === undefined ? {} : body instanceof FormData ? { body } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
   } catch (error) {
     error.requestPath = `/api/v1/${path}`
@@ -112,6 +112,8 @@ export async function loadLibrary(scope) {
     issues: () => list('library/issues', { collegeId }),
     fines: () => list('library/fines', { collegeId }),
     categories: () => list('library/categories', { collegeId }),
+    settings: () => call('library/settings', { query: { collegeId } }),
+    fineRules: () => call('library/fine-rules', { query: { collegeId } }),
     students: () => list('students', { collegeId }),
     faculty: () => scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
   })
@@ -166,7 +168,12 @@ export async function loadLibrary(scope) {
       balance: Number(row.balance), status: statusLabel(row.status),
     }
   })
-  return { resourceErrors, books, borrowers: [...borrowers, ...faculty], circulation, fines, categories: values.categories.filter(belongs) }
+  return {
+    resourceErrors, books, borrowers: [...borrowers, ...faculty], circulation, fines,
+    categories: values.categories.filter(belongs),
+    librarySettings: record(unwrap(values.settings)),
+    fineRules: record(unwrap(values.fineRules)),
+  }
 }
 
 export async function saveBook(form, old, scope, categories) {
@@ -270,7 +277,7 @@ export async function saveMeetingEvent(type, form, old, scope) {
     const category = form.category || 'General'
     const isHoliday = Boolean(form.isHoliday) || category === 'Holiday'
     path = `announcements/manage${old ? `/${requireId(old.announcementId || old.id)}` : ''}`
-    const payload = {
+    body = {
       collegeId: query.collegeId,
       academicYearId: scope.academicYearId ? requireId(scope.academicYearId, 'academic year') : null,
       title: String(form.title || '').trim(),
@@ -286,20 +293,10 @@ export async function saveMeetingEvent(type, form, old, scope) {
       courseId: audience === 'STUDENTS' && form.courseId ? requireId(form.courseId, 'course') : null,
       branchId: audience === 'STUDENTS' && form.branchId ? requireId(form.branchId, 'branch') : null,
       semesterId: audience === 'STUDENTS' && form.semesterId ? requireId(form.semesterId, 'semester') : null,
+      referenceNo: form.referenceNo?.trim() || null,
       publishedOn: dateTime(form.publishedOn),
       validTill: form.validTill ? dateTime(form.validTill) : null,
       status: statusCode(form.status || 'Active'),
-      removeAttachment: Boolean(form.removeAttachment),
-    }
-    if (form.examScheduleFile instanceof File) {
-      const formData = new FormData()
-      Object.entries(payload).forEach(([key, value]) => {
-        if (value !== null && value !== undefined && value !== '') formData.append(key, String(value))
-      })
-      formData.append('file', form.examScheduleFile)
-      body = formData
-    } else {
-      body = payload
     }
   } else throw new Error('This action is not supported by the matching API.')
   await call(path, { method, body, query })

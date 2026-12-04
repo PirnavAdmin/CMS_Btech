@@ -13,6 +13,55 @@ const EMPTY_FORM = { entitlement: '', from: '', to: '', reason: '' };
 const options = { suppressApiFailureNotice: true };
 const entitlementKey = row => JSON.stringify([row.facultyId, row.policyId, row.leaveTypeId]);
 
+// Keep this calculation aligned with FacultyLeaveController.CalculateLeaveDays.
+function calculateLeaveDays(from, to) {
+  if (!from || !to || to < from) return 0;
+  const start = new Date(`${from}T12:00:00`);
+  const end = new Date(`${to}T12:00:00`);
+  let days = 0;
+  for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
+    if (date.getDay() === 0) continue;
+    const saturdayOfMonth = Math.floor((date.getDate() - 1) / 7) + 1;
+    if (date.getDay() === 6 && (saturdayOfMonth === 2 || saturdayOfMonth === 4)) continue;
+    days += 1;
+  }
+  return days;
+}
+
+function validateLeaveForm(form, entitlements, today = todayIso(), requests = []) {
+  const selected = entitlements.find(row => entitlementKey(row) === form.entitlement);
+  const errors = {};
+  if (!selected) errors.entitlement = 'Choose a leave type and policy.';
+  if (!form.from || !form.to || form.from < today || form.to < form.from) {
+    errors.dates = 'Choose valid start and end dates. The start date cannot be in the past.';
+  }
+  if (form.from && form.to && form.to >= form.from) {
+    const calendarDays = Math.floor((new Date(`${form.to}T12:00:00`) - new Date(`${form.from}T12:00:00`)) / 86400000) + 1;
+    if (calendarDays > 367) errors.dates = 'Leave requests cannot exceed 367 calendar days.';
+    const overlaps = requests.some(request => ['pending', 'approved'].includes(String(request.status || '').toLowerCase())
+      && form.from <= request.to && form.to >= request.from);
+    if (overlaps) errors.overlap = 'These dates overlap an existing pending or approved leave request.';
+  }
+  if (!form.reason.trim()) errors.reason = 'Add a short reason for your request.';
+
+  if (selected) {
+    if (!(Number(selected.facultyId) > 0)) errors.entitlement = 'Your staff profile is not linked to a leave account.';
+    const policyEnd = selected.policyEnd ? String(selected.policyEnd).slice(0, 10) : '';
+    if (policyEnd && form.to > policyEnd) errors.balance = 'Choose a leave policy that covers both dates.';
+
+    const entitlement = Number(selected.entitlement);
+    if (Number.isFinite(entitlement) && form.from && form.to && form.to >= form.from) {
+      const requestedDays = calculateLeaveDays(form.from, form.to);
+      const availableDays = Math.max(0, entitlement - Number(selected.used || 0) - Number(selected.pending || 0));
+      if (Number.isFinite(requestedDays) && requestedDays > availableDays) {
+        errors.balance = `This request is ${requestedDays} day(s), but only ${availableDays} remain for this leave type.`;
+      }
+    }
+  }
+
+  return { selected, errors };
+}
+
 export default function StaffLeave() {
   const [requests, setRequests] = useState([]);
   const [balances, setBalances] = useState([]);
@@ -24,8 +73,10 @@ export default function StaffLeave() {
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const [showForm, setShowForm] = useState(false);
+  const [selectedBalanceKey, setSelectedBalanceKey] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
   const [fStatus, setFStatus] = useState('All');
   const [fYear, setFYear] = useState(String(new Date().getFullYear()));
   const [q, setQ] = useState('');
@@ -55,13 +106,26 @@ export default function StaffLeave() {
   }, [revision]);
 
   useEffect(() => {
+    if (selectedBalanceKey && !balances.some(row => entitlementKey(row) === selectedBalanceKey && row.left > 0)) {
+      setSelectedBalanceKey('');
+    }
+  }, [balances, selectedBalanceKey]);
+
+  useEffect(() => {
     if (!showForm) return undefined;
     let active = true;
     setPolicyLoading(true);
     setPolicyError('');
     setEntitlements([]);
     facultyLeaveApi.getBalances({ self: true, asOf: form.from || todayIso() }, options)
-      .then(rows => { if (active) setEntitlements(rows.filter(row => row.policyId && row.leaveTypeId)); })
+      .then(rows => {
+        if (!active) return;
+        const available = rows.filter(row => row.policyId && row.leaveTypeId);
+        setEntitlements(available);
+        setForm(current => current.entitlement && !available.some(row => entitlementKey(row) === current.entitlement)
+          ? { ...current, entitlement: '' }
+          : current);
+      })
       .catch(error => { if (active) setPolicyError(error.message || "Unable to load leave policies."); })
       .finally(() => { if (active) setPolicyLoading(false); });
     return () => { active = false; };
@@ -72,17 +136,26 @@ export default function StaffLeave() {
     && row.from.startsWith(fYear) && row.reason.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => b.applied.localeCompare(a.applied));
 
-  const set = (key, value) => setForm(current => ({ ...current, [key]: value, ...(key === "from" ? { entitlement: "" } : {}) }));
+  const set = (key, value) => setForm(current => ({ ...current, [key]: value }));
+  const selectedBalance = balances.find(row => entitlementKey(row) === selectedBalanceKey && row.left > 0) || null;
+  const openApplication = () => {
+    if (!selectedBalance || loading || loadError) return;
+    setErrors({});
+    setTouched({});
+    setForm({ ...EMPTY_FORM, entitlement: selectedBalanceKey });
+    setShowForm(true);
+  };
+  const { errors: validationErrors } = validateLeaveForm(form, entitlements, todayIso(), requests);
+  const showValidationError = key => touched[key] ? validationErrors[key] : '';
+  const showDateValidationError = touched.from || touched.to ? validationErrors.dates : '';
+  const canSubmit = !saving && !policyLoading && Object.keys(validationErrors).length === 0;
 
   async function submit(event) {
     event.preventDefault();
     if (saving || policyLoading) return;
-    const selected = entitlements.find(row => entitlementKey(row) === form.entitlement);
-    const nextErrors = {};
-    if (!form.from || !form.to || form.to < form.from) nextErrors.dates = "Choose a valid start and end date.";
-    if (!form.reason.trim()) nextErrors.reason = "Add a short reason for your request.";
-    if (!selected || selected.policyEnd && form.to > String(selected.policyEnd).slice(0, 10)) nextErrors.balance = "Choose a leave policy that covers both dates.";
-    setErrors(nextErrors);
+    setTouched({ entitlement: true, from: true, to: true, reason: true });
+    setErrors({});
+    const { selected, errors: nextErrors } = validateLeaveForm(form, entitlements, todayIso(), requests);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
     try {
@@ -129,30 +202,41 @@ export default function StaffLeave() {
         <div>
           <p className="sl-eyebrow">DIGITAL CAMPUS / NON-TEACHING STAFF</p>
           <h1>Leave Management</h1>
-          <p className="sl-sub">Check your leave balance, apply for leave and track your requests.</p>
+          <p className="sl-sub">View leave balances and apply for leave.</p>
+        </div>
+        <div className="sl-head-actions">
+          {selectedBalance && <span className="sl-selected-leave" aria-live="polite">Selected: {selectedBalance.type}</span>}
+          <button className="sl-primary sl-apply-button" type="button" disabled={loading || Boolean(loadError) || !selectedBalance} onClick={openApplication}><FiPlus aria-hidden="true" /> Apply Leave</button>
         </div>
       </div>
 
-          {loadError && <div role="alert">{loadError} <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></div>}
-      {loading && <p role="status">Loading leave records?</p>}
-      <div className="sl-grid">
-            {balances.map((b) => (
-              <div className="sl-card" key={entitlementKey(b)}>
-                <div className="sl-bal-top"><strong>{b.type}</strong><span className="sl-left">{b.left} left</span></div>
-                <div className="sl-bar" aria-hidden="true">
-                  <i className="used" style={{ width: `${b.total ? (b.used / b.total) * 100 : 0}%` }} />
-                  <i className="pend" style={{ width: `${b.total ? (b.pending / b.total) * 100 : 0}%` }} />
-                </div>
-                <p className="sl-muted">Used {b.used} · Pending {b.pending} · Total {b.total}</p>
-              </div>
-            ))}
-          </div>
+      {loadError && <div className="sl-alert" role="alert"><span>{loadError}</span><button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></div>}
+      {loading && <p className="sl-loading" role="status">Loading leave records…</p>}
+      <section className="sl-balance-container" aria-labelledby="sl-balance-title">
+        <div className="sl-section-heading"><div><h2 id="sl-balance-title">Leave balance</h2><p>Available days reflect approved and pending requests.</p></div><span>{balances.length} leave types</span></div>
+        <div className="sl-balance-table-wrap">
+          <table className="sl-balance-table">
+            <thead><tr><th scope="col">Select</th><th scope="col">Leave Type</th><th scope="col">Used</th><th scope="col">Pending</th><th scope="col">Total</th><th scope="col">Available</th></tr></thead>
+            <tbody>
+              {balances.map((b) => {
+                const key = entitlementKey(b);
+                const unavailable = b.left <= 0;
+                return <tr key={key} className={`${selectedBalanceKey === key ? 'is-selected' : ''} ${unavailable ? 'is-unavailable' : ''}`} onClick={() => !unavailable && setSelectedBalanceKey(key)}>
+                  <td><input type="radio" name="leave-balance" aria-label={`Select ${b.type}`} checked={selectedBalanceKey === key} disabled={unavailable} onChange={() => setSelectedBalanceKey(key)} /></td>
+                  <th scope="row" className="sl-balance-type">{b.type}</th><td>{b.used}</td><td>{b.pending}</td><td>{b.total}</td>
+                  <td><span className={`sl-available-badge ${unavailable ? 'is-zero' : 'is-available'}`}>{b.left}</span></td>
+                </tr>;
+              })}
+              {!loading && !loadError && balances.length === 0 && <tr className="sl-balance-empty-row"><td colSpan="6" className="sl-balance-empty">No leave balances are available for your account.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
           <div className="sl-card sl-history-card">
             <div className="sl-toolbar">
               <div className="sl-history-heading">
                 <h2>Leave history</h2>
-                <button className="sl-primary" type="button" disabled={loading || Boolean(loadError)} onClick={() => { setErrors({}); setShowForm(true); }}><FiPlus aria-hidden="true" /> Apply Leave</button>
               </div>
               <div className="sl-filters">
                 <label className="sl-search"><FiSearch aria-hidden="true" />
@@ -168,7 +252,7 @@ export default function StaffLeave() {
             </div>
 
             {visible.length === 0 ? (
-              <p className="sl-empty">{loading ? "Loading leave requests?" : "No leave requests found."}</p>
+              <p className="sl-empty">{loading ? "Loading leave requests…" : "No leave requests found."}</p>
             ) : (
               <div className="sl-table-wrap">
                 <table className="sl-table">
@@ -193,24 +277,27 @@ export default function StaffLeave() {
             <div className="sl-dlg-head"><h2>Apply Leave</h2><button type="button" aria-label="Close" onClick={() => setShowForm(false)}><FiX /></button></div>
             {errors.form && <p role="alert">{errors.form}</p>}
             <label>Leave type
-              <select value={form.entitlement} disabled={policyLoading} onChange={event => set("entitlement", event.target.value)}><option value="">{policyLoading ? "Loading policies..." : "Choose leave type and policy"}</option>{entitlements.map(row => <option key={entitlementKey(row)} value={entitlementKey(row)}>{row.leaveTypeName} &middot; {row.policyName}</option>)}</select>
+              <select value={form.entitlement} disabled={policyLoading} onBlur={() => setTouched(value => ({ ...value, entitlement: true }))} onChange={event => { set("entitlement", event.target.value); setTouched(value => ({ ...value, entitlement: true })); }}><option value="">{policyLoading ? "Loading policies..." : "Choose leave type and policy"}</option>{entitlements.map(row => <option key={entitlementKey(row)} value={entitlementKey(row)}>{row.leaveTypeName} &middot; {row.policyName}</option>)}</select>
             </label>
+            {showValidationError('entitlement') && <em role="alert">{showValidationError('entitlement')}</em>}
             <div className="sl-two">
               <label>From
-                <input type="date" min={todayIso()} value={form.from} onChange={(e) => set('from', e.target.value)} />
+                <input type="date" min={todayIso()} value={form.from} onBlur={() => setTouched(value => ({ ...value, from: true }))} onChange={(e) => set('from', e.target.value)} />
               </label>
               <label>To
-                <input type="date" min={form.from || todayIso()} value={form.to} onChange={(e) => set('to', e.target.value)} />
+                <input type="date" min={form.from || todayIso()} value={form.to} onBlur={() => setTouched(value => ({ ...value, to: true }))} onChange={(e) => set('to', e.target.value)} />
               </label>
             </div>
-            {errors.dates && <em role="alert">{errors.dates}</em>}
-            {errors.balance && <em role="alert">{errors.balance}</em>}
-            <label>Reason<textarea rows="3" value={form.reason} onChange={(e) => set('reason', e.target.value)} />{errors.reason && <em>{errors.reason}</em>}</label>
+            {showDateValidationError && <em role="alert">{showDateValidationError}</em>}
+            {(touched.from || touched.to) && validationErrors.overlap && <em role="alert">{validationErrors.overlap}</em>}
+            {validationErrors.balance && (touched.entitlement || touched.from || touched.to) && <em role="alert">{validationErrors.balance}</em>}
+            {form.from && form.to && form.to >= form.from && <p className="sl-days" aria-live="polite">Requested duration: {calculateLeaveDays(form.from, form.to)} working leave day(s)</p>}
+            <label>Reason<textarea rows="3" value={form.reason} onBlur={() => setTouched(value => ({ ...value, reason: true }))} onChange={(e) => set('reason', e.target.value)} />{showValidationError('reason') && <em role="alert">{showValidationError('reason')}</em>}</label>
             {policyError && <p role="alert">{policyError}</p>}
             {!policyLoading && !policyError && !entitlements.length && <p>No applicable leave policy is configured for the selected start date.</p>}
             <div className="sl-actions">
               <button type="button" onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="sl-primary" disabled={saving || policyLoading || !form.entitlement}>Submit request</button>
+              <button type="submit" className="sl-primary" disabled={!canSubmit}>Submit request</button>
             </div>
           </form>
         </div>

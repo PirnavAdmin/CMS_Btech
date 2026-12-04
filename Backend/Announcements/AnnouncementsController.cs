@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Net.Mime;
-using System.Text.Json;
 using BTech.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,16 +11,11 @@ namespace BTech.Announcements;
 public sealed class AnnouncementsController : ControllerBase
 {
     private readonly AnnouncementStore _store;
-    private readonly IWebHostEnvironment _environment;
     private readonly ILogger<AnnouncementsController> _logger;
 
-    public AnnouncementsController(
-        IConfiguration configuration,
-        IWebHostEnvironment environment,
-        ILogger<AnnouncementsController> logger)
+    public AnnouncementsController(IConfiguration configuration, ILogger<AnnouncementsController> logger)
     {
         _store = new AnnouncementStore(configuration);
-        _environment = environment;
         _logger = logger;
     }
 
@@ -56,48 +48,6 @@ public sealed class AnnouncementsController : ControllerBase
         }
     }
 
-    private async Task<IActionResult> RunFile(string action, long? requestedCollegeId, Func<long, long, CancellationToken, Task<IActionResult>> op, CancellationToken ct = default)
-    {
-        try
-        {
-            var collegeId = CollegeDataScope.Resolve(HttpContext, requestedCollegeId, required: true)!.Value;
-            var actor = CollegeDataScope.Actor(HttpContext);
-            return await op(collegeId, actor, ct);
-        }
-        catch (ContractException ex)
-        {
-            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
-        }
-        catch (AnnouncementApiException ex)
-        {
-            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Announcement file action {Action} failed. TraceId={TraceId}", action, HttpContext.TraceIdentifier);
-            return StatusCode(500, new { success = false, message = "Announcement attachment operation failed.", correlationId = HttpContext.TraceIdentifier });
-        }
-    }
-
-    private IActionResult ServePdf(string physicalPath, string originalFileName, string? disposition)
-    {
-        var safeName = Path.GetFileName((originalFileName ?? "announcement-attachment.pdf").Replace('\\', '/'));
-        if (string.IsNullOrWhiteSpace(safeName)) safeName = "announcement-attachment.pdf";
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-
-        if (string.Equals(disposition?.Trim(), "inline", StringComparison.OrdinalIgnoreCase))
-        {
-            Response.Headers.ContentDisposition = new ContentDisposition
-            {
-                Inline = true,
-                FileName = safeName,
-            }.ToString();
-            return PhysicalFile(physicalPath, "application/pdf");
-        }
-
-        return PhysicalFile(physicalPath, "application/pdf", safeName);
-    }
-
     [HttpGet]
     public Task<IActionResult> List(
         [FromQuery] long? collegeId = null,
@@ -122,20 +72,6 @@ public sealed class AnnouncementsController : ControllerBase
             Response.Headers.CacheControl = "no-store";
             return await _store.GetPortalAsync(HttpContext, resolvedCollege, actor, announcementId, ct);
         }, 200, cancellationToken);
-
-    [HttpGet("{announcementId:long:min(1)}/attachment")]
-    public Task<IActionResult> GetPortalAttachment(
-        long announcementId,
-        [FromQuery] long? collegeId = null,
-        [FromQuery] long? attachmentId = null,
-        [FromQuery] string? disposition = "attachment",
-        CancellationToken cancellationToken = default) =>
-        RunFile("Get announcement attachment", collegeId, async (resolvedCollege, actor, ct) =>
-        {
-            Response.Headers.CacheControl = "no-store";
-            var file = await _store.GetAttachmentForPortalAsync(HttpContext, resolvedCollege, actor, announcementId, attachmentId, _environment, ct);
-            return ServePdf(file.PhysicalPath, file.OriginalFileName, disposition);
-        }, cancellationToken);
 
     [HttpPatch("{announcementId:long:min(1)}/read")]
     [HttpPost("{announcementId:long:min(1)}/read")]
@@ -172,132 +108,17 @@ public sealed class AnnouncementsController : ControllerBase
             await _store.ListManageAsync(resolvedCollege, actor, academicYearId, search, category, audience, status, from, to, page, pageSize, ct),
         200, cancellationToken);
 
-    [HttpGet("manage/reference-preview")]
-    public Task<IActionResult> PreviewReferenceNo(
-        [FromQuery] long? collegeId = null,
-        [FromQuery] long? academicYearId = null,
-        [FromQuery] string? category = null,
-        [FromQuery] DateTime? publishedOn = null,
-        CancellationToken cancellationToken = default) =>
-        Run("Preview circular reference number", collegeId, async (resolvedCollege, _, ct) =>
-        {
-            Response.Headers.CacheControl = "no-store";
-            return await _store.PreviewReferenceNoAsync(resolvedCollege, academicYearId, category, publishedOn, ct);
-        }, 200, cancellationToken);
-
-    [HttpGet("manage/{announcementId:long:min(1)}/attachment")]
-    public Task<IActionResult> GetManageAttachment(
-        long announcementId,
-        [FromQuery] long? collegeId = null,
-        [FromQuery] long? attachmentId = null,
-        [FromQuery] string? disposition = "attachment",
-        CancellationToken cancellationToken = default) =>
-        RunFile("Get managed announcement attachment", collegeId, async (resolvedCollege, _, ct) =>
-        {
-            Response.Headers.CacheControl = "no-store";
-            var file = await _store.GetAttachmentForManageAsync(resolvedCollege, announcementId, attachmentId, _environment, ct);
-            return ServePdf(file.PhysicalPath, file.OriginalFileName, disposition);
-        }, cancellationToken);
-
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true,
-    };
-
-    private async Task<(SaveAnnouncementRequest Request, IFormFile? File)> ReadSaveRequestAsync(CancellationToken ct)
-    {
-        if (Request.HasFormContentType)
-        {
-            var form = await Request.ReadFormAsync(ct);
-            static string? Str(IFormCollection f, string key) =>
-                f.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val.ToString()) ? val.ToString() : null;
-            static long? Long(IFormCollection f, string key) =>
-                long.TryParse(Str(f, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
-            static bool Bool(IFormCollection f, string key) =>
-                bool.TryParse(Str(f, key), out var b) && b;
-            static DateTime? Dt(IFormCollection f, string key) =>
-                DateTime.TryParse(Str(f, key), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var d) ? d : null;
-
-            var req = new SaveAnnouncementRequest
-            {
-                CollegeId = Long(form, "collegeId"),
-                AcademicYearId = Long(form, "academicYearId"),
-                Title = Str(form, "title") ?? string.Empty,
-                Description = Str(form, "description"),
-                Message = Str(form, "message"),
-                Category = Str(form, "category"),
-                Priority = Str(form, "priority"),
-                IsImportant = Bool(form, "isImportant"),
-                IsHoliday = Bool(form, "isHoliday"),
-                HolidayDate = Dt(form, "holidayDate"),
-                HolidayEndDate = Dt(form, "holidayEndDate"),
-                TargetAudience = Str(form, "targetAudience"),
-                CourseId = Long(form, "courseId"),
-                BranchId = Long(form, "branchId"),
-                SemesterId = Long(form, "semesterId"),
-                DepartmentId = Long(form, "departmentId"),
-                ReferenceNo = Str(form, "referenceNo"),
-                PublishedOn = Dt(form, "publishedOn"),
-                ValidTill = Dt(form, "validTill"),
-                Status = Str(form, "status"),
-                RemoveAttachment = Bool(form, "removeAttachment"),
-            };
-
-            var file = form.Files.GetFile("file") ?? (form.Files.Count > 0 ? form.Files[0] : null);
-            return (req, file);
-        }
-
-        SaveAnnouncementRequest? jsonReq;
-        try
-        {
-            jsonReq = await JsonSerializer.DeserializeAsync<SaveAnnouncementRequest>(Request.Body, JsonOptions, ct);
-        }
-        catch (JsonException)
-        {
-            throw new AnnouncementApiException(400, "INVALID_JSON", "Invalid announcement request payload.");
-        }
-
-        if (jsonReq is null)
-            throw new AnnouncementApiException(400, "EMPTY_REQUEST", "Announcement request body is required.");
-
-        return (jsonReq, null);
-    }
-
     [HttpPost("manage")]
-    [RequestSizeLimit(AnnouncementFiles.MaxRequestBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = AnnouncementFiles.MaxRequestBytes)]
-    public async Task<IActionResult> Create([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var (request, file) = await ReadSaveRequestAsync(cancellationToken);
-            return await Run("Create announcement", request.CollegeId ?? collegeId, async (resolvedCollege, actor, ct) =>
-                await _store.SaveAsync(resolvedCollege, actor, null, request, file, _environment, ct),
-            201, cancellationToken);
-        }
-        catch (AnnouncementApiException ex)
-        {
-            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
-        }
-    }
+    public Task<IActionResult> Create([FromBody] SaveAnnouncementRequest request, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Create announcement", request.CollegeId ?? collegeId, async (resolvedCollege, actor, ct) =>
+            await _store.SaveAsync(resolvedCollege, actor, null, request, ct),
+        201, cancellationToken);
 
     [HttpPut("manage/{announcementId:long:min(1)}")]
-    [RequestSizeLimit(AnnouncementFiles.MaxRequestBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = AnnouncementFiles.MaxRequestBytes)]
-    public async Task<IActionResult> Update(long announcementId, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var (request, file) = await ReadSaveRequestAsync(cancellationToken);
-            return await Run("Update announcement", request.CollegeId ?? collegeId, async (resolvedCollege, actor, ct) =>
-                await _store.SaveAsync(resolvedCollege, actor, announcementId, request, file, _environment, ct),
-            200, cancellationToken);
-        }
-        catch (AnnouncementApiException ex)
-        {
-            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
-        }
-    }
+    public Task<IActionResult> Update(long announcementId, [FromBody] SaveAnnouncementRequest request, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Update announcement", request.CollegeId ?? collegeId, async (resolvedCollege, actor, ct) =>
+            await _store.SaveAsync(resolvedCollege, actor, announcementId, request, ct),
+        200, cancellationToken);
 
     [HttpPatch("manage/{announcementId:long:min(1)}/status")]
     public Task<IActionResult> UpdateStatus(long announcementId, [FromBody] AnnouncementStatusRequest request, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
