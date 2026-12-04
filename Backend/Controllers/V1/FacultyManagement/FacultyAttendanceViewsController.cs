@@ -85,13 +85,16 @@ ORDER BY f.faculty_id;";
                     search
                 })).ToList();
 
+            var approvedLeaves = await ReadApprovedLeavesAsync(connection, attendanceDate, attendanceDate, Scope(), OwnUser());
+
             var result = rows
+                .Select(row => ToDailyRow(row, approvedLeaves.GetValueOrDefault(row.FacultyId)))
                 .Where(row => string.IsNullOrWhiteSpace(status) ||
                               string.Equals(
-                                  ToDisplayStatus(row.AttendanceStatus),
+                                  ToDisplayStatus(row.Status),
                                   ToDisplayStatus(status),
                                   StringComparison.OrdinalIgnoreCase))
-                .Select(ToDailyRow)
+                .Select(row => row.Payload)
                 .ToList();
 
             return Ok(new
@@ -373,6 +376,8 @@ ORDER BY f.faculty_id, a.attendance_date;";
                     search
                 })).ToList();
 
+            var approvedLeaves = await ReadApprovedLeavesAsync(connection, start.Date, end.Date, Scope(), OwnUser());
+
             var normalizedStatus = string.IsNullOrWhiteSpace(status)
                 ? null
                 : NormalizeStatus(status);
@@ -400,6 +405,8 @@ ORDER BY f.faculty_id, a.attendance_date;";
                             x => x.AttendanceDate!.Value.Date,
                             x => x);
 
+                    var facultyLeaves = approvedLeaves.GetValueOrDefault(group.Key.FacultyId);
+
                     var days = new List<object>();
                     var present = 0;
                     var absent = 0;
@@ -408,14 +415,23 @@ ORDER BY f.faculty_id, a.attendance_date;";
                     var onLeave = 0;
                     var lop = 0;
                     var notMarked = 0;
+                    var conflicts = 0;
                     var workingMinutes = 0;
 
                     for (var date = start.Date; date <= end.Date; date = date.AddDays(1))
                     {
+                        var overlappingLeave = FindApprovedLeave(facultyLeaves, date);
                         if (attendanceByDate.TryGetValue(date, out var record))
                         {
                             var displayStatus = ToDisplayStatus(record.AttendanceStatus);
+                            var hasMarkedAttendance = record.AttendanceId.HasValue && (displayStatus != "Not Marked" || record.CheckIn.HasValue);
+                            if (!hasMarkedAttendance && overlappingLeave is not null)
+                            {
+                                displayStatus = "On Leave";
+                            }
+
                             var code = ToStatusCode(displayStatus);
+                            var isConflict = hasMarkedAttendance && overlappingLeave is not null && displayStatus != "On Leave";
 
                             if (displayStatus == "Present") present++;
                             else if (displayStatus == "Absent") absent++;
@@ -424,6 +440,8 @@ ORDER BY f.faculty_id, a.attendance_date;";
                             else if (displayStatus == "On Leave") onLeave++;
                             else if (displayStatus == "LOP") lop++;
                             else notMarked++;
+
+                            if (isConflict) conflicts++;
 
                             var minutes = WorkingMinutes(record.CheckIn, record.CheckOut);
                             workingMinutes += minutes;
@@ -437,7 +455,27 @@ ORDER BY f.faculty_id, a.attendance_date;";
                                 checkIn = record.CheckIn,
                                 checkOut = record.CheckOut,
                                 workingMinutes = minutes,
-                                remarks = record.Remarks
+                                remarks = record.Remarks,
+                                leaveConflict = isConflict,
+                                conflictLeave = isConflict ? ToConflictLeavePayload(overlappingLeave!) : null
+                            });
+                        }
+                        else if (overlappingLeave is not null)
+                        {
+                            onLeave++;
+
+                            days.Add(new
+                            {
+                                date = date.ToString("yyyy-MM-dd"),
+                                status = "On Leave",
+                                code = "OL",
+                                attendanceId = (long?)null,
+                                checkIn = (DateTime?)null,
+                                checkOut = (DateTime?)null,
+                                workingMinutes = 0,
+                                remarks = (string?)null,
+                                leaveConflict = false,
+                                conflictLeave = (object?)null
                             });
                         }
                         else
@@ -453,7 +491,9 @@ ORDER BY f.faculty_id, a.attendance_date;";
                                 checkIn = (DateTime?)null,
                                 checkOut = (DateTime?)null,
                                 workingMinutes = 0,
-                                remarks = (string?)null
+                                remarks = (string?)null,
+                                leaveConflict = false,
+                                conflictLeave = (object?)null
                             });
                         }
                     }
@@ -491,6 +531,7 @@ ORDER BY f.faculty_id, a.attendance_date;";
                             onLeave,
                             lop,
                             notMarked,
+                            conflicts,
                             percentage = $"{percentage}%"
                         },
                         totalWorkingMinutes = workingMinutes,
@@ -525,15 +566,20 @@ ORDER BY f.faculty_id, a.attendance_date;";
         }
     }
 
-    private static object ToDailyRow(AttendanceViewRow row)
+    private static (string Status, object Payload) ToDailyRow(AttendanceViewRow row, List<ApprovedLeaveSpan>? facultyLeaves)
     {
-        var status = row.AttendanceId.HasValue
+        var baseStatus = row.AttendanceId.HasValue
             ? ToDisplayStatus(row.AttendanceStatus)
             : "Not Marked";
 
+        var leave = facultyLeaves?.FirstOrDefault();
+        var hasMarkedAttendance = row.AttendanceId.HasValue && (baseStatus != "Not Marked" || row.CheckIn.HasValue);
+        var status = !hasMarkedAttendance && leave is not null ? "On Leave" : baseStatus;
+        var isConflict = hasMarkedAttendance && leave is not null && status != "On Leave";
+
         var minutes = WorkingMinutes(row.CheckIn, row.CheckOut);
 
-        return new
+        var payload = new
         {
             attendanceId = row.AttendanceId,
             facultyId = row.FacultyId,
@@ -550,8 +596,78 @@ ORDER BY f.faculty_id, a.attendance_date;";
             workingMinutes = minutes,
             workingHours = FormatMinutes(minutes),
             remarks = row.Remarks,
-            source = "Manual"
+            source = !hasMarkedAttendance && leave is not null ? "Leave" : "Manual",
+            leaveConflict = isConflict,
+            conflictLeave = isConflict ? ToConflictLeavePayload(leave!) : null
         };
+
+        return (status, payload);
+    }
+
+    private static async Task<Dictionary<long, List<ApprovedLeaveSpan>>> ReadApprovedLeavesAsync(
+        MySqlConnection connection,
+        DateTime startDate,
+        DateTime endDate,
+        long? collegeScope,
+        long? ownUser)
+    {
+        const string sql = @"
+SELECT r.leave_request_id AS LeaveRequestId,
+       r.request_code AS RequestId,
+       r.faculty_id AS FacultyId,
+       r.from_date AS FromDate,
+       r.to_date AS ToDate,
+       r.days AS Days,
+       COALESCE(t.name, t.code, 'Approved Leave') AS LeaveTypeName,
+       t.code AS LeaveTypeCode
+FROM faculty_leave_requests r
+JOIN faculty f ON f.faculty_id = r.faculty_id AND f.deleted_at IS NULL
+LEFT JOIN faculty_leave_types t ON t.leave_type_id = r.leave_type_id
+WHERE r.status = 'Approved'
+  AND r.from_date <= @endDate
+  AND r.to_date >= @startDate
+  AND (r.from_date <> r.to_date OR r.days >= 1)
+  AND (@collegeScope IS NULL OR f.college_id = @collegeScope)
+  AND (@ownUser IS NULL OR f.user_id = @ownUser)
+ORDER BY r.from_date ASC, r.leave_request_id DESC;";
+
+        var rows = (await connection.QueryAsync<ApprovedLeaveSpan>(sql, new
+        {
+            startDate = startDate.Date,
+            endDate = endDate.Date,
+            collegeScope,
+            ownUser
+        })).ToList();
+
+        return rows
+            .GroupBy(x => x.FacultyId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+    }
+
+    private static ApprovedLeaveSpan? FindApprovedLeave(List<ApprovedLeaveSpan>? leaves, DateTime date)
+        => leaves?.FirstOrDefault(l => l.FromDate.Date <= date.Date && l.ToDate.Date >= date.Date);
+
+    private static object ToConflictLeavePayload(ApprovedLeaveSpan leave) => new
+    {
+        leaveRequestId = leave.LeaveRequestId,
+        requestId = leave.RequestId,
+        leaveTypeName = leave.LeaveTypeName,
+        leaveTypeCode = leave.LeaveTypeCode,
+        fromDate = leave.FromDate.ToString("yyyy-MM-dd"),
+        toDate = leave.ToDate.ToString("yyyy-MM-dd"),
+        days = leave.Days
+    };
+
+    private sealed class ApprovedLeaveSpan
+    {
+        public long LeaveRequestId { get; set; }
+        public string RequestId { get; set; } = string.Empty;
+        public long FacultyId { get; set; }
+        public DateTime FromDate { get; set; }
+        public DateTime ToDate { get; set; }
+        public decimal Days { get; set; }
+        public string LeaveTypeName { get; set; } = string.Empty;
+        public string? LeaveTypeCode { get; set; }
     }
 
     private static string NormalizeStatus(string? status)

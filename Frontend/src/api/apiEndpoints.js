@@ -397,12 +397,15 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   }
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
-  if (method === 'GET' && !bypassDedupe) {
+  if (method === 'GET' && !bypassDedupe && !options.signal) {
     const key = `${getAccessToken()}:${method}:${url}:${options.headers?.['X-Campus-Id'] ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
     return pending
+  }
+  if (options.signal?.aborted) {
+    throw new DOMException('The operation was aborted.', 'AbortError')
   }
   const token = getAccessToken()
   let response
@@ -411,7 +414,8 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       ...options,
       headers: { 'ngrok-skip-browser-warning': 'true', ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     })
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AbortError' || options.signal?.aborted) throw error
     throw createApiUnavailableError(0, !suppressApiFailureNotice)
   }
   if (response.status === 401 && !retried && url !== API_ENDPOINTS.auth.refresh) {

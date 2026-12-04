@@ -118,6 +118,48 @@ SELECT LAST_INSERT_ID();";
         {
             await using var connection = Connection();
             await connection.OpenAsync();
+
+            var target = await connection.QueryFirstOrDefaultAsync<(long FacultyId, DateTime AttendanceDate)>(@"
+SELECT a.faculty_id AS FacultyId, a.attendance_date AS AttendanceDate
+FROM faculty_attendance a
+JOIN faculty f ON f.faculty_id = a.faculty_id AND f.deleted_at IS NULL
+WHERE a.attendance_id = @attendanceId
+  AND (@collegeScope IS NULL OR f.college_id = @collegeScope)
+  AND (@ownUser IS NULL OR f.user_id = @ownUser)
+LIMIT 1;", new { attendanceId, collegeScope = Scope(), ownUser = OwnUser() });
+
+            if (target.FacultyId == 0)
+                return NotFound(new { success = false, message = "Attendance record not found." });
+
+            if (checkIn)
+            {
+                var approvedLeave = await connection.QueryFirstOrDefaultAsync<dynamic>(@"
+SELECT r.leave_request_id AS LeaveRequestId,
+       r.request_code AS RequestId,
+       DATE_FORMAT(r.from_date, '%Y-%m-%d') AS FromDate,
+       DATE_FORMAT(r.to_date, '%Y-%m-%d') AS ToDate,
+       COALESCE(t.name, t.code, 'Approved Leave') AS LeaveTypeName
+FROM faculty_leave_requests r
+LEFT JOIN faculty_leave_types t ON t.leave_type_id = r.leave_type_id
+WHERE r.faculty_id = @facultyId
+  AND r.status = 'Approved'
+  AND r.from_date <= @attendanceDate
+  AND r.to_date >= @attendanceDate
+  AND (r.from_date <> r.to_date OR r.days >= 1)
+ORDER BY r.leave_request_id DESC
+LIMIT 1;", new { facultyId = target.FacultyId, attendanceDate = target.AttendanceDate.Date });
+
+                if (approvedLeave is not null)
+                {
+                    return Conflict(new
+                    {
+                        success = false,
+                        code = "CHECKIN_BLOCKED_BY_APPROVED_LEAVE",
+                        message = $"Check-in is not allowed on an approved full-day leave date ({approvedLeave.LeaveTypeName}, {approvedLeave.FromDate} to {approvedLeave.ToDate}). Cancel or adjust the approved leave before checking in."
+                    });
+                }
+            }
+
             var affected = await connection.ExecuteAsync(sql, new { attendanceId, value, updatedBy = CurrentUserId() });
             if (affected == 0) return NotFound(new { success = false, message = "Attendance record not found." });
             return Ok(new { success = true, message = checkIn ? "Faculty check-in recorded successfully." : "Faculty check-out recorded successfully." });

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FiCheckCircle, FiClock, FiDownload, FiFileText, FiSearch, FiShield, FiAlertCircle, FiRefreshCw, FiEye } from 'react-icons/fi'
+import { FiCheckCircle, FiClock, FiDownload, FiFileText, FiSearch, FiShield, FiAlertCircle, FiEye } from 'react-icons/fi'
 import useStaffPortal from './useStaffPortal.js'
 import './staff-documents.css'
 
@@ -11,7 +11,7 @@ const dateValue = value => {
 }
 
 export default function StaffDocuments() {
-  const { snapshot, loading, syncing, refresh } = useStaffPortal()
+  const { snapshot, loading } = useStaffPortal()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [status, setStatus] = useState('all')
@@ -50,9 +50,6 @@ export default function StaffDocuments() {
           </article>
         ))}
           </section>
-          <button className="sp-btn-secondary sd-refresh-button" type="button" onClick={() => refresh()} disabled={loading || syncing}>
-            <FiRefreshCw aria-hidden="true" className={syncing ? 'sd-spinning' : ''} /> {syncing ? 'Refreshing...' : 'Refresh'}
-          </button>
         </div>
       </header>
 

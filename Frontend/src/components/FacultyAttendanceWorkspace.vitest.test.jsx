@@ -22,6 +22,14 @@ const record = { attendanceId: 51, facultyId: 9, attendanceDate: date, status: '
 
 beforeEach(() => {
   vi.clearAllMocks()
+  if (typeof HTMLDialogElement !== 'undefined') {
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() { this.open = true }
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function close() { this.open = false }
+    }
+  }
   facultyLeaveApi.getHistory.mockResolvedValue([])
   facultyService.getAttendance.mockResolvedValue([record, { ...record, facultyId: 88, checkIn: '08:00' }])
   facultyService.getDailyAttendance.mockResolvedValue([{ facultyId: 10, status: 'On Leave' }])
@@ -99,5 +107,60 @@ test('approved full-day leave supplements missing marks without overwriting reco
   mount()
   await screen.findByText('On Leave', { selector: 'td span' })
   expect(screen.getByText('Present', { selector: 'td span' })).toBeTruthy()
+  expect(screen.getByText('Leave Conflict', { selector: 'td small' })).toBeTruthy()
   expect(facultyLeaveApi.getHistory).toHaveBeenCalledWith({ status: 'Approved' })
+})
+
+test('daily, weekly, monthly, summary and export detect overlapping attendance and approved leave without double counting', async () => {
+  const conflictLeave = { facultyId: 10, requestId: 'FL-2026-1', status: 'Approved', leaveTypeName: 'Casual Leave', from: date, to: date, days: 1 }
+  facultyService.getAttendance.mockResolvedValue([
+    { attendanceId: 107, facultyId: 10, attendanceDate: date, status: 'Present', checkIn: '09:07', checkOut: '17:07' },
+  ])
+  facultyService.getDailyAttendance.mockResolvedValue([
+    {
+      attendanceId: 107,
+      facultyId: 10,
+      date,
+      status: 'Present',
+      checkIn: '09:07',
+      checkOut: '17:07',
+      leaveConflict: true,
+      conflictLeave: { leaveTypeName: 'Casual Leave', fromDate: date, toDate: date },
+    },
+  ])
+  facultyLeaveApi.getHistory.mockResolvedValue([conflictLeave])
+  facultyService.getWeeklyAttendance.mockResolvedValue([
+    { facultyId: 10, days: [{ date, status: 'Present', checkIn: '09:07', leaveConflict: true, conflictLeave: { leaveTypeName: 'Casual Leave', fromDate: date, toDate: date } }] },
+  ])
+  facultyService.getMonthlyAttendance.mockResolvedValue([
+    { facultyId: 10, days: [{ date, status: 'Present', checkIn: '09:07', leaveConflict: true, conflictLeave: { leaveTypeName: 'Casual Leave', fromDate: date, toDate: date } }] },
+  ])
+
+  mount()
+  await screen.findByText('9:07 AM')
+  expect(screen.getByText('5:07 PM')).toBeTruthy()
+  expect(screen.getByText('8h 0m')).toBeTruthy()
+  expect(screen.getByText('Leave Conflict', { selector: 'td small' })).toBeTruthy()
+  expect(screen.getByText(/Attendance & Leave Conflict:/i)).toBeTruthy()
+  const summary = screen.getByLabelText('Summary')
+  expect(within(summary).getByText('Present Today').parentElement.textContent).toBe('1Present Today')
+  expect(within(summary).getByText('On Leave Today').parentElement.textContent).toBe('0On Leave Today')
+  expect(within(summary).getByText('Leave Conflicts Today').parentElement.textContent).toBe('1Leave Conflicts Today')
+  expect(screen.getByLabelText('Attendance export').textContent).toContain('Conflict: Casual Leave')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Weekly Report' }))
+  await screen.findByText('!')
+  const weeklyExport = JSON.parse(screen.getByLabelText('Weekly Report export').textContent)
+  const staffWeekly = weeklyExport.find(row => row['Employee ID'] === 'EMP000010')
+  expect(staffWeekly.Present).toBe(1)
+  expect(staffWeekly.Leave).toBe(0)
+  expect(staffWeekly.Conflicts).toBe(1)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Monthly Report' }))
+  await screen.findByText('!')
+  const monthlyExport = JSON.parse(screen.getByLabelText('Monthly Report export').textContent)
+  const staffMonthly = monthlyExport.find(row => row['Employee ID'] === 'EMP000010')
+  expect(staffMonthly.Present).toBe(1)
+  expect(staffMonthly.Leave).toBe(0)
+  expect(staffMonthly.Conflicts).toBe(1)
 })

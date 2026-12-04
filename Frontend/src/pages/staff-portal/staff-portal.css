@@ -18,7 +18,7 @@
 }
 
 .sp-attendance-page > .sp-heading {
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .sp-attendance-page .sp-dashboard {
@@ -31,7 +31,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 0;
   flex-wrap: wrap;
 }
 
@@ -714,7 +714,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 36px 20px;
+  padding: 18px 14px;
   border: 1px dashed var(--border);
   border-radius: 10px;
   background: var(--surface-soft);
@@ -800,7 +800,7 @@
   background: var(--surface);
   border-radius: 14px;
   box-shadow: var(--shadow-sm);
-  margin-bottom: 20px;
+  margin-bottom: 0;
   flex-wrap: wrap;
 }
 
@@ -1966,11 +1966,20 @@
 
 /* Staff shell: one spacing scale shared by every non-teaching screen. */
 #root .staff-portal-shell {
+  --staff-space-1: 4px;
+  --staff-space-2: 8px;
+  --staff-space-3: 12px;
+  --staff-space-4: 16px;
+  --staff-space-5: 20px;
+  --staff-space-6: 24px;
   --sidebar-width: 198px;
   --header-height: 52px;
   --staff-content-gutter: clamp(12px, 1vw, 16px);
-  --staff-section-gap: 8px;
-  --staff-card-gap: 8px;
+  --staff-section-gap: var(--staff-space-2);
+  --staff-card-gap: var(--staff-space-2);
+  --staff-control-gap: var(--staff-space-2);
+  --staff-card-padding: var(--staff-space-4);
+  --staff-compact-padding: var(--staff-space-3);
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -2074,49 +2083,52 @@
 #root .staff-portal-shell .staff-portal-workspace > .app-breadcrumb {
   width: 100%;
   max-width: 1440px;
-  margin: 0 auto 2px;
+  margin: 0 auto;
   gap: 6px;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-page, .sl-root, .tk-root, .dr-root, .nt-root, .me-root, .sd-page) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-page, .sa-page, .sl-root, .tk-root, .dr-root, .nt-root, .me-root, .sd-page, .la-page) {
+  display: grid;
+  align-content: start;
   box-sizing: border-box;
   width: 100%;
   max-width: 1440px;
   min-width: 0;
   margin: 0 auto;
   padding: 0;
+  gap: var(--staff-section-gap);
 }
 
 /* Let each parent grid own the space between sections. Page level margins
    previously stacked on top of grid gaps, most noticeably on My Profile. */
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading, .sl-head, .tk-head, .dr-head, .nt-head, .me-head, .sd-heading),
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading, .sa-heading, .sl-head, .tk-head, .dr-head, .dr-page-heading, .nt-head, .me-head, .sd-heading, .la-heading),
 #root .staff-portal-shell .staff-portal-workspace :is(.sp-profile-top-card, .sp-profile-grid, .sp-calendar-box, .sl-grid, .tk-stats, .dr-stats, .nt-stats, .me-stats, .sd-summary-grid, .sl-toolbar, .tk-toolbar, .dr-toolbar, .nt-toolbar, .me-toolbar, .sd-toolbar) {
   margin-bottom: 0;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading, .sl-head, .tk-head, .dr-head, .nt-head, .me-head, .sd-heading) {
-  gap: 12px;
-  margin-bottom: 14px;
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading, .sa-heading, .sl-head, .tk-head, .dr-head, .dr-page-heading, .nt-head, .me-head, .sd-heading, .la-heading) {
+  gap: var(--staff-control-gap);
+  margin-bottom: 0;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading h1, .sl-head h1, .tk-head h1, .dr-head h1, .nt-head h1, .me-head h1, .sd-heading h1) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading h1, .sa-heading h1, .sl-head h1, .tk-head h1, .dr-head h1, .dr-page-heading h1, .nt-head h1, .me-head h1, .sd-heading h1, .la-heading h1) {
   margin: 3px 0 5px;
   font-size: clamp(24px, 2vw, 30px);
   line-height: 1.2;
   letter-spacing: -0.035em;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading p:last-child, .sl-sub, .tk-sub, .dr-sub, .nt-sub, .me-sub, .sd-heading > div > p:last-child) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-heading p:last-child, .sa-heading p:last-child, .sl-sub, .tk-sub, .dr-sub, .nt-sub, .me-sub, .sd-heading > div > p:last-child, .la-heading p:last-child) {
   line-height: 1.45;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-eyebrow, .sl-eyebrow, .tk-eyebrow, .dr-eyebrow, .nt-eyebrow) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-eyebrow, .sa-eyebrow, .sl-eyebrow, .tk-eyebrow, .dr-eyebrow, .nt-eyebrow, .la-eyebrow) {
   margin-bottom: 4px;
   font-size: 10px;
   letter-spacing: 0.12em;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-dashboard, .sp-profile-grid, .sp-lists-grid) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-dashboard, .sp-profile-grid, .sp-lists-grid, .sa-summary, .sl-grid, .tk-stats, .tk-list, .dr-stats, .dr-metrics, .dr-category-grid, .dr-daily-support-grid, .nt-stats, .nt-list, .me-stats, .me-list, .sd-summary-grid, .la-metrics, .la-dashboard-grid, .la-practical-list, .la-profile-grid) {
   gap: var(--staff-card-gap);
 }
 
@@ -2125,7 +2137,7 @@
 }
 
 #root .staff-portal-shell .sp-dashboard-page > .sp-heading {
-  margin-bottom: 2px;
+  margin-bottom: 0;
 }
 
 #root .staff-portal-shell .sp-dashboard-page .sp-welcome-card {
@@ -2154,15 +2166,15 @@
   text-overflow: ellipsis;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sp-today-card, .sp-calendar-box, .sp-profile-top-card, .sl-card, .tk-card, .dr-card, .me-card, .nt-card, .sd-summary-card, .sd-progress-card, .sd-service-notice, .sd-documents-card) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sp-today-card, .sp-calendar-box, .sp-profile-top-card, .sl-card, .tk-card, .dr-card, .me-card, .nt-card, .sd-summary-card, .sd-progress-card, .sd-service-notice, .sd-documents-card, .la-card) {
   min-width: 0;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sp-calendar-box, .sl-card) {
-  padding: 16px;
+#root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sp-calendar-box, .sl-card, .sa-records-card, .sa-calendar-card, .dr-panel, .dr-category-card, .dr-category-panel, .dr-upcoming-panel, .la-card:not(.la-records):not(.la-practical)) {
+  padding: var(--staff-card-padding);
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sl-grid, .tk-stats, .dr-stats, .nt-stats, .me-stats, .sd-summary-grid) {
+#root .staff-portal-shell .staff-portal-workspace :is(.tk-stats, .nt-stats, .me-stats, .sd-summary-grid) {
   gap: var(--staff-card-gap);
 }
 
@@ -2170,15 +2182,15 @@
   gap: 8px;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sl-toolbar, .tk-toolbar, .dr-toolbar, .nt-toolbar, .me-toolbar, .sd-toolbar) {
-  gap: 10px;
+#root .staff-portal-shell .staff-portal-workspace :is(.sl-toolbar, .tk-toolbar, .dr-toolbar, .nt-toolbar, .me-toolbar, .sd-toolbar, .la-toolbar, .la-form-actions) {
+  gap: var(--staff-control-gap);
 }
 
 #root .staff-portal-shell .staff-portal-workspace :is(.sl-filters, .tk-filters, .nt-filters, .me-filters) {
   gap: 8px;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sl-table-wrap, .sd-table-wrap, .sp-table-wrap) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sl-table-wrap, .sd-table-wrap, .sp-table-wrap, .sa-table-wrap, .dr-table-wrap, .la-table-wrap) {
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -2188,7 +2200,7 @@
   font-size: 12px;
 }
 
-#root .staff-portal-shell .staff-portal-workspace :is(.sl-table th, .sl-table td, .sd-table th, .sd-table td) {
+#root .staff-portal-shell .staff-portal-workspace :is(.sl-table th, .sl-table td, .sd-table th, .sd-table td, .sa-table th, .sa-table td, .dr-table th, .dr-table td, .la-table th, .la-table td) {
   padding: 9px 8px;
 }
 
@@ -2202,7 +2214,7 @@
 }
 
 #root .staff-portal-shell .sp-calendar-box {
-  margin-bottom: 12px;
+  margin-bottom: 0;
   padding: 16px;
 }
 
@@ -2293,8 +2305,8 @@
 
   #root .staff-portal-shell .sp-today-card,
   #root .staff-portal-shell .sp-calendar-box,
-  #root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sl-card) {
-    padding: 14px;
+  #root .staff-portal-shell .staff-portal-workspace :is(.sp-card, .sl-card, .sa-records-card, .sa-calendar-card, .dr-panel, .dr-category-card, .dr-category-panel, .dr-upcoming-panel, .la-card:not(.la-records):not(.la-practical)) {
+    padding: var(--staff-compact-padding);
   }
 
   #root .staff-portal-shell .sp-cal-day-cell {

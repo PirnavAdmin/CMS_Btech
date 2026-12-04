@@ -131,9 +131,12 @@ export default function StaffLeave() {
             ))}
           </div>
 
-          <div className="sl-card" style={{ marginTop: 16 }}>
+          <div className="sl-card sl-history-card">
             <div className="sl-toolbar">
-              <h2>Leave history</h2>
+              <div className="sl-history-heading">
+                <h2>Leave history</h2>
+                <button className="sl-primary" type="button" onClick={() => setShowForm(true)}><FiPlus aria-hidden="true" /> Apply Leave</button>
+              </div>
               <div className="sl-filters">
                 <label className="sl-search"><FiSearch aria-hidden="true" />
                   <input placeholder="Search reason" aria-label="Search reason" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -144,7 +147,6 @@ export default function StaffLeave() {
                 <select aria-label="Year" value={fYear} onChange={(e) => setFYear(e.target.value)}>
                   <option>2026</option><option>2025</option>
                 </select>
-                <button className="sl-primary" onClick={() => setShowForm(true)}><FiPlus /> Apply Leave</button>
               </div>
             </div>
 

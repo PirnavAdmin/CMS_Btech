@@ -38,7 +38,7 @@ SELECT r.leave_request_id AS id, r.request_code AS requestId, r.faculty_id AS fa
        r.days, r.applied_on AS applied, r.decision_date AS decisionDate, r.reason, r.rejection_reason AS rejectionReason,
        r.status, f.faculty_code AS employeeId, f.faculty_name AS fullName, f.designation,
        d.department_name AS department,
-       CASE WHEN UPPER(COALESCE(f.employment_type,'')) LIKE '%NON%' THEN 'Non-Teaching' ELSE 'Teaching' END AS employeeCategory,
+       (" + FacultyLeaveEmployeeCategory.CaseSql + @") AS employeeCategory,
        t.name AS leaveTypeName, t.code AS leaveTypeCode, p.name AS policyName
 FROM faculty_leave_requests r
 JOIN faculty f ON f.faculty_id = r.faculty_id
@@ -47,7 +47,7 @@ LEFT JOIN faculty_leave_types t ON t.leave_type_id = r.leave_type_id
 LEFT JOIN faculty_leave_policies p ON p.policy_id = r.policy_id
 WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR f.user_id=@ownUser) AND f.deleted_at IS NULL
   AND ((CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.status = (CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
-  AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (CASE WHEN UPPER(COALESCE(f.employment_type,'')) LIKE '%NON%' THEN 'Non-Teaching' ELSE 'Teaching' END) = (CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
+  AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci = (CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name = (CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.request_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR t.name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%'))
 ORDER BY r.applied_on DESC, r.leave_request_id DESC;";
@@ -150,6 +150,22 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
             const string sql=@"UPDATE faculty_leave_requests SET status=@Status,decision_date=UTC_TIMESTAMP(),rejection_reason=@Reason,updated_at=UTC_TIMESTAMP(),updated_by=@UpdatedBy WHERE leave_request_id=@id AND status='Pending';";
             var affected=await c.ExecuteAsync(sql,new{Status=status,Reason=status=="Rejected"?rejectionReason:null,UpdatedBy=CurrentUserId(),id});
             if(affected==0)return Conflict(new {success=false,message="Leave request was already decided."});
+            try
+            {
+                var emp = await c.QueryFirstOrDefaultAsync<dynamic>(@"SELECT f.college_id AS collegeId, f.faculty_name AS fullName, f.faculty_code AS employeeId, f.designation
+                    FROM faculty f WHERE f.faculty_id=@facultyId LIMIT 1;", new { facultyId = (long)row.faculty_id });
+                if (emp is not null && Convert.ToString(emp.designation)?.Contains("Librarian", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    var notifType = status == "Approved" ? "LEAVE_APPROVED" : "LEAVE_REJECTED";
+                    var detail = status == "Approved"
+                        ? $"Leave request {row.request_code} ({row.from_date:yyyy-MM-dd} to {row.to_date:yyyy-MM-dd}) for {emp.fullName} ({emp.employeeId}) has been Approved."
+                        : $"Leave request {row.request_code} ({row.from_date:yyyy-MM-dd} to {row.to_date:yyyy-MM-dd}) for {emp.fullName} ({emp.employeeId}) was Rejected: {rejectionReason}";
+                    await c.ExecuteAsync(@"INSERT INTO library_notifications (college_id, title, detail, notification_type, is_read, created_at, created_by)
+                        VALUES (@collegeId, @title, @detail, @notifType, 0, UTC_TIMESTAMP(), @createdBy);",
+                        new { collegeId = (long)emp.collegeId, title = $"Leave Request {status}", detail, notifType, createdBy = CurrentUserId() });
+                }
+            }
+            catch (MySqlException) { /* Notification table optional; do not fail leave decision */ }
             return Ok(new {success=true,message=$"Leave request {status.ToLowerInvariant()} successfully.",data=new{id,status}});
         }
         catch(MySqlException ex){return DbError(ex);}
@@ -171,7 +187,7 @@ LEFT JOIN faculty_leave_types t ON t.leave_type_id=r.leave_type_id
 LEFT JOIN faculty_leave_policies p ON p.policy_id=r.policy_id
 WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR f.user_id=@ownUser) AND r.status IN ('Approved','Rejected','Cancelled')
   AND ((CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.status=(CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
-  AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (CASE WHEN UPPER(COALESCE(f.employment_type,'')) LIKE '%NON%' THEN 'Non-Teaching' ELSE 'Teaching' END)=(CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
+  AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci=(CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name=(CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.request_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR t.name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%'))
 ORDER BY r.decision_date DESC, r.leave_request_id DESC;";
@@ -183,7 +199,7 @@ ORDER BY r.decision_date DESC, r.leave_request_id DESC;";
     {
         const string sql=@"
 SELECT f.faculty_id AS facultyId,f.faculty_code AS employeeId,f.faculty_name AS fullName,f.designation,d.department_name AS department,
-       CASE WHEN UPPER(COALESCE(f.employment_type,'')) LIKE '%NON%' THEN 'Non-Teaching' ELSE 'Teaching' END AS employeeCategory,
+       (" + FacultyLeaveEmployeeCategory.CaseSql + @") AS employeeCategory,
        p.policy_id AS policyId,p.name AS policyName,t.leave_type_id AS leaveTypeId,t.name AS leaveTypeName,t.code AS leaveTypeCode,t.pay_category AS payCategory,
        e.entitlement,COALESCE(SUM(CASE WHEN r.status='Approved' THEN r.days ELSE 0 END),0) AS used,
        COALESCE(SUM(CASE WHEN r.status='Pending' THEN r.days ELSE 0 END),0) AS pending
@@ -194,7 +210,7 @@ LEFT JOIN faculty_leave_policy_entitlements e ON e.policy_id=p.policy_id
 LEFT JOIN faculty_leave_types t ON t.leave_type_id=e.leave_type_id AND (t.college_id IS NULL OR t.college_id=f.college_id)
 LEFT JOIN faculty_leave_requests r ON r.faculty_id=f.faculty_id AND r.policy_id=p.policy_id AND r.leave_type_id=t.leave_type_id
 WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR f.user_id=@ownUser) AND f.deleted_at IS NULL AND (e.leave_type_id IS NULL OR t.leave_type_id IS NOT NULL) AND (@facultyId IS NULL OR f.faculty_id=@facultyId) AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name=(CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
-AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (CASE WHEN UPPER(COALESCE(f.employment_type,'')) LIKE '%NON%' THEN 'Non-Teaching' ELSE 'Teaching' END)=(CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
+AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci=(CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
 AND ((CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR f.faculty_name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%'))
 GROUP BY f.faculty_id,f.faculty_code,f.faculty_name,f.designation,d.department_name,employeeCategory,p.policy_id,p.name,t.leave_type_id,t.name,t.code,t.pay_category,e.entitlement
 ORDER BY f.faculty_name,t.name;";
@@ -330,7 +346,7 @@ ORDER BY f.faculty_name,t.name;";
                 LEFT JOIN departments d ON d.department_id=p.department_id
                 LEFT JOIN branches b ON b.branch_id=p.branch_id
                 WHERE (@collegeId IS NULL OR p.college_id=@collegeId)
-                  AND ((CAST(@year AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR fn_flp_academic_year_key(p.academic_year)=(CAST(@year AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
+                  AND ((CAST(@year AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR fn_flp_academic_year_key(p.academic_year) COLLATE utf8mb4_unicode_ci=(CAST(@year AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
                   AND ((CAST(@employeeType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR fn_flp_employee_type(p.applicable_to) COLLATE utf8mb4_unicode_ci='Both' OR (CAST(@employeeType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci)='Both' OR fn_flp_employee_type(p.applicable_to) COLLATE utf8mb4_unicode_ci=(CAST(@employeeType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
                   AND (@departmentId IS NULL OR p.department_id IS NULL OR p.department_id=@departmentId)
                   AND (@branchId IS NULL OR p.branch_id IS NULL OR p.branch_id=@branchId)
@@ -499,8 +515,21 @@ ORDER BY f.faculty_name,t.name;";
             await ValidatePolicyYear(c,tx,policy);
             if (policy.Status is not ("Draft" or "Inactive" or "Active"))
                 return Conflict(new {success=false,code="INVALID_POLICY_TRANSITION",message="This policy status cannot be activated."});
-            var issues=await c.QuerySingleAsync<PolicyEntitlementIssues>("sp_flp_entitlement_issues",
-                new {p_policy_id=id,p_college_id=policy.CollegeId},tx,commandType:System.Data.CommandType.StoredProcedure);
+            var issues = await c.QuerySingleAsync<PolicyEntitlementIssues>(@"
+                SELECT COUNT(*) AS ConfiguredCount,
+                       COALESCE(SUM(CASE
+                           WHEN t.leave_type_id IS NULL
+                             OR t.status <> 'Active'
+                             OR (t.college_id IS NOT NULL AND t.college_id <> @collegeId)
+                             OR (e.entitlement IS NOT NULL AND e.entitlement < 0)
+                             OR (e.max_days IS NOT NULL AND e.max_days < 0)
+                             OR (e.max_carry_forward IS NOT NULL AND e.max_carry_forward < 0)
+                           THEN 1 ELSE 0
+                       END), 0) AS InvalidCount
+                FROM faculty_leave_policy_entitlements e
+                LEFT JOIN faculty_leave_types t ON t.leave_type_id = e.leave_type_id
+                WHERE e.policy_id = @policyId;",
+                new { policyId = id, collegeId = policy.CollegeId }, tx);
             if (issues.ConfiguredCount==0)
                 throw new ArgumentException("The leave policy needs at least one entitlement before activation.");
             if (issues.InvalidCount>0)
@@ -558,9 +587,16 @@ ORDER BY f.faculty_name,t.name;";
 
     private static async Task ValidatePolicyYear(MySqlConnection c,MySqlTransaction tx,LeavePolicyState policy)
     {
-        var years=(await c.QueryAsync<PolicyYear>("sp_flp_policy_year",
-            new {p_college_id=policy.CollegeId,p_year=policy.AcademicYear},tx,
-            commandType:System.Data.CommandType.StoredProcedure)).ToList();
+        var years=(await c.QueryAsync<PolicyYear>(@"
+            SELECT start_date AS StartDate, end_date AS EndDate
+            FROM academicyears
+            WHERE college_id = @collegeId
+              AND deleted_at IS NULL
+              AND status = 1
+              AND is_archived = 0
+              AND fn_flp_academic_year_key(academic_year_name) COLLATE utf8mb4_unicode_ci =
+                  fn_flp_academic_year_key(@academicYear) COLLATE utf8mb4_unicode_ci;",
+            new { collegeId = policy.CollegeId, academicYear = policy.AcademicYear }, tx)).ToList();
         if (years.Count!=1)
             throw new ArgumentException("Select an active academic year in the policy's college.");
         if (policy.FromDate.Date<years[0].StartDate.Date || policy.ToDate.Date>years[0].EndDate.Date)
@@ -600,10 +636,68 @@ ORDER BY f.faculty_name,t.name;";
     }
 
     private static async Task<List<LeavePolicyConflict>> PolicyConflicts(MySqlConnection c,MySqlTransaction tx,LeavePolicyState p)
-        => (await c.QueryAsync<LeavePolicyConflict>("sp_faculty_leave_policy_find_conflicts",new{
-            p_policy_id=p.Id,p_college_id=p.CollegeId,p_academic_year=p.AcademicYear,p_applicable_to=p.ApplicableTo,
-            p_department_id=p.DepartmentId,p_branch_id=p.BranchId,p_from_date=p.FromDate.Date,p_to_date=p.ToDate.Date
-        },tx,commandType:System.Data.CommandType.StoredProcedure)).ToList();
+    {
+        if (p.CollegeId <= 0 || p.FromDate.Date > p.ToDate.Date)
+            throw new ArgumentException("Valid policy college, academic year, employee type and effective dates are required.");
+
+        var academicYearKey = NormalizePolicyYear(p.AcademicYear);
+        var employeeType = NormalizePolicyType(p.ApplicableTo);
+        var effectiveDepartmentId = p.DepartmentId;
+        if (!effectiveDepartmentId.HasValue && p.BranchId.HasValue)
+        {
+            effectiveDepartmentId = await c.ExecuteScalarAsync<long?>(
+                "SELECT department_id FROM branches WHERE branch_id = @branchId;",
+                new { branchId = p.BranchId }, tx);
+        }
+
+        const string sql = @"
+SELECT p.policy_id AS Id,
+       p.name AS Name,
+       p.college_id AS CollegeId,
+       p.academic_year AS AcademicYear,
+       fn_flp_academic_year_key(p.academic_year) AS AcademicYearKey,
+       fn_flp_employee_type(p.applicable_to) AS ApplicableTo,
+       p.department_id AS DepartmentId,
+       COALESCE(p.department_id, b.department_id) AS EffectiveDepartmentId,
+       d.department_name AS DepartmentName,
+       p.branch_id AS BranchId,
+       b.branch_name AS BranchName,
+       p.from_date AS FromDate,
+       p.to_date AS ToDate,
+       p.status AS Status
+FROM faculty_leave_policies p
+LEFT JOIN branches b ON b.branch_id = p.branch_id
+LEFT JOIN departments d ON d.department_id = COALESCE(p.department_id, b.department_id)
+WHERE p.college_id = @collegeId
+  AND p.status = 'Active'
+  AND ((CAST(@policyId AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL
+       OR p.policy_id COLLATE utf8mb4_unicode_ci <> (CAST(@policyId AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
+  AND fn_flp_academic_year_key(p.academic_year) COLLATE utf8mb4_unicode_ci =
+      (CAST(@academicYearKey AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci)
+  AND (fn_flp_employee_type(p.applicable_to) COLLATE utf8mb4_unicode_ci = 'Both'
+       OR (CAST(@employeeType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) = 'Both'
+       OR fn_flp_employee_type(p.applicable_to) COLLATE utf8mb4_unicode_ci =
+          (CAST(@employeeType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
+  AND p.from_date <= @toDate
+  AND p.to_date >= @fromDate
+  AND (p.branch_id IS NULL OR @branchId IS NULL OR p.branch_id = @branchId)
+  AND (COALESCE(p.department_id, b.department_id) IS NULL
+       OR @effectiveDepartmentId IS NULL
+       OR COALESCE(p.department_id, b.department_id) = @effectiveDepartmentId)
+ORDER BY p.from_date, p.name, p.policy_id;";
+
+        return (await c.QueryAsync<LeavePolicyConflict>(sql, new
+        {
+            policyId = p.Id,
+            collegeId = p.CollegeId,
+            academicYearKey,
+            employeeType,
+            effectiveDepartmentId,
+            branchId = p.BranchId,
+            fromDate = p.FromDate.Date,
+            toDate = p.ToDate.Date
+        }, tx)).ToList();
+    }
 
     private IActionResult PolicyConflict(LeavePolicyState requested,List<LeavePolicyConflict> conflicts)
     {
@@ -658,13 +752,13 @@ ORDER BY f.faculty_name,t.name;";
     private const string PolicyFacultyScopeSql = @"
         p.college_id=f.college_id
         AND (fn_flp_employee_type(p.applicable_to) COLLATE utf8mb4_unicode_ci='Both' OR fn_flp_employee_type(p.applicable_to) COLLATE utf8mb4_unicode_ci=
-            CASE WHEN UPPER(COALESCE(f.employment_type,'')) LIKE '%NON%' THEN 'Non-Teaching' ELSE 'Teaching' END)
+            (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci)
         AND (COALESCE(p.department_id,(SELECT pb.department_id FROM branches pb WHERE pb.branch_id=p.branch_id)) IS NULL
             OR COALESCE(p.department_id,(SELECT pb.department_id FROM branches pb WHERE pb.branch_id=p.branch_id))=f.department_id)
         AND (p.branch_id IS NULL OR EXISTS(SELECT 1 FROM faculty_subject_allocations a
             LEFT JOIN academicyears ay ON ay.academic_year_id=a.academic_year_id
             WHERE a.faculty_id=f.faculty_id AND a.branch_id=p.branch_id AND a.status=1 AND a.deleted_at IS NULL
-              AND (a.academic_year_id IS NULL OR fn_flp_academic_year_key(ay.academic_year_name)=fn_flp_academic_year_key(p.academic_year))))";
+              AND (a.academic_year_id IS NULL OR fn_flp_academic_year_key(ay.academic_year_name) COLLATE utf8mb4_unicode_ci=fn_flp_academic_year_key(p.academic_year) COLLATE utf8mb4_unicode_ci)))";
 
     private static string? Null(string? value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
     private static int CalculateLeaveDays(DateTime from,DateTime to)

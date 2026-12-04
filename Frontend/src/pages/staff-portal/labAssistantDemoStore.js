@@ -6,6 +6,32 @@ const CHANGE_EVENT = 'cms-lab-assistant-demo-change'
 const clone = value => JSON.parse(JSON.stringify(value))
 const emptyData = () => ({ laboratories: [], timetable: [], equipment: [], maintenance: [], stock: [], stockRequests: [], practicals: [], safety: [], safetyHistory: [], recentActivity: [] })
 const normalizeData = data => Object.fromEntries(Object.entries(emptyData()).map(([key, fallback]) => [key, Array.isArray(data?.[key]) ? data[key] : fallback]))
+const PYTHON_PRACTICAL_MATERIALS = ['35 desktop systems', 'Python 3', 'Projector', 'Practical manuals']
+const PYTHON_PRACTICAL_CHECKLIST = ['Switch on all 35 computers', 'Check Python 3 installation', 'Verify internet connectivity', 'Check projector and display', 'Arrange practical manuals', 'Confirm faculty requirements']
+const syncPythonPracticalDefaults = data => ({
+  ...data,
+  practicals: data.practicals.map(session => {
+    const isPythonPractical = String(session.subject || '').toLowerCase().includes('python')
+      || session.materials?.some(item => String(item).toLowerCase().includes('python'))
+    if (!isPythonPractical) return session
+
+    const checklist = Array.isArray(session.checklist) ? session.checklist : []
+    const checked = Array.isArray(session.checked) ? session.checked : []
+    const legacyStepMap = {
+      'Check Python installation': 'Check Python 3 installation',
+      'Verify network access': 'Verify internet connectivity',
+      'Test projector': 'Check projector and display',
+    }
+    const nextChecked = [...new Set(checked.map(step => legacyStepMap[step] || step))]
+    return {
+      ...session,
+      materials: PYTHON_PRACTICAL_MATERIALS,
+      checklist: PYTHON_PRACTICAL_CHECKLIST,
+      checked: nextChecked,
+      status: session.status === 'Completed' && nextChecked.length < PYTHON_PRACTICAL_CHECKLIST.length ? 'Preparation pending' : session.status,
+    }
+  }),
+})
 const employeeStoreKey = employee => `${STORE_KEY}:${String(employee?.departmentId || employee?.department || 'unassigned').toLowerCase().replace(/[^a-z0-9]+/g, '-')}:${String(employee?.employeeId || employee?.email || employee?.userId || 'staff').toLowerCase().replace(/[^a-z0-9@.-]+/g, '-')}`
 const departmentCode = employee => `${employee?.department || ''} ${employee?.departmentCode || ''}`.toLowerCase()
 const copyForDepartment = (value, department) => {
@@ -49,17 +75,17 @@ export function readLabAssistantDemo(employee = {}) {
     const saved = localStorage.getItem(key)
     if (saved) {
       const parsed = JSON.parse(saved)
-      if (parsed && Array.isArray(parsed.laboratories) && Array.isArray(parsed.equipment)) return normalizeData(parsed)
+      if (parsed && Array.isArray(parsed.laboratories) && Array.isArray(parsed.equipment)) return syncPythonPracticalDefaults(normalizeData(parsed))
     }
     // Preserve the existing shared lab demo for the current Science Laboratory
     // workspace. Keep the original key intact; the scoped copy is written on its
     // first change so data is never discarded by this migration.
     if (/\b(science laboratory|laboratory|chemistry lab)\b/.test(departmentCode(employee))) {
       const legacy = JSON.parse(localStorage.getItem(STORE_KEY) || 'null')
-      if (legacy && Array.isArray(legacy.laboratories) && Array.isArray(legacy.equipment)) return normalizeData(legacy)
+      if (legacy && Array.isArray(legacy.laboratories) && Array.isArray(legacy.equipment)) return syncPythonPracticalDefaults(normalizeData(legacy))
     }
   } catch { /* Invalid department-scoped data safely falls back to the scoped sample set. */ }
-  return seedForEmployee(employee)
+  return syncPythonPracticalDefaults(seedForEmployee(employee))
 }
 
 export function writeLabAssistantDemo(next, employee = {}) {

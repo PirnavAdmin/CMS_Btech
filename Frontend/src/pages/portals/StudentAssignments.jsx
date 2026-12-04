@@ -26,6 +26,9 @@ export default function StudentAssignments() {
   const selected = dialog?.assignment
   const [downloadError, setDownloadError] = useState('')
   const [downloading, setDownloading] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [submissionError, setSubmissionError] = useState('')
+  const [submissionNotice, setSubmissionNotice] = useState('')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [subject, setSubject] = useState('')
@@ -48,41 +51,6 @@ export default function StudentAssignments() {
     })
     return () => { active = false }
   }, [attempt])
-
-  const openSubmission = row => {
-    setSubmission(row)
-    setSubmissionFile(null)
-    setSubmissionError('')
-    setSubmissionNotice('')
-  }
-
-  const submit = async event => {
-    event.preventDefault()
-    if (submitting || !submissionFile) return
-    if (!/\.pdf$/i.test(submissionFile.name) || submissionFile.size === 0 || submissionFile.size > 5 * 1024 * 1024) {
-      setSubmissionError('Choose a PDF file up to 5 MB.')
-      return
-    }
-    setSubmitting(true)
-    setSubmissionError('')
-    try {
-      const body = new FormData()
-      body.append('file', submissionFile)
-      const response = await authenticatedRequest(`${endpoint}/${submission.id}/submission`, { method: 'POST', body })
-      const submissionStatus = response?.data?.submissionStatus
-      if (!['Submitted', 'Late'].includes(submissionStatus)) throw new Error('The submission could not be confirmed. Refresh your assignments.')
-      setResult(previous => previous?.rows ? {
-        ...previous,
-        rows: previous.rows.map(row => row.id === submission.id ? { ...row, submissionStatus } : row),
-      } : previous)
-      setSubmissionNotice(submission.facultyName ? `Submitted to ${submission.facultyName}.` : 'Submitted to your faculty member.')
-      setSubmission(null)
-    } catch (error) {
-      setSubmissionError(error.message)
-    } finally {
-      setSubmitting(false)
-    }
-  }
 
   const download = async (assignment, file) => {
     if (downloading) return
@@ -181,11 +149,20 @@ export default function StudentAssignments() {
           {!current ? <p role="status">Loading assignments…</p> : current.error
             ? <><p role="alert">{current.error}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></>
             : <p role="status">{rows.length ? 'No assignments match these filters.' : 'No assignments have been published for you.'}</p>}
-        </div></td></tr> : matched.slice(offset, offset + pageSize).map((row, index) => <tr className="sassign-assignment-row" key={row.id}>
-          <td>{offset + index + 1}</td><td>{row.subjectName}</td><td>{row.title}</td><td>{row.description || '—'}</td>
-          <td>{row.startDate}</td><td>{row.dueDate}</td><td>{row.maxMarks}</td><td>{row.submissionStatus}</td>
-          <td><button type="button" onClick={() => { setSelected(row); setDownloadError('') }}>View {row.title}</button></td>
-        </tr>)}</tbody>
+        </div></td></tr> : matched.slice(offset, offset + pageSize).map((row, index) => {
+          const restriction = submissionRestriction(row, today)
+          const alreadySubmitted = isSubmitted(row)
+          return <tr className="sassign-assignment-row" key={row.id}>
+            <td>{offset + index + 1}</td><td>{row.subjectName}</td><td>{row.title}</td><td>{row.description || '—'}</td>
+            <td>{row.startDate}</td><td>{row.dueDate}</td><td>{row.maxMarks}</td><td>{row.submissionStatus}</td>
+            <td><button type="button" onClick={() => openAssignment(row, 'view')}>View {row.title}</button></td>
+            <td>{restriction ? (alreadySubmitted ? 'Submitted' : restriction) :
+              <button type="button" onClick={() => openAssignment(row, 'submit')}>
+                {alreadySubmitted ? 'Resubmit PDF' : 'Submit PDF'}
+              </button>}
+            </td>
+          </tr>
+        })}</tbody>
       </table></div>
       <footer className="sassign-pagination"><span>{matched.length} assignments</span><nav aria-label="Assignment pages">
         <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
@@ -211,15 +188,8 @@ export default function StudentAssignments() {
         {submissionError && <p role="alert">{submissionError}</p>}
       </form>}
     </PortalDialog>}
-    {submission && <PortalDialog title={`Submit PDF for ${submission.title}`} onClose={() => { if (!submitting) setSubmission(null) }}>
-      <p>{[submission.subjectName, submission.facultyName].filter(Boolean).join(' · ')}</p>
-      <p>Submission deadline {submission.submissionDeadline}</p>
-      <form onSubmit={submit}>
-        <label>PDF file (up to 5 MB) <input type="file" accept=".pdf,application/pdf" disabled={submitting}
-          onChange={event => { setSubmissionFile(event.target.files[0] || null); setSubmissionError('') }} /></label>
-        <button type="submit" disabled={submitting || !submissionFile}>{submitting ? 'Submitting…' : 'Submit PDF'}</button>
-        {submissionError && <p role="alert">{submissionError}</p>}
-      </form>
-    </PortalDialog>}
   </main>
 }
+
+
+

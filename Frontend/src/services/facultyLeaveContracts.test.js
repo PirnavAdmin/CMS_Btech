@@ -48,4 +48,10 @@ test('request status, IDs and dates survive request/history formats', () => {
   assert.equal(row.days, 0.5)
   assert.equal(row.applied, '2026-09-18')
   assert.equal(normalizeLeaveRequest({}).days, null)
+
+  const apiRow = normalizeLeaveRequest({ id: 3, requestId: 'FL-2026-1204032318421', facultyId: 37, status: 'Pending', days: 2 })
+  assert.equal(apiRow.id, '3')
+  assert.equal(apiRow.requestId, 'FL-2026-1204032318421')
+  assert.equal(apiRow.facultyId, '37')
+  assert.equal(apiRow.status, 'Pending')
 })
