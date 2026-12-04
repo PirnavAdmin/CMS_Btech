@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FiCalendar, FiCheckCircle, FiAward, FiBarChart2, FiStar, FiArrowRight, FiBookOpen, FiClipboard, FiFileText, FiCreditCard, FiBell, FiClock } from 'react-icons/fi'
-import { profileApi, studentAnnouncementsApi, timetableManagementApi } from '../../api/apiEndpoints'
+import { FiCalendar, FiCheckCircle, FiArrowRight, FiBookOpen, FiClipboard, FiFileText, FiCreditCard } from 'react-icons/fi'
+import {
+  API_BASE_URL, authenticatedRequest, profileApi, studentAnnouncementsApi,
+  studentAttendanceApi, studentExaminationApi, studentFeePortalApi, timetableManagementApi,
+} from '../../api/apiEndpoints'
 import studentIllustration from '../../assets/student-dashboard-illustration.png'
 import './student-dashboard.css'
+import './student-dashboard-overview.css'
 import StudentTimetable from './StudentTimetable'
 import StudentAssignments from './StudentAssignments'
 import StudentExaminations from './StudentExaminations'
@@ -19,54 +23,142 @@ import StudentSettings from './StudentSettings'
 
 const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const display = value => value == null || String(value).trim() === '' ? 'Not available' : value
+const calendarDate = value => /^\d{4}-\d{2}-\d{2}/.test(value || '') ? value.slice(0, 10) : ''
+const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+const feeAmount = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+const dateValue = value => new Date(`${value}T00:00:00Z`)
+const deadlineLabel = value => {
+  const day = dateValue(calendarDate(value))
+  return Number.isNaN(day.getTime()) ? '' : dayFormat.format(day)
+}
+const isSubmitted = row => ['submitted', 'late'].includes(String(row.submissionStatus || '').toLowerCase())
+const isAttended = row => ['PRESENT', 'LATE'].includes(String(row.attendanceStatus || '').toUpperCase())
+const percentage = (attended, total) => `${(100 * attended / total).toFixed(1)}%`
 
-function Summary({ icon: Icon, title, value, description, to }) {
-  const content = <><span className="student-metric-icon"><Icon aria-hidden="true" /></span><span className="live-metric-content"><span className="student-metric-label">{title}</span><strong>{value}</strong><small>{description}</small></span>{to && <FiArrowRight className="live-metric-arrow" aria-hidden="true" />}</>
-  return to ? <Link className="student-metric-card" to={to}>{content}</Link> : <article className="student-metric-card">{content}</article>
+const getStudentRows = async path => {
+  const response = await authenticatedRequest(API_BASE_URL + path)
+  return response?.data
+}
+const dashboardFeeds = [
+  ['subjects', () => getStudentRows('/api/v1/student-portal/subjects')],
+  ['assignments', () => getStudentRows('/api/v1/student-portal/assignments')],
+  ['exams', () => studentExaminationApi.getSchedule()],
+  ['materials', () => getStudentRows('/api/v1/student-portal/materials?page=1&pageSize=5')],
+  ['attendance', () => studentAttendanceApi.getMine()],
+]
+
+function monthlyAttendance(rows) {
+  const months = new Map()
+  for (const row of rows) {
+    const month = calendarDate(row.attendanceDate).slice(0, 7)
+    if (!month || Number.isNaN(dateValue(month + '-01').getTime())) continue
+    const stats = months.get(month) || { total: 0, attended: 0 }
+    stats.total += 1
+    if (isAttended(row)) stats.attended += 1
+    months.set(month, stats)
+  }
+  return [...months.entries()].sort(([a], [b]) => b.localeCompare(a))
 }
 
-function EmptyCard({ title, message, to, icon: Icon, action }) {
-  return <section className="student-dashboard-card reference-info-card"><header className="student-section-heading"><h2>{title}</h2>{to && !action && <Link to={to}>View all</Link>}</header><div className="reference-empty-content">{Icon && <span className="reference-card-icon"><Icon aria-hidden="true" /></span>}<p className="student-empty">{message}</p></div>{to && action && <Link className="reference-card-action" to={to}>{action} <FiArrowRight aria-hidden="true" /></Link>}</section>
+function Summary({ icon: Icon, title, value, description, to, tone }) {
+  return <Link className={`so-metric so-${tone}`} to={to}>
+    <span className="so-icon"><Icon aria-hidden="true" /></span>
+    <span className="so-metric-copy"><span>{title}</span><strong>{value}</strong><small>{description}</small></span>
+    <FiArrowRight className="so-metric-arrow" aria-hidden="true" />
+  </Link>
 }
 
-function FeeReminder() {
-  return <section className="student-dashboard-card reference-fee-card" aria-labelledby="student-fee-reminder-title">
-    <header className="student-section-heading"><h2 id="student-fee-reminder-title">Fee Reminder</h2></header>
-    <div className="reference-fee-content"><div className="reference-fee-copy"><span>Next payment due</span><strong>Not available</strong><small>Payment details are not available yet.</small><Link className="reference-card-action" to="/student-portal/fees">View fee details <FiArrowRight aria-hidden="true" /></Link></div><span className="reference-fee-illustration" aria-hidden="true"><FiFileText /><FiCreditCard /></span></div>
+function PanelHeading({ title, to, label = 'View all' }) {
+  return <header className="so-panel-heading">
+    <h2>{title}</h2>
+    {to && <Link to={to} aria-label={label === 'View all' ? `View all ${title.toLowerCase()}` : undefined}>
+      {label} <FiArrowRight aria-hidden="true" />
+    </Link>}
+  </header>
+}
+
+function DashboardCard({ title, to, feed, empty, children }) {
+  return <section className="so-panel">
+    <PanelHeading title={title} to={to} />
+    {feed?.rows && children ? children : <p className="so-message" role={feed?.failed ? 'alert' : 'status'}>
+      {feed?.failed ? `Could not load ${title.toLowerCase()}.` : !feed ? 'Loading…' : empty}
+    </p>}
   </section>
 }
 
-function ProgressOverview() {
-  return <section className="student-dashboard-card live-progress"><header className="student-section-heading"><h2>Progress overview</h2><Link to="/student-portal/results">View detailed report</Link></header><div className="live-progress-grid">
-    <div><h3>Overall academic performance</h3><div className="reference-progress-visual"><div className="reference-empty-ring" role="img" aria-label="Academic performance unavailable"><span>N/A<small>Unavailable</small></span></div><div className="reference-progress-copy"><strong>Subject performance</strong><div className="reference-empty-track" aria-hidden="true" /><p>No published performance data.</p></div></div></div>
-    <div><h3>Monthly attendance trend</h3><div className="reference-empty-chart" role="img" aria-label="Monthly attendance history unavailable"><span>Attendance history is not available yet.</span></div></div>
-    <div><h3>Grade distribution</h3><div className="reference-progress-visual"><div className="reference-empty-ring reference-empty-ring--small" role="img" aria-label="Grade distribution unavailable"><span>N/A</span></div><p>Grade data is not available yet.</p></div></div>
-  </div></section>
+function DashboardList({ entries }) {
+  return <ul className="so-list">{entries.slice(0, 4).map(({ id, title, detail }) =>
+    <li key={id}><strong>{title}</strong>{detail && <small>{detail}</small>}</li>
+  )}</ul>
+}
+
+function FeeReminder({ fee, today }) {
+  const data = fee?.data
+  let label = 'Fee balance'
+  let value = '—'
+  let detail = fee?.failed ? 'Could not load your fee details.' : 'Loading fee details…'
+  if (data) {
+    const unpaid = data.items.filter(item => item.balanceAmount > 0 && deadlineLabel(item.dueDate))
+      .sort((a, b) => calendarDate(a.dueDate).localeCompare(calendarDate(b.dueDate)))
+    const next = unpaid[0]
+    label = 'Outstanding balance'
+    value = feeAmount.format(data.balanceAmount)
+    detail = !data.items.length ? 'No fees allocated yet.' : 'No payment due.'
+    if (data.balanceAmount > 0) {
+      const dueLabel = next && calendarDate(next.dueDate) < today ? 'Overdue since' : 'Next payment due'
+      detail = next ? `${dueLabel} ${deadlineLabel(next.dueDate)} · ${feeAmount.format(next.balanceAmount)}`
+        : 'No due date available for the outstanding balance.'
+    }
+  }
+  return <section className="so-panel so-fees" aria-labelledby="student-fee-reminder-title">
+    <header className="so-panel-heading"><h2 id="student-fee-reminder-title">Fee Reminder</h2>
+      <span className="so-icon"><FiCreditCard aria-hidden="true" /></span>
+    </header>
+    <p className="so-fee-label">{label}</p>
+    <strong className="so-fee-value">{value}</strong>
+    <p className="so-fee-detail" role={fee?.failed ? 'alert' : undefined}>{detail}</p>
+    <Link className="so-panel-link" to="/student-portal/fees">View fee details <FiArrowRight aria-hidden="true" /></Link>
+  </section>
+}
+
+function ProgressOverview({ attendance }) {
+  const months = monthlyAttendance(attendance?.rows || []).slice(0, 4)
+  return <section className="so-panel">
+    <PanelHeading title="Monthly attendance" to="/student-portal/attendance" label="View attendance" />
+    {months.length ? <ul className="so-list so-attendance">{months.map(([month, stats]) => (
+      <li key={month}>
+        <div><strong>{monthFormat.format(dateValue(month + '-01'))}</strong><strong>{percentage(stats.attended, stats.total)}</strong></div>
+        <progress aria-label={monthFormat.format(dateValue(month + '-01'))} value={stats.attended} max={stats.total} />
+        <small>{stats.attended} of {stats.total} attended</small>
+      </li>
+    ))}</ul> : <p className="so-message" role={attendance?.failed ? 'alert' : 'status'}>
+      {attendance?.failed ? 'Could not load attendance history.' : !attendance ? 'Loading attendance…' : 'No monthly attendance records yet.'}
+    </p>}
+  </section>
 }
 
 function AnnouncementsSummaryCard({ items, error }) {
-  const formatDay = value => {
-    const t = value ? new Date(value).getTime() : NaN
-    return Number.isFinite(t) ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(t) : ''
-  }
-  return <section className="student-dashboard-card live-student-timetable">
-    <header className="student-section-heading"><h2>College announcements</h2><FiBell aria-hidden="true" /></header>
-    {error ? <p className="student-empty" role="alert">{error}</p>
-      : !items ? <p className="student-empty" role="status">Loading announcements…</p>
-      : !items.length ? <p className="student-empty">No college notices or holiday circulars yet.</p>
-      : <div className="student-class-list">{items.slice(0, 4).map((row, index) => <article className="student-class" key={row.announcementId ?? row.id ?? index}>
-        <time>{row.holidayDate ? 'Holiday' : row.categoryName || 'Notice'}<span>{formatDay(row.holidayDate || row.publishedOn)}</span></time>
-        <div><strong>{row.title}</strong><small>{row.priorityName || 'Normal'} priority · {row.publishedByName || 'Administration'}</small></div>
-      </article>)}</div>}
-    <Link className="student-card-link" to="/student-portal/notifications">View all announcements <FiArrowRight aria-hidden="true" /></Link>
+  return <section className="so-panel">
+    <PanelHeading title="College announcements" to="/student-portal/notifications" />
+    {error ? <p className="so-message" role="alert">{error}</p>
+      : !items ? <p className="so-message" role="status">Loading announcements…</p>
+      : !items.length ? <p className="so-message">No college notices or holiday circulars yet.</p>
+      : <DashboardList entries={items.map((row, index) => ({
+        id: row.announcementId ?? row.id ?? index,
+        title: row.title,
+        detail: [row.holidayDate ? 'Holiday' : row.categoryName || 'Notice',
+          deadlineLabel(row.holidayDate || row.publishedOn), row.priorityName && `${row.priorityName} priority`,
+          row.publishedByName].filter(Boolean).join(' · '),
+      }))} />}
   </section>
 }
 
 export default function LiveStudentDashboard() {
-  const [state, setState] = useState({ loading: true, profile: null, timetable: null, announcements: null, error: '', timetableError: '', announcementsError: '' })
+  const [state, setState] = useState({ loading: true, profile: null, timetable: null, announcements: null, feeds: {}, error: '', timetableError: '', announcementsError: '' })
   const [retry, setRetry] = useState(0)
   const load = useCallback(async (isActive) => {
-    setState({ loading: true, profile: null, timetable: null, announcements: null, error: '', timetableError: '', announcementsError: '' })
+    setState({ loading: true, profile: null, timetable: null, announcements: null, feeds: {}, error: '', timetableError: '', announcementsError: '' })
     try {
       const profile = await profileApi.getProfile()
       if (!isActive()) return
@@ -75,9 +167,24 @@ export default function LiveStudentDashboard() {
         .then(rows => { if (isActive()) setState(current => ({ ...current, announcements: Array.isArray(rows) ? rows : [] })) })
         .catch(error => { if (isActive()) setState(current => ({ ...current, announcements: [], announcementsError: error.message || 'Could not load announcements.' })) })
       if (!/^\d+$/.test(String(profile.studentId)) || Number(profile.studentId) < 1) {
-        setState(current => ({ ...current, timetableError: 'Your student record is not linked to this account.' }))
+        setState(current => ({
+          ...current, timetableError: 'Your student record is not linked to this account.',
+          feeds: { ...Object.fromEntries(dashboardFeeds.map(([key]) => [key, { rows: [] }])), fee: { failed: true } },
+        }))
         return
       }
+      const setFeed = (key, value) => {
+        if (isActive()) setState(current => ({ ...current, feeds: { ...current.feeds, [key]: value } }))
+      }
+      for (const [key, getRows] of dashboardFeeds) {
+        Promise.resolve().then(getRows).then(rows => {
+          if (!Array.isArray(rows)) throw new Error('Invalid dashboard feed.')
+          setFeed(key, { rows })
+        }).catch(() => setFeed(key, { failed: true }))
+      }
+      studentFeePortalApi.getMyFees()
+        .then(data => setFeed('fee', { data }))
+        .catch(() => setFeed('fee', { failed: true }))
       try {
         const rows = await timetableManagementApi.get('/views/me', { date: localDate(new Date()) })
         if (!Array.isArray(rows)) throw new Error('The timetable response was incomplete.')
@@ -93,40 +200,114 @@ export default function LiveStudentDashboard() {
   if (state.loading) return <main className="portal-page"><p role="status">Loading your dashboard...</p></main>
   if (state.error) return <main className="portal-page"><div className="student-inline-error" role="alert"><span>{state.error}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div></main>
   const profile = state.profile
+  const { subjects, assignments, exams, materials, attendance, fee } = state.feeds
+  const attendanceRows = attendance?.rows || []
+  const attended = attendanceRows.filter(isAttended).length
+  const assignmentRows = assignments?.rows || []
+  const submitted = assignmentRows.filter(isSubmitted).length
+  const today = localDate(new Date())
+  const upcomingTasks = assignmentRows.filter(row => !isSubmitted(row) && calendarDate(row.dueDate) >= today)
+    .sort((a, b) => calendarDate(a.dueDate).localeCompare(calendarDate(b.dueDate)))
+  const upcomingExams = (exams?.rows || []).filter(row => calendarDate(row.examDate) >= today &&
+    !['cancelled', 'canceled', 'completed', 'postponed'].includes(String(row.status || '').toLowerCase()))
+    .sort((a, b) => calendarDate(a.examDate).localeCompare(calendarDate(b.examDate)) ||
+      String(a.startTime || '').localeCompare(String(b.startTime || '')))
   const timetable = state.timetable?.slice().sort((a, b) => String(a.startTime || '').localeCompare(String(b.startTime || '')))
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
-  return <main className="portal-page student-dashboard live-student-dashboard">
-    <div className="reference-dashboard-main">
-    <header className="reference-dashboard-heading"><h1>Student Dashboard</h1><p>Here's what's happening in your academic journey today.</p></header>
-    <section className="student-welcome live-student-welcome">
-      <div className="student-welcome-copy"><p className="student-welcome-eyebrow">{greeting},</p><h1>{display(profile.fullName)}!</h1><p>Stay focused, keep learning,<br />and achieve your goals.</p><Link to="/student-portal/subjects">View my academics</Link></div>
-      <img className="reference-student-illustration" src={studentIllustration} alt="" />
+  const academicContext = [profile.branchName || profile.branch, profile.semesterName || profile.semester,
+    profile.sectionName || profile.section].filter(Boolean).join(' · ')
+  const pendingCount = assignmentRows.length - submitted
+  const todayLabel = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full' }).format(new Date())
+
+  return <main className="portal-page student-overview">
+    <header className="so-heading">
+      <h1>Student Dashboard</h1>
+      <time dateTime={today}><FiCalendar aria-hidden="true" />{todayLabel}</time>
+    </header>
+
+    <section className="so-welcome">
+      <div>
+        <p>{greeting}</p>
+        <h2>{display(profile.fullName)}</h2>
+        {academicContext && <p className="so-context">{academicContext}</p>}
+        <div className="so-actions">
+          <Link className="so-primary" to="/student-portal/subjects">My academics <FiArrowRight aria-hidden="true" /></Link>
+          <Link className="so-secondary" to="/student-portal/results">Grades &amp; reports</Link>
+        </div>
+      </div>
+      <img src={studentIllustration} alt="" />
     </section>
-    <section className="live-student-metrics" aria-label="Academic summary">
-      <Summary icon={FiCalendar} title="Today's timetable" value={timetable ? timetable.length : 'Unavailable'} description={state.timetableError ? 'Unable to load timetable' : 'Classes scheduled today'} to="/student-portal/timetable" />
-      <Summary icon={FiCheckCircle} title="Attendance percentage" value="Unavailable" description="Attendance data not available" to="/student-portal/attendance" />
-      <Summary icon={FiStar} title="Overall grade" value="Unavailable" description="Grade not available" to="/student-portal/results" />
-      <Summary icon={FiAward} title="Class rank" value="Unavailable" description="Rank not available" to="/student-portal/results" />
-      <Summary icon={FiBarChart2} title="GPA" value="Unavailable" description="GPA not available" to="/student-portal/results" />
+
+    <section className="so-summary" aria-label="Academic summary">
+      <Summary icon={FiCalendar} title="Today’s classes" tone="blue" value={timetable?.length ?? '—'}
+        description={state.timetableError ? 'Unable to load timetable' : !timetable ? 'Loading timetable…' : 'Classes scheduled today'}
+        to="/student-portal/timetable" />
+      <Summary icon={FiCheckCircle} title="Attendance" tone="green"
+        value={attendanceRows.length ? percentage(attended, attendanceRows.length) : '—'}
+        description={attendanceRows.length ? `${attended} of ${attendanceRows.length} attended`
+          : attendance?.failed ? 'Could not load attendance' : attendance ? 'No records yet' : 'Loading attendance…'}
+        to="/student-portal/attendance" />
+      <Summary icon={FiClipboard} title="Assignments" tone="amber"
+        value={assignments?.rows ? `${pendingCount} pending` : '—'}
+        description={assignments?.rows ? `${submitted} submitted` : assignments?.failed ? 'Could not load assignments' : 'Loading assignments…'}
+        to="/student-portal/assignments" />
+      <Summary icon={FiBookOpen} title="Subjects" tone="purple" value={subjects?.rows?.length ?? '—'}
+        description={subjects?.rows ? 'Assigned subjects' : subjects?.failed ? 'Could not load subjects' : 'Loading subjects…'}
+        to="/student-portal/subjects" />
     </section>
-    <div className="live-student-grid">
-      <EmptyCard title="Subjects" message="Subject information is not available yet." to="/student-portal/subjects" icon={FiBookOpen} />
-      <EmptyCard title="Assignment overview" message="Assignment information is not available yet." to="/student-portal/assignments" icon={FiClipboard} />
-      <EmptyCard title="Exam schedule" message="Examination information is not available yet." to="/student-portal/exams" icon={FiCalendar} />
-      <EmptyCard title="Study materials" message="Study materials are not available yet." to="/student-portal/materials" icon={FiFileText} />
+
+    <div className="so-columns">
+      <div className="so-stack">
+        <section className="so-panel">
+          <PanelHeading title="Today’s timetable" to="/student-portal/timetable" label="Full timetable" />
+          {state.timetableError ? <p className="so-message" role="alert">{state.timetableError}</p>
+            : !timetable ? <p className="so-message" role="status">Loading timetable…</p>
+            : !timetable.length ? <p className="so-message">No classes scheduled for today.</p>
+            : <ol className="so-list so-schedule">{timetable.map((row, index) => (
+              <li key={row.timetableEntryId ?? index}>
+                <span className="so-time"><strong>{row.startTime?.slice(0, 5) || '—'}</strong>
+                  {row.endTime && <small>{row.endTime.slice(0, 5)}</small>}
+                </span>
+                <div><strong>{display(row.subjectName)}</strong>
+                  <small>{[row.facultyName, row.classroomName || row.classroomCode].filter(Boolean).join(' · ')}</small>
+                </div>
+              </li>
+            ))}</ol>}
+        </section>
+
+        <div className="so-pair">
+          <DashboardCard title="Subjects" to="/student-portal/subjects" feed={subjects} empty="No assigned subjects yet.">
+            {!!subjects?.rows?.length && <DashboardList entries={subjects.rows.map(row => ({
+              id: row.subjectId ?? row.subjectCode, title: row.subjectName || row.subjectCode, detail: row.subjectCode,
+            }))} />}
+          </DashboardCard>
+          <DashboardCard title="Study materials" to="/student-portal/materials" feed={materials} empty="No materials shared yet.">
+            {!!materials?.rows?.length && <DashboardList entries={materials.rows.map(row => ({
+              id: row.materialId, title: row.title, detail: row.subjectName,
+            }))} />}
+          </DashboardCard>
+        </div>
+
+        <ProgressOverview attendance={attendance} />
+      </div>
+
+      <div className="so-stack">
+        <DashboardCard title="Upcoming tasks" to="/student-portal/assignments" feed={assignments} empty="No upcoming assignment deadlines.">
+          {!!upcomingTasks.length && <DashboardList entries={upcomingTasks.map(row => ({
+            id: row.id ?? row.assignmentId, title: row.title, detail: `Due ${deadlineLabel(row.dueDate)}`,
+          }))} />}
+        </DashboardCard>
+        <DashboardCard title="Exam schedule" to="/student-portal/exams" feed={exams} empty="No upcoming exams scheduled.">
+          {!!upcomingExams.length && <DashboardList entries={upcomingExams.map(row => ({
+            id: row.examScheduleId, title: row.subjectName || row.examName,
+            detail: [deadlineLabel(row.examDate), row.startTime?.slice(0, 5)].filter(Boolean).join(' · '),
+          }))} />}
+        </DashboardCard>
+        <FeeReminder fee={fee} today={today} />
+        <AnnouncementsSummaryCard items={state.announcements} error={state.announcementsError} />
+      </div>
     </div>
-    <ProgressOverview />
-    </div>
-    <aside className="reference-dashboard-aside" aria-label="Today's information">
-      <section className="student-dashboard-card live-student-timetable"><header className="student-section-heading"><h2>Today's timetable</h2></header><time className="reference-date">{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date())}</time>
-        {state.timetableError ? <p className="student-empty" role="alert">{state.timetableError}</p> : !timetable ? <p className="student-empty" role="status">Loading timetable...</p> : !timetable.length ? <p className="student-empty">No classes scheduled for today.</p> : <div className="student-class-list">{timetable.map((row, index) => <article className="student-class" key={row.timetableEntryId ?? index}><time>{display(row.startTime)}<span>{row.endTime || ''}</span></time><div><strong>{display(row.subjectName)}</strong><small>{row.facultyName || 'Faculty not listed'}</small><small>{row.classroomName || row.classroomCode || 'Room not listed'}</small></div></article>)}</div>}
-        <Link className="student-card-link" to="/student-portal/timetable">View full timetable <FiArrowRight aria-hidden="true" /></Link>
-      </section>
-      <FeeReminder />
-      <AnnouncementsSummaryCard items={state.announcements} error={state.announcementsError} />
-      <EmptyCard title="Upcoming tasks" message="Upcoming tasks are not available yet." to="/student-portal/assignments" icon={FiClock} />
-    </aside>
   </main>
 }
 
@@ -165,4 +346,3 @@ function OtherStudentModule({ screen, title }) {
   const timetable = state.timetable?.filter(row => dayFilter === 'all' || String(row.dayOfWeek).toLowerCase() === dayFilter)
   return <main className="portal-page student-dashboard"><section className="student-dashboard-card"><header className="student-section-heading"><h1>{title}</h1></header>{state.loading ? <p role="status">Loading...</p> : state.error ? <p role="alert">{state.error}</p> : ['profile', 'subjects'].includes(screen) ? <><dl className="live-student-details">{[['Name', state.profile.fullName], ['Registration number', state.profile.registrationNumber || state.profile.identifier], ['Roll number', state.profile.rollNumber], ['Course', state.profile.course], ['Department', state.profile.department], ['Branch', state.profile.branch], ['Academic year', state.profile.academicYear], ['Semester', state.profile.semester], ['Section', state.profile.section], ['Status', state.profile.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{display(value)}</dd></div>)}</dl>{screen === 'profile' ? <Link to="/my-profile">Manage profile</Link> : <><h2>Subjects</h2><p className="student-empty">Your assigned subject list is not available yet.</p></>}</> : screen === 'timetable' ? <><label className="live-timetable-filter">Day <select value={dayFilter} onChange={event => setDayFilter(event.target.value)}><option value="all">All days</option>{['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(day => <option key={day} value={day.toLowerCase()}>{day}</option>)}</select></label>{timetable.length ? <div className="live-timetable-list">{timetable.map((row, index) => <article className="live-timetable-row" key={row.timetableEntryId ?? index}><strong>{display(row.dayOfWeek)}</strong><span>{display(row.startTime)} - {display(row.endTime)}</span><span>{display(row.subjectName)}{row.subjectCode ? ` (${row.subjectCode})` : ''}</span><span>{row.facultyName || 'Faculty not listed'}</span><span>{row.classroomName || row.classroomCode || 'Room not listed'}</span></article>)}</div> : <p className="student-empty">No published timetable entries are available for this selection.</p>}</> : <p className="student-empty">{title} information is not available yet.</p>}</section></main>
 }
-
