@@ -196,7 +196,7 @@ public sealed class ModulePermissionMiddleware
             }
             // A student assignment always restricts the account to the student portal,
             // even when another non-super-admin role contains administrative grants.
-            var studentLibraryRead = HttpMethods.IsGet(context.Request.Method) &&(path.ToLowerInvariant() is "/api/v1/library/books"
+            var studentLibraryRead = HttpMethods.IsGet(context.Request.Method) && (path.ToLowerInvariant() is "/api/v1/library/books"
          or "/api/v1/library/categories"
          or "/api/v1/library/issues"
          or "/api/v1/library/fines"
@@ -352,7 +352,7 @@ public sealed class ModulePermissionMiddleware
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
             return "examinations";
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
-    return "examinations";
+            return "examinations";
         var p = path.ToLowerInvariant();
         if (p is "/api/v1/student-portal/assignments" ||
             p.StartsWith("/api/v1/student-portal/assignments/", StringComparison.Ordinal))
@@ -380,10 +380,10 @@ public sealed class ModulePermissionMiddleware
         }
         // Classify the collection, so nested "students", "subjects", "rooms"
         // and "faculty" segments cannot change the permission being enforced.
-        var parts=p.Split('/',StringSplitOptions.RemoveEmptyEntries);
-        var index=parts.Length>1&&parts[1]=="v1"?2:1;
-        var resource=parts.Length>index?parts[index]:"";
-        var mapped=resource switch
+        var parts = p.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var index = parts.Length > 1 && parts[1] == "v1" ? 2 : 1;
+        var resource = parts.Length > index ? parts[index] : "";
+        var mapped = resource switch
         {
             "campuses" or "campus-workspace" => "colleges",
             "results" or "grades" or "grade-policies" => "results",
@@ -409,7 +409,7 @@ public sealed class ModulePermissionMiddleware
             "academic-fee-plans" or "fee-students" or "fee-structures" or "fee-categories" or "fee-components" or "fee-assignments" or "fee-collection" or "hostel-fees" or "transport-fees" => "fees",
             _ => null
         };
-        if(mapped!=null)return mapped;
+        if (mapped != null) return mapped;
         if (p.StartsWith("/api/v1/academic-fee-plans", StringComparison.Ordinal)) return "fees";
         if (p.Contains("access-governance") || p.StartsWith("/api/roles") || p.Contains("role-permission") || p.Contains("screen-exports/role")) return "roles_permissions";
         if (p.Contains("academic-year")) return "academic_years";
@@ -478,8 +478,12 @@ public sealed class ModulePermissionMiddleware
     {
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
+        var assignmentPath = p.Split('/');
+        if (HttpMethods.IsPost(method) && assignmentPath is ["", "api", "v1", "student-portal", "assignments", var assignmentId, "submission"] &&
+            long.TryParse(assignmentId, out var id) && id > 0)
+            return "view"; // Students submit their own work under the assignment view grant. The service checks roster ownership.
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/academic-fee-plans/", StringComparison.Ordinal)) return "edit";
-        if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/student-admissions/", StringComparison.Ordinal) && p.EndsWith("/fee-ledger",StringComparison.Ordinal)) return "edit";
+        if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/student-admissions/", StringComparison.Ordinal) && p.EndsWith("/fee-ledger", StringComparison.Ordinal)) return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && p.StartsWith("/api/v1/faculty-leave/policies/", StringComparison.Ordinal) &&
             (p.EndsWith("/activate", StringComparison.Ordinal) || p.EndsWith("/deactivate", StringComparison.Ordinal))) return "edit";
         if ((method.Equals("PATCH", StringComparison.OrdinalIgnoreCase) || method.Equals("POST", StringComparison.OrdinalIgnoreCase)) &&
@@ -556,3 +560,6 @@ public sealed class ModulePermissionMiddleware
         await context.Response.WriteAsJsonAsync(new { success = false, message, statusCode = status, correlationId = context.TraceIdentifier });
     }
 }
+
+
+
