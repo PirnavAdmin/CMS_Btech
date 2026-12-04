@@ -76,10 +76,20 @@ CREATE PROCEDURE sp_tf_self_allocations(IN p_user BIGINT, IN p_college BIGINT, I
 SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
+IF p_year IS NULL THEN
+ CALL sp_tf_self_owner(p_user,p_college,v_faculty);
+ IF p_campus IS NOT NULL AND NOT EXISTS(SELECT 1 FROM campuses WHERE campus_id=p_campus AND college_id=p_college AND status=1 AND deleted_at IS NULL) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_FORBIDDEN'; END IF;
+ELSE
  CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
+END IF;
  SELECT a.allocation_id AS allocationId,a.faculty_id AS facultyId,a.college_id AS collegeId,a.campus_id AS campusId,a.academic_year_id AS academicYearId,a.academic_year_name AS academicYear,a.section_id AS sectionId,a.section_name AS sectionName,a.course_id AS courseId,a.course_name AS courseName,a.branch_id AS branchId,a.branch_name AS branchName,a.branch_code AS branchCode,a.semester_id AS semesterId,a.semester_number AS semesterNumber,a.semester_name AS semesterName,a.subject_id AS subjectId,a.subject_name AS subjectName,a.subject_code AS subjectCode,a.subject_type AS subjectType,a.credits,a.description,a.lecture_hours AS lectureHours,a.tutorial_hours AS tutorialHours,a.practical_hours AS practicalHours,a.periods_per_week AS periodsPerWeek,a.room AS classroomName,
  (SELECT COUNT(DISTINCT st.student_id) FROM student_section_assignments ss JOIN students st ON st.student_id=ss.student_id AND st.college_id=p_college AND st.status=1 AND st.deleted_at IS NULL AND st.academic_year_id=a.academic_year_id WHERE ss.section_id=a.section_id AND ss.academic_year_id=a.academic_year_id AND ss.status=1 AND ss.removed_at IS NULL) AS studentCount
- FROM vw_tf_self_allocations a WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY a.section_name,a.subject_code,a.allocation_id;
+ FROM vw_tf_self_allocations a JOIN academicyears ay ON ay.academic_year_id=a.academic_year_id AND ay.college_id=p_college AND ay.status=1 AND ay.is_archived=0 AND ay.deleted_at IS NULL
+ WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND (p_year IS NULL OR a.academic_year_id=v_year)
+ AND (p_campus IS NULL OR a.campus_id=p_campus)
+ AND (NOT EXISTS(SELECT 1 FROM users u WHERE u.user_id=p_user AND u.academic_year_restricted=1)
+      OR EXISTS(SELECT 1 FROM user_academic_year_access ya WHERE ya.user_id=p_user AND ya.college_id=p_college AND ya.academic_year_id=a.academic_year_id))
+ ORDER BY a.academic_year_id DESC,a.section_name,a.subject_code,a.allocation_id;
 END$$
 
 DROP PROCEDURE IF EXISTS sp_tf_self_students$$
@@ -227,8 +237,9 @@ SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
  CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
- SELECT DISTINCT e.exam_id AS examId,e.exam_name AS examName,e.exam_code AS examCode,e.academic_year_id AS academicYearId,e.semester_id AS semesterId,e.branch_id AS branchId,a.section_id AS sectionId,a.subject_id AS subjectId,a.subject_name AS subjectName,a.section_name AS sectionName,DATE_FORMAT(e.start_date,'%Y-%m-%d') AS startDate,DATE_FORMAT(e.end_date,'%Y-%m-%d') AS endDate
+ SELECT DISTINCT e.exam_id AS examId,e.exam_name AS examName,e.exam_code AS examCode,e.exam_type_id AS examTypeId,et.type_name AS examTypeName,e.academic_year_id AS academicYearId,e.semester_id AS semesterId,e.branch_id AS branchId,a.section_id AS sectionId,a.subject_id AS subjectId,a.subject_name AS subjectName,a.section_name AS sectionName,DATE_FORMAT(e.start_date,'%Y-%m-%d') AS startDate,DATE_FORMAT(e.end_date,'%Y-%m-%d') AS endDate
  FROM vw_tf_self_allocations a JOIN exams e ON e.college_id=a.college_id AND e.academic_year_id=a.academic_year_id AND e.course_id=a.course_id AND e.branch_id=a.branch_id AND e.semester_id=a.semester_id AND e.status=1 AND e.deleted_at IS NULL
+ JOIN exam_types et ON et.exam_type_id=e.exam_type_id AND et.college_id=e.college_id AND et.status=1 AND et.deleted_at IS NULL
  WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY startDate,examId;
 END$$
 

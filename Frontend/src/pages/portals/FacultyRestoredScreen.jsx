@@ -20,6 +20,6 @@ export default function FacultyRestoredScreen({ screen }) {
 }
 
 function RestoredMarks() {
-  const { data } = usePortalData(teachingService)
-  return <TeachingMarks data={data || { assignments: [], students: [] }} />
+  const { data, error, loading } = usePortalData(teachingService, 'getMarksWorkspace')
+  return <TeachingMarks data={data || { assignments: [], students: [] }} loadError={error} loading={loading} />
 }

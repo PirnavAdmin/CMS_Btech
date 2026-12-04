@@ -15,6 +15,36 @@ test('assessment options normalize exam identifiers and retain only matching sco
 })
 
 const allocation = { allocationId: 20, facultyId: 7, sectionId: 3, subjectId: 8, semesterId: 2, academicYearId: 4, status: true, sectionName: 'CSE A' }
+test('Marks Entry uses authenticated self endpoints for identity, allocations, and rosters', async () => {
+  const calls = []
+  const service = createTeachingService({
+    collegeId: () => '1', getIdentity: () => '500',
+    request: async url => {
+      calls.push(url)
+      if (url.includes('/me/identity')) return { data: { facultyId: 7, userId: 500, collegeId: 1 } }
+      if (url.includes('/me/allocations')) return { data: [
+        { allocationId: 20, facultyId: 7, collegeId: 1, academicYearId: 4, academicYear: '2026-27', sectionId: 3, sectionName: 'CSE A', branchId: 2, branchName: 'CSE', semesterId: 5, semesterName: 'Semester 1', subjectId: 8, subjectName: 'Algorithms', subjectCode: 'CS201' },
+      ] }
+      if (url.includes('/me/students')) return { data: [
+        { studentId: 10, collegeId: 1, academicYearId: 4, sectionId: 3, rollNumber: 'CSE001', fullName: 'Student One' },
+      ] }
+      if (url.includes('/me/exams')) return { data: [
+        { examId: 30, examName: 'Mid Semester', examTypeId: 9, examTypeName: 'Internal', academicYearId: 4, semesterId: 5, branchId: 2, subjectId: 8, sectionId: 3 },
+      ] }
+      throw new Error(`Unexpected request: ${url}`)
+    },
+  })
+  const result = await service.getMarksWorkspace()
+  assert.equal(result.assignments[0].id, '20')
+  assert.equal(result.students[0].name, 'Student One')
+  assert.equal(result.students.length, 1)
+  assert.equal(calls.some(url => url.includes('/faculty/search') || url.includes('/faculty-subject-allocations')), false)
+  assert.ok(calls.some(url => url.includes('/teaching-faculty/me/identity')))
+  assert.ok(calls.some(url => url.includes('/teaching-faculty/me/allocations')))
+  assert.ok(calls.some(url => url.includes('/teaching-faculty/me/students')))
+  assert.deepEqual(await service.getExams('20'), [{ examId: 30, examName: 'Mid Semester', examTypeId: 9, examTypeName: 'Internal', academicYearId: 4, semesterId: 5, branchId: 2, subjectId: 8, sectionId: 3 }])
+  assert.ok(calls.some(url => url.includes('/teaching-faculty/me/exams?academicYearId=4')))
+})
 test('My Attendance resolves only the signed-in faculty identity in the current college', async () => {
   let identityCollege = 1
   const service = createTeachingService({
@@ -70,7 +100,7 @@ function setup({ profile = { facultyId: 7, fullName: 'Faculty' }, failRoster = f
     if (path.endsWith('/faculty-subject-allocations')) return { data: [allocation, { ...allocation, allocationId: 21, facultyId: 99 }, { ...allocation, allocationId: 22, collegeId: 2 }, { ...allocation, allocationId: 23, status: false }] }
     if (path.includes('/timetable-management/views/faculty/')) return { data: [{ facultyId: 7, subjectId: 8 }, { facultyId: 99 }] }
     if (path.includes('/sessions/') && path.endsWith('/students')) return { data: { students: [{studentId:10}] } }
-    if (path.endsWith('/students')) { if (failRoster) throw new Error('Forbidden'); return { data: [{ studentId: 10, fullName: 'Student', studentCode: 'ROLL10', sectionId: 3 }, { studentId: 11, sectionId: 99 }] } }
+    if (path.endsWith('/students')) { if (failRoster) throw new Error('Forbidden'); return { data: [{ studentId: 10, fullName: 'Student', studentCode: 'ROLL10', sectionId: 3, academicYearId: 4 }, { studentId: 11, sectionId: 99, academicYearId: 4 }] } }
     if (path.includes('/subjects/')) return { data: { subjectName: 'Data Structures', subjectCode: 'CS201' } }
     return { data: [] }
   } })
