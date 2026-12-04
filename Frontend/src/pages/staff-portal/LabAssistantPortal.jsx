@@ -1,5 +1,6 @@
 import { Navigate, useParams } from 'react-router-dom'
 import { getAuthStorage, getUserRoleDisplayName, isLibrarian } from '../../auth/auth.js'
+import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import StaffPortalLayout, { LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
 import LabAssistantProfile from './LabAssistantProfile.jsx'
 import StaffAttendance from './StaffAttendance.jsx'
@@ -8,12 +9,11 @@ import StaffDutyRoster from './StaffDutyRoster.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import StaffNotices from './StaffNotices.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
+import { getStaffEmployeeIdentity } from './staffPortalConfig.js'
 
 export const isLabAssistant = () => {
   const storage = getAuthStorage()
-  const identity = [getUserRoleDisplayName(), storage?.getItem('btech-user-designation'), storage?.getItem('btech-user-assigned-role')]
-    .join(' ').toLowerCase()
-  return /lab\s*(assistant|technician)|laboratory\s*(assistant|technician)/.test(identity)
+  return isLabAssistantIdentity(getUserRoleDisplayName(), storage?.getItem('btech-user-designation'), storage?.getItem('btech-user-assigned-role'))
 }
 
 export default function LabAssistantPortal() {
@@ -31,7 +31,7 @@ export default function LabAssistantPortal() {
   else if (normalized === 'my-profile') content = <LabAssistantProfile />
   else if (normalized === 'my-attendance') content = <StaffAttendance />
   else if (normalized === 'leave') content = <StaffLeave />
-  else if (normalized === 'duty-roster') content = <StaffDutyRoster />
+  else if (normalized === 'duty-roster') content = <StaffDutyRoster employee={getStaffEmployeeIdentity()} />
   else if (normalized === 'documents') content = <StaffDocuments />
   else if (normalized === 'notices') content = <StaffNotices />
 

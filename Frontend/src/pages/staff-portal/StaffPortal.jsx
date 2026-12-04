@@ -12,7 +12,7 @@ import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isLabStaff } from './staffPortalConfig.js'
 
 const MODULE_COPY = {
   'library-management': 'Library operations and circulation assigned to your account.',
@@ -55,7 +55,7 @@ export default function StaffPortal() {
   if (!currentNav) return <Navigate to={navigation[0]?.path || '/staff-portal/dashboard'} replace />
 
   const labScreens = ['my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection']
-  const isLabRole = /lab\s*(assistant|technician)|laboratory\s*(assistant|technician)/i.test(identity.designation || '')
+  const isLabRole = isLabStaff(identity)
 
   return (
     <StaffPortalLayout
@@ -68,12 +68,12 @@ export default function StaffPortal() {
       {currentNav.key === 'my-profile' && <StaffProfile />}
       {currentNav.key === 'my-attendance' && <StaffAttendance />}
       {currentNav.key === 'leave' && <StaffLeave />}
-      {currentNav.key === 'duty-roster' && <StaffDutyRoster />}
+      {currentNav.key === 'duty-roster' && <StaffDutyRoster employee={identity} />}
       {currentNav.key === 'tasks' && <StaffTasks />}
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
       {currentNav.key === 'documents' && <StaffDocuments />}
-      {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations screen={currentNav.key} employee={identity} />}
+      {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
       {currentNav.key !== 'dashboard' && !isLabRole && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )

@@ -1,36 +1,28 @@
-import { useMemo, useState } from 'react';
-import { FiPlus, FiX, FiSearch, FiPaperclip } from 'react-icons/fi';
+import { useEffect, useState } from 'react';
+import { FiPlus, FiX, FiSearch } from 'react-icons/fi';
+import { facultyLeaveApi } from '../../api/apiEndpoints.js';
 import './staff-leave.css';
 
-// ---------- static sample data (frontend only) ----------
-const TOTALS = { Casual: 12, Sick: 10, Earned: 15 };
-
-const INITIAL_REQUESTS = [
-  { id: 1, type: 'Casual', applied: '2026-10-15', from: '2026-10-19', to: '2026-10-19', days: 1, reason: 'Family function', status: 'Approved', remarks: 'Approved by HOD' },
-  { id: 2, type: 'Casual', applied: '2026-10-01', from: '2026-10-05', to: '2026-10-05', days: 1, reason: 'Personal work', status: 'Rejected', remarks: 'Lab inspection scheduled that day' },
-  { id: 3, type: 'Sick', applied: '2026-10-12', from: '2026-10-12', to: '2026-10-12', days: 1, reason: 'Fever', status: 'Cancelled', remarks: 'Cancelled by staff' },
-  { id: 4, type: 'Casual', applied: '2026-10-25', from: '2026-11-02', to: '2026-11-02', days: 1, reason: 'Bank work', status: 'Pending', remarks: '' },
-  { id: 5, type: 'Sick', applied: '2026-09-13', from: '2026-09-14', to: '2026-09-15', days: 2, reason: 'Viral fever', status: 'Approved', remarks: 'Get well soon' },
-  { id: 6, type: 'Casual', applied: '2026-08-30', from: '2026-09-04', to: '2026-09-04', days: 1, reason: 'Travel', status: 'Approved', remarks: '' },
-  { id: 7, type: 'Casual', applied: '2026-08-05', from: '2026-08-10', to: '2026-08-12', days: 3, reason: 'Sister wedding', status: 'Approved', remarks: 'Approved by HOD' },
-  { id: 8, type: 'Sick', applied: '2026-07-05', from: '2026-07-06', to: '2026-07-08', days: 3, reason: 'Dental surgery', status: 'Approved', remarks: 'Certificate attached' },
-  { id: 9, type: 'Earned', applied: '2026-03-20', from: '2026-04-06', to: '2026-04-10', days: 5, reason: 'Annual vacation', status: 'Approved', remarks: '' },
-  { id: 10, type: 'Earned', applied: '2026-01-20', from: '2026-02-02', to: '2026-02-06', days: 5, reason: 'Home visit', status: 'Approved', remarks: '' },
-  { id: 11, type: 'Earned', applied: '2026-03-01', from: '2026-03-09', to: '2026-03-10', days: 2, reason: 'Personal', status: 'Approved', remarks: '' },
-  { id: 12, type: 'Casual', applied: '2025-12-10', from: '2025-12-22', to: '2025-12-22', days: 1, reason: 'Personal', status: 'Approved', remarks: '' },
-];
-
-// ---------- helpers ----------
 const d = (iso) => new Date(`${iso}T12:00:00`);
 const fmt = (iso) => d(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 const todayIso = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
-const EMPTY_FORM = { type: 'Casual', from: '', to: '', reason: '', file: '' };
+const EMPTY_FORM = { entitlement: '', from: '', to: '', reason: '' };
+const options = { suppressApiFailureNotice: true };
+const entitlementKey = row => JSON.stringify([row.facultyId, row.policyId, row.leaveTypeId]);
 
 export default function StaffLeave() {
-  const [requests, setRequests] = useState(INITIAL_REQUESTS);
+  const [requests, setRequests] = useState([]);
+  const [balances, setBalances] = useState([]);
+  const [entitlements, setEntitlements] = useState([]);
+  const [loadError, setLoadError] = useState('');
+  const [policyError, setPolicyError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [policyLoading, setPolicyLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
@@ -43,60 +35,83 @@ export default function StaffLeave() {
 
   const showToast = (m) => { setToast(m); setTimeout(() => setToast(''), 2500); };
 
-  // balances computed from the requests
-  const balances = useMemo(() => Object.keys(TOTALS).map((type) => {
-    const sum = (s) => requests.filter((r) => r.type === type && r.status === s && r.from.startsWith('2026')).reduce((a, r) => a + r.days, 0);
-    const used = sum('Approved'); const pending = sum('Pending');
-    return { type, total: TOTALS[type], used, pending, left: TOTALS[type] - used - pending };
-  }), [requests]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    Promise.all([facultyLeaveApi.getRequests({ self: true }, options), facultyLeaveApi.getBalances({ self: true }, options)])
+      .then(([rows, currentBalances]) => {
+        if (!active) return;
+        setRequests(rows.map(row => ({ ...row, type: row.leaveTypeName || row.leaveTypeCode || "Leave",
+          applied: String(row.applied || row.from).slice(0, 10), from: String(row.from).slice(0, 10),
+          to: String(row.to).slice(0, 10), reason: row.reason || "", remarks: row.rejectionReason || "" })));
+        setBalances(currentBalances.filter(row => row.policyId && row.leaveTypeId).map(row => ({
+          ...row, type: row.leaveTypeName, total: Number(row.entitlement || 0), used: Number(row.used || 0),
+          pending: Number(row.pending || 0), left: Math.max(0, Number(row.entitlement || 0) - Number(row.used || 0) - Number(row.pending || 0)),
+        })));
+      }).catch(error => { if (active) setLoadError(error.message || "Unable to load leave records."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [revision]);
 
-  const visible = requests
-    .filter((r) => fStatus === 'All' || r.status === fStatus)
-    .filter((r) => r.from.startsWith(fYear))
-    .filter((r) => r.reason.toLowerCase().includes(q.toLowerCase()))
+  useEffect(() => {
+    if (!showForm) return undefined;
+    let active = true;
+    setPolicyLoading(true);
+    setPolicyError('');
+    setEntitlements([]);
+    facultyLeaveApi.getBalances({ self: true, asOf: form.from || todayIso() }, options)
+      .then(rows => { if (active) setEntitlements(rows.filter(row => row.policyId && row.leaveTypeId)); })
+      .catch(error => { if (active) setPolicyError(error.message || "Unable to load leave policies."); })
+      .finally(() => { if (active) setPolicyLoading(false); });
+    return () => { active = false; };
+  }, [showForm, form.from]);
+
+  const years = [...new Set([String(new Date().getFullYear()), fYear, ...requests.map(row => row.from.slice(0, 4))])].sort().reverse();
+  const visible = requests.filter(row => (fStatus === "All" || row.status === fStatus)
+    && row.from.startsWith(fYear) && row.reason.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => b.applied.localeCompare(a.applied));
 
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (key, value) => setForm(current => ({ ...current, [key]: value, ...(key === "from" ? { entitlement: "" } : {}) }));
 
-  function submit(ev) {
-    ev.preventDefault();
+  async function submit(event) {
+    event.preventDefault();
+    if (saving || policyLoading) return;
+    const selected = entitlements.find(row => entitlementKey(row) === form.entitlement);
     const nextErrors = {};
-    if (!form.from || !form.to) nextErrors.dates = 'Select both the start and end date.';
-    else if (form.to < form.from) nextErrors.dates = 'End date must be on or after the start date.';
-    if (!form.reason.trim()) nextErrors.reason = 'Add a short reason for your request.';
-    const days = form.from && form.to && form.to >= form.from
-      ? Math.floor((d(form.to) - d(form.from)) / 86400000) + 1
-      : 0;
-    const balance = balances.find((item) => item.type === form.type);
-    if (balance && days > balance.left) nextErrors.balance = `This request exceeds your ${form.type.toLowerCase()} leave balance (${balance.left} days).`;
-    if (Object.keys(nextErrors).length) {
-      setErrors(nextErrors);
-      return;
-    }
-    const request = {
-      id: Math.max(0, ...requests.map((item) => Number(item.id) || 0)) + 1,
-      type: form.type,
-      applied: todayIso(),
-      from: form.from,
-      to: form.to,
-      days,
-      reason: form.reason.trim(),
-      status: 'Pending',
-      remarks: '',
-    };
-    setRequests((current) => [request, ...current]);
-    setFYear(request.applied.slice(0, 4));
-    setFStatus('All');
-    setQ('');
-    setShowForm(false);
-    setForm(EMPTY_FORM);
-    setErrors({});
-    showToast('Leave request submitted for approval');
+    if (!form.from || !form.to || form.to < form.from) nextErrors.dates = "Choose a valid start and end date.";
+    if (!form.reason.trim()) nextErrors.reason = "Add a short reason for your request.";
+    if (!selected || selected.policyEnd && form.to > String(selected.policyEnd).slice(0, 10)) nextErrors.balance = "Choose a leave policy that covers both dates.";
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+    setSaving(true);
+    try {
+      await facultyLeaveApi.createOwnRequest({ facultyId: Number(selected.facultyId), policyId: selected.policyId,
+        leaveTypeId: selected.leaveTypeId, fromDate: form.from, toDate: form.to, reason: form.reason.trim() });
+      setFYear(form.from.slice(0, 4));
+      setFStatus("All");
+      setQ("");
+      setShowForm(false);
+      setForm(EMPTY_FORM);
+      setRevision(value => value + 1);
+      showToast("Leave request submitted for approval.");
+    } catch (error) {
+      setErrors({ form: error.message || "Unable to submit leave request." });
+    } finally { setSaving(false); }
   }
 
-  function confirmCancel() {
-    setRequests((rs) => rs.map((r) => (r.id === cancelId ? { ...r, status: 'Cancelled', remarks: 'Cancelled by staff' } : r)));
-    setCancelId(null); showToast('Leave request cancelled');
+  async function confirmCancel() {
+    if (saving) return;
+    setSaving(true);
+    setErrors({});
+    try {
+      await facultyLeaveApi.cancelOwnRequest(cancelId);
+      setCancelId(null);
+      setRevision(value => value + 1);
+      showToast("Leave request cancelled.");
+    } catch (error) {
+      setErrors({ cancel: error.message || "Unable to cancel this request." });
+    } finally { setSaving(false); }
   }
 
   const steps = (r) => {
@@ -118,13 +133,15 @@ export default function StaffLeave() {
         </div>
       </div>
 
-          <div className="sl-grid">
+          {loadError && <div role="alert">{loadError} <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></div>}
+      {loading && <p role="status">Loading leave records?</p>}
+      <div className="sl-grid">
             {balances.map((b) => (
-              <div className="sl-card" key={b.type}>
-                <div className="sl-bal-top"><strong>{b.type} Leave</strong><span className="sl-left">{b.left} left</span></div>
+              <div className="sl-card" key={entitlementKey(b)}>
+                <div className="sl-bal-top"><strong>{b.type}</strong><span className="sl-left">{b.left} left</span></div>
                 <div className="sl-bar" aria-hidden="true">
-                  <i className="used" style={{ width: `${(b.used / b.total) * 100}%` }} />
-                  <i className="pend" style={{ width: `${(b.pending / b.total) * 100}%` }} />
+                  <i className="used" style={{ width: `${b.total ? (b.used / b.total) * 100 : 0}%` }} />
+                  <i className="pend" style={{ width: `${b.total ? (b.pending / b.total) * 100 : 0}%` }} />
                 </div>
                 <p className="sl-muted">Used {b.used} · Pending {b.pending} · Total {b.total}</p>
               </div>
@@ -135,7 +152,7 @@ export default function StaffLeave() {
             <div className="sl-toolbar">
               <div className="sl-history-heading">
                 <h2>Leave history</h2>
-                <button className="sl-primary" type="button" onClick={() => setShowForm(true)}><FiPlus aria-hidden="true" /> Apply Leave</button>
+                <button className="sl-primary" type="button" disabled={loading || Boolean(loadError)} onClick={() => { setErrors({}); setShowForm(true); }}><FiPlus aria-hidden="true" /> Apply Leave</button>
               </div>
               <div className="sl-filters">
                 <label className="sl-search"><FiSearch aria-hidden="true" />
@@ -145,13 +162,13 @@ export default function StaffLeave() {
                   {['All', 'Pending', 'Approved', 'Rejected', 'Cancelled'].map((s) => <option key={s}>{s}</option>)}
                 </select>
                 <select aria-label="Year" value={fYear} onChange={(e) => setFYear(e.target.value)}>
-                  <option>2026</option><option>2025</option>
+                  {years.map(year => <option key={year}>{year}</option>)}
                 </select>
               </div>
             </div>
 
             {visible.length === 0 ? (
-              <p className="sl-empty">No leave requests found.</p>
+              <p className="sl-empty">{loading ? "Loading leave requests?" : "No leave requests found."}</p>
             ) : (
               <div className="sl-table-wrap">
                 <table className="sl-table">
@@ -176,7 +193,7 @@ export default function StaffLeave() {
             <div className="sl-dlg-head"><h2>Apply Leave</h2><button type="button" aria-label="Close" onClick={() => setShowForm(false)}><FiX /></button></div>
             {errors.form && <p role="alert">{errors.form}</p>}
             <label>Leave type
-              <select value={form.type} onChange={(e) => set('type', e.target.value)}>{Object.keys(TOTALS).map((t) => <option key={t}>{t}</option>)}</select>
+              <select value={form.entitlement} disabled={policyLoading} onChange={event => set("entitlement", event.target.value)}><option value="">{policyLoading ? "Loading policies..." : "Choose leave type and policy"}</option>{entitlements.map(row => <option key={entitlementKey(row)} value={entitlementKey(row)}>{row.leaveTypeName} &middot; {row.policyName}</option>)}</select>
             </label>
             <div className="sl-two">
               <label>From
@@ -189,15 +206,11 @@ export default function StaffLeave() {
             {errors.dates && <em role="alert">{errors.dates}</em>}
             {errors.balance && <em role="alert">{errors.balance}</em>}
             <label>Reason<textarea rows="3" value={form.reason} onChange={(e) => set('reason', e.target.value)} />{errors.reason && <em>{errors.reason}</em>}</label>
-            <label>Attachment (optional)
-              <span className="sl-file"><FiPaperclip /> {form.file || 'Choose file'}
-                <input type="file" onChange={(e) => set('file', e.target.files[0]?.name || '')} />
-              </span>
-              {errors.file && <em>{errors.file}</em>}
-            </label>
+            {policyError && <p role="alert">{policyError}</p>}
+            {!policyLoading && !policyError && !entitlements.length && <p>No applicable leave policy is configured for the selected start date.</p>}
             <div className="sl-actions">
               <button type="button" onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="sl-primary">Submit request</button>
+              <button type="submit" className="sl-primary" disabled={saving || policyLoading || !form.entitlement}>Submit request</button>
             </div>
           </form>
         </div>
@@ -221,11 +234,11 @@ export default function StaffLeave() {
       {cancelId && (
         <div className="sl-overlay" onClick={() => setCancelId(null)}>
           <div className="sl-dialog sl-small" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <h2>Cancel this request?</h2>
+            <h2>Cancel this request?</h2>{errors.cancel && <p role="alert">{errors.cancel}</p>}
             <p className="sl-muted">The days will be returned to your balance.</p>
             <div className="sl-actions">
               <button onClick={() => setCancelId(null)}>Keep request</button>
-              <button className="sl-danger" onClick={confirmCancel}>Yes, cancel</button>
+              <button className="sl-danger" disabled={saving} onClick={confirmCancel}>Yes, cancel</button>
             </div>
           </div>
         </div>

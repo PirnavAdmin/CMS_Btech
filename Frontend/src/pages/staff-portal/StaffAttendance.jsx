@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiChevronLeft, FiChevronRight, FiClock, FiEye, FiFileText, FiLogIn, FiLogOut, FiMapPin, FiRefreshCw } from 'react-icons/fi'
 import TablePagination, { PAGE_SIZE } from '../../components/TablePagination.jsx'
-import { localDateIso as todayIso, localMonthKey as monthKeyOf, localMonthLabel as monthLabelOf, shiftLocalMonth as shiftMonthKey, formatEmployeeShift, getLocalAttendanceSnapshot, isLocalScheduledWorkday, recordLocalCheckIn, recordLocalCheckOut, resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
-import { isCheckInDateAllowed, paginateAttendanceRecords, summarizeAttendance } from './staffAttendanceUtils.js'
+import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
+import { normalizeAttendanceRow } from '../../utils/facultyAttendance.js'
+import { formatTime12, calculateDuration } from '../portals/facultySelfAttendanceCalculations.js'
+import { buildMonthlyAttendanceView, monthKeyOf, monthLabelOf, shiftMonthKey } from './staffRealtimeService.js'
+import { paginateAttendanceRecords, summarizeAttendance } from './staffAttendanceUtils.js'
 import './staff-attendance.css'
 
 const formatDate = (iso, options = { day: '2-digit', month: 'short', year: 'numeric' }) => {
@@ -13,56 +16,68 @@ const formatDate = (iso, options = { day: '2-digit', month: 'short', year: 'nume
 
 const statusKey = status => String(status || 'not-marked').toLowerCase().replace(/[\s_]+/g, '-')
 const EMPTY_RECORDS = []
+const attendanceUrl = `${API_BASE_URL}/api/v1/faculty-attendance/self`
 
 export default function StaffAttendance() {
-  const [employeeProfile] = useState(() => resolveLocalStaffEmployee())
-  const [selectedMonthKey, setSelectedMonthKey] = useState(() => {
-    const current = monthKeyOf()
-    const joiningMonth = employeeProfile.joiningDate.slice(0, 7)
-    return joiningMonth > current ? joiningMonth : current
-  })
-  const [now, setNow] = useState(() => new Date())
-  const [snapshot, setSnapshot] = useState(() => getLocalAttendanceSnapshot({ monthKey: selectedMonthKey, identity: employeeProfile }))
-  const [syncing, setSyncing] = useState(false)
+  const [selectedMonthKey, setSelectedMonthKey] = useState(() => monthKeyOf())
+  const [snapshot, setSnapshot] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [revision, setRevision] = useState(0)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [page, setPage] = useState(1)
   const [selectedDayRecord, setSelectedDayRecord] = useState(null)
   const [actionError, setActionError] = useState('')
   const [actionBusy, setActionBusy] = useState('')
   const [toast, setToast] = useState('')
-  const loading = false
-  const refresh = useCallback(() => {
-    setSyncing(true)
-    try {
-      const refreshed = getLocalAttendanceSnapshot({ monthKey: selectedMonthKey, now: new Date(), identity: employeeProfile })
-      setSnapshot(refreshed)
-      setNow(new Date())
-    } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : 'Attendance could not be loaded from this browser.')
-    } finally {
-      setSyncing(false)
-    }
-  }, [selectedMonthKey, employeeProfile])
+  const refresh = useCallback(() => setRevision(value => value + 1), [])
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setLoadError('')
+    authenticatedRequest(`${attendanceUrl}?month=${selectedMonthKey}-01`, { signal: controller.signal, suppressApiFailureNotice: true })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return
+        const today = data.today.slice(0, 10)
+        const employee = { ...data.employee, joiningDate: data.employee.joiningDate?.slice(0, 10) }
+        const records = data.records.filter(row => !employee.joiningDate || row.attendanceDate.slice(0, 10) >= employee.joiningDate)
+        const current = records.map(row => normalizeAttendanceRow(row)).find(row => row.date === today)
+        const duration = current?.checkIn && current?.checkOut ? calculateDuration(current.checkIn, current.checkOut) : null
+        setSnapshot({
+          identity: employee, today, canPunchToday: data.canPunchToday, monthKey: selectedMonthKey,
+          attendanceMonth: buildMonthlyAttendanceView(selectedMonthKey, records, [], new Date(`${today}T12:00:00`)),
+          todayAttendance: {
+            available: true, checkedIn: Boolean(current?.checkIn), checkedOut: Boolean(current?.checkOut),
+            checkInTime: current?.checkIn ? formatTime12(current.checkIn) : '',
+            checkOutTime: current?.checkOut ? formatTime12(current.checkOut) : '',
+            workedHours: duration?.formatted,
+          },
+        })
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setLoadError(error.status === 403
+          ? 'Your role needs My Attendance view permission.'
+          : error.message || 'Unable to load attendance records.')
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [selectedMonthKey, revision])
+  const syncing = loading && Boolean(snapshot)
   const identity = snapshot?.identity
-  const shiftDisplay = formatEmployeeShift(identity?.shift)
+  const shiftDisplay = 'College local time'
   const hasMonthSnapshot = snapshot?.monthKey === selectedMonthKey
-  const attendanceUnavailable = Boolean(hasMonthSnapshot && (!identity?.facultyId || !identity?.joiningDate))
+  const attendanceUnavailable = Boolean(loadError || (hasMonthSnapshot && !identity?.facultyId))
   const attendanceMonth = hasMonthSnapshot && !attendanceUnavailable ? snapshot?.attendanceMonth : null
-  const monthLoading = loading || (Boolean(snapshot) && snapshot.monthKey !== selectedMonthKey)
+  const monthLoading = loading
   const counts = attendanceMonth?.counts || {}
   const summary = summarizeAttendance(counts)
   const monthRecords = attendanceMonth?.records || EMPTY_RECORDS
-  const currentMonthKey = monthKeyOf(now)
+  const today = snapshot?.today || `${monthKeyOf()}-${String(new Date().getDate()).padStart(2, '0')}`
+  const currentMonthKey = today.slice(0, 7)
   const joiningMonthKey = identity?.joiningDate?.slice(0, 7) || ''
   const selectedMonthLabel = attendanceMonth?.monthLabel || monthLabelOf(selectedMonthKey)
   const isCurrentMonth = selectedMonthKey === currentMonthKey
-  const today = todayIso(now)
   const todayAttendance = snapshot?.todayAttendance
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
 
   const filteredRecords = useMemo(() => monthRecords
     .filter(record => statusFilter === 'ALL' || statusKey(record.status) === statusKey(statusFilter))
@@ -95,22 +110,17 @@ export default function StaffAttendance() {
     const candidate = shiftMonthKey(selectedMonthKey, delta)
     const bounded = joiningMonthKey && candidate < joiningMonthKey ? joiningMonthKey : candidate > currentMonthKey ? currentMonthKey : candidate
     setSelectedMonthKey(bounded)
-    setSnapshot(getLocalAttendanceSnapshot({ monthKey: bounded, now: new Date(), identity: employeeProfile }))
   }
 
   const runPunchAction = async (kind) => {
     setActionError('')
-    if (kind === 'check-in' && !isCheckInDateAllowed(today, todayIso())) {
-      setActionError('Check-in is available for today only. Refresh the page and try again.')
-      return
-    }
     setActionBusy(kind)
     try {
-      const currentIdentity = snapshot?.identity
-      if (!currentIdentity) throw new Error('Employee sample profile is not available.')
-      if (kind === 'check-in') recordLocalCheckIn(currentIdentity, new Date())
-      else recordLocalCheckOut(currentIdentity, new Date())
-      setSnapshot(getLocalAttendanceSnapshot({ monthKey: selectedMonthKey, now: new Date(), identity: employeeProfile }))
+      await authenticatedRequest(`${attendanceUrl}/${kind}`, {
+        method: kind === 'check-in' ? 'POST' : 'PUT', suppressApiFailureNotice: true,
+      })
+      setLoading(true)
+      refresh()
       showToast(kind === 'check-in' ? 'Check-in recorded successfully.' : 'Check-out recorded successfully.')
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : 'The attendance action could not be completed.')
@@ -119,8 +129,7 @@ export default function StaffAttendance() {
     }
   }
 
-  const hasJoined = !identity?.joiningDate || today >= identity.joiningDate
-  const punchEnabled = Boolean(identity?.facultyId && identity?.joiningDate && identity?.hasActiveShift && todayAttendance?.available && hasJoined && isLocalScheduledWorkday(today) && identity?.status?.toLowerCase() !== 'inactive') && !monthLoading && !actionBusy
+  const punchEnabled = Boolean(snapshot?.canPunchToday && todayAttendance?.available) && !monthLoading && !actionBusy && !loadError
   const checkInComplete = Boolean(todayAttendance?.checkedIn)
   const checkOutComplete = Boolean(todayAttendance?.checkedOut)
   const recordCount = filteredRecords.length
@@ -138,7 +147,8 @@ export default function StaffAttendance() {
         </button>
       </header>
 
-      {identity?.facultyId && !identity?.joiningDate && snapshot && <div className="sa-alert" role="status"><FiAlertCircle aria-hidden="true" /><span>Your employee profile does not include a valid Date of Joining. Attendance history and punches are unavailable until HR updates your profile.</span></div>}
+      {identity?.facultyId && !identity?.joiningDate && snapshot && <div className="sa-alert" role="status"><FiAlertCircle aria-hidden="true" /><span>Ask HR to add your Date of Joining to enable check-in and check-out.</span></div>}
+      {loadError && <div className="sa-alert" role="alert"><FiAlertCircle aria-hidden="true" /><span>{loadError}</span></div>}
       {actionError && <div className="sa-alert" role="alert"><FiAlertCircle aria-hidden="true" /><span>{actionError}</span></div>}
 
       <section className="sa-today" aria-labelledby="sa-today-title">
@@ -153,7 +163,7 @@ export default function StaffAttendance() {
           {todayAttendance?.workedHours && <small>Worked {todayAttendance.workedHours}</small>}
         </div>
         <div className="sa-punch-actions">
-          <button type="button" className="sa-check-in" onClick={() => runPunchAction('check-in')} disabled={!punchEnabled || checkInComplete} title={today !== todayIso() ? 'Check-in is limited to today' : undefined}>
+          <button type="button" className="sa-check-in" onClick={() => runPunchAction('check-in')} disabled={!punchEnabled || checkInComplete}>
             <FiLogIn aria-hidden="true" /> {actionBusy === 'check-in' ? 'Checking in…' : checkInComplete ? 'Checked in' : 'Check in'}
           </button>
           <button type="button" className="sa-check-out" onClick={() => runPunchAction('check-out')} disabled={!punchEnabled || !checkInComplete || checkOutComplete}>

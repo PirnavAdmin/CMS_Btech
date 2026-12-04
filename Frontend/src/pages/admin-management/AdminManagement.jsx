@@ -58,6 +58,7 @@ import {
   getRolePermissionPresets,
   getRoleScopeNotice,
   buildPortalPresetPermissions,
+  modulePermissionKey,
 } from './rolePortalModules.js'
 
 // AcademicYearManagement screen and private helpers.
@@ -4027,8 +4028,8 @@ const organizationRecordsFrom = response => {
   return []
 }
 const grantEnabled = value => value === true || value === 1 || value === '1' || String(value).toLowerCase() === 'true'
-const countVisiblePermissions = (permissions, modules = SYSTEM_MODULES) => modules.reduce((count, module) =>
-  count + Object.values(permissions?.[module.id] || {}).filter(grantEnabled).length, 0)
+const countVisiblePermissions = (permissions, modules = SYSTEM_MODULES) => [...new Set(modules.map(modulePermissionKey))].reduce((count, key) =>
+  count + Object.values(permissions?.[key] || {}).filter(grantEnabled).length, 0)
 const mergeScopedRolePermissions = (base = {}, scoped = []) => {
   const rows = Array.isArray(scoped) ? scoped : Array.isArray(scoped?.permissions) ? scoped.permissions : []
   return rows.reduce((permissions, row) => {
@@ -5177,6 +5178,7 @@ function RolesAndDesignationsWorkspace() {
           const scopedPermissions = await roleApi.getCollegePermissions(adminRole.id, permissionCollegeId)
           if (String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return
           adminRole.permissions = mergeScopedRolePermissions(adminRole.permissions, scopedPermissions)
+          adminRole.includeFutureModules = Array.isArray(scopedPermissions) && scopedPermissions.some(row => grantEnabled(row.includeFutureModules))
         }
       }
       setRoles(nextRoles)
@@ -5529,6 +5531,7 @@ function RolesAndDesignationsWorkspace() {
       const nextVal = !currentMod[actionId]
       return {
         ...prev,
+        includeFutureModules: false,
         permissions: {
           ...prev.permissions,
           [moduleId]: {
@@ -5552,6 +5555,7 @@ function RolesAndDesignationsWorkspace() {
       const nextVal = !allActive
       return {
         ...prev,
+        includeFutureModules: false,
         permissions: {
           ...prev.permissions,
           [moduleId]: {
@@ -5571,13 +5575,13 @@ function RolesAndDesignationsWorkspace() {
     setEditingPermissionsRole((prev) => {
       const categoryModules = visibleMatrixModules.filter((m) => m.category === category)
       const allCategoryActive = categoryModules.every((mod) => {
-        const modPerm = prev.permissions?.[mod.id] || {}
+        const modPerm = prev.permissions?.[modulePermissionKey(mod)] || {}
         return PERMISSION_ACTIONS.every((act) => modPerm[act.id])
       })
       const nextVal = !allCategoryActive
       const updated = { ...prev.permissions }
       categoryModules.forEach((mod) => {
-        updated[mod.id] = {
+        updated[modulePermissionKey(mod)] = {
           view: nextVal,
           create: nextVal,
           edit: nextVal,
@@ -5587,6 +5591,7 @@ function RolesAndDesignationsWorkspace() {
       })
       return {
         ...prev,
+        includeFutureModules: false,
         permissions: updated,
       }
     })
@@ -5606,6 +5611,7 @@ function RolesAndDesignationsWorkspace() {
     setEditingPermissionsRole((prev) => ({
       ...prev,
       permissions: newPerms,
+      includeFutureModules: isSuperAdmin && isCollegeAdminRole(prev) && presetName === 'full',
     }))
     showSuccess('Permissions preset loaded into the draft. Save to apply it.')
   }
@@ -5636,11 +5642,11 @@ function RolesAndDesignationsWorkspace() {
         if (!isCollegeAdminRole(editingPermissionsRole) || !selectedOrganization?.active || organizationLoadError || !permissionCollegeId) {
           throw new Error('Select an active organization before saving permissions.')
         }
-        const matrixModules = [...new Map([...SYSTEM_MODULES, ...visibleMatrixModules].map(mod => [mod.id, mod])).values()]
-        const grants = matrixModules.map(module => {
-          const permission = editingPermissionsRole.permissions?.[module.id] || {}
+        const matrixKeys = new Set([...SYSTEM_MODULES, ...visibleMatrixModules].map(modulePermissionKey))
+        const grants = [...matrixKeys].map(moduleKey => {
+          const permission = editingPermissionsRole.permissions?.[moduleKey] || {}
           return {
-            moduleKey: module.id,
+            moduleKey,
             canView: Boolean(permission.view),
             canCreate: Boolean(permission.create),
             canEdit: Boolean(permission.edit),
@@ -5648,7 +5654,7 @@ function RolesAndDesignationsWorkspace() {
             canExport: Boolean(permission.export),
           }
         })
-        await roleApi.saveCollegePermissions(editingPermissionsRole.id, permissionCollegeId, grants)
+        await roleApi.saveCollegePermissions(editingPermissionsRole.id, permissionCollegeId, grants, Boolean(editingPermissionsRole.includeFutureModules))
       } else {
         await roleApi.update(editingPermissionsRole.id, payload)
       }
@@ -5659,7 +5665,11 @@ function RolesAndDesignationsWorkspace() {
       setIsPermModalOpen(false)
     } catch (err) {
       // API Failed -> Keep modal open, show error message, allow retry
-      const errMsg = err?.message || 'Failed to save permissions on server. Please retry.'
+      const message = err?.message || 'Failed to save permissions on server. Please retry.'
+      const labGrant = message.match(/Delegation exceeds your effective permissions at 'lab_operations\.(view|create|edit|delete|export)'/i)
+      const errMsg = labGrant
+        ? `Ask Super Admin to enable Laboratory Operations ${labGrant[1]} for your College Admin role in this organization, then save the Lab Assistant permissions again.`
+        : message
       setPermsModalError(errMsg)
       showError(errMsg)
     } finally {
@@ -6078,7 +6088,7 @@ function RolesAndDesignationsWorkspace() {
 
   // Active permissions count in modal
   const totalPossiblePerms = useMemo(() => {
-    return visibleMatrixModules.length * PERMISSION_ACTIONS.length
+    return new Set(visibleMatrixModules.map(modulePermissionKey)).size * PERMISSION_ACTIONS.length
   }, [visibleMatrixModules])
 
   const grantedPermsCount = useMemo(() => {
@@ -7207,7 +7217,7 @@ function RolesAndDesignationsWorkspace() {
                   <tbody>
                     {moduleCategories.map(([category, modules]) => {
                       const allCatChecked = modules.every((mod) => {
-                        const perm = editingPermissionsRole.permissions?.[mod.id] || {}
+                        const perm = editingPermissionsRole.permissions?.[modulePermissionKey(mod)] || {}
                         return PERMISSION_ACTIONS.every((act) => perm[act.id])
                       })
 
@@ -7232,7 +7242,8 @@ function RolesAndDesignationsWorkspace() {
                           </tr>
 
                           {modules.map((mod) => {
-                            const modPerm = editingPermissionsRole.permissions?.[mod.id] || {
+                            const permissionKey = modulePermissionKey(mod)
+                            const modPerm = editingPermissionsRole.permissions?.[permissionKey] || {
                               view: false,
                               create: false,
                               edit: false,
@@ -7260,7 +7271,7 @@ function RolesAndDesignationsWorkspace() {
                                           checked={isChecked}
                                           aria-label={`${mod.name} ${act.label}`}
                                           disabled={!canEditAccess || isSavingPerms}
-                                          onChange={() => handleTogglePermission(mod.id, act.id)}
+                                          onChange={() => handleTogglePermission(permissionKey, act.id)}
                                         />
                                         <span className={`rbac-checkbox-custom-mark ${isChecked ? 'is-granted' : ''}`}>
                                           {isChecked ? <FiCheck /> : null}
@@ -7274,7 +7285,7 @@ function RolesAndDesignationsWorkspace() {
                                   <button
                                     type="button"
                                     className={`rbac-module-toggle-btn ${isAllRowActive ? 'is-all-granted' : ''}`}
-                                    disabled={!canEditAccess} onClick={() => handleToggleRowAll(mod.id)}
+                                    disabled={!canEditAccess} onClick={() => handleToggleRowAll(permissionKey)}
                                   >
                                     {isAllRowActive ? 'All Granted' : 'Toggle All'}
                                   </button>

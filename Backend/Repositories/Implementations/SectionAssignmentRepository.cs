@@ -524,13 +524,14 @@ namespace BTech.Repositories.Implementations
             var isIntakeComplete = branchIntake > 0 && totalApproved >= branchIntake;
             var prefix = ResolveRollPrefix(request.RollPrefix, academicYear.AcademicYearName, branch.BranchCode);
 
-            var existingUsedCodes = (await connection.QueryAsync<string>("""
-                SELECT code_val FROM (
-                    SELECT student_code AS code_val FROM students WHERE deleted_at IS NULL AND student_code IS NOT NULL
-                    UNION
-                    SELECT employee_user_id AS code_val FROM users WHERE deleted_at IS NULL AND employee_user_id IS NOT NULL
-                ) t WHERE code_val LIKE CONCAT(@prefix, '%');
-                """, new { prefix }, dbTx)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // Student codes and login IDs can have different MySQL collations.
+            // Combine the result sets in .NET and keep IDs reserved by unique indexes.
+            using var codeRows = await connection.QueryMultipleAsync("""
+                SELECT student_code FROM students WHERE student_code LIKE CONCAT(@prefix, '%');
+                SELECT employee_user_id FROM users WHERE employee_user_id LIKE CONCAT(@prefix, '%');
+                """, new { prefix }, dbTx);
+            var existingUsedCodes = (await codeRows.ReadAsync<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            existingUsedCodes.UnionWith(await codeRows.ReadAsync<string>());
 
             var seq = alreadyAllocatedCount + 1;
             var maxExisting = FindMaxNumericSuffix(existingUsedCodes, prefix);

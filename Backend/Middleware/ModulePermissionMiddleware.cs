@@ -385,6 +385,7 @@ public sealed class ModulePermissionMiddleware
         var resource = parts.Length > index ? parts[index] : "";
         var mapped = resource switch
         {
+            "lab-assistant" => "lab_operations",
             "campuses" or "campus-workspace" => "colleges",
             "results" or "grades" or "grade-policies" => "results",
             "marks" => "marks",

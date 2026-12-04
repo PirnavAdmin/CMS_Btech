@@ -83,6 +83,7 @@ public sealed class ModuleAccessRequest
 {
     [Range(1,long.MaxValue)] public long CollegeId { get; set; }
     [Required] public List<ModuleGrant> Permissions { get; set; } = [];
+    public bool IncludeFutureModules { get; set; }
 }
 public sealed class YearAccessRequest
 {

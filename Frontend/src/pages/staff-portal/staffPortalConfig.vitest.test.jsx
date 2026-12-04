@@ -20,6 +20,19 @@ describe('designation and department portal scoping', () => {
     expect(keysFor('Librarian')).toContain('book-issue-return')
   })
 
+  it('opens the Lab Incharge workspace and expands its shared operations grant to every lab screen', () => {
+    const navigation = getStaffPortalNavigation({
+      designation: 'Lab Incharge',
+      permissions: [{ moduleKey: 'lab_operations', canView: true }],
+    })
+    expect(navigation.map(item => item.key)).toEqual([
+      'dashboard', 'duty-roster', 'my-laboratories', 'lab-timetable', 'equipment-inventory',
+      'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection',
+    ])
+    expect(getStaffPortalNavigation({ designation: 'Non-Teaching Staff', assignedRole: 'LAB_ASSISTANT' })
+      .some(item => item.key === 'my-laboratories')).toBe(true)
+  })
+
   it('honors assigned module permissions and employee-specific department data', () => {
     const permitted = getStaffPortalNavigation({ designation: 'Lab Assistant', permissions: ['dashboard', 'my-attendance'] }).map(item => item.key)
     expect(permitted).toEqual(['dashboard', 'my-attendance'])

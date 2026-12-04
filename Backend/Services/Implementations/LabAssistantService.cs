@@ -1,0 +1,201 @@
+using System.Text.Json;
+using BTech.DTOs.LabAssistant;
+using BTech.DTOs.TimetableManagement;
+using BTech.Repositories.Interfaces;
+using BTech.Services.Interfaces;
+using System.Data.Common;
+
+namespace BTech.Services.Implementations;
+
+public sealed class LabAssistantService(ILabAssistantRepository repository, ITimetableService timetable) : ILabAssistantService
+{
+    public Task<LabWorkspaceDto> WorkspaceAsync(long collegeId, long userId, DateTime date, int days, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        Require(date.Year is >= 2000 and <= 9998, "Choose a valid timetable date.");
+        var laboratories = await repository.Laboratories(db, scope);
+        var equipment = await repository.Equipment(db, scope);
+        var stock = await repository.Stock(db, scope);
+        var stockRequests = await repository.StockRequests(db, scope);
+        var maintenance = await repository.MaintenanceRequests(db, scope);
+        var safety = await repository.SafetyItems(db, scope);
+        var safetyHistory = await repository.SafetyHistory(db, scope);
+        var sessions = new List<LabSessionDto>();
+        var practicals = new List<LabPracticalDto>();
+        for (var offset = 0; offset < days; offset++)
+        {
+            var sessionDate = date.Date.AddDays(offset);
+            foreach (var row in await Sessions(scope, sessionDate))
+            {
+                var session = new LabSessionDto(row.TimetableEntryId, sessionDate.ToString("yyyy-MM-dd"), row.ClassroomId,
+                    sessionDate.DayOfWeek.ToString(), $"{row.StartTime:hh\\:mm} - {row.EndTime:hh\\:mm}",
+                    row.StartTime, row.EndTime, row.SubjectName, row.SectionName, row.FacultyName,
+                    row.ClassroomName, row.SectionCapacity, "Scheduled");
+                sessions.Add(session);
+                var template = await Template(db, scope, row);
+                if (template == null) continue;
+                var checkedJson = await repository.CheckedSteps(db, new { scope.CollegeId, row.ClassroomId, row.TimetableEntryId, sessionDate });
+                var progress = ReadProgress(checkedJson);
+                var checklist = ReadList(template.Checklist);
+                practicals.Add(new LabPracticalDto(session.Id, session.Date, session.ClassroomId, session.Subject,
+                    session.Batch, session.Faculty, session.Lab, session.Time, session.Students,
+                    template.RequiredSystems, ReadList(template.Materials), checklist, progress.Checked,
+                    progress.Completed && checklist.All(progress.Checked.Contains) ? "Completed" :
+                    checklist.All(progress.Checked.Contains) ? "Ready" :
+                    progress.Checked.Length == 0 ? "Preparation Pending" : "In Preparation", progress.Remarks));
+            }
+        }
+        return new LabWorkspaceDto(laboratories, sessions, equipment, stock, stockRequests, maintenance, practicals, safety, safetyHistory);
+    }, ct);
+
+    public Task<LabUsageDto> StockUseAsync(long collegeId, long userId, long id, QuantityInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        await using var tx = await db.BeginTransactionAsync(ct);
+        var args = new { id, input.Quantity, scope.CollegeId, scope.RoomIdsJson, scope.UserId };
+        var updated = await repository.DecrementStock(db, args, tx);
+        if (updated == 0) throw new ContractException(409, "STOCK_UNAVAILABLE", "The item is unavailable or has insufficient stock.");
+        var usageId = await repository.InsertUsage(db, args, tx);
+        await tx.CommitAsync(ct);
+        return new LabUsageDto(usageId);
+    }, ct);
+
+    public Task<LabSavedDto> StockRequestAsync(long collegeId, long userId, long id, StockRequestInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        var reason = input.Reason.Trim();
+        Require(reason.Length >= 5, "Enter a reason of at least five characters.");
+        var inserted = await repository.InsertStockRequest(db, new { id, input.Quantity, reason, scope.CollegeId, scope.RoomIdsJson, scope.UserId });
+        Found(inserted > 0);
+        return new LabSavedDto(inserted, "Pending review");
+    }, ct);
+
+    public Task<LabSavedDto> MaintenanceAsync(long collegeId, long userId, MaintenanceInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        var description = input.Description.Trim();
+        Require(description.Length >= 8 && input.Priority is "Low" or "Medium" or "High" or "Critical",
+            "Enter a valid priority and an issue description of at least eight characters.");
+        var (imageType, imageData) = await ReadPhoto(input.Photo, ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        var args = new { input.EquipmentId, input.Priority, description, imageType, imageData, scope.CollegeId, scope.RoomIdsJson, scope.UserId };
+        var equipment = await repository.LockEquipment(db, args, tx);
+        Found(equipment.HasValue);
+        var id = await repository.InsertMaintenance(db, args, tx);
+        await repository.MarkEquipmentDamaged(db, args, tx);
+        await tx.CommitAsync(ct);
+        return new LabSavedDto(id, "Pending");
+    }, ct);
+
+    public Task<LabChecklistDto> PracticalAsync(long collegeId, long userId, long id, PracticalInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        Require(input.Date.Year is >= 2000 and <= 9998, "Choose a valid session date.");
+        var row = (await Sessions(scope, input.Date.Date)).SingleOrDefault(item => item.TimetableEntryId == id);
+        Found(row != null);
+        var template = await Template(db, scope, row!);
+        Found(template != null);
+        var allowed = ReadList(template!.Checklist);
+        var steps = input.Checked.Distinct(StringComparer.Ordinal).ToArray();
+        Require(steps.All(allowed.Contains), "The checklist contains an unknown step.");
+        var sessionDate = input.Date.Date;
+        var previous = ReadProgress(await repository.CheckedSteps(db,
+            new { scope.CollegeId, row!.ClassroomId, row.TimetableEntryId, sessionDate }));
+        var allChecked = allowed.All(steps.Contains);
+        Require(input.Completed != true || allChecked, "Check every preparation step before marking the session complete.");
+        var progress = new PracticalProgress(steps, input.Remarks?.Trim() ?? previous.Remarks,
+            allChecked && (input.Completed ?? previous.Completed));
+        await repository.SaveProgress(db, new { scope.CollegeId, row.ClassroomId, id, date = sessionDate,
+            steps = JsonSerializer.Serialize(progress), scope.UserId });
+        return new LabChecklistDto(id, steps);
+    }, ct);
+
+    public Task<LabPhoto> MaintenancePhotoAsync(long collegeId, long userId, long id, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        var photo = await repository.MaintenancePhoto(db, new { id, scope.CollegeId, scope.RoomIdsJson });
+        Found(photo != null);
+        return new LabPhoto(photo!.ContentType, photo.Bytes);
+    }, ct);
+
+    public Task<LabSavedDto> InspectionAsync(long collegeId, long userId, InspectionInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        Found(scope.RoomIds.Contains(input.ClassroomId));
+        Require(input.Period is "Daily" or "Monthly", "Choose Daily or Monthly inspection.");
+        InspectionResult[] results;
+        try
+        {
+            results = JsonSerializer.Deserialize<InspectionResult[]>(input.Results, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+        }
+        catch (JsonException)
+        {
+            throw new ContractException(400, "INVALID_RESULTS", "Provide valid checklist results.");
+        }
+        var ids = await repository.SafetyItemIds(db, new { scope.CollegeId, input.ClassroomId });
+        Require(results.Length > 0 && results.All(item => item is not null &&
+                item.Status is "Pass" or "Attention" or "Critical" && (item.Note?.Length ?? 0) <= 1000)
+            && ids.Order().SequenceEqual(results.Select(item => item.ItemId).Order()),
+            "Provide one valid result for each laboratory checklist item.");
+        var (imageType, imageData) = await ReadPhoto(input.Photo, ct);
+        var status = results.Any(item => item.Status == "Critical") ? "Critical issue reported" : "Submitted for supervisor review";
+        var id = await repository.InsertInspection(db, new { scope.CollegeId, input.ClassroomId, scope.UserId, input.Period, status,
+                results = JsonSerializer.Serialize(results, new JsonSerializerOptions(JsonSerializerDefaults.Web)), imageType, imageData });
+        return new LabSavedDto(id, status);
+    }, ct);
+
+    public Task<LabInspectionDetailsDto> InspectionDetailsAsync(long collegeId, long userId, long id, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        var record = await repository.InspectionDetails(db, new { id, scope.CollegeId, scope.RoomIdsJson });
+        Found(record != null);
+        using var results = JsonDocument.Parse(record!.Results);
+        return new LabInspectionDetailsDto(record.Id, record.ClassroomId, record.Date, record.InspectorId,
+            record.Period, record.Status, record.HasEvidence, results.RootElement.Clone());
+    }, ct);
+
+    public Task<LabPhoto> InspectionPhotoAsync(long collegeId, long userId, long id, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        var photo = await repository.InspectionPhoto(db, new { id, scope.CollegeId, scope.RoomIdsJson });
+        Found(photo != null);
+        return new LabPhoto(photo!.ContentType, photo.Bytes);
+    }, ct);
+
+    private async Task<IEnumerable<TimetableViewRowDto>> Sessions(LabAssistantScope scope, DateTime date)
+    {
+        if (scope.RoomIds.Length == 0) return [];
+        var response = await timetable.GetOccurrencesAsync(date, null, null, null, scope.CollegeId, false);
+        return response.Classes.Where(row => row.ClassroomId.HasValue && scope.RoomIds.Contains(row.ClassroomId.Value));
+    }
+
+    private Task<PracticalTemplate?> Template(DbConnection db, LabAssistantScope scope, TimetableViewRowDto row) =>
+        repository.PracticalTemplate(db, new { scope.CollegeId, row.ClassroomId, row.SubjectId });
+
+    private static string[] ReadList(string? json) =>
+        json == null ? [] : JsonSerializer.Deserialize<string[]>(json) ?? [];
+
+    private sealed record PracticalProgress(string[] Checked, string Remarks, bool Completed);
+
+    private static PracticalProgress ReadProgress(string? json)
+    {
+        if (json == null) return new([], string.Empty, false);
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.ValueKind == JsonValueKind.Array
+            ? new(ReadList(json), string.Empty, false)
+            : document.RootElement.Deserialize<PracticalProgress>() ?? new([], string.Empty, false);
+    }
+
+    private static async Task<(string? Type, byte[]? Data)> ReadPhoto(IFormFile? photo, CancellationToken ct)
+    {
+        if (photo == null) return (null, null);
+        Require(photo.Length is > 0 and <= LabAssistantUploadLimits.PhotoBytes, "Upload a JPEG or PNG of up to 2 MB.");
+        using var stream = new MemoryStream();
+        await photo.CopyToAsync(stream, ct);
+        var bytes = stream.ToArray();
+        if (bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xd8, 0xff })) return ("image/jpeg", bytes);
+        if (bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return ("image/png", bytes);
+        throw new ContractException(400, "INVALID_PHOTO", "Upload a JPEG or PNG image.");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new ContractException(400, "INVALID_LAB_REQUEST", message);
+    }
+
+    private static void Found(bool condition)
+    {
+        if (!condition) throw new ContractException(404, "LAB_RECORD_NOT_FOUND", "The assigned laboratory record was not found.");
+    }
+}
