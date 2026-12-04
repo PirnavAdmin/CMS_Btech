@@ -1917,8 +1917,18 @@ export const announcementsApi = {
   markRead: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/read`), params), { method: 'PATCH' })),
   markAllRead: async params => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/read-all'), params), { method: 'PATCH' })),
   listManage: async params => listData(await request(withQuery(endpoint('/api/v1/announcements/manage'), params))),
-  create: async (payload, params) => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/manage'), params), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
-  update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
+  previewReferenceNo: async params => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/manage/reference-preview'), params))),
+  downloadAttachment: async (id, { attachmentId, collegeId, disposition = 'attachment', manage = false } = {}) => {
+    const cleanId = requiredId(id, 'Announcement ID')
+    const base = manage ? `/api/v1/announcements/manage/${cleanId}/attachment` : `/api/v1/announcements/${cleanId}/attachment`
+    return blobRequest(withQuery(endpoint(base), {
+      ...(attachmentId ? { attachmentId: Number(attachmentId) } : {}),
+      ...(collegeId ? { collegeId: Number(collegeId) } : {}),
+      disposition,
+    }))
+  },
+  create: async (payload, params) => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/manage'), params), payload instanceof FormData ? { method: 'POST', body: payload } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
+  update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), payload instanceof FormData ? { method: 'PUT', body: payload } : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   updateStatus: async (id, status, collegeId) => normalizeRecord(await request(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}/status`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(collegeId ? { collegeId: Number(collegeId) } : {}) }) })),
   remove: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'DELETE' })),
 }

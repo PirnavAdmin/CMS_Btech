@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiStar, FiX } from 'react-icons/fi'
+import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiStar, FiX } from 'react-icons/fi'
 import { API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi } from '../../api/apiEndpoints'
+import AnnouncementPdfActions from '../../components/AnnouncementPdfActions'
 import './student-announcements.css'
 
 const TABS = [['all', 'All Announcements'], ['holiday', 'Holidays'], ['important', 'Important'], ['academic', 'Academic'], ['examination', 'Examinations'], ['events', 'Events'], ['general', 'General']]
@@ -91,7 +92,7 @@ function AnnouncementDetails({ record, onClose }) {
     <div className="sa-badges"><Badge type="category" value={category(record)} /><Badge type="priority" value={priority(record)} /><Badge type="status" value={statusOf(record)} /></div>
     <dl className="sa-detail-grid">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{text(value)}</dd></div>)}</dl>
     <section className="sa-description"><h3>Description</h3><div>{description(record) || <span className="sa-muted">No description provided.</span>}</div></section>
-    {files.length > 0 && <section className="sa-attachments"><h3>Attachments</h3>{files.map((file, index) => { const href = fileUrl(file), name = file.fileName || file.originalName || file.name || 'Attachment', size = fileSize(file.fileSize ?? file.sizeBytes ?? file.size); return <article key={file.attachmentId ?? file.id ?? index}><FiFileText /><div><strong>{name}</strong><small>{text(file.fileType || file.contentType || file.extension)}{size ? ` · ${size}` : ''}{file.uploadedAt ? ` · Uploaded ${dateLabel(file.uploadedAt)}` : ''}</small></div>{href ? <div className="sa-file-actions"><a className="sa-button sa-button--small" href={href} target="_blank" rel="noreferrer">View</a><a className="sa-button sa-button--small" href={href} download={name}><FiDownload /> Download</a></div> : <small className="sa-file-unavailable">File unavailable</small>}</article> })}</section>}
+    {files.length > 0 && <section className="sa-attachments"><h3>Attachments</h3>{files.map((file, index) => { const noticeId = record.announcementId ?? record.id, name = file.fileName || file.originalName || file.name || 'Attachment', size = fileSize(file.fileSize ?? file.sizeBytes ?? file.size); return <article key={file.attachmentId ?? file.id ?? index}><FiFileText /><div><strong>{name}</strong><small>{text(file.fileType || file.contentType || file.extension)}{size ? ` · ${size}` : ''}{file.uploadedAt ? ` · Uploaded ${dateLabel(file.uploadedAt)}` : ''}</small></div>{noticeId && (file.attachmentId ?? file.id ?? file.downloadUrl ?? file.viewUrl) ? <div className="sa-file-actions"><AnnouncementPdfActions announcementId={noticeId} attachment={file} buttonClassName="sa-button sa-button--small" /></div> : <small className="sa-file-unavailable">File unavailable</small>}</article> })}</section>}
     <footer><button className="sa-button sa-button--primary" onClick={onClose}>Close</button></footer>
   </section></div>
 }

@@ -78,11 +78,21 @@
 .meetings-form label { align-content: start; }
 .meetings-full { grid-column: 1 / -1; }
 .meetings-form small, .meetings-error { color: var(--danger); font-size: 12px; }
-.meetings-hint { font-size: 12px; color: var(--text-muted); }
+.meetings-form small.meetings-hint, .meetings-hint { font-size: 12px; color: var(--text-muted); }
 .meetings-dialog .shared-view-dialog__footer { flex-shrink: 0; justify-content: flex-end; gap: 8px; }
 .meetings-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .meetings-details dt { font-size: 12px; color: var(--text-secondary); }
 .meetings-details dd { margin: 4px 0 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.meetings-readonly-input { background: var(--table-head); color: var(--text-secondary); cursor: default; }
+.meetings-pdf-field { display: grid; gap: 6px; }
+.meetings-pdf-field > label { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.meetings-pdf-box { padding: 10px 12px; border: 1px dashed var(--border); border-radius: 8px; background: var(--input-bg); }
+.meetings-pdf-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.meetings-pdf-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.meetings-pdf-meta { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.meetings-pdf-meta strong { overflow-wrap: anywhere; }
+.meetings-pdf-meta small { color: var(--text-muted); font-size: 12px; }
+.meetings-pdf-controls, .announcement-pdf-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 @media(max-width:760px) {
   .meetings-calendar { padding: 10px; }
   .meetings-month .meetings-day { min-height: 50px; padding: 3px; }

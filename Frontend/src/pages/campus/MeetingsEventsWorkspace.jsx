@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FiChevronLeft, FiChevronRight, FiPlus, FiSearch } from 'react-icons/fi'
+import { FiChevronLeft, FiChevronRight, FiFileText, FiPlus, FiSearch, FiTrash2, FiUpload } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
@@ -7,13 +7,15 @@ import FilterPanel from '../../components/FilterPanel'
 import ExportMenu from '../../components/ExportMenu'
 import TablePagination from '../../components/TablePagination'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
+import AnnouncementPdfActions, { formatPdfBytes } from '../../components/AnnouncementPdfActions'
+import { announcementsApi } from '../../api/apiEndpoints'
 import { useAcademic } from '../../context/AcademicContext'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import useScopedModule from '../../services/useScopedModule'
 import * as api from '../../services/scopedModulesService'
 import academicService from '../../services/academicService'
 import roomService from '../../services/roomService'
-import { localDay, validateActivity } from '../../utils/meetingSchedule'
+import { localDay, validateActivity, validateAnnouncementPdf } from '../../utils/meetingSchedule'
 import './MeetingsEventsWorkspace.css'
 
 const empty = { meetings: [], events: [], announcements: [], registrations: [], attendance: [], minutes: [] }
@@ -44,7 +46,7 @@ const audienceOptions = [
 const columns = {
   meetings: [['title', 'Meeting Title'], ['start', 'Date & Time'], ['department', 'Department'], ['venue', 'Venue'], ['organizer', 'Organizer'], ['status', 'Status']],
   events: [['title', 'Event Name'], ['category', 'Category'], ['start', 'Date & Time'], ['venue', 'Venue'], ['places', 'Registrations / Capacity'], ['status', 'Status']],
-  announcements: [['title', 'Notice / Circular'], ['category', 'Category'], ['audienceLabel', 'Audience'], ['scheduleSummary', 'Schedule / Holiday'], ['priority', 'Priority'], ['status', 'Status'], ['readSummary', 'Reads']],
+  announcements: [['title', 'Notice / Circular'], ['referenceNo', 'Circular / Ref No.'], ['category', 'Category'], ['audienceLabel', 'Audience'], ['scheduleSummary', 'Schedule / Holiday'], ['priority', 'Priority'], ['status', 'Status'], ['readSummary', 'Reads']],
   registrations: [['studentName', 'Participant Name'], ['participantCode', 'Student / Faculty ID'], ['eventTitle', 'Event'], ['department', 'Department'], ['registeredAt', 'Registration Date'], ['status', 'Status']],
 }
 
@@ -160,6 +162,9 @@ function Workspace({ academic }) {
           validTill: isHolidayPreset ? `${holidayDefault}T23:59` : '',
           status: 'ACTIVE',
           description: '',
+          examScheduleFile: null,
+          removeAttachment: false,
+          attachments: [],
         },
       })
       return
@@ -183,6 +188,9 @@ function Workspace({ academic }) {
           publishedOn: row.publishedOn?.slice(0, 16) || localNowMinute(),
           validTill: row.validTill?.slice(0, 16) || '',
           status: row.rawStatus || (row.status === 'Archived' ? 'ARCHIVED' : row.status === 'Draft' ? 'DRAFT' : row.status === 'Scheduled' ? 'SCHEDULED' : 'ACTIVE'),
+          examScheduleFile: null,
+          removeAttachment: false,
+          attachments: Array.isArray(row.attachments) ? row.attachments : [],
         },
       })
       return
@@ -314,6 +322,28 @@ function Workspace({ academic }) {
             ['Message / Circular', detail.description],
           ]
         : detail.kind ? [['Date & Time', dateTime(detail.start)], ['Ends', dateTime(detail.end)], ['Category', detail.category], ['Department', detail.department], ['Venue', detail.venue], ['Organizer', detail.organizer], ['Status', detail.status], ['Agenda / Description', detail.agenda || detail.description]] : [['Participant', detail.studentName], ['Event', detail.eventTitle], ['Registered', dateTime(detail.registeredAt)], ['Status', detail.status]]).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{text(value)}</dd></div>)}
+      {detail.kind === 'announcement' && Array.isArray(detail.attachments) && detail.attachments.length > 0 && (
+        <div className="meetings-full meetings-attachment-detail">
+          <dt>Examination Schedule PDF</dt>
+          <dd>
+            {detail.attachments.map((att, index) => (
+              <div key={att.attachmentId ?? index} className="meetings-pdf-row">
+                <span className="meetings-pdf-meta">
+                  <FiFileText aria-hidden="true" />
+                  <strong>{att.fileName || att.originalName || 'Examination Schedule.pdf'}</strong>
+                  {att.fileSize ? <small>({formatPdfBytes(att.fileSize)})</small> : null}
+                </span>
+                <AnnouncementPdfActions
+                  announcementId={detail.announcementId || detail.id}
+                  attachment={att}
+                  collegeId={collegeId}
+                  manage
+                />
+              </div>
+            ))}
+          </dd>
+        </div>
+      )}
       {detail.kind === 'meeting' && data.minutes.filter(row => String(row.meetingId) === String(detail.id)).map(row => <div key={row.id}><dt>{row.title || 'Minutes'}</dt><dd>{row.minutes}</dd>{canAction(path, 'edit') && <button onClick={() => { setDetail(null); setEditor({ kind: 'minute', old: row, form: row }) }}>Edit minutes</button>}</div>)}
     </dl></ViewDialog>}
     {confirmation && <ViewDialog title={confirmation._deleteAnnouncement ? 'Delete announcement' : confirmation.kind === 'announcement' ? 'Archive announcement' : 'Cancel record'} className="meetings-dialog" busy={state.saving} showExport={false} onClose={() => setConfirmation(null)} footerContent={<><button disabled={state.saving} onClick={() => setConfirmation(null)}>Keep record</button><button className="meetings-primary" disabled={state.saving} onClick={cancel}>{state.saving ? 'Saving…' : confirmation._deleteAnnouncement ? 'Delete' : confirmation.kind === 'announcement' ? 'Archive' : 'Confirm cancellation'}</button></>}><p>{confirmation._deleteAnnouncement ? `Permanently remove "${confirmation.title}" from all user portals?` : `${confirmation.kind === 'announcement' ? 'Archive' : 'Cancel'} ${confirmation.title || confirmation.studentName}?`}</p>{state.saveError && <p role="alert">{state.saveError}</p>}</ViewDialog>}
@@ -371,9 +401,65 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
   const [error, setError] = useState('')
   const [validationIssues, setValidationIssues] = useState([])
   const [submitting, setSubmitting] = useState(false)
+  const [refPreview, setRefPreview] = useState('')
+  const pdfInputRef = useRef(null)
   const busy = saving || submitting
   const lock = useRef(false)
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
+
+  useEffect(() => {
+    if (kind !== 'announcement' || old || !scope?.collegeId) return
+    let active = true
+    announcementsApi.previewReferenceNo({
+      collegeId: scope.collegeId,
+      ...(scope.academicYearId ? { academicYearId: scope.academicYearId } : {}),
+      category: form.category || 'General',
+      ...(form.publishedOn ? { publishedOn: form.publishedOn } : {}),
+    })
+      .then(result => {
+        if (active && result?.referenceNo) setRefPreview(result.referenceNo)
+      })
+      .catch(() => {
+        if (active) setRefPreview('')
+      })
+    return () => { active = false }
+  }, [kind, old, scope?.collegeId, scope?.academicYearId, form.category, form.publishedOn])
+
+  const existingAttachment = !form.removeAttachment && Array.isArray(form.attachments) && form.attachments.length > 0
+    ? form.attachments[0]
+    : null
+  const activePdfName = form.examScheduleFile?.name || existingAttachment?.fileName || existingAttachment?.originalName || ''
+  const activePdfSize = form.examScheduleFile?.size ?? existingAttachment?.fileSize ?? null
+
+  const handlePdfSelect = event => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const fileError = validateAnnouncementPdf(file)
+    if (fileError) {
+      setErrors(current => ({ ...current, attachment: fileError }))
+      return
+    }
+    setErrors(current => {
+      const next = { ...current }
+      delete next.attachment
+      return next
+    })
+    setForm(current => ({ ...current, examScheduleFile: file, removeAttachment: false }))
+  }
+
+  const handlePdfRemove = () => {
+    setErrors(current => {
+      const next = { ...current }
+      delete next.attachment
+      return next
+    })
+    setForm(current => ({
+      ...current,
+      examScheduleFile: null,
+      removeAttachment: Boolean(old && Array.isArray(old.attachments) && old.attachments.length > 0),
+    }))
+  }
   const field = (key, name, attributes = {}) => <label>{name}<input {...attributes} value={form[key] ?? ''} onChange={event => set(key, event.target.value)} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `activity-${key}-error` : undefined} />{errors[key] && <small id={`activity-${key}-error`} role="alert">{errors[key]}</small>}</label>
   const submit = async event => {
     event.preventDefault()
@@ -447,7 +533,65 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
           }))
         }}>{audienceOptions.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}</select></label>
         <label>Priority<select value={form.priority || 'Medium'} onChange={event => set('priority', event.target.value)}>{['High', 'Medium', 'Low'].map(item => <option key={item} value={item}>{item}</option>)}</select></label>
-        {field('referenceNo', 'Circular / Reference No.', { maxLength: 80, placeholder: 'e.g. CIR/2026-27/014' })}
+        <label>
+          Circular / Reference No.
+          <input
+            readOnly
+            aria-readonly="true"
+            className="meetings-readonly-input"
+            value={old ? (old.referenceNo || form.referenceNo || '—') : (refPreview || 'Auto-generated on publish')}
+          />
+          <small className="meetings-hint">
+            {old ? 'Existing circular number is preserved on edit.' : 'Auto-generated on publish (unique sequence assigned on save).'}
+          </small>
+        </label>
+        {form.category === 'Examination' && (
+          <div className="meetings-full meetings-pdf-field">
+            <label>Examination Schedule PDF *</label>
+            <input
+              ref={pdfInputRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              aria-label="Examination Schedule PDF"
+              hidden
+              onChange={handlePdfSelect}
+            />
+            <div className="meetings-pdf-box">
+              {activePdfName ? (
+                <div className="meetings-pdf-row">
+                  <span className="meetings-pdf-meta">
+                    <FiFileText aria-hidden="true" />
+                    <strong>{activePdfName}</strong>
+                    {activePdfSize != null && <small>({formatPdfBytes(activePdfSize)})</small>}
+                  </span>
+                  <div className="meetings-pdf-controls">
+                    <AnnouncementPdfActions
+                      announcementId={old?.announcementId || old?.id}
+                      attachment={existingAttachment}
+                      collegeId={scope.collegeId}
+                      manage
+                      localFile={form.examScheduleFile}
+                    />
+                    <button type="button" onClick={() => pdfInputRef.current?.click()}>
+                      <FiUpload aria-hidden="true" /> Replace
+                    </button>
+                    <button type="button" onClick={handlePdfRemove}>
+                      <FiTrash2 aria-hidden="true" /> Remove
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="meetings-pdf-empty">
+                  <button type="button" onClick={() => pdfInputRef.current?.click()}>
+                    <FiUpload aria-hidden="true" /> Upload Examination Schedule PDF
+                  </button>
+                  <span className="meetings-hint">PDF only, up to 10 MB. Required before publishing.</span>
+                </div>
+              )}
+            </div>
+            {errors.attachment && <small role="alert">{errors.attachment}</small>}
+          </div>
+        )}
         <div>
           {field('publishedOn', 'Publish Date & Time *', { type: 'datetime-local', required: true })}
           <div className="meetings-preset-row">
