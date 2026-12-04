@@ -3850,9 +3850,11 @@
 
 #root .faculty-portal-shell .fw-timetable-table-scroll {
   width: 100%;
+  max-width: 100%;
   min-width: 0;
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: 13px;
   background: var(--surface);
@@ -3862,8 +3864,8 @@
 
 #root .faculty-portal-shell .fw-timetable-table {
   display: table;
-  width: max(100%, 1100px);
-  min-width: 1100px;
+  width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   border-collapse: separate;
   border-spacing: 0;
@@ -3889,24 +3891,9 @@
   font-size: 10px;
   font-weight: 800;
   letter-spacing: .075em;
-  text-align: left;
+  text-align: center;
   text-transform: uppercase;
 }
-
-#root .faculty-portal-shell .fw-timetable-table th:first-child { width: 11%; }
-#root .faculty-portal-shell .fw-timetable-table th:nth-child(2) { width: 14%; }
-#root .faculty-portal-shell .fw-timetable-table th:nth-child(3) { width: 24%; }
-#root .faculty-portal-shell .fw-timetable-table th:nth-child(4) { width: 14%; }
-#root .faculty-portal-shell .fw-timetable-table th:nth-child(5) { width: 16%; }
-#root .faculty-portal-shell .fw-timetable-table th:nth-child(6) { width: 11%; }
-#root .faculty-portal-shell .fw-timetable-table th:nth-child(7) { width: 10%; }
-
-#root .faculty-portal-shell .fw-timetable-table.is-day-mode th:first-child { width: 14%; }
-#root .faculty-portal-shell .fw-timetable-table.is-day-mode th:nth-child(2) { width: 29%; }
-#root .faculty-portal-shell .fw-timetable-table.is-day-mode th:nth-child(3) { width: 15%; }
-#root .faculty-portal-shell .fw-timetable-table.is-day-mode th:nth-child(4) { width: 17%; }
-#root .faculty-portal-shell .fw-timetable-table.is-day-mode th:nth-child(5) { width: 13%; }
-#root .faculty-portal-shell .fw-timetable-table.is-day-mode th:nth-child(6) { width: 12%; }
 
 #root .faculty-portal-shell .fw-timetable-table td {
   padding: 13px 14px;
@@ -3916,6 +3903,7 @@
   line-height: 1.45;
   vertical-align: middle;
   overflow-wrap: anywhere;
+  text-align: center;
 }
 
 #root .faculty-portal-shell .fw-timetable-table tbody tr:last-child td {
@@ -3961,6 +3949,7 @@
 
 #root .faculty-portal-shell .fw-schedule-day {
   display: inline-grid;
+  justify-items: center;
   gap: 3px;
   color: var(--text-primary);
   font-weight: 750;
@@ -3979,9 +3968,10 @@
 #root .faculty-portal-shell .fw-schedule-time-cell,
 #root .faculty-portal-shell .fw-schedule-subject {
   display: grid;
-  justify-items: start;
+  justify-items: center;
   gap: 5px;
   min-width: 0;
+  margin-inline: auto;
 }
 
 #root .faculty-portal-shell .fw-schedule-subject {
@@ -4024,9 +4014,9 @@
 }
 
 #root .faculty-portal-shell .fw-schedule-metadata {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr);
-  align-items: start;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
   min-width: 0;
   max-width: none;
@@ -4063,6 +4053,7 @@
   color: var(--text-secondary);
   font-size: 10px;
   font-weight: 700;
+  margin-inline: auto;
 }
 
 #root .faculty-portal-shell .fw-schedule-attendance {

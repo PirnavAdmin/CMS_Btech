@@ -28,7 +28,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
   const location = useLocation()
   const { canView } = useScreenAccess()
   const navigationRef = useRef(null)
-  const pendingNavigationScroll = useRef(null)
+  const activeMenuItemRef = useRef(null)
   const sidebarMounted = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
@@ -41,6 +41,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
     ...additionalScreens.filter(([path]) => canView(path)),
   ]
   const sidebarNav = nav.filter(([key]) => facultySidebarKeys.has(key))
+  const sidebarMenuSignature = sidebarNav.map(([key]) => key).join('|')
   const results = query.trim()
     ? nav.filter(([, label]) => label.toLowerCase().includes(query.trim().toLowerCase()))
     : []
@@ -53,30 +54,23 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
   useLayoutEffect(() => {
     const navigation = navigationRef.current
     if (!navigation) return
-    const previousBehavior = navigation.style.scrollBehavior
-    navigation.style.scrollBehavior = 'auto'
     if (!sidebarMounted.current) {
       try { navigation.scrollTop = Number(sessionStorage.getItem(SIDEBAR_SCROLL_STORAGE_KEY)) || 0 } catch { /* Storage may be unavailable in restricted browsing contexts. */ }
       sidebarMounted.current = true
-    } else if (pendingNavigationScroll.current !== null && navigation.scrollTop !== pendingNavigationScroll.current) {
-      navigation.scrollTop = pendingNavigationScroll.current
     }
-    const activeLink = navigation.querySelector('.faculty-shell-link[aria-current="page"]')
-    if (activeLink) {
+    const activeLink = activeMenuItemRef.current
+    if (activeLink && navigation.contains(activeLink)) {
       const navBounds = navigation.getBoundingClientRect()
       const linkBounds = activeLink.getBoundingClientRect()
-      if (linkBounds.top < navBounds.top) navigation.scrollTop += linkBounds.top - navBounds.top
-      else if (linkBounds.bottom > navBounds.bottom) navigation.scrollTop += linkBounds.bottom - navBounds.bottom
+      const viewportTop = navBounds.top + navigation.clientTop
+      const viewportBottom = viewportTop + navigation.clientHeight
+      if (linkBounds.top < viewportTop || linkBounds.bottom > viewportBottom) {
+        activeLink.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      }
     }
-    try { sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(navigation.scrollTop)) } catch { /* The sidebar remains usable without session storage. */ }
-    pendingNavigationScroll.current = null
-    requestAnimationFrame(() => {
-      if (navigation.isConnected) navigation.style.scrollBehavior = previousBehavior
-    })
-  }, [location.pathname])
+  }, [location.pathname, sidebarMenuSignature])
 
   const rememberNavigationScroll = event => {
-    if (pendingNavigationScroll.current !== null) return
     try { sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(event.currentTarget.scrollTop)) } catch { /* The sidebar remains usable without session storage. */ }
   }
 
@@ -85,7 +79,6 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
     if (!navigation) return
     const position = navigation.scrollTop
     try { sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(position)) } catch { /* The sidebar remains usable without session storage. */ }
-    if (event.currentTarget.pathname !== location.pathname) pendingNavigationScroll.current = position
   }
 
   return <div className={`faculty-portal-shell${collapsed ? ' is-sidebar-collapsed' : ''}`}>
@@ -99,7 +92,12 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
       </div>
       <nav ref={navigationRef} onScroll={rememberNavigationScroll} className="faculty-shell-navigation">
         <p className="faculty-shell-section-label">My workspace</p>
-        {sidebarNav.map(([key, label]) => { const Icon = sidebarIcons[key] || FiGrid; return <NavLink key={key} to={`/faculty-portal/${key}`} onClick={event => { preserveNavigationScroll(event); setMenuOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `faculty-shell-link${isActive ? ' is-active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink> })}
+        {sidebarNav.map(([key, label]) => {
+          const Icon = sidebarIcons[key] || FiGrid
+          const path = key.startsWith('/') ? key : `/faculty-portal/${key}`
+          const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')
+          return <NavLink key={key} to={path} end onClick={event => { preserveNavigationScroll(event); setMenuOpen(false); setQuery('') }} title={collapsed ? label : undefined} ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} className={({ isActive }) => `faculty-shell-link${isActive ? ' is-active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink>
+        })}
       </nav>
     </aside>
     <div className="faculty-shell-main">

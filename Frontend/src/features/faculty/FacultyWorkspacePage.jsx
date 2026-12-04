@@ -352,6 +352,9 @@ function TimetableScreen({ data }) {
         <div className="fw-timetable-table-scroll">
           <table className={`fw-timetable-table${mode === 'Day' ? ' is-day-mode' : ''}`}>
             <caption>Faculty classes with schedule, subject, section, room, and attendance links</caption>
+            <colgroup>
+              {(mode === 'Day' ? ['17%', '22%', '17%', '16%', '14%', '14%'] : ['12%', '15%', '19%', '15%', '15%', '12%', '12%']).map((width, index) => <col key={index} style={{ width }} />)}
+            </colgroup>
             <thead>
               <tr>
                 {mode !== 'Day' && <th scope="col">Day</th>}

@@ -1,8 +1,8 @@
 import Link from '../components/portals/PermissionLink.jsx'
 import { useScreenAccess } from '../auth/ScreenAccess.jsx'
 import { additionalScreens } from '../auth/screenPermissions.js'
-import { useEffect, useRef, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { FiBell, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiClock, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit3, FiFileText, FiGrid, FiLogOut, FiMenu, FiMessageSquare, FiSearch, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
 import { getAuthStorage, getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth.js'
@@ -32,6 +32,9 @@ const navigationIcons = {
 export default function PortalLayout({ children, title, screen }) {
   const { t } = useLanguage()
   const role = getUserRole(), navigate = useNavigate()
+  const location = useLocation()
+  const navigationRef = useRef(null)
+  const activeMenuItemRef = useRef(null)
   const breadcrumbTitle = title || (role === 'faculty' ? facultyNavigation.find(([key]) => key === screen)?.[1] : '')
   const { canView } = useScreenAccess()
   const [open, setOpen] = useState(false), [logout, setLogout] = useState(false)
@@ -50,6 +53,7 @@ export default function PortalLayout({ children, title, screen }) {
   const allNav = role === 'faculty' ? facultyNavigation : role === 'student' ? studentNavigation : role === 'staff' ? [['dashboard', 'Dashboard'], ['profile', 'My Profile']] : [['users', 'Permissions']]
   const nav = [...allNav.filter(([key]) => canView(`/${role}-portal/${key}`)), ...(['faculty', 'staff'].includes(role) ? additionalScreens.filter(([path]) => canView(path)) : [])]
   const sidebarNav = nav.filter(([key]) => role === 'faculty' ? facultySidebarKeys.has(key) : role === 'student' ? key !== 'profile' : key !== 'notifications')
+  const sidebarMenuSignature = sidebarNav.map(([key]) => key).join('|')
   const base = role === 'admin' ? '/roles-designations' : `/${role}-portal`
   const storage = getAuthStorage()
   const name = studentProfile?.fullName || storage?.getItem('btech-user-name') || role
@@ -58,6 +62,18 @@ export default function PortalLayout({ children, title, screen }) {
   const roleDisplayName = getUserRoleDisplayName()
   const profileUrl = role === 'admin' ? base : `${base}/profile`
   const destination = key => key.startsWith('/') ? key : role === 'admin' ? base : `${base}/${key}`
+  useLayoutEffect(() => {
+    const navigation = navigationRef.current
+    const activeLink = activeMenuItemRef.current
+    if (!navigation || !activeLink || !navigation.contains(activeLink)) return
+    const navigationBounds = navigation.getBoundingClientRect()
+    const linkBounds = activeLink.getBoundingClientRect()
+    const visibleTop = navigationBounds.top + navigation.clientTop
+    const visibleBottom = visibleTop + navigation.clientHeight
+    if (linkBounds.top < visibleTop || linkBounds.bottom > visibleBottom) {
+      activeLink.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }, [location.pathname, sidebarMenuSignature])
   const results = query.trim() ? nav.filter(([, label]) => label.toLowerCase().includes(query.trim().toLowerCase())) : []
   const toggleCollapse = () => setCollapsed(value => { localStorage.setItem('pirnav-sidebar-collapsed', String(!value)); return !value })
 
@@ -65,9 +81,11 @@ export default function PortalLayout({ children, title, screen }) {
     <button className={`sidebar-scrim ${open ? 'is-visible' : ''}`} onClick={() => setOpen(false)} aria-label="Close navigation" tabIndex={open ? 0 : -1} />
     <aside className={`sidebar ${open ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`} aria-label="Portal navigation">
       <div className="sidebar-brand"><span className="sidebar-brand__mark" aria-hidden="true"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong>{isPortalPreview() ? 'Campus Preview' : studentProfile?.collegeName || 'Digital Campus'}</strong><span className="sidebar-brand__subtitle">{role === 'faculty' ? 'Teaching Faculty' : role} Portal</span></div><button className="sidebar-collapse" onClick={toggleCollapse} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button><button className="sidebar-close" onClick={() => setOpen(false)} aria-label="Close navigation"><FiX /></button></div>
-      <nav className="sidebar-navigation"><p className="sidebar-section-label">{t('My workspace')}</p>{sidebarNav.map(([key, label]) => {
+      <nav ref={navigationRef} className="sidebar-navigation"><p className="sidebar-section-label">{t('My workspace')}</p>{sidebarNav.map(([key, label]) => {
         const [Icon, tone] = navigationIcons[key] || [FiGrid, 'blue']
-        return <NavLink key={key} to={destination(key)} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{t(label)}</span></NavLink>
+        const path = destination(key)
+        const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')
+        return <NavLink key={key} to={path} end ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{t(label)}</span></NavLink>
       })}</nav>
     </aside>
     <div className="portal-content"><header className="dashboard-header">
