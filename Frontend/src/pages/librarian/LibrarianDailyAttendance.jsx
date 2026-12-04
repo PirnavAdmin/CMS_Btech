@@ -150,17 +150,19 @@ export default function LibrarianDailyAttendance() {
       setServerApprovedLeaves(null)
       setServerConflicts(null)
       setProfile(null)
-      setFeedback({ error: attRes.reason?.message || 'Unable to load attendance records.', notice: '' })
+      const attMsg = attRes.reason?.status === 404
+        ? 'Librarian attendance endpoint was not found (404). Make sure the running API service is updated.'
+        : (attRes.reason?.message || 'Unable to load attendance records.')
+      setFeedback({ error: attMsg, notice: '' })
     }
+
+    const leavesFailed = leavesRes.status === 'rejected' && !isAbortError(leavesRes.reason)
+    const optionsFailed = optionsRes.status === 'rejected' && !isAbortError(optionsRes.reason)
 
     if (leavesRes.status === 'fulfilled') {
       setLeaves(Array.isArray(leavesRes.value?.data) ? leavesRes.value.data : [])
-      if (optionsRes.status === 'fulfilled' || isAbortError(optionsRes.reason)) {
-        setLeaveLoadError('')
-      }
     } else if (!isAbortError(leavesRes.reason)) {
       setLeaves([])
-      setLeaveLoadError('Unable to load leave requests right now.')
     }
 
     if (optionsRes.status === 'fulfilled') {
@@ -173,9 +175,22 @@ export default function LibrarianDailyAttendance() {
       })
     } else if (!isAbortError(optionsRes.reason)) {
       setLeaveOptions([])
-      if (leavesRes.status === 'fulfilled' || isAbortError(leavesRes.reason)) {
-        setLeaveLoadError('Unable to load leave options right now.')
-      }
+    }
+
+    if (leavesFailed) {
+      setLeaveLoadError(
+        leavesRes.reason?.status === 404
+          ? 'Librarian leave endpoint was not found (404). Make sure the running API service is updated.'
+          : 'Unable to load leave requests right now.',
+      )
+    } else if (optionsFailed) {
+      setLeaveLoadError(
+        optionsRes.reason?.status === 404
+          ? 'Librarian leave options endpoint was not found (404). Make sure the running API service is updated.'
+          : 'Unable to load leave options right now.',
+      )
+    } else if (leavesRes.status === 'fulfilled' || optionsRes.status === 'fulfilled') {
+      setLeaveLoadError('')
     }
 
     if (notifRes.status === 'fulfilled') {
