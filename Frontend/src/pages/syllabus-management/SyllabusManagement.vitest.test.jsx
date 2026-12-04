@@ -13,13 +13,14 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   create: vi.fn(),
   upload: vi.fn(),
+  publish: vi.fn(),
 }))
 
 vi.mock('../../layouts/DashboardLayout.jsx', () => ({ default: ({ children }) => children }))
 vi.mock('../../context/AcademicContext.jsx', () => ({ useAcademic: () => mocks.academic }))
 vi.mock('../../auth/ScreenAccess.jsx', () => ({ useScreenAccess: () => ({ canAction: (_, action) => mocks.permissions.has(action) }) }))
 vi.mock('../../api/apiEndpoints.js', () => ({ subjectApi: { list: mocks.subjects } }))
-vi.mock('../../services/syllabusApi.js', () => ({ syllabusApi: { list: mocks.list, get: mocks.get, create: mocks.create, update: mocks.update, uploadDocument: mocks.upload } }))
+vi.mock('../../services/syllabusApi.js', () => ({ syllabusApi: { list: mocks.list, get: mocks.get, create: mocks.create, update: mocks.update, uploadDocument: mocks.upload, publish: mocks.publish } }))
 vi.mock('../../utils/toast.js', () => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 
 const combinations = [
@@ -161,6 +162,26 @@ describe('syllabus filters and subject workspace', () => {
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith('800', expect.objectContaining({ name: 'lecture.pdf' }), expect.any(Function), undefined, '7'))
     expect(mocks.update).not.toHaveBeenCalled()
     await waitFor(() => expect(mocks.list.mock.calls.filter(([params]) => !params.semesterId).length).toBeGreaterThan(1))
+  })
+
+  test('allows publishing an uploaded PDF without structured syllabus content', async () => {
+    mocks.list.mockResolvedValue([{
+      ...syllabus, status: 'Draft', description: 'Syllabus document notes',
+      documents: [{ documentId: 900, fileName: 'syllabus.pdf' }],
+    }])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    try {
+      renderPage()
+      const table = await screen.findByRole('table')
+      expect(within(table).getByText('Draft')).toBeTruthy()
+      fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Algorithms' }))
+      expect(screen.getByRole('button', { name: 'Publish Selected' }).disabled).toBe(false)
+      fireEvent.click(within(table).getByLabelText('More actions for Algorithms'))
+      fireEvent.click(within(table).getByRole('button', { name: 'Publish Syllabus' }))
+      await waitFor(() => expect(mocks.publish).toHaveBeenCalledWith(800, { collegeId: '7' }))
+    } finally {
+      confirm.mockRestore()
+    }
   })
 
   test('requires explicit mapping confirmation for multiple files in a batch', async () => {

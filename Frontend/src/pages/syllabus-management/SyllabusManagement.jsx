@@ -856,10 +856,10 @@ export default function SyllabusManagement() {
       name: value(subject, 'subjectName', 'name') || '—',
       type: value(subject, 'subjectType', 'type') || '—',
       credits: value(subject, 'credits', 'creditPoints') || (value(subject, 'credits', 'creditPoints') === 0 ? 0 : '—'),
-      status: recordsError ? 'Unavailable' : content ? statusText(content) : archive && !target ? 'Archived' : 'Not Created',
+      status: recordsError ? 'Unavailable' : target ? statusText(target) : archive ? 'Archived' : 'Not Created',
       documentFailed: Boolean(failedUploads[subjectIdentity(scope, id)]),
       updated: dateLabel(value(target || archive, 'updatedAt', 'publishedAt', 'createdAt')),
-      publishable: Boolean(content && statusKey(content) === 'draft' && documentsOf(content).length),
+      publishable: Boolean(target && statusKey(target) === 'draft' && documentsOf(target).length),
     }
   })
 
@@ -876,8 +876,8 @@ export default function SyllabusManagement() {
       return
     }
     if (mode === 'publish') {
-      if (!row.publishable) throw new Error('A draft with syllabus content and a document is required.')
-      await syllabusApi.publish(recordId(row.content), { collegeId: currentCollege })
+      if (!row.publishable) throw new Error('A draft with an uploaded syllabus document is required.')
+      await syllabusApi.publish(recordId(row.target), { collegeId: currentCollege })
       return
     }
     if (mode === 'create' && row.content) throw new Error('Syllabus content already exists.')
@@ -939,7 +939,7 @@ export default function SyllabusManagement() {
       onDownload={documentBlob}
       onDocument={document => documentBlob(document, !/\.(pdf|txt|csv|png|jpg|jpeg)$/i.test(value(document, 'fileName', 'name')))}
       onReplace={row => onReplace(row.target, documentsOf(row.target)[0])}
-      onPublish={row => executeAction('publish', row.content)}
+      onPublish={row => executeAction('publish', row.target)}
       onArchive={row => confirmArchive(row.target)}
       onHistory={row => { if (detailMode) { historySelection.current = { key: scopeIdentity(scope), records: row.sourceRecords }; setDetailTab('versions'); loadExtra('versions', row.sourceRecords) } else openSemesterWorkspace(scope, 'versions', row.sourceRecords) }}
       onBatch={(mode, row, entry, onProgress) => runSubjectBatch(scope, mode, row, entry, onProgress)}
