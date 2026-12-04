@@ -31,8 +31,9 @@ public sealed class LabAssistantController(ILabAssistantService service) : Contr
     }
 
     [HttpGet("workspace")]
-    public Task<IActionResult> Workspace([FromQuery] DateTime date, [FromQuery, Range(1, 7)] int days = 1,
-        CancellationToken ct = default) => Run((college, user) => service.WorkspaceAsync(college, user, date, days, ct));
+    public Task<IActionResult> Workspace([FromQuery] DateTime? date, [FromQuery, Range(1, 7)] int days = 1,
+        CancellationToken ct = default) => Run((college, user) =>
+            service.WorkspaceAsync(college, user, date ?? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromMinutes(330)).Date, days, ct));
 
     [HttpPost("stock/{id:long}/usage")]
     public Task<IActionResult> StockUse(long id, QuantityInput input, CancellationToken ct) =>

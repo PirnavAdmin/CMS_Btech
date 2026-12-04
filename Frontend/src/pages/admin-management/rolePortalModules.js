@@ -1,3 +1,5 @@
+import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
+
 const PORTAL_CATALOG_META = {
   dashboard: {
     id: 'dashboard',
@@ -186,12 +188,27 @@ const FACULTY_ROLE_CODES = new Set([
   'ASSOCIATE_PROFESSOR', 'ASSOC_PROF', 'LECTURER', 'LAB_FACULTY',
 ])
 const LIBRARIAN_ROLE_CODES = new Set(['LIBRARIAN', 'LIBRARY_ADMIN', 'ASSISTANT_LIBRARIAN'])
+export const LAB_ASSISTANT_PORTAL_MODULES = [
+  ['lab-dashboard', 'Lab Dashboard', 'Overview of assigned laboratories and practical sessions.'],
+  ['my-laboratories', 'My Laboratories', 'View assigned laboratories and room details.'],
+  ['lab-timetable', 'Lab Timetable', 'View scheduled laboratory sessions.'],
+  ['equipment-inventory', 'Equipment Inventory', 'View equipment and its condition.'],
+  ['maintenance-requests', 'Maintenance Requests', 'Report equipment issues and track requests.'],
+  ['stock-management', 'Stock Management', 'View consumables, record usage, and request stock.'],
+  ['practical-support', 'Practical Support', 'Prepare practical sessions and update checklists.'],
+  ['safety-inspection', 'Safety Inspection', 'Record inspection results and evidence.'],
+].map(([id, name, description]) => ({ id, name, description, category: 'Lab Assistant Portal', permissionKey: 'lab_operations' }))
+
+export const modulePermissionKey = (module) => module.permissionKey || module.id
 
 const normalizeRoleCode = (role) => String(role?.code || role?.roleCode || '').trim().toUpperCase().replace(/[\s-]+/g, '_').replace(/^COLLEGE_[1-9]\d*_/, '')
 
 export const resolvePortalScopeKey = (role) => {
   const code = normalizeRoleCode(role)
   const name = String(role?.name || role?.roleName || '').trim().toUpperCase()
+  if (isLabAssistantIdentity(code, name)) {
+    return 'lab-assistant'
+  }
   if (STUDENT_ROLE_CODES.has(code) || code.startsWith('STUDENT_') || /\bSTUDENT\b|\bCLASS REP/i.test(name)) {
     return 'student'
   }
@@ -209,6 +226,7 @@ export const getRoleEligibleModules = (role, catalog) => {
   if (scope === 'student') return STUDENT_PORTAL_MODULES
   if (scope === 'faculty') return FACULTY_PORTAL_MODULES
   if (scope === 'librarian') return LIBRARIAN_PORTAL_MODULES
+  if (scope === 'lab-assistant') return LAB_ASSISTANT_PORTAL_MODULES
   return catalog
 }
 
@@ -223,11 +241,20 @@ export const getRoleScopeNotice = (role) => {
   if (scope === 'librarian') {
     return 'Showing Library & staff workspace screens only.'
   }
+  if (scope === 'lab-assistant') {
+    return 'The rows below share the Laboratory Operations permission. Changing a checkbox updates the same action across all eight screens.'
+  }
   return null
 }
 
 export const getRolePermissionPresets = (role) => {
   const scope = resolvePortalScopeKey(role)
+  if (scope === 'lab-assistant') {
+    return [
+      { id: 'lab-assistant', label: 'Lab Assistant Standard' },
+      { id: 'read', label: 'Read Only' },
+    ]
+  }
   if (scope === 'student') {
     return [
       { id: 'student', label: 'Student Standard' },
@@ -262,22 +289,23 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
   const scopeModules = Array.isArray(visibleModules) && visibleModules.length ? visibleModules : fullCatalog
   const emptyAll = {}
   fullCatalog.forEach((mod) => {
-    emptyAll[mod.id] = { view: false, create: false, edit: false, delete: false, export: false }
+    emptyAll[modulePermissionKey(mod)] = { view: false, create: false, edit: false, delete: false, export: false }
   })
   scopeModules.forEach((mod) => {
-    emptyAll[mod.id] = { view: false, create: false, edit: false, delete: false, export: false }
+    emptyAll[modulePermissionKey(mod)] = { view: false, create: false, edit: false, delete: false, export: false }
   })
 
   if (presetName === 'full') {
     scopeModules.forEach((mod) => {
-      emptyAll[mod.id] = { view: true, create: true, edit: true, delete: true, export: true }
+      emptyAll[modulePermissionKey(mod)] = { view: true, create: true, edit: true, delete: true, export: true }
     })
     return emptyAll
   }
 
   if (presetName === 'read') {
     scopeModules.forEach((mod) => {
-      emptyAll[mod.id] = { view: true, create: false, edit: false, delete: false, export: true }
+      const key = modulePermissionKey(mod)
+      emptyAll[key] = { view: true, create: false, edit: false, delete: false, export: key !== 'lab_operations' }
     })
     return emptyAll
   }
@@ -295,6 +323,11 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
         export: exportIds.has(mod.id) || canEdit,
       }
     })
+    return emptyAll
+  }
+
+  if (presetName === 'lab-assistant') {
+    emptyAll.lab_operations = { view: true, create: true, edit: true, delete: false, export: false }
     return emptyAll
   }
 

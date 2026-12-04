@@ -1,5 +1,6 @@
 import { Navigate, useParams } from 'react-router-dom'
 import { getAuthStorage, getUserRoleDisplayName, isLibrarian } from '../../auth/auth.js'
+import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import StaffPortalLayout, { LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
 import LabAssistantProfile from './LabAssistantProfile.jsx'
 import StaffAttendance from './StaffAttendance.jsx'
@@ -11,9 +12,7 @@ import LabAssistantOperations from './LabAssistantOperations.jsx'
 
 export const isLabAssistant = () => {
   const storage = getAuthStorage()
-  const identity = [getUserRoleDisplayName(), storage?.getItem('btech-user-designation'), storage?.getItem('btech-user-assigned-role')]
-    .join(' ').toLowerCase()
-  return /lab\s*(assistant|technician)|laboratory\s*(assistant|technician)/.test(identity)
+  return isLabAssistantIdentity(getUserRoleDisplayName(), storage?.getItem('btech-user-designation'), storage?.getItem('btech-user-assigned-role'))
 }
 
 export default function LabAssistantPortal() {

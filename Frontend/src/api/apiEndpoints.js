@@ -2168,12 +2168,12 @@ export const roleApi = {
     const response = await request(withQuery(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), { collegeId: scopeId }))
     return response?.data ?? response
   },
-  saveCollegePermissions: async (id, collegeId, permissions) => {
+  saveCollegePermissions: async (id, collegeId, permissions, includeFutureModules = false) => {
     const roleId = requiredId(id, 'Role ID')
     const scopeId = requiredId(collegeId, 'College ID')
     const numericScopeId = Number(scopeId)
     if (!Number.isSafeInteger(numericScopeId) || numericScopeId <= 0) throw new Error('College ID must be a positive number.')
-    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions })
+    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions, includeFutureModules })
   },
   create: async (payload) => (await jsonRequest(API_ENDPOINTS.roles.create, 'POST', rolePayload(payload)))?.data,
   update: async (id, payload) => {

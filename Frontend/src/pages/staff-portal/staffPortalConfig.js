@@ -1,9 +1,9 @@
 import { getAuthStorage } from '../../auth/auth.js'
+import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
 
 const designationGroups = [
-  { match: /lab\s*(assistant|technician)|laboratory\s*(assistant|technician)/i, keys: LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key) },
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
   { match: /accountant|accounts/i, keys: ['tasks', 'documents'] },
   { match: /system\s*administrator/i, keys: ['system-management', 'network-monitoring', 'it-assets', 'maintenance-requests'] },
@@ -20,6 +20,10 @@ const extraModules = {
   'network-support': ['Network Support', 'Network support requests assigned to your team.'],
 }
 const icons = STAFF_NAVIGATION
+const labOperationKeys = new Set(['dashboard', ...LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key)
+  .filter(key => key !== 'documents' && key !== 'notices')])
+
+export const isLabStaff = identity => isLabAssistantIdentity(identity.designation, identity.assignedRole)
 
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
@@ -47,13 +51,17 @@ export function getStaffEmployeeIdentity() {
     userId: read('btech-user-id'), email: read('btech-user-email'), name: read('btech-user-name'),
     departmentId, department: departmentName || resolved.department || '',
     designationId: designationId || resolved.designationId || '', designation: designationName || resolved.designation || '',
+    assignedRole: read('btech-user-assigned-role'),
     joiningDate: read('btech-user-joining-date') || resolved.joiningDate || '', permissions,
   }
 }
 
 export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) {
   const common = STAFF_NAVIGATION.slice(0, 5)
-  const group = designationGroups.find(item => item.match.test(identity.designation || ''))
+  const labStaff = isLabStaff(identity)
+  const group = labStaff
+    ? { keys: LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key) }
+    : designationGroups.find(item => item.match.test(identity.designation || ''))
   const keys = new Set(group?.keys || ['tasks', 'notices', 'meetings-events', 'documents'])
   let items = [...common, ...STAFF_NAVIGATION.filter(item => keys.has(item.key))]
   for (const key of keys) {
@@ -64,8 +72,11 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
   }
   const permissions = identity.permissions
   if (Array.isArray(permissions) && permissions.length) {
-    const allowed = new Set(permissions.map(item => typeof item === 'string' ? item : item?.module || item?.key).filter(Boolean))
-    items = items.filter(item => item.key === 'dashboard' || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label))
+    const allowed = new Set(permissions
+      .filter(item => item?.view !== false && item?.canView !== false)
+      .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
+    items = items.filter(item => item.key === 'dashboard' || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+      || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key)))
   }
   return items
 }

@@ -12,7 +12,7 @@ import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isLabStaff } from './staffPortalConfig.js'
 
 const MODULE_COPY = {
   'library-management': 'Library operations and circulation assigned to your account.',
@@ -55,7 +55,7 @@ export default function StaffPortal() {
   if (!currentNav) return <Navigate to={navigation[0]?.path || '/staff-portal/dashboard'} replace />
 
   const labScreens = ['my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection']
-  const isLabRole = /lab\s*(assistant|technician)|laboratory\s*(assistant|technician)/i.test(identity.designation || '')
+  const isLabRole = isLabStaff(identity)
 
   return (
     <StaffPortalLayout

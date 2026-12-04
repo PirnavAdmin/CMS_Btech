@@ -18,7 +18,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         "student_admissions", "student_profiles", "student_attendance", "student_promotions",
         "examinations", "marks", "results", "fees",
         "library", "meetings_events", "placement",
-        "roles_permissions", "academic_settings"
+        "roles_permissions", "academic_settings", "lab_operations"
     ];
 
     private static readonly HashSet<string> SupportedModuleKeys =

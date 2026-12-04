@@ -778,7 +778,7 @@ namespace BTech.Controllers
         {
             "dashboard", "my_profile", "notifications", "colleges", "departments", "academic_years", "courses", "branches", "semesters", "sections", "rooms",
             "subjects", "syllabus_management", "timetable", "credits", "electives", "materials", "faculty_directory", "faculty_attendance", "faculty_leaves", "faculty_payroll",
-            "student_admissions", "student_profiles", "student_attendance", "student_promotions", "examinations", "marks", "results", "fees", "library", "meetings_events", "placement", "roles_permissions", "academic_settings"
+            "student_admissions", "student_profiles", "student_attendance", "student_promotions", "examinations", "marks", "results", "fees", "library", "meetings_events", "placement", "roles_permissions", "academic_settings", "lab_operations"
         };
 
         private static void NormalizePermissionMatrix(Dictionary<string, PermissionActionsDto> matrix)
@@ -862,7 +862,7 @@ namespace BTech.Controllers
             "courses", "branches", "semesters", "sections", "rooms", "subjects", "syllabus_management", "timetable", "credits",
             "electives", "materials", "faculty_directory", "faculty_attendance", "faculty_leaves", "faculty_payroll",
             "student_admissions", "student_profiles", "student_attendance", "student_promotions", "examinations",
-            "marks", "results", "fees", "library", "meetings_events", "placement", "roles_permissions", "academic_settings"
+            "marks", "results", "fees", "library", "meetings_events", "placement", "roles_permissions", "academic_settings", "lab_operations"
         };
 
         private static readonly HashSet<string> SupportedPermissionActions = new(StringComparer.OrdinalIgnoreCase)

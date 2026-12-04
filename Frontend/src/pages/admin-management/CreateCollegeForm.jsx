@@ -103,6 +103,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
   const submitLock = useRef(false)
   const [adminRoleId, setAdminRoleId] = useState(null)
   const [permissionGrants, setPermissionGrants] = useState(permissionDefaults)
+  const [includeFutureModules, setIncludeFutureModules] = useState(false)
   const [permissionLoading, setPermissionLoading] = useState(Boolean(editId))
   const [permissionLoadError, setPermissionLoadError] = useState('')
   const [permissionLoadAttempt, setPermissionLoadAttempt] = useState(0)
@@ -169,6 +170,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
         }
         if (!active) return
         setPermissionGrants(applyPermissionRows(permissionDefaults(), asPermissionRows(scoped)))
+        setIncludeFutureModules(asPermissionRows(scoped).some(row => [true, 1, '1'].includes(row.includeFutureModules)))
       } catch (error) {
         if (active) setPermissionLoadError(error?.message || 'Could not load this organization’s College Admin permissions.')
       } finally {
@@ -194,6 +196,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
   }]
 
   const updatePermission = (moduleId, actionId, checked) => {
+    setIncludeFutureModules(false)
     setPermissionGrants(current => {
       const module = current[moduleId] || { view: false, create: false, edit: false, delete: false, export: false }
       return {
@@ -211,6 +214,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
   }
 
   const toggleModulePermissions = moduleId => {
+    setIncludeFutureModules(false)
     setPermissionGrants(current => {
       const module = current[moduleId] || {}
       const enabled = ['view', 'create', 'edit', 'delete', 'export'].every(action => Boolean(module[action]))
@@ -224,6 +228,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
   }
 
   const applyPermissionPreset = preset => {
+    setIncludeFutureModules(preset === 'full')
     setPermissionGrants(Object.fromEntries(SYSTEM_MODULES.map(module => [module.id, {
       view: preset !== 'clear',
       create: preset === 'full' || preset === 'recommended',
@@ -435,7 +440,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
           canDelete: Boolean(grants.delete),
           canExport: Boolean(grants.export),
         }
-      }))
+      }), includeFutureModules)
 
       for (const row of adminsToSave) {
         const current = { ...(progress[row.id] || {}) }
@@ -579,6 +584,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
         <div><h2 id="college-create-permissions-title">College Admin Permissions</h2><p>Choose which screens the College Admin can access in this organization.</p></div>
         <span className="college-create-permission-count">{activePermissionCount} of {SYSTEM_MODULES.length * 5} grants</span>
       </header>
+      {includeFutureModules && <p className="college-create-note">Full access includes future modules for this organization.</p>}
       {permissionLoading && <p className="college-create-note" role="status">Loading this organization’s permission settings…</p>}
       {permissionLoadError && <div className="college-create-alert" role="alert">{permissionLoadError}<button type="button" className="college-create-link" onClick={() => setPermissionLoadAttempt(value => value + 1)} disabled={permissionLoading}>Retry</button></div>}
       <div className="college-create-permission-presets" role="group" aria-label="Permission presets">
