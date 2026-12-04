@@ -44,3 +44,22 @@ test('assignments use the faculty scope and send only the assignment write contr
   expect(request.method).toBe('POST')
   expect(JSON.parse(request.body)).toEqual({ title: 'Lab', allocationId: 8, studentIds: [3], status: 'Draft' })
 })
+
+test('meetings and placements use their documented routes and return backend rows', async () => {
+  const meetings = [{ id: 12, title: 'Faculty review', type: 'Meeting', date: '2026-12-08', startTime: '09:00', endTime: '10:00', venue: 'Room 2', status: 'SCHEDULED', invitationStatus: 'PENDING' }]
+  const placements = [{ id: 21, driveName: 'Engineering drive', jobTitle: 'Engineer', driveStartAt: '2026-12-10T09:00:00', driveEndAt: '2026-12-10T16:00:00', venue: 'Hall A', status: 'SCHEDULED', companyId: 5 }]
+  authenticatedRequest.mockImplementation(async url => ({ data: url.includes('/meetings') ? meetings : placements }))
+  const service = createLiveFacultyService({ collegeId: 7, academicYearId: 4 })
+  expect(await service.getMeetings()).toEqual(meetings)
+  expect(await service.getPlacements()).toEqual(placements)
+  expect(authenticatedRequest.mock.calls[0]).toEqual(['/api/v1/teaching-faculty/me/meetings', { method: 'GET' }])
+  expect(authenticatedRequest.mock.calls[1]).toEqual(['/api/v1/teaching-faculty/me/placements?academicYearId=4', { method: 'GET' }])
+})
+
+test('meeting responses are sent through the authenticated response endpoint', async () => {
+  authenticatedRequest.mockResolvedValue({ data: { success: true } })
+  await createLiveFacultyService().respondToMeeting(12, 'ACCEPTED')
+  expect(authenticatedRequest).toHaveBeenCalledWith('/api/v1/teaching-faculty/me/meetings/12/response', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ACCEPTED' }),
+  })
+})

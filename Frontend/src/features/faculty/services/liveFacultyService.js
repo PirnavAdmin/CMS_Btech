@@ -19,16 +19,17 @@ export function useLiveFacultyService() {
 }
 
 export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
-  const urlFor = path => {
+  const urlFor = (path, scope = 'all') => {
     const query = new URLSearchParams()
-    if (collegeId) query.set('collegeId', collegeId)
-    if (academicYearId) query.set('academicYearId', academicYearId)
-    const campusId = getCampusSelection(collegeId)
+    if (scope === 'all' && collegeId) query.set('collegeId', collegeId)
+    if (scope !== 'none' && academicYearId) query.set('academicYearId', academicYearId)
+    const campusId = scope === 'all' ? getCampusSelection(collegeId) : null
     if (campusId) query.set('campusId', campusId)
-    return `${API_BASE_URL}/api/v1/teaching-faculty/me/${path}?${query}`
+    const search = query.toString()
+    return `${API_BASE_URL}/api/v1/teaching-faculty/me/${path}${search ? `?${search}` : ''}`
   }
-  const read = async (path, method = 'GET', options) => {
-    const response = await authenticatedRequest(urlFor(path), { method, ...options })
+  const read = async (path, method = 'GET', options, scope = 'all') => {
+    const response = await authenticatedRequest(urlFor(path, scope), { method, ...options })
     return response?.data
   }
   const writeAssignment = (path, method, body) => read(path, method, body === undefined ? undefined : {
@@ -69,6 +70,13 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
   }
   return {
     getStudents, getSubjects, getTimetable,
+    async getMeetings() { return list(await read('meetings', 'GET', undefined, 'none')) },
+    async respondToMeeting(id, status) {
+      return read(`meetings/${encodeURIComponent(id)}/response`, 'PATCH', {
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+      }, 'none')
+    },
+    async getPlacements() { return list(await read('placements', 'GET', undefined, 'academic')) },
     async getAssignments() { return list(await read('assignments', 'GET', { cache: 'no-store' })) },
     getAssignment: id => read(`assignments/${id}`),
     saveAssignment(id, assignment) {
