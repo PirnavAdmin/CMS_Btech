@@ -249,6 +249,12 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
       }finally{savingSessions.delete(key)}
     },
     async getExams(allocationId) { const a = assignment(allocationId); return assessmentOptions(await get('/api/v1/teaching-faculty/me/exams', { academicYearId: a.academicYearId }), a) },
+    async getMeetings() { return rows(await get('/api/v1/teaching-faculty/me/meetings')) },
+    async respondToMeeting(meetingId, status) {
+      if (!positive(meetingId) || !['ACCEPTED', 'DECLINED', 'TENTATIVE'].includes(String(status || '').toUpperCase())) throw new Error('Choose a valid meeting response.')
+      return send(`/api/v1/teaching-faculty/me/meetings/${Number(meetingId)}/response`, 'PATCH', { status: String(status).toUpperCase() })
+    },
+    async getPlacements() { return rows(await get('/api/v1/teaching-faculty/me/placements')) },
     async getMarks(allocationId, examId) { const a = assignment(allocationId); if (!positive(examId)) return []; return rows(await get('/api/v1/marks', { examId, sectionId: a.sectionId, subjectId: a.subjectId })).filter(r => same(r.subjectId, a.subjectId) && (!r.sectionId || same(r.sectionId, a.sectionId)) && roster(a).some(s => same(s.id, r.studentId))) },
     async saveMark({ allocationId, examId, studentId, marksObtained, maxMarks }) {
       const a = assignment(allocationId)

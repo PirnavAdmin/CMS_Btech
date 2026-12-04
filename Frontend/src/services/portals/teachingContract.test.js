@@ -45,6 +45,24 @@ test('Marks Entry uses authenticated self endpoints for identity, allocations, a
   assert.deepEqual(await service.getExams('20'), [{ examId: 30, examName: 'Mid Semester', examTypeId: 9, examTypeName: 'Internal', academicYearId: 4, semesterId: 5, branchId: 2, subjectId: 8, sectionId: 3 }])
   assert.ok(calls.some(url => url.includes('/teaching-faculty/me/exams?academicYearId=4')))
 })
+test('Meetings and Placement Coordination use the faculty self APIs and save meeting responses through the backend', async () => {
+  const calls = []
+  const service = createTeachingService({ collegeId: () => '1', request: async (url, options = {}) => {
+    calls.push({ url, options })
+    if (url.includes('/me/meetings/')) return { success: true }
+    if (url.includes('/me/meetings')) return { data: [{ id: 7, title: 'Department review', invitationStatus: 'PENDING' }] }
+    if (url.includes('/me/placements')) return { data: [{ id: 12, driveName: 'Graduate Drive', jobTitle: 'Engineer' }] }
+    throw new Error(`Unexpected request: ${url}`)
+  } })
+  assert.deepEqual(await service.getMeetings(), [{ id: 7, title: 'Department review', invitationStatus: 'PENDING' }])
+  assert.deepEqual(await service.getPlacements(), [{ id: 12, driveName: 'Graduate Drive', jobTitle: 'Engineer' }])
+  await service.respondToMeeting(7, 'accepted')
+  assert.ok(calls.some(call => call.url === '/api/v1/teaching-faculty/me/meetings?collegeId=1'))
+  assert.ok(calls.some(call => call.url === '/api/v1/teaching-faculty/me/placements?collegeId=1'))
+  const response = calls.find(call => call.url.includes('/me/meetings/7/response'))
+  assert.equal(response.options.method, 'PATCH')
+  assert.deepEqual(JSON.parse(response.options.body), { status: 'ACCEPTED' })
+})
 test('My Attendance resolves only the signed-in faculty identity in the current college', async () => {
   let identityCollege = 1
   const service = createTeachingService({
