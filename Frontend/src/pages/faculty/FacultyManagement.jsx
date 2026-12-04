@@ -808,7 +808,7 @@ function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onV
     const { totals } = getBalance(employee, policy)
     return <tr key={employee.id}><td>{employee.employeeId || employee.id}</td><td><Employee employee={employee} /></td><td>{typeOf(employee)}</td><td>{employee.department || '-'}</td><td>{policy ? policy.name : <span className="flm-unassigned">Not Assigned</span>}</td>{['entitled', 'used', 'pending', 'available'].map(key => <td key={key}>{totals[key] ?? 'Not provided'}</td>)}<td><Actions><Action title="View leave balance" onClick={() => onView({ employee, policy })}><FiEye /></Action></Actions></td></tr>
   })}</DataTable>
-  return <DataTable headers={['Request ID', 'Employee', 'Faculty Type', 'Department', 'Leave Type', 'Duration', 'Days', 'Applied On', 'Status', 'Action']}>{rows.map(row => <tr key={row.id}><td>{row.id}</td><td><Employee employee={row.employee || {}} /></td><td>{typeOf(row.employee)}</td><td>{row.employee?.department || '-'}</td><td>{leaveTypes.find(type => type.id === row.typeId)?.name || row.leaveTypeName || 'Unavailable'}</td><td>{range(row.from, row.to)}</td><td>{row.days ?? 1}</td><td>{dateLabel(row.applied)}</td><td><Status value={row.status} /></td><td><Actions><Action title="View request" onClick={() => onView(row)}><FiEye /></Action>{row.status === 'Pending' && onDecision && <><Action title="Reject leave request" onClick={() => onDecision(row, 'Rejected')}><FiX style={{ color: '#dc2626' }} /></Action><Action title="Approve leave request" onClick={() => onDecision(row, 'Approved')}><FiCheck style={{ color: '#16a34a' }} /></Action></>}</Actions></td></tr>)}</DataTable>
+  return <DataTable headers={['Request ID', 'Employee', 'Faculty Type', 'Department', 'Leave Type', 'Duration', 'Days', 'Applied On', 'Status', 'Action']}>{rows.map(row => <tr key={row.id}><td>{row.requestId || row.id}</td><td><Employee employee={row.employee || {}} /></td><td>{typeOf(row.employee)}</td><td>{row.employee?.department || '-'}</td><td>{leaveTypes.find(type => type.id === row.typeId)?.name || row.leaveTypeName || 'Unavailable'}</td><td>{range(row.from, row.to)}</td><td>{row.days ?? 1}</td><td>{dateLabel(row.applied)}</td><td><Status value={row.status} /></td><td><Actions><Action title="View request" onClick={() => onView(row)}><FiEye /></Action>{row.status === 'Pending' && onDecision && <><Action title="Reject leave request" onClick={() => onDecision(row, 'Rejected')}><FiX style={{ color: '#dc2626' }} /></Action><Action title="Approve leave request" onClick={() => onDecision(row, 'Approved')}><FiCheck style={{ color: '#16a34a' }} /></Action></>}</Actions></td></tr>)}</DataTable>
 }
 
 function LeaveDialog({ dialog, faculty, leaveTypes, policies, academicYears, getBalance, onClose, onSaveType, onToggleType, onSavePolicy, onActivate, onDecision, onSaveRequest }) {
@@ -903,7 +903,7 @@ function ViewDialog({ item, leaveTypes, policies, getBalance, onClose, onDecisio
         </>
       ) : (
         <>
-                    <LeaveInfo title="REQUEST INFORMATION" rows={[['Request ID', item.id], ['Leave Type', leaveTypes.find(type => type.id === item.typeId)?.name || item.leaveTypeName || 'Unavailable'], ['Applied On', dateLabel(item.applied)], ['Policy', policies.find(policy => policy.id === item.policyId)?.name || 'Not Assigned']]} />
+                    <LeaveInfo title="REQUEST INFORMATION" rows={[['Request ID', item.requestId || item.id], ['Leave Type', leaveTypes.find(type => type.id === item.typeId)?.name || item.leaveTypeName || 'Unavailable'], ['Applied On', dateLabel(item.applied)], ['Policy', policies.find(policy => policy.id === item.policyId)?.name || 'Not Assigned']]} />
           <LeaveInfo title="LEAVE PERIOD" columns={3} rows={[['From', dateLabel(item.from)], ['To', dateLabel(item.to)], ['Duration', `${item.days} Days`]]} />
           <div className="preview-section-group">
             <span className="preview-section-title">REMARKS</span>
@@ -1771,7 +1771,7 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
         if (!active) return
         const leave = rows.map(pageDependency12.normalizeLeaveRequest).filter(row => {
           const span = (Date.parse(row.to) - Date.parse(row.from)) / 86400000 + 1
-          return row.status === 'Approved' && span > 0 && row.days === span
+          return row.status === 'Approved' && span > 0 && (row.from !== row.to || Number(row.days ?? span) >= 1)
         })
         setLeaveResult({ collegeId: selectedCollegeId, rows: leave })
       })
@@ -1833,9 +1833,13 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
   const recordFor = (member, day) => {
     const id = String(member.facultyId ?? member.id)
     const record = records.get(id + '|' + day) || records.get(String(member.id) + '|' + day)
-    if (record && (record.status !== 'Not Marked' || record.checkIn)) return record
-    const leave = currentLeave?.rows?.find(row => row.facultyId === id && row.from <= day && row.to >= day)
-    return leave ? { date: day, status: 'On Leave' } : record || { date: day, status: 'Not Marked' }
+    const leave = currentLeave?.rows?.find(row => (row.facultyId === id || row.facultyId === String(member.id)) && row.from <= day && row.to >= day) || null
+    if (record && (record.status !== 'Not Marked' || record.checkIn)) {
+      const hasConflict = Boolean(record.leaveConflict || (leave && record.status !== 'On Leave' && record.status !== 'Holiday'))
+      if (!hasConflict) return record
+      return { ...record, leaveConflict: true, conflictLeave: record.conflictLeave || leave }
+    }
+    return leave ? { date: day, status: 'On Leave', leaveRecord: leave } : record || { date: day, status: 'Not Marked' }
   }
   const staffRows = staff.map(member => ({
     member,
@@ -1857,9 +1861,11 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
     return Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm'
   }
   const totals = cells => {
-    const counts = summarizeAttendance(cells.filter(row => row.status !== 'Holiday'))
+    const eligible = cells.filter(row => row.status !== 'Holiday')
+    const counts = summarizeAttendance(eligible)
     const recorded = counts.total - counts['Not Marked']
-    return { counts, recorded, percentage: recorded ? counts.percentage : '—' }
+    const conflicts = eligible.filter(row => row.leaveConflict).length
+    return { counts, recorded, conflicts, percentage: recorded ? counts.percentage : '—' }
   }
   const query = search.trim().toLowerCase()
   const filtered = staffRows.filter(({ member, cells }) =>
@@ -1868,19 +1874,42 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
     && (!filters.status || cells.some(row => row.status === filters.status))
     && (report || !filters.checkIn || Boolean(cells[0].checkIn) === (filters.checkIn === 'checked'))
   )
-  const statusCodes = { Present: 'P', Absent: 'A', Late: 'L', 'On Leave': 'OL', 'Half Day': 'HD', Holiday: 'H', LOP: 'LOP', 'Not Marked': '—' }
+  const statusCodes = { Present: 'P', Absent: 'A', Late: 'L', 'Half Day': 'HD', 'On Leave': 'OL', Holiday: 'H', LOP: 'LOP', 'Not Marked': '—' }
   const status = row => attendanceStatusLabel(row.status)
-  const showStatus = (row, abbreviated = false) => <span className="fm-monitor-status" data-status={row.status} title={status(row)} aria-label={status(row)}>
-    {abbreviated ? statusCodes[row.status] : status(row)}
-  </span>
+  const conflictText = row => {
+    if (!row?.leaveConflict) return 'None'
+    const leave = row.conflictLeave || {}
+    const label = leave.leaveTypeName || leave.leaveTypeCode || 'Approved Leave'
+    const from = String(leave.fromDate ?? leave.from ?? '').slice(0, 10)
+    const to = String(leave.toDate ?? leave.to ?? '').slice(0, 10)
+    return from && to ? `Conflict: ${label} (${from} to ${to})` : `Conflict: ${label}`
+  }
+  const showStatus = (row, abbreviated = false) => {
+    const label = status(row)
+    const conflictNote = row?.leaveConflict ? conflictText(row) : ''
+    const title = conflictNote ? `${label} — ${conflictNote}` : label
+    return <span className="fm-monitor-status-wrap">
+      <span className="fm-monitor-status" data-status={row.status} title={title} aria-label={title}>
+        {abbreviated ? statusCodes[row.status] : label}
+      </span>
+      {row?.leaveConflict && <small className="fm-monitor-conflict-badge" title={conflictNote} aria-label={conflictNote}>{abbreviated ? '!' : 'Leave Conflict'}</small>}
+    </span>
+  }
   const counts = summarizeAttendance(staffRows.map(row => row.cells[0]).filter(Boolean))
   const summaryAvailable = Boolean(currentResult?.rows && !directoryUnavailable)
+  const conflictEntries = summaryAvailable
+    ? staffRows.flatMap(({ member, cells }) => cells.filter(cell => cell?.leaveConflict).map(cell => ({ member, cell })))
+    : []
   const summary = [
     { label: 'Total Staff', value: directoryUnavailable ? '—' : staff.length },
     ...(!report ? ['Present', 'Absent', 'Late', 'On Leave'].map(name => ({
       label: name + (date === today() ? ' Today' : ' · ' + date.slice(5)),
       value: summaryAvailable && (name !== 'On Leave' || currentLeave?.rows) ? counts[name] : '—',
     })) : []),
+    ...(conflictEntries.length > 0 ? [{
+      label: 'Leave Conflicts' + (!report ? (date === today() ? ' Today' : ' · ' + date.slice(5)) : ''),
+      value: conflictEntries.length,
+    }] : []),
   ]
   const identityColumns = [
     { label: 'Employee ID', value: ({ member }) => employeeCode(member) },
@@ -1904,6 +1933,22 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
     { label: 'Attendance %', value: ({ cells }) => totals(cells).percentage },
   ]
   const columns = [...identityColumns, ...(report ? periodColumns : dailyColumns)]
+  const exportColumns = [
+    ...identityColumns,
+    ...(report ? [
+      ...dates.map((day, index) => ({ label: day, value: ({ cells }) => cells[index].leaveConflict ? `${status(cells[index])} (${conflictText(cells[index])})` : status(cells[index]) })),
+      { label: 'Working Days', value: () => '—' },
+      { label: 'Present', value: ({ cells }) => totals(cells).counts.Present },
+      { label: 'Absent', value: ({ cells }) => totals(cells).counts.Absent },
+      { label: 'Leave', value: ({ cells }) => totals(cells).counts['On Leave'] },
+      { label: 'LOP', value: ({ cells }) => totals(cells).counts.LOP },
+      { label: 'Conflicts', value: ({ cells }) => totals(cells).conflicts },
+      { label: 'Attendance %', value: ({ cells }) => totals(cells).percentage },
+    ] : [
+      ...dailyColumns,
+      { label: 'Leave Conflict', value: ({ cells }) => conflictText(cells[0]) },
+    ]),
+  ]
   const count = Object.values(filters).filter(Boolean).length
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
@@ -1932,7 +1977,7 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
           <button type="button" className="fm-button secondary" aria-expanded={Boolean(draftFilters)} aria-controls="fm-monitor-filters" onClick={() => setDraftFilters(draftFilters ? null : filters)}>
             <FiFilter aria-hidden="true" /> Filters{count ? ' (' + count + ')' : ''}
           </button>
-          <ExportMenu rows={summaryAvailable ? filtered : []} columns={columns} title={view === 'daily' ? 'Attendance' : view === 'weekly' ? 'Weekly Report' : 'Monthly Report'}
+          <ExportMenu rows={summaryAvailable ? filtered : []} columns={exportColumns} title={view === 'daily' ? 'Attendance' : view === 'weekly' ? 'Weekly Report' : 'Monthly Report'}
             filename={'faculty-attendance-' + period.from} scope={period.from + (report ? ' to ' + period.to : '')} onDownload={exportToExcelXml} reportType="Excel"
             loading={loading} unavailable={error || (directoryUnavailable ? 'Employee directory unavailable.' : '')} />
         </div>
@@ -1958,6 +2003,9 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
         : !selectedCollegeId || !period.from ? <p className="fm-monitor-message">Select a college and reporting period.</p>
         : <>
           {currentLeave?.error && <p className="fm-monitor-message" role="status">Approved leave history is unavailable. Recorded attendance statuses are shown.</p>}
+          {conflictEntries.length > 0 && <p className="fm-monitor-message fm-monitor-conflict-banner" role="status">
+            <strong>Attendance &amp; Leave Conflict:</strong> {conflictEntries.length} recorded attendance {conflictEntries.length === 1 ? 'entry overlaps' : 'entries overlap'} approved full-day leave ({conflictEntries.slice(0, 3).map(({ member, cell }) => `${member.fullName} · ${cell.date} (${conflictText(cell).replace(/^Conflict:\s*/, '')})`).join('; ')}{conflictEntries.length > 3 ? ` +${conflictEntries.length - 3} more` : ''}). Recorded punches are preserved without double counting.
+          </p>}
           {report && <div className="fm-monitor-legend" aria-label="Attendance status legend">
             {Object.keys(statusCodes).map(name => <span key={name}>{showStatus({ status: name }, true)} {attendanceStatusLabel(name)}</span>)}
             <small>Working days are unavailable in the attendance report.</small>
@@ -1991,8 +2039,8 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
         </>}
     </section>
     {visibleDetail && <ReferenceViewDialog title="Faculty Attendance Details" subtitle={visibleDetail.member.fullName + ' · ' + employeeCode(visibleDetail.member)} onClose={() => setDetail(null)} showExport={false}>
-      <div className="fm-monitor-scroll"><table className="erp-table"><thead><tr>{['Date', ...dailyColumns.map(column => column.label)].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-        <tbody>{visibleDetail.cells.map(row => <tr key={row.date}><td>{row.date}</td>{dailyColumns.map(column => <td key={column.label}>{column.value({ cells: [row] })}</td>)}</tr>)}</tbody>
+      <div className="fm-monitor-scroll"><table className="erp-table"><thead><tr>{['Date', ...dailyColumns.map(column => column.label), 'Leave Conflict'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+        <tbody>{visibleDetail.cells.map(row => <tr key={row.date}><td>{row.date}</td>{dailyColumns.map(column => <td key={column.label}>{column.label === 'Attendance Status' ? showStatus(row) : column.value({ cells: [row] })}</td>)}<td>{conflictText(row)}</td></tr>)}</tbody>
       </table></div>
     </ReferenceViewDialog>}
   </section>

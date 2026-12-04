@@ -5439,6 +5439,9 @@
 .fm-monitor-status:is([data-status="Late"], [data-status="Half Day"]) { color: var(--warning); }
 .fm-monitor-status[data-status="On Leave"] { color: var(--brand); }
 .fm-monitor-status[data-status="Holiday"] { color: var(--text-muted); }
+.fm-monitor-status-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.fm-monitor-conflict-badge { display: inline-flex; align-items: center; justify-content: center; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: 999px; background: color-mix(in srgb, #fff4df 75%, var(--surface)); color: #985b00; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.fm-monitor-conflict-banner { border-bottom: 1px solid var(--border); background: color-mix(in srgb, #fff8e8 65%, var(--surface)); color: #854d0e; font-size: 13px; }
 .fm-monitor-message { margin: 0; padding: 14px 16px; color: var(--text-secondary); }
 
 /* Subject allocation dialog */

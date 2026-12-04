@@ -106,12 +106,33 @@ export const AcademicProvider = ({ children }) => {
         cols = await academicService.getColleges(false)
       } else {
         if (!/^[1-9]\d*$/.test(assignedCollege)) throw new Error('Your account has no assigned college. Contact your administrator.')
-        loadingResource = `assigned college profile (GET /api/v1/colleges/${assignedCollege})`
-        const response = await getCollegeById(assignedCollege)
-        const row = unwrapCollegeRecord(response?.data ?? response)
-        const id = String(row?.collegeId ?? row?.id ?? row?.CollegeId ?? '')
-        if (id !== assignedCollege) throw new Error('The returned college does not match your assigned college.')
-        cols = [{ ...row, id, collegeId: id, name: row.collegeName ?? row.name ?? row.CollegeName ?? '', status: row.status ?? row.collegeStatus ?? row.isActive }]
+        const canViewCollegeMetadata = authorization.isCollegeAdmin === true || authorization.permissions?.colleges?.view !== false
+        const fallbackCollege = () => ([{
+          id: assignedCollege,
+          collegeId: assignedCollege,
+          name: authorization.collegeName ?? '',
+          collegeName: authorization.collegeName ?? '',
+          status: 'Active',
+        }])
+        if (!canViewCollegeMetadata) {
+          cols = fallbackCollege()
+        } else {
+          loadingResource = `assigned college profile (GET /api/v1/colleges/${assignedCollege})`
+          try {
+            const response = await getCollegeById(assignedCollege)
+            const row = unwrapCollegeRecord(response?.data ?? response)
+            const id = String(row?.collegeId ?? row?.id ?? row?.CollegeId ?? '')
+            if (id !== assignedCollege) throw new Error('The returned college does not match your assigned college.')
+            cols = [{ ...row, id, collegeId: id, name: row.collegeName ?? row.name ?? row.CollegeName ?? '', status: row.status ?? row.collegeStatus ?? row.isActive }]
+          } catch (collegeErr) {
+            const collegeStatus = Number(collegeErr?.status ?? collegeErr?.response?.status)
+            if (collegeStatus === 403 && authorization.isCollegeAdmin !== true) {
+              cols = fallbackCollege()
+            } else {
+              throw collegeErr
+            }
+          }
+        }
       }
       if (requestId !== hierarchyRequest.current || storedCollegeId() !== requestedCollegeId || getAccessToken() !== requestToken) return
       if (cols?.loadError) throw new Error('College details could not be loaded. Please retry.')
@@ -145,13 +166,14 @@ export const AcademicProvider = ({ children }) => {
       const scopedAccess = initialCollegeId && String(authorization.collegeId ?? '') !== initialCollegeId ? await requestEffectiveAccess(initialCollegeId) : authorization
       if (requestId !== hierarchyRequest.current || storedCollegeId() !== requestedCollegeId || getAccessToken() !== requestToken) return
       setCollegeAccessSnapshot({ token: requestToken, collegeId: initialCollegeId, value: scopedAccess })
+      const hasModuleView = moduleKey => authorization.isSuperAdmin === true || authorization.permissions?.[moduleKey]?.view !== false
       const results = await Promise.allSettled([
-        academicService.getAcademicYears(false),
-        academicService.getDepartments(false),
-        academicService.getCourses({}, false),
-        academicService.getBranches(null, false),
-        academicService.getSemesters(null, false),
-        academicService.getSections({}, false),
+        hasModuleView('academic_years') ? academicService.getAcademicYears(false) : Promise.resolve([]),
+        hasModuleView('departments') ? academicService.getDepartments(false) : Promise.resolve([]),
+        hasModuleView('courses') ? academicService.getCourses({}, false) : Promise.resolve([]),
+        hasModuleView('branches') ? academicService.getBranches(null, false) : Promise.resolve([]),
+        hasModuleView('semesters') ? academicService.getSemesters(null, false) : Promise.resolve([]),
+        hasModuleView('sections') ? academicService.getSections({}, false) : Promise.resolve([]),
       ])
       const [years, depts, crss, brns, sems, secs] = results.map(result =>
         result.status === 'fulfilled' ? result.value : Object.assign([], { loadError: true }))

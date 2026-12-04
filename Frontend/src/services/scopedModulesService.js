@@ -21,11 +21,15 @@ export function requireId(value, label = 'Record') {
   if (!/^\d+$/.test(String(value)) || Number(value) < 1) throw new Error(`Select a valid ${label}.`)
   return Number(value)
 }
-export async function call(path, { method = 'GET', body, query = {}, signal } = {}) {
+export async function call(path, { method = 'GET', body, query = {}, signal, suppressApiFailureNotice, silentStatuses } = {}) {
   const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '' && value != null))
   try {
     return await authenticatedRequest(`${API_BASE_URL}/api/v1/${path}${params.size ? `?${params}` : ''}`, {
-      method, signal, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      method,
+      signal,
+      ...(suppressApiFailureNotice === undefined ? {} : { suppressApiFailureNotice }),
+      ...(silentStatuses === undefined ? {} : { silentStatuses }),
+      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
   } catch (error) {
     error.requestPath = `/api/v1/${path}`
