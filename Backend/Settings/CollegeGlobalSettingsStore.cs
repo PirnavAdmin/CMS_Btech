@@ -79,6 +79,8 @@ internal sealed class CollegeGlobalSettingsStore
         new("non-teaching-staff", "Non-Teaching Staff ID", "Staff", "STF", "{PREFIX}-{YYYY}-{SEQ}", 3, 1, false, "Employee IDs assigned to administrative, technical, and support staff."),
         new("examination-code", "Examination Code", "Examinations", "EXM", "{PREFIX}-{YY}-{SEQ}", 4, 1, true, "Unique examination batch codes generated for exam timetables and hall tickets."),
         new("receipt-number", "Receipt Number", "Finance", "FEE", "{PREFIX}-{YYYY}-{SEQ}", 5, 1, true, "Official receipt serial numbers generated for student fee payments."),
+        new("room-id", "Rooms & Classrooms ID", "Facilities", "RM", "{PREFIX}-{SEQ}", 4, 1, false, "Configurable ID format for rooms and classrooms."),
+        new("section-id", "Section ID", "Academics", "SEC", "{PREFIX}-{SEQ}", 4, 1, false, "Configurable ID format for academic sections."),
     };
 
     public CollegeGlobalSettingsStore(IConfiguration configuration) =>
@@ -199,7 +201,7 @@ internal sealed class CollegeGlobalSettingsStore
                    reset_on_academic_year AS ResetOnAcademicYear, description AS Description, updated_at AS UpdatedAt
             FROM college_number_series
             WHERE college_id = @collegeId
-            ORDER BY FIELD(series_id, 'student-admission', 'teaching-staff', 'non-teaching-staff', 'examination-code', 'receipt-number'), name;
+            ORDER BY FIELD(series_id, 'student-admission', 'teaching-staff', 'non-teaching-staff', 'examination-code', 'receipt-number', 'room-id', 'section-id'), name;
             """, new { collegeId }, cancellationToken: ct))).ToList();
 
         foreach (var row in rows)

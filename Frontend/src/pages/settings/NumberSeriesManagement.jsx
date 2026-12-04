@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, BriefcaseBusiness, FileText, GraduationCap, Hash, Presentation, ReceiptText, RotateCcw, Save, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, BriefcaseBusiness, DoorOpen, FileText, GraduationCap, Hash, Presentation, ReceiptText, RotateCcw, Save, Search, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
@@ -16,6 +16,8 @@ const SERIES_META = [
   { id: 'non-teaching-staff', name: 'Non-Teaching Staff ID', category: 'Staff', icon: BriefcaseBusiness, description: 'Employee IDs assigned to administrative, technical, and support staff.' },
   { id: 'examination-code', name: 'Examination Code', category: 'Examinations', icon: BookOpen, description: 'Unique examination batch codes generated for exam timetables and hall tickets.' },
   { id: 'receipt-number', name: 'Receipt Number', category: 'Finance', icon: ReceiptText, description: 'Official receipt serial numbers generated for student fee payments.' },
+  { id: 'room-id', name: 'Rooms & Classrooms ID', category: 'Facilities', icon: DoorOpen, description: 'Configurable ID format for rooms and classrooms.' },
+  { id: 'section-id', name: 'Section ID', category: 'Academics', icon: Users, description: 'Configurable ID format for academic sections.' },
 ]
 
 const ICON_MAP = Object.fromEntries(SERIES_META.map(item => [item.id, item]))
@@ -140,7 +142,7 @@ export function NumberSeriesManagement() {
 
   return <DashboardLayout><main className="configuration-workspace ns-workspace">
     <SettingsBreadcrumbs current="ID & Number Series" />
-    <PageHeader title="ID & Number Series" subtitle="Configure automatic student admission numbers, staff IDs, examination codes, and fee receipts." />
+    <PageHeader title="ID & Number Series" subtitle="Configure ID formats and sequences for institutional records." />
     <WorkingContext />
     {!collegeId ? (
       <AsyncState status="empty" title="No college selected" message="Select a working college under Global Settings to manage ID & Number Series." />
