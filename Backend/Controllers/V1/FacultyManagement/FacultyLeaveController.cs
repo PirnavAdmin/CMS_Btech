@@ -30,7 +30,7 @@ public class FacultyLeaveController : ControllerBase
     }
 
     [HttpGet("requests")]
-    public async Task<IActionResult> GetRequests([FromQuery] string? search, [FromQuery] string? facultyType, [FromQuery] string? department, [FromQuery] string? status)
+    public async Task<IActionResult> GetRequests([FromQuery] string? search, [FromQuery] string? facultyType, [FromQuery] string? department, [FromQuery] string? status, [FromQuery] bool self = false)
     {
         const string sql = @"
 SELECT r.leave_request_id AS id, r.request_code AS requestId, r.faculty_id AS facultyId,
@@ -45,13 +45,13 @@ JOIN faculty f ON f.faculty_id = r.faculty_id
 JOIN departments d ON d.department_id = f.department_id
 LEFT JOIN faculty_leave_types t ON t.leave_type_id = r.leave_type_id
 LEFT JOIN faculty_leave_policies p ON p.policy_id = r.policy_id
-WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR f.user_id=@ownUser) AND f.deleted_at IS NULL
+WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR COALESCE((SELECT ep.user_id FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id),f.user_id)=@ownUser) AND f.deleted_at IS NULL
   AND ((CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.status = (CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci = (CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name = (CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.request_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR t.name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%'))
 ORDER BY r.applied_on DESC, r.leave_request_id DESC;";
-        return await Query(sql, new { search = Null(search), facultyType = Null(facultyType), department = Null(department), status = Null(status) }, "Leave requests retrieved successfully.");
+        return await Query(sql, new { search = Null(search), facultyType = Null(facultyType), department = Null(department), status = Null(status) }, "Leave requests retrieved successfully.", self: self);
     }
 
     [HttpGet("requests/{id:long}")]
@@ -70,7 +70,7 @@ JOIN departments d ON d.department_id=f.department_id
 LEFT JOIN faculty_leave_types t ON t.leave_type_id=r.leave_type_id
 LEFT JOIN faculty_leave_policies p ON p.policy_id=r.policy_id
 WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@collegeScope)
-  AND (@ownUser IS NULL OR f.user_id=@ownUser) AND f.deleted_at IS NULL LIMIT 1;";
+  AND (@ownUser IS NULL OR COALESCE((SELECT ep.user_id FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id),f.user_id)=@ownUser) AND f.deleted_at IS NULL LIMIT 1;";
         try
         {
             await using var c=Connection(); await c.OpenAsync();
@@ -82,7 +82,7 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
     }
 
     [HttpPost("requests")]
-    public async Task<IActionResult> CreateRequest([FromBody] FacultyLeaveRequestCreateRequest request)
+    public async Task<IActionResult> CreateRequest([FromBody] FacultyLeaveRequestCreateRequest request, [FromQuery] bool self = false)
     {
         if(request.FacultyId<=0 || string.IsNullOrWhiteSpace(request.PolicyId) || string.IsNullOrWhiteSpace(request.LeaveTypeId)) return BadRequest(new {success=false,message="Faculty, policy and leave type are required."});
         if(request.ToDate.Date < request.FromDate.Date) return BadRequest(new {success=false,message="To date must be on or after from date."});
@@ -92,12 +92,12 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
         try
         {
             await using var c=Connection(); await c.OpenAsync();
-            var faculty=await c.ExecuteScalarAsync<long?>(@"SELECT college_id FROM faculty
-                WHERE faculty_id=@FacultyId AND deleted_at IS NULL
+            var faculty=await c.ExecuteScalarAsync<long?>(@"SELECT f.college_id FROM faculty f
+                WHERE f.faculty_id=@FacultyId AND f.deleted_at IS NULL
                   AND (@collegeScope IS NULL OR college_id=@collegeScope)
-                  AND (@ownUser IS NULL OR user_id=@ownUser) LIMIT 1",
+                  AND (@ownUser IS NULL OR COALESCE((SELECT ep.user_id FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id),f.user_id)=@ownUser) LIMIT 1",
                 new {request.FacultyId,collegeScope=CollegeDataScope.Resolve(HttpContext),
-                    ownUser=CanManageLeaves() ? null : CurrentUserId()});
+                    ownUser=!self && CanManageLeaves() ? (long?)null : CollegeDataScope.Actor(HttpContext)});
             if(faculty is null) return BadRequest(new {success=false,message="Faculty not found."});
             var type=await c.ExecuteScalarAsync<string?>("SELECT leave_type_id FROM faculty_leave_types WHERE leave_type_id=@LeaveTypeId AND status='Active' AND (college_id IS NULL OR college_id=@CollegeId) LIMIT 1",new {request.LeaveTypeId, CollegeId=faculty});
             if(type is null) return BadRequest(new {success=false,message="Active leave type not found."});
@@ -119,6 +119,30 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
 
     [HttpPut("requests/{id:long}/approve")]
     public Task<IActionResult> Approve(long id) => Decide(id,"Approved",null);
+
+    [HttpPut("self/cancel")]
+    public async Task<IActionResult> CancelOwnRequest([FromBody] CancelLeaveRequest request)
+    {
+        if (request.LeaveRequestId <= 0)
+            return BadRequest(new { success = false, message = "Invalid leave request ID." });
+        var userId = CollegeDataScope.Actor(HttpContext);
+        var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        await using var db = Connection();
+        var updated = await db.ExecuteAsync("""
+            UPDATE faculty_leave_requests r
+            JOIN faculty f ON f.faculty_id=r.faculty_id
+            LEFT JOIN employee_profiles ep ON ep.employee_profile_id=f.employee_profile_id
+            SET r.status='Cancelled',r.decision_date=UTC_TIMESTAMP(),r.updated_at=UTC_TIMESTAMP(),r.updated_by=@userId
+            WHERE r.leave_request_id=@LeaveRequestId AND r.status='Pending' AND f.college_id=@collegeId
+              AND f.status=1 AND f.deleted_at IS NULL AND COALESCE(ep.user_id,f.user_id)=@userId
+              AND (ep.employee_profile_id IS NULL OR (ep.status=1 AND ep.deleted_at IS NULL))
+            """, new { request.LeaveRequestId, userId, collegeId });
+        return updated == 1
+            ? Ok(new { success = true, message = "Leave request cancelled." })
+            : Conflict(new { success = false, message = "Only your own pending leave requests can be cancelled." });
+    }
+
+    public sealed record CancelLeaveRequest(long LeaveRequestId);
 
     [HttpPut("requests/{id:long}/reject")]
     public Task<IActionResult> Reject(long id,[FromBody] FacultyLeaveDecisionRequest request) => Decide(id,"Rejected",request.RejectionReason);
@@ -185,7 +209,7 @@ JOIN faculty f ON f.faculty_id=r.faculty_id
 JOIN departments d ON d.department_id=f.department_id
 LEFT JOIN faculty_leave_types t ON t.leave_type_id=r.leave_type_id
 LEFT JOIN faculty_leave_policies p ON p.policy_id=r.policy_id
-WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR f.user_id=@ownUser) AND r.status IN ('Approved','Rejected','Cancelled')
+WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR COALESCE((SELECT ep.user_id FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id),f.user_id)=@ownUser) AND r.status IN ('Approved','Rejected','Cancelled')
   AND ((CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.status=(CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci=(CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name=(CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
@@ -195,26 +219,26 @@ ORDER BY r.decision_date DESC, r.leave_request_id DESC;";
     }
 
     [HttpGet("balances")]
-    public async Task<IActionResult> Balances([FromQuery] long? facultyId,[FromQuery] string? department,[FromQuery] string? facultyType,[FromQuery] string? search)
+    public async Task<IActionResult> Balances([FromQuery] long? facultyId,[FromQuery] string? department,[FromQuery] string? facultyType,[FromQuery] string? search,[FromQuery] DateTime? asOf = null,[FromQuery] bool self = false)
     {
         const string sql=@"
 SELECT f.faculty_id AS facultyId,f.faculty_code AS employeeId,f.faculty_name AS fullName,f.designation,d.department_name AS department,
        (" + FacultyLeaveEmployeeCategory.CaseSql + @") AS employeeCategory,
-       p.policy_id AS policyId,p.name AS policyName,t.leave_type_id AS leaveTypeId,t.name AS leaveTypeName,t.code AS leaveTypeCode,t.pay_category AS payCategory,
+       p.policy_id AS policyId,p.name AS policyName,p.to_date AS policyEnd,t.leave_type_id AS leaveTypeId,t.name AS leaveTypeName,t.code AS leaveTypeCode,t.pay_category AS payCategory,
        e.entitlement,COALESCE(SUM(CASE WHEN r.status='Approved' THEN r.days ELSE 0 END),0) AS used,
        COALESCE(SUM(CASE WHEN r.status='Pending' THEN r.days ELSE 0 END),0) AS pending
 FROM faculty f JOIN departments d ON d.department_id=f.department_id
-LEFT JOIN faculty_leave_policies p ON p.status='Active' AND p.from_date<=CURDATE() AND p.to_date>=CURDATE()
+LEFT JOIN faculty_leave_policies p ON p.status='Active' AND p.from_date<=COALESCE(@asOf,CURDATE()) AND p.to_date>=COALESCE(@asOf,CURDATE())
   AND " + PolicyFacultyScopeSql + @"
 LEFT JOIN faculty_leave_policy_entitlements e ON e.policy_id=p.policy_id
 LEFT JOIN faculty_leave_types t ON t.leave_type_id=e.leave_type_id AND (t.college_id IS NULL OR t.college_id=f.college_id)
 LEFT JOIN faculty_leave_requests r ON r.faculty_id=f.faculty_id AND r.policy_id=p.policy_id AND r.leave_type_id=t.leave_type_id
-WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR f.user_id=@ownUser) AND f.deleted_at IS NULL AND (e.leave_type_id IS NULL OR t.leave_type_id IS NOT NULL) AND (@facultyId IS NULL OR f.faculty_id=@facultyId) AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name=(CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
+WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR COALESCE((SELECT ep.user_id FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id),f.user_id)=@ownUser) AND f.deleted_at IS NULL AND (e.leave_type_id IS NULL OR t.leave_type_id IS NOT NULL) AND (@facultyId IS NULL OR f.faculty_id=@facultyId) AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name=(CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
 AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci=(CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
 AND ((CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR f.faculty_name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%'))
-GROUP BY f.faculty_id,f.faculty_code,f.faculty_name,f.designation,d.department_name,employeeCategory,p.policy_id,p.name,t.leave_type_id,t.name,t.code,t.pay_category,e.entitlement
+GROUP BY f.faculty_id,f.faculty_code,f.faculty_name,f.designation,d.department_name,employeeCategory,p.policy_id,p.name,p.to_date,t.leave_type_id,t.name,t.code,t.pay_category,e.entitlement
 ORDER BY f.faculty_name,t.name;";
-        return await Query(sql,new{facultyId,department=Null(department),facultyType=Null(facultyType),search=Null(search)},"Leave balances retrieved successfully.");
+        return await Query(sql,new{facultyId,department=Null(department),facultyType=Null(facultyType),search=Null(search),asOf=asOf?.Date},"Leave balances retrieved successfully.",self:self);
     }
 
     [HttpGet("types")]
@@ -789,7 +813,7 @@ ORDER BY p.from_date, p.name, p.policy_id;";
         return (await connection.QueryAsync<PolicyEntitlementView>(sql,new {collegeId,policyId},transaction)).ToList();
     }
 
-    private async Task<IActionResult> Query(string sql,object args,string message,bool includePolicyEntitlements=false)
+    private async Task<IActionResult> Query(string sql,object args,string message,bool includePolicyEntitlements=false,bool self=false)
     {
         try
         {
@@ -797,7 +821,7 @@ ORDER BY p.from_date, p.name, p.policy_id;";
             var collegeScope=CollegeDataScope.Resolve(HttpContext);
             var parameters=new DynamicParameters(args);
             parameters.Add("collegeScope",collegeScope);
-            parameters.Add("ownUser",CanManageLeaves() ? null : CurrentUserId());
+            parameters.Add("ownUser", !self && CanManageLeaves() ? (long?)null : CollegeDataScope.Actor(HttpContext));
             var rows=(await c.QueryAsync(sql,parameters)).ToList();
             object resultRows=rows;
             if (includePolicyEntitlements && rows.Count>0)

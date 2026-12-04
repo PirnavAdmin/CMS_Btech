@@ -20,7 +20,7 @@ const extraModules = {
   'network-support': ['Network Support', 'Network support requests assigned to your team.'],
 }
 const icons = STAFF_NAVIGATION
-const labOperationKeys = new Set(['dashboard', ...LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key)
+const labOperationKeys = new Set(['dashboard', 'duty-roster', ...LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key)
   .filter(key => key !== 'documents' && key !== 'notices')])
 
 export const isLabStaff = identity => isLabAssistantIdentity(identity.designation, identity.assignedRole)
@@ -76,6 +76,8 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
     items = items.filter(item => item.key === 'dashboard' || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+      || (item.key === 'my-attendance' && allowed.has('faculty_attendance'))
+      || (item.key === 'leave' && allowed.has('faculty_leaves'))
       || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key)))
   }
   return items

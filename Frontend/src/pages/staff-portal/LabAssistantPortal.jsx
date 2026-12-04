@@ -9,6 +9,7 @@ import StaffDutyRoster from './StaffDutyRoster.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import StaffNotices from './StaffNotices.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
+import { getStaffEmployeeIdentity } from './staffPortalConfig.js'
 
 export const isLabAssistant = () => {
   const storage = getAuthStorage()
@@ -30,7 +31,7 @@ export default function LabAssistantPortal() {
   else if (normalized === 'my-profile') content = <LabAssistantProfile />
   else if (normalized === 'my-attendance') content = <StaffAttendance />
   else if (normalized === 'leave') content = <StaffLeave />
-  else if (normalized === 'duty-roster') content = <StaffDutyRoster />
+  else if (normalized === 'duty-roster') content = <StaffDutyRoster employee={getStaffEmployeeIdentity()} />
   else if (normalized === 'documents') content = <StaffDocuments />
   else if (normalized === 'notices') content = <StaffNotices />
 

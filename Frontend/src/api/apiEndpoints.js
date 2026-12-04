@@ -2061,6 +2061,8 @@ const leaveList = async (url, params, keys, requestOptions) => {
 export const facultyLeaveApi = {
   getRequests: async (params, requestOptions) => leaveList(API_ENDPOINTS.facultyLeave.requests, params, ['requests', 'leaveRequests'], requestOptions),
   createRequest: async payload => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.requests, 'POST', payload)),
+  createOwnRequest: async payload => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyLeave.requests, { self: true }), 'POST', payload)),
+  cancelOwnRequest: id => jsonRequest(endpoint('/api/v1/faculty-leave/self/cancel'), 'PUT', { leaveRequestId: id }),
   getRequest: async id => normalizeRecord(await request(API_ENDPOINTS.facultyLeave.request(requiredId(id, 'Request ID')))),
   approve: async id => request(API_ENDPOINTS.facultyLeave.approve(requiredId(id, 'Request ID')), { method: 'PUT' }),
   reject: async (id, rejectionReason) => jsonRequest(API_ENDPOINTS.facultyLeave.reject(requiredId(id, 'Request ID')), 'PUT', { rejectionReason }),
