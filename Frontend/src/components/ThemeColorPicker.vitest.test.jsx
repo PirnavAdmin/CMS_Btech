@@ -154,7 +154,7 @@ function luminance(color) {
 }
 
 test.each(['light', 'dark'])('%s derives distinct layout surfaces and readable text from the selected color', mode => {
-  const surfaces = ['app-bg', 'main-bg', 'header-bg', 'sidebar-bg', 'surface', 'surface-alt', 'table-head', 'table-row', 'table-row-hover', 'input-bg', 'dialog-bg', 'dropdown-bg']
+  const surfaces = ['app-bg', 'main-bg', 'header-bg', 'sidebar-bg', 'surface', 'surface-alt', 'table-head', 'table-row', 'table-row-hover', 'input-bg', 'dialog-bg', 'dropdown-bg', 'dropdown-surface', 'dropdown-surface-soft']
   const burgundy = paletteRoles(mode, '#800020')
   const blue = paletteRoles(mode, '#2378AF')
   for (const role of surfaces) {
