@@ -51,7 +51,6 @@ import CreditsManagement from './pages/credits-management/CreditsManagement'
 import TimetableManagement from './pages/timetable/TimetableManagement'
 import ElectiveManagement from './pages/elective-management/ElectiveManagement'
 const SyllabusManagement = lazy(() => import('./pages/syllabus-management/SyllabusManagement.jsx'))
-import { AcademicProvider } from './context/AcademicContext'
 import './styles/erp-theme.css'
 import {
   GradeResultManagement,
@@ -198,12 +197,12 @@ export default function App() {
           <Route path="/register" element={<Register />} />
 
           <Route path="/portal-preview" element={<PortalPreview />} />
-          <Route element={<AcademicProvider><ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY]} /></AcademicProvider>}>
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY]} />}>
             <Route path="/my-profile" element={<MyProfile />} />
           </Route>
-          <Route path="/dashboard" element={<RoleDashboard><AcademicProvider><ScreenPermissionBoundary><Dashboard /></ScreenPermissionBoundary></AcademicProvider></RoleDashboard>} />
-          <Route path="/faculty-portal/session-expired" element={<AcademicProvider><FacultyRouteErrorBoundary><FacultySessionExpiredPage /></FacultyRouteErrorBoundary></AcademicProvider>} />
-          <Route element={<AcademicProvider><PortalRoute roles={[ROLES.FACULTY]} /></AcademicProvider>}>
+          <Route path="/dashboard" element={<RoleDashboard><ScreenPermissionBoundary><Dashboard /></ScreenPermissionBoundary></RoleDashboard>} />
+          <Route path="/faculty-portal/session-expired" element={<FacultyRouteErrorBoundary><FacultySessionExpiredPage /></FacultyRouteErrorBoundary>} />
+          <Route element={<PortalRoute roles={[ROLES.FACULTY]} />}>
             <Route path="/faculty-portal" element={<Navigate to="/faculty-portal/dashboard" replace />} />
             <Route path={facultyRouteByPath['/faculty-portal/dashboard'].path} element={<FacultyRouteErrorBoundary><FacultyDashboardPage /></FacultyRouteErrorBoundary>} />
             <Route path="/faculty-portal/:screen?" element={<FacultyScreenBoundary><FacultyWorkspacePage /></FacultyScreenBoundary>} />
@@ -212,25 +211,15 @@ export default function App() {
             <Route path="/student-portal/:screen?" element={<AcademicPortal role="student" />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
-            <Route path="/staff-portal/:screen?" element={<AcademicProvider><StaffPortal /></AcademicProvider>} />
+            <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
           </Route>
-          <Route element={<AcademicProvider><PortalRoute roles={[ROLES.ADMIN]} /></AcademicProvider>}>
+          <Route element={<PortalRoute roles={[ROLES.ADMIN]} />}>
             <Route path="/user-access" element={<UserAccessManagement />} />
             <Route path="/client-onboarding" element={<Navigate to="/user-access" replace />} />
           </Route>
           {/* Existing administrator screens retain their URLs and components. */}
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
-          <Route
-            element={
-              <AcademicProvider>
-                <ProtectedRoute
-                  allowedRoles={[
-                    ROLES.ADMIN,
-                  ]}
-                />
-              </AcademicProvider>
-            }
-          >
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
               <Route path="/library" element={<LibraryWorkspace />} />
               <Route path="/meetings-events" element={<MeetingsEventsWorkspace />} />
               <Route path="/placement" element={<PlacementWorkspace />} />
@@ -310,8 +299,8 @@ export default function App() {
               <Route path="/college-profile" element={<CollegeInstitutionManagement />} />
               <Route path="/campus-management" element={<CampusManagement />} />
               <Route path="/college-institution-management/add" element={<AddCollege />} />
-              <Route path="/academic-year-management" element={<AcademicProvider><AcademicYearManagement /></AcademicProvider>} />
-              <Route path="/academic-year-management/:id" element={<AcademicProvider><AcademicYearManagement /></AcademicProvider>} />
+              <Route path="/academic-year-management" element={<AcademicYearManagement />} />
+              <Route path="/academic-year-management/:id" element={<AcademicYearManagement />} />
               {/* Unified Academic Structure Single Page */}
               <Route path="/academic-structure" element={<AcademicStructure />} />
 
