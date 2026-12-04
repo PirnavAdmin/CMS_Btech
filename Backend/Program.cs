@@ -708,6 +708,8 @@ builder.Services.AddScoped<ExamManagementRepository>();
 
 // Merged timetable package registrations.
 builder.Services.AddScoped<ITimetableService, TimetableService>();
+builder.Services.AddScoped<ILabAssistantRepository, LabAssistantRepository>();
+builder.Services.AddScoped<ILabAssistantService, LabAssistantService>();
 builder.Services.AddScoped<ITimetableRepository, TimetableRepository>();
 
 builder.Services.AddScoped<BTech.Repositories.Interfaces.ITeachingFacultyRepository, BTech.Repositories.Implementations.TeachingFacultyRepository>();

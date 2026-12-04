@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FiAlertCircle, FiCheckCircle, FiLayers, FiRefreshCw, FiUsers } from 'react-icons/fi'
 import ViewDialog from '../../components/ViewDialog'
 import { ProjectSelect } from '../../components/SearchableSelect'
 import { sectionAllocationApi } from '../../api/apiEndpoints'
 import { showError, showSuccess } from '../../utils/toast'
 
-const apiMessage = (error, fallback) =>
-  error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
+const apiMessage = (error, fallback) => {
+  if (error?.status >= 500) {
+    return error.correlationId ? `${fallback} Reference ${error.correlationId}.` : fallback
+  }
+  return error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
+}
 
 export default function AutoAllocateModal({
   courses = [],
@@ -28,7 +32,8 @@ export default function AutoAllocateModal({
   const [rollPrefix, setRollPrefix] = useState('')
   const [allowPartial, setAllowPartial] = useState(false)
 
-  const [preview, setPreview] = useState(null)
+  const [previewResult, setPreviewResult] = useState(null)
+  const previewRequest = useRef(0)
   const [loading, setLoading] = useState(false)
   const [executing, setExecuting] = useState(false)
   const [error, setError] = useState('')
@@ -54,13 +59,18 @@ export default function AutoAllocateModal({
     [semesters, branchId, academicYearId],
   )
 
-  const loadPreview = async () => {
+  const previewKey = JSON.stringify([selectedCollegeId, academicYearId, courseId, branchId, semesterId, sortBy, rollPrefix.trim(), allowPartial])
+  const preview = previewResult?.key === previewKey ? previewResult.data : null
+
+  const loadPreview = useCallback(async () => {
+    const request = ++previewRequest.current
+    setPreviewResult(null)
+    setError('')
     if (!academicYearId || !courseId || !branchId) {
-      setPreview(null)
+      setLoading(false)
       return
     }
     setLoading(true)
-    setError('')
     try {
       const data = await sectionAllocationApi.previewAutoAllocate({
         collegeId: selectedCollegeId || undefined,
@@ -72,19 +82,23 @@ export default function AutoAllocateModal({
         rollPrefix: rollPrefix.trim() || undefined,
         allowPartial,
       })
-      setPreview(data || null)
+      if (request === previewRequest.current) setPreviewResult({ key: previewKey, data })
     } catch (err) {
-      setPreview(null)
-      setError(apiMessage(err, 'Unable to compute batch section and roll number preview.'))
+      if (request === previewRequest.current) {
+        setError(apiMessage(err, 'Unable to calculate the allocation preview. Try Preview again.'))
+      }
     } finally {
-      setLoading(false)
+      if (request === previewRequest.current) setLoading(false)
     }
-  }
+  }, [academicYearId, courseId, branchId, semesterId, sortBy, rollPrefix, allowPartial, selectedCollegeId, previewKey])
 
   useEffect(() => {
-    loadPreview()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [academicYearId, courseId, branchId, semesterId, sortBy, allowPartial])
+    const timer = window.setTimeout(loadPreview, 250)
+    return () => {
+      window.clearTimeout(timer)
+      previewRequest.current++
+    }
+  }, [loadPreview])
 
   const handleConfirm = async () => {
     if (executing || !preview?.canExecute) return
