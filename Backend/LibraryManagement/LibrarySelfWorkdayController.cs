@@ -157,16 +157,45 @@ SELECT f.faculty_id AS FacultyId,
        f.employment_type AS EmploymentType,
        d.department_name AS DepartmentName
 FROM faculty f
+LEFT JOIN employee_profiles ep
+  ON ep.employee_profile_id = f.employee_profile_id
+ AND ep.status = 1
+ AND ep.deleted_at IS NULL
 LEFT JOIN departments d ON d.department_id = f.department_id
-WHERE f.user_id = @userId
-  AND f.college_id = @collegeId
+WHERE f.college_id = @collegeId
   AND f.deleted_at IS NULL
   AND f.status = 1
+  AND (
+      f.user_id = @userId
+      OR (f.user_id IS NULL AND ep.user_id = @userId)
+  )
 LIMIT 2;";
 
         var matches = (await connection.QueryAsync<SelfFacultyProfile>(sql, new { userId, collegeId })).ToList();
         if (matches.Count == 0)
-            return (null, StatusCode(403, new { success = false, message = "Your active staff profile is not mapped to this college. Contact your college administrator." }));
+        {
+            const string inactiveCheckSql = @"
+SELECT COUNT(1)
+FROM faculty f
+LEFT JOIN employee_profiles ep
+  ON ep.employee_profile_id = f.employee_profile_id
+ AND ep.deleted_at IS NULL
+WHERE f.college_id = @collegeId
+  AND f.deleted_at IS NULL
+  AND f.status <> 1
+  AND (
+      f.user_id = @userId
+      OR (f.user_id IS NULL AND ep.user_id = @userId)
+  );";
+            var hasInactiveProfile = await connection.ExecuteScalarAsync<int>(inactiveCheckSql, new { userId, collegeId }) > 0;
+            var reason = hasInactiveProfile
+                ? "Your staff profile in this college is currently inactive. Contact your college administrator."
+                : "No active staff profile is mapped to your user account in this college. Contact your college administrator.";
+
+            _logger.LogWarning("Librarian self profile lookup returned no active staff match. UserId={UserId}, CollegeId={CollegeId}, HasInactive={HasInactive}, TraceId={TraceId}",
+                userId, collegeId, hasInactiveProfile, HttpContext.TraceIdentifier);
+            return (null, StatusCode(403, new { success = false, message = reason }));
+        }
         if (matches.Count > 1)
             return (null, Conflict(new { success = false, message = "Multiple active staff profiles found for your account in this college. Contact your college administrator." }));
 

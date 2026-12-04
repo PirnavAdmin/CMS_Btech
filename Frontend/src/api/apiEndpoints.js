@@ -461,10 +461,14 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       500: genericMsg,
     }[response.status] || 'The request could not be completed.'
     const academicFeeRequest = url.includes('/api/v1/academic-fee-plans')
+    const librarySelfRequest = url.includes('/api/v1/library/me')
     const academicFeeFallback = academicFeeRequest ? {
       403: 'You do not have permission to manage this fee plan.',
       404: 'The fee plan or a referenced academic record could not be found.',
       409: 'This fee configuration conflicts with a saved plan.',
+    }[response.status] : librarySelfRequest ? {
+      403: 'No active Librarian staff profile is mapped to your user account in this college.',
+      404: 'The Librarian attendance or leave endpoint was not found (404). Make sure the running API service is updated.',
     }[response.status] : undefined
     const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.

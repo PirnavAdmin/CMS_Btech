@@ -288,3 +288,130 @@ test('existing check-in overlapping approved leave surfaces conflict without hid
   const checkOutBtn = screen.getByRole('button', { name: /record check-out/i })
   expect(checkOutBtn.disabled).toBe(false)
 })
+
+test('multi-college librarian (college 118) with empty attendance history and no leave policy can still check in', async () => {
+  const token = makeJwt({ sub: '91', role: 'LIBRARIAN', collegeId: '118' })
+  localStorage.setItem('btech-access-token', token)
+  localStorage.setItem('btech-user-college-id', '118')
+  localStorage.setItem('pirnav_academic_context', JSON.stringify({ collegeId: '118', academicYearId: '' }))
+
+  const college118Access = {
+    success: true,
+    data: {
+      ...LIBRARIAN_ACCESS.data,
+      userId: 91,
+      collegeId: 118,
+      primaryCollegeId: 118,
+      mappedCollegeIds: [118],
+    },
+  }
+
+  const fetchMock = vi.fn((url) => {
+    const u = String(url)
+    if (u.includes('/api/auth/me/access')) return Promise.resolve(jsonResponse(college118Access))
+    if (u.includes('/api/v1/library/me/attendance?collegeId=118')) {
+      return Promise.resolve(jsonResponse({
+        success: true,
+        data: {
+          today: '2026-12-04',
+          profile: { facultyId: 35, collegeId: 118, employeeId: 'EMP000035', fullName: 'Krishna', designation: 'Librarian' },
+          records: [],
+          approvedLeaves: [],
+          todayApprovedLeave: null,
+          conflicts: [],
+        },
+      }))
+    }
+    return Promise.resolve(jsonResponse({ success: true, data: [] }))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  render(
+    <AcademicProvider>
+      <LibrarianDailyAttendance />
+    </AcademicProvider>,
+  )
+
+  const checkInBtn = await screen.findByRole('button', { name: /record check-in/i })
+  await waitFor(() => expect(checkInBtn.disabled).toBe(false))
+  expect(screen.getByText(/no active leave policy configured/i)).toBeTruthy()
+  expect(screen.queryByText('Record not found.')).toBeNull()
+})
+
+test('404 route-not-found on library/me endpoints surfaces endpoint diagnostic instead of Record not found', async () => {
+  const token = makeJwt({ sub: '91', role: 'LIBRARIAN', collegeId: '118' })
+  localStorage.setItem('btech-access-token', token)
+  localStorage.setItem('btech-user-college-id', '118')
+  localStorage.setItem('pirnav_academic_context', JSON.stringify({ collegeId: '118', academicYearId: '' }))
+
+  const college118Access = {
+    success: true,
+    data: {
+      ...LIBRARIAN_ACCESS.data,
+      userId: 91,
+      collegeId: 118,
+      primaryCollegeId: 118,
+      mappedCollegeIds: [118],
+    },
+  }
+
+  const empty404 = () => new Response('', { status: 404 })
+  const fetchMock = vi.fn((url) => {
+    const u = String(url)
+    if (u.includes('/api/auth/me/access')) return Promise.resolve(jsonResponse(college118Access))
+    if (u.includes('/api/v1/library/me/')) return Promise.resolve(empty404())
+    return Promise.resolve(jsonResponse({ success: true, data: [] }))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  render(
+    <AcademicProvider>
+      <LibrarianDailyAttendance />
+    </AcademicProvider>,
+  )
+
+  expect(await screen.findByText(/attendance endpoint was not found \(404\)/i)).toBeTruthy()
+  expect(await screen.findByText(/leave endpoint was not found \(404\)/i)).toBeTruthy()
+  expect(screen.queryByText('Record not found.')).toBeNull()
+})
+
+test('403 unmapped employee profile displays explicit mapping error and disables check-in', async () => {
+  const token = makeJwt({ sub: '91', role: 'LIBRARIAN', collegeId: '118' })
+  localStorage.setItem('btech-access-token', token)
+  localStorage.setItem('btech-user-college-id', '118')
+  localStorage.setItem('pirnav_academic_context', JSON.stringify({ collegeId: '118', academicYearId: '' }))
+
+  const college118Access = {
+    success: true,
+    data: {
+      ...LIBRARIAN_ACCESS.data,
+      userId: 91,
+      collegeId: 118,
+      primaryCollegeId: 118,
+      mappedCollegeIds: [118],
+    },
+  }
+
+  const fetchMock = vi.fn((url) => {
+    const u = String(url)
+    if (u.includes('/api/auth/me/access')) return Promise.resolve(jsonResponse(college118Access))
+    if (u.includes('/api/v1/library/me/attendance')) {
+      return Promise.resolve(jsonResponse({
+        success: false,
+        message: 'No active staff profile is mapped to your user account in this college. Contact your college administrator.',
+      }, 403))
+    }
+    return Promise.resolve(jsonResponse({ success: false, message: 'No active staff profile is mapped to your user account in this college.' }, 403))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  render(
+    <AcademicProvider>
+      <LibrarianDailyAttendance />
+    </AcademicProvider>,
+  )
+
+  expect(await screen.findByText(/no active staff profile is mapped to your user account in this college/i)).toBeTruthy()
+  const checkInBtn = screen.getByRole('button', { name: /record check-in/i })
+  expect(checkInBtn.disabled).toBe(true)
+})
