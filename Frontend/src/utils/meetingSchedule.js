@@ -4,6 +4,24 @@ export const localDay = value => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
+export const ANNOUNCEMENT_MAX_PDF_BYTES = 10 * 1024 * 1024
+
+export function validateAnnouncementPdf(file) {
+  if (!file) return 'Examination Schedule PDF is required.'
+  const name = String(file.name || '').toLowerCase()
+  const type = String(file.type || '').toLowerCase()
+  if (!name.endsWith('.pdf') && type !== 'application/pdf') {
+    return 'Only PDF files (.pdf) are allowed for Examination Schedules.'
+  }
+  if (!file.size || file.size <= 0) {
+    return 'The selected PDF file is empty.'
+  }
+  if (file.size > ANNOUNCEMENT_MAX_PDF_BYTES) {
+    return 'Examination Schedule PDF must not exceed 10 MB.'
+  }
+  return ''
+}
+
 export function validateActivity(form, kind) {
   const errors = {}
   if (!form.title?.trim()) errors.title = 'Enter a title.'
@@ -17,6 +35,19 @@ export function validateActivity(form, kind) {
     if (isHoliday && !form.holidayDate) errors.holidayDate = 'Select the holiday date.'
     if (form.holidayDate && form.holidayEndDate && form.holidayEndDate < form.holidayDate) {
       errors.holidayEndDate = 'Holiday end date must be on or after holiday date.'
+    }
+    const isExamination = String(form.category || '').toLowerCase() === 'examination'
+    const isDraft = String(form.status || '').toUpperCase() === 'DRAFT'
+    if (isExamination) {
+      if (form.examScheduleFile) {
+        const fileError = validateAnnouncementPdf(form.examScheduleFile)
+        if (fileError) errors.attachment = fileError
+      } else if (!isDraft) {
+        const hasExisting = Array.isArray(form.attachments) && form.attachments.length > 0 && !form.removeAttachment
+        if (!hasExisting) {
+          errors.attachment = 'Examination Schedule PDF is required before publishing an Examination announcement.'
+        }
+      }
     }
     return errors
   }

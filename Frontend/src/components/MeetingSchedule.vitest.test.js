@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localDay, validateActivity } from '../utils/meetingSchedule'
+import { ANNOUNCEMENT_MAX_PDF_BYTES, localDay, validateActivity, validateAnnouncementPdf } from '../utils/meetingSchedule'
 
 describe('meeting and event scheduling', () => {
   const form = { title: 'Academic Council', start: '2026-11-11T09:00', end: '2026-11-11T10:00' }
@@ -44,6 +44,28 @@ describe('meeting and event scheduling', () => {
     expect(validateActivity({ ...notice, holidayDate: '' }, 'announcement').holidayDate).toBeTruthy()
     expect(validateActivity({ ...notice, holidayEndDate: '2027-01-13' }, 'announcement').holidayEndDate).toBeTruthy()
     expect(validateActivity({ ...notice, validTill: '2027-01-09T09:00' }, 'announcement').validTill).toBeTruthy()
+  })
+  it('requires a valid PDF under 10 MB when publishing Examination announcements', () => {
+    const baseExam = {
+      title: 'End-Sem Exam Schedule',
+      description: 'B.Tech End-Semester Examination Timetable.',
+      category: 'Examination',
+      status: 'ACTIVE',
+      publishedOn: '2027-01-10T09:00',
+    }
+    expect(validateActivity(baseExam, 'announcement').attachment).toBeTruthy()
+    expect(validateActivity({ ...baseExam, status: 'DRAFT' }, 'announcement')).toEqual({})
+    const validPdf = new File(['%PDF-1.4\n%%EOF'], 'exam-schedule.pdf', { type: 'application/pdf' })
+    expect(validateActivity({ ...baseExam, examScheduleFile: validPdf }, 'announcement')).toEqual({})
+    expect(validateActivity({ ...baseExam, attachments: [{ attachmentId: 1, fileName: 'saved.pdf' }] }, 'announcement')).toEqual({})
+    expect(validateActivity({ ...baseExam, attachments: [{ attachmentId: 1, fileName: 'saved.pdf' }], removeAttachment: true }, 'announcement').attachment).toBeTruthy()
+
+    const badType = new File(['hello'], 'notes.txt', { type: 'text/plain' })
+    expect(validateAnnouncementPdf(badType)).toBeTruthy()
+    const emptyPdf = new File([], 'empty.pdf', { type: 'application/pdf' })
+    expect(validateAnnouncementPdf(emptyPdf)).toBeTruthy()
+    const oversized = { name: 'huge.pdf', type: 'application/pdf', size: ANNOUNCEMENT_MAX_PDF_BYTES + 1 }
+    expect(validateAnnouncementPdf(oversized)).toBeTruthy()
   })
 })
 

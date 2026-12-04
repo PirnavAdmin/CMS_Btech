@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FiCalendar, FiCheck, FiClock, FiPaperclip, FiSearch, FiStar, FiUser, FiX } from 'react-icons/fi'
 import { announcementsApi } from '../../api/apiEndpoints'
 import { getAccessToken } from '../../auth/auth'
+import AnnouncementPdfActions from '../../components/AnnouncementPdfActions'
 import './staff-notices.css'
 
 const SAMPLE_NOTICES = [
@@ -38,6 +39,7 @@ const mapNotice = row => {
     holidaySpan,
     referenceNo: row.referenceNo || '',
     attachment: row.referenceNo ? `Circular ${row.referenceNo}` : '',
+    attachments: Array.isArray(row.attachments) ? row.attachments : [],
     summary: String(row.description || '').slice(0, 180),
     body: row.description || '',
     pinned: Boolean(row.isImportant),
@@ -192,6 +194,16 @@ export default function StaffNotices() {
             <div className="nt-meta"><span><FiUser /> {open.author}</span><span><FiCalendar /> Published {open.date}</span><span>{open.audience}</span>{open.holidaySpan && <span>{open.holidaySpan}</span>}</div>
             <p className="nt-body">{open.body}</p>
             {open.attachment && <p className="nt-file-info"><FiPaperclip /> {open.attachment}</p>}
+            {Array.isArray(open.attachments) && open.attachments.length > 0 && (
+              <div className="nt-attachments">
+                {open.attachments.map((file, index) => (
+                  <div key={file.attachmentId ?? index} className="nt-file-info">
+                    <FiPaperclip /> <span>{file.fileName || file.originalName || 'Examination Schedule.pdf'}</span>
+                    {open.fromApi && <AnnouncementPdfActions announcementId={open.id} attachment={file} />}
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="nt-actions"><button type="button" onClick={() => setOpen(null)}>Close</button></div>
           </div>
         </div>
