@@ -3,7 +3,6 @@ import { FiBell, FiCheckCircle, FiClock, FiFileText, FiPaperclip, FiRefreshCw, F
 import { announcementsApi } from '../../api/apiEndpoints.js'
 import { getAccessToken } from '../../auth/auth.js'
 import { PortalDialog } from '../../components/portals/PortalUI.jsx'
-import AnnouncementPdfActions from '../../components/AnnouncementPdfActions.jsx'
 import './faculty-announcements.css'
 
 const PAGE_SIZE = 200
@@ -185,8 +184,8 @@ export default function FacultyAnnouncementsPage() {
         {detailError && <p className="fw-announcements-error" role="alert">{detailError}</p>}
         {detailBusy ? <p role="status">Loading announcement details…</p> : <section><h3>Message</h3><p>{announcementMessage(selected) || 'No message was provided.'}</p></section>}
         {!detailBusy && fileList(selected).length > 0 && <section className="fw-announcement-attachments"><h3>Attachments</h3>{fileList(selected).map((file, index) => {
-          const noticeId = selected.announcementId ?? selected.id, name = file.fileName || file.originalName || file.name || 'Attachment'
-          return <article key={file.attachmentId ?? file.id ?? index}><FiFileText aria-hidden="true" /><span>{name}</span>{noticeId && (file.attachmentId ?? file.id ?? file.downloadUrl ?? file.viewUrl) ? <AnnouncementPdfActions announcementId={noticeId} attachment={file} buttonClassName="fw-button fw-button-small" /> : <small>Attachment link unavailable</small>}</article>
+          const href = attachmentHref(file), name = file.fileName || file.originalName || file.name || 'Attachment'
+          return <article key={file.attachmentId ?? file.id ?? index}><FiFileText aria-hidden="true" /><span>{name}</span>{href ? <a href={href} target="_blank" rel="noreferrer">Open attachment</a> : <small>Attachment link unavailable</small>}</article>
         })}</section>}
         {!detailBusy && fileList(selected).length === 0 && <p className="fw-announcement-no-files">No attachments for this announcement.</p>}
       </div>

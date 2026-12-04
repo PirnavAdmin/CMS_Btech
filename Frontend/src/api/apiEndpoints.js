@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://moonstone-breeze-passport.ngrok-free.dev'
+const DEFAULT_API_BASE_URL = 'https://novel-antonio-measures-held.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -1917,18 +1917,8 @@ export const announcementsApi = {
   markRead: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/read`), params), { method: 'PATCH' })),
   markAllRead: async params => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/read-all'), params), { method: 'PATCH' })),
   listManage: async params => listData(await request(withQuery(endpoint('/api/v1/announcements/manage'), params))),
-  previewReferenceNo: async params => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/manage/reference-preview'), params))),
-  downloadAttachment: async (id, { attachmentId, collegeId, disposition = 'attachment', manage = false } = {}) => {
-    const cleanId = requiredId(id, 'Announcement ID')
-    const base = manage ? `/api/v1/announcements/manage/${cleanId}/attachment` : `/api/v1/announcements/${cleanId}/attachment`
-    return blobRequest(withQuery(endpoint(base), {
-      ...(attachmentId ? { attachmentId: Number(attachmentId) } : {}),
-      ...(collegeId ? { collegeId: Number(collegeId) } : {}),
-      disposition,
-    }))
-  },
-  create: async (payload, params) => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/manage'), params), payload instanceof FormData ? { method: 'POST', body: payload } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
-  update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), payload instanceof FormData ? { method: 'PUT', body: payload } : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
+  create: async (payload, params) => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/manage'), params), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
+  update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   updateStatus: async (id, status, collegeId) => normalizeRecord(await request(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}/status`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(collegeId ? { collegeId: Number(collegeId) } : {}) }) })),
   remove: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'DELETE' })),
 }
@@ -2071,8 +2061,6 @@ const leaveList = async (url, params, keys, requestOptions) => {
 export const facultyLeaveApi = {
   getRequests: async (params, requestOptions) => leaveList(API_ENDPOINTS.facultyLeave.requests, params, ['requests', 'leaveRequests'], requestOptions),
   createRequest: async payload => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.requests, 'POST', payload)),
-  createOwnRequest: async payload => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyLeave.requests, { self: true }), 'POST', payload)),
-  cancelOwnRequest: id => jsonRequest(endpoint('/api/v1/faculty-leave/self/cancel'), 'PUT', { leaveRequestId: id }),
   getRequest: async id => normalizeRecord(await request(API_ENDPOINTS.facultyLeave.request(requiredId(id, 'Request ID')))),
   approve: async id => request(API_ENDPOINTS.facultyLeave.approve(requiredId(id, 'Request ID')), { method: 'PUT' }),
   reject: async (id, rejectionReason) => jsonRequest(API_ENDPOINTS.facultyLeave.reject(requiredId(id, 'Request ID')), 'PUT', { rejectionReason }),
@@ -2180,12 +2168,12 @@ export const roleApi = {
     const response = await request(withQuery(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), { collegeId: scopeId }))
     return response?.data ?? response
   },
-  saveCollegePermissions: async (id, collegeId, permissions, includeFutureModules = false) => {
+  saveCollegePermissions: async (id, collegeId, permissions) => {
     const roleId = requiredId(id, 'Role ID')
     const scopeId = requiredId(collegeId, 'College ID')
     const numericScopeId = Number(scopeId)
     if (!Number.isSafeInteger(numericScopeId) || numericScopeId <= 0) throw new Error('College ID must be a positive number.')
-    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions, includeFutureModules })
+    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions })
   },
   create: async (payload) => (await jsonRequest(API_ENDPOINTS.roles.create, 'POST', rolePayload(payload)))?.data,
   update: async (id, payload) => {

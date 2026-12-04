@@ -27,6 +27,7 @@ export default function AcademicPortal({ role }) {
   const { screen = 'dashboard' } = useParams()
   const nav = role === 'faculty' ? facultyNavigation : studentNavigation
   const title = nav.find(([key]) => key === screen)?.[1]
+  if (role === 'student' && screen === 'syllabus' && !isPortalPreview()) return <PortalLayout title={title}><main className="portal-page"><SyllabusPortalView role={role} /></main></PortalLayout>
   if (role === 'student' && title && !isPortalPreview()) return <PortalLayout title={title}>{screen === 'dashboard' ? <LiveStudentDashboard /> : screen === 'subjects' ? <MyAcademics /> : <LiveStudentModule screen={screen} title={title} />}</PortalLayout>
   if (screen === 'syllabus') return <PortalLayout title={title}><main className="portal-page"><SyllabusPortalView role={role} /></main></PortalLayout>
   if (!title) return <Navigate to={`/${role}-portal/dashboard`} replace />
