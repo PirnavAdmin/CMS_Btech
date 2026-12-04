@@ -112,6 +112,8 @@ export async function loadLibrary(scope) {
     issues: () => list('library/issues', { collegeId }),
     fines: () => list('library/fines', { collegeId }),
     categories: () => list('library/categories', { collegeId }),
+    settings: () => call('library/settings', { query: { collegeId } }),
+    fineRules: () => call('library/fine-rules', { query: { collegeId } }),
     students: () => list('students', { collegeId }),
     faculty: () => scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
   })
@@ -166,7 +168,12 @@ export async function loadLibrary(scope) {
       balance: Number(row.balance), status: statusLabel(row.status),
     }
   })
-  return { resourceErrors, books, borrowers: [...borrowers, ...faculty], circulation, fines, categories: values.categories.filter(belongs) }
+  return {
+    resourceErrors, books, borrowers: [...borrowers, ...faculty], circulation, fines,
+    categories: values.categories.filter(belongs),
+    librarySettings: record(unwrap(values.settings)),
+    fineRules: record(unwrap(values.fineRules)),
+  }
 }
 
 export async function saveBook(form, old, scope, categories) {
