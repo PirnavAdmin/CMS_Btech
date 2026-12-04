@@ -29,6 +29,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
   const { canView } = useScreenAccess()
   const navigationRef = useRef(null)
   const pendingNavigationScroll = useRef(null)
+  const sidebarMounted = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true')
@@ -52,12 +53,22 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
   useLayoutEffect(() => {
     const navigation = navigationRef.current
     if (!navigation) return
-    let savedPosition = 0
-    try { savedPosition = Number(sessionStorage.getItem(SIDEBAR_SCROLL_STORAGE_KEY)) || 0 } catch { /* Storage may be unavailable in restricted browsing contexts. */ }
-    if (pendingNavigationScroll.current !== null) savedPosition = pendingNavigationScroll.current
     const previousBehavior = navigation.style.scrollBehavior
     navigation.style.scrollBehavior = 'auto'
-    navigation.scrollTop = savedPosition
+    if (!sidebarMounted.current) {
+      try { navigation.scrollTop = Number(sessionStorage.getItem(SIDEBAR_SCROLL_STORAGE_KEY)) || 0 } catch { /* Storage may be unavailable in restricted browsing contexts. */ }
+      sidebarMounted.current = true
+    } else if (pendingNavigationScroll.current !== null && navigation.scrollTop !== pendingNavigationScroll.current) {
+      navigation.scrollTop = pendingNavigationScroll.current
+    }
+    const activeLink = navigation.querySelector('.faculty-shell-link[aria-current="page"]')
+    if (activeLink) {
+      const navBounds = navigation.getBoundingClientRect()
+      const linkBounds = activeLink.getBoundingClientRect()
+      if (linkBounds.top < navBounds.top) navigation.scrollTop += linkBounds.top - navBounds.top
+      else if (linkBounds.bottom > navBounds.bottom) navigation.scrollTop += linkBounds.bottom - navBounds.bottom
+    }
+    try { sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(navigation.scrollTop)) } catch { /* The sidebar remains usable without session storage. */ }
     pendingNavigationScroll.current = null
     requestAnimationFrame(() => {
       if (navigation.isConnected) navigation.style.scrollBehavior = previousBehavior

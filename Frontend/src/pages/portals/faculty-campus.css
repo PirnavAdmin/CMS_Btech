@@ -9,3 +9,5 @@
 #root .portal-shell .fc-card h2 { font-size:15px; }
 #root .portal-shell .fc-event-body p { line-height:1.5; }
 #root .portal-shell .fc-table-wrap td { padding:10px 12px; }
+#root .portal-shell .fc-placement-table th,
+#root .portal-shell .fc-placement-table td { text-align:center; }
