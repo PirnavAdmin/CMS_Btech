@@ -109,7 +109,40 @@
 }
 
 .fsa-daily-attendance .erp-card-header {
-  margin-bottom: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px 16px;
+  margin: 0 0 6px;
+}
+
+.fsa-daily-attendance .erp-card-header > div:first-child {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fsa-daily-attendance .erp-card-header > div:first-child :is(h2, p) {
+  margin: 0;
+}
+
+.fsa-daily-attendance-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.fsa-daily-attendance-actions .erp-btn {
+  min-width: 108px;
+  min-height: 46px;
+  padding: 10px 18px;
+  font-size: 14px;
+}
+
+.fsa-page > .erp-page-header {
+  margin-bottom: 8px;
 }
 
 /* ==========================================================================
@@ -240,6 +273,16 @@
   }
   .fsa-summary-item:nth-child(2) {
     border-right: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .fsa-daily-attendance .erp-card-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fsa-daily-attendance-actions {
+    justify-content: flex-end;
   }
 }
 
