@@ -7,7 +7,11 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+<<<<<<< Updated upstream
   const baseUrl = (env.VITE_API_BASE_URL || 'https://moderator-preparation-dana-insulin.trycloudflare.com').trim().replace(/\/+$/, '')
+=======
+  const baseUrl = (env.VITE_API_BASE_URL || 'https://rely-henderson-wings-bids.trycloudflare.com').trim().replace(/\/+$/, '')
+>>>>>>> Stashed changes
   const secureApiProxy = !/^https:\/\/localhost(?::|\/|$)/i.test(baseUrl)
   return {
   plugins: [tailwindcss(), react(), {
