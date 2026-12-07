@@ -77,7 +77,7 @@ export function ThemeSync() {
   return null
 }
 
-export default function ThemeColorPicker({ className = '' }) {
+export default function ThemeColorPicker({ className = '', heading = 'Workspace theme', ariaLabel = 'Open theme settings' }) {
   const [open, setOpen] = useState(false)
   const theme = useTheme()
   const pickerRef = useRef(null)
@@ -108,14 +108,14 @@ export default function ThemeColorPicker({ className = '' }) {
   return (
     <div className="theme-color-picker" ref={pickerRef}>
       <button ref={triggerRef} type="button" className={`theme-toggle theme-color-picker__trigger ${className}`}
-        aria-label="Open theme settings" aria-expanded={open} aria-controls={open ? popoverId : undefined}
+        aria-label={ariaLabel} aria-expanded={open} aria-controls={open ? popoverId : undefined}
         aria-haspopup="dialog" title="Theme settings" onClick={() => setOpen(value => !value)}>
         <ModeIcon aria-hidden="true" />
         <span className="theme-color-picker__current" aria-hidden="true" />
       </button>
       {open && (
         <section id={popoverId} className="theme-color-picker__popover" role="dialog" aria-label="Theme settings">
-          <strong className="theme-color-picker__heading">Workspace theme</strong>
+          <strong className="theme-color-picker__heading">{heading}</strong>
           <ThemeOptions {...theme} />
         </section>
       )}

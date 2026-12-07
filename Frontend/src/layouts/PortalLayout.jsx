@@ -21,6 +21,7 @@ import '../components/Sidebar.css'
 import '../styles/portals.css'
 import '../styles/portalAdmin.css'
 import './PortalLayout.css'
+import './StudentTheme.css'
 
 const navigationIcons = {
   dashboard: [FiGrid, 'blue'], students: [FiUsers, 'cyan'], subjects: [FiBook, 'purple'], syllabus: [FiBookOpen, 'cyan'],

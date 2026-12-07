@@ -154,6 +154,9 @@
   font-size: .68rem;
 }
 
+.ss-row > .theme-color-picker { margin-left: auto; }
+.ss-row > .theme-color-picker .ss-theme-trigger { width: 38px; height: 30px; flex-basis: 38px; border-radius: 7px; }
+
 .ss-row select:disabled {
   color: #63758d;
   cursor: not-allowed;
