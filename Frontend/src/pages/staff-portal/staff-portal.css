@@ -66,6 +66,29 @@
   min-width: 0;
 }
 
+.sp-dashboard-refresh { gap: 14px; }
+.sp-dashboard-refresh .sp-welcome-card { padding: 20px 22px; }
+.sp-dashboard-actions { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.sp-dashboard-actions > header { margin-bottom: 12px; }
+.sp-dashboard-actions > header h2 { margin: 0; color: var(--text-primary); font-size: 16px; }
+.sp-dashboard-actions > header p:last-child { margin: 4px 0 0; color: var(--text-secondary); font-size: 12px; }
+.sp-dashboard-action-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.sp-dashboard-action { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 9px; color: var(--text-primary); text-decoration: none; transition: border-color .15s ease,transform .15s ease,background .15s ease; }
+.sp-dashboard-action:hover { border-color: var(--brand); background: var(--surface-soft); transform: translateY(-1px); }
+.sp-dashboard-action > span { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); }
+.sp-dashboard-action > div { display: grid; gap: 3px; min-width: 0; }
+.sp-dashboard-action strong { font-size: 12px; }
+.sp-dashboard-action small { color: var(--text-secondary); font-size: 10px; line-height: 1.4; }
+.sp-dashboard-action__arrow { margin-left: auto; flex: 0 0 auto; color: var(--text-muted); }
+.sp-dashboard-data-note { margin: 0; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+.sp-dashboard-feed-state { margin: 0; padding: 12px; border-radius: 8px; background: var(--surface-soft); color: var(--text-secondary); font-size: 12px; }
+.sp-dashboard-feed { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.sp-dashboard-feed a { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); text-decoration: none; }
+.sp-dashboard-feed a:hover { border-color: var(--brand); background: var(--surface-soft); }
+.sp-dashboard-feed strong { font-size: 12px; }
+.sp-dashboard-feed span { color: var(--text-secondary); font-size: 10px; }
+@media(max-width:620px) { .sp-dashboard-action-grid { grid-template-columns: 1fr; } .sp-dashboard-refresh .sp-welcome-card { padding: 15px; } }
+
 /* Welcome Card */
 .sp-welcome-card {
   display: flex;
