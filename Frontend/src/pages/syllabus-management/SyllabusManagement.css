@@ -678,10 +678,40 @@
 .syllabus-subject-table th, .syllabus-subject-table td { padding: 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .syllabus-subject-table tbody tr:hover { background: var(--surface-hover); }
 .syllabus-subject-table input[type="checkbox"], .syllabus-batch-list + label input { accent-color: var(--brand-solid); }
-.syllabus-subject-actions summary { color: var(--brand); font-weight: 700; white-space: nowrap; }
-.syllabus-subject-actions div { display: grid; gap: 4px; margin-top: 4px; }
-.syllabus-subject-actions button { border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text-primary); padding: 4px; text-align: left; }
-.syllabus-subject-actions button:hover { background: var(--surface-hover); }
+.syllabus-subject-actions { position: relative; flex: 0 0 auto; }
+.syllabus-subject-actions summary {
+  display: grid; width: 29px; height: 29px; place-items: center; list-style: none;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface);
+  color: var(--text-secondary); cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.syllabus-subject-actions summary::-webkit-details-marker { display: none; }
+.syllabus-subject-actions summary:hover, .syllabus-subject-actions[open] summary { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+.syllabus-subject-actions__menu {
+  position: absolute; z-index: 20; top: calc(100% + 7px); right: 0; display: grid; width: 218px; max-height: min(390px, 65vh);
+  gap: 2px; overflow-y: auto; padding: 6px; border: 1px solid var(--border);
+  border-radius: 11px; background: var(--surface-raised, var(--surface)); color: var(--text-primary);
+  box-shadow: 0 14px 36px rgb(15 23 42 / 18%), 0 3px 8px rgb(15 23 42 / 8%);
+  animation: syllabus-actions-enter .14s ease-out;
+}
+.syllabus-subject-actions__context { display: flex; justify-content: space-between; gap: 8px; margin: 0 2px 3px; padding: 3px 5px 7px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 10px; }
+.syllabus-subject-actions__context span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.syllabus-subject-actions__context span:last-child { flex: 0 0 auto; }
+.syllabus-subject-actions__menu button {
+  display: flex; width: 100%; min-height: 34px; align-items: center; gap: 9px; padding: 7px 8px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--text-primary);
+  font: 500 12px var(--font-family, Inter, sans-serif); text-align: left; white-space: nowrap; cursor: pointer;
+}
+.syllabus-subject-actions__menu button svg { flex: 0 0 16px; color: var(--text-muted); }
+.syllabus-subject-actions__menu button:hover, .syllabus-subject-actions__menu button:focus-visible { outline: none; background: var(--surface-hover); }
+.syllabus-subject-actions__menu button:hover svg, .syllabus-subject-actions__menu button:focus-visible svg { color: var(--brand); }
+.syllabus-subject-actions__menu button.is-danger { color: var(--danger); }
+.syllabus-subject-actions__menu button.is-danger svg { color: var(--danger); }
+.syllabus-subject-actions__menu button.is-danger:hover { background: color-mix(in srgb, var(--danger) 9%, var(--surface)); }
+.syllabus-subject-table tbody tr:has(.syllabus-subject-actions[open]) { position: relative; z-index: 3; }
+.syllabus-subject-table tbody tr:nth-last-child(-n + 2) .syllabus-subject-actions[open] .syllabus-subject-actions__menu { top: auto; bottom: calc(100% + 7px); animation-name: syllabus-actions-enter-up; }
+@keyframes syllabus-actions-enter { from { opacity: 0; transform: translateY(-3px) scale(.98); } }
+@keyframes syllabus-actions-enter-up { from { opacity: 0; transform: translateY(3px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .syllabus-subject-actions summary { transition: none; } .syllabus-subject-actions__menu { animation: none; } }
 .syllabus-card-progress { display: flex; gap: 6px; align-items: center; }
 .syllabus-card-progress progress { min-width: 0; width: 100%; height: 8px; accent-color: var(--success); }
 .syllabus-semester-tile dl { grid-template-columns: repeat(auto-fit, minmax(45px, 1fr)); }
