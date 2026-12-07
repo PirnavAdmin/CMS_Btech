@@ -462,15 +462,20 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] || 'The request could not be completed.'
     const academicFeeRequest = url.includes('/api/v1/academic-fee-plans')
     const librarySelfRequest = url.includes('/api/v1/library/me')
-    const academicFeeFallback = academicFeeRequest ? {
+    const libraryRequest = /\/api\/v1\/library(?:\/|[?#]|$)/.test(url)
+    const endpointFallback = academicFeeRequest ? {
       403: 'You do not have permission to manage this fee plan.',
       404: 'The fee plan or a referenced academic record could not be found.',
       409: 'This fee configuration conflicts with a saved plan.',
     }[response.status] : librarySelfRequest ? {
       403: 'No active Librarian staff profile is mapped to your user account in this college.',
       404: 'The Librarian attendance or leave endpoint was not found (404). Make sure the running API service is updated.',
+    }[response.status] : libraryRequest ? {
+      403: method === 'GET' ? 'You do not have permission to view library records in this college.' : 'Only a Librarian may manage library records.',
+      404: 'The requested library record was not found.',
+      409: 'The library record conflicts with existing library data.',
     }[response.status] : undefined
-    const backendMessage = validationMessage(body) || academicFeeFallback || fallback
+    const backendMessage = validationMessage(body) || endpointFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
     const validationText = academicFeeRequest && [400, 409, 422].includes(response.status)
       ? backendMessage.replace(/\bserver IDs?\b/gi, match => match.endsWith('s') ? 'record IDs' : 'record ID')
