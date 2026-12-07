@@ -6,6 +6,7 @@ using BTech.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
+using Dapper;
 
 namespace BTech.Controllers.V1;
 
@@ -16,8 +17,90 @@ public sealed class TimetableManagementController : ControllerBase
 {
     private const string AdminRoles = "SUPER_ADMIN,COLLEGE_ADMIN,PRINCIPAL,HOD";
     private readonly ITimetableService _service;
+    private readonly string _connectionString;
 
-    public TimetableManagementController(ITimetableService service) => _service = service;
+    public TimetableManagementController(ITimetableService service, IConfiguration configuration)
+    {
+        _service = service;
+        _connectionString = configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException("DefaultConnection is missing.");
+    }
+
+    [HttpGet("lab-timetables")]
+    [Authorize(Roles = AdminRoles)]
+    public async Task<IActionResult> GetLabTimetables()
+    {
+        if (CollegeId() is not long collegeId) return Unauthorized(new { success = false, message = "Your account must be linked to a college." });
+        await using var db = new MySqlConnection(_connectionString);
+        var rows = await db.QueryAsync("SELECT lab_timetable_id AS labTimetableId, academic_year_id AS academicYearId, program, department_id AS departmentId, branch_id AS branchId, semester_id AS semesterId, subject_id AS subjectId, subject_code AS subjectCode, subject_name AS subjectName, lab_name AS labName, classroom_id AS classroomId, room_number AS roomNumber, faculty_id AS facultyId, faculty_name AS facultyName, section_id AS sectionId, batch, day_of_week AS dayOfWeek, TIME_FORMAT(start_time,'%H:%i') AS startTime, TIME_FORMAT(end_time,'%H:%i') AS endTime, duration_minutes AS durationMinutes, capacity, requirements, remarks, status FROM lab_timetables WHERE college_id=@collegeId ORDER BY FIELD(day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'),start_time", new { collegeId });
+        return Ok(Success("Lab timetables retrieved successfully.", rows));
+    }
+
+    [HttpPost("lab-timetables")]
+    [Authorize(Roles = AdminRoles)]
+    public async Task<IActionResult> CreateLabTimetable([FromBody] LabTimetableRequest request)
+        => await SaveLabTimetable(null, request);
+
+    [HttpPut("lab-timetables/{id:long}")]
+    [Authorize(Roles = AdminRoles)]
+    public async Task<IActionResult> UpdateLabTimetable(long id, [FromBody] LabTimetableRequest request)
+        => await SaveLabTimetable(id, request);
+
+    [HttpDelete("lab-timetables/{id:long}")]
+    [Authorize(Roles = AdminRoles)]
+    public async Task<IActionResult> DeleteLabTimetable(long id)
+    {
+        if (CollegeId() is not long collegeId) return Unauthorized(new { success = false, message = "Your account must be linked to a college." });
+        await using var db = new MySqlConnection(_connectionString);
+        var changed = await db.ExecuteAsync("DELETE FROM lab_timetables WHERE lab_timetable_id=@id AND college_id=@collegeId", new { id, collegeId });
+        return changed == 0 ? NotFound(new { success = false, message = "Lab timetable entry not found." }) : Ok(Success("Lab timetable deleted successfully."));
+    }
+
+    private async Task<IActionResult> SaveLabTimetable(long? id, LabTimetableRequest r)
+    {
+        if (CollegeId() is not long collegeId) return Unauthorized(new { success = false, message = "Your account must be linked to a college." });
+        var day = r.DayOfWeek?.Trim();
+        if (!new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }.Contains(day, StringComparer.OrdinalIgnoreCase)) return BadRequest(new { success = false, message = "Select a lab day from Monday to Saturday." });
+        if (!TimeSpan.TryParse(r.StartTime, out var start) || !TimeSpan.TryParse(r.EndTime, out var end) || start >= end || end > TimeSpan.FromHours(24)) return BadRequest(new { success = false, message = "End time must be later than start time." });
+        if (r.Capacity < 1) return BadRequest(new { success = false, message = "Maximum student capacity must be at least one." });
+        if (string.IsNullOrWhiteSpace(r.LabName) || string.IsNullOrWhiteSpace(r.SubjectName) || string.IsNullOrWhiteSpace(r.FacultyName) || string.IsNullOrWhiteSpace(r.Batch)) return BadRequest(new { success = false, message = "Lab, subject, faculty and batch are required." });
+        if (!string.IsNullOrWhiteSpace(r.Program) && r.Program.Trim() is not ("B.Tech" or "Degree")) return BadRequest(new { success = false, message = "Program must be B.Tech or Degree." });
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+        await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        if (r.ClassroomId is long roomId)
+        {
+            var roomCapacity = await db.QueryFirstOrDefaultAsync<int?>("SELECT capacity FROM classrooms WHERE classroom_id=@roomId AND college_id=@collegeId AND status=1", new { roomId, collegeId }, tx);
+            if (roomCapacity is null) { await tx.RollbackAsync(); return BadRequest(new { success = false, message = "Select a valid laboratory from this college." }); }
+            if (roomCapacity.Value > 0 && r.Capacity > roomCapacity.Value) { await tx.RollbackAsync(); return BadRequest(new { success = false, message = $"Assigned batch capacity ({r.Capacity}) exceeds the laboratory capacity ({roomCapacity.Value})." }); }
+        }
+        if (r.SectionId is long sectionId)
+        {
+            var batchSize = await db.QueryFirstOrDefaultAsync<int?>("SELECT capacity FROM sections WHERE section_id=@sectionId AND college_id=@collegeId AND status=1 AND is_archived=0", new { sectionId, collegeId }, tx);
+            if (batchSize is null) { await tx.RollbackAsync(); return BadRequest(new { success = false, message = "Select a valid student section from this college." }); }
+            if (r.Capacity < batchSize.Value) { await tx.RollbackAsync(); return BadRequest(new { success = false, message = $"Maximum student capacity ({r.Capacity}) is below the assigned section size ({batchSize.Value})." }); }
+        }
+        var args = new { collegeId, id, day, start = r.StartTime, end = r.EndTime, lab = r.LabName.Trim(), room = r.RoomNumber?.Trim(), r.ClassroomId, faculty = r.FacultyName.Trim(), r.FacultyId, batch = r.Batch.Trim(), r.SectionId, r.Capacity };
+        var conflict = await db.QueryFirstOrDefaultAsync<string>("SELECT CASE WHEN LOWER(lab_name)=LOWER(@lab) OR classroom_id=@ClassroomId OR (NULLIF(@room,'') IS NOT NULL AND LOWER(room_number)=LOWER(@room)) THEN CONCAT('Laboratory ',lab_name,' is already booked for this time.') WHEN faculty_id=@FacultyId OR LOWER(faculty_name)=LOWER(@faculty) THEN CONCAT('Faculty ',faculty_name,' is already assigned to another lab at this time.') WHEN section_id=@SectionId OR LOWER(batch)=LOWER(@batch) THEN CONCAT('Batch ',batch,' already has a laboratory session at this time.') END FROM lab_timetables WHERE college_id=@collegeId AND status='Active' AND day_of_week=@day AND (@id IS NULL OR lab_timetable_id<>@id) AND start_time < @end AND end_time > @start AND (LOWER(lab_name)=LOWER(@lab) OR classroom_id=@ClassroomId OR (NULLIF(@room,'') IS NOT NULL AND LOWER(room_number)=LOWER(@room)) OR faculty_id=@FacultyId OR LOWER(faculty_name)=LOWER(@faculty) OR section_id=@SectionId OR LOWER(batch)=LOWER(@batch)) LIMIT 1", args, tx);
+        if (conflict is not null) { await tx.RollbackAsync(); return Conflict(new { success = false, message = conflict }); }
+        var payload = new { collegeId, r.AcademicYearId, r.Program, r.DepartmentId, r.BranchId, r.SemesterId, r.SubjectId, SubjectCode = r.SubjectCode?.Trim(), SubjectName = r.SubjectName.Trim(), LabName = r.LabName.Trim(), r.ClassroomId, RoomNumber = r.RoomNumber?.Trim(), r.FacultyId, FacultyName = r.FacultyName.Trim(), r.SectionId, Batch = r.Batch.Trim(), Day = char.ToUpperInvariant(day![0]) + day[1..].ToLowerInvariant(), Start = start, End = end, Duration = (int)(end-start).TotalMinutes, r.Capacity, Requirements = r.Requirements?.Trim(), Remarks = r.Remarks?.Trim(), Status = string.Equals(r.Status,"Inactive",StringComparison.OrdinalIgnoreCase)?"Inactive":"Active", UserId = UserId() };
+        if (id is null)
+            await db.ExecuteAsync("INSERT INTO lab_timetables(college_id,academic_year_id,program,department_id,branch_id,semester_id,subject_id,subject_code,subject_name,lab_name,classroom_id,room_number,faculty_id,faculty_name,section_id,batch,day_of_week,start_time,end_time,duration_minutes,capacity,requirements,remarks,status,created_by,updated_by) VALUES(@collegeId,@AcademicYearId,@Program,@DepartmentId,@BranchId,@SemesterId,@SubjectId,@SubjectCode,@SubjectName,@LabName,@ClassroomId,@RoomNumber,@FacultyId,@FacultyName,@SectionId,@Batch,@Day,@Start,@End,@Duration,@Capacity,@Requirements,@Remarks,@Status,@UserId,@UserId)", payload, tx);
+        else
+        {
+            var changed = await db.ExecuteAsync("UPDATE lab_timetables SET academic_year_id=@AcademicYearId,program=@Program,department_id=@DepartmentId,branch_id=@BranchId,semester_id=@SemesterId,subject_id=@SubjectId,subject_code=@SubjectCode,subject_name=@SubjectName,lab_name=@LabName,classroom_id=@ClassroomId,room_number=@RoomNumber,faculty_id=@FacultyId,faculty_name=@FacultyName,section_id=@SectionId,batch=@Batch,day_of_week=@Day,start_time=@Start,end_time=@End,duration_minutes=@Duration,capacity=@Capacity,requirements=@Requirements,remarks=@Remarks,status=@Status,updated_by=@UserId,updated_at=CURRENT_TIMESTAMP WHERE lab_timetable_id=@Id AND college_id=@collegeId", new { payload.collegeId, payload.AcademicYearId, payload.Program, payload.DepartmentId, payload.BranchId, payload.SemesterId, payload.SubjectId, payload.SubjectCode, payload.SubjectName, payload.LabName, payload.ClassroomId, payload.RoomNumber, payload.FacultyId, payload.FacultyName, payload.SectionId, payload.Batch, payload.Day, payload.Start, payload.End, payload.Duration, payload.Capacity, payload.Requirements, payload.Remarks, payload.Status, payload.UserId, Id = id }, tx);
+            if (changed == 0) { await tx.RollbackAsync(); return NotFound(new { success = false, message = "Lab timetable entry not found." }); }
+        }
+        await tx.CommitAsync();
+        return StatusCode(id is null ? 201 : 200, Success(id is null ? "Lab timetable created successfully." : "Lab timetable updated successfully."));
+    }
+
+    public sealed class LabTimetableRequest
+    {
+        public long? AcademicYearId { get; set; } public string? Program { get; set; } public long? DepartmentId { get; set; } public long? BranchId { get; set; } public long? SemesterId { get; set; } public long? SubjectId { get; set; }
+        public string? SubjectCode { get; set; } public string? SubjectName { get; set; } public string? LabName { get; set; } public long? ClassroomId { get; set; } public string? RoomNumber { get; set; } public long? FacultyId { get; set; } public string? FacultyName { get; set; } public long? SectionId { get; set; }
+        public string? Batch { get; set; } public string? DayOfWeek { get; set; } public string? StartTime { get; set; } public string? EndTime { get; set; } public int Capacity { get; set; } public string? Requirements { get; set; } public string? Remarks { get; set; } public string? Status { get; set; }
+    }
 
     [HttpGet("periods")]
     public async Task<IActionResult> GetPeriods([FromQuery] long academicYearId)
