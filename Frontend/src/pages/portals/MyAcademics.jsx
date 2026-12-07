@@ -1,8 +1,10 @@
+import { isSectionAssignmentPending, sectionPendingTitle, sectionPendingDetail } from './studentAcademicStatus.js'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiArrowRight, FiAward, FiBarChart2, FiBookOpen, FiCalendar, FiDownload, FiSearch, FiUser } from 'react-icons/fi'
-import { API_BASE_URL, authenticatedRequest, profileApi } from '../../api/apiEndpoints'
+import { API_BASE_URL, authenticatedRequest, profileApi, studentAttendanceApi, studentExaminationApi } from '../../api/apiEndpoints'
 import { downloadText } from './campusDownloads'
+import { academicHistory, academicNumber, currentSemesterAttendance, currentSemesterResult } from './studentAcademicSummary.js'
 import './my-academics.css'
 
 const text = value => value == null || String(value).trim() === '' ? '—' : String(value)
@@ -19,7 +21,7 @@ function formatInternalMark(mark) {
 
 function subjectErrorMessage(error) {
   if (error.status === 403) return 'Access to subjects was denied. Ask your college administrator to check your Subjects view permission and college access.'
-  if (error.code === 'STUDENT_RECORD_UNAVAILABLE' || error.code === 'ACADEMIC_ASSIGNMENT_REQUIRED') {
+  if (error.code === 'STUDENT_RECORD_UNAVAILABLE') {
     return error.backendMessage || error.message
   }
   if (error.status === 404) return 'The Subjects API is unavailable. Check that the backend update is running.'
@@ -50,6 +52,10 @@ export default function MyAcademics() {
   const [subjects, setSubjects] = useState({ loading: true, rows: [], semesterName: '', error: '' })
   const [internalMarks, setInternalMarks] = useState({ bySubject: new Map(), error: '' })
   const [subjectRetry, setSubjectRetry] = useState(0)
+  const [attendance, setAttendance] = useState({ value: null, state: 'idle' })
+  const [history, setHistory] = useState({ rows: [], state: 'idle' })
+  const [historyAttempt, setHistoryAttempt] = useState(0)
+  const [attendanceAttempt, setAttendanceAttempt] = useState(0)
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   useEffect(() => {
@@ -72,6 +78,7 @@ export default function MyAcademics() {
           loading: false,
           rows: response.data,
           semesterName: response.academicScope?.semesterName,
+          scope: response.academicScope,
           error: '',
         })
         if (!response.data.length) return
@@ -93,15 +100,44 @@ export default function MyAcademics() {
           })
       })
       .catch(error => {
-        if (active) setSubjects({ loading: false, rows: [], semesterName: '', error: subjectErrorMessage(error) })
+        if (!active) return
+        const sectionPending = isSectionAssignmentPending(error)
+        setSubjects({ loading: false, rows: [], semesterName: '', sectionPending, error: sectionPending ? '' : subjectErrorMessage(error) })
       })
     return () => { active = false }
   }, [subjectRetry])
 
+  const scope = subjects.scope
+  const studentId = state.profile?.studentId
+  useEffect(() => {
+    let active = true
+    setAttendance({ value: null, state: scope ? 'loading' : 'idle' })
+    if (!scope?.academicYearId || !scope?.semesterId) return
+    studentAttendanceApi.getMine().then(rows => {
+      if (!Array.isArray(rows)) throw new Error('Invalid attendance response')
+      if (active) setAttendance({ value: currentSemesterAttendance(rows, scope), state: 'ready' })
+    }).catch(() => { if (active) setAttendance({ value: null, state: 'error' }) })
+    return () => { active = false }
+  }, [scope, attendanceAttempt])
+
+  useEffect(() => {
+    setHistory({ rows: [], state: studentId ? 'loading' : 'idle' })
+    if (!studentId) return
+    let active = true
+    studentExaminationApi.getPublishedResults(studentId).then(results => {
+      if (!Array.isArray(results)) throw new Error('Invalid results response')
+      if (active) setHistory({ rows: academicHistory(results), state: 'ready' })
+    }).catch(() => { if (active) setHistory({ rows: [], state: 'error' }) })
+    return () => { active = false }
+  }, [studentId, historyAttempt])
+
   if (state.loading) return <main className="my-academics"><p role="status">Loading academic information…</p></main>
   if (state.error) return <main className="my-academics"><div role="alert" className="my-academics-alert">{state.error} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div></main>
   const profile = state.profile
-  const subjectsLoaded = !subjects.loading && !subjects.error
+  const currentResult = currentSemesterResult(history.rows, scope)
+  const duration = academicNumber(scope?.courseDurationYears)
+  const totalSemesters = academicNumber(scope?.courseTotalSemesters)
+  const subjectsLoaded = !subjects.loading && !subjects.error && !subjects.sectionPending
   const availableTypes = [...new Set(subjects.rows.map(row => row.subjectType).filter(Boolean))]
   const selectedType = availableTypes.includes(typeFilter) ? typeFilter : ''
   const term = search.trim().toLowerCase()
@@ -123,7 +159,19 @@ export default function MyAcademics() {
         <dl><Detail label="Current semester" value={profile.semester} /><Detail label="Section" value={profile.section} /><Detail label="Admission year" value={profile.admissionYear} /><Detail label="Status" value={profile.academicStatus} /></dl>
       </div>
     </section>
-    <section className="my-academics-metrics" aria-label="Academic summary"><AcademicMetric icon={FiBookOpen} title="Total Subjects" description="Current semester" tone="blue" value={subjectsLoaded ? subjects.rows.length : null} /><AcademicMetric icon={FiAward} title="Total Credits" description="Registered credits" tone="green" value={totalCredits} /><AcademicMetric icon={FiBarChart2} title="Current SGPA" description="Not published" tone="purple" /><AcademicMetric icon={FiCalendar} title="Attendance" description="This semester" tone="orange" /></section>
+    <section className="my-academics-metrics" aria-label="Academic summary">
+      <AcademicMetric icon={FiBookOpen} title="Total Subjects" description="Current semester" tone="blue" value={subjectsLoaded ? subjects.rows.length : null} />
+      <AcademicMetric icon={FiAward} title="Total Credits" description="Registered credits" tone="green" value={totalCredits} />
+      <AcademicMetric icon={FiBarChart2} title="Current SGPA"
+        description={history.state === 'loading' ? 'Loading results…' : history.state === 'error' ? 'Could not load results'
+          : currentResult?.sgpa != null ? 'Published result' : 'No published semester SGPA'}
+        tone="purple" value={currentResult?.sgpa} />
+      <AcademicMetric icon={FiCalendar} title="Attendance"
+        description={attendance.state === 'loading' ? 'Loading attendance…' : attendance.state === 'error'
+          ? <button type="button" onClick={() => setAttendanceAttempt(value => value + 1)}>Retry attendance</button>
+          : attendance.value != null ? 'This semester' : scope ? 'No attendance recorded this semester' : 'Current semester'}
+        tone="orange" value={attendance.value} />
+    </section>
     <section className="my-academics-card my-academics-subjects" aria-labelledby="subject-details-title">
       <header className="my-academics-section-header">
         <h2 id="subject-details-title"><FiBookOpen aria-hidden="true" /> Subject Details</h2>
@@ -137,6 +185,7 @@ export default function MyAcademics() {
           <button type="button" disabled={!visibleSubjects.length} onClick={() => downloadSubjects(visibleSubjects)}><FiDownload aria-hidden="true" /> Download List</button>
         </div>
       </header>
+      {subjects.sectionPending && <div role="status" className="my-academics-empty"><strong>{sectionPendingTitle}</strong><p>{sectionPendingDetail}</p></div>}
       {subjects.error && <div role="alert" className="my-academics-alert">{subjects.error} <button type="button" onClick={() => setSubjectRetry(value => value + 1)}>Retry</button></div>}
       {internalMarks.error && <p role="status">{internalMarks.error}</p>}
       <div className="my-academics-table-scroll">
@@ -157,8 +206,34 @@ export default function MyAcademics() {
         </table>
       </div>
     </section>
-    <div className="my-academics-bottom"><section className="my-academics-card" aria-labelledby="academic-history-title"><h2 id="academic-history-title"><FiBarChart2 aria-hidden="true" /> Semester-wise Academic History</h2><div className="my-academics-table-scroll"><table><thead><tr>{['Semester', 'Academic Year', 'Total Subjects', 'Total Credits', 'SGPA', 'Result', 'Backlogs'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody><tr><td colSpan={7} className="my-academics-empty">Published semester history is not available yet.</td></tr></tbody></table></div></section>
-      <section className="my-academics-card my-academics-course" aria-labelledby="course-overview-title"><h2 id="course-overview-title"><FiBookOpen aria-hidden="true" /> Course Overview</h2><dl><Detail label="Degree" value={profile.course} /><Detail label="Department" value={profile.department} /><Detail label="Branch" value={profile.branch} /><Detail label="Duration" /><Detail label="Total semesters" /><Detail label="Curriculum" /></dl><button type="button" disabled title="Curriculum data is unavailable">View Curriculum</button></section>
+    <div className="my-academics-bottom">
+      <section className="my-academics-card" aria-labelledby="academic-history-title">
+        <h2 id="academic-history-title"><FiBarChart2 aria-hidden="true" /> Semester-wise Academic History</h2>
+        <div className="my-academics-table-scroll"><table>
+          <thead><tr>{['Semester', 'Academic Year', 'Total Subjects', 'Total Credits', 'SGPA', 'Result', 'Backlogs']
+            .map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody>{history.rows.length ? history.rows.map(row => <tr key={row.id}>
+            <td>{text(row.semesterName)}</td><td>{text(row.academicYearName)}</td>
+            <td>{text(row.totalSubjects)}</td><td>{text(row.totalCredits)}</td><td>{text(row.sgpa)}</td>
+            <td>{text(row.result)}</td><td>{text(row.backlogs)}</td>
+          </tr>) : <tr><td colSpan={7} className="my-academics-empty">
+            {history.state === 'loading' ? <span role="status">Loading published semester results…</span>
+              : history.state === 'error' ? <span role="alert">Could not load semester history. <button type="button" onClick={() => setHistoryAttempt(value => value + 1)}>Retry results</button></span>
+              : 'No published semester results yet.'}
+          </td></tr>}</tbody>
+        </table></div>
+      </section>
+      <section className="my-academics-card my-academics-course" aria-labelledby="course-overview-title">
+        <h2 id="course-overview-title"><FiBookOpen aria-hidden="true" /> Course Overview</h2>
+        <dl>
+          <Detail label="Degree" value={profile.course || profile.courseName} />
+          <Detail label="Department" value={profile.department || profile.departmentName} />
+          <Detail label="Branch" value={profile.branch || profile.branchName} />
+          <Detail label="Duration" value={duration > 0 ? `${duration} ${duration === 1 ? 'year' : 'years'}` : null} />
+          <Detail label="Total semesters" value={totalSemesters > 0 ? totalSemesters : null} />
+        </dl>
+        <Link to="/student-portal/syllabus">View Curriculum <FiArrowRight aria-hidden="true" /></Link>
+      </section>
     </div>
   </main>
 }

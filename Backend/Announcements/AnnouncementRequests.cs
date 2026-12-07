@@ -19,6 +19,7 @@ public sealed class SaveAnnouncementRequest
     public long? SemesterId { get; set; }
     public long? DepartmentId { get; set; }
     public string? ReferenceNo { get; set; }
+    public long? ExamScheduleId { get; set; }
     public DateTime? PublishedOn { get; set; }
     public DateTime? ValidTill { get; set; }
     public string? Status { get; set; }

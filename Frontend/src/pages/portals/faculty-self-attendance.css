@@ -1,5 +1,56 @@
 /* Faculty Self Attendance Styles - Modern Premium UI */
 
+.fsa-attendance-detail-dialog {
+  min-height: 420px;
+}
+
+.fsa-attendance-detail-dialog > .shared-view-dialog__body {
+  padding: 22px 28px;
+}
+
+.fsa-attendance-detail-fields {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+
+.fsa-attendance-detail-fields > div {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.7fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  min-height: 34px;
+}
+
+.fsa-attendance-detail-fields dt {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.fsa-attendance-detail-fields dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .fsa-attendance-detail-dialog {
+    min-height: min(420px, calc(100dvh - 32px));
+  }
+
+  .fsa-attendance-detail-dialog > .shared-view-dialog__body {
+    padding: 18px 16px;
+  }
+
+  .fsa-attendance-detail-fields > div {
+    grid-template-columns: minmax(95px, 0.7fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
 .fsa-history .filter-disclosure__bar > .export-control .export-button {
   box-sizing: border-box;
   width: 110px;
