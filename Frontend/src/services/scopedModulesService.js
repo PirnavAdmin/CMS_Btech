@@ -294,6 +294,7 @@ export async function saveMeetingEvent(type, form, old, scope) {
       branchId: audience === 'STUDENTS' && form.branchId ? requireId(form.branchId, 'branch') : null,
       semesterId: audience === 'STUDENTS' && form.semesterId ? requireId(form.semesterId, 'semester') : null,
       referenceNo: form.referenceNo?.trim() || null,
+      examScheduleId: category === 'Examination' ? requireId(form.examScheduleId, 'examination schedule') : null,
       publishedOn: dateTime(form.publishedOn),
       validTill: form.validTill ? dateTime(form.validTill) : null,
       status: statusCode(form.status || 'Active'),

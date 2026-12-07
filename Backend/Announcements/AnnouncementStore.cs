@@ -107,6 +107,7 @@ internal sealed class AnnouncementStore
                     semester_id BIGINT NULL,
                     department_id BIGINT NULL,
                     reference_no VARCHAR(80) NULL,
+                    exam_schedule_id BIGINT NULL,
                     published_on DATETIME NOT NULL,
                     valid_till DATETIME NULL,
                     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
@@ -119,7 +120,8 @@ internal sealed class AnnouncementStore
                     deleted_at DATETIME NULL,
                     INDEX idx_ca_college_status_pub (college_id, deleted_at, status, published_on),
                     INDEX idx_ca_college_audience (college_id, target_audience, deleted_at),
-                    INDEX idx_ca_holiday_date (college_id, is_holiday, holiday_date)
+                    INDEX idx_ca_holiday_date (college_id, is_holiday, holiday_date),
+                    INDEX idx_ca_exam_schedule (exam_schedule_id)
                 );
 
                 CREATE TABLE IF NOT EXISTS college_announcement_reads (
@@ -131,7 +133,28 @@ internal sealed class AnnouncementStore
                     UNIQUE KEY uq_car_announcement_user (announcement_id, user_id),
                     INDEX idx_car_user_college (user_id, college_id)
                 );
+
+                CREATE TABLE IF NOT EXISTS college_announcement_sequences (
+                    college_id BIGINT NOT NULL,
+                    academic_year_id BIGINT NOT NULL,
+                    last_sequence BIGINT NOT NULL DEFAULT 0,
+                    PRIMARY KEY (college_id, academic_year_id)
+                );
                 """, cancellationToken: ct));
+
+            var hasExamScheduleColumn = await db.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(*)
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'college_announcements'
+                  AND COLUMN_NAME = 'exam_schedule_id';
+                """, cancellationToken: ct));
+            if (hasExamScheduleColumn == 0)
+            {
+                await db.ExecuteAsync(new CommandDefinition(
+                    "ALTER TABLE college_announcements ADD COLUMN exam_schedule_id BIGINT NULL, ADD INDEX idx_ca_exam_schedule (exam_schedule_id);",
+                    cancellationToken: ct));
+            }
             _schemaReady = true;
         }
         finally
@@ -322,10 +345,61 @@ internal sealed class AnnouncementStore
             "SELECT full_name FROM users WHERE user_id = @ActorUserId AND deleted_at IS NULL LIMIT 1",
             new { ActorUserId = actorUserId }, cancellationToken: ct)) ?? "College Administration";
 
+        await using var transaction = await db.BeginTransactionAsync(ct);
+        ExamReferenceContext? examContext = null;
+        if (category == "Examination")
+        {
+            var academicYearId = req.AcademicYearId.GetValueOrDefault();
+            var examScheduleId = req.ExamScheduleId.GetValueOrDefault();
+            Require(academicYearId > 0, "An academic year is required for examination announcements.");
+            Require(examScheduleId > 0,
+                "Select an active examination schedule session.");
+            examContext = await db.QuerySingleOrDefaultAsync<ExamReferenceContext>(new CommandDefinition("""
+                SELECT e.academic_year_id AS AcademicYearId,
+                       ay.academic_year_name AS AcademicYearName
+                FROM exam_schedules es
+                INNER JOIN exams e ON e.exam_id = es.exam_id
+                INNER JOIN academicyears ay ON ay.academic_year_id = e.academic_year_id
+                WHERE es.exam_schedule_id = @ExamScheduleId
+                  AND es.status = 1 AND es.deleted_at IS NULL
+                  AND e.college_id = @CollegeId
+                  AND e.academic_year_id = @AcademicYearId
+                  AND e.status = 1 AND e.deleted_at IS NULL
+                  AND ay.deleted_at IS NULL
+                FOR UPDATE;
+                """, new
+            {
+                ExamScheduleId = examScheduleId,
+                CollegeId = collegeId,
+                AcademicYearId = academicYearId,
+            }, transaction, cancellationToken: ct));
+            Require(examContext is not null, "Selected examination schedule is not active in this college and academic year.");
+        }
+        else
+        {
+            req.ExamScheduleId = null;
+        }
+
         long targetId;
+        string? savedReferenceNo = refNo;
         if (id.HasValue)
         {
             Require(id.Value > 0, "Invalid announcement ID.");
+            var existing = await db.QuerySingleOrDefaultAsync<ExistingAnnouncement>(new CommandDefinition("""
+                SELECT category AS Category, reference_no AS ReferenceNo
+                FROM college_announcements
+                WHERE announcement_id = @Id AND college_id = @CollegeId AND deleted_at IS NULL
+                FOR UPDATE;
+                """, new { Id = id.Value, CollegeId = collegeId }, transaction, cancellationToken: ct));
+            Require(existing is not null, "Announcement not found in this college.", "ANNOUNCEMENT_NOT_FOUND", 404);
+            if (category == "Examination")
+            {
+                savedReferenceNo =
+                    string.Equals(existing!.Category, "Examination", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(existing.ReferenceNo)
+                        ? existing.ReferenceNo
+                        : await NextExamReferenceAsync(db, transaction, collegeId, examContext!, ct);
+            }
             var affected = await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE college_announcements
                 SET academic_year_id = @AcademicYearId,
@@ -343,6 +417,7 @@ internal sealed class AnnouncementStore
                     semester_id = @SemesterId,
                     department_id = @DepartmentId,
                     reference_no = @ReferenceNo,
+                    exam_schedule_id = @ExamScheduleId,
                     published_on = @PublishedOn,
                     valid_till = @ValidTill,
                     status = @Status,
@@ -366,30 +441,34 @@ internal sealed class AnnouncementStore
                 req.BranchId,
                 req.SemesterId,
                 req.DepartmentId,
-                ReferenceNo = refNo,
+                ReferenceNo = savedReferenceNo,
+                req.ExamScheduleId,
                 PublishedOn = publishedOn,
                 req.ValidTill,
                 Status = storedStatus,
                 ActorUserId = actorUserId
-            }, cancellationToken: ct));
+            }, transaction, cancellationToken: ct));
 
             Require(affected == 1, "Announcement not found in this college.", "ANNOUNCEMENT_NOT_FOUND", 404);
             targetId = id.Value;
         }
         else
         {
+            if (category == "Examination")
+                savedReferenceNo = await NextExamReferenceAsync(db, transaction, collegeId, examContext!, ct);
+
             targetId = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
                 INSERT INTO college_announcements (
                     college_id, academic_year_id, title, description, category, priority,
                     is_important, is_holiday, holiday_date, holiday_end_date,
                     target_audience, course_id, branch_id, semester_id, department_id,
-                    reference_no, published_on, valid_till, status,
+                    reference_no, exam_schedule_id, published_on, valid_till, status,
                     published_by, published_by_name, created_by
                 ) VALUES (
                     @CollegeId, @AcademicYearId, @Title, @Description, @Category, @Priority,
                     @IsImportant, @IsHoliday, @HolidayDate, @HolidayEndDate,
                     @Audience, @CourseId, @BranchId, @SemesterId, @DepartmentId,
-                    @ReferenceNo, @PublishedOn, @ValidTill, @Status,
+                    @ReferenceNo, @ExamScheduleId, @PublishedOn, @ValidTill, @Status,
                     @ActorUserId, @PublisherName, @ActorUserId
                 );
                 SELECT LAST_INSERT_ID();
@@ -410,15 +489,17 @@ internal sealed class AnnouncementStore
                 req.BranchId,
                 req.SemesterId,
                 req.DepartmentId,
-                ReferenceNo = refNo,
+                ReferenceNo = savedReferenceNo,
+                req.ExamScheduleId,
                 PublishedOn = publishedOn,
                 req.ValidTill,
                 Status = storedStatus,
                 ActorUserId = actorUserId,
                 PublisherName = publisherName,
-            }, cancellationToken: ct));
+            }, transaction, cancellationToken: ct));
         }
 
+        await transaction.CommitAsync(ct);
         var saved = await db.QuerySingleAsync<AnnouncementRow>(new CommandDefinition(
             BaseSelect("WHERE a.announcement_id = @Id AND a.college_id = @CollegeId AND a.deleted_at IS NULL"),
             new { Id = targetId, CollegeId = collegeId, UserId = actorUserId }, cancellationToken: ct));
@@ -504,6 +585,7 @@ internal sealed class AnnouncementStore
     private static string BaseSelect(string whereSql) => $"""
         SELECT a.announcement_id AS AnnouncementId,
                a.college_id AS CollegeId,
+               college.college_name AS CollegeName,
                a.academic_year_id AS AcademicYearId,
                a.title AS Title,
                a.description AS Description,
@@ -523,6 +605,23 @@ internal sealed class AnnouncementStore
                a.department_id AS DepartmentId,
                dept.department_name AS DepartmentName,
                a.reference_no AS ReferenceNo,
+               a.exam_schedule_id AS ExamScheduleId,
+               exam.exam_id AS ExamId,
+               exam.exam_code AS ExamCode,
+               exam.exam_name AS ExamName,
+               exam_ay.academic_year_name AS ExamAcademicYearName,
+               es.subject_id AS ExamSubjectId,
+               exam_subject.subject_code AS ExamSubjectCode,
+               exam_subject.subject_name AS ExamSubjectName,
+               es.section_id AS ExamSectionId,
+               exam_section.section_name AS ExamSectionName,
+               es.classroom_id AS ExamClassroomId,
+               exam_room.classroom_name AS ExamClassroomName,
+               es.exam_date AS ExamDate,
+               TIME_FORMAT(es.start_time, '%H:%i') AS ExamStartTime,
+               TIME_FORMAT(es.end_time, '%H:%i') AS ExamEndTime,
+               IF(es.reporting_time IS NULL, NULL, TIME_FORMAT(es.reporting_time, '%H:%i')) AS ExamReportingTime,
+               es.instructions AS ExamInstructions,
                a.published_on AS PublishedOn,
                a.valid_till AS ValidTill,
                a.status AS Status,
@@ -533,10 +632,17 @@ internal sealed class AnnouncementStore
                CASE WHEN r.read_id IS NOT NULL THEN 1 ELSE 0 END AS IsRead,
                (SELECT COUNT(*) FROM college_announcement_reads rc WHERE rc.announcement_id = a.announcement_id) AS ReadCount
         FROM college_announcements a
+        LEFT JOIN colleges college ON college.college_id = a.college_id
         LEFT JOIN courses c ON c.course_id = a.course_id AND c.college_id = a.college_id AND c.deleted_at IS NULL
         LEFT JOIN branches b ON b.branch_id = a.branch_id AND b.deleted_at IS NULL
         LEFT JOIN semesters sem ON sem.semester_id = a.semester_id
         LEFT JOIN departments dept ON dept.department_id = a.department_id AND dept.college_id = a.college_id AND dept.deleted_at IS NULL
+        LEFT JOIN exam_schedules es ON es.exam_schedule_id = a.exam_schedule_id AND es.deleted_at IS NULL
+        LEFT JOIN exams exam ON exam.exam_id = es.exam_id AND exam.deleted_at IS NULL
+        LEFT JOIN academicyears exam_ay ON exam_ay.academic_year_id = exam.academic_year_id
+        LEFT JOIN subjects exam_subject ON exam_subject.subject_id = es.subject_id
+        LEFT JOIN sections exam_section ON exam_section.section_id = es.section_id
+        LEFT JOIN classrooms exam_room ON exam_room.classroom_id = es.classroom_id
         LEFT JOIN college_announcement_reads r ON r.announcement_id = a.announcement_id AND r.user_id = @UserId
         {whereSql}
         ORDER BY a.is_important DESC, COALESCE(a.holiday_date, a.published_on) DESC, a.announcement_id DESC
@@ -550,6 +656,7 @@ internal sealed class AnnouncementStore
             ["announcementId"] = row.AnnouncementId,
             ["id"] = row.AnnouncementId,
             ["collegeId"] = row.CollegeId,
+            ["collegeName"] = row.CollegeName,
             ["academicYearId"] = row.AcademicYearId,
             ["title"] = row.Title,
             ["description"] = row.Description,
@@ -573,6 +680,28 @@ internal sealed class AnnouncementStore
             ["departmentId"] = row.DepartmentId,
             ["departmentName"] = row.DepartmentName,
             ["referenceNo"] = row.ReferenceNo,
+            ["examScheduleId"] = row.ExamScheduleId,
+            ["examSchedule"] = row.ExamScheduleId.HasValue && row.ExamName is not null
+                ? new
+                {
+                    examId = row.ExamId,
+                    examCode = row.ExamCode,
+                    examName = row.ExamName,
+                    academicYear = row.ExamAcademicYearName,
+                    subjectId = row.ExamSubjectId,
+                    subjectCode = row.ExamSubjectCode,
+                    subjectName = row.ExamSubjectName,
+                    sectionId = row.ExamSectionId,
+                    sectionName = row.ExamSectionName,
+                    classroomId = row.ExamClassroomId,
+                    classroomName = row.ExamClassroomName,
+                    examDate = row.ExamDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    startTime = row.ExamStartTime,
+                    endTime = row.ExamEndTime,
+                    reportingTime = row.ExamReportingTime,
+                    instructions = row.ExamInstructions,
+                }
+                : null,
             ["publishedOn"] = row.PublishedOn.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
             ["validTill"] = row.ValidTill?.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
             ["status"] = effectiveStatus,
@@ -605,6 +734,37 @@ internal sealed class AnnouncementStore
         "STAFF" => row.DepartmentName is not null ? $"Non-Teaching Staff ({row.DepartmentName})" : "Non-Teaching Staff",
         _ => "All Campus (Students, Faculty & Staff)",
     };
+
+    private static async Task<string> NextExamReferenceAsync(
+        MySqlConnection db,
+        MySqlTransaction transaction,
+        long collegeId,
+        ExamReferenceContext context,
+        CancellationToken ct)
+    {
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO college_announcement_sequences (college_id, academic_year_id, last_sequence)
+            SELECT @CollegeId, @AcademicYearId,
+                   COALESCE(MAX(CASE
+                       WHEN SUBSTRING_INDEX(a.reference_no, '/', -1) REGEXP '^[0-9]+$'
+                       THEN CAST(SUBSTRING_INDEX(a.reference_no, '/', -1) AS UNSIGNED)
+                       ELSE 0
+                   END), 0) + 1
+            FROM college_announcements a
+            WHERE a.college_id = @CollegeId
+              AND a.academic_year_id = @AcademicYearId
+              AND a.category = 'Examination'
+              AND a.reference_no LIKE CONCAT('EXAM/', @AcademicYearName, '/%')
+            ON DUPLICATE KEY UPDATE last_sequence = last_sequence + 1;
+            """, new { CollegeId = collegeId, context.AcademicYearId, context.AcademicYearName }, transaction, cancellationToken: ct));
+        var sequence = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+            SELECT last_sequence
+            FROM college_announcement_sequences
+            WHERE college_id = @CollegeId AND academic_year_id = @AcademicYearId
+            FOR UPDATE;
+            """, new { CollegeId = collegeId, context.AcademicYearId }, transaction, cancellationToken: ct));
+        return $"EXAM/{context.AcademicYearName}/{sequence.ToString("D4", CultureInfo.InvariantCulture)}";
+    }
 
     private static async Task<ViewerScope> ResolveViewerScopeAsync(HttpContext http, MySqlConnection db, long collegeId, long userId, CancellationToken ct)
     {
@@ -756,10 +916,23 @@ internal sealed class AnnouncementStore
         long? SemesterId,
         long? DepartmentId);
 
+    private sealed class ExamReferenceContext
+    {
+        public long AcademicYearId { get; set; }
+        public string AcademicYearName { get; set; } = string.Empty;
+    }
+
+    private sealed class ExistingAnnouncement
+    {
+        public string Category { get; set; } = string.Empty;
+        public string? ReferenceNo { get; set; }
+    }
+
     private sealed class AnnouncementRow
     {
         public long AnnouncementId { get; set; }
         public long CollegeId { get; set; }
+        public string? CollegeName { get; set; }
         public long? AcademicYearId { get; set; }
         public string Title { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
@@ -779,6 +952,23 @@ internal sealed class AnnouncementStore
         public long? DepartmentId { get; set; }
         public string? DepartmentName { get; set; }
         public string? ReferenceNo { get; set; }
+        public long? ExamScheduleId { get; set; }
+        public long? ExamId { get; set; }
+        public string? ExamCode { get; set; }
+        public string? ExamName { get; set; }
+        public string? ExamAcademicYearName { get; set; }
+        public long? ExamSubjectId { get; set; }
+        public string? ExamSubjectCode { get; set; }
+        public string? ExamSubjectName { get; set; }
+        public long? ExamSectionId { get; set; }
+        public string? ExamSectionName { get; set; }
+        public long? ExamClassroomId { get; set; }
+        public string? ExamClassroomName { get; set; }
+        public DateTime? ExamDate { get; set; }
+        public string? ExamStartTime { get; set; }
+        public string? ExamEndTime { get; set; }
+        public string? ExamReportingTime { get; set; }
+        public string? ExamInstructions { get; set; }
         public DateTime PublishedOn { get; set; }
         public DateTime? ValidTill { get; set; }
         public string Status { get; set; } = "ACTIVE";
