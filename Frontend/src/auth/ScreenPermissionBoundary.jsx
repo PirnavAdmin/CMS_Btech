@@ -11,10 +11,10 @@ export default function ScreenPermissionBoundary({ children }) {
   const academic = useContext(AcademicContext)
   const shell = content => academic ? <DashboardLayout>{content}</DashboardLayout> : content
   const { pathname } = useLocation()
-  const { canAction, loading, error, retry, collegeId } = useScreenAccess()
+  const { access, canView, canAction, loading, error, retry, collegeId } = useScreenAccess()
   const page = MODULE_REGISTRY.filter(entry => pathname === entry.path || pathname.startsWith(entry.path + '/'))
     .sort((a, b) => b.path.length - a.path.length)[0]
-  if (canAction(pathname, requiredActionForScreen(pathname))) return <Fragment key={collegeId || 'unselected'}>{children}</Fragment>
+  if (canAction(pathname, requiredActionForScreen(pathname))) return <Fragment key={collegeId || 'unselected'}>{typeof children === 'function' ? children({ access, canView }) : children}</Fragment>
   if (loading) return <main className="screen-access-loading" role="status" aria-busy="true">
     <span className="screen-access-loading__spinner" aria-hidden="true" />
     <span>Loading workspace...</span>

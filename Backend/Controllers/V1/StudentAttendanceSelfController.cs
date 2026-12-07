@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BTech.Services;
+using BTech.Settings;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,11 +15,13 @@ namespace BTech.Controllers.V1;
 public sealed class StudentAttendanceSelfController : ControllerBase
 {
     private readonly IConfiguration _configuration;
+    private readonly CollegeGlobalSettingsStore _settings;
     private readonly ILogger<StudentAttendanceSelfController> _logger;
 
     public StudentAttendanceSelfController(IConfiguration configuration, ILogger<StudentAttendanceSelfController> logger)
     {
         _configuration = configuration;
+        _settings = new CollegeGlobalSettingsStore(configuration);
         _logger = logger;
     }
 
@@ -56,6 +59,8 @@ public sealed class StudentAttendanceSelfController : ControllerBase
             if (studentIds.Count != 1)
                 return NotFound(new { success = false, message = "The authenticated account is not linked to one active student record." });
 
+            var policy = await _settings.GetAttendancePolicyAsync(collegeId, cancellationToken);
+
             const string sql = """
                 SELECT a.attendance_session_id AS attendanceSessionId,
                        a.academic_year_id AS academicYearId,
@@ -76,12 +81,7 @@ public sealed class StudentAttendanceSelfController : ControllerBase
                        ts.end_time AS endTime,
                        d.attendance_status AS attendanceStatus,
                        a.remarks AS remarks,
-                       (SELECT MAX(sh.required_percentage)
-                        FROM student_attendance_shortages sh
-                        WHERE sh.student_id = d.student_id
-                          AND sh.academic_year_id = a.academic_year_id
-                          AND sh.semester_id = a.semester_id
-                          AND sh.section_id = a.section_id) AS requiredPercentage,
+                       @RequiredPercentage AS requiredPercentage,
                        co.course_name AS courseName,
                        br.branch_name AS branchName
                 FROM student_attendance_details d
@@ -101,7 +101,12 @@ public sealed class StudentAttendanceSelfController : ControllerBase
                          a.attendance_date DESC, ts.slot_number, a.attendance_session_id DESC;
                 """;
             var rows = (await connection.QueryAsync(new CommandDefinition(sql,
-                new { StudentId = studentIds[0], CollegeId = collegeId }, cancellationToken: cancellationToken))).ToList();
+                new
+                {
+                    StudentId = studentIds[0],
+                    CollegeId = collegeId,
+                    RequiredPercentage = policy.MinAttendancePercent
+                }, cancellationToken: cancellationToken))).ToList();
 
             return Ok(new { success = true, message = "Your attendance history was retrieved successfully.", data = rows, count = rows.Count });
         }

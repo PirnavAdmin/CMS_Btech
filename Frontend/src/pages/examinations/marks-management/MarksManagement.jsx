@@ -23,6 +23,7 @@ import { teachingService } from '../../../services/portals/teachingService'
 import facultyServiceImports_default from '../../../services/facultyService'
 import studentServiceImports_default from '../../../services/studentService'
 import subjectServiceImports_default from '../../../services/subjectService'
+import { expandSubjectMappings } from '../../../utils/subjectApiData.js'
 import academicServiceImports_default from '../../../services/academicService'
 import { getExamTypes as examServiceImports_getExamTypes } from '../../../services/examService'
 import { fetchExamTypes as collegeApiImports_fetchExamTypes } from '../../../auth/collegeApi'
@@ -1190,7 +1191,7 @@ function MarksReviewWorkspace({ mode }) {
         setLoadError(failedPendingRequest.reason?.message || 'Pending approvals could not be loaded.')
         showError(failedPendingRequest.reason)
       }
-      if (subjectsResponse.status === 'fulfilled') setSubjects(Array.isArray(subjectsResponse.value) ? subjectsResponse.value : [])
+      if (subjectsResponse.status === 'fulfilled') setSubjects(Array.isArray(subjectsResponse.value) ? subjectsResponse.value.flatMap(expandSubjectMappings) : [])
       if (allocationResponse.status === 'fulfilled') setAllocations(Array.isArray(allocationResponse.value) ? allocationResponse.value : [])
       if (facultyResponse.status === 'fulfilled') setFaculty(Array.isArray(facultyResponse.value) ? facultyResponse.value : [])
     }
@@ -4885,8 +4886,7 @@ function SubjectMarksReport() {
       studentService.getAllProfiles(),
       marksApi.list(),
       subjectService.getSubjects({ liveOnly: true }),
-      subjectService.getSubjects(),
-    ]).then(([studentsResult, marksResult, liveSubjects, localSubjects]) => {
+    ]).then(([studentsResult, marksResult, liveSubjects]) => {
       if (!active) return
       if (studentsResult.status === 'fulfilled') setStudents(Array.isArray(studentsResult.value) ? studentsResult.value : [])
       if (marksResult.status === 'fulfilled') {
@@ -4913,9 +4913,9 @@ function SubjectMarksReport() {
         })
         setSheets([...grouped.values()])
       }
-      const catalogs = [liveSubjects, localSubjects]
-        .filter(item => item.status === 'fulfilled')
-        .flatMap(item => Array.isArray(item.value) ? item.value : [])
+      const catalogs = liveSubjects.status === 'fulfilled' && Array.isArray(liveSubjects.value)
+        ? liveSubjects.value.flatMap(expandSubjectMappings)
+        : []
       setSubjectCatalog(catalogs)
       const errors = [studentsResult, marksResult].filter(item => item.status === 'rejected')
       if (errors.length) {
