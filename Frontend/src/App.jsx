@@ -49,6 +49,7 @@ import Fees from './pages/fees/FeeManagement'
 import SubjectManagement, { SubjectDetailsPage } from './pages/subject-management/SubjectManagement'
 import CreditsManagement from './pages/credits-management/CreditsManagement'
 import TimetableManagement from './pages/timetable/TimetableManagement'
+import LabTimetableManagement from './pages/timetable/LabTimetableManagement'
 import ElectiveManagement from './pages/elective-management/ElectiveManagement'
 const SyllabusManagement = lazy(() => import('./pages/syllabus-management/SyllabusManagement.jsx'))
 import './styles/erp-theme.css'
@@ -328,7 +329,14 @@ export default function App() {
               <Route path="/syllabus-management" element={<ScreenPermissionBoundary><SyllabusManagement /></ScreenPermissionBoundary>} />
               <Route path="/syllabus-management/:semesterId" element={<ScreenPermissionBoundary><SyllabusManagement /></ScreenPermissionBoundary>} />
               <Route path="/credits-management" element={<CreditsManagement />} />
-              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.FACULTY]} />}><Route path="/timetable" element={<TimetableManagement />} /></Route>
+              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.FACULTY]} />}>
+                <Route path="/timetable" element={<TimetableManagement />} />
+                <Route path="/timetable/faculty" element={<TimetableManagement />} />
+                <Route path="/timetable/room-lab-allocation" element={<TimetableManagement />} />
+              </Route>
+              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
+                <Route path="/timetable/labs" element={<LabTimetableManagement />} />
+              </Route>
               <Route path="/elective-management" element={<ElectiveManagement />} />
               <Route path="/student-management/admissions" element={<StudentAdmission />} />
               <Route path="/student-management/admissions/new" element={<StudentAdmission />} />

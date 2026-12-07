@@ -2,6 +2,7 @@
 import { FiAlertCircle, FiArrowRight, FiCalendar, FiCheckCircle, FiGrid, FiPackage, FiPlus, FiSearch, FiTool } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { labAssistantApi } from './labAssistantApi.js'
+import { createLabTimetableDemoWeek, LAB_TIMETABLE_DEMO_LABS } from './labTimetableDemoData.js'
 import './lab-assistant-portal.css'
 import './lab-assistant-workflows.css'
 
@@ -58,10 +59,51 @@ function Records({ title, rows, columns, rowKey = row => row.id, action, empty =
 
 const statusCell = row => <Status value={row.status} />
 const timetableColumns = [
-  ['Day', 'day'], ['Session', 'time'], ['Subject', 'subject'], ['Batch', 'batch'],
+  ['Day', 'day'], ['Date', row => displayDate(row.date)], ['Session Time', 'time'], ['Subject', 'subject'], ['Batch', 'batch'],
   ['Faculty', 'faculty'], ['Laboratory', 'lab'], ['Students', 'students'], ['Status', statusCell],
+  ['Source', row => <span className={`la-timetable-source ${row.origin === 'local' ? 'is-local' : row.origin === 'demo' ? 'is-demo' : ''}`}>{row.origin === 'demo' ? 'Demo' : row.origin === 'local' ? 'Local' : 'Server'}</span>],
 ]
 const sessionKey = row => `${row.date}-${row.id}`
+const initialTimetableDraft = date => ({ id: '', date, subject: '', subjectCode: '', batch: '', startTime: '', endTime: '', faculty: '', classroomId: '', roomNumber: '', students: '', sessionType: 'Practical', status: 'Scheduled', remarks: '' })
+const localTimetableKey = employee => `cms-lab-assistant-local-timetable-v1:${encodeURIComponent(String(employee?.userId || employee?.employeeId || employee?.email || 'staff'))}`
+const demoSeedKey = key => `${key}:demo-weeks`
+const readLocalTimetables = key => {
+  try {
+    const rows = JSON.parse(window.localStorage.getItem(key) || '[]')
+    return Array.isArray(rows) ? rows.filter(row => row && ['local', 'demo'].includes(row.origin) && row.id) : []
+  } catch { return [] }
+}
+const readDemoWeeks = key => {
+  try { const weeks = JSON.parse(window.localStorage.getItem(demoSeedKey(key)) || '[]'); return Array.isArray(weeks) ? weeks : [] } catch { return [] }
+}
+const field = (record, ...keys) => keys.map(key => record?.[key]).find(value => value !== undefined && value !== null)
+const normalizeLaboratories = records => Array.isArray(records) ? records.map(record => ({
+  ...record,
+  id: field(record, 'id', 'Id', 'classroomId', 'ClassroomId', 'laboratoryId', 'LaboratoryId'),
+  name: field(record, 'name', 'Name', 'laboratoryName', 'LaboratoryName', 'classroomName', 'ClassroomName') || '',
+  room: field(record, 'room', 'Room', 'roomNumber', 'RoomNumber') || '',
+  capacity: field(record, 'capacity', 'Capacity', 'maximumCapacity', 'MaximumCapacity'),
+})).filter(laboratory => laboratory.id !== undefined && laboratory.name) : []
+const normalizeWorkspace = result => {
+  let payload = result
+  while (payload?.data && typeof payload.data === 'object') payload = payload.data
+  const laboratories = field(payload, 'laboratories', 'Laboratories', 'labs', 'Labs')
+  return { ...payload, laboratories: normalizeLaboratories(laboratories) }
+}
+const sessionDay = date => date ? new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)) : ''
+const minutes = time => { const [hours, mins] = String(time || '').split(':').map(Number); return hours * 60 + mins }
+const timetableConflict = (candidate, sessions, laboratories, ignoreId = '') => {
+  const start = minutes(candidate.startTime), end = minutes(candidate.endTime)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return 'End time must be later than start time.'
+  const lab = laboratories.find(item => String(item.id) === String(candidate.classroomId))
+  if (lab?.capacity && Number(candidate.students) > Number(lab.capacity)) return `Student count exceeds this laboratory capacity of ${lab.capacity}.`
+  const overlap = sessions.filter(row => String(row.id) !== String(ignoreId) && row.date === candidate.date
+    && start < minutes(String(row.endTime || '').slice(0, 5)) && end > minutes(String(row.startTime || '').slice(0, 5)))
+  if (overlap.some(row => String(row.classroomId) === String(candidate.classroomId))) return 'This laboratory already has an overlapping session on this date.'
+  if (overlap.some(row => String(row.faculty).trim().toLowerCase() === String(candidate.faculty).trim().toLowerCase())) return 'This faculty member already has an overlapping session on this date.'
+  if (overlap.some(row => String(row.batch).trim().toLowerCase() === String(candidate.batch).trim().toLowerCase())) return 'This batch already has an overlapping session on this date.'
+  return ''
+}
 
 function Dashboard({ data, employee }) {
   const lowStock = data.stock.filter(item => item.available <= item.minimum)
@@ -102,6 +144,9 @@ export default function LabAssistantOperations({ screen, employee }) {
   const [status, setStatus] = useState('')
   const [labFilter, setLabFilter] = useState('')
   const [facultyFilter, setFacultyFilter] = useState('')
+  const [dayFilter, setDayFilter] = useState('')
+  const [batchFilter, setBatchFilter] = useState('')
+  const [subjectFilter, setSubjectFilter] = useState('')
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -113,6 +158,7 @@ export default function LabAssistantOperations({ screen, employee }) {
   const [issue, setIssue] = useState(null)
   const [stockRequest, setStockRequest] = useState(null)
   const [selectedLab, setSelectedLab] = useState(null)
+  const [selectedSession, setSelectedSession] = useState(null)
   const [inspectionLab, setInspectionLab] = useState('')
   const [inspectionPeriod, setInspectionPeriod] = useState('Daily')
   const [inspectionDraft, setInspectionDraft] = useState({})
@@ -120,6 +166,14 @@ export default function LabAssistantOperations({ screen, employee }) {
   const [inspectionPhotoRevision, setInspectionPhotoRevision] = useState(0)
   const [inspectionDetails, setInspectionDetails] = useState(null)
   const [remarks, setRemarks] = useState({})
+  const [timetableFormOpen, setTimetableFormOpen] = useState(false)
+  const [timetableDraft, setTimetableDraft] = useState(() => initialTimetableDraft(today))
+  const [timetableFormError, setTimetableFormError] = useState('')
+  const [editingTimetableId, setEditingTimetableId] = useState('')
+  const [localTimetables, setLocalTimetables] = useState(() => readLocalTimetables(localTimetableKey(employee)))
+  const [localTimetableStorageKey, setLocalTimetableStorageKey] = useState(() => localTimetableKey(employee))
+  const [demoSeededWeeks, setDemoSeededWeeks] = useState(() => readDemoWeeks(localTimetableKey(employee)))
+
 
   const timetable = screen === 'lab-timetable'
   const date = timetable ? weekly ? weekStart(selectedDate) : selectedDate : today
@@ -127,13 +181,31 @@ export default function LabAssistantOperations({ screen, employee }) {
   const workspaceKey = `${employee?.userId || ''}:${date}:${days}`
   const [loadedKey, setLoadedKey] = useState('')
   const workspace = loadedKey === workspaceKey ? data : null
+  const currentLocalTimetableKey = localTimetableKey(employee)
+  const actualLaboratories = workspace?.laboratories || []
+  const demoMode = Boolean(workspace && !actualLaboratories.length)
+  const timetableLabs = workspace ? actualLaboratories.length ? actualLaboratories : demoMode ? LAB_TIMETABLE_DEMO_LABS : [] : []
+  const formLaboratories = useMemo(() => {
+    if (!editingTimetableId) return timetableLabs
+    const editing = localTimetables.find(row => String(row.id) === String(editingTimetableId))
+    if (!String(editing?.classroomId || '').startsWith('demo-lab-') || timetableLabs.some(lab => String(lab.id) === String(editing.classroomId))) return timetableLabs
+    const selectedDemoLab = LAB_TIMETABLE_DEMO_LABS.find(lab => String(lab.id) === String(editing.classroomId))
+    return selectedDemoLab ? [...timetableLabs, selectedDemoLab] : timetableLabs
+  }, [editingTimetableId, localTimetables, timetableLabs])
+  useEffect(() => {
+    if (localTimetableStorageKey !== currentLocalTimetableKey) {
+      setLocalTimetableStorageKey(currentLocalTimetableKey)
+      setLocalTimetables(readLocalTimetables(currentLocalTimetableKey))
+      setDemoSeededWeeks(readDemoWeeks(currentLocalTimetableKey))
+    }
+  }, [currentLocalTimetableKey, localTimetableStorageKey])
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setLoadError('')
     labAssistantApi.workspace(date, days, controller.signal).then(result => {
       if (controller.signal.aborted) return
-      setData(result)
+      setData(normalizeWorkspace(result))
       setLoadedKey(workspaceKey)
     }).catch(error => {
       if (!controller.signal.aborted) setLoadError(error.status === 403
@@ -143,7 +215,24 @@ export default function LabAssistantOperations({ screen, employee }) {
     return () => controller.abort()
   }, [date, days, workspaceKey, revision])
 
-  const rooms = useMemo(() => new Map((workspace?.laboratories || []).map(room => [String(room.id), room])), [workspace])
+  const demoWeek = weekStart(selectedDate)
+  useEffect(() => {
+    if (!timetable || !demoMode || demoSeededWeeks.includes(demoWeek)) return
+    const samples = createLabTimetableDemoWeek(demoWeek)
+    const sampleIds = new Set(samples.map(row => String(row.id)))
+    const next = [...localTimetables.filter(row => !sampleIds.has(String(row.id))), ...samples]
+    const seeded = [...demoSeededWeeks, demoWeek]
+    setLocalTimetables(next)
+    setDemoSeededWeeks(seeded)
+    try {
+      window.localStorage.setItem(currentLocalTimetableKey, JSON.stringify(next))
+      window.localStorage.setItem(demoSeedKey(currentLocalTimetableKey), JSON.stringify(seeded))
+    } catch {
+      setActionError('Demo timetable data is available for this visit, but browser storage could not persist it.')
+    }
+  }, [timetable, demoMode, demoWeek, demoSeededWeeks, localTimetables, currentLocalTimetableKey])
+
+  const rooms = useMemo(() => new Map([...timetableLabs, ...LAB_TIMETABLE_DEMO_LABS].map(room => [String(room.id), room])), [timetableLabs])
   const roomName = id => rooms.get(String(id))?.name || '—'
   const recentInspections = workspace?.safetyHistory || []
   const checklist = (workspace?.safety || []).filter(item => String(item.classroomId) === inspectionLab)
@@ -167,6 +256,75 @@ export default function LabAssistantOperations({ screen, employee }) {
       writing.current = false
       setBusy(false)
     }
+  }
+
+  const openTimetableCreate = () => {
+    setEditingTimetableId('')
+    setTimetableDraft(initialTimetableDraft(selectedDate))
+    setTimetableFormError('')
+    setActionError('')
+    setTimetableFormOpen(true)
+  }
+  const openTimetableEdit = row => {
+    if (!['local', 'demo'].includes(row.origin)) {
+      setActionError('This session comes from the backend timetable and is read-only for Lab Incharge accounts.')
+      return
+    }
+    setEditingTimetableId(String(row.id))
+    setTimetableDraft({ ...initialTimetableDraft(row.date), ...row, startTime: String(row.startTime || '').slice(0, 5), endTime: String(row.endTime || '').slice(0, 5), classroomId: String(row.classroomId || ''), students: String(row.students ?? '') })
+    setTimetableFormError('')
+    setTimetableFormOpen(true)
+  }
+  const saveTimetable = event => {
+    event.preventDefault()
+    setTimetableFormError('')
+    if (!formLaboratories.length) return setTimetableFormError('No assigned laboratories are available. Ask your college administrator to assign a laboratory before creating a session.')
+    const required = ['date','subject','batch','startTime','endTime','faculty','classroomId']
+    if (required.some(key => !String(timetableDraft[key] ?? '').trim())) return setTimetableFormError('Complete all required fields before saving.')
+    if (!formLaboratories.some(lab => String(lab.id) === String(timetableDraft.classroomId))) return setTimetableFormError('Select an available laboratory before saving.')
+    const dateValue = new Date(`${timetableDraft.date}T12:00:00`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(timetableDraft.date) || Number.isNaN(dateValue.getTime()) || dateValue.toISOString().slice(0, 10) !== timetableDraft.date) return setTimetableFormError('Choose a valid session date.')
+    if (minutes(timetableDraft.endTime) <= minutes(timetableDraft.startTime)) return setTimetableFormError('End time must be later than start time.')
+    if (timetableDraft.students !== '' && (!Number.isInteger(Number(timetableDraft.students)) || Number(timetableDraft.students) < 1)) return setTimetableFormError('Student count must be a positive whole number.')
+    const conflict = timetableConflict(timetableDraft, [...timetableSessions, ...localTimetables], formLaboratories, editingTimetableId)
+    if (conflict) return setTimetableFormError(conflict)
+    const laboratory = formLaboratories.find(item => String(item.id) === String(timetableDraft.classroomId))
+    const id = editingTimetableId || `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const existingLocal = localTimetables.find(row => String(row.id) === String(editingTimetableId))
+    const session = {
+      ...timetableDraft, id, origin: existingLocal?.origin || 'local', day: sessionDay(timetableDraft.date),
+      time: `${timetableDraft.startTime} - ${timetableDraft.endTime}`,
+      classroomId: String(timetableDraft.classroomId), lab: laboratory?.name || '',
+      roomNumber: timetableDraft.roomNumber || laboratory?.room || '',
+      students: timetableDraft.students === '' ? '' : Number(timetableDraft.students),
+    }
+    const next = editingTimetableId
+      ? localTimetables.map(row => String(row.id) === String(editingTimetableId) ? session : row)
+      : [...localTimetables, session]
+    try {
+      window.localStorage.setItem(currentLocalTimetableKey, JSON.stringify(next))
+      setLocalTimetables(next)
+      setTimetableFormOpen(false)
+      setEditingTimetableId('')
+      setSelectedDate(session.date)
+      setMessage(`Session ${editingTimetableId ? 'updated' : 'saved'} on this device. It has not been sent to the server.`)
+    } catch {
+      setTimetableFormError('This browser could not save the session locally. Check available browser storage and try again.')
+    }
+  }
+  const deleteTimetable = row => {
+    if (!window.confirm(`Delete the ${row.subject} session on ${displayDate(row.date)}?`)) return
+    if (!['local', 'demo'].includes(row.origin)) {
+      setActionError('This session comes from the backend timetable and is read-only for Lab Incharge accounts.')
+      return
+    }
+    const next = localTimetables.filter(item => String(item.id) !== String(row.id))
+    try {
+      window.localStorage.setItem(currentLocalTimetableKey, JSON.stringify(next))
+      setLocalTimetables(next)
+      setMessage('Local timetable session deleted from this device.')
+      setActionError('')
+    } catch { setActionError('This browser could not update the saved local sessions. No session was deleted.') }
   }
 
   const download = (group, id) => runAction(async () => {
@@ -204,11 +362,38 @@ export default function LabAssistantOperations({ screen, employee }) {
   const dashboard = screen === 'dashboard'
   const [title, description] = panels[screen] || [`Good day, ${employee?.name || 'Staff member'}`, 'Review your laboratory assignments, practical schedule, equipment, and safety activity.']
   const controlsDisabled = busy || loading || Boolean(loadError)
+  const timetableSessions = workspace?.timetable || []
+  const allTimetableSessions = [...timetableSessions, ...localTimetables]
+  const filterLaboratories = [...new Map([
+    ...timetableLabs,
+    ...allTimetableSessions.filter(row => String(row.classroomId || '').startsWith('demo-lab-'))
+      .map(row => LAB_TIMETABLE_DEMO_LABS.find(lab => String(lab.id) === String(row.classroomId))).filter(Boolean),
+  ].map(lab => [String(lab.id), lab])).values()]
+  const subjectOptions = [...new Set(allTimetableSessions.map(row => row.subject).filter(Boolean))]
+  const batchOptions = [...new Set(allTimetableSessions.map(row => row.batch).filter(Boolean))]
+  const facultyOptions = [...new Set(allTimetableSessions.map(row => row.faculty).filter(Boolean))]
+  const monday = weekStart(selectedDate)
+  const saturday = new Date(`${monday}T00:00:00Z`)
+  saturday.setUTCDate(saturday.getUTCDate() + 5)
+  const saturdayDate = saturday.toISOString().slice(0, 10)
+  const weekDays = Array.from({ length: 6 }, (_, index) => {
+    const dateValue = new Date(`${monday}T00:00:00Z`)
+    dateValue.setUTCDate(dateValue.getUTCDate() + index)
+    return { day: new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(dateValue), date: dateValue.toISOString().slice(0, 10) }
+  })
+  const timetableRows = allTimetableSessions.filter(row => (!weekly ? row.date === selectedDate : row.date >= monday && row.date <= saturdayDate)
+    && (!labFilter || String(row.classroomId) === labFilter) && (!facultyFilter || row.faculty === facultyFilter)
+    && (!dayFilter || String(row.day).toLowerCase() === dayFilter.toLowerCase())
+    && (!batchFilter || row.batch === batchFilter) && (!subjectFilter || row.subject === subjectFilter)
+    && (!status || row.status === status)
+    && (!query.trim() || [row.subject,row.subjectCode,row.batch,row.faculty,row.lab,row.status].some(value => String(value || '').toLowerCase().includes(query.trim().toLowerCase()))))
+    .sort((a,b) => String(a.date).localeCompare(String(b.date)) || String(a.startTime || '').localeCompare(String(b.startTime || '')))
 
   return <div className="la-page">
     <header className="la-heading">
       <div><p className="la-eyebrow">{employee?.department || 'Laboratory'}</p><h1>{title}</h1><p>{description}</p></div>
       {dashboard && <Link className="la-button" to="/staff-portal/my-laboratories">My laboratories <FiArrowRight /></Link>}
+      {timetable && <button className="la-button" type="button" disabled={busy} onClick={openTimetableCreate}><FiPlus /> Add Timetable</button>}
       {['equipment-inventory', 'maintenance-requests'].includes(screen) && <button className="la-button" type="button" disabled={controlsDisabled || !workspace?.equipment.length} onClick={() => setIssue(initialIssue)}><FiPlus /> Report issue</button>}
       {screen === 'stock-management' && <button className="la-button" type="button" disabled={controlsDisabled || !workspace?.stock.length} onClick={() => setStockRequest(initialStock)}><FiPlus /> Request stock</button>}
     </header>
@@ -221,8 +406,12 @@ export default function LabAssistantOperations({ screen, employee }) {
     {timetable && <div className="la-toolbar la-timetable-filters">
       <label>Date <input type="date" value={selectedDate} onChange={event => { if (event.target.value) setSelectedDate(event.target.value) }} /></label>
       <label>View <select value={weekly ? 'weekly' : 'daily'} onChange={event => setWeekly(event.target.value === 'weekly')}><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
-      <label>Laboratory <select value={labFilter} onChange={event => setLabFilter(event.target.value)}><option value="">All laboratories</option>{[...rooms.values()].map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
-      <label>Faculty <select value={facultyFilter} onChange={event => setFacultyFilter(event.target.value)}><option value="">All faculty</option>{[...new Set((workspace?.timetable || []).map(row => row.faculty).filter(Boolean))].map(faculty => <option key={faculty}>{faculty}</option>)}</select></label>
+      <label>Laboratory <select value={labFilter} onChange={event => setLabFilter(event.target.value)}><option value="">All laboratories</option>{filterLaboratories.map(room => <option key={room.id} value={room.id}>{room.name}{String(room.id).startsWith('demo-lab-') ? ' · Demo' : ''}</option>)}</select></label>
+      <label>Faculty <select value={facultyFilter} onChange={event => setFacultyFilter(event.target.value)}><option value="">All faculty</option>{facultyOptions.map(faculty => <option key={faculty}>{faculty}</option>)}</select></label>
+      <label>Day <select value={dayFilter} onChange={event => setDayFilter(event.target.value)}><option value="">All days</option>{['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map(day => <option key={day}>{day}</option>)}</select></label>
+      <label>Batch <select value={batchFilter} onChange={event => setBatchFilter(event.target.value)}><option value="">All batches</option>{batchOptions.map(batch => <option key={batch}>{batch}</option>)}</select></label>
+      <label>Subject <select value={subjectFilter} onChange={event => setSubjectFilter(event.target.value)}><option value="">All subjects</option>{subjectOptions.map(subject => <option key={subject}>{subject}</option>)}</select></label>
+      <label>Status <select value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['Scheduled','Completed','Cancelled'].map(value => <option key={value}>{value}</option>)}</select></label>
     </div>}
 
     {workspace && <>
@@ -270,8 +459,50 @@ export default function LabAssistantOperations({ screen, employee }) {
         columns={[[ 'Laboratory', 'name' ], [ 'Block', 'block' ], [ 'Floor', 'floor' ], [ 'Room', 'room' ], [ 'Capacity', 'capacity' ], [ 'Availability', row => <Status value={row.availability} /> ]]}
         empty="No assigned laboratories match this view."
         action={row => <button type="button" className="la-text-button" onClick={() => setSelectedLab(row)}>View details</button>} />}
-      {timetable && <Records title={title} columns={timetableColumns} rowKey={sessionKey}
-        rows={displayRows(workspace.timetable).filter(row => (!labFilter || String(row.classroomId) === labFilter) && (!facultyFilter || row.faculty === facultyFilter))} />}
+      {timetable && <p className="la-timetable-local-note">Sessions marked <strong>Demo</strong> or <strong>Local</strong> are stored only in this browser and are not part of the server timetable.</p>}
+      {timetable && demoMode && <p className="la-timetable-demo-banner" role="status">Demonstration mode: no assigned laboratories were returned. Demo laboratories and sample sessions are shown; actual lab records are unchanged.</p>}
+      {timetable && (weekly
+        ? <section className="la-week-calendar" aria-label="Weekly laboratory timetable">{weekDays.map(({ day, date: dayDate }) => {
+            const sessions = timetableRows.filter(row => row.date === dayDate)
+            return <article className="la-week-day" key={dayDate}>
+              <header><strong>{day}</strong><span>{displayDate(dayDate)}</span></header>
+              <div className="la-week-sessions">{sessions.map(row => <div className={`la-week-session status-${String(row.status || 'scheduled').toLowerCase()}`} key={sessionKey(row)}>
+                <div className="la-week-session-top"><time>{row.time || `${String(row.startTime || '').slice(0, 5)} - ${String(row.endTime || '').slice(0, 5)}`}</time><Status value={row.status} /></div>
+                <strong>{row.subject}</strong><span>{row.faculty}</span><span>{row.batch}</span>
+                <small>{row.lab || roomName(row.classroomId)} · {row.roomNumber || rooms.get(String(row.classroomId))?.room || 'Room not specified'}</small>
+                <div className="la-week-actions"><button type="button" className="la-text-button" onClick={() => setSelectedSession(row)}>View</button><button type="button" className="la-text-button" onClick={() => openTimetableEdit(row)}>Edit</button><button type="button" className="la-text-button la-danger-text" onClick={() => deleteTimetable(row)}>Delete</button></div>
+              </div>)}{!sessions.length && <p className="la-week-empty">No sessions</p>}</div>
+            </article>
+          })}</section>
+        : <Records title={title} columns={timetableColumns} rowKey={sessionKey} rows={timetableRows}
+            action={row => <><button type="button" className="la-text-button" onClick={() => setSelectedSession(row)}>View</button><button type="button" className="la-text-button" onClick={() => openTimetableEdit(row)}>Edit</button><button type="button" className="la-text-button la-danger-text" onClick={() => deleteTimetable(row)}>Delete</button></>}
+            empty="No sessions are scheduled for the selected date." />)}
+      {timetableFormOpen && <div className="la-timetable-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setTimetableFormOpen(false) }}>
+        <section className="la-timetable-modal" role="dialog" aria-modal="true" aria-labelledby="la-timetable-modal-title">
+          <header><div><h2 id="la-timetable-modal-title">{editingTimetableId ? 'Edit' : 'Add'} Timetable Session</h2><p>Set up a practical session in an assigned laboratory.</p></div><button type="button" className="la-icon-button" aria-label="Close" onClick={() => setTimetableFormOpen(false)}>×</button></header>
+          <form onSubmit={saveTimetable}>
+            <div className="la-timetable-form-grid">
+              <label>Session Date <input required type="date" value={timetableDraft.date} onChange={event => setTimetableDraft(previous => ({ ...previous,date:event.target.value }))} /></label>
+              <label>Day <input readOnly value={sessionDay(timetableDraft.date)} /></label>
+              <label>Subject {subjectOptions.length ? <select required value={timetableDraft.subject} onChange={event => setTimetableDraft(previous => ({ ...previous,subject:event.target.value }))}><option value="">Select subject</option>{subjectOptions.map(value => <option key={value}>{value}</option>)}</select> : <input required value={timetableDraft.subject} onChange={event => setTimetableDraft(previous => ({ ...previous,subject:event.target.value }))} placeholder="Enter subject" />}</label>
+              <label>Subject Code <input value={timetableDraft.subjectCode} onChange={event => setTimetableDraft(previous => ({ ...previous,subjectCode:event.target.value }))} /></label>
+              <label>Batch {batchOptions.length ? <select required value={timetableDraft.batch} onChange={event => setTimetableDraft(previous => ({ ...previous,batch:event.target.value }))}><option value="">Select batch</option>{batchOptions.map(value => <option key={value}>{value}</option>)}</select> : <input required value={timetableDraft.batch} onChange={event => setTimetableDraft(previous => ({ ...previous,batch:event.target.value }))} placeholder="Enter batch" />}</label>
+              <label>Start Time <input required type="time" value={timetableDraft.startTime} onChange={event => setTimetableDraft(previous => ({ ...previous,startTime:event.target.value }))} /></label>
+              <label>End Time <input required type="time" value={timetableDraft.endTime} onChange={event => setTimetableDraft(previous => ({ ...previous,endTime:event.target.value }))} /></label>
+              <label>Faculty <input required list="la-timetable-faculty-options" value={timetableDraft.faculty} onChange={event => setTimetableDraft(previous => ({ ...previous,faculty:event.target.value }))} placeholder="Enter faculty name" /><datalist id="la-timetable-faculty-options">{facultyOptions.map(value => <option key={value} value={value} />)}</datalist></label>
+              <label>Laboratory <select aria-label="Laboratory" required disabled={loading || Boolean(loadError) || !formLaboratories.length} value={timetableDraft.classroomId} onChange={event => { const lab=formLaboratories.find(item => String(item.id)===event.target.value); setTimetableDraft(previous => ({ ...previous,classroomId:event.target.value,roomNumber:lab?.room || '' })) }}><option value="">{loading ? 'Loading laboratories...' : loadError ? 'Laboratories could not be loaded' : formLaboratories.length ? 'Select laboratory' : 'No laboratories available'}</option>{formLaboratories.map(lab => <option key={lab.id} value={lab.id}>{lab.name}{lab.room ? ` · ${lab.room}` : ''}{String(lab.id).startsWith('demo-lab-') ? ' · Demo' : ''}</option>)}</select>{demoMode && <small className="la-timetable-demo-label">Demo laboratory options · not institutional records</small>}{loadError && <span className="la-timetable-error" role="alert">Unable to load laboratories: {loadError}</span>}</label>
+              <label>Room Number <input value={timetableDraft.roomNumber} onChange={event => setTimetableDraft(previous => ({ ...previous,roomNumber:event.target.value }))} /></label>
+              <label>Student Count <input type="number" min="1" step="1" value={timetableDraft.students} onChange={event => setTimetableDraft(previous => ({ ...previous,students:event.target.value }))} /></label>
+              <label>Session Type <select value={timetableDraft.sessionType} onChange={event => setTimetableDraft(previous => ({ ...previous,sessionType:event.target.value }))}><option>Practical</option><option>Lab Session</option></select></label>
+              <label>Status <select value={timetableDraft.status} onChange={event => setTimetableDraft(previous => ({ ...previous,status:event.target.value }))}><option>Scheduled</option><option>Completed</option><option>Cancelled</option></select></label>
+              <label className="la-timetable-form-wide">Remarks <textarea rows="3" value={timetableDraft.remarks} onChange={event => setTimetableDraft(previous => ({ ...previous,remarks:event.target.value }))} /></label>
+            </div>
+            <p className="la-timetable-api-note">Sessions created here are stored locally in this browser. They are not saved to the college server.</p>
+            {timetableFormError && <p className="la-timetable-error" role="alert">{timetableFormError}</p>}
+            <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => setTimetableFormOpen(false)}>Cancel</button><button type="submit" className="la-button" disabled={controlsDisabled}>Save Session</button></div>
+          </form>
+        </section>
+      </div>}
       {screen === 'equipment-inventory' && <Records title={title} rows={displayRows(workspace.equipment)}
         columns={[[ 'Asset ID', 'assetCode' ], [ 'Equipment', 'name' ], [ 'Brand / model', row => [row.brand, row.model].filter(Boolean).join(' ') || '—' ],
           [ 'Serial no.', 'serial' ], [ 'Qty', 'quantity' ], [ 'Laboratory', 'location' ], [ 'Condition', row => <Status value={row.condition} /> ], [ 'Availability', row => <Status value={row.availability} /> ]]}
@@ -334,6 +565,9 @@ export default function LabAssistantOperations({ screen, employee }) {
 
       {selectedLab && <dialog className="la-dialog" open><header><h2>{selectedLab.name}</h2><button className="la-icon-button" type="button" onClick={() => setSelectedLab(null)} aria-label="Close lab details">×</button></header>
         <dl><dt>Room</dt><dd>{selectedLab.room}</dd><dt>Block</dt><dd>{selectedLab.block || '—'}</dd><dt>Floor</dt><dd>{selectedLab.floor || '—'}</dd><dt>Capacity</dt><dd>{selectedLab.capacity ?? '—'}</dd><dt>Availability</dt><dd><Status value={selectedLab.availability} /></dd></dl>
+      </dialog>}
+      {selectedSession && <dialog className="la-dialog" open aria-labelledby="la-session-details-title"><header><div><h2 id="la-session-details-title">{selectedSession.subject}</h2><p>{selectedSession.day} · {displayDate(selectedSession.date)}</p></div><button className="la-icon-button" type="button" onClick={() => setSelectedSession(null)} aria-label="Close timetable session details">×</button></header>
+        <dl><dt>Session time</dt><dd>{selectedSession.time || `${String(selectedSession.startTime || '').slice(0, 5)} - ${String(selectedSession.endTime || '').slice(0, 5)}`}</dd><dt>Subject code</dt><dd>{selectedSession.subjectCode || '—'}</dd><dt>Batch</dt><dd>{selectedSession.batch}</dd><dt>Faculty</dt><dd>{selectedSession.faculty}</dd><dt>Laboratory</dt><dd>{selectedSession.lab || roomName(selectedSession.classroomId)}</dd><dt>Room number</dt><dd>{selectedSession.roomNumber || rooms.get(String(selectedSession.classroomId))?.room || '—'}</dd><dt>Students</dt><dd>{selectedSession.students ?? '—'}</dd><dt>Session type</dt><dd>{selectedSession.sessionType || '—'}</dd><dt>Status</dt><dd><Status value={selectedSession.status} /></dd><dt>Remarks</dt><dd>{selectedSession.remarks || '—'}</dd><dt>Source</dt><dd>{selectedSession.origin === 'local' ? 'Local to this browser' : 'Server timetable'}</dd></dl>
       </dialog>}
       {inspectionDetails && <dialog className="la-dialog" open><header><h2>Inspection {inspectionDetails.id}</h2><button className="la-icon-button" type="button" onClick={() => setInspectionDetails(null)} aria-label="Close inspection results">×</button></header>
         <dl>{inspectionDetails.results.map(result => <div key={result.itemId}><dt>{workspace.safety.find(item => item.id === result.itemId)?.item || `Item ${result.itemId}`}</dt><dd><Status value={result.status} /> {result.note}</dd></div>)}</dl>
