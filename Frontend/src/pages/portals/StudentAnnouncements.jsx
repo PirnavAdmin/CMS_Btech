@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiStar, FiX } from 'react-icons/fi'
-import { API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi } from '../../api/apiEndpoints'
+import { API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi, studentExaminationApi } from '../../api/apiEndpoints'
+import AnnouncementPrintDocuments from '../../components/AnnouncementPrintDocuments'
 import './student-announcements.css'
 
 const TABS = [['all', 'All Announcements'], ['holiday', 'Holidays'], ['important', 'Important'], ['academic', 'Academic'], ['examination', 'Examinations'], ['events', 'Events'], ['general', 'General']]
@@ -36,14 +38,49 @@ const eventRow = row => ({
   priorityName: '—',
   status: 'active',
 })
+const examDateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
+const examTime = value => /^\d{2}:\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 5) : ''
+
+function upcomingExamNotices(rows, now = Date.now()) {
+  const notices = new Map()
+  for (const row of rows) {
+    const id = row.examScheduleId
+    const day = String(row.examDate ?? '').slice(0, 10)
+    if (id == null || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
+    const status = norm(String(row.statusValue ?? row.status ?? ''))
+    if (status && !['1', 'true', 'active', 'scheduled', 'published', 'upcoming'].includes(status)) continue
+    const startTime = examTime(row.startTime)
+    const endTime = examTime(row.endTime)
+    const startsAt = dateTime(`${day}T${startTime || '00:00'}:00+05:30`)
+    const endsAt = dateTime(`${day}T${endTime || '23:59'}:00+05:30`)
+    if (startsAt == null || endsAt == null || endsAt <= now) continue
+
+    notices.set(String(id), {
+      ...row,
+      source: 'exam-schedule',
+      title: [row.examName || 'Exam scheduled', row.subjectName || row.subjectCode].filter(Boolean).join(' · '),
+      description: row.instructions || row.examDescription || '',
+      categoryName: 'Examination',
+      priorityName: '—',
+      status: 'active',
+      examDateLabel: examDateFormat.format(startsAt),
+      examTimeLabel: [startTime, endTime].filter(Boolean).join('–'),
+      startsAt,
+      validTill: new Date(endsAt).toISOString(),
+    })
+  }
+  return [...notices.values()].sort((a, b) => a.startsAt - b.startsAt)
+}
+
 const optionalNoticeFeedUnavailable = error =>
   error?.status === 404 || (error?.status === 403 &&
     /no permission mapping exists for this api endpoint/i.test(error.backendMessage || error.message || ''))
 
 async function loadFeeds() {
-  const [notices, events] = await Promise.allSettled([
+  const [notices, events, exams] = await Promise.allSettled([
     studentAnnouncementsApi.list({ page: 1, pageSize: 100 }).then(rowsOf),
     authenticatedRequest(eventsUrl + feedParams).then(response => rowsOf(response?.data).map(eventRow)),
+    studentExaminationApi.getSchedule().then(rowsOf).then(upcomingExamNotices),
   ])
   const warnings = []
   if (notices.status === 'rejected' && !optionalNoticeFeedUnavailable(notices.reason))
@@ -51,10 +88,14 @@ async function loadFeeds() {
   if (events.status === 'rejected')
     warnings.push(events.reason?.message || 'Events could not be loaded.')
 
+  if (exams.status === 'rejected')
+    warnings.push('Exam schedule announcements could not be loaded.')
+
   const rows = [...(notices.status === 'fulfilled' ? notices.value : []),
     ...(events.status === 'fulfilled' ? events.value : [])]
   const sortDate = row => dateTime(published(row) || row.startAt) || 0
   rows.sort((a, b) => sortDate(b) - sortDate(a))
+  if (exams.status === 'fulfilled') rows.unshift(...exams.value)
   return { rows, error: warnings.join(' ') }
 }
 
@@ -81,7 +122,11 @@ function AnnouncementDetails({ record, onClose }) {
   const details = record.source === 'event'
     ? [['Event ID', record.eventId], ['Event type', record.eventType], ['Venue', record.venue],
       ['Starts', eventDate(record.startAt)], ['Ends', eventDate(record.endAt)]]
-    : [['Announcement ID', record.announcementId ?? record.id], ['Circular / Ref No.', record.referenceNo], ['Audience', record.audienceLabel || record.targetAudience],
+    : record.source === 'exam-schedule'
+      ? [['Examination', record.examName], ['Subject', [record.subjectName, record.subjectCode].filter(Boolean).join(' · ')],
+        ['Exam date', record.examDateLabel], ['Time', record.examTimeLabel], ['Reporting time', examTime(record.reportingTime)],
+        ['Room', record.classroomName || record.classroomCode], ['Section', record.sectionName || record.sectionCode]]
+      : [['Announcement ID', record.announcementId ?? record.id], ['Circular / Ref No.', record.referenceNo], ['Audience', record.audienceLabel || record.targetAudience],
       ['Published on', dateLabel(published(record))], ['Valid till', dateLabel(validTill(record))],
       ...(record.holidayDate ? [['Holiday date', `${dateLabel(record.holidayDate)}${record.holidayEndDate && record.holidayEndDate !== record.holidayDate ? ` to ${dateLabel(record.holidayEndDate)}` : ''}`]] : []),
       ['Published by', record.publishedByName || record.publisherName || record.createdByName || record.publishedBy],
@@ -92,7 +137,9 @@ function AnnouncementDetails({ record, onClose }) {
     <dl className="sa-detail-grid">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{text(value)}</dd></div>)}</dl>
     <section className="sa-description"><h3>Description</h3><div>{description(record) || <span className="sa-muted">No description provided.</span>}</div></section>
     {files.length > 0 && <section className="sa-attachments"><h3>Attachments</h3>{files.map((file, index) => { const href = fileUrl(file), name = file.fileName || file.originalName || file.name || 'Attachment', size = fileSize(file.fileSize ?? file.sizeBytes ?? file.size); return <article key={file.attachmentId ?? file.id ?? index}><FiFileText /><div><strong>{name}</strong><small>{text(file.fileType || file.contentType || file.extension)}{size ? ` · ${size}` : ''}{file.uploadedAt ? ` · Uploaded ${dateLabel(file.uploadedAt)}` : ''}</small></div>{href ? <div className="sa-file-actions"><a className="sa-button sa-button--small" href={href} target="_blank" rel="noreferrer">View</a><a className="sa-button sa-button--small" href={href} download={name}><FiDownload /> Download</a></div> : <small className="sa-file-unavailable">File unavailable</small>}</article> })}</section>}
-    <footer><button className="sa-button sa-button--primary" onClick={onClose}>Close</button></footer>
+    {record.source !== 'exam-schedule' && norm(category(record)) === 'examination' && <AnnouncementPrintDocuments announcement={record} />}
+    <footer>{record.source === 'exam-schedule' && <Link className="sa-button" to="/student-portal/exams">View Exam Schedule</Link>}
+      <button className="sa-button sa-button--primary" onClick={onClose}>Close</button></footer>
   </section></div>
 }
 
@@ -115,6 +162,10 @@ export default function StudentAnnouncements() {
 
   const viewDetails = async row => {
     const requestId = ++detailRequest.current
+    if (row.source === 'exam-schedule') {
+      setSelected(row)
+      return
+    }
     if (row.source === 'event') {
       try {
         const response = await authenticatedRequest(eventsUrl + '/' + encodeURIComponent(row.eventId))
@@ -161,7 +212,7 @@ export default function StudentAnnouncements() {
     <nav className="sa-tabs" aria-label="Announcement categories">{TABS.map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => { setTab(key); setPage(1) }}>{key === 'important' ? <FiStar /> : key === 'academic' ? <FiBookOpen /> : key === 'events' ? <FiCalendar /> : key === 'general' ? <FiFileText /> : <FiBell />}{label}</button>)}</nav>
     {state.loading ? <div className="sa-state" role="status">Loading announcements…</div> : state.error && !state.rows.length ? <div className="sa-state sa-state--error" role="alert"><span>{state.error}</span><button className="sa-button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : <>
       {state.error && <div className="sa-state sa-state--error" role="alert"><span>{state.error}</span><button className="sa-button" onClick={() => setRetry(value => value + 1)}>Retry</button></div>}
-      <section className="sa-table-card"><div className="sa-table-scroll"><table><thead><tr><th>#</th><th>Title</th><th>Category</th><th>Priority</th><th>Published On</th><th>Valid Till</th><th>Status</th><th>Action</th></tr></thead><tbody>{visible.map((row, index) => { const Icon = categoryIcon(row._category); return <tr key={row.source === 'event' ? 'event-' + row.eventId : row.announcementId ?? row.id ?? index}><td>{(currentPage - 1) * pageSize + index + 1}</td><td className="sa-title">{title(row)}</td><td><Badge type="category" tone={row._category} value={<><Icon />{category(row)}</>} /></td><td><Badge type="priority" tone={norm(priority(row))} value={priority(row)} /></td><td>{dateLabel(published(row))}</td><td>{dateLabel(validTill(row))}</td><td><Badge type="status" tone={row._status} value={row._status[0].toUpperCase() + row._status.slice(1)} /></td><td><button className="sa-button sa-button--small" onClick={() => viewDetails(row)}><FiEye /> View</button></td></tr> })}</tbody></table></div>
+      <section className="sa-table-card"><div className="sa-table-scroll"><table><thead><tr><th>#</th><th>Title</th><th>Category</th><th>Priority</th><th>Published On</th><th>Valid Till</th><th>Status</th><th>Action</th></tr></thead><tbody>{visible.map((row, index) => { const Icon = categoryIcon(row._category); return <tr key={row.source === 'exam-schedule' ? 'exam-' + row.examScheduleId : row.source === 'event' ? 'event-' + row.eventId : row.announcementId ?? row.id ?? index}><td>{(currentPage - 1) * pageSize + index + 1}</td><td className="sa-title">{title(row)}</td><td><Badge type="category" tone={row._category} value={<><Icon />{category(row)}</>} /></td><td><Badge type="priority" tone={norm(priority(row))} value={priority(row)} /></td><td>{dateLabel(published(row))}</td><td>{dateLabel(validTill(row))}</td><td><Badge type="status" tone={row._status} value={row._status[0].toUpperCase() + row._status.slice(1)} /></td><td><button className="sa-button sa-button--small" onClick={() => viewDetails(row)}><FiEye /> View</button></td></tr> })}</tbody></table></div>
       {!visible.length && <div className="sa-empty"><FiBell /><strong>{state.rows.length ? 'No announcements match these filters.' : 'No announcements are available yet.'}</strong><p>{state.rows.length ? 'Change or clear your filters to see more records.' : 'Published college announcements will appear here.'}</p></div>}
       <footer className="sa-pagination"><span>Showing {filtered.length ? (currentPage - 1) * pageSize + 1 : 0} to {Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} announcements</span><div><button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button>{Array.from({ length: pageCount }, (_, index) => index + 1).map(value => <button className={currentPage === value ? 'current' : ''} key={value} onClick={() => setPage(value)}>{value}</button>)}<button disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div></footer>
       </section>

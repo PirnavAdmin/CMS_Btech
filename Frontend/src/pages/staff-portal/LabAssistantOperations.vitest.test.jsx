@@ -11,21 +11,37 @@ vi.mock('../../api/apiEndpoints.js', () => ({
   blobRequest: vi.fn(),
 }))
 
-const workspace = {
+const today = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date())
+const workspaceTemplate = {
   laboratories: [{ id: 12, name: 'Chemistry Lab', room: 'CH-12' }],
-  timetable: [],
+  timetable: [{ id: 41, date: today(), classroomId: 12, day: 'Friday', time: '09:00 - 10:00', subject: 'Water Quality Practical', batch: 'CHEM-A', faculty: 'Dr. Rao', lab: 'Chemistry Lab', students: 32, status: 'Scheduled' }],
   equipment: [{ id: 7, assetCode: 'EQ-7', name: 'Microscope', location: 'Chemistry Lab' }],
   maintenance: [],
   stock: [{ id: 9, classroomId: 12, item: 'Gloves', available: 4, status: 'In Stock' }],
   stockRequests: [],
-  practicals: [],
+  practicals: [{ id: 41, date: today(), classroomId: 12, subject: 'Water Quality Practical', batch: 'CHEM-A', faculty: 'Dr. Rao', lab: 'Chemistry Lab', time: '09:00 - 10:00', students: 32, requiredSystems: 0, materials: ['Sample bottles'], checklist: ['Verify microscope'], checked: [], status: 'Preparation Pending', remarks: '' }],
   safety: [{ id: 30, classroomId: 12, item: 'Fire extinguisher', area: 'Chemistry Lab' }],
   safetyHistory: [],
 }
 
-beforeEach(() => mocks.request.mockImplementation(async path => ({
-  data: path.includes('/workspace?') ? workspace : { id: 3 },
-})))
+let currentWorkspace
+beforeEach(() => {
+  currentWorkspace = structuredClone(workspaceTemplate)
+  mocks.request.mockImplementation(async (path, options = {}) => {
+    if (path.includes('/workspace?')) return { data: currentWorkspace }
+    if (path.endsWith('/checklist')) {
+      const input = JSON.parse(options.body)
+      currentWorkspace.practicals = currentWorkspace.practicals.map(row => row.id === 41 ? {
+        ...row, checked: input.checked, remarks: input.remarks || '',
+        status: input.completed ? 'Completed' : input.checked.includes('Verify microscope') ? 'Ready' : 'In Preparation',
+      } : row)
+      return { data: { id: 41, checked: input.checked } }
+    }
+    return { data: { id: 3 } }
+  })
+})
 afterEach(() => { cleanup(); mocks.request.mockReset() })
 
 function openLab(screenKey) {
@@ -66,4 +82,59 @@ it('loads live equipment and submits a maintenance request against its server ID
   const [, request] = mocks.request.mock.calls.find(([path]) => path === '/api/v1/lab-assistant/maintenance')
   expect(request.body.get('equipmentId')).toBe('7')
   expect(request.body.get('description')).toBe('Focus knob is stuck.')
+})
+
+it('shows today\'s live timetable session and persists its server-configured preparation checklist', async () => {
+  openLab('practical-support')
+  await screen.findByRole('heading', { name: 'Water Quality Practical' })
+  expect(screen.getByText(/CHEM-A/)).toBeTruthy()
+  expect(screen.getByText(/Dr\. Rao/)).toBeTruthy()
+  expect(screen.getByText(/Room CH-12/)).toBeTruthy()
+  expect(screen.getByText('Sample bottles')).toBeTruthy()
+  expect(screen.getByRole('link', { name: /View Lab Timetable/ }).getAttribute('href')).toBe('/staff-portal/lab-timetable')
+  expect(screen.getByText('Pending')).toBeTruthy()
+
+  fireEvent.click(screen.getByLabelText('Verify microscope'))
+  await screen.findByText('Practical preparation saved.')
+  expect(mocks.request).toHaveBeenCalledWith('/api/v1/lab-assistant/practicals/41/checklist', expect.objectContaining({
+    method: 'PUT',
+    body: JSON.stringify({ date: today(), checked: ['Verify microscope'], completed: undefined, remarks: '' }),
+  }))
+  expect(screen.getByText('Ready')).toBeTruthy()
+})
+
+it('uses the existing maintenance endpoint for an equipment issue from a practical session', async () => {
+  openLab('practical-support')
+  await screen.findByRole('heading', { name: 'Water Quality Practical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Report equipment issue' }))
+  fireEvent.change(screen.getByLabelText('Equipment'), { target: { value: '7' } })
+  fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Microscope focus is stuck.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit request' }))
+  await screen.findByText('Maintenance request submitted.')
+  const [, request] = mocks.request.mock.calls.find(([path]) => path === '/api/v1/lab-assistant/maintenance')
+  expect(request.body.get('equipmentId')).toBe('7')
+  expect(request.body.get('description')).toContain('Water Quality Practical')
+  expect(request.body.get('description')).toContain('Microscope focus is stuck.')
+})
+
+it('shows live timetable sessions in daily and weekday-grouped views and explains that Lab Incharge writes are unavailable', async () => {
+  openLab('lab-timetable')
+  await screen.findByRole('heading', { name: 'Lab Timetable' })
+  expect(await screen.findByText('Water Quality Practical')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Add Timetable' }))
+  expect(await screen.findByText('Backend support is required to save this session.')).toBeTruthy()
+  expect(screen.getByText(/restricted to administrator and HOD roles/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  fireEvent.change(screen.getByLabelText('View'), { target: { value: 'weekly' } })
+  await screen.findByRole('heading', { name: /Friday/ })
+  expect(screen.getByText('Water Quality Practical')).toBeTruthy()
+  expect(mocks.request.mock.calls.some(([path]) => path.includes('days=5'))).toBe(true)
+})
+
+it('shows a live timetable empty state without creating practical records', async () => {
+  currentWorkspace = { ...currentWorkspace, timetable: [], practicals: [] }
+  openLab('practical-support')
+  await screen.findByRole('heading', { name: 'No practical sessions scheduled today' })
+  expect(screen.getAllByRole('link', { name: /View Lab Timetable/ })).toHaveLength(1)
+  expect(screen.queryByText('Water Quality Practical')).toBeNull()
 })

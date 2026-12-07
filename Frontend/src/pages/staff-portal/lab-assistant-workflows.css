@@ -18,6 +18,24 @@
 .la-form-wide{grid-column:1/-1}
 .la-form-actions{display:flex;justify-content:flex-end;gap:8px}
 .la-form-note{margin:0;color:var(--text-muted);font-size:10px}
+.la-heading-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.la-equipment-dialog{width:min(760px,calc(100vw - 32px));max-height:90vh}
+.la-equipment-dialog>header{margin-bottom:16px}
+.la-equipment-dialog>header p{margin:5px 0 0;color:var(--text-secondary);font-size:12px}
+.la-equipment-dialog .la-form{max-height:calc(90vh - 100px);overflow:auto}
+.la-field-error{color:#b42318;font-size:11px;font-weight:600}
+.la-equipment-empty{display:grid;justify-items:center;gap:10px;padding:18px 12px}
+.la-equipment-empty strong{color:var(--text-primary);font-size:14px}
+.la-equipment-empty span{color:var(--text-secondary)}
+.la-danger-button{color:#b42318}
+.la-timetable-dialog{width:min(600px,calc(100vw - 32px))}
+.la-timetable-dialog>header{margin-bottom:16px}
+.la-timetable-dialog>header p{margin:5px 0 0;color:var(--text-secondary);font-size:12px}
+.la-timetable-api-note{padding:14px;border:1px solid var(--border);border-radius:9px;background:var(--surface-muted,var(--surface));color:var(--text-secondary);font-size:12px;line-height:1.55}
+.la-timetable-api-note strong{color:var(--text-primary)}
+.la-timetable-api-note p{margin:8px 0 0}
+.la-weekly-sessions{display:grid;gap:12px}
+.la-weekly-sessions .la-records-header h2{font-size:14px}
 .la-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-top:1px solid var(--border);color:var(--text-secondary);font-size:10px}
 .la-pagination>div{display:flex;gap:6px}.la-pagination button{padding:6px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-primary);font:inherit;cursor:pointer}.la-pagination button:disabled{opacity:.45;cursor:not-allowed}
 .la-practical-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:min-content;align-content:start;align-items:start;gap:var(--staff-card-gap, 12px)}
@@ -25,6 +43,10 @@
 .la-practical > .la-button{justify-self:start}
 .la-practical>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .la-practical>header h2{margin:0;font-size:16px}.la-practical>header p:not(.la-eyebrow){margin:4px 0 0;color:var(--text-secondary);font-size:11px}
+.la-practical-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.la-practical-empty{grid-column:1/-1;display:grid;justify-items:start;gap:8px;padding:18px}
+.la-practical-empty h2,.la-practical-empty p{margin:0}
+.la-practical-empty p{color:var(--text-secondary);font-size:12px}
 .la-practical-body{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:stretch;gap:12px}
 .la-practical-body>div{min-width:0;padding:11px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
 .la-practical-body h3{margin:0 0 6px;font-size:12px}.la-practical-body ul{margin:0;padding-left:18px;color:var(--text-secondary);font-size:11px;line-height:1.5}
@@ -59,4 +81,4 @@
 .la-profile-error{margin:0;color:#a32727;font-size:11px}
 @media(max-width:760px){.la-practical-body{grid-template-columns:1fr}}
 @media(max-width:1100px){.la-practical-list{grid-template-columns:1fr}}
-@media(max-width:600px){.la-practical{padding:12px}.la-practical-body,.la-form-grid,.la-profile-grid{grid-template-columns:1fr}.la-practical-body>div:last-child{grid-template-columns:1fr}.la-form-wide{grid-column:auto}.la-timetable-filters{align-items:stretch}.la-timetable-filters label{flex:1 1 45%;align-items:flex-start;flex-direction:column}.la-view-note{margin-left:0}.la-dialog dl{grid-template-columns:110px minmax(0,1fr)}.la-profile-banner{align-items:flex-start;flex-wrap:wrap}.la-profile-banner .la-button{margin-left:68px}}
+@media(max-width:600px){.la-practical{padding:12px}.la-practical-body,.la-form-grid,.la-profile-grid{grid-template-columns:1fr}.la-practical-body>div:last-child{grid-template-columns:1fr}.la-form-wide{grid-column:auto}.la-timetable-filters{align-items:stretch}.la-timetable-filters label{flex:1 1 45%;align-items:flex-start;flex-direction:column}.la-view-note{margin-left:0}.la-dialog dl{grid-template-columns:110px minmax(0,1fr)}.la-profile-banner{align-items:flex-start;flex-wrap:wrap}.la-profile-banner .la-button{margin-left:68px}.la-heading-actions{width:100%}.la-heading-actions .la-button{flex:1}}

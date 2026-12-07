@@ -1,13 +1,5 @@
 /* Keep the portal brand, title and sidebar controls in separate flex columns. */
 
-/* Shared faculty / student workspace polish. */
-#root .portal-shell--student{--sidebar-width:clamp(190px,13vw,230px);background:#f7f9fc}
-#root .portal-shell--student .sidebar{background:#fff}
-#root .portal-shell--student .sidebar-link.active{background:#1463d6;color:#fff}
-#root .portal-shell--student .sidebar-navigation{gap:2px}
-#root .portal-shell--student .sidebar-link{min-height:34px;font-size:12px}
-#root .portal-shell--student .portal-workspace{padding:var(--page-top-padding) 16px var(--page-bottom-padding)}
-#root .portal-shell--student .app-breadcrumb{display:none}
 .account-avatar img{width:100%;height:100%;object-fit:cover}
 #root .portal-shell {
   --portal-content-inset: clamp(16px, 1.25vw, 20px);
@@ -217,16 +209,69 @@
   }
 }
 
-/* Student portal spacing; keep the shared faculty and admin shells unchanged. */
-#root .portal-shell--student{--portal-content-inset:20px}
-#root .portal-shell--student .portal-workspace{padding:var(--page-top-padding) 20px var(--page-bottom-padding)}
-#root .portal-shell--student .dashboard-header{height:var(--header-height);min-height:var(--header-height);padding:0 20px;flex-wrap:nowrap;align-items:center}
-#root .portal-shell--student .dashboard-header__actions{flex-wrap:nowrap;align-items:center;gap:8px;min-width:0}
-#root .portal-shell--student .global-search{min-width:0}
-#root .portal-shell--student .sidebar-navigation{display:flex;flex-direction:column;gap:2px;padding:10px 8px;overflow-y:auto}
-#root .portal-shell--student .sidebar-link{width:100%;min-height:34px;margin:0;padding:7px 9px;gap:8px;flex:0 0 auto}
-#root .portal-shell--student .sidebar-link>svg{flex:0 0 17px}
-#root .portal-shell--student .sidebar-link>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(min-width:993px){#root .portal-shell--student.sidebar-collapsed .portal-content{margin-left:var(--sidebar-collapsed-width)}#root .portal-shell--student .sidebar.is-collapsed .sidebar-link{justify-content:center;padding:7px 0}}
-@media(max-width:992px){#root .portal-shell--student .portal-content{margin-left:0}#root .portal-shell--student .portal-menu{display:grid}#root .portal-shell--student .dashboard-header{padding-inline:16px}#root .portal-shell--student .portal-workspace{padding:var(--surface-padding-compact) 16px 24px}}
-@media(max-width:520px){#root .portal-shell--student .dashboard-header{gap:8px;padding-inline:12px}#root .portal-shell--student .dashboard-header__actions{gap:5px}#root .portal-shell--student .account-menu summary>span:nth-child(2){display:none}#root .portal-shell--student .portal-workspace{padding:var(--surface-padding-compact) 12px 20px}}
+/* Student shell: one canvas with consistent gutters and subtle separators. */
+#root .portal-shell--student {
+  --sidebar-width: clamp(190px, 13vw, 230px);
+  --portal-content-inset: 30px;
+  --main-bg: #F3F6FB;
+  --student-portal-canvas: #F3F6FB;
+  background: var(--student-portal-canvas);
+}
+
+#root .portal-shell--student .portal-content { background: var(--student-portal-canvas); }
+#root .portal-shell--student .sidebar { border-right: 1px solid #DCE5F0; background: #fff; }
+#root .portal-shell--student .sidebar-link.active { background: #1463d6; color: #fff; }
+#root .portal-shell--student .app-breadcrumb { display: none; }
+#root .portal-shell--student .dashboard-header { border-bottom-color: #E5EAF1; }
+#root .portal-shell--student .portal-workspace {
+  padding: 28px 30px 32px;
+  background: var(--student-portal-canvas);
+}
+#root .portal-shell--student .sidebar-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  overflow-y: auto;
+}
+#root .portal-shell--student .sidebar-link {
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding: 7px 9px;
+  gap: 8px;
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+#root .portal-shell--student .sidebar-link > svg { flex: 0 0 17px; }
+#root .portal-shell--student .sidebar-link > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 993px) {
+  #root .portal-shell--student.sidebar-collapsed .portal-content { margin-left: var(--sidebar-collapsed-width); }
+  #root .portal-shell--student .sidebar.is-collapsed .sidebar-link { justify-content: center; padding: 7px 0; }
+}
+
+[data-theme="dark"] #root .portal-shell--student {
+  --student-portal-canvas: #121c2a;
+  --main-bg: #121c2a;
+}
+
+@media (max-width: 992px) {
+  #root .portal-shell--student .portal-content { margin-left: 0; }
+  #root .portal-shell--student .portal-menu { display: grid; }
+  #root .portal-shell--student .dashboard-header { padding-inline: 16px; }
+  #root .portal-shell--student .portal-workspace { padding: 24px; }
+}
+
+@media (max-width: 520px) {
+  #root .portal-shell--student { --portal-content-inset: 12px; }
+  #root .portal-shell--student .dashboard-header { gap: 8px; padding-inline: 12px; }
+  #root .portal-shell--student .dashboard-header__actions { gap: 5px; }
+  #root .portal-shell--student .account-menu summary > span:nth-child(2) { display: none; }
+  #root .portal-shell--student .portal-workspace { padding: 16px 12px 20px; }
+}

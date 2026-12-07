@@ -22,7 +22,10 @@ export function createTeachingTransport({ fetchResponse, baseUrl = '', getToken,
       if (body?.code === 'PROFILE_COMPLETION_REQUIRED') {
         fail('Complete your account profile, then retry Student Attendance.', body.code)
       }
-      fail('Your faculty account does not have access to this information. Please contact your administrator.', 'FORBIDDEN')
+      const message = typeof body?.message === 'string' && body.message.length <= 350
+        ? body.message
+        : 'Your faculty account does not have access to this information. Please contact your administrator.'
+      fail(message, typeof body?.code === 'string' ? body.code : 'FORBIDDEN')
     }
     if (response.status === 404) fail('This information is not available from the college service yet.', 'NOT_FOUND')
     if (response.status === 204 && response.ok) return { success: true, data: null }

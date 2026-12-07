@@ -107,16 +107,17 @@ function writeLibraryBookImage(collegeId, bookId, imageUrl) {
 
 export async function loadLibrary(scope) {
   const collegeId = requireId(scope.collegeId, 'college')
+  const includeDirectories = scope.includeDirectories !== false
   const { values, resourceErrors } = await readModuleResources({
     books: () => list('library/books', { collegeId }),
-    issues: () => list('library/issues', { collegeId }),
-    fines: () => list('library/fines', { collegeId }),
-    memberships: () => list('library/memberships', { collegeId }),
+    issues: () => list(scope.facultySelf ? 'library/my-issues' : 'library/issues', { collegeId }),
+    fines: () => list(scope.facultySelf ? 'library/my-fines' : 'library/fines', { collegeId }),
+    memberships: () => scope.facultySelf ? [] : list('library/memberships', { collegeId }),
     categories: () => list('library/categories', { collegeId }),
     settings: () => call('library/settings', { query: { collegeId } }),
     fineRules: () => call('library/fine-rules', { query: { collegeId } }),
-    students: () => list('students', { collegeId }),
-    faculty: () => scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
+    students: () => includeDirectories ? list('students', { collegeId }) : [],
+    faculty: () => !includeDirectories || scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
   })
   const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === collegeId
   const membershipFor = (row, type) => values.memberships.find(membership => {
@@ -158,14 +159,29 @@ export async function loadLibrary(scope) {
     issuedCopies: Number(row.totalCopies) - Number(row.availableCopies),
   }))
   const bookById = new Map(books.map(book => [String(book.bookId), book]))
-  const borrowerById = new Map(borrowers.map(row => [row.id, row]))
+  const borrowerById = new Map([...borrowers, ...faculty].map(row => [row.id, row]))
+  for (const member of values.memberships.filter(belongs)) {
+    const id = member.memberType === 'Faculty' ? `faculty:${member.profileId}` : String(member.profileId)
+    const profile = borrowerById.get(id)
+    borrowerById.set(id, {
+      ...member, ...profile, id, type: member.memberType, profileId: member.profileId,
+      code: profile?.code || member.memberCode, membershipStatus: member.membershipStatus,
+      profileStatus: member.profileStatus,
+      libraryMembershipStatus: String(member.membershipStatus || '').toLowerCase() === 'active' ? 'Active' : 'Inactive',
+    })
+  }
   const circulation = values.issues.filter(belongs).map(row => {
-    const borrower = borrowerById.get(String(row.studentId))
+    const memberType = String(row.memberType || 'Student').toLowerCase() === 'faculty' ? 'Faculty' : 'Student'
+    const memberId = memberType === 'Faculty'
+      ? `faculty:${row.profileId ?? row.facultyId}`
+      : String(row.profileId ?? row.studentId)
+    const borrower = borrowerById.get(memberId)
     const book = bookById.get(String(row.bookId))
     return {
-      ...row, id: String(row.issueId), borrowerId: String(row.studentId),
-      borrowerName: borrower?.name || 'Student ' + row.studentId, borrowerCode: borrower?.code || String(row.studentId),
-      department: borrower?.department, borrowerType: 'Student',
+      ...row, id: String(row.issueId), borrowerId: memberId,
+      borrowerName: row.memberName || borrower?.name || `${memberType} ${row.studentId ?? row.facultyId ?? row.profileId ?? ''}`.trim(),
+      borrowerCode: row.memberCode || borrower?.code || String(row.studentId ?? row.facultyId ?? row.profileId ?? ''),
+      department: borrower?.department, borrowerType: memberType,
       category: book?.category, bookTitle: row.title || book?.title, accession: row.accessionNo || book?.accessionNo,
       issueDate: dateOnly(row.issueDate), dueDate: dateOnly(row.dueDate), returnDate: dateOnly(row.returnDate),
       status: ({ ISSUED: 'Issued', OVERDUE: 'Overdue', RETURNED: 'Returned', LOST: 'Lost', CANCELLED: 'Cancelled' })[row.effectiveStatus || row.status] || row.status,
@@ -174,10 +190,14 @@ export async function loadLibrary(scope) {
   const issueById = new Map(circulation.map(row => [row.id, row]))
   const fines = values.fines.filter(belongs).map(row => {
     const issue = issueById.get(String(row.issueId))
+    const memberType = String(row.memberType || issue?.borrowerType || 'Student').toLowerCase() === 'faculty' ? 'Faculty' : 'Student'
+    const memberId = memberType === 'Faculty'
+      ? `faculty:${row.facultyId ?? row.profileId ?? issue?.borrowerId?.replace(/^faculty:/, '')}`
+      : String(row.profileId ?? row.studentId ?? issue?.borrowerId ?? '')
     return {
-      ...row, id: String(row.fineId), borrowerId: String(row.studentId),
-      borrowerName: issue?.borrowerName || borrowerById.get(String(row.studentId))?.name || 'Student ' + row.studentId,
-      borrowerCode: issue?.borrowerCode, department: issue?.department, borrowerType: 'Student',
+      ...row, id: String(row.fineId), borrowerId: memberId,
+      borrowerName: issue?.borrowerName || borrowerById.get(memberId)?.name || row.memberName || '',
+      borrowerCode: issue?.borrowerCode || row.memberCode, department: issue?.department, borrowerType: memberType,
       accession: issue?.accession, bookTitle: issue?.bookTitle, category: issue?.category,
       overdueDays: issue?.overdueDays, dueDate: issue?.dueDate,
       assessedDate: dateOnly(row.assessedDate), amount: Number(row.fineAmount), paidAmount: Number(row.paidAmount),
@@ -185,7 +205,7 @@ export async function loadLibrary(scope) {
     }
   })
   return {
-    resourceErrors, books, borrowers: [...borrowers, ...faculty], circulation, fines,
+    resourceErrors, books, borrowers: [...borrowerById.values()], circulation, fines,
     categories: values.categories.filter(belongs),
     librarySettings: record(unwrap(values.settings)),
     fineRules: record(unwrap(values.fineRules)),
@@ -310,6 +330,7 @@ export async function saveMeetingEvent(type, form, old, scope) {
       branchId: audience === 'STUDENTS' && form.branchId ? requireId(form.branchId, 'branch') : null,
       semesterId: audience === 'STUDENTS' && form.semesterId ? requireId(form.semesterId, 'semester') : null,
       referenceNo: form.referenceNo?.trim() || null,
+      examScheduleId: category === 'Examination' ? requireId(form.examScheduleId, 'examination schedule') : null,
       publishedOn: dateTime(form.publishedOn),
       validTill: form.validTill ? dateTime(form.validTill) : null,
       status: statusCode(form.status || 'Active'),

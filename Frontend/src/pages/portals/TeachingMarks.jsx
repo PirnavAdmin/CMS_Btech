@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { FiAward, FiBookOpen, FiCheck, FiCheckCircle, FiEdit3, FiRefreshCw, FiSearch, FiTrendingUp, FiUsers, FiZap } from 'react-icons/fi'
+import { FiAward, FiBookOpen, FiCheck, FiCheckCircle, FiEdit3, FiRefreshCw, FiSearch, FiTrendingUp, FiUsers } from 'react-icons/fi'
 import { getAuthStorage } from '../../auth/auth.js'
 import { teachingService as service } from '../../services/portals/teachingService.js'
 import { Feedback, PortalDialog } from '../../components/portals/PortalUI.jsx'
@@ -22,114 +22,15 @@ const getGradeBadge = (marks, max) => {
   return { label: 'F', text: 'Needs Improvement', className: 'tm-grade-f' }
 }
 
-const mockData = {
-  assignments: [
-    {
-      id: 'demo-class',
-      sectionId: 'demo-section',
-      academicYearId: 'demo-year',
-      academicYearName: '2026-2027',
-      branchId: 'demo-program',
-      branchName: 'Computer Science and Engineering',
-      semesterId: 'demo-semester',
-      semesterName: 'Semester 1',
-      subjectName: 'Electrical Circuits',
-      subjectCode: 'EE101',
-      sectionName: 'Section A'
-    }
-  ],
-  students: [
-    'Aisha Khan',
-    'Ben Miller',
-    'Chloe Chen',
-    'David Lee',
-    'Priya Reddy',
-    'Arjun Kumar',
-    'Meera Rao',
-    'Sai Teja'
-  ].map((name, index) => ({
-    id: 'demo-student-' + index,
-    sectionId: 'demo-section',
-    rollNumber: '26CSE' + String(index + 1).padStart(3, '0'),
-    name,
-    attendancePercentage: [94, 88, 95, 78, 92, 86, 97, 90][index]
-  }))
+export default function TeachingMarks({ data, loadError = '', loading: workspaceLoading = false }) {
+  return <div className="tm-wrapper"><div className="tm-mode-bar is-live"><div className="tm-mode-info"><span className="tm-mode-pill">LIVE COLLEGE SYSTEM</span><p>Official college records workspace. Evaluation records are synced with the examination cell.</p></div></div><MarksWorkspace data={data} loadError={loadError} workspaceLoading={workspaceLoading} /></div>
 }
-
-mockData.assignments.push(
-  ...[
-    ['demo-ds', 'Data Structures', 'CS201'],
-    ['demo-lab-course', 'Programming Laboratory', 'CS102L']
-  ].map(([id, subjectName, subjectCode]) => ({ ...mockData.assignments[0], id, subjectName, subjectCode }))
-)
-
-const mockExams = [
-  { examId: 'demo-mid1', examName: 'Mid Exam I' },
-  { examId: 'demo-mid2', examName: 'Mid Exam II' },
-  { examId: 'demo-theory', examName: 'Theory Examination' },
-  { examId: 'demo-practical', examName: 'Practical Examination' },
-  { examId: 'demo-lab', examName: 'Lab Examination' },
-  { examId: 'demo-final', examName: 'Semester Examination' }
-]
-
-const mockEntries = Object.fromEntries(
-  mockData.students.map((row, index) => [
-    row.id,
-    {
-      theory: String([25, 29, 28, 22, 24, 27, 26, 23][index]),
-      practical: index === 2 ? '' : String([18, 20, 17, 15, 19, 16, 18, 17][index])
-    }
-  ])
-)
-
-const initialEntries = exam =>
-  Object.fromEntries(
-    mockData.students.map((row, index) => [
-      row.id,
-      {
-        marks: /practical|lab/.test(exam)
-          ? mockEntries[row.id].practical
-          : index === 2
-          ? ''
-          : mockEntries[row.id].theory
-      }
-    ])
-  )
-
-export default function TeachingMarks({ data }) {
-  const [demo, setDemo] = useState(false)
-
-  return (
-    <div className="tm-wrapper">
-      <div className={`tm-mode-bar ${demo ? 'is-demo' : 'is-live'}`}>
-        <div className="tm-mode-info">
-          <span className="tm-mode-pill">{demo ? 'MOCK WORKSPACE' : 'LIVE COLLEGE SYSTEM'}</span>
-          <p>
-            {demo
-              ? 'Sample students and assessments loaded. You can enter, edit, and test marks calculation freely.'
-              : 'Official college records workspace. Evaluation records are synced with the examination cell.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="tm-btn-switch-mode"
-          onClick={() => setDemo(value => !value)}
-        >
-          {demo ? 'Switch to College records' : 'Switch to Demo Workspace'}
-        </button>
-      </div>
-
-      <MarksWorkspace key={demo ? 'demo' : 'live'} data={demo ? mockData : data} demo={demo} />
-    </div>
-  )
-}
-
-function MarksWorkspace({ data, demo }) {
+function MarksWorkspace({ data, loadError, workspaceLoading }) {
   const [params] = useSearchParams()
   const [year, setYear] = useState('')
   const [program, setProgram] = useState('')
   const [semester, setSemester] = useState('')
-  const [allocation, setAllocation] = useState(demo ? 'demo-class' : params.get('assignment') || '')
+  const [allocation, setAllocation] = useState(params.get('assignment') || '')
   const [exam, setExam] = useState('')
   const [examLoading, setExamLoading] = useState(false)
   const [examError, setExamError] = useState('')
@@ -144,10 +45,11 @@ function MarksWorkspace({ data, demo }) {
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  const [theoryMax, setTheoryMax] = useState(30)
-
   const a = data.assignments.find(row => same(row.id, allocation))
-  const students = data.students.filter(row => a && same(row.sectionId, a.sectionId))
+  const selectedExam = exams.find(row => same(row.examId, exam))
+  const maximumMarks = Number(selectedExam?.maximumMarks || 0)
+  const passingMarks = Number(selectedExam?.passingMarks || 0)
+  const students = data.students.filter(row => a && same(row.sectionId, a.sectionId) && same(row.academicYearId, a.academicYearId))
   const assignments = data.assignments.filter(
     row =>
       (!year || same(row.academicYearId, year)) &&
@@ -156,11 +58,11 @@ function MarksWorkspace({ data, demo }) {
   )
 
   const options = (key, label) =>
-    [...new Map(data.assignments.map(row => [String(row[key]), { value: row[key], label: row[label] || row[key] }])).values()].filter(
+    [...new Map(assignments.map(row => [String(row[key]), { value: row[key], label: row[label] || row[key] }])).values()].filter(
       row => row.value != null
     )
 
-  const draftKey = `faculty-marks-single-v2:${demo ? 'demo' : 'live'}:${getAuthStorage()?.getItem(
+  const draftKey = `faculty-marks-single-v2:${getAuthStorage()?.getItem(
     'btech-user-college-id'
   )}:${getAuthStorage()?.getItem('btech-user-id')}:${allocation}:${exam}`
 
@@ -171,12 +73,6 @@ function MarksWorkspace({ data, demo }) {
     setExamError('')
     setNotice('')
     setExamLoading(false)
-
-    if (demo && a) {
-      setExams(mockExams)
-      setExam(mockExams[0].examId)
-      return
-    }
 
     if (a) {
       setExamLoading(true)
@@ -198,11 +94,11 @@ function MarksWorkspace({ data, demo }) {
     return () => {
       active = false
     }
-  }, [allocation, a, examAttempt, demo])
+  }, [allocation, a, examAttempt])
 
   useEffect(() => {
     let active = true
-    setEntries(demo ? initialEntries(exam) : {})
+    setEntries({})
     setRecorded({})
     setNotice('')
     setError('')
@@ -211,26 +107,13 @@ function MarksWorkspace({ data, demo }) {
 
     if (!exam) return
 
-    setTheoryMax(/practical|lab/.test(exam) ? 20 : /final/.test(exam) ? 100 : 30)
-
     try {
       const draft = JSON.parse(localStorage.getItem(draftKey) || 'null')
       if (draft) {
         setEntries(draft.entries || {})
-        if (draft.theoryMax) setTheoryMax(draft.theoryMax)
       }
     } catch {
       setError('The saved draft could not be read.')
-    }
-
-    if (demo) {
-      try {
-        setRecorded(JSON.parse(localStorage.getItem(draftKey + ':submitted') || '{}'))
-        setRecordsLoaded(true)
-      } catch {
-        setError('The local submission could not be read.')
-      }
-      return
     }
 
     setLoading(true)
@@ -252,16 +135,16 @@ function MarksWorkspace({ data, demo }) {
     return () => {
       active = false
     }
-  }, [allocation, exam, draftKey, demo])
+  }, [allocation, exam, draftKey])
 
-  const complete = row => valid(entries[row.id]?.marks, theoryMax)
+  const complete = row => valid(entries[row.id]?.marks, maximumMarks)
   const invalid = row =>
-    entries[row.id]?.marks != null && entries[row.id]?.marks !== '' && !valid(entries[row.id].marks, theoryMax)
+    entries[row.id]?.marks != null && entries[row.id]?.marks !== '' && !valid(entries[row.id].marks, maximumMarks)
 
   // Real-time Class Performance Metrics
   const evaluatedStudents = useMemo(
     () => students.filter(row => complete(row) || recorded[row.id]),
-    [students, entries, recorded, theoryMax]
+    [students, entries, recorded, maximumMarks]
   )
   const evaluatedCount = evaluatedStudents.length
   const totalMarksSum = useMemo(() => {
@@ -281,16 +164,16 @@ function MarksWorkspace({ data, demo }) {
     : '—'
 
   const passRate = useMemo(() => {
-    if (!evaluatedCount || !theoryMax) return '—'
-    const passThreshold = theoryMax * 0.4
+    if (!evaluatedCount || !passingMarks) return '—'
+    const passThreshold = passingMarks
     const passed = evaluatedStudents.filter(row => {
       const val = Number(recorded[row.id]?.marksObtained ?? entries[row.id]?.marks ?? 0)
       return val >= passThreshold
     }).length
     return `${Math.round((passed / evaluatedCount) * 100)}%`
-  }, [evaluatedStudents, evaluatedCount, theoryMax, recorded, entries])
+  }, [evaluatedStudents, evaluatedCount, passingMarks, recorded, entries])
 
-  const maxValid = Number.isFinite(theoryMax) && theoryMax > 0
+  const maxValid = Number.isFinite(maximumMarks) && maximumMarks > 0
 
   const update = (id, key, value) => {
     setEntries(old => ({ ...old, [id]: { ...old[id], [key]: value } }))
@@ -308,21 +191,6 @@ function MarksWorkspace({ data, demo }) {
     setExam('')
   }
 
-  const autofillPassing = () => {
-    if (!theoryMax) return
-    const target = Math.round(theoryMax * 0.75)
-    setEntries(old => {
-      const next = { ...old }
-      students.forEach(row => {
-        if (!recorded[row.id] && (!next[row.id] || !next[row.id].marks)) {
-          next[row.id] = { ...next[row.id], marks: String(target) }
-        }
-      })
-      return next
-    })
-    setNotice(`Auto-filled 75% score (${target} marks) for uncompleted students.`)
-  }
-
   const submit = async () => {
     setBusy(true)
     setError('')
@@ -330,35 +198,20 @@ function MarksWorkspace({ data, demo }) {
     try {
       for (const row of students) {
         if (recorded[row.id]) continue
-        if (!demo)
-          await service.saveMark({
+        await service.saveMark({
             allocationId: allocation,
             examId: exam,
             studentId: row.id,
             marksObtained: Number(entries[row.id].marks),
-            maxMarks: theoryMax
+            maxMarks: maximumMarks
           })
         saved++
         setRecorded(old => ({
           ...old,
-          [row.id]: { marksObtained: Number(entries[row.id].marks), maxMarks: theoryMax }
+          [row.id]: { marksObtained: Number(entries[row.id].marks), maxMarks: maximumMarks }
         }))
       }
-      if (demo) {
-        const savedRows = Object.fromEntries(
-          students.map(row => [
-            row.id,
-            recorded[row.id] || { marksObtained: Number(entries[row.id].marks), maxMarks: theoryMax }
-          ])
-        )
-        localStorage.setItem(draftKey + ':submitted', JSON.stringify(savedRows))
-        localStorage.setItem(draftKey, JSON.stringify({ entries, theoryMax }))
-      }
-      setNotice(
-        demo
-          ? 'Mock marks submitted locally. No college records were updated.'
-          : 'Marks saved to the college system. Result approval and publication remain with the administration.'
-      )
+      setNotice('Marks saved to the college system. Result approval and publication remain with the administration.')
       setConfirm(false)
     } catch (e) {
       setError(`${saved} student records saved in this attempt. ${e.message} Retry to save the remaining records.`)
@@ -375,7 +228,8 @@ function MarksWorkspace({ data, demo }) {
 
   return (
     <div className="tm-workspace">
-      <Feedback error={error} notice={notice} />
+      <Feedback error={loadError || error} notice={notice} />
+      {workspaceLoading && <div className="tm-assessment-notice" role="status">Loading assigned classes and student records…</div>}
 
       {/* Top Academic & Course Configuration Card */}
       <section className="portal-card tm-config-card">
@@ -453,10 +307,10 @@ function MarksWorkspace({ data, demo }) {
                 <input
                   type="number"
                   min="1"
-                  max="100"
-                  disabled={Object.keys(recorded).length > 0}
-                  value={theoryMax}
-                  onChange={e => setTheoryMax(Number(e.target.value))}
+                  value={maximumMarks || ''}
+                  readOnly
+                  aria-label="Configured maximum marks"
+                  placeholder="Not configured"
                 />
                 <span className="tm-max-unit">Pts</span>
               </div>
@@ -505,6 +359,11 @@ function MarksWorkspace({ data, demo }) {
               </button>
             </div>
           )}
+          {selectedExam && !maximumMarks && (
+            <div className="tm-assessment-notice" role="alert">
+              Maximum marks are not configured for this assessment. Ask the examination administrator to update its schedule.
+            </div>
+          )}
         </fieldset>
       </section>
 
@@ -546,7 +405,7 @@ function MarksWorkspace({ data, demo }) {
           <div className="stat-content">
             <small>Class Average</small>
             <strong>
-              {classAvg} <span className="stat-denominator">/ {theoryMax}</span>
+              {classAvg} <span className="stat-denominator">/ {maximumMarks}</span>
             </strong>
             <span>Based on evaluated rows</span>
           </div>
@@ -559,7 +418,7 @@ function MarksWorkspace({ data, demo }) {
           <div className="stat-content">
             <small>Highest Score</small>
             <strong>
-              {highestMark} <span className="stat-denominator">/ {theoryMax}</span>
+              {highestMark} <span className="stat-denominator">/ {maximumMarks}</span>
             </strong>
             <span>Pass Rate: {passRate}</span>
           </div>
@@ -597,17 +456,6 @@ function MarksWorkspace({ data, demo }) {
               />
             </div>
 
-            {demo && (
-              <button
-                type="button"
-                className="tm-btn-subtle"
-                onClick={autofillPassing}
-                disabled={!exam || busy || loading}
-                title="Fill 75% marks for uncompleted students for quick testing"
-              >
-                <FiZap /> Quick Fill (75%)
-              </button>
-            )}
           </div>
         </header>
 
@@ -620,7 +468,7 @@ function MarksWorkspace({ data, demo }) {
                 <th style={{ width: '130px' }}>Attendance</th>
                 <th style={{ width: '220px' }}>
                   {exams.find(row => same(row.examId, exam))?.examName || 'Assessment Marks'}
-                  <span className="tm-th-sub">Max: {theoryMax}</span>
+                  <span className="tm-th-sub">Max: {maximumMarks}</span>
                 </th>
                 <th style={{ width: '110px' }}>Grade</th>
                 <th style={{ width: '120px' }}>Status</th>
@@ -654,7 +502,7 @@ function MarksWorkspace({ data, demo }) {
                   const done = complete(row)
                   const saved = recorded[row.id]
                   const markVal = saved?.marksObtained ?? entry.marks
-                  const grade = getGradeBadge(markVal, theoryMax)
+                  const grade = getGradeBadge(markVal, maximumMarks)
                   const initials = row.name
                     .split(' ')
                     .filter(Boolean)
@@ -695,18 +543,18 @@ function MarksWorkspace({ data, demo }) {
                           <input
                             aria-label={`${row.name} assessment marks`}
                             aria-invalid={bad}
-                            disabled={busy || loading || !!saved}
+                            disabled={busy || loading || !!saved || !maxValid}
                             type="number"
                             min="0"
-                            max={theoryMax}
+                            max={maximumMarks}
                             step="0.01"
                             placeholder="0"
                             value={markVal ?? ''}
                             onChange={e => update(row.id, 'marks', e.target.value)}
                             className="tm-score-input"
                           />
-                          <span className="tm-marks-max-tag">/ {theoryMax}</span>
-                          {bad && <span className="tm-error-chip">0 – {theoryMax}</span>}
+                          <span className="tm-marks-max-tag">/ {maximumMarks}</span>
+                          {bad && <span className="tm-error-chip">0 – {maximumMarks}</span>}
                         </div>
                       </td>
                       <td>
@@ -741,35 +589,11 @@ function MarksWorkspace({ data, demo }) {
               <strong>{evaluatedCount}</strong> of <strong>{students.length}</strong> students evaluated
             </span>
             <span className="tm-footer-hint">
-              {demo
-                ? 'Mock Mode: Marks are stored locally in your browser session.'
-                : 'All evaluation submissions are logged with your faculty credentials.'}
+              All evaluation submissions are logged with your faculty credentials.
             </span>
           </div>
 
           <div className="tm-footer-btn-group">
-            {demo && (
-              <button
-                type="button"
-                className="tm-btn-secondary"
-                disabled={busy || !exam}
-                onClick={() => {
-                  try {
-                    localStorage.removeItem(draftKey)
-                    localStorage.removeItem(draftKey + ':submitted')
-                    setEntries(initialEntries(exam))
-                    setRecorded({})
-                    setTheoryMax(/practical|lab/.test(exam) ? 20 : /final/.test(exam) ? 100 : 30)
-                    setNotice('Mock marks reset successfully.')
-                    setError('')
-                  } catch {
-                    setError('Local mock data could not be reset.')
-                  }
-                }}
-              >
-                <FiRefreshCw /> Reset
-              </button>
-            )}
 
             <button
               type="button"
@@ -777,7 +601,7 @@ function MarksWorkspace({ data, demo }) {
               disabled={!exam || busy || loading}
               onClick={() => {
                 try {
-                  localStorage.setItem(draftKey, JSON.stringify({ entries, theoryMax }))
+                  localStorage.setItem(draftKey, JSON.stringify({ entries }))
                   setNotice('Draft marks saved locally in this browser.')
                   setError('')
                 } catch {
@@ -829,17 +653,15 @@ function MarksWorkspace({ data, demo }) {
               </div>
               <div>
                 <small>Max Marks</small>
-                <strong>{theoryMax} Pts</strong>
+                <strong>{maximumMarks} Pts</strong>
               </div>
               <div>
                 <small>Class Average</small>
-                <strong>{classAvg} / {theoryMax}</strong>
+                <strong>{classAvg} / {maximumMarks}</strong>
               </div>
             </div>
             <p className="tm-confirm-disclaimer">
-              {demo
-                ? 'This is a local demonstration. Data will be saved in your test workspace.'
-                : 'Once submitted, final marks are dispatched to the college examination controller for moderation.'}
+              Once submitted, final marks are dispatched to the college examination controller for moderation.
             </p>
             <Feedback error={error} />
             <div className="portal-actions">

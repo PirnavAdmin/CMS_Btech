@@ -198,7 +198,7 @@ export default function SubjectManagement() {
   const [page, setPage] = useState(1)
   const [filters, updateFilters] = useState({ search: '', academicYearId: '', courseId: '', departmentId: '', branchId: '', level: '', semesterId: '', subjectType: '', electiveType: '', status: '', applicability: 'all' })
   const [form, setForm] = useState(blank), [editing, setEditing] = useState(null), [editorOpen, setEditorOpen] = useState(false), [editorMode, setEditorMode] = useState('single'), [saving, setSaving] = useState(false), [recentId, setRecentId] = useState('')
-  const [commonConfig, setCommonConfig] = useState({ branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '' })
+  const [commonConfig, setCommonConfig] = useState({ branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '', academicDepartmentId: '' })
   const [returnToElectives, setReturnToElectives] = useState(false)
   const [confirmingSubject, setConfirmingSubject] = useState(null), [statusSaving, setStatusSaving] = useState(false)
   const setFilters = next => { setPage(1); updateFilters(next) }
@@ -226,19 +226,33 @@ export default function SubjectManagement() {
     : semesters(filters.courseId, filters.branchId)
   const formSemesters = editorHasBranch ? semestersForYear(form.courseId, form.branchId, form.academicYearId) : []
   const commonBranchOptions = branches(form.courseId)
+  const commonCourseRecord = masters.courses.find(course => key(course.id) === key(form.courseId))
+  const commonDepartmentOptions = [...new Map(commonBranchOptions
+    .map(branch => ({ id: branch.departmentId ?? commonCourseRecord?.departmentId, name: branch.departmentName || branch.department || commonCourseRecord?.departmentName || commonCourseRecord?.department }))
+    .filter(department => department.id != null && department.name)
+    .map(department => [key(department.id), { id: key(department.id), name: department.name }])).values()]
+  const commonApplicableBranchOptions = commonConfig.academicDepartmentId
+    ? commonBranchOptions.filter(branch => key(branch.departmentId ?? commonCourseRecord?.departmentId) === key(commonConfig.academicDepartmentId))
+    : commonBranchOptions
+  const commonSemesterRegulation = row => regulationValue(row) || regulationValue(commonBranchOptions.find(branch => key(branch.id) === key(row.branchId))) || regulationValue(commonCourseRecord)
   const commonTeachingDepartments = lookups.commonDepartments?.rows ?? []
   const mappingSemester = mappingSubject && (masters.semesters.find(row => key(row.id) === key(mappingSubject.semesterId)) || mappingSubject)
   const mappingSemesterNumber = mappingSemester ? semNo(mappingSemester) : 0
   const mappingBranchOptions = mappingSubject ? branches(mappingSubject.courseId).filter(branch => masters.semesters.some(row => key(row.branchId) === key(branch.id) && key(row.courseId) === key(mappingSubject.courseId) && (!row.academicYearId || key(row.academicYearId) === '0' || key(row.academicYearId) === key(mappingSubject.academicYearId)) && semNo(row) === mappingSemesterNumber)) : []
   const departmentOptions = [...new Map(masters.branches.filter(branch => (!filters.courseId || key(branch.courseId) === key(filters.courseId)) && branch.departmentId != null && (branch.departmentName || branch.department)).map(branch => [key(branch.departmentId), { id: key(branch.departmentId), name: branch.departmentName || branch.department }])).values()]
   const commonSelectedBranchIds = commonConfig.branchMode === 'all'
-    ? commonBranchOptions.map(branch => key(branch.id))
-    : commonConfig.branchIds.map(key).filter(id => commonBranchOptions.some(branch => key(branch.id) === id))
+    ? commonApplicableBranchOptions.map(branch => key(branch.id))
+    : commonConfig.branchIds.map(key).filter(id => commonApplicableBranchOptions.some(branch => key(branch.id) === id))
   const regulationOptions = useMemo(() => {
+    const courseBranches = masters.branches.filter(row => key(row.courseId) === key(form.courseId) &&
+      (!commonConfig.academicDepartmentId || key(row.departmentId ?? commonCourseRecord?.departmentId) === key(commonConfig.academicDepartmentId)))
+    const branchIds = new Set(courseBranches.map(row => key(row.id)))
     const courseRows = [
       ...masters.courses.filter(row => key(row.id) === key(form.courseId)),
-      ...masters.branches.filter(row => key(row.courseId) === key(form.courseId)),
-      ...masters.semesters.filter(row => key(row.courseId) === key(form.courseId)),
+      ...courseBranches,
+      ...masters.semesters.filter(row => key(row.courseId) === key(form.courseId) &&
+        (!row.academicYearId || key(row.academicYearId) === '0' || key(row.academicYearId) === key(form.academicYearId)) &&
+        (!row.branchId || !branchIds.size || branchIds.has(key(row.branchId)))),
     ]
     const options = courseRows.map(row => {
       const id = regulationValue(row)
@@ -246,13 +260,13 @@ export default function SubjectManagement() {
       return id !== '' && id != null && name ? { id: key(id), name: String(name) } : null
     }).filter(Boolean)
     return options.filter((option, index) => options.findIndex(other => key(other.id) === key(option.id)) === index)
-  }, [masters.courses, masters.branches, masters.semesters, form.courseId])
+  }, [masters.courses, masters.branches, masters.semesters, form.courseId, form.academicYearId, commonConfig.academicDepartmentId, commonCourseRecord?.departmentId])
   const commonSemesterRows = (() => {
-    const selectedBranches = new Set(commonSelectedBranchIds)
+    const selectedBranches = new Set(commonApplicableBranchOptions.map(branch => key(branch.id)))
     const candidates = masters.semesters.filter(row => {
       if (key(row.courseId) !== key(form.courseId)) return false
       if (row.academicYearId && key(row.academicYearId) !== '0' && key(row.academicYearId) !== key(form.academicYearId)) return false
-      if (commonConfig.regulationId && regulationValue(row) && key(regulationValue(row)) !== key(commonConfig.regulationId)) return false
+      if (commonConfig.regulationId && key(commonSemesterRegulation(row)) !== key(commonConfig.regulationId)) return false
       if (row.branchId && selectedBranches.size && !selectedBranches.has(key(row.branchId))) return false
       return true
     })
@@ -330,8 +344,8 @@ export default function SubjectManagement() {
     })
   }
   const formLevel = getAcademicLevelFromSemester(formSemesters.find(s => key(s.id) === key(form.semesterId)))
-  const openAdd = (mode = 'single') => { if(!canCreate) return; setSaveError(''); setEditorMode(typeof mode === 'string' ? mode : 'single'); const activeYear = masters.years.find(year => year.isCurrent || String(year.status).toLowerCase() === 'active' || String(year.status).toLowerCase() === 'current'); setEditing(null); setCommonConfig({ branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '' }); setForm({ ...blank(), academicYearId: selectedAcademicYearId || (activeYear ? key(activeYear.id) : '') }); setEditorOpen(true) }
-  const closeEditor = (force = false) => { if(saving && force !== true) return; setSaveError(''); setEditing(null); setForm(blank()); setCommonConfig({ branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '' }); setEditorOpen(false); if (returnToElectives) { setReturnToElectives(false); navigate('/elective-management') } }
+  const openAdd = (mode = 'single') => { if(!canCreate) return; setSaveError(''); setEditorMode(typeof mode === 'string' ? mode : 'single'); const activeYear = masters.years.find(year => year.isCurrent || String(year.status).toLowerCase() === 'active' || String(year.status).toLowerCase() === 'current'); setEditing(null); setCommonConfig({ branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '', academicDepartmentId: '' }); setForm({ ...blank(), academicYearId: selectedAcademicYearId || (activeYear ? key(activeYear.id) : '') }); setEditorOpen(true) }
+  const closeEditor = (force = false) => { if(saving && force !== true) return; setSaveError(''); setEditing(null); setForm(blank()); setCommonConfig({ branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '', academicDepartmentId: '' }); setEditorOpen(false); if (returnToElectives) { setReturnToElectives(false); navigate('/elective-management') } }
   const openEdit = s => { if(!canEdit) return; setSaveError(''); setEditorMode('single'); setEditing(s); setForm({ ...blank(), ...s, departmentId: enrichSubject(s, masters).departmentId, academicYearId: key(s.academicYearId), courseId: key(s.courseId), branchId: key(s.branchId), semesterId: key(s.semesterId) }); setEditorOpen(true) }
   const handledSubjectAction = useRef(null)
   useEffect(() => {
@@ -353,9 +367,10 @@ export default function SubjectManagement() {
     setSaveError('')
     const fail = message => { setSaveError(message); showError(message) }
     const teachingDepartment = commonTeachingDepartments.find(row => key(row.id) === key(commonConfig.teachingDepartmentId))
+    const academicDepartment = commonDepartmentOptions.find(row => key(row.id) === key(commonConfig.academicDepartmentId))
     const selectedSemester = commonSemesterRows.find(row => key(row.id) === key(form.semesterId))
-    if (!selectedCollegeId || !form.academicYearId || !form.courseId || !teachingDepartment || !selectedSemester || !commonSelectedBranchIds.length || !form.subjectCode.trim() || !form.subjectName.trim()) {
-      return fail('Complete the college, academic year, program, common teaching unit, semester, applicable branches/groups, subject code and subject name.')
+    if (!selectedCollegeId || !form.academicYearId || !form.courseId || !academicDepartment || !teachingDepartment || !selectedSemester || !commonSelectedBranchIds.length || !form.subjectCode.trim() || !form.subjectName.trim()) {
+      return fail('Complete the college, course, academic year, academic department, common teaching unit, semester, applicability, subject code and subject name.')
     }
     if (!ELECTIVE_TYPES.includes(form.electiveType)) return fail('Select Elective Type.')
     const numericFields = [['Credits', form.credits], ['Lecture hours', form.lectureHours], ['Tutorial hours', form.tutorialHours], ['Practical hours', form.practicalHours], ['Internal marks', form.internalMarks], ['External marks', form.externalMarks]]
@@ -367,7 +382,7 @@ export default function SubjectManagement() {
       selectedBranches.has(key(row.branchId)) && key(row.courseId) === key(form.courseId) &&
       (!row.academicYearId || key(row.academicYearId) === '0' || key(row.academicYearId) === key(form.academicYearId)) &&
       semNo(row) === semesterNumber &&
-      (!commonConfig.regulationId || !regulationValue(row) || key(regulationValue(row)) === key(commonConfig.regulationId)))
+      (!commonConfig.regulationId || key(commonSemesterRegulation(row)) === key(commonConfig.regulationId)))
     const semestersByBranch = new Map()
     matchingSemesters.forEach(row => semestersByBranch.set(key(row.branchId), [...(semestersByBranch.get(key(row.branchId)) || []), row]))
     if (commonSelectedBranchIds.some(branchId => semestersByBranch.get(key(branchId))?.length !== 1)) {
@@ -498,7 +513,7 @@ export default function SubjectManagement() {
     filters.applicability && filters.applicability !== 'all' && { label: 'Applicability', value: filters.applicability === 'common' ? 'Common subjects' : 'Branch-specific subjects', field: 'applicability' },
   ].filter(Boolean)
   const detailSections = s => { const m = mapping(s); return [{ title: 'Subject Information', rows: [['Subject Code', s.subjectCode], ['Subject Name', s.subjectName], ['Subject Type', formatSubjectType(s.subjectType)], ['Elective Type', s.electiveType], ['Credits', s.credits], ['Status', s.status]] }, { title: 'Academic Mapping', rows: [['Academic Year', m.year], ['Course', m.course], ['Common or Branch-Specific', m.common ? 'Common subject' : 'Branch-specific subject'], ['Applicable Branch Count', m.common ? m.applicable.length || Number(s.applicableBranchCount) || 0 : 1], ['Applicable Branches', m.branchNames || m.branch], ['Academic Level', subjectLevel(s)], ['Semester', m.semester]] }, { title: 'Academic Configuration', rows: [['Lecture Hours', s.lectureHours], ['Tutorial Hours', s.tutorialHours], ['Practical Hours', s.practicalHours], ['Internal Marks', s.internalMarks], ['External Marks', s.externalMarks]].filter(([, v]) => v !== '' && v != null) }].filter(x => x.rows.length) }
-  const editor = editorOpen && <ViewDialog title={editing ? 'Edit Subject' : editorMode === 'multiple' ? 'Add Multiple Subjects' : editorMode === 'common' ? 'Add Common Subject' : 'Add Subject'} subtitle={editorMode === 'multiple' ? 'Configure shared academic mapping, then create multiple subjects for the semester.' : editorMode === 'common' ? 'Create one subject definition and review its branch applicability.' : 'Map the subject to its academic program, then complete its details and workload.'} icon={editorMode === 'multiple' ? FiLayers : editorMode === 'common' ? FiShare2 : FiBookOpen} onClose={closeEditor} busy={saving} showExport={false} hideFooter maxWidth={editorMode === 'multiple' || editorMode === 'common' ? '920px' : '860px'} className="subject-editor-dialog">{saveError && <p role="alert" className="sm-error">{saveError}</p>}<Editor
+  const editor = editorOpen && <ViewDialog title={editing ? 'Edit Subject' : editorMode === 'multiple' ? 'Add Multiple Subjects' : editorMode === 'common' ? 'Add Common Subject' : 'Add Subject'} subtitle={editorMode === 'multiple' ? 'Configure shared academic mapping, then create multiple subjects for the semester.' : editorMode === 'common' ? 'Create one subject definition and review its branch applicability.' : 'Map the subject to its academic program, then complete its details and workload.'} icon={editorMode === 'multiple' ? FiLayers : editorMode === 'common' ? FiShare2 : FiBookOpen} onClose={closeEditor} busy={saving} showExport={false} hideFooter maxWidth={editorMode === 'common' ? '1080px' : editorMode === 'multiple' ? '920px' : '860px'} className={`subject-editor-dialog ${editorMode === 'common' ? 'subject-editor-dialog--common' : ''}`}>{saveError && <p role="alert" className="sm-error">{saveError}</p>}<Editor
             form={form}
             editing={editing}
             masters={{ ...masters, courses: scopedCourses }}
@@ -521,7 +536,8 @@ export default function SubjectManagement() {
             allSubjects={subjects}
             commonConfig={commonConfig}
             setCommonConfig={setCommonConfig}
-            commonBranches={commonBranchOptions}
+            commonBranches={commonApplicableBranchOptions}
+            commonDepartmentOptions={commonDepartmentOptions}
             commonDepartments={commonTeachingDepartments}
             collegeName={selectedCollege?.name || selectedCollege?.collegeName || (selectedCollegeId ? `College ${selectedCollegeId}` : '')}
             commonSelectedBranchIds={commonSelectedBranchIds}
@@ -575,7 +591,7 @@ export default function SubjectManagement() {
             actions={(
               <div className="sm-header-actions-group">
                 <button hidden={!canCreate} className="sm-btn sm-btn--primary" onClick={() => openAdd('single')}><FiPlus /> Add Subject</button>
-                <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--common" onClick={() => openAdd('common')}><FiShare2 aria-hidden="true" /> Add Common Subject</button>
+                <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--common" onClick={() => openAdd('common')}><FiShare2 aria-hidden="true" /> Common Subjects</button>
                 <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--multi" onClick={() => openAdd('multiple')}><FiLayers /> Add Multiple Subjects</button>
               </div>
             )}
@@ -804,6 +820,7 @@ function Editor({
   commonConfig = { branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '' },
   setCommonConfig = () => {},
   commonBranches = [],
+  commonDepartmentOptions = [],
   commonDepartments = [],
   collegeName = '',
   commonSelectedBranchIds = [],
@@ -817,8 +834,9 @@ function Editor({
   const hasYear = masters.years.some(year => key(year.id) === key(form.academicYearId));
   const commonCourse = masters.courses.find(course => key(course.id) === key(form.courseId));
   const commonCourseType = commonCourse?.courseType ?? commonCourse?.programType ?? commonCourse?.degreeType ?? commonCourse?.courseCategory ?? commonCourse?.name ?? '';
+  const commonApplicabilityNoun = /degree/i.test(String(commonCourseType)) ? 'Groups' : 'Branches';
   const selectedCommonSemester = commonSemesters.find(row => key(row.id) === key(form.semesterId));
-  const [activeTab, setActiveTab] = useState('mapping');
+  const [activeTab, setActiveTab] = useState(commonMode ? 'course' : 'mapping');
   const [mappingError, setMappingError] = useState('');
   const [singleErrors, setSingleErrors] = useState({});
   const [multiSubjects, setMultiSubjects] = useState([blankMultiSubject(1)]);
@@ -902,7 +920,13 @@ function Editor({
     if (setEditorMode) setEditorMode(newMode);
   };
 
-  const tabs = [
+  const tabs = commonMode ? [
+    { id: 'course', label: '1. Course Selection' },
+    { id: 'mapping', label: '2. Academic Configuration' },
+    { id: 'info', label: '3. Subject Details' },
+    { id: 'applicability', label: '4. Applicability' },
+    { id: 'review', label: '5. Review & Save' },
+  ] : [
     { id: 'mapping', label: '1. Academic Mapping' },
     { id: 'info', label: '2. Subject Details' },
     { id: 'review', label: '3. Review & Save' },
@@ -936,11 +960,10 @@ function Editor({
   const validateMapping = () => {
     const hasValue = value => value !== '' && value !== null && value !== undefined;
     if (commonMode) {
-      const hasBranches = commonSelectedBranchIds.some(id => commonBranches.some(branch => key(branch.id) === key(id)));
       const validSemester = commonSemesters.some(row => key(row.id) === key(form.semesterId));
       const hasRegulation = !commonRegulations.length || commonRegulations.some(row => key(row.id) === key(commonConfig.regulationId));
-      if (!hasYear || !masters.courses.some(course => key(course.id) === key(form.courseId)) || !hasBranches || !validSemester || !hasRegulation) {
-        setMappingError('Select an academic year, program, available regulation (when configured), semester, and at least one applicable branch.');
+      if (!hasYear || !masters.courses.some(course => key(course.id) === key(form.courseId)) || !validSemester || !hasRegulation || !commonConfig.teachingDepartmentId || !commonConfig.academicDepartmentId) {
+        setMappingError('Select an academic year, available regulation, semester and both departments before continuing.');
         return false;
       }
       setMappingError('');
@@ -953,6 +976,20 @@ function Editor({
     }
     setMappingError('');
     return true;
+  };
+
+  const validateCourse = () => {
+    const valid = masters.courses.some(course => key(course.id) === key(form.courseId));
+    setMappingError(valid ? '' : 'Choose a course from the active courses loaded for this college.');
+    return valid;
+  };
+
+  const validateApplicability = () => {
+    const available = new Set(commonBranches.map(branch => key(branch.id)));
+    const selected = commonSelectedBranchIds.filter(id => available.has(key(id)));
+    const valid = Boolean(commonConfig.academicDepartmentId && available.size && selected.length);
+    setMappingError(valid ? '' : 'Choose an academic department and at least one applicable branch or degree group.');
+    return valid;
   };
 
   const validateMultiSubjectDetails = () => {
@@ -1070,9 +1107,18 @@ function Editor({
   };
 
   const goToTab = tabId => {
-    if (activeTab === 'mapping' && tabId !== 'mapping' && !validateMapping()) return;
     const targetIdx = tabs.findIndex(t => t.id === tabId);
-    if (stepIndex <= 1 && targetIdx > 1) {
+    if (commonMode) {
+      if (targetIdx > stepIndex) {
+        if (stepIndex === 0 && !validateCourse()) return;
+        if (stepIndex <= 1 && targetIdx > 1 && !validateMapping()) return;
+        if (stepIndex <= 2 && targetIdx > 2 && !validateSingleSubjectDetails()) return;
+        if (stepIndex <= 3 && targetIdx > 3 && !validateApplicability()) return;
+      }
+    } else {
+      if (activeTab === 'mapping' && tabId !== 'mapping' && !validateMapping()) return;
+    }
+    if (!commonMode && stepIndex <= 1 && targetIdx > 1) {
       if (editorMode === 'multiple') {
         if (!validateMultiSubjectDetails()) return;
       } else {
@@ -1275,27 +1321,49 @@ function Editor({
 
         <form className="erp-form-scroll-body sm-editor-form" onSubmit={handleSubmit}>
           <div className="sm-editor-step-content">
+            {activeTab === 'course' && commonMode && (
+              <section>
+                <h3 className="sm-editor-section-title">Course Selection</h3>
+                <p className="sm-editor-section-description">Choose an active course from this college. Course options come from the academic configuration.</p>
+                {mastersLoading && <p role="status" className="sm-editor-section-description">Loading courses...</p>}
+                {mastersError && <div role="alert" className="sm-editor-error">{mastersError} <button type="button" className="sm-btn sm-btn--secondary" onClick={retryMasters} disabled={mastersLoading}>Retry</button></div>}
+                {mappingError && <p role="alert" className="sm-editor-error">{mappingError}</p>}
+                <div className="sm-form-grid-2">
+                  <Field label="College"><output className="sm-readonly-value">{collegeName || 'Selected college'}</output></Field>
+                  <Field label={<>Course <span className="sm-required">*</span></>}>
+                    <Select label="Course" value={form.courseId} options={masters.courses} onChange={value => {
+                      if (key(value) !== key(form.courseId)) {
+                        change('courseId', value);
+                        change('semesterId', '');
+                        setCommonConfig(current => ({ ...current, academicDepartmentId: '', branchIds: [], regulationId: '' }));
+                      }
+                    }} placeholder="Select B.Tech or Degree course" />
+                  </Field>
+                  <Field label="Course Type"><output className="sm-readonly-value">{commonCourseType || 'Select a course'}</output></Field>
+                </div>
+                {!mastersLoading && !mastersError && !masters.courses.length && <p className="sm-editor-section-description">No active courses are available for this college.</p>}
+              </section>
+            )}
             {activeTab === 'mapping' && (
               <section>
-                <h3 className="sm-editor-section-title">Academic Mapping</h3>
+                <h3 className="sm-editor-section-title">{commonMode ? 'Academic Configuration' : 'Academic Mapping'}</h3>
                 <p className="sm-editor-section-description">
                   {editorMode === 'multiple'
                     ? 'Choose the academic year and program placement. This academic mapping will apply to all subjects added in this workflow.'
-                    : commonMode ? 'Choose the academic context and branches that share this subject.' : 'Choose the academic year and program placement for this subject.'}
+                    : commonMode ? 'Set the academic year, regulation, semester and departments for this shared subject.' : 'Choose the academic year and program placement for this subject.'}
                 </p>
                 {mastersLoading && <p role="status" className="sm-editor-section-description">Loading academic options...</p>}
                 {mastersError && <div role="alert" className="sm-editor-error">{mastersError} <button type="button" className="sm-btn sm-btn--secondary" onClick={retryMasters} disabled={mastersLoading}>Retry</button></div>}
                 {mappingError && <p role="alert" className="sm-editor-error">{mappingError}</p>}
                 {commonMode ? (
                   <div className="sm-form-grid-2">
-                    <Field label="College"><output className="sm-readonly-value">{collegeName || 'Selected college'}</output></Field>
                     <Field label={<>Academic Year <span className="sm-required">*</span></>}>
-                      <Select label="Academic Year" value={form.academicYearId} options={masters.years} onChange={v => change('academicYearId', v)} />
+                      <Select label="Academic Year" value={form.academicYearId} options={masters.years} onChange={v => { change('academicYearId', v); change('semesterId', ''); setCommonConfig(current => ({ ...current, regulationId: '' })); }} />
                     </Field>
-                    <Field label={<>Program <span className="sm-required">*</span></>}>
-                      <Select label="Program" value={form.courseId} options={masters.courses} onChange={v => change('courseId', v)} disabled={!hasYear} placeholder="Select program" />
+                    <Field label={<>Department <span className="sm-required">*</span></>}>
+                      <Select label="Department" value={commonConfig.academicDepartmentId} options={commonDepartmentOptions} onChange={value => { setCommonConfig(current => ({ ...current, academicDepartmentId: value, branchIds: [] })); change('semesterId', ''); }} disabled={!form.courseId || !commonDepartmentOptions.length} placeholder={commonDepartmentOptions.length ? 'Select academic department' : 'No course departments available'} />
+                      {!!form.courseId && !mastersLoading && !commonDepartmentOptions.length && <small>Departments are loaded from the selected course branches.</small>}
                     </Field>
-                    <Field label="Course Type"><output className="sm-readonly-value">{commonCourseType || 'Select a program'}</output></Field>
                     <Field label={<>Common Teaching Department <span className="sm-required">*</span></>}>
                       <Select label="Common Teaching Department" value={commonConfig.teachingDepartmentId} options={commonDepartments} onChange={v => setCommonConfig(current => ({ ...current, teachingDepartmentId: v }))} disabled={!commonDepartments.length || mastersLoading} placeholder={commonDepartments.length ? 'Select common teaching department' : 'No active common teaching department'} />
                       {!mastersLoading && !commonDepartments.length && <small>Configure an active Common Teaching department in Department Management before creating a common subject.</small>}
@@ -1304,33 +1372,11 @@ function Editor({
                       <Select label="Regulation" value={commonConfig.regulationId} options={commonRegulations} onChange={v => { setCommonConfig(current => ({ ...current, regulationId: v })); change('semesterId', '') }} disabled={!commonRegulations.length || !form.courseId} placeholder={commonRegulations.length ? 'Select regulation' : 'Regulation data unavailable'} />
                       {!commonRegulations.length && <small>The current academic configuration API does not return regulation options.</small>}
                     </Field>
-                    <Field label="Year"><output className="sm-readonly-value">{selectedCommonSemester ? getAcademicLevelFromSemester(selectedCommonSemester) : 'Choose a semester'}</output></Field>
+                    <Field label="Academic Level"><output className="sm-readonly-value">{selectedCommonSemester ? getAcademicLevelFromSemester(selectedCommonSemester) : 'Choose a semester'}</output></Field>
                     <Field label={<>Semester <span className="sm-required">*</span></>}>
                       <Select label="Semester" value={form.semesterId} options={commonSemesters} onChange={v => change('semesterId', v)} disabled={!form.courseId || !commonSemesters.length} placeholder={form.courseId ? 'Select semester' : 'Choose a program first'} semester />
                       {!!form.courseId && !mastersLoading && !commonSemesters.length && <small>No semesters match this academic year, regulation and branch selection.</small>}
                     </Field>
-                    <div className="sm-common-branches sm-field">
-                      <span id="common-branch-applicability">Applicable Branches / Degree Groups <span className="sm-required">*</span></span>
-                      <div className="sm-common-branch-modes" role="radiogroup" aria-labelledby="common-branch-applicability">
-                        <label><input type="radio" name="common-branch-mode" checked={commonConfig.branchMode === 'all'} onChange={() => setCommonBranchMode('all')} disabled={!form.courseId || mastersLoading} /> All Branches / Degree Groups</label>
-                        <label><input type="radio" name="common-branch-mode" checked={commonConfig.branchMode === 'selected'} onChange={() => setCommonBranchMode('selected')} disabled={!form.courseId || mastersLoading} /> Selected Branches / Degree Groups</label>
-                      </div>
-                      <div className="sm-common-branch-heading">
-                        <strong>{commonSelectedBranchIds.length} selected</strong>
-                        {commonConfig.branchMode === 'selected' && <div>
-                          <button type="button" onClick={() => setCommonConfig(current => ({ ...current, branchIds: commonBranches.map(branch => key(branch.id)) }))} disabled={!commonBranches.length || mastersLoading}>Select All</button>
-                          <button type="button" onClick={() => setCommonConfig(current => ({ ...current, branchIds: [] }))} disabled={!commonSelectedBranchIds.length}>Clear All</button>
-                        </div>}
-                      </div>
-                      {mastersLoading && form.courseId ? <p role="status" className="sm-common-branch-loading">Loading active branches…</p> : !form.courseId ? <small>Select a program to load its active branches.</small> : !commonBranches.length ? <small>No active branches are available for this program.</small> : (
-                        <div className="sm-common-branch-list">
-                          {commonBranches.map(branch => <label key={branch.id} className="sm-common-branch-item">
-                            <input type="checkbox" checked={commonSelectedBranchIds.includes(key(branch.id))} disabled={commonConfig.branchMode === 'all' || mastersLoading} onChange={event => toggleCommonBranch(branch.id, event.target.checked)} />
-                            <span>{branch.name}</span>
-                          </label>)}
-                        </div>
-                      )}
-                    </div>
                   </div>
                 ) : <div className="sm-form-grid-2">
                   <Field label={<>Academic Year <span className="sm-required">*</span></>}>
@@ -1353,6 +1399,39 @@ function Editor({
                     <Select label="Semester" hideSearch value={form.semesterId} options={getSemestersForAcademicLevel(semesters, formLevel)} onChange={v => change('semesterId', v)} disabled={!form.branchId || !formLevel} placeholder={formLevel ? 'Select semester' : 'Choose an academic level first'} semester />
                   </Field>
                 </div>}
+              </section>
+            )}
+
+            {activeTab === 'applicability' && commonMode && (
+              <section>
+                <h3 className="sm-editor-section-title">Applicability</h3>
+                <p className="sm-editor-section-description">Choose which {commonApplicabilityNoun.toLowerCase()} receive this subject. The selection is limited to the chosen course and academic department.</p>
+                {mastersLoading && <p role="status" className="sm-editor-section-description">Loading active branches and groups...</p>}
+                {mastersError && <div role="alert" className="sm-editor-error">{mastersError} <button type="button" className="sm-btn sm-btn--secondary" onClick={retryMasters} disabled={mastersLoading}>Retry</button></div>}
+                {mappingError && <p role="alert" className="sm-editor-error">{mappingError}</p>}
+                <div className="sm-common-branches sm-field">
+                  <span id="common-branch-applicability">Applicable {commonApplicabilityNoun} <span className="sm-required">*</span></span>
+                  <div className="sm-common-branch-modes" role="radiogroup" aria-labelledby="common-branch-applicability">
+                    <label><input type="radio" name="common-branch-mode" checked={commonConfig.branchMode === 'all'} onChange={() => setCommonBranchMode('all')} disabled={!commonBranches.length || mastersLoading} /> All {commonApplicabilityNoun}</label>
+                    <label><input type="radio" name="common-branch-mode" checked={commonConfig.branchMode === 'selected'} onChange={() => setCommonBranchMode('selected')} disabled={!commonBranches.length || mastersLoading} /> Selected {commonApplicabilityNoun}</label>
+                  </div>
+                  <div className="sm-common-branch-heading">
+                    <strong>{commonSelectedBranchIds.length} selected</strong>
+                    {commonConfig.branchMode === 'selected' && <div>
+                      <button type="button" onClick={() => setCommonConfig(current => ({ ...current, branchIds: commonBranches.map(branch => key(branch.id)) }))} disabled={!commonBranches.length || mastersLoading}>Select All</button>
+                      <button type="button" onClick={() => setCommonConfig(current => ({ ...current, branchIds: [] }))} disabled={!commonSelectedBranchIds.length}>Clear All</button>
+                    </div>}
+                  </div>
+                  {!form.courseId ? <small>Select a course first.</small>
+                    : !commonConfig.academicDepartmentId ? <small>Select an academic department in the previous step.</small>
+                      : !commonBranches.length && !mastersLoading ? <small>No active {commonApplicabilityNoun.toLowerCase()} match this course and department.</small>
+                        : <div className="sm-common-branch-list">
+                          {commonBranches.map(branch => <label key={branch.id} className="sm-common-branch-item">
+                            <input type="checkbox" checked={commonSelectedBranchIds.includes(key(branch.id))} disabled={commonConfig.branchMode === 'all' || mastersLoading} onChange={event => toggleCommonBranch(branch.id, event.target.checked)} />
+                            <span>{branch.name}</span>
+                          </label>)}
+                        </div>}
+                </div>
               </section>
             )}
 
@@ -1708,11 +1787,13 @@ function Editor({
                       <div className="sm-review-grid-item"><span>Program</span><strong>{entityName(masters.courses, form.courseId)}</strong></div>
                       <div className="sm-review-grid-item"><span>Regulation</span><strong>{entityName(commonRegulations, commonConfig.regulationId, commonRegulations.length ? 'Not selected' : 'Not supplied by API')}</strong></div>
                       <div className="sm-review-grid-item"><span>Semester</span><strong>{(() => { const semester = commonSemesters.find(row => key(row.id) === key(form.semesterId)); return semester ? semester.semesterName || semester.name || `Semester ${semNo(semester)}` : 'Not selected' })()}</strong></div>
+                    <div className="sm-review-grid-item"><span>Academic Department</span><strong>{entityName(commonDepartmentOptions, commonConfig.academicDepartmentId, 'Not selected')}</strong></div>
                     <div className="sm-review-grid-item"><span>Common Teaching Department</span><strong>{entityName(commonDepartments, commonConfig.teachingDepartmentId, 'Not selected')}</strong></div>
-                    <div className="sm-review-grid-item"><span>Total applicable branches / groups</span><strong>{commonSelectedBranchIds.length}</strong></div>
+                    <div className="sm-review-grid-item"><span>Total applicable {commonApplicabilityNoun.toLowerCase()}</span><strong>{commonSelectedBranchIds.length}</strong></div>
+                    <div className="sm-review-grid-item sm-review-grid-item--wide"><span>Applicable {commonApplicabilityNoun.toLowerCase()}</span><strong>{commonBranches.filter(branch => commonSelectedBranchIds.includes(key(branch.id))).map(branch => branch.name).join(', ') || 'None selected'}</strong></div>
                       <div className="sm-review-grid-item"><span>Total credits</span><strong>{form.credits === '' ? '—' : form.credits}</strong></div>
                     </div>
-                    <p>One subject master will be created and mapped to {commonSelectedBranchIds.length} applicable branch/group semester{commonSelectedBranchIds.length === 1 ? '' : 's'}.</p>
+                    <p>One subject master will be created and mapped to {commonSelectedBranchIds.length} applicable {commonApplicabilityNoun.toLowerCase()}.</p>
                     {!commonDepartments.length && <div className="sm-save-alert sm-save-alert--warning" role="status"><FiAlertCircle aria-hidden="true" /><div><strong>Common Teaching department setup is required.</strong><p>Configure this department before creating the common subject.</p></div></div>}
                   </div>
                 )}
@@ -1733,7 +1814,7 @@ function Editor({
                     </div>
                     <div className="sm-review-grid-item">
                       <span>Branch</span>
-                      <strong>{commonMode ? `${commonSelectedBranchIds.length} applicable branches` : entityName(branches, form.branchId)}</strong>
+                      <strong>{commonMode ? `${commonSelectedBranchIds.length} applicable ${commonApplicabilityNoun.toLowerCase()}` : entityName(branches, form.branchId)}</strong>
                     </div>
                     <div className="sm-review-grid-item">
                       <span>Academic Level</span>

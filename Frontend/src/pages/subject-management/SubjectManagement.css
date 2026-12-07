@@ -1417,3 +1417,34 @@
   border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
   color: var(--success);
 }
+
+/* Final common subject dialog overrides; keep these after the shared wizard rules. */
+.sm-screen .shared-view-dialog.subject-editor-dialog--common { width: min(1080px, calc(100vw - 36px)); max-height: min(900px, calc(100dvh - 48px)); border-radius: 18px; box-shadow: 0 28px 90px rgb(24 32 24 / 24%); }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common > .shared-view-dialog__header { padding: 16px 22px; background: linear-gradient(115deg, var(--surface), color-mix(in srgb, var(--brand-soft) 34%, var(--surface))); }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-reference-tabs { gap: 10px; padding: 10px 18px; background: var(--surface-soft); }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-reference-tabs .erp-tab-btn { min-height: 40px; padding-inline: 14px; border: 1px solid var(--border); background: var(--surface); }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-editor-step-content { padding: 20px 22px 24px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-editor-section-title { font-size: 20px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-editor-section-description { margin: 5px 0 16px; font-size: 13px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-form-grid-2 { gap: 14px 18px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-field { gap: 5px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-field > label, .sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-field > span { font-size: 12px; font-weight: 700; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-field :is(input:not([type="checkbox"]), select, textarea, .searchable-select__trigger), .sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-readonly-value { min-height: 42px; height: 42px; padding-inline: 12px; border-radius: 9px; font-size: 13px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-field > small { color: var(--text-muted); font-size: 11px; line-height: 1.4; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branches { gap: 12px; padding: 16px; border-radius: 13px; background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface)); }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branches > span { font-size: 13px; color: var(--text-primary); }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branch-modes { gap: 10px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branch-modes label { min-height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); font-size: 12px; font-weight: 600; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branch-heading { font-size: 12px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branch-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-height: 180px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branch-item { min-height: 38px; padding: 8px 10px; border-radius: 9px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branch-item span { font-size: 12px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-editor-footer { padding: 12px 22px; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-review-grid-item--wide { grid-column: 1 / -1; }
+.sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-review-grid-item--wide strong { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .sm-screen .shared-view-dialog.subject-editor-dialog--common { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); }
+  .sm-screen .shared-view-dialog.subject-editor-dialog--common > .shared-view-dialog__header { padding: 12px 14px; }
+  .sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-editor-step-content { padding: 14px; }
+  .sm-screen .shared-view-dialog.subject-editor-dialog--common .sm-common-branch-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

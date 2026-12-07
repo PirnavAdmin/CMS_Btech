@@ -1,3 +1,4 @@
+import { isSectionAssignmentPending, sectionPendingTitle, sectionPendingDetail } from './studentAcademicStatus.js'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiCalendar, FiCheckCircle, FiArrowRight, FiBookOpen, FiClipboard, FiFileText, FiCreditCard } from 'react-icons/fi'
@@ -78,17 +79,19 @@ function PanelHeading({ title, to, label = 'View all' }) {
   </header>
 }
 
-function DashboardCard({ title, to, feed, empty, children }) {
+function DashboardCard({ title, to, feed, empty, onRetry, children }) {
   return <section className="so-panel">
     <PanelHeading title={title} to={to} />
     {feed?.rows && children ? children : <p className="so-message" role={feed?.failed ? 'alert' : 'status'}>
-      {feed?.failed ? `Could not load ${title.toLowerCase()}.` : !feed ? 'Loading…' : empty}
+      {feed?.sectionPending ? 'Subjects will appear after your section is assigned.'
+          : feed?.failed ? `Could not load ${title.toLowerCase()}.` : !feed ? 'Loading…' : empty}
     </p>}
+    {feed?.failed && onRetry && <button type="button" onClick={onRetry}>Retry</button>}
   </section>
 }
 
-function DashboardList({ entries }) {
-  return <ul className="so-list">{entries.slice(0, 4).map(({ id, title, detail }) =>
+function DashboardList({ entries, limit = 4 }) {
+  return <ul className="so-list">{entries.slice(0, limit).map(({ id, title, detail }) =>
     <li key={id}><strong>{title}</strong>{detail && <small>{detail}</small>}</li>
   )}</ul>
 }
@@ -180,7 +183,8 @@ export default function LiveStudentDashboard() {
         Promise.resolve().then(getRows).then(rows => {
           if (!Array.isArray(rows)) throw new Error('Invalid dashboard feed.')
           setFeed(key, { rows })
-        }).catch(() => setFeed(key, { failed: true }))
+        }).catch(error => setFeed(key, key === 'subjects' && isSectionAssignmentPending(error)
+          ? { sectionPending: true } : { failed: true }))
       }
       studentFeePortalApi.getMyFees()
         .then(data => setFeed('fee', { data }))
@@ -239,6 +243,10 @@ export default function LiveStudentDashboard() {
       <img src={studentIllustration} alt="" />
     </section>
 
+    {subjects?.sectionPending && <section className="so-panel" role="status">
+      <strong>{sectionPendingTitle}</strong><p className="so-message">{sectionPendingDetail}</p>
+    </section>}
+
     <section className="so-summary" aria-label="Academic summary">
       <Summary icon={FiCalendar} title="Today’s classes" tone="blue" value={timetable?.length ?? '—'}
         description={state.timetableError ? 'Unable to load timetable' : !timetable ? 'Loading timetable…' : 'Classes scheduled today'}
@@ -246,14 +254,14 @@ export default function LiveStudentDashboard() {
       <Summary icon={FiCheckCircle} title="Attendance" tone="green"
         value={attendanceRows.length ? percentage(attended, attendanceRows.length) : '—'}
         description={attendanceRows.length ? `${attended} of ${attendanceRows.length} attended`
-          : attendance?.failed ? 'Could not load attendance' : attendance ? 'No records yet' : 'Loading attendance…'}
+          : attendance?.failed ? 'Could not load attendance' : attendance ? 'No attendance recorded yet' : 'Loading attendance…'}
         to="/student-portal/attendance" />
       <Summary icon={FiClipboard} title="Assignments" tone="amber"
         value={assignments?.rows ? `${pendingCount} pending` : '—'}
         description={assignments?.rows ? `${submitted} submitted` : assignments?.failed ? 'Could not load assignments' : 'Loading assignments…'}
         to="/student-portal/assignments" />
       <Summary icon={FiBookOpen} title="Subjects" tone="purple" value={subjects?.rows?.length ?? '—'}
-        description={subjects?.rows ? 'Assigned subjects' : subjects?.failed ? 'Could not load subjects' : 'Loading subjects…'}
+        description={subjects?.rows ? 'Assigned subjects' : subjects?.sectionPending ? 'Awaiting section assignment' : subjects?.failed ? 'Could not load subjects' : 'Loading subjects…'}
         to="/student-portal/subjects" />
     </section>
 
@@ -277,8 +285,8 @@ export default function LiveStudentDashboard() {
         </section>
 
         <div className="so-pair">
-          <DashboardCard title="Subjects" to="/student-portal/subjects" feed={subjects} empty="No assigned subjects yet.">
-            {!!subjects?.rows?.length && <DashboardList entries={subjects.rows.map(row => ({
+          <DashboardCard title="Subjects" to="/student-portal/subjects" feed={subjects} empty="No assigned subjects yet." onRetry={() => setRetry(value => value + 1)}>
+            {!!subjects?.rows?.length && <DashboardList limit={subjects.rows.length} entries={subjects.rows.map(row => ({
               id: row.subjectId ?? row.subjectCode, title: row.subjectName || row.subjectCode, detail: row.subjectCode,
             }))} />}
           </DashboardCard>

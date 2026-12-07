@@ -4,11 +4,10 @@ export const LANGUAGE_OPTIONS = [
   { code: 'en', name: 'English', nativeName: 'English', htmlLang: 'en' },
   { code: 'te', name: 'Telugu', nativeName: 'తెలుగు', htmlLang: 'te-IN' },
   { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी', htmlLang: 'hi-IN' },
-  { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்', htmlLang: 'ta-IN' },
-  { code: 'kn', name: 'Kannada', nativeName: 'ಕನ್ನಡ', htmlLang: 'kn-IN' },
 ]
 
 const LANGUAGE_KEY = 'pirnav-language'
+const DEFAULT_LANGUAGE = 'en'
 const translations = {
   te: {
     'Dashboard': 'డ్యాష్‌బోర్డ్', 'Overview': 'అవలోకనం', 'Students': 'విద్యార్థులు', 'Student Management': 'విద్యార్థుల నిర్వహణ', 'Student Attendance': 'విద్యార్థుల హాజరు', 'Student Admissions': 'విద్యార్థుల ప్రవేశాలు', 'Student Profiles': 'విద్యార్థుల ప్రొఫైళ్లు', 'Student Promotions': 'విద్యార్థుల తరగతి పెంపు', 'Faculty': 'బోధకులు', 'Faculty Management': 'బోధకుల నిర్వహణ', 'Faculty Attendance': 'బోధకుల హాజరు', 'Settings': 'సెట్టింగ్‌లు', 'Global Settings': 'సాధారణ సెట్టింగ్‌లు', 'Profile': 'ప్రొఫైల్', 'My Profile': 'నా ప్రొఫైల్', 'View Profile': 'ప్రొఫైల్ చూడండి', 'Edit My Profile': 'నా ప్రొఫైల్ సవరించండి', 'Account Settings': 'ఖాతా సెట్టింగ్‌లు', 'Language': 'భాష', 'Search': 'వెతకండి', 'Search modules': 'మాడ్యూల్‌లను వెతకండి', 'Save': 'సేవ్ చేయండి', 'Cancel': 'రద్దు చేయండి', 'Delete': 'తొలగించండి', 'Edit': 'సవరించండి', 'Add': 'జోడించండి', 'Close': 'మూసివేయండి', 'Loading': 'లోడ్ అవుతోంది', 'Loading…': 'లోడ్ అవుతోంది…', 'Retry': 'మళ్లీ ప్రయత్నించండి', 'Notifications': 'నోటిఫికేషన్‌లు', 'Results': 'ఫలితాలు', 'Exams & Results': 'పరీక్షలు మరియు ఫలితాలు', 'Timetable': 'సమయ పట్టిక', 'Attendance': 'హాజరు', 'Courses': 'కోర్సులు', 'Branches': 'విభాగాలు', 'Departments': 'డిపార్ట్‌మెంట్‌లు', 'Semesters': 'సెమిస్టర్‌లు', 'Sections': 'సెక్షన్‌లు', 'Sign out': 'సైన్ అవుట్', 'Logout': 'లాగ్ అవుట్', 'Home': 'హోమ్', 'Platform': 'ప్లాట్‌ఫారమ్', 'Academic Configuration': 'విద్యా కాన్ఫిగరేషన్', 'Campus Services': 'క్యాంపస్ సేవలు', 'Digital Campus': 'డిజిటల్ క్యాంపస్', 'My workspace': 'నా కార్యస్థలం', 'Permissions': 'అనుమతులు', 'Organizations': 'సంస్థలు', 'College Profile': 'కళాశాల ప్రొఫైల్', 'Campus Management': 'క్యాంపస్ నిర్వహణ', 'Academic Years': 'విద్యా సంవత్సరాలు', 'Placements': 'ఉద్యోగ నియామకాలు', 'Library Management': 'గ్రంథాలయ నిర్వహణ', 'Meetings & Events': 'సమావేశాలు మరియు కార్యక్రమాలు', 'User Access Management': 'వినియోగదారు యాక్సెస్ నిర్వహణ', 'My Subjects': 'నా సబ్జెక్టులు', 'Dashboard language': 'డ్యాష్‌బోర్డ్ భాష', 'Choose the language for the application interface.': 'అప్లికేషన్ ఇంటర్‌ఫేస్ కోసం భాషను ఎంచుకోండి.',
@@ -39,19 +38,66 @@ const extraTranslations = {
   },
 }
 
+const studentTranslations = {
+  te: {
+    'Syllabus': 'సిలబస్', 'Assignments': 'అసైన్‌మెంట్లు', 'Examinations': 'పరీక్షలు', 'Study Materials': 'అధ్యయన సామగ్రి',
+    'Grades & Reports': 'గ్రేడ్‌లు మరియు నివేదికలు', 'Fee Management': 'ఫీజు నిర్వహణ', 'Library': 'గ్రంథాలయం', 'Messages': 'సందేశాలు',
+    'Manage your account preferences and portal settings.': 'మీ ఖాతా ప్రాధాన్యతలు మరియు పోర్టల్ సెట్టింగ్‌లను నిర్వహించండి.',
+    'Theme': 'థీమ్', 'Applied across the portal': 'పోర్టల్ అంతటా వర్తిస్తుంది', 'Light Mode': 'లైట్ మోడ్', 'Dark Mode': 'డార్క్ మోడ్', 'System Default': 'సిస్టమ్ డిఫాల్ట్',
+    'Display Settings': 'ప్రదర్శన సెట్టింగ్‌లు', 'Items per page': 'ప్రతి పేజీకి అంశాలు', 'Saved locally in this browser': 'ఈ బ్రౌజర్‌లో సేవ్ చేయబడింది',
+    'Date format': 'తేదీ ఫార్మాట్', 'Compact view': 'సంక్షిప్త వీక్షణ', 'Tighten spacing on this Settings page': 'ఈ సెట్టింగ్‌ల పేజీలో అంతరాన్ని తగ్గించండి',
+    'These display choices are stored in this browser. Other portal modules do not currently read them.': 'ఈ ప్రదర్శన ఎంపికలు ఈ బ్రౌజర్‌లో నిల్వ చేయబడతాయి. ఇతర పోర్టల్ మాడ్యూల్‌లు ప్రస్తుతం వీటిని ఉపయోగించవు.',
+    'Notification Settings': 'నోటిఫికేషన్ సెట్టింగ్‌లు', 'Email notifications': 'ఈమెయిల్ నోటిఫికేషన్‌లు', 'Portal notifications': 'పోర్టల్ నోటిఫికేషన్‌లు',
+    'Examination reminders': 'పరీక్షల రిమైండర్‌లు', 'Assignment reminders': 'అసైన్‌మెంట్ రిమైండర్‌లు', 'Announcement alerts': 'ప్రకటన హెచ్చరికలు',
+    'Attendance alerts': 'హాజరు హెచ్చరికలు', 'Fee due reminders': 'ఫీజు గడువు రిమైండర్‌లు', 'Library due date reminders': 'గ్రంథాలయ గడువు రిమైండర్‌లు',
+    'Message notifications': 'సందేశ నోటిఫికేషన్‌లు', 'Not configured': 'కాన్ఫిగర్ చేయలేదు',
+    'The current student portal has no notification preference service. No notification settings have been changed.': 'ప్రస్తుత విద్యార్థి పోర్టల్‌లో నోటిఫికేషన్ ప్రాధాన్యతల సేవ లేదు. నోటిఫికేషన్ సెట్టింగ్‌లు మార్చబడలేదు.',
+    'This portal currently has no message or conversation API, so messages, recipients and message counts can’t be loaded or sent.': 'ఈ పోర్టల్‌లో ప్రస్తుతం సందేశాలు లేదా సంభాషణల API లేదు. అందువల్ల సందేశాలు, గ్రహీతలు మరియు సందేశాల సంఖ్యను లోడ్ చేయడం లేదా పంపడం సాధ్యం కాదు.',
+    'Total Messages': 'మొత్తం సందేశాలు', 'Unread Messages': 'చదవని సందేశాలు', 'Conversations': 'సంభాషణలు', 'Last Message': 'చివరి సందేశం',
+    'Unavailable': 'అందుబాటులో లేదు', 'Messages': 'సందేశాలు', 'Communicate with faculty, staff and fellow students.': 'అధ్యాపకులు, సిబ్బంది మరియు తోటి విద్యార్థులతో సంభాషించండి.',
+    'Message summary': 'సందేశాల సారాంశం', 'Messaging unavailable': 'సందేశ సేవ అందుబాటులో లేదు', 'Messaging is not configured': 'సందేశ సేవ కాన్ఫిగర్ చేయలేదు',
+    'New message': 'కొత్త సందేశం', 'Search conversations': 'సంభాషణలను వెతకండి', 'No conversations to show': 'చూపించడానికి సంభాషణలు లేవు',
+    'Conversation history will appear here when messaging is available.': 'సందేశ సేవ అందుబాటులోకి వచ్చినప్పుడు సంభాషణ చరిత్ర ఇక్కడ కనిపిస్తుంది.',
+    'Selected conversation': 'ఎంచుకున్న సంభాషణ', 'Your messages, in one place': 'మీ సందేశాలన్నీ ఒకేచోట', 'Select a conversation to view its history and reply.': 'చరిత్రను చూడటానికి మరియు ప్రత్యుత్తరం ఇవ్వడానికి సంభాషణను ఎంచుకోండి.',
+    'Messaging isn’t connected yet.': 'సందేశ సేవ ఇంకా అనుసంధానించబడలేదు.', 'Write a message': 'సందేశం రాయండి', 'Message composer unavailable': 'సందేశ రచనా విభాగం అందుబాటులో లేదు', 'Send message': 'సందేశం పంపండి',
+  },
+  hi: {
+    'Syllabus': 'पाठ्यक्रम', 'Assignments': 'असाइनमेंट', 'Examinations': 'परीक्षाएँ', 'Study Materials': 'अध्ययन सामग्री',
+    'Grades & Reports': 'ग्रेड और रिपोर्ट', 'Fee Management': 'शुल्क प्रबंधन', 'Library': 'पुस्तकालय', 'Messages': 'संदेश',
+    'Manage your account preferences and portal settings.': 'अपनी खाता प्राथमिकताएँ और पोर्टल सेटिंग प्रबंधित करें।',
+    'Theme': 'थीम', 'Applied across the portal': 'पूरे पोर्टल पर लागू', 'Light Mode': 'लाइट मोड', 'Dark Mode': 'डार्क मोड', 'System Default': 'सिस्टम डिफ़ॉल्ट',
+    'Display Settings': 'प्रदर्शन सेटिंग', 'Items per page': 'प्रति पृष्ठ आइटम', 'Saved locally in this browser': 'इस ब्राउज़र में सहेजा गया',
+    'Date format': 'दिनांक प्रारूप', 'Compact view': 'संक्षिप्त दृश्य', 'Tighten spacing on this Settings page': 'इस सेटिंग पृष्ठ पर अंतर कम करें',
+    'These display choices are stored in this browser. Other portal modules do not currently read them.': 'ये प्रदर्शन विकल्प इस ब्राउज़र में संग्रहीत हैं। अन्य पोर्टल मॉड्यूल अभी इन्हें उपयोग नहीं करते।',
+    'Notification Settings': 'सूचना सेटिंग', 'Email notifications': 'ईमेल सूचनाएँ', 'Portal notifications': 'पोर्टल सूचनाएँ',
+    'Examination reminders': 'परीक्षा अनुस्मारक', 'Assignment reminders': 'असाइनमेंट अनुस्मारक', 'Announcement alerts': 'घोषणा अलर्ट',
+    'Attendance alerts': 'उपस्थिति अलर्ट', 'Fee due reminders': 'शुल्क देय अनुस्मारक', 'Library due date reminders': 'पुस्तकालय देय तिथि अनुस्मारक',
+    'Message notifications': 'संदेश सूचनाएँ', 'Not configured': 'कॉन्फ़िगर नहीं किया गया',
+    'The current student portal has no notification preference service. No notification settings have been changed.': 'वर्तमान छात्र पोर्टल में सूचना प्राथमिकता सेवा उपलब्ध नहीं है। सूचना सेटिंग में कोई बदलाव नहीं किया गया है।',
+    'This portal currently has no message or conversation API, so messages, recipients and message counts can’t be loaded or sent.': 'इस पोर्टल में अभी संदेश या बातचीत की API उपलब्ध नहीं है, इसलिए संदेश, प्राप्तकर्ता और संदेशों की संख्या लोड या भेजी नहीं जा सकती।',
+    'Total Messages': 'कुल संदेश', 'Unread Messages': 'अपठित संदेश', 'Conversations': 'बातचीत', 'Last Message': 'अंतिम संदेश',
+    'Unavailable': 'उपलब्ध नहीं', 'Messages': 'संदेश', 'Communicate with faculty, staff and fellow students.': 'शिक्षकों, कर्मचारियों और सहपाठियों से संवाद करें।',
+    'Message summary': 'संदेश सारांश', 'Messaging unavailable': 'संदेश सेवा उपलब्ध नहीं', 'Messaging is not configured': 'संदेश सेवा कॉन्फ़िगर नहीं है',
+    'New message': 'नया संदेश', 'Search conversations': 'बातचीत खोजें', 'No conversations to show': 'दिखाने के लिए कोई बातचीत नहीं',
+    'Conversation history will appear here when messaging is available.': 'संदेश सेवा उपलब्ध होने पर बातचीत का इतिहास यहाँ दिखाई देगा।',
+    'Selected conversation': 'चयनित बातचीत', 'Your messages, in one place': 'आपके सभी संदेश एक ही जगह', 'Select a conversation to view its history and reply.': 'इतिहास देखने और जवाब देने के लिए बातचीत चुनें।',
+    'Messaging isn’t connected yet.': 'संदेश सेवा अभी जुड़ी नहीं है।', 'Write a message': 'संदेश लिखें', 'Message composer unavailable': 'संदेश लिखने की सुविधा उपलब्ध नहीं', 'Send message': 'संदेश भेजें',
+  },
+}
+
 const LanguageContext = createContext({ language: 'en', setLanguage: () => {}, t: value => value })
 
 function readLanguage() {
   try {
     const saved = localStorage.getItem(LANGUAGE_KEY)
-    return LANGUAGE_OPTIONS.some(option => option.code === saved) ? saved : 'en'
-  } catch { return 'en' }
+    return LANGUAGE_OPTIONS.some(option => option.code === saved) ? saved : DEFAULT_LANGUAGE
+  } catch { return DEFAULT_LANGUAGE }
 }
 
 export function LanguageProvider({ children }) {
   const [language, setLanguageState] = useState(readLanguage)
   const setLanguage = code => {
-    const next = LANGUAGE_OPTIONS.some(option => option.code === code) ? code : 'en'
+    const next = LANGUAGE_OPTIONS.some(option => option.code === code) ? code : DEFAULT_LANGUAGE
     setLanguageState(next)
     try { localStorage.setItem(LANGUAGE_KEY, next) } catch { /* Keep the current choice for this session. */ }
   }
@@ -64,7 +110,7 @@ export function LanguageProvider({ children }) {
   const value = useMemo(() => ({
     language,
     setLanguage,
-    t: text => translations[language]?.[String(text)] || extraTranslations[language]?.[String(text)] || String(text),
+    t: text => studentTranslations[language]?.[String(text)] || translations[language]?.[String(text)] || extraTranslations[language]?.[String(text)] || String(text),
   }), [language])
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>

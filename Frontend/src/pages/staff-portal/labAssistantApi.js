@@ -18,11 +18,22 @@ const multipart = (path, fields, photo) => {
   if (photo) body.set('photo', photo)
   return request(path, { method: 'POST', body })
 }
+const equipmentWrite = async operation => {
+  try { return await operation() } catch (error) {
+    if (error.status === 404 || error.status === 405) {
+      error.message = 'Equipment registration is not available because the backend equipment create, update, and delete API is not implemented.'
+    }
+    throw error
+  }
+}
 
 export const labAssistantApi = {
   workspace: (date, days, signal) => request(`/workspace?${new URLSearchParams({ date, days })}`, { signal }),
   maintenance: ({ equipmentId, description, priority, photo }) =>
     multipart('/maintenance', { equipmentId, description, priority }, photo),
+  createEquipment: payload => equipmentWrite(() => json('/equipment', 'POST', payload)),
+  updateEquipment: (id, payload) => equipmentWrite(() => json(`/equipment/${encodeURIComponent(id)}`, 'PUT', payload)),
+  deleteEquipment: id => equipmentWrite(() => request(`/equipment/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   stockUsage: id => json(`/stock/${id}/usage`, 'POST', { quantity: 1 }),
   stockRequest: (id, payload) => json(`/stock/${id}/requests`, 'POST', payload),
   checklist: (id, payload) => json(`/practicals/${id}/checklist`, 'PUT', payload),

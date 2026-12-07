@@ -8,10 +8,6 @@
 .portal-syllabus-course>div{display:grid;gap:4px;min-width:0}
 .portal-syllabus-course strong{overflow:hidden;color:#18396e;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .portal-syllabus-course span{color:#506484;font-size:10px}
-.portal-syllabus-tabs{display:flex;gap:6px;overflow-x:auto;padding:1px 0 4px;scrollbar-width:thin}
-.portal-syllabus-tabs button{flex:1 0 auto;min-width:78px;min-height:33px;padding:0 10px;border:1px solid #e2e8f1;border-radius:8px;color:#34445f;background:#fff;font-size:10px;font-weight:600;white-space:nowrap;cursor:pointer}
-.portal-syllabus-tabs button:hover{border-color:#8ab4f8;background:#f3f7ff}
-.portal-syllabus-tabs button.is-active{border-color:#2164e8;color:#fff;background:#2164e8;box-shadow:0 3px 8px #2164e82a}
 .portal-syllabus-panel{min-width:0;padding:15px;border:1px solid #e5eaf1;border-radius:12px;background:#fff;box-shadow:0 5px 18px #1c31500b}
 .portal-syllabus-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
 .portal-syllabus-panel-heading h2{display:flex;align-items:center;gap:8px;margin:0!important;color:#17345f;font-size:15px!important}
@@ -52,3 +48,87 @@
 .portal-syllabus-list{display:grid;gap:10px}.portal-syllabus-record{padding:13px;border:1px solid #e0e7df;border-radius:11px;background:#fff}.portal-syllabus-record__heading{display:flex;align-items:center;gap:10px}.portal-syllabus-record__heading>span:first-child{display:grid;width:35px;height:35px;flex:0 0 35px;place-items:center;border-radius:9px;color:#526d51;background:#edf4e9}.portal-syllabus-record__heading>div{display:flex;min-width:0;flex:1;flex-direction:column;gap:3px}.portal-syllabus-record__heading strong{overflow:hidden;color:#26322d;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.portal-syllabus-record__heading small{color:#68766f;font-size:10px}.portal-syllabus-published{padding:4px 8px;border-radius:20px;color:#287150;background:#eaf6ef;font-size:10px;font-weight:700}.portal-syllabus-record ul{display:grid;gap:5px;margin:10px 0 0;padding:0;list-style:none}.portal-syllabus-record li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border:1px solid #e8ede7;border-radius:8px}.portal-syllabus-record li>span{display:flex;min-width:0;align-items:center;gap:7px;overflow:hidden;color:#374139;font-size:10px;text-overflow:ellipsis;white-space:nowrap}.portal-syllabus-record li button{display:inline-flex;min-height:29px;flex:0 0 auto;align-items:center;gap:6px;padding:0 8px;border:1px solid #d9e1d9;border-radius:7px;color:#26322d;background:#fff;font:600 10px inherit;cursor:pointer}.portal-syllabus-record li button:hover{background:#f5f8f4}
 @media(max-width:850px){.portal-syllabus-header{align-items:flex-start}.portal-syllabus-course{max-width:55%}.portal-syllabus-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.portal-syllabus-page{gap:12px}.portal-syllabus-header{flex-direction:column}.portal-syllabus-course{width:100%;max-width:none;box-sizing:border-box}.portal-syllabus-panel{padding:11px}.portal-syllabus-panel-heading{align-items:flex-start}.portal-syllabus-panel-heading h2{font-size:13px!important}.portal-syllabus-year{font-size:8px}.portal-syllabus-metrics{gap:7px}.portal-syllabus-metrics article{padding:8px}.portal-syllabus-metrics strong{font-size:12px}}
+
+.student-syllabus-redesign .portal-syllabus-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+.student-syllabus-redesign .portal-syllabus-metrics small { font-size: .75rem; white-space: normal; }
+.student-syllabus-redesign .portal-syllabus-metrics strong { font-size: 1rem; }
+.student-syllabus-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.student-syllabus-toolbar label {
+  display: flex;
+  flex: 1 1 260px;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #b7c5db;
+  border-radius: 8px;
+  padding: 0 10px;
+}
+.student-syllabus-toolbar label:focus-within { outline: 2px solid #2164e8; }
+.student-syllabus-toolbar label input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+}
+.student-syllabus-redesign .portal-syllabus-table { font-size: .88rem; }
+.student-syllabus-redesign .portal-syllabus-table th { font-size: .8rem; }
+.student-syllabus-redesign .portal-syllabus-table td { height: 42px; }
+.student-syllabus-redesign .student-syllabus-expanded { background: #edf4ff; }
+.student-syllabus-redesign .student-syllabus-file-row > td { padding: 8px 12px; text-align: left; white-space: normal; }
+.student-syllabus-file-row ul { list-style: none; margin: 0; padding: 0; border: 1px solid #d9e3f2; border-radius: 8px; }
+.student-syllabus-file-row li { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 10px; }
+.student-syllabus-file-row li + li { border-top: 1px solid #d9e3f2; }
+.student-syllabus-file-name { display: grid; flex: 1 1 160px; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.student-syllabus-file-row small { color: #53627b; font-size: .74rem; }
+.student-syllabus-file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.student-syllabus-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #154fc4;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.student-syllabus-link:hover:not(:disabled) { background: #e3edff; }
+.student-syllabus-link:disabled { opacity: .6; cursor: wait; }
+.student-syllabus-toast {
+  position: fixed;
+  top: 76px;
+  right: 18px;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(350px, calc(100vw - 36px));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #a5d6b9;
+  border-radius: 9px;
+  background: #f1fbf5;
+  color: #1d5638;
+  box-shadow: 0 6px 20px #152d4029;
+}
+.student-syllabus-toast.is-error { border-color: #efb6b6; background: #fff5f5; color: #872b2b; }
+.student-syllabus-toast div { display: grid; flex: 1; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.student-syllabus-toast span { font-size: .8rem; }
+.student-syllabus-toast button, .student-syllabus-preview button { border: 0; background: transparent; color: inherit; cursor: pointer; }
+.student-syllabus-preview { width: min(920px, 92vw); padding: 0; border: 1px solid #d9e3f2; border-radius: 12px; background: white; color: #172b4a; }
+.student-syllabus-preview::backdrop { background: #172b4a99; }
+.student-syllabus-preview header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; overflow-wrap: anywhere; }
+.student-syllabus-preview iframe { display: block; width: 100%; height: 72vh; border: 0; }
+.student-syllabus-preview img { display: block; max-width: 100%; max-height: 72vh; object-fit: contain; margin: auto; }
+
+@media (max-width: 850px) {
+  .student-syllabus-redesign .portal-syllabus-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
