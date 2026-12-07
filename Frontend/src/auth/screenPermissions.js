@@ -88,9 +88,14 @@ export function permissionModuleForScreen(path) {
   return portal ? portalModules[portal[2] || 'dashboard'] || null : findModuleForPath(path)?.permission?.module || null
 }
 export function canViewScreen(path, role, permissions = {}, access = {}) {
-  if (!['admin', 'faculty', 'student', 'staff'].includes(role)) return false
-  if (/^\/college-institution-management\/add\/?$/.test(String(path).split(/[?#]/)[0]) && access.isSuperAdmin !== true) return false
-  if (path.startsWith('/client-onboarding') && access.isSuperAdmin !== true) return false
+  if (!['admin', 'super_admin', 'faculty', 'student', 'staff'].includes(role)) return false
+  const pathname = String(path).split(/[?#]/)[0]
+  // The dashboard is the college-admin landing shell, not an optional module.
+  // Keep module permissions responsible for dashboard widgets and feature links.
+  if (pathname === '/admin/dashboard') return role === 'admin' && access.isSuperAdmin !== true
+  if (pathname === '/superadmin/dashboard') return role === 'super_admin' && access.isSuperAdmin === true
+  if (/^\/college-institution-management\/add\/?$/.test(pathname) && access.isSuperAdmin !== true) return false
+  if (pathname.startsWith('/client-onboarding') && access.isSuperAdmin !== true) return false
   if (isPersonalWorkspace(path, role)) return true
   // Own-profile access is necessary for the existing first-login completion flow.
   if (path === '/my-profile') return true

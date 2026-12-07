@@ -33,9 +33,18 @@ const firstSemester = branchId => branchId * 10 + 1
 const subject = { id: 91, subjectName: 'Algorithms', subjectCode: 'ALG', branchId: 101, semesterId: firstSemester(101), credits: 3 }
 const nextSubject = { ...subject, id: 92, subjectName: 'Data Structures', subjectCode: 'DS', semesterId: firstSemester(101) + 1 }
 const syllabus = { regulationId: 'R20', subjectId: 91, syllabusId: 800, academicYearId: 50, effectiveAcademicYearId: 50, courseId: 1, departmentId: 10, branchId: 101, semesterId: firstSemester(101), title: 'Existing syllabus', category: 'Subject-wise Syllabus', version: '1.0', status: 'Published', documents: [] }
-const renderPage = () => render(<MemoryRouter><SyllabusManagement /></MemoryRouter>)
+const renderUnfilteredPage = () => render(<MemoryRouter><SyllabusManagement /></MemoryRouter>)
 const select = (label, id) => fireEvent.change(within(screen.getByRole('form', { name: 'Filter and manage syllabus' })).getByRole('combobox', { name: label, exact: true }), { target: { value: String(id) } })
 const apply = () => fireEvent.click(screen.getByRole('button', { name: 'Apply Filters' }))
+const renderPage = () => {
+  renderUnfilteredPage()
+  select('Course', 'B.Tech')
+  select('Academic Year', 50)
+  select('Department', 10)
+  select('Branch', 101)
+  select('Semester', firstSemester(101))
+  apply()
+}
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -64,6 +73,23 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('syllabus filters and subject workspace', () => {
+  test('starts with all filters set to All and requires a complete context before applying', () => {
+    renderUnfilteredPage()
+    const form = screen.getByRole('form', { name: 'Filter and manage syllabus' })
+    for (const [label, option] of [
+      ['Course', 'All courses'],
+      ['Academic Year', 'All academic years'],
+      ['Department', 'All departments'],
+      ['Branch', 'All branches'],
+      ['Semester', 'All semesters'],
+    ]) {
+      const field = within(form).getByRole('combobox', { name: label, exact: true })
+      expect(field.value).toBe('')
+      expect(within(field).getByRole('option', { name: option }).selected).toBe(true)
+    }
+    expect(within(form).getByRole('button', { name: 'Apply Filters' }).disabled).toBe(true)
+  })
+
   test('downloads the subject syllabus template with export access', async () => {
     const createUrl = vi.fn().mockReturnValue('blob:syllabus-template')
     vi.stubGlobal('URL', class extends URL {
@@ -90,7 +116,7 @@ describe('syllabus filters and subject workspace', () => {
     renderPage()
     await screen.findByRole('table')
     const requestCount = mocks.list.mock.calls.length
-    fireEvent.click(screen.getByRole('button', { name: program, exact: true }))
+    select('Course', program)
     select('Department', departmentId)
     select('Branch', branchId)
     const semester = screen.getByRole('combobox', { name: 'Semester' })
@@ -122,7 +148,9 @@ describe('syllabus filters and subject workspace', () => {
     finish([])
     expect(await screen.findByText(/No subjects are mapped/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
-    expect((await screen.findByRole('table')).textContent).toContain('Algorithms')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Course' }).value).toBe('')
+    expect(screen.getByRole('combobox', { name: 'Academic Year' }).value).toBe('')
   })
 
   test('uses scoped real rows, exact column order, and permission-based actions', async () => {

@@ -28,11 +28,12 @@ export default function PortalRoute({ roles, permissionCheckedByChild = false })
   if (!roles.includes(getUserRole())) return <Navigate to="/unauthorized" replace />
   return permissionCheckedByChild ? <Outlet /> : <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>
 }
-export function RoleDashboard({ children }) {
+export function RoleDashboard() {
   const role = getUserRole()
   if (!isAuthenticated()) return <Navigate to="/login" replace />
   if (isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
-  if (role === 'admin') return isPortalPreview() ? <Navigate to="/user-access" replace /> : children
+  if (role === 'admin') return isPortalPreview() ? <Navigate to="/user-access" replace /> : <Navigate to="/admin/dashboard" replace />
+  if (role === 'super_admin') return <Navigate to="/superadmin/dashboard" replace />
   if (!['faculty', 'student', 'staff'].includes(role)) return <Navigate to="/unauthorized" replace />
   return <Navigate to={portalHome(role)} replace />
 }
