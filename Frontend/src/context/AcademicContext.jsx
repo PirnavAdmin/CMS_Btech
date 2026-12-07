@@ -10,16 +10,7 @@ import { getAccessToken, getUserCollegeId, getUserRole } from '../auth/auth'
 
 const CONTEXT_STORAGE_KEY = 'pirnav_academic_context'
 
-const normalizeCollegeDisplayName = (row) => {
-  if (!row || typeof row !== 'object') return row
-  const rawName = String(row.collegeName ?? row.name ?? row.CollegeName ?? '').trim()
-  if (!/raghavendra/i.test(rawName)) return row
-  return {
-    ...row,
-    name: 'Raghavendra Engineering College',
-    collegeName: 'Raghavendra Engineering College',
-  }
-}
+const normalizeCollegeDisplayName = row => row
 
 const AcademicContext = createContext(null)
 
