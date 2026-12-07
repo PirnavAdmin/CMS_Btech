@@ -10,6 +10,7 @@ import '../../styles/portals.css'
 import '../../styles/portalAdmin.css'
 import '../../components/portals/FacultyNavbarActions.css'
 import './staff-portal.css'
+import { useAcademic } from '../../context/AcademicContext.jsx'
 
 export const STAFF_NAVIGATION = [
   { key: 'dashboard', label: 'Dashboard', path: '/staff-portal/dashboard', icon: FiGrid, tone: 'blue', desc: 'Daily operations overview, duties and announcements.' },
@@ -37,6 +38,7 @@ export const LAB_ASSISTANT_NAVIGATION = [
 ]
 
 export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
+  const { selectedCollege } = useAcademic()
   const navigate = useNavigate()
   const userName = getAuthStorage()?.getItem('btech-user-name')?.trim() || 'Staff'
   const roleDisplayName = getUserRoleDisplayName()
@@ -90,7 +92,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <FiBookOpen />
           </span>
           <div className="sidebar-brand__copy">
-            <strong>DIGITAL CAMPUS</strong>
+            <strong title={selectedCollege?.collegeName || selectedCollege?.name}>{selectedCollege?.collegeName || selectedCollege?.name || ''}</strong>
             <span className="sidebar-brand__subtitle">Staff Portal</span>
           </div>
           <button

@@ -144,8 +144,16 @@
 .faculty-library__filters button:hover { background: var(--surface-soft); color: var(--text-primary); }
 .faculty-library__filters button.is-active { border-color: var(--border); background: var(--brand-soft); color: var(--brand); }
 
-.faculty-library__table-wrap { width: 100%; overflow: auto; border-top: 1px solid var(--border); }
-.faculty-library__table { width: 100%; min-width: 1250px; border-collapse: collapse; text-align: left; }
+.faculty-library__table-wrap { width: 100%; min-width: 0; overflow: auto; border-top: 1px solid var(--border); border-radius: 0 0 13px 13px; scrollbar-gutter: stable; }
+.faculty-library__table { width: 100%; min-width: 1250px; table-layout: fixed; border-collapse: separate; border-spacing: 0; text-align: left; }
+.faculty-library__table th:nth-child(1), .faculty-library__table td:nth-child(1) { width: 16%; }
+.faculty-library__table th:nth-child(2), .faculty-library__table td:nth-child(2) { width: 19%; }
+.faculty-library__table th:nth-child(3), .faculty-library__table td:nth-child(3) { width: 7%; }
+.faculty-library__table th:nth-child(4), .faculty-library__table td:nth-child(4), .faculty-library__table th:nth-child(5), .faculty-library__table td:nth-child(5), .faculty-library__table th:nth-child(6), .faculty-library__table td:nth-child(6) { width: 9%; }
+.faculty-library__table th:nth-child(7), .faculty-library__table td:nth-child(7) { width: 11%; }
+.faculty-library__table th:nth-child(8), .faculty-library__table td:nth-child(8) { width: 8%; }
+.faculty-library__table th:nth-child(9), .faculty-library__table td:nth-child(9) { width: 12%; }
+.faculty-library__table th:nth-child(10), .faculty-library__table td:nth-child(10) { width: 10%; }
 .faculty-library__table th {
   padding: 12px 14px;
   background: var(--table-head, var(--surface-soft));
@@ -156,7 +164,7 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-.faculty-library__table td { max-width: 230px; padding: 13px 14px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; vertical-align: middle; }
+.faculty-library__table td { min-width: 0; padding: 13px 14px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; vertical-align: middle; overflow-wrap: anywhere; }
 .faculty-library__table tbody tr:nth-child(even) { background: var(--surface-soft); }
 .faculty-library__table tbody tr:hover { background: var(--brand-soft); }
 .faculty-library__table td strong { display: block; color: var(--text-primary); font-size: 12px; }

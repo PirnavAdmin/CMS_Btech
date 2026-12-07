@@ -114,7 +114,7 @@ export function FacultyLibraryDashboard() {
       const errors = result.resourceErrors || {}
       const messages = ['issues', 'books', 'fines']
         .filter(resource => errors[resource])
-        .map(resource => errors[resource].message || `Library ${resource} could not be loaded.`)
+        .map(resource => `Library ${resource}: ${errors[resource].message || 'could not be loaded.'}`)
       if (requestId.current === currentRequest) setSnapshot({ collegeId, library: result, loaded: true, error: messages.join(' ') })
     } catch (error) {
       if (requestId.current === currentRequest) {
@@ -139,15 +139,13 @@ export function FacultyLibraryDashboard() {
         inFlight = false
       }
     }
-    const loadIfVisible = () => {
-      if (document.visibilityState === 'visible') load()
-    }
+    const loadIfVisible = () => { if (document.visibilityState === 'visible') load() }
     load()
     const interval = window.setInterval(loadIfVisible, 30000)
-    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', loadIfVisible)
     return () => {
       window.clearInterval(interval)
-      window.removeEventListener('focus', load)
+      document.removeEventListener('visibilitychange', loadIfVisible)
     }
   }, [refresh, retry])
 
@@ -201,7 +199,7 @@ export function FacultyLibraryDashboard() {
         </div>
       </div>
 
-      {loadError && <div className="faculty-library__live-message" role="status"><FiAlertCircle aria-hidden="true" /><span>{loadError}</span><button type="button" onClick={() => setRetry(value => value + 1)}><FiRefreshCw aria-hidden="true" /> Retry</button></div>}
+      {loadError && <div className="faculty-library__live-message" role="alert"><FiAlertCircle aria-hidden="true" /><span>{loadError}</span><button type="button" onClick={() => setRetry(value => value + 1)}><FiRefreshCw aria-hidden="true" /> Retry library data</button></div>}
       {!hasLoaded && loading ? <div className="faculty-library__message" role="status">Loading shared library records…</div>
         : visibleRows.length === 0 ? <div className="faculty-library__message faculty-library__message--empty"><FiBookOpen aria-hidden="true" /><strong>{allRows.length ? 'No matching records' : 'No library records available'}</strong><span>{allRows.length ? 'Try another search or status filter.' : loadError ? 'Refresh to try loading the shared library data again.' : 'Library records will appear here when available.'}</span></div>
           : <div className="faculty-library__table-wrap" role="region" aria-label="Library records" tabIndex={0}><table className="faculty-library__table">
