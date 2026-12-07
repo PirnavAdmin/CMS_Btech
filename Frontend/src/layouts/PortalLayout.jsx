@@ -14,8 +14,6 @@ import FacultyChangePassword from '../components/portals/FacultyChangePassword.j
 import FacultySignOutDialog from '../components/portals/FacultySignOutDialog.jsx'
 import ThemeColorPicker from '../components/ThemeColorPicker.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
-import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
-import { teachingService } from '../services/portals/teachingService.js'
 import FacultyBreadcrumbs from '../features/faculty/components/FacultyBreadcrumbs.jsx'
 import './DashboardLayout.css'
 import './AccountMenu.css'
@@ -48,23 +46,9 @@ export default function PortalLayout({ children, title, screen }) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
   const [studentProfile, setStudentProfile] = useState(null)
-  const staffCollegeName = useAssignedCollegeName(role === 'staff')
-  const [facultyCollegeName, setFacultyCollegeName] = useState('')
-  useEffect(() => {
-    if (role !== 'faculty' || isPortalPreview()) return
-    let active = true
-    setFacultyCollegeName('')
-    teachingService.getFacultyIdentity().then(({ collegeId }) => {
-      if (!collegeId || String(collegeId) !== getUserCollegeId()) throw new Error('Faculty college assignment does not match the authenticated account.')
-      return getCollegeById(collegeId).then(response => ({ collegeId: String(collegeId), response }))
-    }).then(({ collegeId, response }) => {
-      const college = unwrapCollegeRecord(response)
-      const returnedId = String(college?.collegeId ?? college?.id ?? college?.CollegeId ?? '')
-      const collegeName = String(college?.collegeName ?? college?.name ?? college?.CollegeName ?? '').trim()
-      if (active) setFacultyCollegeName(returnedId === collegeId ? collegeName : '')
-    }).catch(() => { if (active) setFacultyCollegeName('') })
-    return () => { active = false }
-  }, [role, location.pathname])
+  const assignedCollegeName = useAssignedCollegeName(['staff', 'faculty'].includes(role))
+  const staffCollegeName = role === 'staff' ? assignedCollegeName : ''
+  const facultyCollegeName = role === 'faculty' ? assignedCollegeName : ''
   useEffect(() => { let active = true; if (role === 'student' && !isPortalPreview()) profileApi.getProfile().then(row => { if (active) setStudentProfile(row) }).catch(() => {}); return () => { active = false } }, [role])
   useEffect(() => {
     const closeOnOutsideClick = event => { if (accountMenuRef.current && !accountMenuRef.current.contains(event.target)) accountMenuRef.current.removeAttribute('open') }
