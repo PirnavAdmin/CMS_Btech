@@ -31,5 +31,5 @@ const positions = {
 export default function NavigationIcon({ moduleId, icon }) {
   if (pictures[moduleId]) return <img className="reference-nav-icon" src={pictures[moduleId]} alt="" aria-hidden="true" />
   if (positions[moduleId]) return <span className="reference-nav-icon reference-nav-icon--sprite" aria-hidden="true" style={{ backgroundImage: `url(${sprite})`, backgroundPosition: positions[moduleId] }} />
-  return <ModuleIcon icon={icon} />
+  return <ModuleIcon icon={icon} className={moduleId === 'syllabus_management' ? 'syllabus-management-nav-icon' : undefined} />
 }

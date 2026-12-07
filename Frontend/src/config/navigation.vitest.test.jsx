@@ -6,6 +6,7 @@ import { MemoryRouter, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
 import { ICON_REGISTRY, getModuleIcon } from './iconRegistry.js'
 import ModuleIcon from './ModuleIcon.jsx'
+import NavigationIcon from './NavigationIcon.jsx'
 import { MODULE_REGISTRY } from './moduleRegistry.js'
 import { authAccessApi } from '../api/apiEndpoints'
 const session = vi.hoisted(() => ({ role: 'admin', token: 'test-token', academic: { selectedCollege: { id: '7', name: 'Test College' }, selectedCollegeId: '7', colleges: [], loading: false } }))
@@ -32,6 +33,10 @@ test('every registry icon renders from static imports; major sidebar modules hav
  const icon = container.querySelector('svg')
  expect(icon.getAttribute('aria-hidden')).toBe('true'); expect(icon.getAttribute('width')).toBe('20'); expect(icon.getAttribute('stroke-width')).toBe('1.8')
  expect(icon.getAttribute('stroke')).toBe('currentColor')
+})
+test('Syllabus Management gets its own animated sidebar icon styling', () => {
+ const { container } = render(<NavigationIcon moduleId="syllabus_management" icon="book-open-check" />)
+ expect(container.querySelector('svg.syllabus-management-nav-icon')).toBeTruthy()
 })
 test('an explicitly labeled standalone icon is accessible', () => {
  render(<ModuleIcon moduleId="colleges" label="Colleges" />)
