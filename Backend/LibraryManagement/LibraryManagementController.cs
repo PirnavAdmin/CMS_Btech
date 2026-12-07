@@ -171,6 +171,18 @@ public sealed class LibraryManagementController : ControllerBase
             ORDER BY i.issue_id DESC LIMIT @pageSize OFFSET @offset
             """, new { collegeId, studentId, cleanMemberType, profileId, bookId, status, returnsOnly, studentView, pageSize, offset = (page - 1) * pageSize });
     }
+
+    private async Task<long> ResolveFacultyMember(long collegeId)
+    {
+        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY"), "This endpoint is available to faculty accounts only.", 403);
+        var faculty = await _store.Query("""
+            SELECT faculty_id FROM faculty
+            WHERE user_id=@userId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL
+            LIMIT 2
+            """, new { userId = Actor(), collegeId });
+        LibraryStore.Require(faculty.Count == 1, "Your account is not linked to one active faculty record.", 404);
+        return (long)faculty[0].faculty_id;
+    }
     [HttpGet("issues")]
     public Task<IActionResult> Issues([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? memberType = null, [FromQuery] long? profileId = null) =>
         Run("List issues", () => IssueList(collegeId, studentId, bookId, status, false, page, pageSize, memberType, profileId));
@@ -178,17 +190,28 @@ public sealed class LibraryManagementController : ControllerBase
     [HttpGet("my-issues")]
     public Task<IActionResult> MyIssues([FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List faculty library issues", async () =>
     {
-        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY"), "This endpoint is available to faculty accounts only.", 403);
         var scopedCollegeId = College(collegeId);
         Page(page, pageSize);
-        var faculty = await _store.Query("""
-            SELECT faculty_id FROM faculty
-            WHERE user_id=@userId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL
-            LIMIT 2
-            """, new { userId = Actor(), collegeId = scopedCollegeId });
-        LibraryStore.Require(faculty.Count == 1, "Your account is not linked to one active faculty record.", 404);
+        var facultyId = await ResolveFacultyMember(scopedCollegeId);
         Response.Headers.CacheControl = "no-store";
-        return await IssueList(scopedCollegeId, null, null, null, false, page, pageSize, "Faculty", (long)faculty[0].faculty_id);
+        return await IssueList(scopedCollegeId, null, null, null, false, page, pageSize, "Faculty", facultyId);
+    });
+
+    [HttpGet("my-fines")]
+    public Task<IActionResult> MyFines([FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List faculty library fines", async () =>
+    {
+        var scopedCollegeId = College(collegeId);
+        Page(page, pageSize);
+        var facultyId = await ResolveFacultyMember(scopedCollegeId);
+        Response.Headers.CacheControl = "no-store";
+        return await _store.Query("""
+            SELECT f.*,i.member_type,i.faculty_id,i.profile_id,i.book_id,
+              CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
+            FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id
+            WHERE f.college_id=@collegeId AND COALESCE(i.member_type,'Student')='Faculty'
+              AND COALESCE(i.faculty_id,i.profile_id)=@facultyId
+            ORDER BY f.fine_id DESC LIMIT @pageSize OFFSET @offset
+            """, new { collegeId = scopedCollegeId, facultyId, pageSize, offset = (page - 1) * pageSize });
     });
 
     [HttpGet("issues/{id:long}")]

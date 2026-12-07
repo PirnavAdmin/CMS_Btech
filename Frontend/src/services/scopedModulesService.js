@@ -107,6 +107,7 @@ function writeLibraryBookImage(collegeId, bookId, imageUrl) {
 
 export async function loadLibrary(scope) {
   const collegeId = requireId(scope.collegeId, 'college')
+  const includeDirectories = scope.includeDirectories !== false
   const { values, resourceErrors } = await readModuleResources({
     books: () => list('library/books', { collegeId }),
     issues: () => list('library/issues', { collegeId }),
@@ -114,8 +115,8 @@ export async function loadLibrary(scope) {
     categories: () => list('library/categories', { collegeId }),
     settings: () => call('library/settings', { query: { collegeId } }),
     fineRules: () => call('library/fine-rules', { query: { collegeId } }),
-    students: () => list('students', { collegeId }),
-    faculty: () => scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
+    students: () => includeDirectories ? list('students', { collegeId }) : [],
+    faculty: () => !includeDirectories || scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
   })
   const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === collegeId
   const borrowers = values.students.filter(belongs).map(row => ({
@@ -144,12 +145,17 @@ export async function loadLibrary(scope) {
   const bookById = new Map(books.map(book => [String(book.bookId), book]))
   const borrowerById = new Map(borrowers.map(row => [row.id, row]))
   const circulation = values.issues.filter(belongs).map(row => {
-    const borrower = borrowerById.get(String(row.studentId))
+    const memberType = String(row.memberType || 'Student').toLowerCase() === 'faculty' ? 'Faculty' : 'Student'
+    const memberId = memberType === 'Faculty'
+      ? `faculty:${row.facultyId ?? row.profileId}`
+      : String(row.studentId ?? row.profileId)
+    const borrower = borrowerById.get(memberId)
     const book = bookById.get(String(row.bookId))
     return {
-      ...row, id: String(row.issueId), borrowerId: String(row.studentId),
-      borrowerName: borrower?.name || 'Student ' + row.studentId, borrowerCode: borrower?.code || String(row.studentId),
-      department: borrower?.department, borrowerType: 'Student',
+      ...row, id: String(row.issueId), borrowerId: memberId,
+      borrowerName: row.memberName || borrower?.name || `${memberType} ${row.studentId ?? row.facultyId ?? row.profileId ?? ''}`.trim(),
+      borrowerCode: row.memberCode || borrower?.code || String(row.studentId ?? row.facultyId ?? row.profileId ?? ''),
+      department: borrower?.department, borrowerType: memberType,
       category: book?.category, bookTitle: row.title || book?.title, accession: row.accessionNo || book?.accessionNo,
       issueDate: dateOnly(row.issueDate), dueDate: dateOnly(row.dueDate), returnDate: dateOnly(row.returnDate),
       status: ({ ISSUED: 'Issued', OVERDUE: 'Overdue', RETURNED: 'Returned', LOST: 'Lost', CANCELLED: 'Cancelled' })[row.effectiveStatus || row.status] || row.status,
@@ -158,10 +164,14 @@ export async function loadLibrary(scope) {
   const issueById = new Map(circulation.map(row => [row.id, row]))
   const fines = values.fines.filter(belongs).map(row => {
     const issue = issueById.get(String(row.issueId))
+    const memberType = String(row.memberType || issue?.borrowerType || 'Student').toLowerCase() === 'faculty' ? 'Faculty' : 'Student'
+    const memberId = memberType === 'Faculty'
+      ? `faculty:${row.facultyId ?? row.profileId ?? issue?.borrowerId?.replace(/^faculty:/, '')}`
+      : String(row.studentId ?? row.profileId ?? issue?.borrowerId ?? '')
     return {
-      ...row, id: String(row.fineId), borrowerId: String(row.studentId),
-      borrowerName: issue?.borrowerName || borrowerById.get(String(row.studentId))?.name || 'Student ' + row.studentId,
-      borrowerCode: issue?.borrowerCode, department: issue?.department, borrowerType: 'Student',
+      ...row, id: String(row.fineId), borrowerId: memberId,
+      borrowerName: issue?.borrowerName || borrowerById.get(memberId)?.name || row.memberName || '',
+      borrowerCode: issue?.borrowerCode || row.memberCode, department: issue?.department, borrowerType: memberType,
       accession: issue?.accession, bookTitle: issue?.bookTitle, category: issue?.category,
       overdueDays: issue?.overdueDays, dueDate: issue?.dueDate,
       assessedDate: dateOnly(row.assessedDate), amount: Number(row.fineAmount), paidAmount: Number(row.paidAmount),
