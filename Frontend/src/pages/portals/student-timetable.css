@@ -148,24 +148,82 @@
   .student-timetable .st-grid thead th { min-width: 114px; }
 }
 
+.student-timetable .st-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 9px;
+  background: #fff;
+}
+.student-timetable .st-go-today { color: #fff; border-color: var(--st-blue); background: var(--st-blue); }
+.student-timetable .st-next { flex-wrap: nowrap; gap: 12px; }
+.student-timetable .st-next > svg { color: var(--st-blue); width: 24px; height: 24px; flex: none; }
+.student-timetable .st-next > div { display: grid; gap: 3px; }
+.student-timetable .st-next > div > span { color: #124788; font-weight: 650; }
+.student-timetable .st-next > div > strong { font-size: 1rem; }
+.student-timetable .st-next > div > small { color: var(--st-muted); }
+.student-timetable .st-grid tbody th time { display: block; margin-top: 2px; color: var(--st-muted); font-size: .77rem; font-weight: 400; }
+.student-timetable .st-today-label { display: inline-block; margin-top: 5px; padding: 2px 7px; border-radius: 5px; background: var(--st-blue); color: #fff; font-size: .72rem; }
+.student-timetable .st-entry--next { outline: 2px solid var(--st-blue); outline-offset: -2px; }
+.student-timetable .st-grid tbody .st-today > td:not(.st-break) { background: #f2f7ff; }
+.student-timetable .st-day-list { list-style: none; margin: 0; padding: 0; }
+.student-timetable .st-day-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 9px 12px; }
+.student-timetable .st-day-list li + li { border-top: 1px solid var(--st-line); }
+.student-timetable .st-day-time { font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.student-timetable .st-day-list .st-free, .student-timetable .st-day-list .st-break-label { text-align: left; font-size: .84rem; }
+
+@media (max-width: 600px) {
+  .student-timetable .st-next { width: 100%; box-sizing: border-box; }
+}
+
+.student-timetable-print { display: none; }
+
+@page student-timetable-paper {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
 @media print {
-  @page { size: landscape; margin: 12mm; }
-  body:has(.student-timetable) * { visibility: hidden !important; }
-  .student-timetable,
-  .student-timetable * { visibility: visible !important; }
-  .student-timetable { position: absolute; inset: 0; width: 100%; display: block; }
-  .student-timetable .st-switch,
-  .student-timetable .st-week-nav button,
-  .student-timetable .st-filters { display: none !important; }
-  .student-timetable .st-scroll,
-  .student-timetable .st-schedule { overflow: visible; }
-  .student-timetable .st-heading { margin-bottom: 8px; }
-  .student-timetable .st-next { margin-bottom: 8px; }
-  .student-timetable .st-grid th,
-  .student-timetable .st-grid td { position: static; min-width: 0; padding: 4px; font-size: 8pt; }
-  .student-timetable .st-entry { padding: 3px; }
-  .student-timetable .st-entry > span { font-size: 8pt; }
-  .student-timetable .st-grid tr { break-inside: avoid; }
-  .student-timetable .st-grid { print-color-adjust: exact; }
-  .student-timetable .st-legend { margin-top: 8px; }
+  body:has(> .student-timetable-print) > :not(.student-timetable-print) { display: none !important; }
+  body > .student-timetable-print,
+  body > .student-timetable-print * { visibility: visible !important; }
+
+  body > .student-timetable-print {
+    page: student-timetable-paper;
+    position: static;
+    display: block;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+    color: #111;
+    background: #fff;
+    print-color-adjust: exact;
+  }
+
+  .student-timetable-print h1 { margin: 0 0 3mm; font-size: 16pt; }
+  .student-timetable-print p { margin: 0 0 2mm; font-size: 9pt; }
+  .student-timetable-print .st-scroll { overflow: visible; }
+  .student-timetable-print table { width: 100%; min-width: 0; table-layout: fixed; }
+  .student-timetable-print thead { display: table-header-group; }
+  .student-timetable-print tr, .student-timetable-print .st-day-list li { break-inside: avoid; }
+  .student-timetable-print .st-grid th,
+  .student-timetable-print .st-grid td,
+  .student-timetable-print .st-exam-grid th,
+  .student-timetable-print .st-exam-grid td {
+    position: static;
+    min-width: 0;
+    padding: 4px;
+    font-size: 8pt;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .student-timetable-print .st-grid th:first-child { width: 21mm; }
+  .student-timetable-print .st-entry { padding: 3px; }
+  .student-timetable-print .st-entry > span,
+  .student-timetable-print .st-grid tbody th time { font-size: 8pt; }
+  .student-timetable-print .st-day-list { font-size: 9pt; }
 }
