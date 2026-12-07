@@ -20,8 +20,8 @@ export const STAFF_NAVIGATION = [
   { key: 'leave', label: 'Leave Management', path: '/staff-portal/leave', icon: FiCalendar, tone: 'pink', desc: 'Apply for leave, check balances and track leave history.' },
   { key: 'duty-roster', label: 'Duty Roster', path: '/staff-portal/duty-roster', icon: FiClock, tone: 'orange', desc: 'Weekly shift schedule, lab assignments and hall duties.' },
   { key: 'tasks', label: 'My Tasks', path: '/staff-portal/tasks', icon: FiCheckCircle, tone: 'cyan', desc: 'Operational tasks, lab maintenance and equipment servicing.' },
-  { key: 'notices', label: 'Notices', path: '/staff-portal/notices', icon: FiBell, tone: 'gold', desc: 'Official administrative circulars, drills and department memos.' },
-  { key: 'meetings-events', label: 'Meetings and Events', path: '/staff-portal/meetings-events', icon: FiUsers, tone: 'teal', desc: 'Staff meetings, safety workshops and campus activities.' },
+  { key: 'notices', label: 'Announcements', path: '/staff-portal/notices', icon: FiBell, tone: 'gold', desc: 'Official administrative circulars, drills and department memos.' },
+  { key: 'meetings-events', label: 'Campus Calendar', path: '/staff-portal/meetings-events', icon: FiUsers, tone: 'teal', desc: 'Staff meetings, safety workshops and campus activities.' },
   { key: 'documents', label: 'My Documents', path: '/staff-portal/documents', icon: FiFileText, tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
 ]
 
