@@ -115,7 +115,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 .form-control, .form-select { width: 100%; padding: 0 11px; border: 1px solid var(--border-strong-global); font: inherit; }
 .form-group, .form-field { display: grid; min-width: 0; gap: var(--edit-field-gap); color: var(--text-secondary-global); font-size: 13px; font-weight: 700; }
 .form-label { color: var(--text-secondary-global); font-size: 13px; font-weight: 700; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--edit-form-gap); }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--edit-form-gap); }
 .form-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .form-helper { color: var(--text-muted-global); font-size: var(--font-caption); }
 .form-error, .field-error { color: var(--color-danger); font-size: 12px; font-weight: 650; }
@@ -131,6 +131,9 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 
 /* One table contract. Module wrappers may keep widths and special columns. */
 .table-container, .cm-table-wrap, .department-table-wrap, .semester-table-wrapper, .section-table-wrap, .course-table-scroll, .branch-table-scroll, .sa-table-wrap, .module-table { width: 100%; min-width: 0; overflow-x: auto; background: var(--bg-surface); }
+:is(.table-container, .cm-table-wrap, .department-table-wrap, .semester-table-wrapper, .section-table-wrap, .course-table-scroll, .branch-table-scroll, .sa-table-wrap, .module-table, .erp-data-table) { scrollbar-color: var(--scrollbar-thumb) transparent; scrollbar-width: thin; }
+:is(.table-container, .cm-table-wrap, .department-table-wrap, .semester-table-wrapper, .section-table-wrap, .course-table-scroll, .branch-table-scroll, .sa-table-wrap, .module-table, .erp-data-table)::-webkit-scrollbar { display: block; height: 7px; }
+:is(.table-container, .cm-table-wrap, .department-table-wrap, .semester-table-wrapper, .section-table-wrap, .course-table-scroll, .branch-table-scroll, .sa-table-wrap, .module-table, .erp-data-table)::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--scrollbar-thumb); }
 .erp-table, .cm-table, .course-advanced-table, .department-table-wrap table, .sa-table-wrap table, .module-table table { width: 100%; border-collapse: collapse; color: var(--text-secondary-global); background: var(--bg-surface); font-size: 13px; }
 .erp-table thead th, .cm-table thead th, .course-advanced-table thead th, .department-table-wrap th, .sa-table-wrap th, .module-table th {
   height: 42px; padding: var(--table-cell-padding); border: 0; color: var(--text-secondary); background: var(--table-head);
@@ -162,14 +165,22 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 .pagination button.active, .cm-pagination button.active, .department-pagination button.active, .section-pagination button.active { color: var(--text-on-dark); border-color: var(--color-primary); background: var(--brand-solid); }
 .filter-bar, .filter-panel { border: 1px solid var(--border-color); border-radius: var(--radius-surface); background: var(--bg-muted); }
 .modal-overlay { background: var(--overlay); }
-.modal, .cm-modal-card { border: 1px solid var(--border-color); border-radius: var(--radius-dialog); background: var(--dialog-bg); box-shadow: var(--shadow-md); }
+.modal, .cm-modal-card { box-sizing: border-box; max-width: 100%; border: 1px solid var(--border-color); border-radius: var(--radius-dialog); background: var(--dialog-bg); box-shadow: var(--shadow-md); }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
+  :root { --page-inline-padding: 12px; --page-top-padding: 14px; --page-bottom-padding: 24px; --page-section-gap: 12px; --control-height: 44px; --button-height: 44px; }
   .erp-page-heading { flex-direction: column; }
   .erp-page-actions { width: 100%; justify-content: flex-start; }
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
   .erp-table, .cm-table, .course-advanced-table, .sa-table-wrap table { min-width: 760px; }
   .pagination, .cm-pagination, .department-pagination, .section-pagination, .sa-pagination, .sp-pagination { flex-wrap: wrap; }
+  :is(.btn-icon, .action-btn, .pagination button, .cm-pagination button, .department-pagination button, .section-pagination button, .sa-pagination button, .sp-pagination button) { min-width: 40px; min-height: 40px; height: 40px; }
+  :is(.modal, .cm-modal-card) { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; }
+}
+
+@media (max-width: 374px) {
+  :root { --page-inline-padding: 10px; }
+  :is(.erp-page-title, .cm-page h1, .college-module h1) { font-size: clamp(1.35rem, 7vw, 1.75rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {

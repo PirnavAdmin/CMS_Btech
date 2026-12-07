@@ -165,17 +165,17 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
-    "file": "src/pages/librarian/LibrarianLocalWorkspace.jsx",
-    "referencedByInventory": false,
-    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
-  },
-  {
     "file": "src/pages/librarian/LibrarianPortal.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
     "file": "src/pages/librarian/LibrarianPortalLayout.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/librarian/LibrarianWorkspace.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
@@ -211,6 +211,11 @@
   },
   {
     "file": "src/pages/portals/FacultyCampusPage.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/portals/FacultyLibrary.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
@@ -415,6 +420,11 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/staff-portal/StaffDashboardData.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/staff-portal/StaffDocuments.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
@@ -460,6 +470,11 @@
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
   {
+    "file": "src/pages/staff-portal/SystemAdministration.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
     "file": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
     "referencedByInventory": true,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
@@ -501,6 +516,11 @@
   },
   {
     "file": "src/pages/syllabus-management/SyllabusManagement.jsx",
+    "referencedByInventory": false,
+    "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
+  },
+  {
+    "file": "src/pages/timetable/LabTimetableManagement.jsx",
     "referencedByInventory": false,
     "note": "A source file is not necessarily a distinct routed screen; private panels/dialogs remain in their owning workspace."
   },
