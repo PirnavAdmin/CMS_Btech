@@ -14,15 +14,14 @@ import FacultyChangePassword from '../components/portals/FacultyChangePassword.j
 import FacultySignOutDialog from '../components/portals/FacultySignOutDialog.jsx'
 import ThemeColorPicker from '../components/ThemeColorPicker.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
-import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
-import { getUserCollegeId } from '../auth/auth.js'
-import { teachingService } from '../services/portals/teachingService.js'
+
 import FacultyBreadcrumbs from '../features/faculty/components/FacultyBreadcrumbs.jsx'
 import './DashboardLayout.css'
 import './AccountMenu.css'
 import '../components/Sidebar.css'
 import '../styles/portals.css'
 import '../styles/portalAdmin.css'
+import useAssignedCollegeName from '../hooks/useAssignedCollegeName.js'
 import './PortalLayout.css'
 
 const navigationIcons = {
@@ -47,22 +46,7 @@ export default function PortalLayout({ children, title, screen }) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
   const [studentProfile, setStudentProfile] = useState(null)
-  const [facultyCollegeName, setFacultyCollegeName] = useState('')
-  useEffect(() => {
-    if (role !== 'faculty' || isPortalPreview()) return
-    let active = true
-    setFacultyCollegeName('')
-    teachingService.getFacultyIdentity().then(({ collegeId }) => {
-      if (!collegeId || String(collegeId) !== getUserCollegeId()) throw new Error('Faculty college assignment does not match the authenticated account.')
-      return getCollegeById(collegeId).then(response => ({ collegeId: String(collegeId), response }))
-    }).then(({ collegeId, response }) => {
-      const college = unwrapCollegeRecord(response)
-      const returnedId = String(college?.collegeId ?? college?.id ?? college?.CollegeId ?? '')
-      const collegeName = String(college?.collegeName ?? college?.name ?? college?.CollegeName ?? '').trim()
-      if (active) setFacultyCollegeName(returnedId === collegeId ? collegeName : '')
-    }).catch(() => { if (active) setFacultyCollegeName('') })
-    return () => { active = false }
-  }, [role, location.pathname])
+  const portalCollegeName = useAssignedCollegeName(role === 'faculty' || role === 'staff')
   useEffect(() => { let active = true; if (role === 'student' && !isPortalPreview()) profileApi.getProfile().then(row => { if (active) setStudentProfile(row) }).catch(() => {}); return () => { active = false } }, [role])
   useEffect(() => {
     const closeOnOutsideClick = event => { if (accountMenuRef.current && !accountMenuRef.current.contains(event.target)) accountMenuRef.current.removeAttribute('open') }
@@ -101,7 +85,7 @@ export default function PortalLayout({ children, title, screen }) {
   return <div className={`dashboard-layout portal-shell portal-shell--${role} ${collapsed ? 'sidebar-collapsed' : ''}`}>
     <button className={`sidebar-scrim ${open ? 'is-visible' : ''}`} onClick={() => setOpen(false)} aria-label="Close navigation" tabIndex={open ? 0 : -1} />
     <aside className={`sidebar ${open ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`} aria-label="Portal navigation">
-      <div className="sidebar-brand"><span className="sidebar-brand__mark" aria-hidden="true"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong>{isPortalPreview() ? 'Campus Preview' : role === 'faculty' ? facultyCollegeName : studentProfile?.collegeName || 'Digital Campus'}</strong><span className="sidebar-brand__subtitle">{role === 'faculty' ? 'Teaching Faculty' : role} Portal</span></div><button className="sidebar-collapse" onClick={toggleCollapse} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button><button className="sidebar-close" onClick={() => setOpen(false)} aria-label="Close navigation"><FiX /></button></div>
+      <div className="sidebar-brand"><span className="sidebar-brand__mark" aria-hidden="true"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong>{isPortalPreview() ? 'Campus Preview' : portalCollegeName || studentProfile?.collegeName || 'Digital Campus'}</strong><span className="sidebar-brand__subtitle">{role === 'faculty' ? 'Teaching Faculty' : role} Portal</span></div><button className="sidebar-collapse" onClick={toggleCollapse} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button><button className="sidebar-close" onClick={() => setOpen(false)} aria-label="Close navigation"><FiX /></button></div>
       <nav ref={navigationRef} className="sidebar-navigation"><p className="sidebar-section-label">{t('My workspace')}</p>{sidebarNav.map(([key, label]) => {
         const [Icon, tone] = navigationIcons[key] || [FiGrid, 'blue']
         const path = destination(key)
