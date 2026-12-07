@@ -205,11 +205,11 @@ public sealed class LibraryManagementController : ControllerBase
         var facultyId = await ResolveFacultyMember(scopedCollegeId);
         Response.Headers.CacheControl = "no-store";
         return await _store.Query("""
-            SELECT f.*,i.member_type,i.faculty_id,i.profile_id,i.book_id,
+            SELECT f.*,i.faculty_id,i.book_id,
               CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
-            FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id
-            WHERE f.college_id=@collegeId AND COALESCE(i.member_type,'Student')='Faculty'
-              AND COALESCE(i.faculty_id,i.profile_id)=@facultyId
+            FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id AND i.college_id=f.college_id
+            WHERE f.college_id=@collegeId AND COALESCE(f.member_type,i.member_type,'Student')='Faculty'
+              AND COALESCE(f.profile_id,i.profile_id,i.faculty_id)=@facultyId
             ORDER BY f.fine_id DESC LIMIT @pageSize OFFSET @offset
             """, new { collegeId = scopedCollegeId, facultyId, pageSize, offset = (page - 1) * pageSize });
     });
@@ -241,17 +241,17 @@ public sealed class LibraryManagementController : ControllerBase
         var studentView = IsStudentLibraryReader;
         var columns = studentView
             ? "f.fine_id,f.issue_id,f.fine_reason,f.fine_amount,f.paid_amount,f.status,f.assessed_date,f.paid_date,f.payment_method,i.book_id"
-            : "f.*,i.student_id,i.member_type,i.faculty_id,i.profile_id,i.book_id";
+            : "f.*,i.student_id,i.faculty_id,i.book_id";
         return await _store.Query($"""
             SELECT {columns},CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
-            FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id
-            WHERE f.college_id=@collegeId AND (@studentView=0 OR i.college_id=f.college_id)
+            FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id AND i.college_id=f.college_id
+            WHERE f.college_id=@collegeId
             AND (@studentId IS NULL OR i.student_id=@studentId)
-            AND (@cleanMemberType IS NULL OR COALESCE(i.member_type,'Student')=@cleanMemberType)
-            AND (@profileId IS NULL OR COALESCE(i.profile_id,i.student_id)=@profileId)
+            AND (@cleanMemberType IS NULL OR COALESCE(f.member_type,i.member_type,'Student')=@cleanMemberType)
+            AND (@profileId IS NULL OR COALESCE(f.profile_id,i.profile_id,CASE WHEN i.member_type='Faculty' THEN i.faculty_id ELSE i.student_id END)=@profileId)
             AND (@issueId IS NULL OR f.issue_id=@issueId) AND (@status IS NULL OR f.status=@status)
             ORDER BY f.fine_id DESC LIMIT @pageSize OFFSET @offset
-            """, new { collegeId, studentId, cleanMemberType, profileId, issueId, status, studentView, pageSize, offset = (page - 1) * pageSize });
+            """, new { collegeId, studentId, cleanMemberType, profileId, issueId, status, pageSize, offset = (page - 1) * pageSize });
     });
     [HttpGet("fines/{id:long}")]
     public Task<IActionResult> Fine(long id, [FromQuery] long collegeId) => Run("Get fine", async () =>

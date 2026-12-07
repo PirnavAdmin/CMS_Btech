@@ -30,10 +30,10 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-test('loads the college library records and shows shared issue and fine information', async () => {
+test('requests the signed-in faculty loan and fine history', async () => {
   render(<FacultyLibraryDashboard />)
   expect(await screen.findByText('Clean Code')).toBeTruthy()
-  expect(loadLibrary).toHaveBeenCalledWith({ collegeId: 4, includeDirectories: false })
+  expect(loadLibrary).toHaveBeenCalledWith({ collegeId: 4, includeDirectories: false, facultySelf: true })
   expect(screen.getAllByText('Dr. Kavitha Rao').length).toBeGreaterThan(0)
   expect(screen.getAllByText('Overdue').length).toBeGreaterThan(0)
   expect(screen.getByText('21')).toBeTruthy()
