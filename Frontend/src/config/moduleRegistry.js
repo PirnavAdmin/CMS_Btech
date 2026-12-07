@@ -203,12 +203,7 @@ const entries = [
     permission: {"module":"timetable","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
     roles: ["admin"], scope: "college", navigation: true,
     component: "src/pages/timetable/TimetableManagement.jsx", exportName: "TimetableManagement",
-    aliases: [], children: [
-      { id: "class_timetable", label: "Class Timetable", path: "/timetable", order: 10 },
-      { id: "lab_timetable", label: "Lab Timetable", path: "/timetable/labs", order: 20 },
-      { id: "faculty_timetable", label: "Faculty Timetable", path: "/timetable/faculty", order: 30 },
-      { id: "room_lab_allocation", label: "Room / Lab Allocation", path: "/timetable/room-lab-allocation", order: 40 },
-    ], prerequisites: ["college","academicYear","course","branch","semester","section"],
+    aliases: [], children: [], prerequisites: ["college","academicYear","course","branch","semester","section"],
     sidebarVariants: [{ id: "my_timetable", roles: ["faculty"], section: "academics", order: 20, label: "My Timetable" }],
   },
   {

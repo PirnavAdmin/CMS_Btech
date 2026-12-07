@@ -11,6 +11,7 @@ import '../../styles/portals.css'
 import '../../styles/portalAdmin.css'
 import '../../components/portals/FacultyNavbarActions.css'
 import './staff-portal.css'
+import { useAcademic } from '../../context/AcademicContext.jsx'
 
 export const STAFF_NAVIGATION = [
   { key: 'dashboard', label: 'Dashboard', path: '/staff-portal/dashboard', icon: FiGrid, tone: 'blue', desc: 'Daily operations overview, duties and announcements.' },
@@ -92,7 +93,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <FiBookOpen />
           </span>
           <div className="sidebar-brand__copy">
-            <strong title={collegeName || undefined}>{collegeName || 'DIGITAL CAMPUS'}</strong>
+            <strong title={collegeName || undefined}>{collegeName}</strong>
             <span className="sidebar-brand__subtitle">Staff Portal</span>
           </div>
           <button

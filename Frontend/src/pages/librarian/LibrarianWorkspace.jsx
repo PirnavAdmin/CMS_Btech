@@ -51,68 +51,26 @@ const empty = { items: [] }
 const request = (path, collegeId, options = {}) =>
   call('library/' + path, { ...options, query: { collegeId } })
 
-const memberTypeOf = row => String(row.memberType || row.memberCategory || row.type || '').toLowerCase().startsWith('fac') ? 'Faculty' : 'Student'
-const memberProfileId = (row, type) => row[`${type.toLowerCase()}Id`] ?? row.profileId ?? row.personId ?? row.directoryId ?? row.studentId ?? row.facultyId
-const loanCountFor = (person, type, loans) => {
-  const explicit = person.activeLoanCount ?? person.activeLoans ?? person.currentLoans ?? person.booksIssued
-  if (explicit != null && Number.isFinite(Number(explicit))) return Number(explicit)
-  const id = String(memberProfileId(person, type) ?? person.id ?? '')
-  return loans.filter(loan => ['ISSUED', 'OVERDUE'].includes(String(loan.status || '').toUpperCase()) && String(type) === 'Student' && String(loan.studentId ?? loan.borrowerId ?? '') === id).length
-}
-function combineLibraryMembers(directoryRows, memberships, loans, type) {
-  const directory = directoryRows.map(person => {
-    const personId = memberProfileId(person, type) ?? person.id
-    const membership = memberships.find(row => memberTypeOf(row) === type &&
-      [row.studentId, row.facultyId, row.profileId, row.personId, row.memberId, row.directoryId].some(id => id != null && String(id) === String(personId)))
-      || person.membership || person.libraryMembership || (person.membershipId ? person : null)
-    const memberStatus = membership?.membershipStatus || membership?.status || person.membershipStatus || person.libraryStatus || 'Not enrolled'
-    const normalizedStatus = /active/i.test(String(memberStatus)) && !/inactive|deactiv|suspend/i.test(String(memberStatus)) ? 'Active'
-      : /suspend/i.test(String(memberStatus)) ? 'Suspended'
-        : /inactive|deactiv/i.test(String(memberStatus)) ? 'Inactive' : 'Not enrolled'
-    return {
-      ...person,
-      id: `${type.toLowerCase()}:${personId}`,
-      memberType: type,
-      profileId: personId,
-      membershipId: membership?.membershipId ?? membership?.id ?? person.membershipId,
-      membershipStatus: normalizedStatus,
-      name: person.fullName || person.studentName || person.facultyName || person.name || [person.firstName, person.lastName].filter(Boolean).join(' '),
-      code: person.studentCode || person.admissionNumber || person.rollNumber || person.employeeId || person.employeeCode || person.facultyCode || String(personId ?? ''),
-      department: person.departmentName || person.department || person.branchName || person.branch || '',
-      activeLoans: loanCountFor(person, type, loans),
-    }
-  }).filter(row => row.name && row.profileId != null)
-  const linkedIds = new Set(directory.map(row => String(row.profileId)))
-  const membershipOnly = memberships.filter(row => memberTypeOf(row) === type).map(row => {
-    const profileId = memberProfileId(row, type)
-    return profileId == null || linkedIds.has(String(profileId)) ? null : {
-      ...row,
-      id: `${type.toLowerCase()}:${profileId}`,
-      profileId,
-      membershipId: row.membershipId ?? row.id,
-      memberType: type,
-      membershipStatus: /suspend/i.test(String(row.membershipStatus || row.status || 'Active')) ? 'Suspended' : /inactive|deactiv/i.test(String(row.membershipStatus || row.status || 'Active')) ? 'Inactive' : 'Active',
-      name: row.memberName || row.fullName || row.name || 'Directory profile unavailable',
-      code: row.memberCode || row.studentCode || row.employeeId || String(profileId),
-      department: row.departmentName || row.department || row.branchName || '',
-      activeLoans: loanCountFor(row, type, loans),
-    }
-  }).filter(Boolean)
-  return [...directory, ...membershipOnly]
-}
-
 async function loadWorkspace({ collegeId, area }) {
-  if (['members', 'student-accounts', 'faculty-accounts'].includes(area)) {
-    const [students, faculty, memberships, loans] = await Promise.all([
-      area === 'faculty-accounts' ? Promise.resolve([]) : list('library/members/students', { collegeId }),
-      area === 'student-accounts' ? Promise.resolve([]) : list('library/members/faculty', { collegeId }),
-      list('library/memberships', { collegeId }),
-      list('library/issues', { collegeId, pageSize: 200 }).catch(() => []),
-    ])
-    const studentMembers = combineLibraryMembers(students, memberships, loans, 'Student')
-    const facultyMembers = combineLibraryMembers(faculty, memberships, loans, 'Faculty')
-    const items = area === 'student-accounts' ? studentMembers : area === 'faculty-accounts' ? facultyMembers : [...studentMembers, ...facultyMembers]
-    return { items, memberships, students: studentMembers, faculty: facultyMembers }
+  if (area === 'student-accounts') {
+    const students = await list('students', { collegeId })
+    const loans = await list('library/issues', { collegeId, pageSize: 200 })
+    const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === Number(collegeId)
+    const activeLoans = new Map()
+    loans.filter(belongs).filter(row => ['ISSUED', 'OVERDUE'].includes(String(row.status || '').toUpperCase())).forEach(row => {
+      const id = String(row.studentId ?? '')
+      if (id) activeLoans.set(id, (activeLoans.get(id) || 0) + 1)
+    })
+    return { items: students.filter(belongs).map(row => ({
+      ...row,
+      id: row.studentId ?? row.id,
+      studentId: row.studentId ?? row.id,
+      studentCode: row.studentCode || row.admissionNumber || row.rollNumber || String(row.studentId ?? row.id),
+      name: row.fullName || row.studentName || row.name,
+      department: row.branchName || row.departmentName || row.department || '',
+      campusStatus: row.status === true || row.status === 1 || String(row.status).toLowerCase() === 'active' ? 'Active' : 'Inactive',
+      activeLoans: activeLoans.get(String(row.studentId ?? row.id)) || 0,
+    })) }
   }
   if (area === 'stock-verification') {
     const [details, books, copies] = await Promise.all([
@@ -184,68 +142,7 @@ const label = value => String(value ?? '').replace(/[_-]+/g, ' ').replace(/\b\w/
 const statusClass = value => `librarian-status is-${String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 const display = value => value == null || value === '' ? '—' : value
 const isChecked = value => value === true || Number(value) === 1
-const centeredColumns = new Set(['id', 'code', 'studentId', 'studentCode', 'employeeId', 'isbn', 'accessionNo', 'issueId', 'issueDate', 'dueDate', 'returnDate', 'overdueDays', 'fineLabel', 'paidLabel', 'balanceLabel', 'status', 'displayStatus', 'membershipStatus', 'campusStatus', 'accountStatus', 'condition', 'type', 'memberType', 'createdAt', 'totalCopies', 'availableCopies', 'issuedCopies', 'activeLoans', 'borrowLimit', 'titles', 'loanCount', 'lastIssueDate', 'catalogTotal', 'catalogAvailable', 'trackedTotal', 'trackedAvailable'])
-
-function LibraryMemberDirectory({ screen, items, search, setSearch, filter, setFilter, busy, permitted, collegeId, mutate, setNotice, setActionError }) {
-  const [target, setTarget] = useState(null)
-  const [selected, setSelected] = useState(null)
-  const [loadingMember, setLoadingMember] = useState(false)
-  const members = items.filter(row => (screen === 'members' || row.memberType === (screen === 'student-accounts' ? 'Student' : 'Faculty')) &&
-    [row.name, row.code, row.department, row.memberType, row.membershipStatus].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())) &&
-    (!filter || (filter === 'Active loans' ? row.activeLoans > 0 : filter === 'All types' || row.membershipStatus === filter || row.memberType === filter)))
-  const enrolled = items.filter(row => row.membershipStatus !== 'Not enrolled')
-  const update = async (row, action) => {
-    setActionError('')
-    const profileId = Number(row.profileId)
-    if (action === 'enroll' && (!Number.isSafeInteger(profileId) || profileId < 1)) {
-      setActionError('This college profile has no valid numeric ID. Refresh the member list and try again.')
-      return
-    }
-    const path = action === 'enroll' ? 'memberships' : `memberships/${row.membershipId}/${action === 'deactivate' ? 'deactivate' : 'reactivate'}`
-    const body = action === 'enroll' ? {
-      collegeId: Number(collegeId),
-      memberType: row.memberType,
-      profileId,
-      membershipStatus: 'Active',
-    } : undefined
-    const result = await mutate(() => call(`library/${path}`, { method: action === 'enroll' ? 'POST' : 'PATCH', body, query: { collegeId } }), {
-      onError: error => setActionError(error.message || 'Library membership could not be updated.'),
-    })
-    if (result) {
-      setNotice(action === 'enroll' ? `${row.name} enrolled for library membership.` : `${row.name} library membership ${action === 'deactivate' ? 'deactivated' : 'reactivated'}.`)
-      setTarget(null)
-    }
-  }
-  const title = screen === 'student-accounts' ? 'Student Library Accounts' : screen === 'faculty-accounts' ? 'Faculty Library Accounts' : 'All Members'
-  const columns = screen === 'members'
-    ? [['name', 'Member'], ['code', 'Member ID'], ['memberType', 'Type'], ['department', 'Department / branch'], ['activeLoans', 'Active loans'], ['membershipStatus', 'Library membership']]
-    : [['name', screen === 'student-accounts' ? 'Student' : 'Faculty'], ['code', screen === 'student-accounts' ? 'Student ID' : 'Employee ID'], ['department', 'Department / branch'], ['activeLoans', 'Active loans'], ['membershipStatus', 'Library membership']]
-  const create = row => setTarget({ ...row, action: 'enroll' })
-  const view = async row => {
-    if (!row.membershipId) return
-    setLoadingMember(true)
-    setActionError('')
-    try {
-      setSelected(record(unwrap(await call(`library/memberships/${row.membershipId}`, { query: { collegeId } }))))
-    } catch (error) { setActionError(error.message || 'Membership details could not be loaded.') }
-    finally { setLoadingMember(false) }
-  }
-  return <>
-    <div className="librarian-local-note"><FiAlertCircle />Manage library access here. Enrollment and deactivation update library membership only; college student and faculty account statuses are unchanged.</div>
-    <MetricCards items={[[screen === 'members' ? 'College member profiles' : `College ${screen === 'student-accounts' ? 'student' : 'faculty'} profiles`, items.length], ['Enrolled members', enrolled.length, FiUsers], ['Active memberships', enrolled.filter(row => row.membershipStatus === 'Active').length, FiCheckCircle], ['Active loans', items.reduce((sum, row) => sum + Number(row.activeLoans || 0), 0), FiBookOpen]]} />
-    <Toolbar query={search} onQuery={setSearch} placeholder="Search name, member ID, department, or membership">
-      <label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter library members" value={filter} onChange={event => setFilter(event.target.value)}>
-        <option value="">All memberships</option>{screen === 'members' && <><option>Student</option><option>Faculty</option></>}<option>Not enrolled</option><option>Active</option><option>Inactive</option><option>Suspended</option><option>Active loans</option>
-      </select></label>
-    </Toolbar>
-    {members.length ? <Table items={members} columns={columns} actions={row => row.membershipStatus === 'Not enrolled'
-      ? <button type="button" className="librarian-primary-button" disabled={busy || !permitted('create')} onClick={() => create(row)}><FiPlus />Enroll</button>
-      : <div className="librarian-row-actions librarian-member-actions"><button type="button" className="librarian-secondary-button" disabled={loadingMember || !row.membershipId} onClick={() => view(row)}><FiEye />View</button><button type="button" aria-label={row.membershipStatus === 'Active' ? `Deactivate library access for ${row.name}` : `Reactivate library access for ${row.name}`} title={row.membershipStatus === 'Active' ? 'Deactivate library access' : 'Reactivate library access'} className={row.membershipStatus === 'Active' ? 'librarian-secondary-button' : 'librarian-primary-button'} disabled={busy || !permitted('edit') || !row.membershipId} onClick={() => setTarget({ ...row, action: row.membershipStatus === 'Active' ? 'deactivate' : 'reactivate' })}>{row.membershipStatus === 'Active' ? 'Deactivate' : 'Reactivate'}</button></div>} />
-      : <div className="librarian-empty"><FiBookOpen aria-hidden="true" /><strong>{search || filter ? 'No matching members' : 'No college members found'}</strong><span>{search || filter ? 'Clear the search or filter to view more members.' : 'The selected college membership directory returned no profiles.'}</span></div>}
-    {target && <Dialog danger={target.action === 'deactivate'} title={target.action === 'enroll' ? `Enroll ${target.name}?` : target.action === 'deactivate' ? `Deactivate ${target.name}’s library access?` : `Reactivate ${target.name}?`} description={target.action === 'enroll' ? `This adds ${target.memberType.toLowerCase()} ${target.code} to this college’s library membership list.` : target.action === 'deactivate' ? 'This disables library membership only. The person’s college account and existing circulation history are not changed.' : 'This restores library access for this college membership.'} onClose={() => setTarget(null)}>{<div className="librarian-modal-actions"><button type="button" disabled={busy} onClick={() => setTarget(null)}>Cancel</button><button type="button" className={target.action === 'deactivate' ? 'is-danger' : 'is-primary'} disabled={busy || !permitted(target.action === 'enroll' ? 'create' : 'edit')} onClick={() => update(target, target.action)}>{busy ? 'Saving…' : target.action === 'enroll' ? 'Confirm enrollment' : target.action === 'deactivate' ? 'Deactivate library access' : 'Reactivate membership'}</button></div>}</Dialog>}
-    {selected && <Dialog title={selected.memberName || selected.name || 'Membership details'} description={`${selected.memberType || selected.memberCategory || 'Library'} membership record`} onClose={() => setSelected(null)}><dl className="librarian-detail-list">{Object.entries(selected).filter(([, value]) => value == null || ['string', 'number', 'boolean'].includes(typeof value)).map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd>{display(value)}</dd></div>)}</dl><div className="librarian-modal-actions"><button type="button" onClick={() => setSelected(null)}>Close</button></div></Dialog>}
-  </>
-}
+const centeredColumns = new Set(['id', 'studentId', 'studentCode', 'employeeId', 'isbn', 'accessionNo', 'issueId', 'issueDate', 'dueDate', 'returnDate', 'overdueDays', 'fineLabel', 'paidLabel', 'balanceLabel', 'status', 'displayStatus', 'membershipStatus', 'campusStatus', 'accountStatus', 'condition', 'type', 'createdAt', 'totalCopies', 'availableCopies', 'issuedCopies', 'activeLoans', 'borrowLimit', 'titles', 'loanCount', 'lastIssueDate', 'catalogTotal', 'catalogAvailable', 'trackedTotal', 'trackedAvailable'])
 const fieldExamples = {
   categoryCode: ['e.g. CSE', 'Use a short, unique code staff will recognize.'],
   categoryName: ['e.g. Computer Science', 'Choose a name that describes the collection clearly.'],
@@ -272,8 +169,7 @@ const fieldExamples = {
 
 function Table({ items, columns, actions, emptyTitle = 'No records found', emptyDescription = 'Try changing the search or filter.' }) {
   if (!items.length) return <div className="librarian-empty"><FiBookOpen aria-hidden="true" /><strong>{emptyTitle}</strong><span>{emptyDescription}</span></div>
-  const tableVariant = columns.some(([key]) => key === 'catalogTotal') ? ' librarian-local-table--stock' : ''
-  return <div className={`librarian-local-table${tableVariant}`}><table style={{ '--table-columns': columns.length }}>
+  return <div className="librarian-local-table"><table>
     <thead><tr>{columns.map(([key, label]) => <th key={key} scope="col" className={centeredColumns.has(key) ? 'is-centered' : ''}>{label}</th>)}{actions && <th scope="col" className="is-centered">Actions</th>}</tr></thead>
     <tbody>{items.map(row => <tr key={row.id}>
       {columns.map(([key, , format]) => <td key={key} className={centeredColumns.has(key) ? 'is-centered' : ''}>{format ? format(row[key], row) : key.toLowerCase().includes('status') || key === 'condition' || key === 'type' ? <span className={statusClass(row[key])}>{label(row[key])}</span> : display(row[key])}</td>)}
@@ -421,14 +317,12 @@ function LibraryRecords({ screen, collegeId }) {
   const definition = directory[screen]
   const config = configuration[screen]
   const title = definition?.title || config?.title || inventoryScreens[screen] || {
-    members: 'All Members', reservations: 'Reservation Requests', notifications: 'Notifications', 'stock-verification': 'Stock Verification',
+    reservations: 'Reservation Requests', notifications: 'Notifications', 'stock-verification': 'Stock Verification',
     'student-accounts': 'Student Library Accounts', 'faculty-accounts': 'Faculty Library Membership',
   }[screen]
   let content
 
-  if (['members', 'student-accounts', 'faculty-accounts'].includes(screen)) {
-    content = <LibraryMemberDirectory screen={screen} items={items} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} busy={busy} permitted={permitted} collegeId={collegeId} mutate={mutate} setNotice={setNotice} setActionError={setActionError} />
-  } else if (screen === 'student-accounts') {
+  if (screen === 'student-accounts') {
     const filtered = items.filter(row => [row.name, row.studentCode, row.department, row.campusStatus].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())) && (!filter || (filter === 'Active loans' ? row.activeLoans > 0 : row.campusStatus === filter)))
     content = <>
       <div className="librarian-local-note"><FiAlertCircle />This is the selected college’s student directory. Campus profile status is shown separately from library membership. Library-only enrollment controls require a student-membership endpoint; the existing student status API changes the campus profile, so it is not used here.</div>
@@ -593,7 +487,6 @@ function LibraryRecords({ screen, collegeId }) {
   }
 
   const descriptions = {
-    members: 'Review college student and faculty profiles, manage library-only membership, and check active borrowing.',
     'book-categories': 'Organize books into clear subject collections and keep catalog classifications current.',
     'authors-publishers': 'Maintain the contributor directory used by catalog records.',
     'student-accounts': 'Search the college student directory, review current loans, and check library membership readiness.',

@@ -213,8 +213,6 @@ internal sealed class LibraryStore
         await EnsureMissingTablesExist(r.CollegeId);
         Date(r.IssueDate, "IssueDate"); Require(r.DueDate.Date >= r.IssueDate.Date, "DueDate cannot be before IssueDate.");
         var (memberType, profileId, studentId, facultyId) = ResolveMemberTarget(r.StudentId, r.FacultyId, r.ProfileId, r.MemberType);
-        Require((r.StudentId is null || r.StudentId == studentId) && (r.FacultyId is null || r.FacultyId == facultyId),
-            "Member identifiers must refer to the same borrower.");
 
         var book = await Lock(db, tx, "library_books", "book_id", r.BookId, r.CollegeId);
         var category = await Lock(db, tx, "library_categories", "category_id", Convert.ToInt64(book.category_id), r.CollegeId);
@@ -222,20 +220,20 @@ internal sealed class LibraryStore
         Require(Convert.ToInt32(book.available_copies) > 0, "No copies available.", 409);
 
         var profileExists = memberType == "Student"
-            ? await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM students WHERE student_id=@profileId AND college_id=@CollegeId AND status=1 AND deleted_at IS NULL", new { profileId, r.CollegeId }, tx)
-            : await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM faculty WHERE faculty_id=@profileId AND college_id=@CollegeId AND status=1 AND deleted_at IS NULL", new { profileId, r.CollegeId }, tx);
+            ? await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM students WHERE student_id=@profileId AND college_id=@CollegeId AND deleted_at IS NULL", new { profileId, r.CollegeId }, tx)
+            : await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM faculty WHERE faculty_id=@profileId AND college_id=@CollegeId AND deleted_at IS NULL", new { profileId, r.CollegeId }, tx);
         Require(profileExists > 0, $"{memberType} not found in this college.", 404);
 
-        var membership = await db.QuerySingleOrDefaultAsync<(long MembershipId, string MembershipStatus, int? BorrowLimit)>(
+        var membership = await db.QuerySingleOrDefaultAsync<(long MembershipId, string MembershipStatus, int? BorrowLimit)?>(
             """
             SELECT membership_id AS MembershipId, membership_status AS MembershipStatus, borrow_limit AS BorrowLimit
             FROM library_memberships
             WHERE college_id=@CollegeId AND member_type=@memberType AND profile_id=@profileId
             FOR UPDATE
             """, new { r.CollegeId, memberType, profileId }, tx);
-        Require(membership.MembershipId > 0, $"{memberType} is not enrolled in the library. Enroll the member before issuing books.", 403);
-        Require(string.Equals(membership.MembershipStatus, "Active", StringComparison.OrdinalIgnoreCase),
-            $"Library membership is {membership.MembershipStatus}. Only Active library members can borrow books.", 403);
+        Require(membership is not null, $"{memberType} is not enrolled in the library. Enroll the member before issuing books.", 403);
+        Require(string.Equals(membership!.Value.MembershipStatus, "Active", StringComparison.OrdinalIgnoreCase),
+            $"Library membership is {membership.Value.MembershipStatus}. Only Active library members can borrow books.", 403);
 
         var activeLoans = await db.ExecuteScalarAsync<int>(
             """
@@ -247,7 +245,7 @@ internal sealed class LibraryStore
         var defaultLimit = memberType == "Faculty"
             ? (await db.ExecuteScalarAsync<int?>("SELECT max_faculty_books FROM library_settings WHERE college_id=@CollegeId LIMIT 1", new { r.CollegeId }, tx) ?? 5)
             : (await db.ExecuteScalarAsync<int?>("SELECT max_student_books FROM library_settings WHERE college_id=@CollegeId LIMIT 1", new { r.CollegeId }, tx) ?? 3);
-        var effectiveLimit = membership.BorrowLimit ?? defaultLimit;
+        var effectiveLimit = membership.Value.BorrowLimit ?? defaultLimit;
         Require(activeLoans < effectiveLimit, $"Borrow limit ({effectiveLimit}) reached for this {memberType.ToLowerInvariant()}.", 409);
 
         var duplicateIssue = await db.ExecuteScalarAsync<int>(
@@ -293,12 +291,8 @@ internal sealed class LibraryStore
         Require((string)issue.status != "CANCELLED", "Cannot assess a fine on a cancelled issue.");
         Require(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM library_fines WHERE issue_id=@IssueId", r, tx) == 0, "A fine already exists for this issue.", 409);
         var id = await db.ExecuteScalarAsync<long>("""
-            INSERT INTO library_fines (college_id,issue_id,member_type,profile_id,fine_reason,fine_amount,assessed_date,remarks,created_by)
-            SELECT college_id,issue_id,COALESCE(NULLIF(member_type,''),'Student'),
-                   COALESCE(profile_id,CASE WHEN member_type='Faculty' THEN faculty_id ELSE student_id END),
-                   @FineReason,@FineAmount,@date,@Remarks,@actor
-            FROM library_issues WHERE issue_id=@IssueId AND college_id=@CollegeId;
-            SELECT LAST_INSERT_ID();
+            INSERT INTO library_fines (college_id,issue_id,fine_reason,fine_amount,assessed_date,remarks,created_by)
+            VALUES (@CollegeId,@IssueId,@FineReason,@FineAmount,@date,@Remarks,@actor); SELECT LAST_INSERT_ID();
             """, new { r.CollegeId, r.IssueId, r.FineReason, r.FineAmount, date = r.AssessedDate.Date, r.Remarks, actor }, tx);
         await Audit(db, tx, r.CollegeId, actor, "FINE", id, "ASSESSED", r, Convert.ToInt64(issue.book_id), (long?)issue.student_id, r.IssueId, id,
             memberType: (string?)issue.member_type, facultyId: (long?)issue.faculty_id, profileId: (long?)issue.profile_id);
@@ -1053,8 +1047,6 @@ internal sealed class LibraryStore
                    COALESCE(s.full_name, f.faculty_name, m.member_name) AS name,
                    COALESCE(sd.department_name, sb.branch_name, sc.course_name, fd.department_name, m.department) AS department,
                    m.membership_status AS membershipStatus,
-                   CASE WHEN (s.status=1 AND s.deleted_at IS NULL) OR (f.status=1 AND f.deleted_at IS NULL)
-                        THEN 'Active' ELSE 'Inactive' END AS profileStatus,
                    COALESCE(m.borrow_limit, CASE WHEN m.member_type = 'Faculty' THEN COALESCE(ls.max_faculty_books, 5) ELSE COALESCE(ls.max_student_books, 3) END) AS borrowLimit,
                    m.enrolled_at AS enrolledAt,
                    m.deactivated_at AS deactivatedAt,

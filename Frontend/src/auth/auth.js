@@ -123,9 +123,7 @@ export function getUserCollegeId() {
     const claims = payload ? JSON.parse(atob(payload)) : {}
     const roles = [claims.role, claims.roles, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role']].flat().filter(Boolean)
     if (roles.some(role => String(role).replace(/[\s_-]/g, '').toLowerCase() === 'superadmin')) return ''
-    const value = claims.collegeId ?? claims.CollegeId ?? claims.collegeID ?? claims.college_id ??
-      claims.primaryCollegeId ?? claims.primaryCollegeID ?? claims.primary_college_id ??
-      getAuthStorage()?.getItem('btech-user-college-id')
+    const value = claims.collegeId ?? claims.college_id ?? getAuthStorage()?.getItem('btech-user-college-id')
     return value && String(value) !== '0' ? String(value) : ''
   } catch { return getAuthStorage()?.getItem('btech-user-college-id') || '' }
 }
@@ -180,7 +178,7 @@ export function signIn(role, accessToken, refreshToken, rememberMe = false, user
   storage.setItem('btech-refresh-token', refreshToken)
   storage.setItem('btech-user-name', String(user.name || '').trim())
   storage.setItem('btech-user-id', String(user.id || '').trim())
-  storage.setItem('btech-user-college-id', String(user.collegeId ?? user.CollegeId ?? user.college_id ?? user.collegeID ?? user.college?.collegeId ?? user.college?.CollegeId ?? user.college?.id ?? '').trim())
+  storage.setItem('btech-user-college-id', String(user.collegeId ?? user.college?.collegeId ?? user.college?.id ?? '').trim())
   storage.setItem('btech-must-change-password', String(Boolean(user.mustChangePassword)))
   storage.setItem('btech-profile-completed', String(user.profileCompleted !== false))
 }

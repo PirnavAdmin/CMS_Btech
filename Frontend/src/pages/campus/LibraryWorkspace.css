@@ -103,7 +103,7 @@
 .library-mode-bar,
 .library-pagination { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; padding: 10px 14px; }
 .library-toolbar { border-bottom: 1px solid var(--border); }
-.library-workspace--portal .library-toolbar--catalog { display: grid; grid-template-columns: minmax(220px,1.8fr) minmax(130px,1fr) minmax(130px,1fr) auto auto auto; align-items: end; gap: 10px; padding: 12px 14px; }
+.library-workspace--portal .library-toolbar--catalog { display: grid; grid-template-columns: minmax(230px,2fr) minmax(145px,.9fr) minmax(145px,.9fr) auto auto; align-items: end; gap: 11px; padding: 14px 16px; }
 .library-workspace--portal .library-toolbar--catalog label { width: 100%; max-width: none; min-width: 0; }
 .library-workspace--portal .library-toolbar--catalog .library-search { flex: initial; max-width: none; }
 .library-workspace--portal .library-view-switcher { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -141,23 +141,7 @@
 .library-search-control svg { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
 .library-panel .library-search-control .erp-input { padding-inline-start: 32px; }
 .library-table-wrap { width: 100%; overflow-x: auto; }
-.library-table { width: 100%; min-width: 900px; }
-.librarian-shell .library-workspace--portal .library-table--catalog { width: max(100%, 1600px) !important; min-width: 1600px !important; table-layout: fixed !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(1), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(1) { width: 76px !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(2), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(2) { width: 330px !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(3), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(3) { width: 145px !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(4), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(4) { width: 160px !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(5), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(5) { width: 140px !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(6), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(6) { width: 80px !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(7), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(7), .librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(8), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(8), .librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(9), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(9) { width: 98px !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(10), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(10) { width: 115px !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog th:nth-child(11), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(11) { width: 105px !important; }
-.library-table--catalog th, .library-table--catalog td { padding-inline: 12px; }
-.librarian-shell .library-workspace--portal .library-table--catalog td { overflow-wrap: normal !important; word-break: normal !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(2) { overflow-wrap: anywhere !important; }
-.librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(3), .librarian-shell .library-workspace--portal .library-table--catalog td:nth-child(4) { white-space: nowrap !important; }
-.librarian-shell .library-workspace--portal .library-table--loans,
-.librarian-shell .library-workspace--portal .library-table--fines { width: max(100%, 1240px) !important; min-width: 1180px !important; }
+.library-table { width: 100%; min-width: 760px; }
 .library-table th { white-space: nowrap; text-align: left; }
 .library-table td { height: 42px; vertical-align: middle; }
 .library-table small { display: block; margin-top: 3px; color: var(--text-muted); }
