@@ -34,6 +34,7 @@ import * as pageDependency24 from '../../utils/academicYearUtils'
 import * as pageDependency25 from '../../services/subjectService'
 import * as pageDependency26 from '../../utils/facultyAttendance'
 import { exportToExcelXml } from '../../utils/exportUtils'
+import { expandSubjectMappings } from '../../utils/subjectApiData.js'
 import './FacultyManagement.css'
 
 // FacultyApiPanels screen and private helpers.
@@ -275,7 +276,7 @@ function ApiAssignmentDialog({ faculty, onClose, onChanged }) {
       sectionApi.getAll(),
       facultyMasterApi.getSubjects(),
     ]).then(([years, courses, branches, semesters, sections, subjects]) => {
-      if (active) setMasters({ years, courses, branches, semesters, sections, subjects })
+      if (active) setMasters({ years, courses, branches, semesters, sections, subjects: subjects.flatMap(expandSubjectMappings) })
     }).catch(e => {
       if (active) setError(e.message)
     })

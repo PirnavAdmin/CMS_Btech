@@ -146,6 +146,7 @@ public sealed class StudentSubjectsController(
                 SELECT s.section_id AS SectionId, y.academic_year_id AS AcademicYearId,
                        y.academic_year_name AS AcademicYearName, sem.semester_id AS SemesterId,
                        sem.semester_number AS SemesterNumber, sem.semester_name AS SemesterName,
+                       sem.start_date AS SemesterStartDate, sem.end_date AS SemesterEndDate,
                        c.course_id AS CourseId, b.branch_id AS BranchId
                 FROM student_section_assignments a
                 JOIN sections s ON s.section_id = a.section_id AND s.academic_year_id = a.academic_year_id
@@ -193,6 +194,8 @@ public sealed class StudentSubjectsController(
         public long? SemesterId { get; set; }
         public int? SemesterNumber { get; set; }
         public string? SemesterName { get; set; }
+        public DateTime? SemesterStartDate { get; set; }
+        public DateTime? SemesterEndDate { get; set; }
         public long? CourseId { get; set; }
         public long? BranchId { get; set; }
     }

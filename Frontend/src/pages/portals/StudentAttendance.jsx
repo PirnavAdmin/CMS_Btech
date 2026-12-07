@@ -76,7 +76,7 @@ export default function StudentAttendance() {
     return (!search || match) && (!semester || String(row.semesterId) === semester) && (!year || String(row.academicYearId) === year) && (!subject || String(row.subjectId) === subject)
   })
   const totals = filtered.reduce((sum, row) => ({ total: sum.total + row.total, present: sum.present + row.attended, absent: sum.absent + row.absent }), { total: 0, present: 0, absent: 0 })
-  const rate = totals.total ? totals.present * 100 / totals.total : 0
+  const rate = totals.total ? `${(totals.present * 100 / totals.total).toFixed(2)}%` : null
   const pageSize = 5
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
@@ -89,9 +89,9 @@ export default function StudentAttendance() {
     {state.loading ? <div className="sat-loading" role="status"><span className="sat-spinner" /> Loading your attendance records…</div> : state.error ? <div className="sat-error" role="alert"><span>{state.error}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : <>
       <section className="sat-metrics" aria-label="Attendance summary">
         <Metric icon={FiCalendar} title="Total Classes" value={totals.total} detail="Selected records" tone="blue" />
-        <Metric icon={FiCheckCircle} title="Present" value={totals.present} detail={`${rate.toFixed(2)}% attendance`} tone="purple" />
-        <Metric icon={FiXCircle} title="Absent" value={totals.absent} detail={`${totals.total ? (totals.absent * 100 / totals.total).toFixed(2) : '0.00'}% of classes`} tone="green" />
-        <Metric icon={FiTrendingUp} title="Attendance Rate" value={`${rate.toFixed(2)}%`} detail={`${totals.present} of ${totals.total} classes`} tone="orange" />
+        <Metric icon={FiCheckCircle} title="Present" value={totals.present} detail={rate ? `${rate} attendance` : 'No selected classes'} tone="purple" />
+        <Metric icon={FiXCircle} title="Absent" value={totals.absent} detail={totals.total ? `${(totals.absent * 100 / totals.total).toFixed(2)}% of classes` : 'No selected classes'} tone="green" />
+        <Metric icon={FiTrendingUp} title="Attendance Rate" value={rate ?? '—'} detail={totals.total ? `${totals.present} of ${totals.total} classes` : 'No selected classes'} tone="orange" />
       </section>
 
       <div className="sat-toolbar">
@@ -104,7 +104,7 @@ export default function StudentAttendance() {
 
       <nav className="sat-tabs" role="tablist" aria-label="Attendance views">{[['records', 'Attendance Records'], ['subjects', 'Subject-wise Attendance']].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setPage(1) }}><FiCalendar aria-hidden="true" />{label}</button>)}</nav>
 
-      {tab === 'records' ? <RecordsTable rows={paginated} count={filtered.length} page={currentPage} pageCount={pageCount} onPage={setPage} onView={setSelected} /> : <SubjectAttendance rows={paginated} count={filtered.length} page={currentPage} pageCount={pageCount} onPage={setPage} onView={setSelected} />}
+      {tab === 'records' ? <RecordsTable hasRecords={summaries.length > 0} rows={paginated} count={filtered.length} page={currentPage} pageCount={pageCount} onPage={setPage} onView={setSelected} /> : <SubjectAttendance hasRecords={summaries.length > 0} rows={paginated} count={filtered.length} page={currentPage} pageCount={pageCount} onPage={setPage} onView={setSelected} />}
       <AttendanceChart rows={filtered} />
       <aside className="sat-notes"><span aria-hidden="true">i</span><div><strong>Important Notes</strong><ul><li>Attendance is updated regularly by faculty.</li><li>Contact your academic coordinator for attendance discrepancies.</li><li>Minimum attendance requirements apply according to college regulations.</li><li>Check your attendance regularly.</li></ul></div></aside>
     </>}
@@ -112,12 +112,12 @@ export default function StudentAttendance() {
   </main>
 }
 
-function RecordsTable({ rows, count, page, pageCount, onPage, onView }) {
-  return <section className="sat-panel"><div className="sat-table-scroll"><table><thead><tr>{['#', 'Subject', 'Faculty Name', 'Total Classes', 'Attended', 'Absent', 'Attendance %', 'Status', 'Action'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.key}><td>{(page - 1) * 5 + index + 1}</td><td><strong>{text(row.subject)}</strong><small>{text(row.code)} · {text(row.semester)}</small></td><td>{row.faculty}</td><td>{row.total}</td><td>{row.attended}</td><td>{row.absent}</td><td><div className="sat-rate-cell"><span>{row.rate.toFixed(2)}%</span><progress max="100" value={row.rate} aria-label={`${row.subject} attendance ${row.rate.toFixed(2)} percent`} /></div></td><td><StatusBadge value={row.status} /></td><td><button type="button" className="sat-view-button" onClick={() => onView(row)}><FiEye aria-hidden="true" /> View</button></td></tr>)}{!rows.length && <tr><td colSpan={9}><EmptyAttendance /></td></tr>}</tbody></table></div><Pagination count={count} page={page} pageCount={pageCount} onPage={onPage} /></section>
+function RecordsTable({ hasRecords, rows, count, page, pageCount, onPage, onView }) {
+  return <section className="sat-panel"><div className="sat-table-scroll"><table><thead><tr>{['#', 'Subject', 'Faculty Name', 'Total Classes', 'Attended', 'Absent', 'Attendance %', 'Status', 'Action'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.key}><td>{(page - 1) * 5 + index + 1}</td><td><strong>{text(row.subject)}</strong><small>{text(row.code)} · {text(row.semester)}</small></td><td>{row.faculty}</td><td>{row.total}</td><td>{row.attended}</td><td>{row.absent}</td><td><div className="sat-rate-cell"><span>{row.rate.toFixed(2)}%</span><progress max="100" value={row.rate} aria-label={`${row.subject} attendance ${row.rate.toFixed(2)} percent`} /></div></td><td><StatusBadge value={row.status} /></td><td><button type="button" className="sat-view-button" onClick={() => onView(row)}><FiEye aria-hidden="true" /> View</button></td></tr>)}{!rows.length && <tr><td colSpan={9}><EmptyAttendance hasRecords={hasRecords} /></td></tr>}</tbody></table></div><Pagination count={count} page={page} pageCount={pageCount} onPage={onPage} /></section>
 }
 
-function SubjectAttendance({ rows, count, page, pageCount, onPage, onView }) {
-  return <section className="sat-panel"><header className="sat-panel-title"><h2>Subject-wise Attendance</h2><p>Select View to inspect date-wise attendance history.</p></header><div className="sat-subject-list">{rows.map(row => <article className="sat-subject-row" key={row.key}><div className="sat-subject-name"><strong>{text(row.subject)}</strong><small>{text(row.code)} · {text(row.semester)} · {text(row.academicYear)}</small></div><div className="sat-subject-numbers"><span>{row.attended}/{row.total} attended</span><strong>{row.rate.toFixed(2)}%</strong><progress max="100" value={row.rate} aria-label={`${row.subject} attendance`} /></div><StatusBadge value={row.status} /><button type="button" className="sat-view-button" onClick={() => onView(row)}><FiEye aria-hidden="true" /> View</button></article>)}{!rows.length && <EmptyAttendance />}</div><Pagination count={count} page={page} pageCount={pageCount} onPage={onPage} /></section>
+function SubjectAttendance({ hasRecords, rows, count, page, pageCount, onPage, onView }) {
+  return <section className="sat-panel"><header className="sat-panel-title"><h2>Subject-wise Attendance</h2><p>Select View to inspect date-wise attendance history.</p></header><div className="sat-subject-list">{rows.map(row => <article className="sat-subject-row" key={row.key}><div className="sat-subject-name"><strong>{text(row.subject)}</strong><small>{text(row.code)} · {text(row.semester)} · {text(row.academicYear)}</small></div><div className="sat-subject-numbers"><span>{row.attended}/{row.total} attended</span><strong>{row.rate.toFixed(2)}%</strong><progress max="100" value={row.rate} aria-label={`${row.subject} attendance`} /></div><StatusBadge value={row.status} /><button type="button" className="sat-view-button" onClick={() => onView(row)}><FiEye aria-hidden="true" /> View</button></article>)}{!rows.length && <EmptyAttendance hasRecords={hasRecords} />}</div><Pagination count={count} page={page} pageCount={pageCount} onPage={onPage} /></section>
 }
 
 function Pagination({ count, page, pageCount, onPage }) {
@@ -125,7 +125,12 @@ function Pagination({ count, page, pageCount, onPage }) {
   return <footer className="sat-pagination"><span>Showing {(page - 1) * 5 + 1} to {Math.min(page * 5, count)} of {count} records</span><div><button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>{Array.from({ length: pageCount }, (_, i) => i + 1).map(number => <button type="button" key={number} aria-current={number === page ? 'page' : undefined} onClick={() => onPage(number)}>{number}</button>)}<button type="button" disabled={page >= pageCount} onClick={() => onPage(page + 1)}>Next</button></div></footer>
 }
 
-function EmptyAttendance() { return <div className="sat-empty"><FiCalendar aria-hidden="true" /><strong>No attendance records found</strong><span>Your faculty's submitted attendance will appear here. Try clearing filters if you expected to see records.</span></div> }
+function EmptyAttendance({ hasRecords }) {
+  return <div className="sat-empty"><FiCalendar aria-hidden="true" />
+    <strong>{hasRecords ? 'No attendance records match your filters' : 'No attendance recorded yet'}</strong>
+    <span>{hasRecords ? 'Clear the filters to see all records.' : 'Attendance will appear here after your faculty records it.'}</span>
+  </div>
+}
 
 function AttendanceChart({ rows }) {
   if (!rows.length) return null
