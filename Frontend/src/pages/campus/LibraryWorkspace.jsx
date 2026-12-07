@@ -116,7 +116,7 @@ function LibraryTable({ rows, columns, actions, emptyMessage = 'No matching reco
   const centered = key => ['id', 'isbn', 'accession', 'issueDate', 'dueDate', 'returnDate', 'overdueDays', 'fineLabel', 'paidLabel', 'balanceLabel', 'status', 'displayStatus', 'accountStatus', 'issued', 'overdue', 'loanCount', 'lastIssueDate'].includes(key)
   const visibleRows = sort.key ? [...rows].sort((a, b) => String(a[sort.key] ?? '').localeCompare(String(b[sort.key] ?? ''), undefined, { numeric: true, sensitivity: 'base' }) * sort.direction) : rows
   return <div className="library-table-wrap">
-    <table className="erp-table library-table">
+    <table className={`erp-table library-table${columns.some(([key]) => key === 'isbn') ? ' library-table--catalog' : columns.some(([key]) => key === 'fineLabel') ? ' library-table--fines' : columns.some(([key]) => key === 'borrowerName') ? ' library-table--loans' : ''}`}>
       <thead><tr>{columns.map(([key, label]) => <th key={key} scope="col" className={centered(key) ? 'is-centered' : ''} aria-sort={sort.key === key ? (sort.direction === 1 ? 'ascending' : 'descending') : 'none'}>
         <button type="button" className="library-sort" onClick={() => setSort(current => ({ key, direction: current.key === key ? -current.direction : 1 }))}>{label}{sort.key === key && <span aria-hidden="true">{sort.direction === 1 ? ' ↑' : ' ↓'}</span>}</button>
       </th>)}{actions && <th scope="col">Actions</th>}</tr></thead>
@@ -821,13 +821,13 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   })
   const fines = displayData.fines.map(row => ({ ...row, fineLabel: money(row.amount), paidLabel: money(row.paidAmount), balanceLabel: money(row.balance) }))
   const lostBookFines = samplePreview ? sampleLostBookFines : fines.filter(row => /lost|replacement/i.test(String(row.fineReason || row.remarks || '')))
-  const eligibleBorrowers = borrowers.filter(row => norm(row.type) === 'student' && !['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)))
+  const eligibleBorrowers = borrowers.filter(row => norm(row.type) === 'student' && norm(row.libraryMembershipStatus) === 'active' && !['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)))
   const availableBooks = catalog.filter(row => activeBook(row) && row.availableCopies > 0 && (
     displayData.categories.some(category => same(category.categoryId, row.categoryId) && activeBook(category)) ||
     (samplePreview && String(row.categoryId || '').startsWith('default:') &&
       LIBRARY_DEFAULT_CATEGORIES.some(category => `default:${category.categoryCode}` === String(row.categoryId)))
   ))
-  const canIssue = canCreate && ['books', 'issues', 'students', 'categories'].every(writable) && eligibleBorrowers.length > 0
+  const canIssue = canCreate && ['books', 'issues', 'students', 'categories', 'memberships'].every(writable) && eligibleBorrowers.length > 0
   const isCategoryReport = tab === 'Reports' && report === 'Category Statistics'
   const categoryStats = [...new Set(catalog.map(row => row.category || 'Uncategorized'))].map(category => {
     const group = catalog.filter(row => (row.category || 'Uncategorized') === category)

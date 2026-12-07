@@ -10,3 +10,7 @@ test('nested profile completion flags retain precedence over outer flags', () =>
  const result = normalizeLoginSession({ accessToken: 'test', roles: ['COLLEGE_ADMIN'], profileCompleted: true, user: { profileCompleted: false } })
  assert.equal(result.user.profileCompleted, false)
 })
+test('login maps capitalized college IDs from the account profile', () => {
+ const result = normalizeLoginSession({ data: { accessToken: 'test', roles: ['STAFF'], user: { CollegeId: 118 } } })
+ assert.equal(result.user.collegeId, 118)
+})

@@ -111,6 +111,7 @@ export async function loadLibrary(scope) {
     books: () => list('library/books', { collegeId }),
     issues: () => list('library/issues', { collegeId }),
     fines: () => list('library/fines', { collegeId }),
+    memberships: () => list('library/memberships', { collegeId }),
     categories: () => list('library/categories', { collegeId }),
     settings: () => call('library/settings', { query: { collegeId } }),
     fineRules: () => call('library/fine-rules', { query: { collegeId } }),
@@ -118,11 +119,21 @@ export async function loadLibrary(scope) {
     faculty: () => scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
   })
   const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === collegeId
+  const membershipFor = (row, type) => values.memberships.find(membership => {
+    const memberType = String(membership.memberType || membership.memberCategory || membership.type || '').toLowerCase()
+    const profileId = membership.profileId ?? membership.personId ?? membership.directoryId ?? membership[`${type.toLowerCase()}Id`] ?? membership.studentId
+    return memberType.startsWith(type.toLowerCase().slice(0, 3)) && String(profileId) === String(row.studentId ?? row.id)
+  })
   const borrowers = values.students.filter(belongs).map(row => ({
     ...row, id: String(row.studentId ?? row.id),
     code: row.rollNumber || row.admissionNumber || row.studentCode || String(row.studentId ?? row.id),
     name: row.studentName || row.fullName || row.name,
     department: row.departmentName || row.branchName, type: 'Student',
+    libraryMembershipStatus: (() => {
+      const membership = membershipFor(row, 'Student')
+      const status = String(membership?.membershipStatus || membership?.status || row.membershipStatus || '').toLowerCase()
+      return status === 'active' ? 'Active' : status ? 'Inactive' : 'Not enrolled'
+    })(),
   }))
   const faculty = values.faculty.filter(belongs).map(row => {
     const id = String(row.facultyId ?? row.id ?? row.employeeProfileId)
@@ -132,6 +143,11 @@ export async function loadLibrary(scope) {
       name: row.fullName || row.facultyName || row.name || [row.firstName, row.lastName].filter(Boolean).join(' '),
       department: row.departmentName || row.department || row.branchName || row.branch,
       type: 'Faculty', accountStatus: row.employmentStatus || row.statusName || (typeof row.status === 'string' ? row.status : row.status === 0 || row.status === false ? 'Inactive' : 'Active'),
+      libraryMembershipStatus: (() => {
+        const membership = membershipFor(row, 'Faculty')
+        const status = String(membership?.membershipStatus || membership?.status || row.membershipStatus || '').toLowerCase()
+        return status === 'active' ? 'Active' : status ? 'Inactive' : 'Not enrolled'
+      })(),
     }
   }).filter(row => row.name)
   const savedImages = readLibraryBookImages(collegeId)

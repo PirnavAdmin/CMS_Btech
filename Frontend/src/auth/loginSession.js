@@ -21,7 +21,10 @@ export function normalizeLoginSession(response) {
       email: user.email ?? session.email,
       mobile: user.mobile ?? session.mobile,
       employeeUserId: user.employeeUserId ?? session.employeeUserId,
-      collegeId: user.collegeId ?? session.collegeId,
+      collegeId: user.collegeId ?? user.CollegeId ?? user.college_id ?? user.collegeID ??
+        user.college?.collegeId ?? user.college?.CollegeId ?? user.college?.id ??
+        session.collegeId ?? session.CollegeId ?? session.college_id ?? session.collegeID ??
+        session.college?.collegeId ?? session.college?.CollegeId ?? session.college?.id,
       mustChangePassword: user.mustChangePassword ?? session.mustChangePassword,
       profileCompleted: user.profileCompleted ?? session.profileCompleted,
     },
