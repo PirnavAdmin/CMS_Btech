@@ -117,6 +117,20 @@ it('uses the existing maintenance endpoint for an equipment issue from a practic
   expect(request.body.get('description')).toContain('Microscope focus is stuck.')
 })
 
+it('shows live timetable sessions in daily and weekday-grouped views and explains that Lab Incharge writes are unavailable', async () => {
+  openLab('lab-timetable')
+  await screen.findByRole('heading', { name: 'Lab Timetable' })
+  expect(await screen.findByText('Water Quality Practical')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Add Timetable' }))
+  expect(await screen.findByText('Backend support is required to save this session.')).toBeTruthy()
+  expect(screen.getByText(/restricted to administrator and HOD roles/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  fireEvent.change(screen.getByLabelText('View'), { target: { value: 'weekly' } })
+  await screen.findByRole('heading', { name: /Friday/ })
+  expect(screen.getByText('Water Quality Practical')).toBeTruthy()
+  expect(mocks.request.mock.calls.some(([path]) => path.includes('days=5'))).toBe(true)
+})
+
 it('shows a live timetable empty state without creating practical records', async () => {
   currentWorkspace = { ...currentWorkspace, timetable: [], practicals: [] }
   openLab('practical-support')

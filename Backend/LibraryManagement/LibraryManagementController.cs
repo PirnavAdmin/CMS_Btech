@@ -164,7 +164,7 @@ public sealed class LibraryManagementController : ControllerBase
             WHERE i.college_id=@collegeId AND (@studentView=0 OR b.college_id=i.college_id)
             AND (@studentId IS NULL OR i.student_id=@studentId)
             AND (@cleanMemberType IS NULL OR COALESCE(i.member_type,'Student')=@cleanMemberType)
-            AND (@profileId IS NULL OR COALESCE(i.profile_id,i.student_id)=@profileId)
+            AND (@profileId IS NULL OR CASE WHEN COALESCE(i.member_type,'Student')='Faculty' THEN COALESCE(i.faculty_id,i.profile_id) ELSE COALESCE(i.profile_id,i.student_id) END=@profileId)
             AND (@bookId IS NULL OR i.book_id=@bookId)
             AND (@returnsOnly=0 OR i.status='RETURNED')
             AND (@status IS NULL OR (CASE WHEN i.status='ISSUED' AND i.due_date<CURDATE() THEN 'OVERDUE' ELSE i.status END)=@status)
@@ -174,6 +174,23 @@ public sealed class LibraryManagementController : ControllerBase
     [HttpGet("issues")]
     public Task<IActionResult> Issues([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? memberType = null, [FromQuery] long? profileId = null) =>
         Run("List issues", () => IssueList(collegeId, studentId, bookId, status, false, page, pageSize, memberType, profileId));
+
+    [HttpGet("my-issues")]
+    public Task<IActionResult> MyIssues([FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List faculty library issues", async () =>
+    {
+        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY"), "This endpoint is available to faculty accounts only.", 403);
+        var scopedCollegeId = College(collegeId);
+        Page(page, pageSize);
+        var faculty = await _store.Query("""
+            SELECT faculty_id FROM faculty
+            WHERE user_id=@userId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL
+            LIMIT 2
+            """, new { userId = Actor(), collegeId = scopedCollegeId });
+        LibraryStore.Require(faculty.Count == 1, "Your account is not linked to one active faculty record.", 404);
+        Response.Headers.CacheControl = "no-store";
+        return await IssueList(scopedCollegeId, null, null, null, false, page, pageSize, "Faculty", (long)faculty[0].faculty_id);
+    });
+
     [HttpGet("issues/{id:long}")]
     public Task<IActionResult> Issue(long id, [FromQuery] long collegeId) => Run("Get issue", async () => (object)await _store.One("library_issues", "issue_id", id, College(collegeId)));
     [HttpPost("issues")]
