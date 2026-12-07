@@ -15,12 +15,34 @@ public sealed class SyllabusRepository(IConfiguration configuration) : ISyllabus
           @Portal = 0 OR (s.status = 'Published' AND (
             (@Student = 1 AND EXISTS (
               SELECT 1 FROM students st
-              JOIN student_sections ss ON ss.student_id = st.student_id AND ss.is_active = 1
-              JOIN sections sec ON sec.section_id = ss.section_id
+              JOIN student_section_assignments current_assignment
+                ON current_assignment.student_section_assignment_id = (
+                  SELECT a.student_section_assignment_id
+                  FROM student_section_assignments a
+                  JOIN sections active_section ON active_section.section_id = a.section_id
+                    AND active_section.academic_year_id = a.academic_year_id
+                    AND active_section.college_id = st.college_id AND active_section.status = 1
+                    AND active_section.is_archived = 0 AND active_section.deleted_at IS NULL
+                  JOIN academicyears y ON y.academic_year_id = a.academic_year_id
+                    AND (y.college_id = st.college_id OR y.college_id IS NULL)
+                    AND y.is_archived = 0 AND y.deleted_at IS NULL
+                  WHERE a.student_id = st.student_id AND a.status = 1 AND a.removed_at IS NULL
+                  ORDER BY a.assigned_at DESC, a.student_section_assignment_id DESC
+                  LIMIT 1
+                )
+              JOIN sections sec ON sec.section_id = current_assignment.section_id
+              JOIN semesters sem ON sem.semester_id = sec.semester_id
+                AND sem.academic_year_id = sec.academic_year_id
+                AND (sec.branch_id IS NULL OR sem.branch_id = sec.branch_id)
+                AND sem.status = 1 AND sem.is_archived = 0
+              JOIN branches b ON b.branch_id = sem.branch_id AND b.status = 1 AND b.deleted_at IS NULL
+              JOIN courses c ON c.course_id = b.course_id AND c.college_id = st.college_id
+                AND (sec.course_id IS NULL OR c.course_id = sec.course_id)
+                AND c.status = 1 AND c.deleted_at IS NULL
               WHERE st.user_id = @UserId AND st.college_id = s.college_id
                 AND st.status = 1 AND st.deleted_at IS NULL
-                AND sec.college_id = s.college_id AND sec.status = 1 AND sec.deleted_at IS NULL
-                AND sec.semester_id = s.semester_id AND ss.academic_year_id = s.academic_year_id
+                AND sem.semester_id = s.semester_id AND current_assignment.academic_year_id = s.academic_year_id
+                AND c.course_id = s.course_id AND (s.branch_id IS NULL OR b.branch_id = s.branch_id)
             )) OR (@Student = 0 AND @Faculty = 1 AND EXISTS (
               SELECT 1 FROM faculty f
               LEFT JOIN employee_profiles ep ON ep.employee_profile_id = f.employee_profile_id

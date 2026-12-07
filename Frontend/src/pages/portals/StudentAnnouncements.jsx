@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiStar, FiX } from 'react-icons/fi'
 import { API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi } from '../../api/apiEndpoints'
+import AnnouncementPrintDocuments from '../../components/AnnouncementPrintDocuments'
 import './student-announcements.css'
 
 const TABS = [['all', 'All Announcements'], ['holiday', 'Holidays'], ['important', 'Important'], ['academic', 'Academic'], ['examination', 'Examinations'], ['events', 'Events'], ['general', 'General']]
@@ -92,6 +93,7 @@ function AnnouncementDetails({ record, onClose }) {
     <dl className="sa-detail-grid">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{text(value)}</dd></div>)}</dl>
     <section className="sa-description"><h3>Description</h3><div>{description(record) || <span className="sa-muted">No description provided.</span>}</div></section>
     {files.length > 0 && <section className="sa-attachments"><h3>Attachments</h3>{files.map((file, index) => { const href = fileUrl(file), name = file.fileName || file.originalName || file.name || 'Attachment', size = fileSize(file.fileSize ?? file.sizeBytes ?? file.size); return <article key={file.attachmentId ?? file.id ?? index}><FiFileText /><div><strong>{name}</strong><small>{text(file.fileType || file.contentType || file.extension)}{size ? ` · ${size}` : ''}{file.uploadedAt ? ` · Uploaded ${dateLabel(file.uploadedAt)}` : ''}</small></div>{href ? <div className="sa-file-actions"><a className="sa-button sa-button--small" href={href} target="_blank" rel="noreferrer">View</a><a className="sa-button sa-button--small" href={href} download={name}><FiDownload /> Download</a></div> : <small className="sa-file-unavailable">File unavailable</small>}</article> })}</section>}
+    {norm(category(record)) === 'examination' && <AnnouncementPrintDocuments announcement={record} />}
     <footer><button className="sa-button sa-button--primary" onClick={onClose}>Close</button></footer>
   </section></div>
 }
