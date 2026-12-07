@@ -1,5 +1,5 @@
 /* Authenticated shell adapted from the active CMS Inter shared DashboardLayout. */
-.dashboard-layout { display:flex; width:100vw; max-width:100vw; min-height:100dvh; box-sizing:border-box; background:var(--app-bg); color:var(--text-primary); font-family:var(--font-family); }
+.dashboard-layout { display:flex; width:100%; max-width:100%; min-width:0; min-height:100dvh; box-sizing:border-box; background:var(--app-bg); color:var(--text-primary); font-family:var(--font-family); }
 .dashboard-layout>main { display:flex; flex-direction:column; min-width:0; width:calc(100% - var(--sidebar-width)); margin-left:var(--sidebar-width); background:var(--main-bg); }
 .dashboard-layout.sidebar-collapsed>main { width:calc(100% - var(--sidebar-collapsed-width)); margin-left:var(--sidebar-collapsed-width); }
 .dashboard-layout.sidebar-collapsed>.portal-content { margin-left:var(--sidebar-collapsed-width); }
@@ -44,15 +44,15 @@
 .app-breadcrumb { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:11px; color:var(--text-muted); }
 .app-breadcrumb a { color:var(--brand); text-decoration:none; }
 .app-breadcrumb__item { display:inline-flex; gap:8px; }
-@media (min-width:993px) {
+@media (min-width:992px) {
   .dashboard-header { height:var(--header-height); min-height:var(--header-height); flex:0 0 var(--header-height); flex-wrap:nowrap; gap:10px; padding-block:0; }
   .dashboard-header > .global-search { min-width:0; }
   .dashboard-header__actions { flex:0 0 auto; flex-wrap:nowrap; gap:8px; justify-content:flex-end; }
   .dashboard-header > .global-search { flex:0 1 50%; width:50%; max-width:none; }
 }
-@media(max-width:992px) { .dashboard-layout>main,.dashboard-layout.sidebar-collapsed>main { width:100%; margin-left:0; } .mobile-navigation-toggle { display:grid; } .dashboard-header { padding:8px 12px; gap:8px; flex-wrap:wrap; } .dashboard-header__actions { gap:6px; } .page-content { padding:var(--surface-padding-compact); } }
-@media(min-width:993px) and (max-width:1200px) { .dashboard-header { height:auto; min-height:var(--header-height); flex-wrap:wrap; padding-block:8px; } .dashboard-header__actions { flex:1 1 auto; flex-wrap:wrap; } .dashboard-header__academic-context { flex:1 1 100%; justify-content:flex-end; } }
-@media(max-width:992px) { .dashboard-header__actions { width:100%; margin-left:0; justify-content:flex-end; flex-wrap:wrap; } .dashboard-header__academic-context { flex:1 1 100%; justify-content:flex-end; } }
+@media(max-width:991px) { .dashboard-layout>main,.dashboard-layout.sidebar-collapsed>main { width:100%; margin-left:0; } .mobile-navigation-toggle { display:grid; } .dashboard-header { padding:8px 12px; gap:8px; flex-wrap:wrap; } .dashboard-header__actions { gap:6px; } .page-content { padding:var(--surface-padding-compact); } }
+@media(min-width:992px) and (max-width:1200px) { .dashboard-header { height:auto; min-height:var(--header-height); flex-wrap:wrap; padding-block:8px; } .dashboard-header__actions { flex:1 1 auto; flex-wrap:wrap; } .dashboard-header__academic-context { flex:1 1 100%; justify-content:flex-end; } }
+@media(max-width:991px) { .dashboard-header__actions { width:100%; margin-left:0; justify-content:flex-end; flex-wrap:wrap; } .dashboard-header__academic-context { flex:1 1 100%; justify-content:flex-end; } }
 @media(max-width:600px) { .global-search { max-width:none; } .page-content { gap:var(--space-3); padding:var(--space-3); } .dashboard-header__actions { width:100%; justify-content:space-between; } .dashboard-header__academic-context { flex:1 1 100%; justify-content:stretch; flex-wrap:wrap; } .dashboard-header__academic-context .workspace-context-select--college, .dashboard-header__academic-context .header-academic-year { flex:1 1 190px; width:auto; min-width:0; } .account-menu summary>span:nth-child(2) { display:grid; min-width:0; } .account-menu strong,.account-menu small { max-width:112px; overflow:hidden; text-overflow:ellipsis; } }
 /* ==========================================================================
    Account Menu Dropdown & Header
