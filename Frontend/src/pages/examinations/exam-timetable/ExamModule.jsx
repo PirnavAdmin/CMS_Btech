@@ -12,7 +12,8 @@ import studentServiceImports_default from '../../../services/studentService'
 import facultyServiceImports_default from '../../../services/facultyService'
 import academicServiceImports_default from '../../../services/academicService'
 import { subjectService as subjectServiceImports_subjectService } from '../../../services/subjectService'
-import { createExam as examServiceImports_createExam, createHallAllocation as examServiceImports_createHallAllocation, deleteExam as examServiceImports_deleteExam, deleteHallAllocation as examServiceImports_deleteHallAllocation, examMaster as examServiceImports_examMaster, getAvailableHalls as examServiceImports_getAvailableHalls, getExams as examServiceImports_getExams, getExamSessions as examServiceImports_getExamSessions, getExamTypes as examServiceImports_getExamTypes, getHallAllocations as examServiceImports_getHallAllocations, getHalls as examServiceImports_getHalls, getInvigilationRules as examServiceImports_getInvigilationRules, getInvigilations as examServiceImports_getInvigilations, getStudents as examServiceImports_getStudents, getSubjects as examServiceImports_getSubjects, replaceHalls as examServiceImports_replaceHalls, saveExamSessions as examServiceImports_saveExamSessions, saveExamTypes as examServiceImports_saveExamTypes, saveInvigilationRules as examServiceImports_saveInvigilationRules, saveInvigilations as examServiceImports_saveInvigilations, updateExam as examServiceImports_updateExam, updateHallAllocation as examServiceImports_updateHallAllocation, upsertStudents as examServiceImports_upsertStudents, validateExam as examServiceImports_validateExam } from '../../../services/examService'
+import { expandSubjectMappings } from '../../../utils/subjectApiData.js'
+import { createExam as examServiceImports_createExam, createHallAllocation as examServiceImports_createHallAllocation, deleteExam as examServiceImports_deleteExam, deleteHallAllocation as examServiceImports_deleteHallAllocation, examMaster as examServiceImports_examMaster, getAvailableHalls as examServiceImports_getAvailableHalls, getExams as examServiceImports_getExams, getExamSessions as examServiceImports_getExamSessions, getExamTypes as examServiceImports_getExamTypes, getHallAllocations as examServiceImports_getHallAllocations, getHalls as examServiceImports_getHalls, getInvigilationRules as examServiceImports_getInvigilationRules, getInvigilations as examServiceImports_getInvigilations, getStudents as examServiceImports_getStudents, replaceHalls as examServiceImports_replaceHalls, saveExamSessions as examServiceImports_saveExamSessions, saveExamTypes as examServiceImports_saveExamTypes, saveInvigilationRules as examServiceImports_saveInvigilationRules, saveInvigilations as examServiceImports_saveInvigilations, updateExam as examServiceImports_updateExam, updateHallAllocation as examServiceImports_updateHallAllocation, upsertStudents as examServiceImports_upsertStudents, validateExam as examServiceImports_validateExam } from '../../../services/examService'
 import './ExamModule.css'
 
 // ExamModule screen and private helpers.
@@ -69,7 +70,6 @@ const getHalls = examServiceImports_getHalls
 const getInvigilationRules = examServiceImports_getInvigilationRules
 const getInvigilations = examServiceImports_getInvigilations
 const getStudents = examServiceImports_getStudents
-const getSubjects = examServiceImports_getSubjects
 const replaceHalls = examServiceImports_replaceHalls
 const saveExamSessions = examServiceImports_saveExamSessions
 const saveExamTypes = examServiceImports_saveExamTypes
@@ -176,7 +176,7 @@ function LocalExamModule({ screen }) {
     batches:[...new Set([...examMaster.batches,...getExams().map((exam)=>exam.batch).filter(Boolean),...getStudents().map((student)=>student.batch).filter(Boolean)])],
     semesters:examMaster.semesters,
     sections:examMaster.sections,
-    subjects:examMaster.subjects,
+    subjects:[],
     faculty:examMaster.faculty,
     sessions:getExamSessions().filter((item)=>item.enabled),
   }))
@@ -222,13 +222,13 @@ function LocalExamModule({ screen }) {
     Promise.allSettled(tasks).then((results)=>{
       if(!active)return
       const rows=(index)=>results[index]?.status==='fulfilled'&&Array.isArray(results[index].value)?results[index].value:[]
-      const years=rows(0),departments=rows(1),courses=rows(2),branches=rows(3),semesters=rows(4),sections=rows(5),subjects=rows(6),profiles=rows(7),facultyRows=rows(8)
+      const years=rows(0),departments=rows(1),courses=rows(2),branches=rows(3),semesters=rows(4),sections=rows(5),subjects=rows(6).flatMap(expandSubjectMappings),profiles=rows(7),facultyRows=rows(8)
       const labels=(items,keys)=>items.map((item)=>optionName(item,keys)).filter(Boolean)
       const merged=(current,incoming)=>[...new Set([...incoming,...current].filter(Boolean))]
       const departmentLabels=merged(examMaster.departments,labels(departments,['departmentName','name']))
       const courseLabels=merged(examMaster.courses,labels(courses,['courseName','name']))
       const branchOptions=[...branches.map((item)=>{const department=departments.find((row)=>String(row.id??row.departmentId)===String(item.departmentId));return{id:String(item.id??item.branchId??''),value:String(item.code||item.branchCode||item.name||item.branchName||''),label:String(item.name||item.branchName||item.code||item.branchCode||''),code:String(item.code||item.branchCode||''),departmentId:item.departmentId,courseId:item.courseId,department:optionName(department,['departmentName','name'])||departmentLabels.find((name)=>normalizeText(name)===normalizeText(item.departmentName))||''}}).filter((item)=>item.value),...examMaster.branches.map((code)=>({id:code,value:code,label:code,code,department:getBranchesForDepartment(code)}))]
-      const uniqueBranches=[...new Map(branchOptions.map((item)=>[normalizeText(item.value),item])).values()]
+      const uniqueBranches=[...new Map([...branchOptions].reverse().map((item)=>[normalizeText(item.value),item])).values()]
       const semesterLabels=merged(examMaster.semesters,semesterOptions(semesters))
       const profileData=profiles.map((profile)=>{const academic=profile.academic||{};return{...profile,academic,batch:academic.batchName||academic.batch||profile.batchName||profile.batch||'',section:academic.sectionName||(typeof academic.section==='string'?academic.section:academic.section?.name)||profile.section||''}})
       const batchLabels=merged([...examMaster.batches,...getExams().map((exam)=>exam.batch)],profileData.map((profile)=>profile.batch))
@@ -238,9 +238,10 @@ function LocalExamModule({ screen }) {
         const branch=uniqueBranches.find((item)=>String(item.id)===String(subject.branchId)||normalizeText(item.value)===normalizeText(subject.branch)||normalizeText(item.label)===normalizeText(subject.branchName))
         const course=resolve(courses,subject.courseId,['courseName','name'])
         const department=resolve(departments,subject.departmentId,['departmentName','name'])
-        return{...subject,code:subject.subjectCode||subject.code||'',name:subject.subjectName||subject.name||'',branch:branch?.value||subject.branch||subject.branchCode||'',semester:semesterOptions([subject.semesterName||subject.semester||subject.semesterNumber||subject.semesterId])[0]||'',course:course||subject.course||subject.courseName||'',department:department||subject.department||subject.departmentName||'',type:subject.subjectType||subject.type||'Theory',credits:subject.credits||0,faculty:subject.facultyName||subject.faculty||subject.facultyNames?.[0]||''}
+        const academicYear=resolve(years,subject.academicYearId,['academicYearName','name'])
+        return{...subject,code:subject.subjectCode||subject.code||'',name:subject.subjectName||subject.name||'',branch:branch?.value||subject.branch||subject.branchCode||'',semester:semesterOptions([subject.semesterName||subject.semester||subject.semesterNumber||subject.semesterId])[0]||'',academicYear:academicYear||subject.academicYear||subject.academicYearName||'',courseId:subject.courseId,course:course||subject.course||subject.courseName||'',department:department||subject.department||subject.departmentName||branch?.department||'',type:subject.subjectType||subject.type||'Theory',credits:subject.credits||0,faculty:subject.facultyName||subject.faculty||subject.facultyNames?.[0]||''}
       }).filter((item)=>item.code&&item.name)
-      const allSubjects=[...new Map([...examMaster.subjects,...subjectOptions].map((item)=>[String(item.code||item.subjectCode),item])).values()]
+      const allSubjects=[...new Map(subjectOptions.map((item)=>[String(item.code||item.subjectCode),item])).values()]
       const facultyNames=merged(examMaster.faculty,facultyRows.map((person)=>typeof person==='string'?person:person.fullName||person.facultyName||person.name))
       if(facultyRows.length){setInvigilators(facultyNames);setFacultyDirectory(facultyRows.map((person,index)=>({id:String(person.facultyId||person.id||facultyNames[index]),name:person.fullName||person.facultyName||person.name,department:person.departmentName||person.department?.name||person.department||'',active:!['inactive','disabled'].includes(String(person.status||'active').toLowerCase()),eligible:person.invigilationEligible!==false,onLeave:!!person.onLeave,maxDailyAssignments:Number(person.maxDailyAssignments||person.maxInvigilationPerDay||2)})).filter((person)=>person.name))}
       setMasterOptions({academicYears:merged(examMaster.academicYears,labels(years,['academicYearName','name'])),departments:departmentLabels,courses:courseLabels,branches:uniqueBranches,batches:batchLabels,semesters:semesterLabels,sections:sectionLabels,subjects:allSubjects,faculty:facultyNames,sessions:getExamSessions().filter((item)=>item.enabled)})
@@ -385,7 +386,8 @@ function TimetableGenerator({ exams, masterOptions, onClose, onError, onSaved })
   const generate=()=>{
     onError('')
     if(!scope.department||!scope.branch||!scope.batch||!scope.semester||!scope.section||!session){onError('Complete the department, branch, batch, semester, section and session before generating.');return}
-    const subjects=masterOptions.subjects.filter((subject)=>(!subject.branch||normalizeText(subject.branch)===normalizeText(scope.branch))&&(!subject.semester||normalizeText(subject.semester)===normalizeText(scope.semester))&&(!examType?.subjectTypes?.length||examType.subjectTypes.includes(subject.type)))
+    const selectedBranch=masterOptions.branches.find(item=>normalizeText(item.value||item.label||item.code)===normalizeText(scope.branch))
+    const subjects=masterOptions.subjects.filter((subject)=>(!subject.academicYear||normalizeText(subject.academicYear)===normalizeText(scope.academicYear))&&(!selectedBranch?.courseId||!subject.courseId||String(subject.courseId)===String(selectedBranch.courseId))&&(!subject.department||branchMatchesDepartment({department:subject.department},scope.department))&&(!subject.branch||normalizeText(subject.branch)===normalizeText(scope.branch))&&(!subject.semester||normalizeText(subject.semester)===normalizeText(scope.semester))&&(!examType?.subjectTypes?.length||examType.subjectTypes.includes(subject.type)))
     if(!subjects.length){onError('No eligible subjects were found for this branch, semester and examination type.');return}
     const generated=[];let rejected=0;let dayOffset=0
     for(const subject of subjects){let candidate=null;let attempts=0
@@ -455,12 +457,12 @@ function CreateForm({ exam, isEdit, masterOptions, onSaved, onError, onCancel })
     return next
   })
   const examTypeConfig = getExamTypes().find((type)=>type.name===form.examType)
+  const selectedBranch=masterOptions.branches.find(item=>normalizeText(item.value||item.label||item.code)===normalizeText(form.branch))
   // Subject choices are scoped to the selected branch and semester. Exam type
   // requirements must not hide otherwise valid subjects from this picker.
-  const subjects = [...new Map([
-    ...getSubjects(form.branch, form.semester),
-    ...masterOptions.subjects.filter((subject)=>(!subject.branch||normalizeText(subject.branch)===normalizeText(form.branch))&&(!subject.semester||normalizeText(subject.semester)===normalizeText(form.semester)))
-  ].map((subject)=>[String(subject.code||subject.subjectCode),subject])).values()]
+  const subjects = [...new Map(masterOptions.subjects
+    .filter(subject => (!subject.academicYear || normalizeText(subject.academicYear) === normalizeText(form.academicYear)) && (!selectedBranch?.courseId || !subject.courseId || String(subject.courseId) === String(selectedBranch.courseId)) && (!subject.department || branchMatchesDepartment({ department: subject.department }, form.department)) && (!subject.branch || normalizeText(subject.branch) === normalizeText(form.branch)) && (!subject.semester || normalizeText(subject.semester) === normalizeText(form.semester)))
+    .map(subject => [String(subject.code || subject.subjectCode), subject])).values()]
   const branches = masterOptions.branches.filter((item)=>branchMatchesDepartment(item, form.department))
   const available = getAvailableHalls(form.examDate, form.session, exam?.id)
   const selectedHall = getHalls().find((h) => h.id === form.hallId)
