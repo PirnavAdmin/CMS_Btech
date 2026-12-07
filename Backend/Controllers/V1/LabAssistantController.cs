@@ -42,7 +42,9 @@ public sealed class LabAssistantController(ILabAssistantService service) : Contr
     [HttpPost("stock/{id:long}/requests")]
     public Task<IActionResult> StockRequest(long id, StockRequestInput input, CancellationToken ct) =>
         Run((college, user) => service.StockRequestAsync(college, user, id, input, ct));
-
+    [HttpPost("equipment")]
+    public Task<IActionResult> AddEquipment(AddEquipmentInput input, CancellationToken ct) =>
+    Run((college, user) => service.AddEquipmentAsync(college, user, input, ct));
     [HttpPost("maintenance")]
     [RequestSizeLimit(LabAssistantUploadLimits.MultipartRequestBytes)]
     public Task<IActionResult> Maintenance([FromForm] MaintenanceInput input, CancellationToken ct) =>
