@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { FiChevronLeft, FiChevronRight, FiClock, FiPrinter, FiSearch } from 'react-icons/fi'
 import { profileApi, studentExaminationApi, timetableManagementApi } from '../../api/apiEndpoints'
 import './student-timetable.css'
@@ -94,43 +95,78 @@ function buildGrid(schedule) {
   return { slots, days }
 }
 
-function EntryCard({ row, showTime }) {
+function EntryCard({ row, showTime, isNext }) {
   const lab = isLab(row)
-  return <article className={`st-entry st-entry--${lab ? 'lab' : 'theory'}`}>
+  return <article className={`st-entry st-entry--${lab ? 'lab' : 'theory'}${isNext ? ' st-entry--next' : ''}`}>
     <strong>{row.subjectName || row.subjectCode || row.slotName || 'Class'}</strong>
     {showTime && <span>{time(row.startTime)}–{time(row.endTime)}</span>}
     <span>{room(row) || 'Room to be confirmed'}</span>
     {row.facultyName && <span>{row.facultyName}</span>}
-    <span className="st-sr-only">{lab ? 'Lab' : 'Theory'}</span>
+    <span className="st-sr-only">{isNext ? 'Next class · ' : ''}{lab ? 'Lab' : 'Theory'}</span>
   </article>
 }
 
-function TimetableGrid({ grid, today, filter }) {
+function slotContent(day, slot, filter) {
+  const entries = day.cells.get(slot.start) || []
+  const shown = entries.filter(row => isBreak(row) || filter(row))
+  const continued = !entries.length && [...day.cells.entries()].some(([start, rows]) =>
+    start < slot.start && rows.some(row => !isBreak(row) && time(row.endTime) > slot.start))
+  return {
+    entries, shown, continued,
+    isBreakSlot: shown.length > 0 && shown.every(isBreak),
+  }
+}
+
+function SlotEntries({ day, slot, content, next }) {
+  const { entries, shown, continued } = content
+  if (!shown.length) return <span className="st-free">
+    {entries.length ? 'Filtered' : continued ? 'Continued' : day.available.has(slot.start) ? 'Free Period' : '—'}
+  </span>
+
+  return shown.map((row, index) => isBreak(row)
+    ? <span className="st-break-label" key={row.timetableEntryId ?? index}>
+      {row.slotName || (/lunch/i.test(String(row.slotType || row.entryType)) ? 'Lunch' : 'Break')}
+      {!slot.end && <small> {time(row.startTime)}–{time(row.endTime)}</small>}
+    </span>
+    : <EntryCard key={row.timetableEntryId ?? index} row={row}
+      showTime={!slot.end || entries.length > 1} isNext={row === next} />)
+}
+
+function TimetableGrid({ grid, today, filter, next }) {
   return <div className="st-scroll" role="region" aria-label="Timetable grid" tabIndex={0}>
     <table className="st-grid">
-      <thead><tr><th scope="col">Day</th>{grid.slots.map(slot => <th key={slot.start} scope="col">
+      <thead><tr><th scope="col">Day / Date</th>{grid.slots.map(slot => <th key={slot.start} scope="col">
         <span>{slot.end ? `${slot.start}–${slot.end}` : slot.start}</span>
       </th>)}</tr></thead>
-      <tbody>{grid.days.map(day => <tr key={day.date} className={day.date === today ? 'st-today' : undefined}>
-        <th scope="row">{weekday(day.date)} <span>{utcDay(day.date).getUTCDate()}</span></th>
-        {grid.slots.map(slot => {
-          const entries = day.cells.get(slot.start) || []
-          const shown = entries.filter(row => isBreak(row) || filter(row))
-          const alreadyInSession = entries.length === 0 && [...day.cells.entries()].some(([start, rows]) =>
-            start < slot.start && rows.some(row => time(row.endTime) > slot.start)
-          )
-          return <td key={slot.start} className={shown.length && shown.every(isBreak) ? 'st-break' : undefined}>
-            {shown.length ? shown.map((row, index) => isBreak(row)
-              ? <span className="st-break-label" key={row.timetableEntryId ?? index}>
-                {row.slotName || 'Break'}{!slot.end && <small> {time(row.startTime)}–{time(row.endTime)}</small>}
-              </span>
-              : <EntryCard key={row.timetableEntryId ?? index} row={row} showTime={!slot.end || entries.length > 1} />)
-              : <span className="st-free">{entries.length ? 'Filtered' : alreadyInSession ? 'Continued' : day.available.has(slot.start) ? 'Free' : '—'}</span>}
-          </td>
-        })}
-      </tr>)}</tbody>
+      <tbody>{grid.days.map(day => {
+        const isToday = day.date === today
+        return <tr key={day.date} className={isToday ? 'st-today' : undefined}>
+          <th scope="row"><strong>{weekday(day.date)}</strong><time dateTime={day.date}>{rangeFormatter.format(utcDay(day.date))}</time>
+            {isToday && <span className="st-today-label">Today</span>}
+          </th>
+          {grid.slots.map(slot => {
+            const content = slotContent(day, slot, filter)
+            return <td key={slot.start} className={content.isBreakSlot ? 'st-break' : undefined}>
+              <SlotEntries day={day} slot={slot} content={content} next={next} />
+            </td>
+          })}
+        </tr>
+      })}</tbody>
     </table>
   </div>
+}
+
+function DaySchedule({ grid, filter, next }) {
+  const [day] = grid.days
+  return <ol className="st-day-list" aria-label="Daily timetable">
+    {grid.slots.map(slot => {
+      const content = slotContent(day, slot, filter)
+      return <li key={slot.start} className={content.isBreakSlot ? 'st-break' : undefined}>
+        <span className="st-day-time">{slot.end ? `${slot.start}–${slot.end}` : slot.start}</span>
+        <div><SlotEntries day={day} slot={slot} content={content} next={next} /></div>
+      </li>
+    })}
+  </ol>
 }
 
 function ExamSchedule({ rows }) {
@@ -150,7 +186,8 @@ function ExamSchedule({ rows }) {
 export default function StudentTimetable() {
   const [now, setNow] = useState(() => new Date())
   const [weekOffset, setWeekOffset] = useState(0)
-  const [view, setView] = useState('week')
+  const [view, setView] = useState(() => window.matchMedia?.('(max-width: 600px)').matches ? 'day' : 'week')
+  const [selectedDay, setSelectedDay] = useState(null)
   const [scheduleResult, setScheduleResult] = useState(null)
   const [examResult, setExamResult] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -201,15 +238,16 @@ export default function StudentTimetable() {
   }, [showExams, examAttempt])
 
   const days = schedule?.days
-  const visibleDays = useMemo(() => {
-    if (!days) return []
-    if (view === 'day') return days.filter(day => day.date === today)
-    return days.filter(day => day.date !== end || day.periods.length)
-  }, [days, view, today, end])
+  const dayDate = selectedDay && selectedDay >= start && selectedDay <= end
+    ? selectedDay : weekOffset === 0 ? today : start
+  const weekDays = useMemo(() => days?.filter(day => day.date !== end || day.periods.length) || [], [days, end])
+  const visibleDays = useMemo(() => view === 'day' ? days?.filter(day => day.date === dayDate) || [] : weekDays,
+    [view, days, dayDate, weekDays])
   const allRows = days?.flatMap(day => day.rows) || []
   const grid = useMemo(() => buildGrid(visibleDays), [visibleDays])
   const mapping = allRows.find(row => !isBreak(row)) || {}
   const context = [
+    mapping.courseName || profile?.courseName || profile?.course,
     mapping.branchName || profile?.branchName || profile?.branch,
     mapping.semesterName || profile?.semesterName || profile?.semester,
     mapping.sectionName || profile?.sectionName || profile?.section,
@@ -227,41 +265,63 @@ export default function StudentTimetable() {
     const matchesSection = !studentSection || [row.sectionName, row.sectionCode].some(name => lower(name) === studentSection)
     return active && matchesSection && matchesSearch(row, search)
   }).sort((a, b) => String(a.examDate || '').localeCompare(String(b.examDate || '')) || time(a.startTime).localeCompare(time(b.startTime)))
-  const next = days?.find(day => day.date === today)?.rows.filter(row => !isBreak(row) && time(row.startTime) >= timeFormatter.format(now))
+  const todaySchedule = days?.find(day => day.date === today)
+  const next = todaySchedule?.rows
+    .filter(row => !isBreak(row) && time(row.startTime) >= timeFormatter.format(now))
     .sort((a, b) => time(a.startTime).localeCompare(time(b.startTime)))[0]
   const current = showExams ? exams : schedule
-  const switchView = nextView => {
-    setView(nextView)
-    if (nextView === 'day') setWeekOffset(0)
+  const goToToday = () => {
+    setWeekOffset(0)
+    setSelectedDay(today)
   }
   const changeWeek = direction => {
-    setView('week')
     setWeekOffset(offset => offset + direction)
+    setSelectedDay(null)
   }
+  const dayOptions = weekDays.length ? weekDays.map(day => day.date) : Array.from({ length: 6 }, (_, index) => shiftDay(start, index))
+  const selectableDays = dayOptions.includes(dayDate) ? dayOptions : [...dayOptions, dayDate].sort()
+
+  const weekLabel = rangeFormatter.formatRange(utcDay(start), utcDay(weekDays.at(-1)?.date || shiftDay(start, 5)))
+  const canPrint = Boolean(current && !current.error && (showExams ? examRows.length : grid.slots.length))
+  const scheduleContent = !canPrint ? null
+    : showExams ? <ExamSchedule rows={examRows} />
+      : view === 'day' ? <DaySchedule grid={grid} filter={filter} next={next} />
+        : <TimetableGrid grid={grid} today={today} filter={filter} next={next} />
 
   return <main className="portal-page student-dashboard student-timetable">
     <header className="st-heading">
       <div><h1>My Timetable</h1>{context && <p>{context}</p>}</div>
-      <div className="st-controls">
-        <div className="st-switch" role="group" aria-label="Timetable view">
-          {[['day', 'Today'], ['week', 'Full Week'], ['exams', 'Exam Schedule']].map(([id, label]) =>
-            <button key={id} type="button" aria-pressed={view === id} onClick={() => switchView(id)}>{label}</button>
-          )}
+      {!showExams && weekOffset === 0 && !schedule?.error && <section className="st-next" aria-label="Next class today">
+        <FiClock aria-hidden="true" />
+        <div>
+          <span>Next Class</span>
+          {next ? <>
+            <strong>{next.subjectName || next.subjectCode || 'Class'}</strong>
+            <small>{['Today', [time(next.startTime), time(next.endTime)].filter(Boolean).join('–'), room(next)].filter(Boolean).join(' · ')}</small>
+          </> : <strong>{!schedule ? 'Loading today’s schedule…' : !todaySchedule?.periods.length
+            ? 'No published timetable today' : 'No more classes scheduled today'}</strong>}
         </div>
-        {!showExams && <div className="st-week-nav">
-          <button type="button" aria-label="Previous week" onClick={() => changeWeek(-1)}><FiChevronLeft aria-hidden="true" /></button>
-          <strong>{view === 'day' ? rangeFormatter.format(utcDay(today))
-            : rangeFormatter.formatRange(utcDay(start), utcDay(visibleDays.at(-1)?.date || end))}</strong>
-          <button type="button" aria-label="Next week" onClick={() => changeWeek(1)}><FiChevronRight aria-hidden="true" /></button>
-        </div>}
-      </div>
+      </section>}
     </header>
 
-    {!showExams && weekOffset === 0 && schedule?.days && <section className="st-next" aria-label="Next class today">
-      <strong><FiClock aria-hidden="true" /> Next class today</strong>
-      <span>{next ? [time(next.startTime), next.subjectName || next.subjectCode || 'Class', room(next)].filter(Boolean).join(' · ')
-        : 'No more classes scheduled today'}</span>
-    </section>}
+    <div className="st-toolbar">
+      {!showExams && <div className="st-week-nav">
+        <button type="button" aria-label="Previous week" onClick={() => changeWeek(-1)}><FiChevronLeft aria-hidden="true" /></button>
+        <strong>{weekLabel}</strong>
+        <button type="button" aria-label="Next week" onClick={() => changeWeek(1)}><FiChevronRight aria-hidden="true" /></button>
+        <button className="st-go-today" type="button" onClick={goToToday}>Today</button>
+        {view === 'day' && <label><span className="st-sr-only">Timetable day</span>
+          <select value={dayDate} onChange={event => setSelectedDay(event.target.value)}>
+            {selectableDays.map(date => <option key={date} value={date}>{weekday(date)} · {rangeFormatter.format(utcDay(date))}</option>)}
+          </select>
+        </label>}
+      </div>}
+      <div className="st-switch" role="group" aria-label="Timetable view">
+        {[['week', 'Week'], ['day', 'Day'], ['exams', 'Exam Schedule']].map(([id, label]) =>
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>
+        )}
+      </div>
+    </div>
 
     <section className="st-schedule" aria-label={showExams ? 'Exam schedule' : 'Class and lab timetable'}>
       <div className="st-filters">
@@ -278,7 +338,7 @@ export default function StudentTimetable() {
           </select></label>
         </>}
         <button type="button" onClick={() => { setQuery(''); setSubject(''); setType('') }} disabled={!query && !subject && !type}>Clear filters</button>
-        <button type="button" onClick={() => window.print()}><FiPrinter aria-hidden="true" /> Print / PDF</button>
+        <button type="button" disabled={!canPrint} onClick={() => window.print()}><FiPrinter aria-hidden="true" /> Print / PDF</button>
       </div>
 
       {!current ? <p className="st-state" role="status">Loading {showExams ? 'exams' : 'timetable'}…</p>
@@ -286,15 +346,22 @@ export default function StudentTimetable() {
           <span>{current.error}</span>
           <button type="button" onClick={() => showExams ? setExamAttempt(value => value + 1) : setAttempt(value => value + 1)}>Retry</button>
         </div>
-          : showExams ? (examRows.length ? <ExamSchedule rows={examRows} />
-            : <p className="st-state">No exams match this view.</p>)
-            : grid.slots.length ? <TimetableGrid grid={grid} today={today} filter={filter} />
-              : <p className="st-state">No classes are scheduled {view === 'day' ? 'today' : 'this week'}.</p>}
+        : scheduleContent || <p className="st-state">{showExams ? 'No exams match this view.'
+          : `No published timetable for ${view === 'day' ? 'this day' : 'this week'}.`}</p>}
     </section>
 
     {!showExams && !!grid.slots.length && <ul className="st-legend" aria-label="Timetable legend">
       <li><span className="st-entry--theory" aria-hidden="true" /> Theory</li>
       <li><span className="st-entry--lab" aria-hidden="true" /> Lab</li>
     </ul>}
+    {canPrint && createPortal(
+      <section className="student-timetable student-timetable-print">
+        <h1>{showExams ? 'Exam Schedule' : 'My Timetable'}</h1>
+        {context && <p>{context}</p>}
+        {!showExams && <p>{view === 'day' ? `${weekday(dayDate)} · ${rangeFormatter.format(utcDay(dayDate))}` : weekLabel}</p>}
+        {scheduleContent}
+      </section>,
+      document.body,
+    )}
   </main>
 }

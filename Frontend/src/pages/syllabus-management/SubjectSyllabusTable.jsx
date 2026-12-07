@@ -1,6 +1,6 @@
 ﻿import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpenCheck, CheckCircle2, Circle, Download, Eye, FileSpreadsheet, FileText, Info, MoreVertical, Pencil, Plus, Upload, X } from 'lucide-react'
+import { Archive, BookOpenCheck, CheckCircle2, Circle, Clock3, Download, Eye, FileSpreadsheet, FileText, Info, MoreVertical, Pencil, Plus, Replace, Upload, X } from 'lucide-react'
 import { formatFileSize, SYLLABUS_ACCEPT, SYLLABUS_MAX_FILE_SIZE, validateSyllabusFile } from './syllabusFiles.js'
 
 export default function SubjectSyllabusTable({ rows, hasMappings, loading, error, heading, tabs, bulkRequest = 0, onBulkSelection, onRetry, canCreate, canEdit, canUpload, canDownload, canPublish, canArchive, onCreate, onUpload, onView, onEdit, onDownload, onDocument, onReplace, onPublish, onArchive, onHistory, onBatch, onBatchComplete }) {
@@ -39,14 +39,14 @@ export default function SubjectSyllabusTable({ rows, hasMappings, loading, error
             <button type="button" disabled={row.unavailable || !(row.target ? canEdit : canCreate)} onClick={() => row.content ? onEdit(row) : onCreate(row)}><Pencil size={14} />Create/Edit Syllabus</button>
             <button type="button" disabled={row.unavailable || !canUpload} onClick={() => onUpload(row)}><Upload size={14} />Upload Syllabus</button>
             <button type="button" aria-label={'View syllabus for ' + row.name} disabled={!row.content && !row.documents.length} onClick={() => onView(row)}><Eye size={15} /></button>
-            <details className="syllabus-subject-actions"><summary aria-label={'More actions for ' + row.name}><MoreVertical size={15} /></summary><div onClick={event => { if (event.target.closest('button')) event.currentTarget.parentElement.open = false }}>
-              <small>{row.type} &middot; {row.updated}</small>
-              {(row.content || row.documents.length > 0) && <button type="button" onClick={() => onView(row)}>Preview Syllabus</button>}
-              {canDownload && row.documents.length > 0 && <button type="button" onClick={() => onDownload(row.documents[0], true)}>Download Document</button>}
-              {canEdit && row.target && (row.target.documents || row.target.Documents || []).length > 0 && <button type="button" onClick={() => onReplace(row)}>Replace Document</button>}
-              {canPublish && row.publishable && <button type="button" onClick={() => onPublish(row)}>Publish Syllabus</button>}
-              {(row.target || row.archive) && <button type="button" onClick={() => onHistory(row)}>Version History</button>}
-              {canArchive && row.target && <button type="button" onClick={() => onArchive(row)}>Archive Syllabus</button>}
+            <details className="syllabus-subject-actions"><summary aria-label={'More actions for ' + row.name}><MoreVertical size={15} /></summary><div className="syllabus-subject-actions__menu" onClick={event => { if (event.target.closest('button')) event.currentTarget.parentElement.open = false }}>
+              <div className="syllabus-subject-actions__context"><span>{row.type || 'Syllabus'}</span><span>{row.updated}</span></div>
+              {(row.content || row.documents.length > 0) && <button type="button" onClick={() => onView(row)}><Eye size={15} />Preview Syllabus</button>}
+              {canDownload && row.documents.length > 0 && <button type="button" onClick={() => onDownload(row.documents[0], true)}><Download size={15} />Download Document</button>}
+              {canEdit && row.target && (row.target.documents || row.target.Documents || []).length > 0 && <button type="button" onClick={() => onReplace(row)}><Replace size={15} />Replace Document</button>}
+              {canPublish && row.publishable && <button type="button" onClick={() => onPublish(row)}><Upload size={15} />Publish Syllabus</button>}
+              {(row.target || row.archive) && <button type="button" onClick={() => onHistory(row)}><Clock3 size={15} />Version History</button>}
+              {canArchive && row.target && <button type="button" className="is-danger" onClick={() => onArchive(row)}><Archive size={15} />Archive Syllabus</button>}
             </div></details>
           </div></td>
         </tr>)}</tbody>

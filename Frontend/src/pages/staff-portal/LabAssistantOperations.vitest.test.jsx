@@ -12,6 +12,9 @@ vi.mock('../../api/apiEndpoints.js', () => ({
   blobRequest: vi.fn(),
 }))
 
+const today = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date())
 const workspace = {
   laboratories: [{ id: 12, name: 'Chemistry Lab', room: 'CH-12', capacity: 30 }],
   timetable: [],
@@ -19,11 +22,17 @@ const workspace = {
   maintenance: [],
   stock: [{ id: 9, classroomId: 12, item: 'Gloves', available: 4, status: 'In Stock' }],
   stockRequests: [],
-  practicals: [],
+  practicals: [{ id: 41, date: today(), classroomId: 12, subject: 'Water Quality Practical', batch: 'CHEM-A', faculty: 'Dr. Rao', lab: 'Chemistry Lab', time: '09:00 - 10:00', students: 32, requiredSystems: 0, materials: ['Sample bottles'], checklist: ['Verify microscope'], checked: [], status: 'Preparation Pending', remarks: '' }],
   safety: [{ id: 30, classroomId: 12, item: 'Fire extinguisher', area: 'Chemistry Lab' }],
   safetyHistory: [],
 }
+const workspaceTemplate = {
+  ...workspace,
+  timetable: [{ id: 41, date: today(), classroomId: 12, day: new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(new Date()), time: '09:00 - 10:00', startTime: '09:00:00', endTime: '10:00:00', subject: 'Water Quality Practical', batch: 'CHEM-A', faculty: 'Dr. Rao', lab: 'Chemistry Lab', students: 32, status: 'Scheduled' }],
+  practicals: [{ id: 41, date: today(), classroomId: 12, subject: 'Water Quality Practical', batch: 'CHEM-A', faculty: 'Dr. Rao', lab: 'Chemistry Lab', time: '09:00 - 10:00', students: 32, requiredSystems: 0, materials: ['Sample bottles'], checklist: ['Verify microscope'], checked: [], status: 'Preparation Pending', remarks: '' }],
+}
 
+let currentWorkspace
 beforeEach(() => {
   Object.defineProperty(window, 'localStorage', { configurable: true, value: {
     getItem: key => storage.has(key) ? storage.get(key) : null,
@@ -32,7 +41,19 @@ beforeEach(() => {
   } })
   window.localStorage.removeItem('cms-lab-assistant-local-timetable-v1:50')
   window.localStorage.removeItem('cms-lab-assistant-local-timetable-v1:50:demo-weeks')
-  mocks.request.mockImplementation(async path => ({ data: path.includes('/workspace?') ? workspace : { id: 3 } }))
+  currentWorkspace = structuredClone(workspace)
+  mocks.request.mockImplementation(async (path, options = {}) => {
+    if (path.includes('/workspace?')) return { data: currentWorkspace }
+    if (path.endsWith('/checklist')) {
+      const input = JSON.parse(options.body)
+      currentWorkspace.practicals = (currentWorkspace.practicals || []).map(row => row.id === 41 ? {
+        ...row, checked: input.checked, remarks: input.remarks || '',
+        status: input.completed ? 'Completed' : input.checked.includes('Verify microscope') ? 'Ready' : 'In Preparation',
+      } : row)
+      return { data: { id: 41, checked: input.checked } }
+    }
+    return { data: { id: 3 } }
+  })
 })
 afterEach(() => {
   cleanup()
@@ -203,4 +224,62 @@ it('uses labeled demo laboratories and shows the complete Monday-to-Saturday sam
   const modal = within(screen.getByRole('dialog', { name: 'Edit Timetable Session' }))
   expect(modal.getByLabelText('Faculty').value).toBe('Ramesh Reddy')
   expect(modal.getByLabelText('Laboratory').value).toBe('demo-lab-programming-1')
+})
+
+it('shows today\'s live timetable session and persists its server-configured preparation checklist', async () => {
+  currentWorkspace = structuredClone(workspaceTemplate)
+  openLab('practical-support')
+  await screen.findByRole('heading', { name: 'Water Quality Practical' })
+  expect(screen.getByText(/CHEM-A/)).toBeTruthy()
+  expect(screen.getByText(/Dr\. Rao/)).toBeTruthy()
+  expect(screen.getByText(/Room CH-12/)).toBeTruthy()
+  expect(screen.getByText('Sample bottles')).toBeTruthy()
+  expect(screen.getByRole('link', { name: /View Lab Timetable/ }).getAttribute('href')).toBe('/staff-portal/lab-timetable')
+  expect(screen.getByText('Pending')).toBeTruthy()
+
+  fireEvent.click(screen.getByLabelText('Verify microscope'))
+  await screen.findByText('Practical preparation saved.')
+  expect(mocks.request).toHaveBeenCalledWith('/api/v1/lab-assistant/practicals/41/checklist', expect.objectContaining({
+    method: 'PUT',
+    body: JSON.stringify({ date: today(), checked: ['Verify microscope'], completed: undefined, remarks: '' }),
+  }))
+  expect(screen.getByText('Ready')).toBeTruthy()
+})
+
+it('uses the existing maintenance endpoint for an equipment issue from a practical session', async () => {
+  currentWorkspace = structuredClone(workspaceTemplate)
+  openLab('practical-support')
+  await screen.findByRole('heading', { name: 'Water Quality Practical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Report equipment issue' }))
+  fireEvent.change(screen.getByLabelText('Equipment'), { target: { value: '7' } })
+  fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Microscope focus is stuck.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit request' }))
+  await screen.findByText('Maintenance request submitted.')
+  const [, request] = mocks.request.mock.calls.find(([path]) => path === '/api/v1/lab-assistant/maintenance')
+  expect(request.body.get('equipmentId')).toBe('7')
+  expect(request.body.get('description')).toContain('Water Quality Practical')
+  expect(request.body.get('description')).toContain('Microscope focus is stuck.')
+})
+
+it('shows live timetable sessions in daily and weekday-grouped views and explains that Lab Incharge writes are unavailable', async () => {
+  currentWorkspace = structuredClone(workspaceTemplate)
+  openLab('lab-timetable')
+  await screen.findByRole('heading', { name: 'Lab Timetable' })
+  expect((await screen.findAllByText('Water Quality Practical')).length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Add Timetable' }))
+  const modal = within(screen.getByRole('dialog', { name: 'Add Timetable Session' }))
+  expect(modal.getByText(/Sessions created here are stored locally/)).toBeTruthy()
+  fireEvent.click(modal.getByRole('button', { name: 'Cancel' }))
+  fireEvent.change(screen.getByLabelText('View'), { target: { value: 'weekly' } })
+  const calendar = await screen.findByLabelText('Weekly laboratory timetable')
+  await waitFor(() => expect(calendar.textContent).toContain('Water Quality Practical'))
+  expect(mocks.request.mock.calls.some(([path]) => path.includes('days=7'))).toBe(true)
+})
+
+it('shows a live timetable empty state without creating practical records', async () => {
+  currentWorkspace = { ...currentWorkspace, timetable: [], practicals: [] }
+  openLab('practical-support')
+  await screen.findByRole('heading', { name: 'No practical sessions scheduled today' })
+  expect(screen.getAllByRole('link', { name: /View Lab Timetable/ })).toHaveLength(1)
+  expect(screen.queryByText('Water Quality Practical')).toBeNull()
 })

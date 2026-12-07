@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { isSectionAssignmentPending, sectionPendingTitle, sectionPendingDetail } from './studentAcademicStatus.js'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { authenticatedRequest, API_BASE_URL, profileApi } from '../../api/apiEndpoints.js'
 import { syllabusApi } from '../../services/syllabusApi.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
-import { BookOpen, Download, GraduationCap, Layers3, Award, Clock3, CircleCheck, RefreshCw, FileText, Search } from 'lucide-react'
+import { dateOnly } from '../../utils/semesterUtils.js'
+import { BookOpen, Download, GraduationCap, Layers3, Award, ChevronDown, CircleCheck, Clock3, ExternalLink, RefreshCw, FileText, Search, X } from 'lucide-react'
 import './SyllabusPortalView.css'
 
 const value = (row, ...keys) => {
@@ -14,25 +16,49 @@ const value = (row, ...keys) => {
 }
 const unwrap = result => result?.data ?? result
 const friendlyError = error => error?.status === 401 ? 'Your session has expired. Sign in again.' : error?.status === 403 ? 'Your account cannot access these academic records.' : error?.message || 'Syllabus information could not be loaded.'
-const monthYear = date => {
-  if (!date) return ''
-  const parsed = new Date(date)
-  return Number.isNaN(parsed.getTime()) ? '' : new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(parsed)
-}
-
 export default function SyllabusPortalView({ role = 'student' }) {
-  return role === 'student' ? <StudentSyllabusDashboard role={role} /> : <PublishedSyllabusLibrary role={role} />
+  return role === 'student' ? <StudentSyllabusDashboard /> : <PublishedSyllabusLibrary role={role} />
 }
 
-function StudentSyllabusDashboard({ role }) {
+const formatFileSize = bytes => {
+  if (bytes === '' || !Number.isFinite(Number(bytes))) return ''
+  const size = Number(bytes)
+  return size >= 1024 * 1024 ? `${(size / (1024 * 1024)).toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB`
+}
+const previewTypes = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const fileName = document => value(document, 'fileName', 'originalFileName', 'name') || 'Syllabus document'
+const fileType = document => String(value(document, 'contentType')).toLowerCase().split(';')[0]
+const studentDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
+const fileDate = date => {
+  const parsed = new Date(date || '')
+  return Number.isNaN(parsed.getTime()) ? '' : studentDate.format(parsed)
+}
+
+function StudentSyllabusDashboard() {
   const collegeId = selectedCollegeId()
   const [state, setState] = useState({ loading: true, profile: null, subjects: [], scope: null, syllabi: [], error: '' })
-  const [semester, setSemester] = useState(1)
-  const [downloading, setDownloading] = useState('')
-  const [downloadError, setDownloadError] = useState('')
+  const [search, setSearch] = useState('')
+  const [expanded, setExpanded] = useState('')
+  const [pending, setPending] = useState(null)
+  const [toast, setToast] = useState(null)
+  const [preview, setPreview] = useState(null)
+  const previewDialog = useRef(null)
+  const fileRequest = useRef(false)
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  useEffect(() => {
+    if (!preview) return
+    previewDialog.current?.showModal()
+    return () => URL.revokeObjectURL(preview.url)
+  }, [preview])
 
   const load = useCallback(async () => {
-    setState(current => ({ ...current, loading: true, error: '' }))
+    setState(current => ({ ...current, loading: true, error: '', sectionPending: false }))
     try {
       const [profile, subjectResponse] = await Promise.all([
         profileApi.getProfile(),
@@ -41,80 +67,195 @@ function StudentSyllabusDashboard({ role }) {
       const data = unwrap(subjectResponse)
       const scope = subjectResponse?.academicScope ?? data?.academicScope ?? null
       const subjects = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []
+      const semesterId = value(scope, 'semesterId')
+      if (!semesterId) throw new Error('Could not verify your assigned semester.')
       const syllabi = await syllabusApi.listPublished({
         collegeId,
         academicYearId: value(scope, 'academicYearId') || undefined,
         courseId: value(scope, 'courseId') || undefined,
         branchId: value(scope, 'branchId') || undefined,
-        semesterId: value(scope, 'semesterId') || undefined,
+        semesterId,
       })
-      const currentSemester = Number(value(scope, 'semesterNumber'))
-      setSemester(currentSemester >= 1 && currentSemester <= 8 ? currentSemester : 1)
       setState({ loading: false, profile, subjects, scope, syllabi: Array.isArray(syllabi) ? syllabi : [], error: '' })
     } catch (error) {
-      setState(current => ({ ...current, loading: false, error: friendlyError(error) }))
+      const sectionPending = isSectionAssignmentPending(error)
+      setState(current => ({ ...current, loading: false, subjects: [], scope: null, syllabi: [],
+        sectionPending, error: sectionPending ? '' : friendlyError(error) }))
     }
   }, [collegeId])
   useEffect(() => { load() }, [load])
 
-  const actualSemester = Number(value(state.scope, 'semesterNumber')) || semester
-  const visibleSubjects = semester === actualSemester ? state.subjects : []
-  const rows = useMemo(() => visibleSubjects.map(subject => {
-    const subjectId = value(subject, 'subjectId', 'id')
-    const record = state.syllabi.find(item => Number(value(item, 'subjectId')) === Number(subjectId) && Number(value(item, 'semesterId')) === Number(value(state.scope, 'semesterId')))
-    const document = (value(record, 'documents', 'files') || []).find(file => value(file, 'documentId', 'id', 'fileId'))
-    return { subject, record, document }
-  }), [visibleSubjects, state.syllabi, state.scope])
-  const credits = visibleSubjects.reduce((sum, subject) => sum + (Number(value(subject, 'credits')) || 0), 0)
-  const academicYear = value(state.scope, 'academicYearName') || value(state.profile, 'academicYear') || 'Academic year unavailable'
-  const course = value(state.profile, 'course') || value(state.profile, 'courseName') || 'Course unavailable'
-  const branch = value(state.profile, 'branch') || value(state.profile, 'department')
-  const title = `Semester ${semester} Syllabus`
+  const semesterNumber = value(state.scope, 'semesterNumber')
+  const semesterLabel = value(state.scope, 'semesterName') || (semesterNumber ? `Semester ${semesterNumber}` : '')
+  const syllabusHeading = semesterLabel ? `${semesterLabel} Syllabus` : 'Current Semester Syllabus'
+  const startDate = dateOnly(value(state.scope, 'semesterStartDate'))
+  const endDate = dateOnly(value(state.scope, 'semesterEndDate'))
+  const durationDays = startDate && endDate && startDate <= endDate
+    ? (Date.parse(endDate) - Date.parse(startDate)) / 86400000 + 1
+    : null
+  const subjects = state.subjects
+  const rows = useMemo(() => {
+    const latestBySubject = new Map()
+    const semesterId = String(value(state.scope, 'semesterId'))
+    for (const record of state.syllabi) {
+      const subjectId = String(value(record, 'subjectId'))
+      if (!subjectId || !semesterId || String(value(record, 'semesterId')) !== semesterId ||
+          String(value(record, 'status')).trim().toLowerCase() !== 'published') continue
+      const publishedAt = Date.parse(value(record, 'publishedAt')) || 0
+      const syllabusId = String(value(record, 'syllabusId', 'id'))
+      const previous = latestBySubject.get(subjectId)
+      if (previous && (previous.publishedAt > publishedAt ||
+          (previous.publishedAt === publishedAt && previous.syllabusId.localeCompare(syllabusId, undefined, { numeric: true }) >= 0))) continue
+      latestBySubject.set(subjectId, { record, publishedAt, syllabusId })
+    }
 
-  const download = async (document, subject) => {
-    const id = value(document, 'documentId', 'id', 'fileId')
-    if (!id) return
-    setDownloading(String(id)); setDownloadError('')
+    return subjects.flatMap(subject => {
+      const id = String(value(subject, 'subjectId', 'id'))
+      const latest = latestBySubject.get(id)
+      if (!latest) return []
+      const documents = value(latest.record, 'documents', 'files')
+      if (!Array.isArray(documents)) return []
+      const files = new Map()
+      for (const document of documents) {
+        const documentId = String(value(document, 'documentId', 'id', 'fileId'))
+        if (documentId && !files.has(documentId)) files.set(documentId, { id: documentId, document, record: latest.record })
+      }
+      return files.size ? [{ id, subject, files: [...files.values()], publishedAt: latest.publishedAt }] : []
+    }).sort((a, b) => b.publishedAt - a.publishedAt)
+  }, [subjects, state.syllabi, state.scope])
+
+  const term = search.trim().toLowerCase()
+  const filteredRows = rows.filter(({ subject }) =>
+    [value(subject, 'subjectCode'), value(subject, 'subjectName', 'name')].join(' ').toLowerCase().includes(term))
+  const credits = subjects.reduce((sum, subject) => sum + (Number(value(subject, 'credits')) || 0), 0)
+  const academicYear = value(state.scope, 'academicYearName') || value(state.profile, 'academicYear', 'academicYearName')
+  const course = value(state.profile, 'course', 'courseName')
+  const branch = value(state.profile, 'branch', 'branchName')
+
+  const openFile = async ({ id, document }, action) => {
+    if (fileRequest.current) return
+    fileRequest.current = true
+    setPending({ id, action })
+    setToast(null)
+    const name = fileName(document)
     try {
-      const { blob, disposition } = await syllabusApi.downloadDocument(id, { collegeId, portal: true })
-      const objectUrl = URL.createObjectURL(blob)
+      const { blob, contentType } = await syllabusApi.downloadDocument(id, { collegeId, portal: true })
+      if (action === 'preview') {
+        const type = String(contentType || blob.type).toLowerCase().split(';')[0].trim()
+        if (!previewTypes.has(type)) throw new Error('Preview is unavailable for this file. Use Download to open it.')
+        const previewBlob = blob.type === type ? blob : new Blob([blob], { type })
+        setPreview({ url: URL.createObjectURL(previewBlob), name, type })
+        return
+      }
+      const url = URL.createObjectURL(blob)
       const anchor = window.document.createElement('a')
-      const dispositionName = disposition.match(/filename\*?=(?:UTF-8''|"?)([^";]+)/i)?.[1]
-      anchor.href = objectUrl
-      anchor.download = value(document, 'fileName', 'originalFileName', 'name') || decodeURIComponent(dispositionName || '') || `${value(subject, 'subjectCode') || 'syllabus'}.pdf`
-      window.document.body.appendChild(anchor); anchor.click(); anchor.remove()
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
-    } catch (error) { setDownloadError(friendlyError(error)) }
-    finally { setDownloading('') }
+      anchor.href = url
+      anchor.download = name
+      window.document.body.appendChild(anchor)
+      try { anchor.click() }
+      finally {
+        anchor.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      }
+      setToast({ kind: 'success', title: 'Download started', name })
+    } catch (error) {
+      setToast({ kind: 'error', title: action === 'download' ? 'Download failed' : 'Preview unavailable', name: friendlyError(error) })
+    } finally {
+      fileRequest.current = false
+      setPending(null)
+    }
   }
 
-  return <section className="portal-syllabus-page" aria-labelledby="portal-syllabus-title">
+  return <section className="portal-syllabus-page student-syllabus-redesign" aria-labelledby="portal-syllabus-title">
     <header className="portal-syllabus-header">
-      <div className="portal-syllabus-title"><span className="portal-syllabus-book"><BookOpen size={22} /></span><div><h1 id="portal-syllabus-title">Syllabus</h1><p>View and download your academic syllabus.</p></div></div>
-      <div className="portal-syllabus-course"><GraduationCap size={22} /><div><strong>{course}{branch ? ` – ${branch}` : ''}</strong><span>Academic Year: {academicYear}</span></div></div>
+      <div className="portal-syllabus-title">
+        <span className="portal-syllabus-book"><BookOpen size={22} /></span>
+        <div><h1 id="portal-syllabus-title">Syllabus</h1>
+          <p>{[course, branch, academicYear && `Academic Year ${academicYear}`].filter(Boolean).join(' · ')}</p>
+        </div>
+      </div>
     </header>
 
-    <nav className="portal-syllabus-tabs" aria-label="Choose semester">
-      {Array.from({ length: 8 }, (_, index) => index + 1).map(number => <button type="button" key={number} className={semester === number ? 'is-active' : ''} aria-pressed={semester === number} onClick={() => { setSemester(number); setDownloadError('') }}>Semester {number}</button>)}
-    </nav>
+    <div className="portal-syllabus-metrics">
+      <article className="tone-violet"><span><BookOpen size={17} /></span><div><small>Total Subjects</small><strong>{state.loading || state.error || state.sectionPending ? '—' : subjects.length}</strong></div></article>
+      <article className="tone-mint"><span><Award size={17} /></span><div><small>Total Credits</small><strong>{state.loading || state.error || state.sectionPending ? '—' : credits}</strong></div></article>
+      <article className="tone-amber">
+        <span><Clock3 size={17} /></span>
+        <div><small>Duration</small>
+          <strong>{state.loading || state.error || state.sectionPending ? '—' : durationDays ? `${durationDays} ${durationDays === 1 ? 'day' : 'days'}` : 'Not scheduled'}</strong>
+          {durationDays && <small>{fileDate(startDate)} – {fileDate(endDate)}</small>}
+        </div>
+      </article>
+      <article className="tone-green"><span><CircleCheck size={17} /></span><div><small>Syllabi Available</small><strong>{state.loading || state.error || state.sectionPending ? '—' : `${rows.length} of ${subjects.length}`}</strong></div></article>
+    </div>
 
     <section className="portal-syllabus-panel" aria-labelledby="portal-syllabus-semester-title">
-      <header className="portal-syllabus-panel-heading"><h2 id="portal-syllabus-semester-title"><Layers3 size={18} />{title}</h2><span className="portal-syllabus-year">Academic Year: {academicYear}</span></header>
-      <div className="portal-syllabus-metrics">
-        <article className="tone-violet"><span><BookOpen size={17} /></span><div><small>Total Subjects</small><strong>{visibleSubjects.length}</strong></div></article>
-        <article className="tone-mint"><span><Award size={17} /></span><div><small>Total Credits</small><strong>{credits}</strong></div></article>
-        <article className="tone-amber"><span><Clock3 size={17} /></span><div><small>Duration</small><strong>{monthYear(state.syllabi.find(row => Number(value(row, 'semesterId')) === Number(value(state.scope, 'semesterId')))?.effectiveDate) || 'Not provided'}</strong></div></article>
-        <article className="tone-green"><span><CircleCheck size={17} /></span><div><small>Status</small><strong>{state.loading ? 'Loading' : state.syllabi.some(row => Number(value(row, 'semesterId')) === Number(value(state.scope, 'semesterId'))) ? 'Active' : 'Unavailable'}</strong></div></article>
-      </div>
-      {state.error && <div className="portal-syllabus-feedback" role="alert">{state.error}<button type="button" onClick={load} disabled={state.loading}><RefreshCw size={14} /> Retry</button></div>}
-      {downloadError && <p className="portal-syllabus-download-error" role="alert">{downloadError}</p>}
-      {state.loading ? <p className="portal-syllabus-empty" role="status">Loading your academic syllabus…</p> : semester !== actualSemester ? <p className="portal-syllabus-empty">Your account can view syllabus records for its currently assigned semester ({actualSemester}) only.</p> : rows.length === 0 ? <p className="portal-syllabus-empty">No subjects are assigned to this semester yet.</p> : <div className="portal-syllabus-table-scroll"><table className="portal-syllabus-table"><thead><tr><th scope="col">S.No</th><th scope="col">Subject Code</th><th scope="col">Subject Name</th><th scope="col">Credits</th><th scope="col">Download</th></tr></thead><tbody>{rows.map(({ subject, document }, index) => {
-        const id = String(value(document, 'documentId', 'id', 'fileId') || '')
-        const name = value(subject, 'subjectName', 'name') || 'Subject'
-        return <tr key={value(subject, 'subjectId', 'id') || index}><td>{index + 1}</td><td>{value(subject, 'subjectCode') || '—'}</td><td>{name}</td><td>{value(subject, 'credits') || 0}</td><td><button type="button" className="portal-syllabus-download" disabled={!id || downloading === id} onClick={() => download(document, subject)}>{downloading === id ? <><span className="portal-syllabus-spinner" />Preparing</> : <><Download size={14} />{id ? 'Download' : 'Unavailable'}</>}</button></td></tr>
-      })}</tbody></table></div>}
-      <span className="portal-syllabus-role-note">Showing published documents available to this {role} account. Documents are limited to your assigned college and academic section.</span>
+      <header className="portal-syllabus-panel-heading"><h2 id="portal-syllabus-semester-title"><Layers3 size={18} />{syllabusHeading}</h2></header>
+      {state.loading ? <p className="portal-syllabus-empty" role="status">Loading your academic syllabus…</p>
+        : state.error ? <div className="portal-syllabus-feedback" role="alert">{state.error}<button type="button" onClick={load}><RefreshCw size={14} /> Retry</button></div>
+        : state.sectionPending ? <div className="portal-syllabus-empty" role="status"><strong>{sectionPendingTitle}</strong><p>{sectionPendingDetail}</p></div>
+        : !rows.length ? <p className="portal-syllabus-empty">{subjects.length
+          ? 'No published syllabus files are available for this semester yet.'
+          : 'No subjects are assigned to this semester yet.'}</p>
+        : <>
+          <div className="student-syllabus-toolbar">
+            <label><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by subject name or code" aria-label="Search by subject name or code" /></label>
+          </div>
+          {filteredRows.length === 0 ? <p className="portal-syllabus-empty">No published syllabi match your search.</p>
+            : <div className="portal-syllabus-table-scroll"><table className="portal-syllabus-table">
+              <thead><tr>{['Code', 'Subject', 'Credits', 'Files'].map(heading => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
+              <tbody>{filteredRows.map(({ id, subject, files }, index) => {
+                const code = value(subject, 'subjectCode') || '—'
+                const name = value(subject, 'subjectName', 'name') || 'Subject'
+                const rowKey = id || `${code}-${index}`
+                const isExpanded = expanded === rowKey
+                return <Fragment key={rowKey}>
+                  <tr className={isExpanded ? 'student-syllabus-expanded' : undefined}>
+                    <td><strong>{code}</strong></td><td>{name}</td><td>{value(subject, 'credits') || 0}</td>
+                    <td><button type="button" className="student-syllabus-link" aria-expanded={isExpanded}
+                      aria-label={`${isExpanded ? 'Hide' : 'View'} files for ${name} (${files.length})`}
+                      onClick={() => setExpanded(isExpanded ? '' : rowKey)}>
+                      {isExpanded ? 'Hide files' : `View files (${files.length})`} <ChevronDown size={15} />
+                    </button></td>
+                  </tr>
+                  {isExpanded && <tr className="student-syllabus-file-row"><td colSpan={4}><ul>
+                    {files.map(file => {
+                      const { id: documentId, document, record } = file
+                      const name = fileName(document)
+                      const typeLabel = name.includes('.') ? name.split('.').pop().toUpperCase() : ''
+                      const version = value(record, 'version', 'versionNumber')
+                      const meta = [typeLabel, formatFileSize(value(document, 'fileSize')), version && `Version ${version}`].filter(Boolean).join(' · ')
+                      const updated = fileDate(value(document, 'updatedAt', 'createdAt') || value(record, 'updatedAt', 'publishedAt'))
+                      const isPending = pending?.id === documentId
+                      return <li key={documentId}>
+                        <FileText size={20} aria-hidden="true" />
+                        <div className="student-syllabus-file-name"><strong>{name}</strong>{meta && <small>{meta}</small>}</div>
+                        {updated && <small>Updated {updated}</small>}
+                        <div className="student-syllabus-file-actions">
+                          {previewTypes.has(fileType(document)) && <button type="button" className="student-syllabus-link" disabled={Boolean(pending)} onClick={() => openFile(file, 'preview')}>
+                            <ExternalLink size={15} />{isPending && pending.action === 'preview' ? 'Opening…' : 'Preview'}
+                          </button>}
+                          <button type="button" className="student-syllabus-link" disabled={Boolean(pending)} onClick={() => openFile(file, 'download')}>
+                            <Download size={15} />{isPending && pending.action === 'download' ? 'Preparing…' : 'Download'}
+                          </button>
+                        </div>
+                      </li>
+                    })}
+                  </ul></td></tr>}
+                </Fragment>
+              })}</tbody>
+            </table></div>}
+          <p className="portal-syllabus-role-note">Showing {filteredRows.length} of {rows.length} published syllabi</p>
+        </>}
     </section>
+    {toast && <aside className={`student-syllabus-toast is-${toast.kind}`}>
+      <div role={toast.kind === 'error' ? 'alert' : 'status'}><strong>{toast.title}</strong><span>{toast.name}</span></div>
+      <button type="button" aria-label="Dismiss message" onClick={() => setToast(null)}><X size={18} /></button>
+    </aside>}
+    {preview && <dialog ref={previewDialog} className="student-syllabus-preview" aria-label={preview.name} onClose={() => setPreview(null)}>
+      <header><strong>{preview.name}</strong><button autoFocus type="button" aria-label="Close preview" onClick={() => previewDialog.current?.close()}><X size={20} /></button></header>
+      {preview.type === 'application/pdf' ? <iframe src={preview.url} title={preview.name} /> : <img src={preview.url} alt={preview.name} />}
+    </dialog>}
   </section>
 }
 

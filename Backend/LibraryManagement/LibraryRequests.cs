@@ -32,7 +32,11 @@ public sealed class LibraryIssueRequest
 {
     [Range(1, long.MaxValue)] public long CollegeId { get; set; }
     [Range(1, long.MaxValue)] public long BookId { get; set; }
-    [Range(1, long.MaxValue)] public long StudentId { get; set; }
+    [Range(1, long.MaxValue)] public long? StudentId { get; set; }
+    [Range(1, long.MaxValue)] public long? FacultyId { get; set; }
+    [Range(1, long.MaxValue)] public long? ProfileId { get; set; }
+    [RegularExpression("^(Student|Faculty)$", ErrorMessage = "MemberType must be 'Student' or 'Faculty'.")]
+    public string? MemberType { get; set; }
     public DateTime IssueDate { get; set; } = DateTime.Today;
     public DateTime DueDate { get; set; } = DateTime.Today.AddDays(14);
     [StringLength(500)] public string? Remarks { get; set; }
@@ -104,10 +108,30 @@ public sealed class LibraryReservationRequest
     [Range(1, long.MaxValue)] public long BookId { get; set; }
     public long? StudentId { get; set; }
     public long? FacultyId { get; set; }
+    public long? ProfileId { get; set; }
     [StringLength(200)] public string? MemberName { get; set; }
     [RegularExpression("^(Student|Faculty|Staff)$", ErrorMessage = "MemberType must be Student, Faculty, or Staff.")]
     public string MemberType { get; set; } = "Student";
     public DateTime RequestDate { get; set; } = DateTime.Today;
+    [StringLength(500)] public string? Remarks { get; set; }
+}
+
+public sealed class LibraryMembershipEnrollRequest
+{
+    [Range(1, long.MaxValue)] public long CollegeId { get; set; }
+    [Required, RegularExpression("^(Student|Faculty)$", ErrorMessage = "MemberType must be 'Student' or 'Faculty'.")]
+    public string MemberType { get; set; } = "Student";
+    [Range(1, long.MaxValue)] public long ProfileId { get; set; }
+    [RegularExpression("^(Active|Inactive|Suspended)$", ErrorMessage = "MembershipStatus must be Active, Inactive, or Suspended.")]
+    public string MembershipStatus { get; set; } = "Active";
+    [Range(1, 50)] public int? BorrowLimit { get; set; }
+    [StringLength(500)] public string? Remarks { get; set; }
+}
+
+public sealed class LibraryMembershipStatusRequest
+{
+    [Required, RegularExpression("^(Active|Inactive|Suspended)$", ErrorMessage = "MembershipStatus must be Active, Inactive, or Suspended.")]
+    public string MembershipStatus { get; set; } = "Active";
     [StringLength(500)] public string? Remarks { get; set; }
 }
 

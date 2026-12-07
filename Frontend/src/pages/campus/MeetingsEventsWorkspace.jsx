@@ -5,6 +5,7 @@ import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
 import FilterPanel from '../../components/FilterPanel'
 import ExportMenu from '../../components/ExportMenu'
+import AnnouncementPrintDocuments from '../../components/AnnouncementPrintDocuments'
 import TablePagination from '../../components/TablePagination'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
 import { useAcademic } from '../../context/AcademicContext'
@@ -13,6 +14,7 @@ import useScopedModule from '../../services/useScopedModule'
 import * as api from '../../services/scopedModulesService'
 import academicService from '../../services/academicService'
 import roomService from '../../services/roomService'
+import { loadExaminationData } from '../../services/examinationWorkspaceService'
 import { localDay, validateActivity } from '../../utils/meetingSchedule'
 import './MeetingsEventsWorkspace.css'
 
@@ -146,6 +148,7 @@ function Workspace({ academic }) {
           title: '',
           referenceNo: '',
           category: isHolidayPreset ? 'Holiday' : 'General',
+          examScheduleId: '',
           priority: isHolidayPreset ? 'High' : 'Medium',
           isImportant: isHolidayPreset,
           isHoliday: isHolidayPreset,
@@ -176,6 +179,7 @@ function Workspace({ academic }) {
           ...row,
           description: row.description || '',
           category: row.categoryName || row.category || 'General',
+          examScheduleId: row.examScheduleId || '',
           priority: row.priorityName || row.priority || 'Medium',
           targetAudience: row.targetAudience || 'ALL',
           holidayDate: row.holidayDate || '',
@@ -315,7 +319,20 @@ function Workspace({ academic }) {
           ]
         : detail.kind ? [['Date & Time', dateTime(detail.start)], ['Ends', dateTime(detail.end)], ['Category', detail.category], ['Department', detail.department], ['Venue', detail.venue], ['Organizer', detail.organizer], ['Status', detail.status], ['Agenda / Description', detail.agenda || detail.description]] : [['Participant', detail.studentName], ['Event', detail.eventTitle], ['Registered', dateTime(detail.registeredAt)], ['Status', detail.status]]).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{text(value)}</dd></div>)}
       {detail.kind === 'meeting' && data.minutes.filter(row => String(row.meetingId) === String(detail.id)).map(row => <div key={row.id}><dt>{row.title || 'Minutes'}</dt><dd>{row.minutes}</dd>{canAction(path, 'edit') && <button onClick={() => { setDetail(null); setEditor({ kind: 'minute', old: row, form: row }) }}>Edit minutes</button>}</div>)}
-    </dl></ViewDialog>}
+    </dl>
+    {detail.kind === 'announcement' && Array.isArray(detail.attachments) && detail.attachments.length > 0 && <div className="meetings-full" style={{ marginTop: '12px' }}>
+      <strong>Attachments</strong>
+      <div style={{ display: 'grid', gap: '8px', marginTop: '6px' }}>
+        {detail.attachments.map((file, idx) => <div key={file.attachmentId ?? file.id ?? idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: '8px' }}>
+          <span><strong>{file.fileName || 'Attachment'}</strong> <small>({file.fileType || file.extension || 'File'})</small></span>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button type="button" onClick={() => api.openAnnouncementAttachment(file, { inline: true }).catch(err => setNotice(err.message))}>View</button>
+            <button type="button" onClick={() => api.openAnnouncementAttachment(file, { inline: false }).catch(err => setNotice(err.message))}>Download</button>
+          </div>
+        </div>)}
+      </div>
+    </div>}
+    {detail.kind === 'announcement' && <AnnouncementPrintDocuments announcement={detail} />}</ViewDialog>}
     {confirmation && <ViewDialog title={confirmation._deleteAnnouncement ? 'Delete announcement' : confirmation.kind === 'announcement' ? 'Archive announcement' : 'Cancel record'} className="meetings-dialog" busy={state.saving} showExport={false} onClose={() => setConfirmation(null)} footerContent={<><button disabled={state.saving} onClick={() => setConfirmation(null)}>Keep record</button><button className="meetings-primary" disabled={state.saving} onClick={cancel}>{state.saving ? 'Saving…' : confirmation._deleteAnnouncement ? 'Delete' : confirmation.kind === 'announcement' ? 'Archive' : 'Confirm cancellation'}</button></>}><p>{confirmation._deleteAnnouncement ? `Permanently remove "${confirmation.title}" from all user portals?` : `${confirmation.kind === 'announcement' ? 'Archive' : 'Cancel'} ${confirmation.title || confirmation.studentName}?`}</p>{state.saveError && <p role="alert">{state.saveError}</p>}</ViewDialog>}
   </div></DashboardLayout>
 }
@@ -370,15 +387,49 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
   const [validationIssues, setValidationIssues] = useState([])
+  const [examSchedules, setExamSchedules] = useState({ loading: false, error: '', rows: [] })
   const [submitting, setSubmitting] = useState(false)
   const busy = saving || submitting
   const lock = useRef(false)
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
+  const isExamAnnouncement = kind === 'announcement' && form.category === 'Examination'
+  useEffect(() => {
+    if (!isExamAnnouncement) return undefined
+    if (!scope.collegeId || !scope.academicYearId) {
+      setExamSchedules({ loading: false, error: 'Select an active academic year before linking an exam schedule.', rows: [] })
+      return undefined
+    }
+
+    let active = true
+    setExamSchedules({ loading: true, error: '', rows: [] })
+    loadExaminationData({ ...scope, area: 'schedules' })
+      .then(data => {
+        if (!active) return
+        const failure = data.resourceErrors?.examinations || data.resourceErrors?.schedules
+        if (failure) throw new Error(failure.message || String(failure))
+        const activeExamIds = new Set((data.examinations || [])
+          .filter(row => Number(row.statusValue) === 1)
+          .map(row => String(row.examId)))
+        const rows = (data.schedules || [])
+          .filter(row => Number(row.statusValue) === 1 && activeExamIds.has(String(row.examId)))
+          .map(row => ({
+            ...row,
+            examScheduleId: row.scheduleId ?? row.examScheduleId,
+            label: `${row.examName} · ${row.subjectCode || row.subjectName} · ${row.examDate} ${String(row.startTime || '').slice(0, 5)}`,
+          }))
+        setExamSchedules({ loading: false, error: '', rows })
+      })
+      .catch(failure => {
+        if (active) setExamSchedules({ loading: false, error: failure?.message || 'Unable to load examination schedules.', rows: [] })
+      })
+    return () => { active = false }
+  }, [isExamAnnouncement, scope.collegeId, scope.academicYearId])
   const field = (key, name, attributes = {}) => <label>{name}<input {...attributes} value={form[key] ?? ''} onChange={event => set(key, event.target.value)} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `activity-${key}-error` : undefined} />{errors[key] && <small id={`activity-${key}-error`} role="alert">{errors[key]}</small>}</label>
   const submit = async event => {
     event.preventDefault()
     if (lock.current) return
     const found = ['meeting', 'event', 'announcement'].includes(kind) ? validateActivity(form, kind) : {}
+    if (isExamAnnouncement && !form.examScheduleId) found.examScheduleId = 'Select one active exam schedule session.'
     if (kind === 'registration' && registrations.some(row => String(row.eventId) === String(form.eventId) && !isCancelled(row) && (form.participantType === 'STUDENT' ? String(row.studentId) === String(form.studentId) : String(row.userId) === String(form.userId)))) found.participant = 'This participant is already registered.'
     setErrors(found)
     if (Object.keys(found).length) return
@@ -432,11 +483,28 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
           setForm(current => ({
             ...current,
             category: next,
+            examScheduleId: next === 'Examination' ? current.examScheduleId : '',
+            referenceNo: current.category === 'Examination' && next !== 'Examination' ? '' : current.referenceNo,
             isHoliday: next === 'Holiday' ? true : current.isHoliday,
             isImportant: next === 'Important' ? true : current.isImportant,
             holidayDate: next === 'Holiday' && !current.holidayDate ? (current.publishedOn || localNowMinute()).slice(0, 10) : current.holidayDate,
           }))
         }}>{announcementCategories.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+        {isExamAnnouncement && <>
+          <label className="meetings-full">Examination Schedule Session *
+            <select value={form.examScheduleId || ''} onChange={event => set('examScheduleId', event.target.value)} required aria-invalid={Boolean(errors.examScheduleId)} aria-describedby={errors.examScheduleId ? 'activity-examScheduleId-error' : undefined}>
+              <option value="">{examSchedules.loading ? 'Loading exam schedules…' : 'Select one scheduled exam session'}</option>
+              {examSchedules.rows.map(row => <option key={row.examScheduleId} value={row.examScheduleId}>{row.label}</option>)}
+            </select>
+            {errors.examScheduleId && <small id="activity-examScheduleId-error" role="alert">{errors.examScheduleId}</small>}
+            {examSchedules.error && <small className="meetings-error" role="alert">{examSchedules.error}</small>}
+            {!examSchedules.loading && !examSchedules.error && examSchedules.rows.length === 0 && <small>No active exam schedule sessions are available for this academic year.</small>}
+          </label>
+          <label>Circular / Reference No.
+            <input value={form.referenceNo || (old ? 'Assigned when first saved as Examination' : 'Assigned when published')} readOnly />
+            <small>Generated per college and academic year when saved; the reference stays fixed when edited.</small>
+          </label>
+        </>}
         <label>Target Audience *<select value={form.targetAudience || 'ALL'} onChange={event => {
           const aud = event.target.value
           setForm(current => ({
@@ -447,7 +515,7 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
           }))
         }}>{audienceOptions.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}</select></label>
         <label>Priority<select value={form.priority || 'Medium'} onChange={event => set('priority', event.target.value)}>{['High', 'Medium', 'Low'].map(item => <option key={item} value={item}>{item}</option>)}</select></label>
-        {field('referenceNo', 'Circular / Reference No.', { maxLength: 80, placeholder: 'e.g. CIR/2026-27/014' })}
+        {!isExamAnnouncement && field('referenceNo', 'Circular / Reference No.', { maxLength: 80, placeholder: 'e.g. CIR/2026-27/014' })}
         <div>
           {field('publishedOn', 'Publish Date & Time *', { type: 'datetime-local', required: true })}
           <div className="meetings-preset-row">
@@ -477,6 +545,49 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
         </> : <label>Department Scope (Optional)<select value={form.departmentId || ''} onChange={event => set('departmentId', event.target.value)}><option value="">All Departments</option>{departments.map(item => <option key={item.departmentId || item.id} value={item.departmentId || item.id}>{item.name || item.departmentName}</option>)}</select></label>}
         <label>Publish Status *<select value={form.status || 'ACTIVE'} onChange={event => set('status', event.target.value)}>{statusOptions.announcement.map(item => <option key={item} value={item}>{label(item)}</option>)}</select></label>
         <label className="meetings-full">Circular / Announcement Message *<textarea required rows={4} maxLength={16000} placeholder="Write the full circular notice, holiday details, or reporting instructions for users..." value={form.description || ''} onChange={event => set('description', event.target.value)} />{errors.description && <small role="alert">{errors.description}</small>}</label>
+        <div className="meetings-full">
+          <label>
+            {isExamAnnouncement
+              ? 'Examination Schedule / Circular Attachment (Excel .xlsx/.xls or PDF .pdf)'
+              : 'Attachments (PDF .pdf or Excel .xlsx/.xls)'}
+            <input
+              type="file"
+              multiple
+              accept=".xlsx,.xls,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf"
+              onChange={event => {
+                const chosen = Array.from(event.target.files || [])
+                event.target.value = ''
+                if (!chosen.length) return
+                const invalid = chosen.find(file => !/\.(xlsx|xls|pdf)$/i.test(file.name) || file.size > 10 * 1024 * 1024 || file.size <= 0)
+                if (invalid) {
+                  setErrors(current => ({ ...current, attachments: 'Select non-empty .xlsx, .xls, or .pdf files up to 10 MB each.' }))
+                  return
+                }
+                setErrors(current => { const next = { ...current }; delete next.attachments; return next })
+                setForm(current => ({ ...current, _pendingFiles: [...(current._pendingFiles || []), ...chosen] }))
+              }}
+            />
+            {errors.attachments && <small role="alert">{errors.attachments}</small>}
+            <small>Supports Excel (.xlsx, .xls) and PDF (.pdf) up to 10 MB per file.</small>
+          </label>
+          {((form.attachments || []).filter(att => !(form._removedAttachmentIds || []).includes(att.attachmentId ?? att.id)).length > 0 || (form._pendingFiles || []).length > 0) && (
+            <div style={{ display: 'grid', gap: '6px', marginTop: '8px' }}>
+              {(form.attachments || []).filter(att => !(form._removedAttachmentIds || []).includes(att.attachmentId ?? att.id)).map(att => {
+                const attId = att.attachmentId ?? att.id
+                return <div key={attId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 10px', border: '1px solid var(--border)', borderRadius: '6px' }}>
+                  <span>{att.fileName} <small>({att.fileType || att.extension})</small></span>
+                  <button type="button" onClick={() => setForm(current => ({ ...current, _removedAttachmentIds: [...(current._removedAttachmentIds || []), attId] }))}>Remove</button>
+                </div>
+              })}
+              {(form._pendingFiles || []).map((file, idx) => (
+                <div key={`${file.name}-${idx}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 10px', border: '1px solid var(--border)', borderRadius: '6px' }}>
+                  <span>{file.name} <small>(Pending upload)</small></span>
+                  <button type="button" onClick={() => setForm(current => ({ ...current, _pendingFiles: (current._pendingFiles || []).filter((_, i) => i !== idx) }))}>Remove</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </>}
       {kind === 'registration' && <>
         <label>Event *<select required value={form.eventId || ''} onChange={event => set('eventId', event.target.value)}><option value="">Select event</option>{events.filter(row => ['PUBLISHED', 'ONGOING'].includes(api.statusCode(row.status))).map(row => <option key={row.id} value={row.id}>{row.title} · {row.registeredCount} / {row.capacity || '—'}</option>)}</select></label>

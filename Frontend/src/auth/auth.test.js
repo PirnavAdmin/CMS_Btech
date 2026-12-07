@@ -32,6 +32,14 @@ test('login response supplies college identity when the token cannot be decoded'
   } finally { delete globalThis.window }
 })
 
+test('login persists college identity when the server uses CollegeId casing', () => {
+  globalThis.window = { localStorage: storage(), sessionStorage: storage() }
+  try {
+    signIn('staff', 'opaque-token', '', false, { CollegeId: 118 })
+    assert.equal(getUserCollegeId(), '118')
+  } finally { delete globalThis.window }
+})
+
 test('SuperAdmin can select colleges despite a college in the login response', () => {
   globalThis.window = { localStorage: storage(), sessionStorage: storage() }
   globalThis.localStorage = window.localStorage

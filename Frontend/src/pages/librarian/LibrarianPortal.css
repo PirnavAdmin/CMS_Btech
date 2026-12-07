@@ -255,6 +255,28 @@
 .librarian-shell .library-workspace--portal .library-toolbar--catalog > .erp-btn { min-height: 38px; padding: 8px 13px; border-radius: 9px; font-size: 12px; font-weight: 700; }
 .librarian-shell .library-workspace--portal .library-table th { padding: 12px 14px; font-size: 10px; letter-spacing: .06em; }
 .librarian-shell .library-workspace--portal .library-table td { height: 48px; font-size: 12px; }
+
+/* Keep directory, catalog, and transaction tables visually aligned. */
+.librarian-shell .librarian-local-table th,
+.librarian-shell .librarian-local-table td,
+.librarian-shell .library-workspace--portal .library-table th,
+.librarian-shell .library-workspace--portal .library-table td {
+  text-align: left;
+  vertical-align: middle;
+}
+.librarian-shell .librarian-local-table th.is-centered,
+.librarian-shell .librarian-local-table td.is-centered,
+.librarian-shell .library-workspace--portal .library-table th.is-centered,
+.librarian-shell .library-workspace--portal .library-table td.is-centered { text-align: center; }
+.librarian-shell .library-workspace--portal .library-table th.is-centered .library-sort { margin-inline: auto; }
+.librarian-shell .librarian-local-table td,
+.librarian-shell .library-workspace--portal .library-table td {
+  overflow-wrap: break-word;
+}
+.librarian-shell .librarian-local-table td .librarian-row-actions,
+.librarian-shell .library-workspace--portal .library-table td .library-row-actions {
+  justify-content: center;
+}
 .librarian-shell .library-workspace--portal .library-form { gap: 16px; }
 .librarian-shell .library-workspace--portal .library-form fieldset { gap: 14px 16px; }
 .librarian-shell .library-workspace--portal .library-form label { gap: 6px; font-size: 12px; }
@@ -549,6 +571,8 @@
 .librarian-icon-button:hover:not(:disabled) { border-color: var(--brand-solid); background: var(--surface-hover); color: var(--brand); }
 .librarian-row-actions button.is-danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
 .librarian-row-actions button:disabled { opacity: .48; cursor: wait; }
+.librarian-row-actions .librarian-enroll-button { display: inline-flex; width: auto; min-width: 88px; height: 34px; align-items: center; justify-content: center; gap: 6px; padding: 0 11px; border-color: color-mix(in srgb,var(--brand-solid) 40%,var(--border)); background: color-mix(in srgb,var(--brand-solid) 8%,var(--surface)); color: var(--brand-solid); font-weight: 750; }
+.librarian-row-actions .librarian-enroll-button:hover:not(:disabled) { border-color: var(--brand-solid); background: color-mix(in srgb,var(--brand-solid) 14%,var(--surface)); color: var(--brand-solid); }
 .librarian-row-actions button svg,
 .librarian-icon-button svg { width: 15px; height: 15px; }
 .librarian-records-page .librarian-status { text-transform: capitalize; }
@@ -567,6 +591,8 @@
 .librarian-record-form select,
 .librarian-record-form textarea { width: 100%; min-height: 40px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text-primary); font: inherit; font-size: 12px; }
 .librarian-record-form textarea { resize: vertical; }
+.librarian-record-form .librarian-field-help,
+.librarian-settings-form .librarian-field-help { display: block; margin-top: 1px; color: var(--text-muted); font-size: 12px; font-weight: 400 !important; line-height: 1.5; }
 .librarian-record-form__wide { grid-column: 1 / -1; }
 .librarian-record-form .librarian-modal-actions { justify-content: flex-end; }
 .librarian-detail-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; overflow: hidden; margin: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--border); }
@@ -585,6 +611,10 @@
 .librarian-stock-overview p { margin: 0; color: var(--text-secondary); font-size: 11px; }
 .librarian-stock-overview__icon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 16px; background: var(--surface); color: var(--brand); }
 .librarian-stock-overview__icon svg { width: 27px; height: 27px; }
+.librarian-stock-empty { display: grid; justify-items: center; gap: 9px; padding: 34px 20px; border: 1px dashed var(--border); border-radius: 12px; color: var(--text-secondary); text-align: center; }
+.librarian-stock-empty > svg { width: 28px; height: 28px; color: var(--brand); }
+.librarian-stock-empty h3 { margin: 0; color: var(--text-primary); font-size: 16px; font-weight: 600; }
+.librarian-stock-empty p { max-width: 440px; margin: 0 0 5px; font-size: 13px; line-height: 1.5; }
 .librarian-records-page .librarian-card { padding: 0; }
 .librarian-records-page .librarian-local-note { margin: 0; }
 
@@ -621,7 +651,31 @@
 .librarian-primary-button { min-height: 38px; padding: 8px 13px; border-radius: 9px; font-size: 12px; }
 .librarian-toolbar .librarian-primary-button { white-space: nowrap; }
 .librarian-local-table { border: 1px solid var(--border); border-radius: 10px; }
-.librarian-records-page .librarian-card { overflow: hidden; }
+.librarian-records-page .librarian-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.librarian-records-page .librarian-local-note { display: none; }
+.librarian-records-page .librarian-local-table { overflow: auto; border-radius: 12px; }
+.librarian-records-page .librarian-local-table table { min-width: max(760px, calc(132px * var(--table-columns, 6))); }
+.librarian-records-page .librarian-local-table--stock table { min-width: 1460px; table-layout: fixed; }
+.librarian-records-page .librarian-local-table--stock th:nth-child(1), .librarian-records-page .librarian-local-table--stock td:nth-child(1) { width: 280px; }
+.librarian-records-page .librarian-local-table--stock th:nth-child(2), .librarian-records-page .librarian-local-table--stock td:nth-child(2) { width: 220px; }
+.librarian-records-page .librarian-local-table--stock th:nth-child(3), .librarian-records-page .librarian-local-table--stock td:nth-child(3) { width: 180px; }
+.librarian-records-page .librarian-local-table--stock th:nth-child(4), .librarian-records-page .librarian-local-table--stock td:nth-child(4),
+.librarian-records-page .librarian-local-table--stock th:nth-child(5), .librarian-records-page .librarian-local-table--stock td:nth-child(5),
+.librarian-records-page .librarian-local-table--stock th:nth-child(6), .librarian-records-page .librarian-local-table--stock td:nth-child(6),
+.librarian-records-page .librarian-local-table--stock th:nth-child(7), .librarian-records-page .librarian-local-table--stock td:nth-child(7) { width: 130px; }
+.librarian-records-page .librarian-local-table--stock th:nth-child(8), .librarian-records-page .librarian-local-table--stock td:nth-child(8) { width: 140px; }
+.librarian-records-page .librarian-local-table--stock th:nth-child(9), .librarian-records-page .librarian-local-table--stock td:nth-child(9) { width: 120px; }
+.librarian-shell .librarian-records-page .librarian-local-table th,
+.librarian-shell .librarian-records-page .librarian-local-table td { padding: 10px 12px !important; }
+.librarian-shell .librarian-records-page .librarian-local-table td { overflow-wrap: break-word; word-break: normal; }
+.librarian-records-page .librarian-member-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; min-width: 180px; }
+.librarian-records-page .librarian-member-actions button { display: inline-flex; width: auto; min-width: 76px; height: auto; min-height: 34px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; white-space: nowrap; line-height: 1.2; }
 .librarian-inventory-catalog { min-width: 0; }
 .librarian-stock-overview { gap: 18px; }
 .librarian-stock-overview strong { font-size: clamp(24px, 3vw, 34px); }

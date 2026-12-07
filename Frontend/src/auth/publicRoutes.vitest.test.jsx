@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../App.jsx'
+import { AcademicProvider } from '../context/AcademicContext.jsx'
 
 beforeEach(() => { vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false }))) })
 
@@ -36,4 +37,19 @@ test('an unavailable workspace preserves navigation and hides protected page dat
   expect(await screen.findByRole('heading', { name: 'Departments' })).toBeTruthy()
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+})
+
+test('a server-confirmed Super Admin opens the platform dashboard', async () => {
+  localStorage.setItem('btech-authenticated', 'true')
+  localStorage.setItem('btech-user-role', 'admin')
+  localStorage.setItem('btech-access-token', 'platform-test-token')
+  vi.stubGlobal('fetch', vi.fn(async url => new Response(JSON.stringify({
+    success: true,
+    data: String(url).includes('/api/auth/me/access') ? { isSuperAdmin: true } : [],
+  }), { headers: { 'Content-Type': 'application/json' } })))
+
+  render(<MemoryRouter initialEntries={['/dashboard']}><AcademicProvider><App /></AcademicProvider></MemoryRouter>)
+
+  expect(await screen.findByRole('heading', { name: 'Platform Dashboard' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: /Welcome back, / })).toBeNull()
 })

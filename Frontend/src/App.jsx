@@ -201,7 +201,7 @@ export default function App() {
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY]} />}>
             <Route path="/my-profile" element={<MyProfile />} />
           </Route>
-          <Route path="/dashboard" element={<RoleDashboard><ScreenPermissionBoundary><Dashboard /></ScreenPermissionBoundary></RoleDashboard>} />
+          <Route path="/dashboard" element={<RoleDashboard><ScreenPermissionBoundary>{permissions => <Dashboard {...permissions} />}</ScreenPermissionBoundary></RoleDashboard>} />
           <Route path="/faculty-portal/session-expired" element={<FacultyRouteErrorBoundary><FacultySessionExpiredPage /></FacultyRouteErrorBoundary>} />
           <Route element={<PortalRoute roles={[ROLES.FACULTY]} />}>
             <Route path="/faculty-portal" element={<Navigate to="/faculty-portal/dashboard" replace />} />

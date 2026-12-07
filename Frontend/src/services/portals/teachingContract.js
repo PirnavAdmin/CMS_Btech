@@ -44,7 +44,7 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
     if (!row || !same(workspace.collegeId, collegeId()) || !same(workspace.identity, getIdentity())) throw new Error('Choose a subject assigned to your current faculty account.')
     return row
   }
-  const roster = a => workspace.students.filter(s => same(s.sectionId, a.sectionId))
+  const roster = a => workspace.students.filter(s => same(s.sectionId, a.sectionId) && same(s.academicYearId, a.academicYearId))
   const loadSessionRoster=async sessionId=>{const result=unwrap(await get('/api/v1/student-attendance/sessions/'+sessionId+'/students'));return {...result,students:rows(result)}}
   const resolveFacultyIdentity=async college=>{
       if (!positive(college)) throw new Error('Your login is missing a college mapping. Please contact your administrator.')
@@ -65,6 +65,61 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
   }
 
   return {
+    async getMarksWorkspace() {
+      const requestedCollege = collegeId()
+      const signedInUser = getIdentity()
+      const identity = unwrap(await get('/api/v1/teaching-faculty/me/identity'))
+      if (!positive(identity?.facultyId) || !positive(identity?.userId) || !positive(identity?.collegeId) ||
+          (signedInUser && !same(identity.userId, signedInUser)) ||
+          (requestedCollege && !same(identity.collegeId, requestedCollege))) {
+        throw new Error('Your login is not linked to an active faculty record in this college.')
+      }
+
+      const allocations = rows(await get('/api/v1/teaching-faculty/me/allocations'))
+        .filter(row => same(row.facultyId, identity.facultyId) && same(row.collegeId, identity.collegeId) &&
+          enabled(row.status) && positive(row.sectionId) && positive(row.subjectId) && positive(row.academicYearId))
+        .map(row => ({
+          ...row,
+          id: id(row.allocationId ?? row.id),
+          academicYearName: row.academicYearName || row.academicYear,
+          subjectName: row.subjectName || row.subject,
+          sectionName: row.sectionName || row.section,
+        }))
+
+      const scopes = [...new Map(allocations.map(row => [`${row.academicYearId}:${row.sectionId}`, {
+        academicYearId: row.academicYearId, sectionId: row.sectionId,
+      }])).values()]
+      const rosters = await Promise.all(scopes.map(async scope => ({
+        scope,
+        students: rows(await get('/api/v1/teaching-faculty/me/students', scope)),
+      })))
+      const assignmentsByScope = new Map(allocations.map(row => [`${row.academicYearId}:${row.sectionId}`, row]))
+      const students = rosters.flatMap(({ scope, students: rosterRows }) => rosterRows
+        .filter(row => same(row.collegeId, identity.collegeId) && same(row.sectionId, scope.sectionId) &&
+          same(row.academicYearId, scope.academicYearId) && positive(row.studentId ?? row.id))
+        .map(row => ({
+          ...row,
+          id: id(row.studentId ?? row.id),
+          sectionId: id(row.sectionId),
+          academicYearId: id(row.academicYearId),
+          name: row.fullName || row.studentName || row.name || 'Name unavailable',
+          rollNumber: row.rollNumber || row.studentCode || 'Not assigned',
+          attendancePercentage: row.attendancePercentage ?? null,
+          sectionName: row.sectionName || assignmentsByScope.get(`${scope.academicYearId}:${scope.sectionId}`)?.sectionName,
+        })))
+      workspace = {
+        me: identity,
+        facultyId: identity.facultyId,
+        collegeId: identity.collegeId,
+        identity: signedInUser,
+        assignments: allocations,
+        students: [...new Map(students.map(row => [`${row.id}:${row.sectionId}:${row.academicYearId}`, row])).values()],
+        studentAttendance: false,
+        mode: 'live',
+      }
+      if ((requestedCollege && !same(requestedCollege, identity.collegeId)) || !same(getIdentity(), signedInUser)) throw new Error('Your faculty account changed. Reload Marks Entry.')
+      return workspace
+    },
     async getFacultyIdentity(){const college=collegeId(),identity=getIdentity();const result=await resolveFacultyIdentity(college);if(!same(college,collegeId())||!same(identity,getIdentity()))throw new Error('Your faculty account changed. Reload attendance.');return result},
     async getSelfAttendanceIdentity() {
       const college = collegeId(), identity = getIdentity()
@@ -193,7 +248,13 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
       pendingSessions.delete(key);return result
       }finally{savingSessions.delete(key)}
     },
-    async getExams(allocationId) { const a = assignment(allocationId); return assessmentOptions(await get('/api/v1/exams', { academicYearId: a.academicYearId, semesterId: a.semesterId, branchId: a.branchId }), a) },
+    async getExams(allocationId) { const a = assignment(allocationId); return assessmentOptions(await get('/api/v1/teaching-faculty/me/exams', { academicYearId: a.academicYearId }), a) },
+    async getMeetings() { return rows(await get('/api/v1/teaching-faculty/me/meetings')) },
+    async respondToMeeting(meetingId, status) {
+      if (!positive(meetingId) || !['ACCEPTED', 'DECLINED', 'TENTATIVE'].includes(String(status || '').toUpperCase())) throw new Error('Choose a valid meeting response.')
+      return send(`/api/v1/teaching-faculty/me/meetings/${Number(meetingId)}/response`, 'PATCH', { status: String(status).toUpperCase() })
+    },
+    async getPlacements() { return rows(await get('/api/v1/teaching-faculty/me/placements')) },
     async getMarks(allocationId, examId) { const a = assignment(allocationId); if (!positive(examId)) return []; return rows(await get('/api/v1/marks', { examId, sectionId: a.sectionId, subjectId: a.subjectId })).filter(r => same(r.subjectId, a.subjectId) && (!r.sectionId || same(r.sectionId, a.sectionId)) && roster(a).some(s => same(s.id, r.studentId))) },
     async saveMark({ allocationId, examId, studentId, marksObtained, maxMarks }) {
       const a = assignment(allocationId)
