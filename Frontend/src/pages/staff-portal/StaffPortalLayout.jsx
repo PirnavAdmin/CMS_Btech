@@ -1,4 +1,5 @@
 import ThemeColorPicker from '../../components/ThemeColorPicker'
+import useAssignedCollegeName from '../../hooks/useAssignedCollegeName.js'
 import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
@@ -37,6 +38,7 @@ export const LAB_ASSISTANT_NAVIGATION = [
 ]
 
 export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
+  const collegeName = useAssignedCollegeName()
   const navigate = useNavigate()
   const userName = getAuthStorage()?.getItem('btech-user-name')?.trim() || 'Staff'
   const roleDisplayName = getUserRoleDisplayName()
@@ -90,7 +92,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <FiBookOpen />
           </span>
           <div className="sidebar-brand__copy">
-            <strong>DIGITAL CAMPUS</strong>
+            <strong title={collegeName || undefined}>{collegeName || 'DIGITAL CAMPUS'}</strong>
             <span className="sidebar-brand__subtitle">Staff Portal</span>
           </div>
           <button
