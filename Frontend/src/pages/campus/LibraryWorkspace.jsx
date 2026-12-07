@@ -600,19 +600,19 @@ function IssueSearchPicker({ id, label, placeholder, query, setQuery, items, sel
   </div>
 }
 
-function IssueEditor({ books, borrowers, loans, initialBook, borrowingDays = 14, onSave, ...dialog }) {
+function IssueEditor({ books, borrowers, loans, initialBook, borrowingDays = 14, samplePreview, onSave, ...dialog }) {
   const loanDays = Math.min(365, Math.max(1, Number(borrowingDays) || 14))
   const [borrowerQuery, setBorrowerQuery] = useState('')
   const [bookQuery, setBookQuery] = useState('')
-  const [studentId, setStudentId] = useState('')
+  const [borrowerId, setBorrowerId] = useState('')
   const [bookId, setBookId] = useState(initialBook?.id ?? '')
   const [issueDate, setIssueDate] = useState(today)
   const [dueDate, setDueDate] = useState(() => dateOffset(today(), loanDays))
   const [review, setReview] = useState(false)
   const [validation, setValidation] = useState('')
-  const borrower = borrowers.find(row => same(row.id, studentId))
+  const borrower = borrowers.find(row => same(row.id, borrowerId))
   const book = books.find(row => same(row.id, bookId))
-  const borrowed = loans.filter(row => same(row.borrowerId, studentId) && activeLoan(row))
+  const borrowed = loans.filter(row => same(row.borrowerId, borrowerId) && activeLoan(row))
   const submit = event => {
     event.preventDefault()
     setValidation('')
@@ -623,18 +623,23 @@ function IssueEditor({ books, borrowers, loans, initialBook, borrowingDays = 14,
       setValidation('Choose an available book, an enrolled borrower and a valid due date.'); return
     }
     if (!review) { setReview(true); return }
-    onSave({ studentId: requireId(studentId, 'student'), bookId: requireId(bookId, 'book'), issueDate, dueDate })
+    if (samplePreview) {
+      onSave({ borrowerId, bookId, issueDate, dueDate })
+      return
+    }
+    const profileId = requireId(borrower.profileId, 'member')
+    onSave({ memberType: borrower.type, profileId, bookId: requireId(bookId, 'book'), issueDate, dueDate })
   }
   return <LibraryForm {...dialog} title={review ? 'Confirm Issue' : 'Issue Book'} action={review ? 'Confirm Issue' : 'Review Issue'} onSubmit={submit} error={validation || dialog.error}>
     {review ? <div className="library-full-field">
       <Details fields={[[ 'Borrower', borrower?.name ], [ 'Borrower ID', borrower?.code ], [ 'Book', book?.title ], [ 'Accession', book?.accessionNo ], [ 'Issue Date', issueDate ], [ 'Due Date', dueDate ]]} />
       <button type="button" className={button} onClick={() => setReview(false)}>Edit Issue Details</button>
     </div> : <>
-      <IssueSearchPicker id="issue-borrower-search" label="Borrower" placeholder="Search by student name, roll number, or admission number" query={borrowerQuery} setQuery={setBorrowerQuery}
-        items={borrowers} selected={borrower} onSelect={row => setStudentId(String(row.id))}
-        getPrimary={row => row.name} getSecondary={row => [row.code, row.department, row.courseName].filter(Boolean).join(' · ')}
+      <IssueSearchPicker id="issue-borrower-search" label="Borrower" placeholder="Search by member name, roll number, or employee code" query={borrowerQuery} setQuery={setBorrowerQuery}
+        items={borrowers} selected={borrower} onSelect={row => setBorrowerId(String(row.id))}
+        getPrimary={row => row.name} getSecondary={row => [row.type, row.code, row.department, row.courseName].filter(Boolean).join(' · ')}
         getSearchValues={row => [row.name, row.code, row.admissionNumber, row.rollNumber, row.department, row.courseName]}
-        emptyMessage="No active student matches. Check the spelling or search by student ID." />
+        emptyMessage="No active library member matches your search." />
       {borrower && <div className="library-full-field"><Details fields={[[ 'Type', borrower.type ], [ 'Department / Branch', borrower.department ], [ 'Course', borrower.courseName ], [ 'Active Loans', borrowed.length ]]} /></div>}
       <IssueSearchPicker id="issue-book-search" label="Available book" placeholder="Search by title, ISBN, or accession number" query={bookQuery} setQuery={setBookQuery}
         items={books} selected={book} onSelect={row => setBookId(String(row.id))}
@@ -821,13 +826,13 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   })
   const fines = displayData.fines.map(row => ({ ...row, fineLabel: money(row.amount), paidLabel: money(row.paidAmount), balanceLabel: money(row.balance) }))
   const lostBookFines = samplePreview ? sampleLostBookFines : fines.filter(row => /lost|replacement/i.test(String(row.fineReason || row.remarks || '')))
-  const eligibleBorrowers = borrowers.filter(row => norm(row.type) === 'student' && !['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)))
+  const eligibleBorrowers = borrowers.filter(row => (samplePreview || norm(row.membershipStatus) === 'active') && norm(row.profileStatus) !== 'inactive' && !['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus)))
   const availableBooks = catalog.filter(row => activeBook(row) && row.availableCopies > 0 && (
     displayData.categories.some(category => same(category.categoryId, row.categoryId) && activeBook(category)) ||
     (samplePreview && String(row.categoryId || '').startsWith('default:') &&
       LIBRARY_DEFAULT_CATEGORIES.some(category => `default:${category.categoryCode}` === String(row.categoryId)))
   ))
-  const canIssue = canCreate && ['books', 'issues', 'students', 'categories'].every(writable) && eligibleBorrowers.length > 0
+  const canIssue = canCreate && ['books', 'issues', 'memberships', 'categories'].every(writable) && eligibleBorrowers.length > 0
   const isCategoryReport = tab === 'Reports' && report === 'Category Statistics'
   const categoryStats = [...new Set(catalog.map(row => row.category || 'Uncategorized'))].map(category => {
     const group = catalog.filter(row => (row.category || 'Uncategorized') === category)
@@ -1009,7 +1014,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   }
   const saveSampleIssue = body => {
     const book = catalog.find(row => same(row.id, body.bookId))
-    const borrower = eligibleBorrowers.find(row => same(row.id, body.studentId))
+    const borrower = eligibleBorrowers.find(row => same(row.id, body.borrowerId))
     if (!book || !borrower || book.availableCopies < 1) {
       setError('The selected book or borrower is no longer available. Refresh the sample data and try again.')
       return
@@ -1257,7 +1262,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
       {error && <p className="library-error" role="alert">{error}</p>}
       <p className="library-hint">Deactivation changes the campus student record, not just library access. The student will no longer be offered for new issues in this portal.</p>
     </ViewDialog>}
-    {modal?.kind === 'issue' && <IssueEditor {...dialog} books={availableBooks} borrowers={eligibleBorrowers} loans={loans} initialBook={modal.row} borrowingDays={data.librarySettings?.borrowingDays}
+    {modal?.kind === 'issue' && <IssueEditor {...dialog} books={availableBooks} borrowers={eligibleBorrowers} loans={loans} initialBook={modal.row} borrowingDays={data.librarySettings?.borrowingDays} samplePreview={samplePreview}
       onSave={body => samplePreview ? saveSampleIssue(body) : commit(canIssue, 'issues', () => call('library/issues', { method: 'POST', body: { collegeId: college(), ...body } }), 'Book issued.')} />}
     {modal?.kind === 'renew' && <RenewEditor {...dialog} row={modal.row} onSave={saveRenewal} />}
     {modal && ['return', 'payment', 'waive', 'archive', 'restore', 'delete'].includes(modal.kind) && <RecordOperation {...dialog} kind={modal.kind} row={modal.row} onSave={saveRecordOperation} />}
@@ -1273,7 +1278,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
       <Details fields={[[ 'Borrower ID', modal.row.code ], [ 'Type', modal.row.type ], [ 'Department / Branch', modal.row.department ], [ 'Course', modal.row.courseName ],
         [ 'Status', modal.row.accountStatus ], [ 'Books Issued', modal.row.issued ], [ 'Overdue', modal.row.overdue ]]} />
       <h3>Loan History</h3>{ready('issues') ? <LibraryTable columns={loanColumns} rows={loans.filter(row => same(row.borrowerId, modal.row.id))} emptyMessage="No loans for this borrower." /> : <p>Loan history is unavailable.</p>}
-      <h3>Outstanding Fines</h3>{ready('fines') ? <LibraryTable columns={fineColumns} rows={fines.filter(row => same(row.borrowerId, modal.row.id) && row.balance > 0)} emptyMessage="No outstanding fines." /> : <p>Fine records are unavailable.</p>}
+      <h3>Fine History</h3>{ready('fines') ? <LibraryTable columns={fineColumns} rows={fines.filter(row => same(row.borrowerId, modal.row.id))} emptyMessage="No fines for this borrower." /> : <p>Fine records are unavailable.</p>}
     </ViewDialog>}
   </main>
   return portalScreen ? content : <DashboardLayout>{content}</DashboardLayout>

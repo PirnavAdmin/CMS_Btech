@@ -110,7 +110,7 @@ export function FacultyLibraryDashboard() {
   const refresh = useCallback(async () => {
     const currentRequest = ++requestId.current
     try {
-      const result = await loadLibrary({ collegeId, includeDirectories: false })
+      const result = await loadLibrary({ collegeId, includeDirectories: false, facultySelf: true })
       const errors = result.resourceErrors || {}
       const messages = ['issues', 'books', 'fines']
         .filter(resource => errors[resource])

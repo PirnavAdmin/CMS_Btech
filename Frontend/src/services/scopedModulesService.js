@@ -110,8 +110,9 @@ export async function loadLibrary(scope) {
   const includeDirectories = scope.includeDirectories !== false
   const { values, resourceErrors } = await readModuleResources({
     books: () => list('library/books', { collegeId }),
-    issues: () => list('library/issues', { collegeId }),
-    fines: () => list('library/fines', { collegeId }),
+    issues: () => list(scope.facultySelf ? 'library/my-issues' : 'library/issues', { collegeId }),
+    fines: () => list(scope.facultySelf ? 'library/my-fines' : 'library/fines', { collegeId }),
+    memberships: () => scope.facultySelf ? [] : list('library/memberships', { collegeId }),
     categories: () => list('library/categories', { collegeId }),
     settings: () => call('library/settings', { query: { collegeId } }),
     fineRules: () => call('library/fine-rules', { query: { collegeId } }),
@@ -143,12 +144,21 @@ export async function loadLibrary(scope) {
     issuedCopies: Number(row.totalCopies) - Number(row.availableCopies),
   }))
   const bookById = new Map(books.map(book => [String(book.bookId), book]))
-  const borrowerById = new Map(borrowers.map(row => [row.id, row]))
+  const borrowerById = new Map([...borrowers, ...faculty].map(row => [row.id, row]))
+  for (const member of values.memberships.filter(belongs)) {
+    const id = member.memberType === 'Faculty' ? `faculty:${member.profileId}` : String(member.profileId)
+    const profile = borrowerById.get(id)
+    borrowerById.set(id, {
+      ...member, ...profile, id, type: member.memberType, profileId: member.profileId,
+      code: profile?.code || member.memberCode, membershipStatus: member.membershipStatus,
+      profileStatus: member.profileStatus,
+    })
+  }
   const circulation = values.issues.filter(belongs).map(row => {
     const memberType = String(row.memberType || 'Student').toLowerCase() === 'faculty' ? 'Faculty' : 'Student'
     const memberId = memberType === 'Faculty'
-      ? `faculty:${row.facultyId ?? row.profileId}`
-      : String(row.studentId ?? row.profileId)
+      ? `faculty:${row.profileId ?? row.facultyId}`
+      : String(row.profileId ?? row.studentId)
     const borrower = borrowerById.get(memberId)
     const book = bookById.get(String(row.bookId))
     return {
@@ -167,7 +177,7 @@ export async function loadLibrary(scope) {
     const memberType = String(row.memberType || issue?.borrowerType || 'Student').toLowerCase() === 'faculty' ? 'Faculty' : 'Student'
     const memberId = memberType === 'Faculty'
       ? `faculty:${row.facultyId ?? row.profileId ?? issue?.borrowerId?.replace(/^faculty:/, '')}`
-      : String(row.studentId ?? row.profileId ?? issue?.borrowerId ?? '')
+      : String(row.profileId ?? row.studentId ?? issue?.borrowerId ?? '')
     return {
       ...row, id: String(row.fineId), borrowerId: memberId,
       borrowerName: issue?.borrowerName || borrowerById.get(memberId)?.name || row.memberName || '',
@@ -179,7 +189,7 @@ export async function loadLibrary(scope) {
     }
   })
   return {
-    resourceErrors, books, borrowers: [...borrowers, ...faculty], circulation, fines,
+    resourceErrors, books, borrowers: [...borrowerById.values()], circulation, fines,
     categories: values.categories.filter(belongs),
     librarySettings: record(unwrap(values.settings)),
     fineRules: record(unwrap(values.fineRules)),
