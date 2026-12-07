@@ -1,5 +1,5 @@
 import { API_BASE_URL, authenticatedRequest, facultyApi, studentProfileApi } from '../api/apiEndpoints'
-import { getUserCollegeId, getUserRole } from '../auth/auth'
+import { getAccessToken, getUserCollegeId, getUserRole } from '../auth/auth'
 
 export const unwrap = body => body?.data ?? body
 export function record(row) {
@@ -336,7 +336,63 @@ export async function saveMeetingEvent(type, form, old, scope) {
       status: statusCode(form.status || 'Active'),
     }
   } else throw new Error('This action is not supported by the matching API.')
-  await call(path, { method, body, query })
+  const saved = await call(path, { method, body, query })
+  if (type === 'announcement') {
+    const announcementId = saved?.data?.announcementId ?? saved?.data?.id ?? old?.announcementId ?? old?.id
+    if (announcementId) {
+      try {
+        for (const attId of (form._removedAttachmentIds || [])) {
+          await call(`announcements/manage/${announcementId}/attachments/${attId}`, { method: 'DELETE', query })
+        }
+        for (const file of (form._pendingFiles || [])) {
+          const fd = new FormData()
+          fd.append('file', file)
+          await authenticatedRequest(`${API_BASE_URL}/api/v1/announcements/manage/${announcementId}/attachments?collegeId=${query.collegeId}`, {
+            method: 'POST',
+            body: fd,
+          })
+        }
+      } catch (uploadError) {
+        if (!old && saved?.data?.announcementId) {
+          await call(`announcements/manage/${announcementId}`, { method: 'DELETE', query, suppressApiFailureNotice: true }).catch(() => {})
+        }
+        throw uploadError
+      }
+    }
+  }
+  return saved
+}
+
+export async function openAnnouncementAttachment(file, { inline = false } = {}) {
+  const raw = inline ? (file.viewUrl || file.downloadUrl || file.fileUrl || file.url) : (file.downloadUrl || file.viewUrl || file.fileUrl || file.url)
+  if (!raw) throw new Error('Attachment URL is unavailable.')
+  const targetUrl = /^https?:\/\//i.test(raw) ? raw : `${API_BASE_URL}${raw.startsWith('/') ? '' : '/'}${raw}`
+  const token = getAccessToken()
+  const response = await fetch(targetUrl, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!response.ok) {
+    let msg = 'Unable to download attachment.'
+    try {
+      const payload = await response.json()
+      if (payload?.message) msg = payload.message
+    } catch { /* ignore */ }
+    throw new Error(msg)
+  }
+  const blob = await response.blob()
+  const blobUrl = URL.createObjectURL(blob)
+  if (inline) {
+    window.open(blobUrl, '_blank', 'noopener,noreferrer')
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+    return
+  }
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = file.fileName || file.originalName || file.name || 'attachment'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000)
 }
 
 export async function loadPlacements(scope) {
