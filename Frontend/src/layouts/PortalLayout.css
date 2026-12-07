@@ -213,19 +213,22 @@
 #root .portal-shell--student {
   --sidebar-width: clamp(190px, 13vw, 230px);
   --portal-content-inset: 30px;
-  --main-bg: #F3F6FB;
-  --student-portal-canvas: #F3F6FB;
+  --main-bg: var(--app-bg);
+  --student-portal-canvas: var(--main-bg);
   background: var(--student-portal-canvas);
 }
 
 #root .portal-shell--student .portal-content { background: var(--student-portal-canvas); }
-#root .portal-shell--student .sidebar { border-right: 1px solid #DCE5F0; background: #fff; }
-#root .portal-shell--student .sidebar-link.active { background: #1463d6; color: #fff; }
+#root .portal-shell--student .sidebar { border-right: 1px solid var(--border); background: var(--sidebar-bg); }
 #root .portal-shell--student .app-breadcrumb { display: none; }
-#root .portal-shell--student .dashboard-header { border-bottom-color: #E5EAF1; }
+#root .portal-shell--student .dashboard-header { border-bottom-color: var(--border); }
 #root .portal-shell--student .portal-workspace {
-  padding: 28px 30px 32px;
+  padding: 0 0 32px;
   background: var(--student-portal-canvas);
+}
+#root .portal-shell--student .portal-page {
+  box-sizing: border-box;
+  padding: 24px 20px 0;
 }
 #root .portal-shell--student .sidebar-navigation {
   display: flex;
@@ -256,16 +259,11 @@
   #root .portal-shell--student .sidebar.is-collapsed .sidebar-link { justify-content: center; padding: 7px 0; }
 }
 
-[data-theme="dark"] #root .portal-shell--student {
-  --student-portal-canvas: #121c2a;
-  --main-bg: #121c2a;
-}
-
 @media (max-width: 992px) {
   #root .portal-shell--student .portal-content { margin-left: 0; }
   #root .portal-shell--student .portal-menu { display: grid; }
   #root .portal-shell--student .dashboard-header { padding-inline: 16px; }
-  #root .portal-shell--student .portal-workspace { padding: 24px; }
+  #root .portal-shell--student .portal-workspace { padding: 0 0 24px; }
 }
 
 @media (max-width: 520px) {
@@ -273,5 +271,6 @@
   #root .portal-shell--student .dashboard-header { gap: 8px; padding-inline: 12px; }
   #root .portal-shell--student .dashboard-header__actions { gap: 5px; }
   #root .portal-shell--student .account-menu summary > span:nth-child(2) { display: none; }
-  #root .portal-shell--student .portal-workspace { padding: 16px 12px 20px; }
+  #root .portal-shell--student .portal-workspace { padding: 0 12px 20px; }
+  #root .portal-shell--student .portal-page { padding: 16px 0 0; }
 }

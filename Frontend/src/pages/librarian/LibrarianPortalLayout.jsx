@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import useAssignedCollegeName from '../../hooks/useAssignedCollegeName.js'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { FiAlertCircle, FiBell, FiBookOpen, FiBriefcase, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiSearch, FiSettings, FiTag, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../auth/auth.js'
@@ -18,6 +19,7 @@ const groups = [
 ]
 
 export default function LibrarianPortalLayout({ children, title, basePath = '/faculty-portal' }) {
+  const collegeName = useAssignedCollegeName()
   const { screen = 'dashboard' } = useParams()
   const navigate = useNavigate()
   const groupAliases = { 'return-books': 'issue-books', 'renew-books': 'issue-books', 'issued-books': 'issue-books', 'damaged-books': 'inventory', 'lost-books': 'inventory', 'overdue-report': 'reports', 'member-activity': 'reports', 'most-borrowed': 'reports' }
@@ -51,7 +53,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
   return <div className={`dashboard-layout portal-shell librarian-shell${collapsed ? ' sidebar-collapsed' : ''}`}>
     <button className={`sidebar-scrim ${mobileOpen ? 'is-visible' : ''}`} type="button" onClick={() => setMobileOpen(false)} aria-label="Close library navigation" tabIndex={mobileOpen ? 0 : -1} />
     <aside className={`sidebar ${mobileOpen ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`} aria-label="Librarian navigation">
-      <div className="sidebar-brand"><span className="sidebar-brand__mark"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong>Digital Campus</strong><span className="sidebar-brand__subtitle">Library Management</span></div>
+      <div className="sidebar-brand"><span className="sidebar-brand__mark"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong title={collegeName || undefined}>{collegeName}</strong><span className="sidebar-brand__subtitle">Library Management</span></div>
         <button type="button" className="sidebar-collapse" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button>
         <button type="button" className="sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close library navigation"><FiX /></button>
       </div>

@@ -191,6 +191,30 @@ public sealed class LibraryManagementController : ControllerBase
         return await IssueList(scopedCollegeId, null, null, null, false, page, pageSize, "Faculty", (long)faculty[0].faculty_id);
     });
 
+    [HttpGet("my-fines")]
+    public Task<IActionResult> MyFines([FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List faculty library fines", async () =>
+    {
+        var scopedCollegeId = College(collegeId);
+        Page(page, pageSize);
+        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY"), "This endpoint is available to faculty accounts only.", 403);
+        var faculty = await _store.Query("""
+            SELECT faculty_id FROM faculty
+            WHERE user_id=@userId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL
+            LIMIT 2
+            """, new { userId = Actor(), collegeId = scopedCollegeId });
+        LibraryStore.Require(faculty.Count == 1, "Your account is not linked to one active faculty record.", 404);
+        var facultyId = (long)faculty[0].faculty_id;
+        Response.Headers.CacheControl = "no-store";
+        return await _store.Query("""
+            SELECT f.*,i.faculty_id,i.book_id,
+              CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
+            FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id AND i.college_id=f.college_id
+            WHERE f.college_id=@collegeId AND COALESCE(i.member_type,'Student')='Faculty'
+              AND COALESCE(i.profile_id,i.faculty_id)=@facultyId
+            ORDER BY f.fine_id DESC LIMIT @pageSize OFFSET @offset
+            """, new { collegeId = scopedCollegeId, facultyId, pageSize, offset = (page - 1) * pageSize });
+    });
+
     [HttpGet("issues/{id:long}")]
     public Task<IActionResult> Issue(long id, [FromQuery] long collegeId) => Run("Get issue", async () => (object)await _store.One("library_issues", "issue_id", id, College(collegeId)));
     [HttpPost("issues")]
