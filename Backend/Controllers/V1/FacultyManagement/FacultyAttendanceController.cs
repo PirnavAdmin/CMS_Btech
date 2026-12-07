@@ -1,5 +1,6 @@
 using BTech.Services;
 using System.Data;
+using System.Data.Common;
 using BTech.Data;
 using ClosedXML.Excel;
 using BTech.DTOs.FacultyAttendance;
@@ -14,7 +15,7 @@ namespace BTech.Controllers.V1.FacultyManagement;
 [ApiController]
 [Route("api/v1/faculty-attendance")]
 [Authorize]
-public class FacultyAttendanceController : ControllerBase
+public partial class FacultyAttendanceController : ControllerBase
 {
     private readonly IConfiguration _configuration;
     private readonly ApplicationDbContext _context;
@@ -133,31 +134,8 @@ LIMIT 1;", new { attendanceId, collegeScope = Scope(), ownUser = OwnUser() });
 
             if (checkIn)
             {
-                var approvedLeave = await connection.QueryFirstOrDefaultAsync<dynamic>(@"
-SELECT r.leave_request_id AS LeaveRequestId,
-       r.request_code AS RequestId,
-       DATE_FORMAT(r.from_date, '%Y-%m-%d') AS FromDate,
-       DATE_FORMAT(r.to_date, '%Y-%m-%d') AS ToDate,
-       COALESCE(t.name, t.code, 'Approved Leave') AS LeaveTypeName
-FROM faculty_leave_requests r
-LEFT JOIN faculty_leave_types t ON t.leave_type_id = r.leave_type_id
-WHERE r.faculty_id = @facultyId
-  AND r.status = 'Approved'
-  AND r.from_date <= @attendanceDate
-  AND r.to_date >= @attendanceDate
-  AND (r.from_date <> r.to_date OR r.days >= 1)
-ORDER BY r.leave_request_id DESC
-LIMIT 1;", new { facultyId = target.FacultyId, attendanceDate = target.AttendanceDate.Date });
-
-                if (approvedLeave is not null)
-                {
-                    return Conflict(new
-                    {
-                        success = false,
-                        code = "CHECKIN_BLOCKED_BY_APPROVED_LEAVE",
-                        message = $"Check-in is not allowed on an approved full-day leave date ({approvedLeave.LeaveTypeName}, {approvedLeave.FromDate} to {approvedLeave.ToDate}). Cancel or adjust the approved leave before checking in."
-                    });
-                }
+                var blocked = await CheckApprovedLeaveAsync(connection, target.FacultyId, target.AttendanceDate.Date);
+                if (blocked != null) return blocked;
             }
 
             var affected = await connection.ExecuteAsync(sql, new { attendanceId, value, updatedBy = CurrentUserId() });
@@ -165,6 +143,30 @@ LIMIT 1;", new { facultyId = target.FacultyId, attendanceDate = target.Attendanc
             return Ok(new { success = true, message = checkIn ? "Faculty check-in recorded successfully." : "Faculty check-out recorded successfully." });
         }
         catch (MySqlException) { return DbError(); }
+    }
+
+    private async Task<IActionResult?> CheckApprovedLeaveAsync(
+        DbConnection connection, long facultyId, DateTime attendanceDate, DbTransaction? transaction = null,
+        CancellationToken ct = default)
+    {
+        var approvedLeave = await connection.QueryFirstOrDefaultAsync(new CommandDefinition("""
+            SELECT DATE_FORMAT(r.from_date, '%Y-%m-%d') AS FromDate,
+                   DATE_FORMAT(r.to_date, '%Y-%m-%d') AS ToDate,
+                   COALESCE(t.name, t.code, 'Approved Leave') AS LeaveTypeName
+            FROM faculty_leave_requests r
+            LEFT JOIN faculty_leave_types t ON t.leave_type_id = r.leave_type_id
+            WHERE r.faculty_id=@facultyId AND r.status='Approved'
+              AND r.from_date<=@attendanceDate AND r.to_date>=@attendanceDate
+              AND (r.from_date<>r.to_date OR r.days>=1)
+            ORDER BY r.leave_request_id DESC LIMIT 1
+            """, new { facultyId, attendanceDate }, transaction, cancellationToken: ct));
+
+        return approvedLeave is null ? null : Conflict(new
+        {
+            success = false,
+            code = "CHECKIN_BLOCKED_BY_APPROVED_LEAVE",
+            message = $"Check-in is not allowed on an approved full-day leave date ({approvedLeave.LeaveTypeName}, {approvedLeave.FromDate} to {approvedLeave.ToDate}). Cancel or adjust the approved leave before checking in."
+        });
     }
     // PUT: api/v1/faculty-attendance/{attendanceId}
     [HttpPut("{attendanceId:long}")]

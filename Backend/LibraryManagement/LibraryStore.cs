@@ -46,12 +46,54 @@ internal sealed class LibraryStore
     }
     private static async Task Audit(MySqlConnection db, MySqlTransaction tx, long collegeId,
         long actor, string entity, long id, string action, object details,
-        long? bookId = null, long? studentId = null, long? issueId = null, long? fineId = null)
+        long? bookId = null, long? studentId = null, long? issueId = null, long? fineId = null,
+        string? memberType = null, long? facultyId = null, long? profileId = null)
     {
+        var resolvedProfileId = profileId ?? studentId ?? facultyId;
+        var resolvedMemberType = memberType ?? (facultyId.HasValue && !studentId.HasValue ? "Faculty" : studentId.HasValue ? "Student" : null);
         await db.ExecuteAsync("""
-            INSERT INTO library_history (college_id,entity_type,entity_id,book_id,student_id,issue_id,fine_id,action,details,performed_by)
-            VALUES (@collegeId,@entity,@id,@bookId,@studentId,@issueId,@fineId,@action,@json,@actor)
-            """, new { collegeId, entity, id, bookId, studentId, issueId, fineId, action, json = JsonSerializer.Serialize(details), actor }, tx);
+            INSERT INTO library_history (college_id,entity_type,entity_id,book_id,student_id,member_type,faculty_id,profile_id,issue_id,fine_id,action,details,performed_by)
+            VALUES (@collegeId,@entity,@id,@bookId,@studentId,@resolvedMemberType,@facultyId,@resolvedProfileId,@issueId,@fineId,@action,@json,@actor)
+            """, new { collegeId, entity, id, bookId, studentId, resolvedMemberType, facultyId, resolvedProfileId, issueId, fineId, action, json = JsonSerializer.Serialize(details), actor }, tx);
+    }
+
+    internal static string NormalizeMemberType(string? raw)
+    {
+        var cleaned = (raw ?? string.Empty).Trim();
+        if (cleaned.Equals("Student", StringComparison.OrdinalIgnoreCase)) return "Student";
+        if (cleaned.Equals("Faculty", StringComparison.OrdinalIgnoreCase)) return "Faculty";
+        throw new LibraryApiException(400, "MemberType must be 'Student' or 'Faculty'.");
+    }
+
+    private static (string MemberType, long ProfileId, long? StudentId, long? FacultyId) ResolveMemberTarget(
+        long? studentId, long? facultyId, long? profileId, string? memberType)
+    {
+        string resolvedType;
+        if (!string.IsNullOrWhiteSpace(memberType))
+        {
+            resolvedType = NormalizeMemberType(memberType);
+        }
+        else if (facultyId.HasValue && !studentId.HasValue && !profileId.HasValue)
+        {
+            resolvedType = "Faculty";
+        }
+        else
+        {
+            resolvedType = "Student";
+        }
+
+        var resolvedProfileId = resolvedType == "Faculty"
+            ? (profileId ?? facultyId)
+            : (profileId ?? studentId);
+        Require(resolvedProfileId.HasValue && resolvedProfileId.Value > 0,
+            $"{resolvedType} profile ID is required.");
+
+        return (
+            resolvedType,
+            resolvedProfileId!.Value,
+            resolvedType == "Student" ? resolvedProfileId.Value : null,
+            resolvedType == "Faculty" ? resolvedProfileId.Value : null
+        );
     }
     private static async Task<dynamic> Lock(MySqlConnection db, MySqlTransaction tx, string table, string key, long id, long collegeId)
     {
@@ -168,20 +210,59 @@ internal sealed class LibraryStore
     });
     public Task<long> Issue(LibraryIssueRequest r, long actor) => Write(async (db, tx) =>
     {
+        await EnsureMissingTablesExist(r.CollegeId);
         Date(r.IssueDate, "IssueDate"); Require(r.DueDate.Date >= r.IssueDate.Date, "DueDate cannot be before IssueDate.");
+        var (memberType, profileId, studentId, facultyId) = ResolveMemberTarget(r.StudentId, r.FacultyId, r.ProfileId, r.MemberType);
+
         var book = await Lock(db, tx, "library_books", "book_id", r.BookId, r.CollegeId);
         var category = await Lock(db, tx, "library_categories", "category_id", Convert.ToInt64(book.category_id), r.CollegeId);
         Require(Convert.ToInt32(book.status) == 1 && Convert.ToInt32(category.status) == 1, "Book and category must be active.", 409);
         Require(Convert.ToInt32(book.available_copies) > 0, "No copies available.", 409);
-        Require(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM students WHERE student_id=@StudentId AND college_id=@CollegeId", r, tx) > 0, "Student not found in this college.", 404);
-        var active = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM library_issues WHERE book_id=@BookId AND student_id=@StudentId AND status IN ('ISSUED','OVERDUE')", r, tx);
-        Require(active == 0, "Student already has an active issue for this book.", 409);
+
+        var profileExists = memberType == "Student"
+            ? await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM students WHERE student_id=@profileId AND college_id=@CollegeId AND deleted_at IS NULL", new { profileId, r.CollegeId }, tx)
+            : await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM faculty WHERE faculty_id=@profileId AND college_id=@CollegeId AND deleted_at IS NULL", new { profileId, r.CollegeId }, tx);
+        Require(profileExists > 0, $"{memberType} not found in this college.", 404);
+
+        var membership = await db.QuerySingleOrDefaultAsync<(long MembershipId, string MembershipStatus, int? BorrowLimit)?>(
+            """
+            SELECT membership_id AS MembershipId, membership_status AS MembershipStatus, borrow_limit AS BorrowLimit
+            FROM library_memberships
+            WHERE college_id=@CollegeId AND member_type=@memberType AND profile_id=@profileId
+            FOR UPDATE
+            """, new { r.CollegeId, memberType, profileId }, tx);
+        Require(membership is not null, $"{memberType} is not enrolled in the library. Enroll the member before issuing books.", 403);
+        Require(string.Equals(membership!.Value.MembershipStatus, "Active", StringComparison.OrdinalIgnoreCase),
+            $"Library membership is {membership.Value.MembershipStatus}. Only Active library members can borrow books.", 403);
+
+        var activeLoans = await db.ExecuteScalarAsync<int>(
+            """
+            SELECT COUNT(*) FROM library_issues
+            WHERE college_id=@CollegeId AND status IN ('ISSUED','OVERDUE')
+              AND ((member_type=@memberType AND profile_id=@profileId) OR (@memberType='Student' AND profile_id IS NULL AND student_id=@profileId))
+            """, new { r.CollegeId, memberType, profileId }, tx);
+
+        var defaultLimit = memberType == "Faculty"
+            ? (await db.ExecuteScalarAsync<int?>("SELECT max_faculty_books FROM library_settings WHERE college_id=@CollegeId LIMIT 1", new { r.CollegeId }, tx) ?? 5)
+            : (await db.ExecuteScalarAsync<int?>("SELECT max_student_books FROM library_settings WHERE college_id=@CollegeId LIMIT 1", new { r.CollegeId }, tx) ?? 3);
+        var effectiveLimit = membership.Value.BorrowLimit ?? defaultLimit;
+        Require(activeLoans < effectiveLimit, $"Borrow limit ({effectiveLimit}) reached for this {memberType.ToLowerInvariant()}.", 409);
+
+        var duplicateIssue = await db.ExecuteScalarAsync<int>(
+            """
+            SELECT COUNT(*) FROM library_issues
+            WHERE college_id=@CollegeId AND book_id=@BookId AND status IN ('ISSUED','OVERDUE')
+              AND ((member_type=@memberType AND profile_id=@profileId) OR (@memberType='Student' AND profile_id IS NULL AND student_id=@profileId))
+            """, new { r.CollegeId, r.BookId, memberType, profileId }, tx);
+        Require(duplicateIssue == 0, $"{memberType} already has an active issue for this book.", 409);
+
         var id = await db.ExecuteScalarAsync<long>("""
-            INSERT INTO library_issues (college_id,book_id,student_id,issued_by,issue_date,due_date,remarks)
-            VALUES (@CollegeId,@BookId,@StudentId,@actor,@issueDate,@dueDate,@Remarks); SELECT LAST_INSERT_ID();
-            """, new { r.CollegeId, r.BookId, r.StudentId, actor, issueDate = r.IssueDate.Date, dueDate = r.DueDate.Date, r.Remarks }, tx);
+            INSERT INTO library_issues (college_id,book_id,student_id,member_type,faculty_id,profile_id,issued_by,issue_date,due_date,remarks)
+            VALUES (@CollegeId,@BookId,@studentId,@memberType,@facultyId,@profileId,@actor,@issueDate,@dueDate,@Remarks); SELECT LAST_INSERT_ID();
+            """, new { r.CollegeId, r.BookId, studentId, memberType, facultyId, profileId, actor, issueDate = r.IssueDate.Date, dueDate = r.DueDate.Date, r.Remarks }, tx);
         await db.ExecuteAsync("UPDATE library_books SET available_copies=available_copies-1,updated_by=@actor WHERE book_id=@BookId", new { actor, r.BookId }, tx);
-        await Audit(db, tx, r.CollegeId, actor, "ISSUE", id, "ISSUED", r, r.BookId, r.StudentId, id);
+        await Audit(db, tx, r.CollegeId, actor, "ISSUE", id, "ISSUED", new { r.CollegeId, r.BookId, memberType, profileId, studentId, facultyId, r.IssueDate, r.DueDate, r.Remarks },
+            r.BookId, studentId, id, memberType: memberType, facultyId: facultyId, profileId: profileId);
         return id;
     });
     public Task<long> Return(long id, long collegeId, LibraryReturnRequest r, long actor) => Write(async (db, tx) =>
@@ -197,7 +278,8 @@ internal sealed class LibraryStore
         Require(Convert.ToInt32(book.available_copies) < Convert.ToInt32(book.total_copies), "Stock is inconsistent. Correct the stock before returning.", 409);
         await db.ExecuteAsync("UPDATE library_issues SET return_date=@date,returned_by=@actor,status='RETURNED',remarks=COALESCE(@Remarks,remarks) WHERE issue_id=@id", new { date = r.ReturnDate.Date, actor, r.Remarks, id }, tx);
         await db.ExecuteAsync("UPDATE library_books SET available_copies=available_copies+1,updated_by=@actor WHERE book_id=@bookId", new { actor, bookId }, tx);
-        await Audit(db, tx, collegeId, actor, "ISSUE", id, "RETURNED", r, bookId, Convert.ToInt64(issue.student_id), id);
+        await Audit(db, tx, collegeId, actor, "ISSUE", id, "RETURNED", r, bookId, (long?)issue.student_id, id,
+            memberType: (string?)issue.member_type, facultyId: (long?)issue.faculty_id, profileId: (long?)issue.profile_id);
         return id;
     });
     public Task<long> AssessFine(LibraryFineRequest r, long actor) => Write(async (db, tx) =>
@@ -212,7 +294,8 @@ internal sealed class LibraryStore
             INSERT INTO library_fines (college_id,issue_id,fine_reason,fine_amount,assessed_date,remarks,created_by)
             VALUES (@CollegeId,@IssueId,@FineReason,@FineAmount,@date,@Remarks,@actor); SELECT LAST_INSERT_ID();
             """, new { r.CollegeId, r.IssueId, r.FineReason, r.FineAmount, date = r.AssessedDate.Date, r.Remarks, actor }, tx);
-        await Audit(db, tx, r.CollegeId, actor, "FINE", id, "ASSESSED", r, Convert.ToInt64(issue.book_id), Convert.ToInt64(issue.student_id), r.IssueId, id);
+        await Audit(db, tx, r.CollegeId, actor, "FINE", id, "ASSESSED", r, Convert.ToInt64(issue.book_id), (long?)issue.student_id, r.IssueId, id,
+            memberType: (string?)issue.member_type, facultyId: (long?)issue.faculty_id, profileId: (long?)issue.profile_id);
         return id;
     });
     public Task<long> PayFine(long id, long collegeId, LibraryFinePaymentRequest r, long actor) => Write(async (db, tx) =>
@@ -231,8 +314,9 @@ internal sealed class LibraryStore
             """, new { collegeId, id, r.Amount, r.PaymentMethod, r.ReceiptNo, date = r.PaymentDate.Date, r.Remarks, actor }, tx);
         var status = paid == Convert.ToDecimal(fine.fine_amount) ? "PAID" : "PARTIALLY_PAID";
         await db.ExecuteAsync("UPDATE library_fines SET paid_amount=@paid,status=@status,paid_date=@date,payment_method=@PaymentMethod,updated_by=@actor WHERE fine_id=@id", new { paid, status, date = r.PaymentDate.Date, r.PaymentMethod, actor, id }, tx);
-        var issue = await db.QuerySingleAsync("SELECT book_id,student_id FROM library_issues WHERE issue_id=@issueId", new { issueId = (long)fine.issue_id }, tx);
-        await Audit(db, tx, collegeId, actor, "FINE", id, "PAYMENT_RECEIVED", r, Convert.ToInt64(issue.book_id), Convert.ToInt64(issue.student_id), Convert.ToInt64(fine.issue_id), id);
+        var issue = await db.QuerySingleAsync("SELECT book_id,student_id,member_type,faculty_id,profile_id FROM library_issues WHERE issue_id=@issueId", new { issueId = (long)fine.issue_id }, tx);
+        await Audit(db, tx, collegeId, actor, "FINE", id, "PAYMENT_RECEIVED", r, Convert.ToInt64(issue.book_id), (long?)issue.student_id, Convert.ToInt64(fine.issue_id), id,
+            memberType: (string?)issue.member_type, facultyId: (long?)issue.faculty_id, profileId: (long?)issue.profile_id);
         return id;
     });
     public Task<long> WaiveFine(long id, long collegeId, LibraryFineWaiverRequest r, long actor) => Write(async (db, tx) =>
@@ -241,8 +325,9 @@ internal sealed class LibraryStore
         var fine = await Lock(db, tx, "library_fines", "fine_id", id, collegeId);
         Require((string)fine.status is "UNPAID" or "PARTIALLY_PAID", "Fine is already paid or waived.", 409);
         await db.ExecuteAsync("UPDATE library_fines SET status='WAIVED',remarks=@Reason,updated_by=@actor WHERE fine_id=@id", new { r.Reason, actor, id }, tx);
-        var issue = await db.QuerySingleAsync("SELECT book_id,student_id FROM library_issues WHERE issue_id=@issueId", new { issueId = (long)fine.issue_id }, tx);
-        await Audit(db, tx, collegeId, actor, "FINE", id, "BALANCE_WAIVED", new { r.Reason, waivedAmount = Convert.ToDecimal(fine.fine_amount) - Convert.ToDecimal(fine.paid_amount) }, Convert.ToInt64(issue.book_id), Convert.ToInt64(issue.student_id), Convert.ToInt64(fine.issue_id), id);
+        var issue = await db.QuerySingleAsync("SELECT book_id,student_id,member_type,faculty_id,profile_id FROM library_issues WHERE issue_id=@issueId", new { issueId = (long)fine.issue_id }, tx);
+        await Audit(db, tx, collegeId, actor, "FINE", id, "BALANCE_WAIVED", new { r.Reason, waivedAmount = Convert.ToDecimal(fine.fine_amount) - Convert.ToDecimal(fine.paid_amount) }, Convert.ToInt64(issue.book_id), (long?)issue.student_id, Convert.ToInt64(fine.issue_id), id,
+            memberType: (string?)issue.member_type, facultyId: (long?)issue.faculty_id, profileId: (long?)issue.profile_id);
         return id;
     });
 
@@ -367,6 +452,28 @@ internal sealed class LibraryStore
                     KEY idx_library_notif_col (college_id),
                     KEY idx_library_notif_read (is_read)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS library_memberships (
+                    membership_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    member_type VARCHAR(20) NOT NULL,
+                    profile_id BIGINT NOT NULL,
+                    member_code VARCHAR(50) NULL,
+                    member_name VARCHAR(200) NOT NULL,
+                    department VARCHAR(150) NULL,
+                    membership_status VARCHAR(20) NOT NULL DEFAULT 'Active',
+                    borrow_limit INT NULL,
+                    enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    deactivated_at DATETIME NULL,
+                    remarks VARCHAR(500) NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_by BIGINT NULL,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL,
+                    UNIQUE KEY uq_library_member_profile (college_id, member_type, profile_id),
+                    KEY idx_library_member_college_status (college_id, member_type, membership_status),
+                    KEY idx_library_member_code (college_id, member_code)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
                 """);
         }
         catch { }
@@ -382,7 +489,8 @@ internal sealed class LibraryStore
         await db.ExecuteAsync("UPDATE library_issues SET due_date=@dueDate, status='ISSUED', remarks=COALESCE(@remarks, remarks) WHERE issue_id=@id AND college_id=@collegeId",
             new { dueDate = r.DueDate.Date, remarks = Optional(r.Remarks), id, collegeId }, tx);
         await Audit(db, tx, collegeId, actor, "ISSUE", id, "RENEWED", new { oldDueDate, newDueDate = r.DueDate.Date, r.Remarks },
-            Convert.ToInt64(issue.book_id), Convert.ToInt64(issue.student_id), id);
+            Convert.ToInt64(issue.book_id), (long?)issue.student_id, id,
+            memberType: (string?)issue.member_type, facultyId: (long?)issue.faculty_id, profileId: (long?)issue.profile_id);
         return id;
     });
 
@@ -471,22 +579,37 @@ internal sealed class LibraryStore
         await EnsureMissingTablesExist(r.CollegeId);
         var book = await Lock(db, tx, "library_books", "book_id", r.BookId, r.CollegeId);
         Require(Convert.ToInt32(book.status) == 1, "Book must be active to reserve.", 409);
-        var memberName = Optional(r.MemberName);
-        if (string.IsNullOrWhiteSpace(memberName) && r.StudentId.HasValue)
-        {
-            var studentName = await db.QuerySingleOrDefaultAsync<string>("SELECT full_name FROM students WHERE student_id=@StudentId AND college_id=@CollegeId", r, tx);
-            memberName = studentName ?? "Student #" + r.StudentId.Value;
-        }
-        var args = new { r.CollegeId, r.BookId, r.StudentId, r.FacultyId, MemberName = memberName ?? "Member", r.MemberType, RequestDate = r.RequestDate.Date, Remarks = Optional(r.Remarks), actor, id };
+
+        var (memberType, profileId, studentId, facultyId) = ResolveMemberTarget(r.StudentId, r.FacultyId, r.ProfileId, r.MemberType);
+        var profileName = memberType == "Student"
+            ? await db.QuerySingleOrDefaultAsync<string>("SELECT full_name FROM students WHERE student_id=@profileId AND college_id=@CollegeId AND deleted_at IS NULL", new { profileId, r.CollegeId }, tx)
+            : await db.QuerySingleOrDefaultAsync<string>("SELECT faculty_name FROM faculty WHERE faculty_id=@profileId AND college_id=@CollegeId AND deleted_at IS NULL", new { profileId, r.CollegeId }, tx);
+        Require(!string.IsNullOrWhiteSpace(profileName), $"{memberType} not found in this college.", 404);
+
+        var membershipStatus = await db.QuerySingleOrDefaultAsync<string?>(
+            """
+            SELECT membership_status
+            FROM library_memberships
+            WHERE college_id=@CollegeId AND member_type=@memberType AND profile_id=@profileId
+            LIMIT 1
+            """, new { r.CollegeId, memberType, profileId }, tx);
+        Require(!string.IsNullOrWhiteSpace(membershipStatus),
+            $"{memberType} is not enrolled in the library. Enroll the member before creating reservations.", 403);
+        Require(string.Equals(membershipStatus, "Active", StringComparison.OrdinalIgnoreCase),
+            $"Library membership is {membershipStatus}. Only Active library members can reserve books.", 403);
+
+        var memberName = Optional(r.MemberName) ?? profileName!;
+        var args = new { r.CollegeId, r.BookId, studentId, facultyId, profileId, MemberName = memberName, MemberType = memberType, RequestDate = r.RequestDate.Date, Remarks = Optional(r.Remarks), actor, id };
         if (id.HasValue)
         {
-            await db.ExecuteAsync("UPDATE library_reservations SET book_id=@BookId, student_id=@StudentId, faculty_id=@FacultyId, member_name=@MemberName, member_type=@MemberType, request_date=@RequestDate, remarks=@Remarks, updated_by=@actor WHERE reservation_id=@id AND college_id=@CollegeId", args, tx);
+            await db.ExecuteAsync("UPDATE library_reservations SET book_id=@BookId, student_id=@studentId, faculty_id=@facultyId, profile_id=@profileId, member_name=@MemberName, member_type=@MemberType, request_date=@RequestDate, remarks=@Remarks, updated_by=@actor WHERE reservation_id=@id AND college_id=@CollegeId", args, tx);
         }
         else
         {
-            id = await db.ExecuteScalarAsync<long>("INSERT INTO library_reservations (college_id, book_id, student_id, faculty_id, member_name, member_type, request_date, status, remarks, created_by) VALUES (@CollegeId, @BookId, @StudentId, @FacultyId, @MemberName, @MemberType, @RequestDate, 'Pending', @Remarks, @actor); SELECT LAST_INSERT_ID();", args, tx);
+            id = await db.ExecuteScalarAsync<long>("INSERT INTO library_reservations (college_id, book_id, student_id, faculty_id, profile_id, member_name, member_type, request_date, status, remarks, created_by) VALUES (@CollegeId, @BookId, @studentId, @facultyId, @profileId, @MemberName, @MemberType, @RequestDate, 'Pending', @Remarks, @actor); SELECT LAST_INSERT_ID();", args, tx);
         }
-        await Audit(db, tx, r.CollegeId, actor, "RESERVATION", id!.Value, args.id.HasValue ? "UPDATED" : "REQUESTED", r, bookId: r.BookId, studentId: r.StudentId);
+        await Audit(db, tx, r.CollegeId, actor, "RESERVATION", id!.Value, args.id.HasValue ? "UPDATED" : "REQUESTED", args,
+            bookId: r.BookId, studentId: studentId, memberType: memberType, facultyId: facultyId, profileId: profileId);
         return id.Value;
     });
 
@@ -688,7 +811,7 @@ internal sealed class LibraryStore
                 COALESCE(SUM(CASE WHEN status='WAIVED' THEN 0 ELSE fine_amount - paid_amount END), 0) AS totalOutstandingAmount
             FROM library_fines WHERE college_id=@collegeId
             """, new { collegeId });
-        var borrowers = await db.ExecuteScalarAsync<long>("SELECT COUNT(DISTINCT student_id) FROM library_issues WHERE college_id=@collegeId", new { collegeId });
+        var borrowers = await db.ExecuteScalarAsync<long>("SELECT COUNT(DISTINCT CONCAT(COALESCE(member_type,'Student'), ':', COALESCE(profile_id, student_id))) FROM library_issues WHERE college_id=@collegeId", new { collegeId });
         return new
         {
             totalBooks = Convert.ToInt64(books?.totalBooks ?? 0),
@@ -739,16 +862,404 @@ internal sealed class LibraryStore
         var total = await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM library_issues i " + where, new { collegeId });
         var items = await db.QueryAsync("""
             SELECT i.issue_id AS issueId, i.book_id AS bookId, b.title AS bookTitle, b.accession_no AS accessionNo,
-                   i.student_id AS studentId, s.student_code AS studentCode, s.full_name AS studentName,
+                   COALESCE(i.member_type, 'Student') AS memberType,
+                   COALESCE(i.profile_id, i.student_id) AS profileId,
+                   i.student_id AS studentId, i.faculty_id AS facultyId,
+                   COALESCE(s.student_code, f.faculty_code) AS memberCode,
+                   COALESCE(s.full_name, f.faculty_name) AS memberName,
+                   s.student_code AS studentCode, s.full_name AS studentName,
                    i.issue_date AS issueDate, i.due_date AS dueDate,
                    DATEDIFF(CURDATE(), i.due_date) AS overdueDays,
-                   f.fine_amount AS fineAmount, f.paid_amount AS paidAmount, f.status AS fineStatus
+                   fines.fine_amount AS fineAmount, fines.paid_amount AS paidAmount, fines.status AS fineStatus
             FROM library_issues i
             JOIN library_books b ON b.book_id=i.book_id
-            JOIN students s ON s.student_id=i.student_id
-            LEFT JOIN library_fines f ON f.issue_id=i.issue_id
+            LEFT JOIN students s ON s.student_id=i.student_id AND i.member_type='Student'
+            LEFT JOIN faculty f ON f.faculty_id=COALESCE(i.faculty_id, i.profile_id) AND i.member_type='Faculty'
+            LEFT JOIN library_fines fines ON fines.issue_id=i.issue_id
             """ + where + " ORDER BY i.due_date ASC LIMIT @pageSize OFFSET @offset",
             new { collegeId, pageSize, offset = (page - 1) * pageSize });
         return new { items, totalRecords = total, pageNumber = page, pageSize };
     }
+
+    // ============================================================
+    // LIBRARY MEMBERSHIP & PROFILE DIRECTORIES
+    // ============================================================
+
+    public async Task<object> ListStudentDirectoryAsync(long collegeId, string? search, string? statusFilter, int page, int pageSize)
+    {
+        await EnsureMissingTablesExist(collegeId);
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+
+        var cleanSearch = Optional(search);
+        var term = cleanSearch is null ? null : $"%{cleanSearch}%";
+        var cleanStatus = Optional(statusFilter);
+
+        var where = """
+            WHERE s.college_id = @collegeId
+              AND s.deleted_at IS NULL
+              AND s.status = 1
+              AND (@cleanSearch IS NULL OR s.full_name LIKE @term OR s.student_code LIKE @term OR d.department_name LIKE @term OR b.branch_name LIKE @term OR c.course_name LIKE @term)
+              AND (
+                  @cleanStatus IS NULL
+                  OR (@cleanStatus = 'NotEnrolled' AND m.membership_id IS NULL)
+                  OR (@cleanStatus = 'Enrolled' AND m.membership_id IS NOT NULL)
+                  OR m.membership_status = @cleanStatus
+              )
+            """;
+
+        var total = await db.ExecuteScalarAsync<long>($"""
+            SELECT COUNT(*)
+            FROM students s
+            LEFT JOIN branches b ON b.branch_id = s.branch_id AND b.deleted_at IS NULL
+            LEFT JOIN departments d ON d.department_id = b.department_id AND d.college_id = s.college_id AND d.deleted_at IS NULL
+            LEFT JOIN courses c ON c.course_id = s.course_id AND c.college_id = s.college_id AND c.deleted_at IS NULL
+            LEFT JOIN library_memberships m ON m.college_id = s.college_id AND m.member_type = 'Student' AND m.profile_id = s.student_id
+            {where}
+            """, new { collegeId, cleanSearch, term, cleanStatus });
+
+        var items = (await db.QueryAsync($"""
+            SELECT s.student_id AS profileId,
+                   'Student' AS memberType,
+                   s.student_code AS memberCode,
+                   s.full_name AS name,
+                   COALESCE(d.department_name, b.branch_name, c.course_name) AS department,
+                   c.course_name AS courseName,
+                   b.branch_name AS branchName,
+                   s.email AS email,
+                   s.mobile AS mobile,
+                   m.membership_id AS membershipId,
+                   COALESCE(m.membership_status, 'NotEnrolled') AS membershipStatus,
+                   m.enrolled_at AS enrolledAt,
+                   m.deactivated_at AS deactivatedAt,
+                   m.borrow_limit AS borrowLimit,
+                   (
+                       SELECT COUNT(*)
+                       FROM library_issues li
+                       WHERE li.college_id = s.college_id
+                         AND li.status IN ('ISSUED', 'OVERDUE')
+                         AND ((li.member_type = 'Student' AND li.profile_id = s.student_id) OR (li.profile_id IS NULL AND li.student_id = s.student_id))
+                   ) AS activeLoanCount
+            FROM students s
+            LEFT JOIN branches b ON b.branch_id = s.branch_id AND b.deleted_at IS NULL
+            LEFT JOIN departments d ON d.department_id = b.department_id AND d.college_id = s.college_id AND d.deleted_at IS NULL
+            LEFT JOIN courses c ON c.course_id = s.course_id AND c.college_id = s.college_id AND c.deleted_at IS NULL
+            LEFT JOIN library_memberships m ON m.college_id = s.college_id AND m.member_type = 'Student' AND m.profile_id = s.student_id
+            {where}
+            ORDER BY s.full_name ASC, s.student_id DESC
+            LIMIT @pageSize OFFSET @offset
+            """, new { collegeId, cleanSearch, term, cleanStatus, pageSize, offset = (page - 1) * pageSize })).AsList();
+
+        return new { items, totalRecords = total, pageNumber = page, pageSize };
+    }
+
+    public async Task<object> ListFacultyDirectoryAsync(long collegeId, string? search, string? statusFilter, int page, int pageSize)
+    {
+        await EnsureMissingTablesExist(collegeId);
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+
+        var cleanSearch = Optional(search);
+        var term = cleanSearch is null ? null : $"%{cleanSearch}%";
+        var cleanStatus = Optional(statusFilter);
+
+        var where = """
+            WHERE f.college_id = @collegeId
+              AND f.deleted_at IS NULL
+              AND f.status = 1
+              AND (@cleanSearch IS NULL OR f.faculty_name LIKE @term OR f.faculty_code LIKE @term OR d.department_name LIKE @term OR f.designation LIKE @term)
+              AND (
+                  @cleanStatus IS NULL
+                  OR (@cleanStatus = 'NotEnrolled' AND m.membership_id IS NULL)
+                  OR (@cleanStatus = 'Enrolled' AND m.membership_id IS NOT NULL)
+                  OR m.membership_status = @cleanStatus
+              )
+            """;
+
+        var total = await db.ExecuteScalarAsync<long>($"""
+            SELECT COUNT(*)
+            FROM faculty f
+            LEFT JOIN departments d ON d.department_id = f.department_id AND d.college_id = f.college_id AND d.deleted_at IS NULL
+            LEFT JOIN library_memberships m ON m.college_id = f.college_id AND m.member_type = 'Faculty' AND m.profile_id = f.faculty_id
+            {where}
+            """, new { collegeId, cleanSearch, term, cleanStatus });
+
+        var items = (await db.QueryAsync($"""
+            SELECT f.faculty_id AS profileId,
+                   'Faculty' AS memberType,
+                   f.faculty_code AS memberCode,
+                   f.faculty_name AS name,
+                   d.department_name AS department,
+                   f.designation AS designation,
+                   f.official_email AS email,
+                   f.mobile AS mobile,
+                   m.membership_id AS membershipId,
+                   COALESCE(m.membership_status, 'NotEnrolled') AS membershipStatus,
+                   m.enrolled_at AS enrolledAt,
+                   m.deactivated_at AS deactivatedAt,
+                   m.borrow_limit AS borrowLimit,
+                   (
+                       SELECT COUNT(*)
+                       FROM library_issues li
+                       WHERE li.college_id = f.college_id
+                         AND li.status IN ('ISSUED', 'OVERDUE')
+                         AND li.member_type = 'Faculty'
+                         AND (li.profile_id = f.faculty_id OR li.faculty_id = f.faculty_id)
+                   ) AS activeLoanCount
+            FROM faculty f
+            LEFT JOIN departments d ON d.department_id = f.department_id AND d.college_id = f.college_id AND d.deleted_at IS NULL
+            LEFT JOIN library_memberships m ON m.college_id = f.college_id AND m.member_type = 'Faculty' AND m.profile_id = f.faculty_id
+            {where}
+            ORDER BY f.faculty_name ASC, f.faculty_id DESC
+            LIMIT @pageSize OFFSET @offset
+            """, new { collegeId, cleanSearch, term, cleanStatus, pageSize, offset = (page - 1) * pageSize })).AsList();
+
+        return new { items, totalRecords = total, pageNumber = page, pageSize };
+    }
+
+    public async Task<object> ListMembershipsAsync(long collegeId, string? memberType, string? status, string? search, int page, int pageSize)
+    {
+        await EnsureMissingTablesExist(collegeId);
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+
+        var cleanType = string.IsNullOrWhiteSpace(memberType) ? null : NormalizeMemberType(memberType);
+        var cleanStatus = Optional(status);
+        var cleanSearch = Optional(search);
+        var term = cleanSearch is null ? null : $"%{cleanSearch}%";
+
+        var where = """
+            WHERE m.college_id = @collegeId
+              AND (@cleanType IS NULL OR m.member_type = @cleanType)
+              AND (@cleanStatus IS NULL OR m.membership_status = @cleanStatus)
+              AND (@cleanSearch IS NULL OR m.member_name LIKE @term OR m.member_code LIKE @term OR m.department LIKE @term)
+            """;
+
+        var total = await db.ExecuteScalarAsync<long>($"SELECT COUNT(*) FROM library_memberships m {where}",
+            new { collegeId, cleanType, cleanStatus, cleanSearch, term });
+
+        var items = (await db.QueryAsync($"""
+            SELECT m.membership_id AS membershipId,
+                   m.college_id AS collegeId,
+                   m.member_type AS memberType,
+                   m.profile_id AS profileId,
+                   COALESCE(s.student_code, f.faculty_code, m.member_code) AS memberCode,
+                   COALESCE(s.full_name, f.faculty_name, m.member_name) AS name,
+                   COALESCE(sd.department_name, sb.branch_name, sc.course_name, fd.department_name, m.department) AS department,
+                   m.membership_status AS membershipStatus,
+                   COALESCE(m.borrow_limit, CASE WHEN m.member_type = 'Faculty' THEN COALESCE(ls.max_faculty_books, 5) ELSE COALESCE(ls.max_student_books, 3) END) AS borrowLimit,
+                   m.enrolled_at AS enrolledAt,
+                   m.deactivated_at AS deactivatedAt,
+                   m.remarks AS remarks,
+                   (
+                       SELECT COUNT(*)
+                       FROM library_issues li
+                       WHERE li.college_id = m.college_id
+                         AND li.status IN ('ISSUED', 'OVERDUE')
+                         AND ((li.member_type = m.member_type AND li.profile_id = m.profile_id) OR (m.member_type = 'Student' AND li.profile_id IS NULL AND li.student_id = m.profile_id))
+                   ) AS activeLoanCount
+            FROM library_memberships m
+            LEFT JOIN library_settings ls ON ls.college_id = m.college_id
+            LEFT JOIN students s ON m.member_type = 'Student' AND s.student_id = m.profile_id AND s.college_id = m.college_id
+            LEFT JOIN branches sb ON sb.branch_id = s.branch_id AND sb.deleted_at IS NULL
+            LEFT JOIN departments sd ON sd.department_id = sb.department_id AND sd.college_id = s.college_id AND sd.deleted_at IS NULL
+            LEFT JOIN courses sc ON sc.course_id = s.course_id AND sc.college_id = s.college_id AND sc.deleted_at IS NULL
+            LEFT JOIN faculty f ON m.member_type = 'Faculty' AND f.faculty_id = m.profile_id AND f.college_id = m.college_id
+            LEFT JOIN departments fd ON fd.department_id = f.department_id AND fd.college_id = f.college_id AND fd.deleted_at IS NULL
+            {where}
+            ORDER BY m.membership_id DESC
+            LIMIT @pageSize OFFSET @offset
+            """, new { collegeId, cleanType, cleanStatus, cleanSearch, term, pageSize, offset = (page - 1) * pageSize })).AsList();
+
+        return new { items, totalRecords = total, pageNumber = page, pageSize };
+    }
+
+    public async Task<dynamic> GetMembershipAsync(long collegeId, long membershipId)
+    {
+        await EnsureMissingTablesExist(collegeId);
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+        var row = await db.QuerySingleOrDefaultAsync("""
+            SELECT m.membership_id AS membershipId,
+                   m.college_id AS collegeId,
+                   m.member_type AS memberType,
+                   m.profile_id AS profileId,
+                   COALESCE(s.student_code, f.faculty_code, m.member_code) AS memberCode,
+                   COALESCE(s.full_name, f.faculty_name, m.member_name) AS name,
+                   COALESCE(sd.department_name, sb.branch_name, sc.course_name, fd.department_name, m.department) AS department,
+                   m.membership_status AS membershipStatus,
+                   COALESCE(m.borrow_limit, CASE WHEN m.member_type = 'Faculty' THEN COALESCE(ls.max_faculty_books, 5) ELSE COALESCE(ls.max_student_books, 3) END) AS borrowLimit,
+                   m.enrolled_at AS enrolledAt,
+                   m.deactivated_at AS deactivatedAt,
+                   m.remarks AS remarks,
+                   (
+                       SELECT COUNT(*)
+                       FROM library_issues li
+                       WHERE li.college_id = m.college_id
+                         AND li.status IN ('ISSUED', 'OVERDUE')
+                         AND ((li.member_type = m.member_type AND li.profile_id = m.profile_id) OR (m.member_type = 'Student' AND li.profile_id IS NULL AND li.student_id = m.profile_id))
+                   ) AS activeLoanCount,
+                   (
+                       SELECT COALESCE(SUM(CASE WHEN lf.status = 'WAIVED' THEN 0 ELSE lf.fine_amount - lf.paid_amount END), 0)
+                       FROM library_fines lf
+                       JOIN library_issues li ON li.issue_id = lf.issue_id
+                       WHERE lf.college_id = m.college_id
+                         AND lf.status IN ('UNPAID', 'PARTIALLY_PAID')
+                         AND ((li.member_type = m.member_type AND li.profile_id = m.profile_id) OR (m.member_type = 'Student' AND li.profile_id IS NULL AND li.student_id = m.profile_id))
+                   ) AS outstandingFineAmount
+            FROM library_memberships m
+            LEFT JOIN library_settings ls ON ls.college_id = m.college_id
+            LEFT JOIN students s ON m.member_type = 'Student' AND s.student_id = m.profile_id AND s.college_id = m.college_id
+            LEFT JOIN branches sb ON sb.branch_id = s.branch_id AND sb.deleted_at IS NULL
+            LEFT JOIN departments sd ON sd.department_id = sb.department_id AND sd.college_id = s.college_id AND sd.deleted_at IS NULL
+            LEFT JOIN courses sc ON sc.course_id = s.course_id AND sc.college_id = s.college_id AND sc.deleted_at IS NULL
+            LEFT JOIN faculty f ON m.member_type = 'Faculty' AND f.faculty_id = m.profile_id AND f.college_id = m.college_id
+            LEFT JOIN departments fd ON fd.department_id = f.department_id AND fd.college_id = f.college_id AND fd.deleted_at IS NULL
+            WHERE m.membership_id = @membershipId AND m.college_id = @collegeId
+            LIMIT 1
+            """, new { collegeId, membershipId });
+        Require(row is not null, "Library membership not found in this college.", 404);
+        return row!;
+    }
+
+    public async Task<dynamic> GetMembershipByProfileAsync(long collegeId, string memberType, long profileId)
+    {
+        var normalizedType = NormalizeMemberType(memberType);
+        await EnsureMissingTablesExist(collegeId);
+        await using var db = new MySqlConnection(_connectionString);
+        await db.OpenAsync();
+        var membershipId = await db.QuerySingleOrDefaultAsync<long?>("""
+            SELECT membership_id
+            FROM library_memberships
+            WHERE college_id = @collegeId AND member_type = @normalizedType AND profile_id = @profileId
+            LIMIT 1
+            """, new { collegeId, normalizedType, profileId });
+        Require(membershipId.HasValue, $"{normalizedType} is not enrolled in the library.", 404);
+        return await GetMembershipAsync(collegeId, membershipId!.Value);
+    }
+
+    public Task<long> EnrollMembershipAsync(LibraryMembershipEnrollRequest r, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(r.CollegeId);
+        var memberType = NormalizeMemberType(r.MemberType);
+        Require(r.ProfileId > 0, "ProfileId must be positive.");
+        var status = Text(r.MembershipStatus, "MembershipStatus");
+        Require(status is "Active" or "Inactive" or "Suspended", "MembershipStatus must be Active, Inactive, or Suspended.");
+        if (r.BorrowLimit.HasValue) Require(r.BorrowLimit.Value is >= 1 and <= 50, "BorrowLimit must be between 1 and 50.");
+
+        string? memberCode = null;
+        string? memberName = null;
+        string? department = null;
+
+        if (memberType == "Student")
+        {
+            var stu = await db.QuerySingleOrDefaultAsync<(string? Code, string Name, string? Dept)?>(
+                """
+                SELECT s.student_code AS Code, s.full_name AS Name,
+                       COALESCE(d.department_name, b.branch_name, c.course_name) AS Dept
+                FROM students s
+                LEFT JOIN branches b ON b.branch_id = s.branch_id AND b.deleted_at IS NULL
+                LEFT JOIN departments d ON d.department_id = b.department_id AND d.college_id = s.college_id AND d.deleted_at IS NULL
+                LEFT JOIN courses c ON c.course_id = s.course_id AND c.college_id = s.college_id AND c.deleted_at IS NULL
+                WHERE s.student_id = @ProfileId AND s.college_id = @CollegeId AND s.deleted_at IS NULL AND s.status = 1
+                LIMIT 1
+                """, new { r.ProfileId, r.CollegeId }, tx);
+            Require(stu is not null, "Active student profile not found in this college.", 404);
+            memberCode = stu!.Value.Code;
+            memberName = stu.Value.Name;
+            department = stu.Value.Dept;
+        }
+        else
+        {
+            var fac = await db.QuerySingleOrDefaultAsync<(string? Code, string Name, string? Dept)?>(
+                """
+                SELECT f.faculty_code AS Code, f.faculty_name AS Name, d.department_name AS Dept
+                FROM faculty f
+                LEFT JOIN departments d ON d.department_id = f.department_id AND d.college_id = f.college_id AND d.deleted_at IS NULL
+                WHERE f.faculty_id = @ProfileId AND f.college_id = @CollegeId AND f.deleted_at IS NULL AND f.status = 1
+                LIMIT 1
+                """, new { r.ProfileId, r.CollegeId }, tx);
+            Require(fac is not null, "Active faculty profile not found in this college.", 404);
+            memberCode = fac!.Value.Code;
+            memberName = fac.Value.Name;
+            department = fac.Value.Dept;
+        }
+
+        var existingId = await db.QuerySingleOrDefaultAsync<long?>(
+            """
+            SELECT membership_id
+            FROM library_memberships
+            WHERE college_id = @CollegeId AND member_type = @memberType AND profile_id = @ProfileId
+            FOR UPDATE
+            """, new { r.CollegeId, memberType, r.ProfileId }, tx);
+        Require(!existingId.HasValue, $"{memberType} is already enrolled in the library for this college.", 409);
+
+        var id = await db.ExecuteScalarAsync<long>("""
+            INSERT INTO library_memberships (
+                college_id, member_type, profile_id, member_code, member_name, department,
+                membership_status, borrow_limit, enrolled_at, deactivated_at, remarks, created_by
+            ) VALUES (
+                @CollegeId, @memberType, @ProfileId, @memberCode, @memberName, @department,
+                @status, @BorrowLimit, CURRENT_TIMESTAMP, @deactivatedAt, @Remarks, @actor
+            );
+            SELECT LAST_INSERT_ID();
+            """, new
+        {
+            r.CollegeId,
+            memberType,
+            r.ProfileId,
+            memberCode,
+            memberName,
+            department,
+            status,
+            r.BorrowLimit,
+            deactivatedAt = status == "Active" ? (DateTime?)null : DateTime.Now,
+            Remarks = Optional(r.Remarks),
+            actor,
+        }, tx);
+
+        await Audit(db, tx, r.CollegeId, actor, "MEMBERSHIP", id, "ENROLLED",
+            new { r.CollegeId, memberType, r.ProfileId, memberCode, memberName, status, r.BorrowLimit, r.Remarks },
+            studentId: memberType == "Student" ? r.ProfileId : null,
+            memberType: memberType,
+            facultyId: memberType == "Faculty" ? r.ProfileId : null,
+            profileId: r.ProfileId);
+        return id;
+    });
+
+    public Task<long> UpdateMembershipStatusAsync(long membershipId, long collegeId, string newStatus, string? remarks, long actor) => Write(async (db, tx) =>
+    {
+        await EnsureMissingTablesExist(collegeId);
+        newStatus = Text(newStatus, "MembershipStatus");
+        Require(newStatus is "Active" or "Inactive" or "Suspended", "MembershipStatus must be Active, Inactive, or Suspended.");
+
+        var row = await Lock(db, tx, "library_memberships", "membership_id", membershipId, collegeId);
+        var oldStatus = (string)row.membership_status;
+        var memberType = (string)row.member_type;
+        var profileId = Convert.ToInt64(row.profile_id);
+
+        await db.ExecuteAsync("""
+            UPDATE library_memberships
+            SET membership_status = @newStatus,
+                deactivated_at = CASE WHEN @newStatus = 'Active' THEN NULL ELSE COALESCE(deactivated_at, CURRENT_TIMESTAMP) END,
+                remarks = COALESCE(@remarks, remarks),
+                updated_by = @actor
+            WHERE membership_id = @membershipId AND college_id = @collegeId
+            """, new { newStatus, remarks = Optional(remarks), actor, membershipId, collegeId }, tx);
+
+        var action = newStatus switch
+        {
+            "Active" => oldStatus == "Active" ? "STATUS_UPDATED" : "REACTIVATED",
+            "Inactive" => "DEACTIVATED",
+            _ => "SUSPENDED"
+        };
+
+        await Audit(db, tx, collegeId, actor, "MEMBERSHIP", membershipId, action,
+            new { oldStatus, newStatus, remarks = Optional(remarks) },
+            studentId: memberType == "Student" ? profileId : null,
+            memberType: memberType,
+            facultyId: memberType == "Faculty" ? profileId : null,
+            profileId: profileId);
+        return membershipId;
+    });
 }

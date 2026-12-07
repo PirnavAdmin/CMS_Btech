@@ -5,6 +5,6 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
-    include: ['src/pages/staff-portal/StaffAttendance.vitest.test.jsx', 'src/pages/staff-portal/staffPortalConfig.vitest.test.jsx'],
+    include: ['src/pages/staff-portal/StaffAttendance.vitest.test.jsx', 'src/pages/staff-portal/staffPortalConfig.vitest.test.jsx', 'src/pages/staff-portal/StaffLeaveRoster.vitest.test.jsx', 'src/pages/staff-portal/LabAssistantOperations.vitest.test.jsx'],
   },
 })

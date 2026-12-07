@@ -192,12 +192,17 @@ export const LAB_ASSISTANT_PORTAL_MODULES = [
   ['lab-dashboard', 'Lab Dashboard', 'Overview of assigned laboratories and practical sessions.'],
   ['my-laboratories', 'My Laboratories', 'View assigned laboratories and room details.'],
   ['lab-timetable', 'Lab Timetable', 'View scheduled laboratory sessions.'],
+  ['duty-roster', 'Duty Roster', 'View support sessions scheduled in your assigned laboratories.'],
   ['equipment-inventory', 'Equipment Inventory', 'View equipment and its condition.'],
   ['maintenance-requests', 'Maintenance Requests', 'Report equipment issues and track requests.'],
   ['stock-management', 'Stock Management', 'View consumables, record usage, and request stock.'],
   ['practical-support', 'Practical Support', 'Prepare practical sessions and update checklists.'],
   ['safety-inspection', 'Safety Inspection', 'Record inspection results and evidence.'],
 ].map(([id, name, description]) => ({ id, name, description, category: 'Lab Assistant Portal', permissionKey: 'lab_operations' }))
+  .concat(buildPortalList([{ id: 'faculty_attendance', category: 'Lab Assistant Portal', name: 'My Attendance',
+    description: 'View personal attendance, check in, and check out.' },
+    { id: 'faculty_leaves', category: 'Lab Assistant Portal', name: 'Leave Management',
+      description: 'View balances, apply for leave, and cancel pending requests.' }]))
 
 export const modulePermissionKey = (module) => module.permissionKey || module.id
 
@@ -242,7 +247,7 @@ export const getRoleScopeNotice = (role) => {
     return 'Showing Library & staff workspace screens only.'
   }
   if (scope === 'lab-assistant') {
-    return 'The rows below share the Laboratory Operations permission. Changing a checkbox updates the same action across all eight screens.'
+    return 'Lab screens and Duty Roster share Laboratory Operations. Attendance and Leave have their own permissions.'
   }
   return null
 }
@@ -328,6 +333,8 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
 
   if (presetName === 'lab-assistant') {
     emptyAll.lab_operations = { view: true, create: true, edit: true, delete: false, export: false }
+    emptyAll.faculty_attendance = { view: true, create: true, edit: true, delete: false, export: false }
+    emptyAll.faculty_leaves = { view: true, create: true, edit: true, delete: false, export: false }
     return emptyAll
   }
 

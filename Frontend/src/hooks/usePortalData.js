@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
 
-export function usePortalData(service) {
-  const [data, setData] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false)
+export function usePortalData(service, snapshotMethod = 'getSnapshot') {
+  const [data, setData] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
   const refresh = async () => {
+    setLoading(true)
     try {
-      const next = await service.getSnapshot()
+      const next = await service[snapshotMethod]()
       setData(next)
       setError('')
       return next
     } catch (reason) {
       setError(reason.message)
       throw reason
+    } finally {
+      setLoading(false)
     }
   }
-  useEffect(() => { let active = true; service.getSnapshot().then(next => { if (active) setData(next) }).catch(reason => { if (active) setError(reason.message) }); return () => { active = false } }, [service])
+  useEffect(() => { let active = true; setLoading(true); service[snapshotMethod]().then(next => { if (active) { setData(next); setError('') } }).catch(reason => { if (active) setError(reason.message) }).finally(() => { if (active) setLoading(false) }); return () => { active = false } }, [service, snapshotMethod])
   const act = async (action, message) => {
     if (busy) return false
     setBusy(true); setError(''); setNotice('')
@@ -21,5 +24,5 @@ export function usePortalData(service) {
     catch (reason) { setError(reason.message); return false }
     finally { setBusy(false) }
   }
-  return { data, error, notice, busy, act, refresh }
+  return { data, error, notice, busy, loading, act, refresh }
 }

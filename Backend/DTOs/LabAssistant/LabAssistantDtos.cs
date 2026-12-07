@@ -12,7 +12,8 @@ public sealed record QuantityInput([Range(1, 100000)] int Quantity);
 public sealed record StockRequestInput([Range(1, 100000)] int Quantity, [Required, StringLength(1000)] string Reason);
 public sealed record MaintenanceInput([Range(typeof(long), "1", "9223372036854775807")] long EquipmentId, [Required] string Priority,
     [Required, StringLength(2000)] string Description, IFormFile? Photo);
-public sealed record PracticalInput(DateTime Date, [Required, MaxLength(100)] string[] Checked);
+public sealed record PracticalInput(DateTime Date, [Required, MaxLength(100)] string[] Checked,
+    [StringLength(1000)] string? Remarks = null, bool? Completed = null);
 public sealed record InspectionInput([Range(typeof(long), "1", "9223372036854775807")] long ClassroomId, [Required] string Period,
     [Required, StringLength(50000)] string Results, IFormFile? Photo);
 public sealed record InspectionResult(long ItemId, string Status, string? Note);
@@ -106,7 +107,7 @@ public sealed record LabSessionDto(long Id, string Date, long? ClassroomId, stri
 
 public sealed record LabPracticalDto(long Id, string Date, long? ClassroomId, string Subject, string Batch,
     string Faculty, string? Lab, string Time, int Students, int RequiredSystems, string[] Materials,
-    string[] Checklist, string[] Checked, string Status);
+    string[] Checklist, string[] Checked, string Status, string Remarks);
 
 public sealed record LabWorkspaceDto(IEnumerable<LaboratoryDto> Laboratories, IReadOnlyList<LabSessionDto> Timetable,
     IEnumerable<LabEquipmentDto> Equipment, IEnumerable<LabStockDto> Stock, IEnumerable<LabStockRequestDto> StockRequests,

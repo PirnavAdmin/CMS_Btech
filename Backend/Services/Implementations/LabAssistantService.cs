@@ -27,19 +27,21 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
             foreach (var row in await Sessions(scope, sessionDate))
             {
                 var session = new LabSessionDto(row.TimetableEntryId, sessionDate.ToString("yyyy-MM-dd"), row.ClassroomId,
-                    sessionDate.DayOfWeek.ToString(), $"{row.StartTime:hh\\:mm}?{row.EndTime:hh\\:mm}",
+                    sessionDate.DayOfWeek.ToString(), $"{row.StartTime:hh\\:mm} - {row.EndTime:hh\\:mm}",
                     row.StartTime, row.EndTime, row.SubjectName, row.SectionName, row.FacultyName,
                     row.ClassroomName, row.SectionCapacity, "Scheduled");
                 sessions.Add(session);
                 var template = await Template(db, scope, row);
                 if (template == null) continue;
                 var checkedJson = await repository.CheckedSteps(db, new { scope.CollegeId, row.ClassroomId, row.TimetableEntryId, sessionDate });
-                var steps = ReadList(checkedJson);
+                var progress = ReadProgress(checkedJson);
                 var checklist = ReadList(template.Checklist);
                 practicals.Add(new LabPracticalDto(session.Id, session.Date, session.ClassroomId, session.Subject,
                     session.Batch, session.Faculty, session.Lab, session.Time, session.Students,
-                    template.RequiredSystems, ReadList(template.Materials), checklist, steps,
-                    steps.Length == 0 ? "Preparation Pending" : checklist.All(steps.Contains) ? "Ready" : "In Preparation"));
+                    template.RequiredSystems, ReadList(template.Materials), checklist, progress.Checked,
+                    progress.Completed && checklist.All(progress.Checked.Contains) ? "Completed" :
+                    checklist.All(progress.Checked.Contains) ? "Ready" :
+                    progress.Checked.Length == 0 ? "Preparation Pending" : "In Preparation", progress.Remarks));
             }
         }
         return new LabWorkspaceDto(laboratories, sessions, equipment, stock, stockRequests, maintenance, practicals, safety, safetyHistory);
@@ -91,7 +93,15 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         var allowed = ReadList(template!.Checklist);
         var steps = input.Checked.Distinct(StringComparer.Ordinal).ToArray();
         Require(steps.All(allowed.Contains), "The checklist contains an unknown step.");
-        await repository.SaveProgress(db, new { scope.CollegeId, row!.ClassroomId, id, date = input.Date.Date, steps = JsonSerializer.Serialize(steps), scope.UserId });
+        var sessionDate = input.Date.Date;
+        var previous = ReadProgress(await repository.CheckedSteps(db,
+            new { scope.CollegeId, row!.ClassroomId, row.TimetableEntryId, sessionDate }));
+        var allChecked = allowed.All(steps.Contains);
+        Require(input.Completed != true || allChecked, "Check every preparation step before marking the session complete.");
+        var progress = new PracticalProgress(steps, input.Remarks?.Trim() ?? previous.Remarks,
+            allChecked && (input.Completed ?? previous.Completed));
+        await repository.SaveProgress(db, new { scope.CollegeId, row.ClassroomId, id, date = sessionDate,
+            steps = JsonSerializer.Serialize(progress), scope.UserId });
         return new LabChecklistDto(id, steps);
     }, ct);
 
@@ -155,6 +165,17 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
 
     private static string[] ReadList(string? json) =>
         json == null ? [] : JsonSerializer.Deserialize<string[]>(json) ?? [];
+
+    private sealed record PracticalProgress(string[] Checked, string Remarks, bool Completed);
+
+    private static PracticalProgress ReadProgress(string? json)
+    {
+        if (json == null) return new([], string.Empty, false);
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.ValueKind == JsonValueKind.Array
+            ? new(ReadList(json), string.Empty, false)
+            : document.RootElement.Deserialize<PracticalProgress>() ?? new([], string.Empty, false);
+    }
 
     private static async Task<(string? Type, byte[]? Data)> ReadPhoto(IFormFile? photo, CancellationToken ct)
     {

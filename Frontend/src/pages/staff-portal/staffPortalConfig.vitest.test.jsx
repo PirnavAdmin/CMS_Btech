@@ -26,7 +26,7 @@ describe('designation and department portal scoping', () => {
       permissions: [{ moduleKey: 'lab_operations', canView: true }],
     })
     expect(navigation.map(item => item.key)).toEqual([
-      'dashboard', 'my-laboratories', 'lab-timetable', 'equipment-inventory',
+      'dashboard', 'duty-roster', 'my-laboratories', 'lab-timetable', 'equipment-inventory',
       'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection',
     ])
     expect(getStaffPortalNavigation({ designation: 'Non-Teaching Staff', assignedRole: 'LAB_ASSISTANT' })

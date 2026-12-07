@@ -16,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://moonstone-breeze-passport.ngrok-free.dev'
+const DEFAULT_API_BASE_URL = 'https://displaying-moses-connections-willing.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -2168,12 +2168,12 @@ export const roleApi = {
     const response = await request(withQuery(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), { collegeId: scopeId }))
     return response?.data ?? response
   },
-  saveCollegePermissions: async (id, collegeId, permissions, includeFutureModules = false) => {
+  saveCollegePermissions: async (id, collegeId, permissions) => {
     const roleId = requiredId(id, 'Role ID')
     const scopeId = requiredId(collegeId, 'College ID')
     const numericScopeId = Number(scopeId)
     if (!Number.isSafeInteger(numericScopeId) || numericScopeId <= 0) throw new Error('College ID must be a positive number.')
-    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions, includeFutureModules })
+    return jsonRequest(endpoint(`/api/v1/admin/roles/${roleId}/permissions`), 'PUT', { collegeId: numericScopeId, permissions })
   },
   create: async (payload) => (await jsonRequest(API_ENDPOINTS.roles.create, 'POST', rolePayload(payload)))?.data,
   update: async (id, payload) => {

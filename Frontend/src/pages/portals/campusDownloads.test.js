@@ -28,3 +28,8 @@ test('mentoring CSV exports saved status and escapes spreadsheet formulas', () =
   assert.ok(csv.includes('Resume review'))
   assert.ok(csv.includes('Needs practice'))
 })
+
+test('calendar export accepts the backend 24-hour meeting time format', () => {
+  const calendar = eventCalendar({ id: 9, title: 'Review', date: '2026-12-04', time: '14:30', venue: 'Room 1' })
+  assert.match(calendar, /DTSTART;TZID=Asia\/Kolkata:20261204T143000/)
+})

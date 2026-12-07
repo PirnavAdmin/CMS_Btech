@@ -8,7 +8,6 @@ import { FiAlertCircle, FiCalendar, FiCheck, FiCheckCircle, FiCheckSquare, FiClo
 import { teachingService as liveService } from '../../services/portals/teachingService.js'
 import { PortalDialog } from '../../components/portals/PortalUI.jsx'
 import './faculty-attendance.css'
-import './faculty-attendance-selectors.css'
 
 const statuses = [
   ['PRESENT', 'Present'],

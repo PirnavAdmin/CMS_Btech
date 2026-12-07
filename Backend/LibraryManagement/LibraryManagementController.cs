@@ -138,28 +138,59 @@ public sealed class LibraryManagementController : ControllerBase
     [HttpDelete("books/{id:long}")]
     public Task<IActionResult> DeleteBook(long id, [FromQuery] long collegeId) => Run("Delete book", async () => new { id = await _store.Delete("BOOK", id, College(collegeId), Actor()) });
 
-    private async Task<object> IssueList(long collegeId, long? studentId, long? bookId, string? status, bool returnsOnly, int page, int pageSize)
+    private async Task<object> IssueList(long collegeId, long? studentId, long? bookId, string? status, bool returnsOnly, int page, int pageSize, string? memberType = null, long? profileId = null)
     {
         College(collegeId); Page(page, pageSize); status = LibraryStore.Optional(status)?.ToUpperInvariant();
         LibraryStore.Require(status == null || new[] { "ISSUED", "RETURNED", "OVERDUE", "LOST", "CANCELLED" }.Contains(status), "Invalid issue status.");
-        studentId = await ResolveLibraryStudentAsync(collegeId, studentId);
+        var cleanMemberType = string.IsNullOrWhiteSpace(memberType) ? null : LibraryStore.NormalizeMemberType(memberType);
+        if (IsStudentLibraryReader)
+        {
+            studentId = await ResolveLibraryStudentAsync(collegeId, studentId);
+            cleanMemberType = "Student";
+            profileId = studentId;
+        }
         var studentView = IsStudentLibraryReader;
         var columns = studentView
             ? "i.issue_id,i.book_id,i.issue_date,i.due_date,i.return_date,i.status,b.author"
-            : "i.*";
+            : "i.*,COALESCE(s.student_code,f.faculty_code) AS member_code,COALESCE(s.full_name,f.faculty_name) AS member_name";
         return await _store.Query($"""
             SELECT {columns},b.title,b.accession_no,
             CASE WHEN i.status='ISSUED' AND i.due_date<CURDATE() THEN 'OVERDUE' ELSE i.status END AS effective_status,
             CASE WHEN i.status IN ('ISSUED','OVERDUE','RETURNED') THEN GREATEST(DATEDIFF(COALESCE(i.return_date,CURDATE()),i.due_date),0) ELSE 0 END AS overdue_days
-            FROM library_issues i JOIN library_books b ON b.book_id=i.book_id
-            WHERE i.college_id=@collegeId AND (@studentView=0 OR b.college_id=i.college_id) AND (@studentId IS NULL OR i.student_id=@studentId) AND (@bookId IS NULL OR i.book_id=@bookId)
+            FROM library_issues i
+            JOIN library_books b ON b.book_id=i.book_id
+            LEFT JOIN students s ON s.student_id=i.student_id AND COALESCE(i.member_type,'Student')='Student'
+            LEFT JOIN faculty f ON f.faculty_id=COALESCE(i.faculty_id,i.profile_id) AND i.member_type='Faculty'
+            WHERE i.college_id=@collegeId AND (@studentView=0 OR b.college_id=i.college_id)
+            AND (@studentId IS NULL OR i.student_id=@studentId)
+            AND (@cleanMemberType IS NULL OR COALESCE(i.member_type,'Student')=@cleanMemberType)
+            AND (@profileId IS NULL OR CASE WHEN COALESCE(i.member_type,'Student')='Faculty' THEN COALESCE(i.faculty_id,i.profile_id) ELSE COALESCE(i.profile_id,i.student_id) END=@profileId)
+            AND (@bookId IS NULL OR i.book_id=@bookId)
             AND (@returnsOnly=0 OR i.status='RETURNED')
             AND (@status IS NULL OR (CASE WHEN i.status='ISSUED' AND i.due_date<CURDATE() THEN 'OVERDUE' ELSE i.status END)=@status)
             ORDER BY i.issue_id DESC LIMIT @pageSize OFFSET @offset
-            """, new { collegeId, studentId, bookId, status, returnsOnly, studentView, pageSize, offset = (page - 1) * pageSize });
+            """, new { collegeId, studentId, cleanMemberType, profileId, bookId, status, returnsOnly, studentView, pageSize, offset = (page - 1) * pageSize });
     }
     [HttpGet("issues")]
-    public Task<IActionResult> Issues([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List issues", () => IssueList(collegeId, studentId, bookId, status, false, page, pageSize));
+    public Task<IActionResult> Issues([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? memberType = null, [FromQuery] long? profileId = null) =>
+        Run("List issues", () => IssueList(collegeId, studentId, bookId, status, false, page, pageSize, memberType, profileId));
+
+    [HttpGet("my-issues")]
+    public Task<IActionResult> MyIssues([FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List faculty library issues", async () =>
+    {
+        LibraryStore.Require(CollegeDataScope.HasRole(HttpContext, "FACULTY"), "This endpoint is available to faculty accounts only.", 403);
+        var scopedCollegeId = College(collegeId);
+        Page(page, pageSize);
+        var faculty = await _store.Query("""
+            SELECT faculty_id FROM faculty
+            WHERE user_id=@userId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL
+            LIMIT 2
+            """, new { userId = Actor(), collegeId = scopedCollegeId });
+        LibraryStore.Require(faculty.Count == 1, "Your account is not linked to one active faculty record.", 404);
+        Response.Headers.CacheControl = "no-store";
+        return await IssueList(scopedCollegeId, null, null, null, false, page, pageSize, "Faculty", (long)faculty[0].faculty_id);
+    });
+
     [HttpGet("issues/{id:long}")]
     public Task<IActionResult> Issue(long id, [FromQuery] long collegeId) => Run("Get issue", async () => (object)await _store.One("library_issues", "issue_id", id, College(collegeId)));
     [HttpPost("issues")]
@@ -169,26 +200,35 @@ public sealed class LibraryManagementController : ControllerBase
     public Task<IActionResult> Return(long id, [FromQuery] long collegeId, [FromBody] LibraryReturnRequest r) => Run("Return book", async () =>
     { College(collegeId); await _store.Return(id, collegeId, r, Actor()); return (object)await _store.One("library_issues", "issue_id", id, collegeId); });
     [HttpGet("returns")]
-    public Task<IActionResult> Returns([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List returns", () => IssueList(collegeId, studentId, bookId, null, true, page, pageSize));
+    public Task<IActionResult> Returns([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? memberType = null, [FromQuery] long? profileId = null) =>
+        Run("List returns", () => IssueList(collegeId, studentId, bookId, null, true, page, pageSize, memberType, profileId));
 
     [HttpGet("fines")]
-    public Task<IActionResult> Fines([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? issueId = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List fines", async () =>
+    public Task<IActionResult> Fines([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? issueId = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? memberType = null, [FromQuery] long? profileId = null) => Run("List fines", async () =>
     {
         College(collegeId); Page(page, pageSize); status = LibraryStore.Optional(status)?.ToUpperInvariant();
         LibraryStore.Require(status == null || new[] { "UNPAID", "PARTIALLY_PAID", "PAID", "WAIVED" }.Contains(status), "Invalid fine status.");
-        studentId = await ResolveLibraryStudentAsync(collegeId, studentId);
+        var cleanMemberType = string.IsNullOrWhiteSpace(memberType) ? null : LibraryStore.NormalizeMemberType(memberType);
+        if (IsStudentLibraryReader)
+        {
+            studentId = await ResolveLibraryStudentAsync(collegeId, studentId);
+            cleanMemberType = "Student";
+            profileId = studentId;
+        }
         var studentView = IsStudentLibraryReader;
         var columns = studentView
             ? "f.fine_id,f.issue_id,f.fine_reason,f.fine_amount,f.paid_amount,f.status,f.assessed_date,f.paid_date,f.payment_method,i.book_id"
-            : "f.*,i.student_id,i.book_id";
+            : "f.*,i.student_id,i.member_type,i.faculty_id,i.profile_id,i.book_id";
         return await _store.Query($"""
             SELECT {columns},CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
             FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id
             WHERE f.college_id=@collegeId AND (@studentView=0 OR i.college_id=f.college_id)
             AND (@studentId IS NULL OR i.student_id=@studentId)
+            AND (@cleanMemberType IS NULL OR COALESCE(i.member_type,'Student')=@cleanMemberType)
+            AND (@profileId IS NULL OR COALESCE(i.profile_id,i.student_id)=@profileId)
             AND (@issueId IS NULL OR f.issue_id=@issueId) AND (@status IS NULL OR f.status=@status)
             ORDER BY f.fine_id DESC LIMIT @pageSize OFFSET @offset
-            """, new { collegeId, studentId, issueId, status, studentView, pageSize, offset = (page - 1) * pageSize });
+            """, new { collegeId, studentId, cleanMemberType, profileId, issueId, status, studentView, pageSize, offset = (page - 1) * pageSize });
     });
     [HttpGet("fines/{id:long}")]
     public Task<IActionResult> Fine(long id, [FromQuery] long collegeId) => Run("Get fine", async () =>
@@ -209,20 +249,35 @@ public sealed class LibraryManagementController : ControllerBase
     public Task<IActionResult> WaiveFine(long id, [FromQuery] long collegeId, [FromBody] LibraryFineWaiverRequest r) => Run("Waive fine balance", async () =>
     { College(collegeId); await _store.WaiveFine(id, collegeId, r, Actor()); return (object)await _store.One("library_fines", "fine_id", id, collegeId); });
 
-    private async Task<object> HistoryList(long collegeId, long? studentId, long? bookId, long? issueId, long? fineId, string? action, int page, int pageSize)
+    private async Task<object> HistoryList(long collegeId, long? studentId, long? bookId, long? issueId, long? fineId, string? action, int page, int pageSize, string? memberType = null, long? profileId = null)
     {
         College(collegeId); Page(page, pageSize);
+        var cleanMemberType = string.IsNullOrWhiteSpace(memberType) ? null : LibraryStore.NormalizeMemberType(memberType);
+        if (IsStudentLibraryReader)
+        {
+            studentId = await ResolveLibraryStudentAsync(collegeId, studentId);
+            cleanMemberType = "Student";
+            profileId = studentId;
+        }
         return await _store.Query("""
-            SELECT * FROM library_history WHERE college_id=@collegeId AND (@studentId IS NULL OR student_id=@studentId)
+            SELECT * FROM library_history WHERE college_id=@collegeId
+            AND (@studentId IS NULL OR student_id=@studentId)
+            AND (@cleanMemberType IS NULL OR COALESCE(member_type,'Student')=@cleanMemberType)
+            AND (@profileId IS NULL OR COALESCE(profile_id,student_id)=@profileId)
             AND (@bookId IS NULL OR book_id=@bookId) AND (@issueId IS NULL OR issue_id=@issueId)
             AND (@fineId IS NULL OR fine_id=@fineId) AND (@action IS NULL OR action=@action)
             ORDER BY history_id DESC LIMIT @pageSize OFFSET @offset
-            """, new { collegeId, studentId, bookId, issueId, fineId, action = LibraryStore.Optional(action)?.ToUpperInvariant(), pageSize, offset = (page - 1) * pageSize });
+            """, new { collegeId, studentId, cleanMemberType, profileId, bookId, issueId, fineId, action = LibraryStore.Optional(action)?.ToUpperInvariant(), pageSize, offset = (page - 1) * pageSize });
     }
     [HttpGet("history")]
-    public Task<IActionResult> History([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] long? issueId = null, [FromQuery] long? fineId = null, [FromQuery] string? action = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List library history", () => HistoryList(collegeId, studentId, bookId, issueId, fineId, action, page, pageSize));
+    public Task<IActionResult> History([FromQuery] long collegeId, [FromQuery] long? studentId = null, [FromQuery] long? bookId = null, [FromQuery] long? issueId = null, [FromQuery] long? fineId = null, [FromQuery] string? action = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? memberType = null, [FromQuery] long? profileId = null) =>
+        Run("List library history", () => HistoryList(collegeId, studentId, bookId, issueId, fineId, action, page, pageSize, memberType, profileId));
     [HttpGet("students/{studentId:long}/history")]
-    public Task<IActionResult> StudentHistory(long studentId, [FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("Get student library history", () => HistoryList(collegeId, studentId, null, null, null, null, page, pageSize));
+    public Task<IActionResult> StudentHistory(long studentId, [FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) =>
+        Run("Get student library history", () => HistoryList(collegeId, null, null, null, null, null, page, pageSize, "Student", studentId));
+    [HttpGet("faculty/{facultyId:long}/history")]
+    public Task<IActionResult> FacultyHistory(long facultyId, [FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) =>
+        Run("Get faculty library history", () => HistoryList(collegeId, null, null, null, null, null, page, pageSize, "Faculty", facultyId));
     [HttpGet("books/{id:long}/history")]
     public Task<IActionResult> BookHistory(long id, [FromQuery] long collegeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("Get book history", () => HistoryList(collegeId, null, id, null, null, null, page, pageSize));
     [HttpGet("issues/{id:long}/history")]
@@ -364,20 +419,28 @@ public sealed class LibraryManagementController : ControllerBase
     // ============================================================
 
     [HttpGet("reservations")]
-    public Task<IActionResult> Reservations([FromQuery] long collegeId, [FromQuery] long? bookId = null, [FromQuery] string? status = null, [FromQuery] string? search = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List reservations", async () =>
+    public Task<IActionResult> Reservations([FromQuery] long collegeId, [FromQuery] long? bookId = null, [FromQuery] string? status = null, [FromQuery] string? search = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? memberType = null, [FromQuery] long? profileId = null) => Run("List reservations", async () =>
     {
         College(collegeId); Page(page, pageSize);
         await _store.EnsureMissingTablesExist(collegeId);
+        var cleanMemberType = string.IsNullOrWhiteSpace(memberType) ? null : LibraryStore.NormalizeMemberType(memberType);
+        if (IsStudentLibraryReader)
+        {
+            cleanMemberType = "Student";
+            profileId = await ResolveLibraryStudentAsync(collegeId, profileId);
+        }
         return await _store.Query("""
             SELECT r.*, b.title AS book_title, b.accession_no
             FROM library_reservations r
             JOIN library_books b ON b.book_id=r.book_id
             WHERE r.college_id=@collegeId
               AND (@bookId IS NULL OR r.book_id=@bookId)
+              AND (@cleanMemberType IS NULL OR r.member_type=@cleanMemberType)
+              AND (@profileId IS NULL OR COALESCE(r.profile_id, r.student_id, r.faculty_id)=@profileId)
               AND (@status IS NULL OR r.status=@status)
               AND (@search IS NULL OR b.title LIKE @term OR r.member_name LIKE @term)
             ORDER BY r.reservation_id DESC LIMIT @pageSize OFFSET @offset
-            """, new { collegeId, bookId, status = LibraryStore.Optional(status), search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
+            """, new { collegeId, bookId, cleanMemberType, profileId, status = LibraryStore.Optional(status), search = LibraryStore.Optional(search), term = "%" + search?.Trim() + "%", pageSize, offset = (page - 1) * pageSize });
     });
 
     [HttpGet("reservations/{id:long}")]
@@ -410,6 +473,91 @@ public sealed class LibraryManagementController : ControllerBase
         College(collegeId);
         var deletedId = await _store.DeleteReservation(id, collegeId, Actor());
         return new { id = deletedId };
+    });
+
+    // ============================================================
+    // MEMBERS: DIRECTORIES & LIBRARY MEMBERSHIP MANAGEMENT
+    // ============================================================
+
+    [HttpGet("members/students")]
+    public Task<IActionResult> StudentDirectory([FromQuery] long collegeId, [FromQuery] string? search = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List student library directory", async () =>
+    {
+        LibraryStore.Require(!IsStudentLibraryReader, "Students cannot access the campus member directory.", 403);
+        College(collegeId); Page(page, pageSize);
+        return await _store.ListStudentDirectoryAsync(collegeId, search, status, page, pageSize);
+    });
+
+    [HttpGet("members/faculty")]
+    public Task<IActionResult> FacultyDirectory([FromQuery] long collegeId, [FromQuery] string? search = null, [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List faculty library directory", async () =>
+    {
+        LibraryStore.Require(!IsStudentLibraryReader, "Students cannot access the campus member directory.", 403);
+        College(collegeId); Page(page, pageSize);
+        return await _store.ListFacultyDirectoryAsync(collegeId, search, status, page, pageSize);
+    });
+
+    [HttpGet("memberships")]
+    public Task<IActionResult> Memberships([FromQuery] long collegeId, [FromQuery] string? memberType = null, [FromQuery] string? status = null, [FromQuery] string? search = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) => Run("List library memberships", async () =>
+    {
+        LibraryStore.Require(!IsStudentLibraryReader, "Students cannot list all library memberships.", 403);
+        College(collegeId); Page(page, pageSize);
+        return await _store.ListMembershipsAsync(collegeId, memberType, status, search, page, pageSize);
+    });
+
+    [HttpGet("memberships/{id:long}")]
+    public Task<IActionResult> Membership(long id, [FromQuery] long collegeId) => Run("Get library membership", async () =>
+    {
+        LibraryStore.Require(!IsStudentLibraryReader, "Students cannot access arbitrary library memberships.", 403);
+        College(collegeId);
+        return (object)await _store.GetMembershipAsync(collegeId, id);
+    });
+
+    [HttpGet("memberships/profile")]
+    public Task<IActionResult> MembershipByProfile([FromQuery] long collegeId, [FromQuery] string memberType, [FromQuery] long profileId) => Run("Get library membership by profile", async () =>
+    {
+        College(collegeId);
+        if (IsStudentLibraryReader)
+        {
+            LibraryStore.Require(string.Equals(memberType?.Trim(), "Student", StringComparison.OrdinalIgnoreCase),
+                "You can only access your own student library membership.", 403);
+            profileId = (await ResolveLibraryStudentAsync(collegeId, profileId))!.Value;
+        }
+        return (object)await _store.GetMembershipByProfileAsync(collegeId, memberType!, profileId);
+    });
+
+    [HttpPost("memberships")]
+    public Task<IActionResult> EnrollMembership([FromBody] LibraryMembershipEnrollRequest r) => Run("Enroll library membership", async () =>
+    {
+        LibraryStore.Require(!IsStudentLibraryReader, "Students cannot enroll library memberships.", 403);
+        College(r.CollegeId);
+        var id = await _store.EnrollMembershipAsync(r, Actor());
+        return (object)await _store.GetMembershipAsync(r.CollegeId, id);
+    }, 201);
+
+    [HttpPatch("memberships/{id:long}/status")]
+    public Task<IActionResult> UpdateMembershipStatus(long id, [FromQuery] long collegeId, [FromBody] LibraryMembershipStatusRequest r) => Run("Update library membership status", async () =>
+    {
+        LibraryStore.Require(!IsStudentLibraryReader, "Students cannot modify library membership status.", 403);
+        College(collegeId);
+        await _store.UpdateMembershipStatusAsync(id, collegeId, r.MembershipStatus, r.Remarks, Actor());
+        return (object)await _store.GetMembershipAsync(collegeId, id);
+    });
+
+    [HttpPatch("memberships/{id:long}/deactivate")]
+    public Task<IActionResult> DeactivateMembership(long id, [FromQuery] long collegeId, [FromBody] LibraryMembershipStatusRequest? r = null) => Run("Deactivate library membership", async () =>
+    {
+        LibraryStore.Require(!IsStudentLibraryReader, "Students cannot deactivate library memberships.", 403);
+        College(collegeId);
+        await _store.UpdateMembershipStatusAsync(id, collegeId, "Inactive", r?.Remarks, Actor());
+        return (object)await _store.GetMembershipAsync(collegeId, id);
+    });
+
+    [HttpPatch("memberships/{id:long}/reactivate")]
+    public Task<IActionResult> ReactivateMembership(long id, [FromQuery] long collegeId, [FromBody] LibraryMembershipStatusRequest? r = null) => Run("Reactivate library membership", async () =>
+    {
+        LibraryStore.Require(!IsStudentLibraryReader, "Students cannot reactivate library memberships.", 403);
+        College(collegeId);
+        await _store.UpdateMembershipStatusAsync(id, collegeId, "Active", r?.Remarks, Actor());
+        return (object)await _store.GetMembershipAsync(collegeId, id);
     });
 
     // ============================================================
