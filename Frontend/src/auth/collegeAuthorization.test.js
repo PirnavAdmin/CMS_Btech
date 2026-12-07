@@ -41,6 +41,16 @@ test('shared screen policy uses registry ownership and never a normalized admin 
  assert.equal(canViewScreen('/rooms/3', 'admin', { rooms: { view: true } }), true)
  assert.equal(canViewScreen('/my-profile', 'admin', {}), true)
 })
+test('Admin and Super Admin dashboards require matching roles and backend access', () => {
+ const adminAccess = { isSuperAdmin: false, permissions: { dashboard: { view: true } } }
+ const superAccess = { isSuperAdmin: true }
+ assert.equal(canViewScreen('/admin/dashboard', 'admin', adminAccess.permissions, adminAccess), true)
+ assert.equal(canViewScreen('/admin/dashboard', 'admin', {}, { isSuperAdmin: false }), true)
+ assert.equal(canViewScreen('/superadmin/dashboard', 'admin', adminAccess.permissions, adminAccess), false)
+ assert.equal(canViewScreen('/admin/dashboard', 'super_admin', {}, superAccess), false)
+ assert.equal(canViewScreen('/superadmin/dashboard', 'super_admin', {}, superAccess), true)
+ assert.equal(canViewScreen('/superadmin/dashboard', 'super_admin', {}, { isSuperAdmin: false }), false)
+})
 test('obvious create/edit deep links use existing action permissions without changing URLs', () => {
  assert.equal(requiredActionForScreen('/courses/add'), 'create')
  assert.equal(requiredActionForScreen('/faculty/new?category=Teaching'), 'create')

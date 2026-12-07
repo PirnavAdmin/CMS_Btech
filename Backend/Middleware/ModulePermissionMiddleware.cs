@@ -290,15 +290,6 @@ public sealed class ModulePermissionMiddleware
                 granted = 1;
             if (roleCodes.Contains("LIBRARIAN") && module == "library")
                 granted = 1;
-            if (roleCodes.Contains("FACULTY") && module == "library" && action == "view")
-                granted = 1;
-            if (module == "library" && action != "view" &&
-                !await IsLibrarianAsync(connection, userId, collegeId, roleCodes, context.RequestAborted))
-            {
-                await Deny(context, StatusCodes.Status403Forbidden,
-                    "Only Librarians may manage library records.");
-                return false;
-            }
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Method={Method}, Path={Path}, CorrelationId={CorrelationId}",
@@ -332,19 +323,6 @@ public sealed class ModulePermissionMiddleware
         {
             throw new AuthorizationDependencyException(ex, dependency, _connectionString);
         }
-    }
-
-    private static async Task<bool> IsLibrarianAsync(MySqlConnection connection, long userId, long? collegeId,
-        HashSet<string> roleCodes, CancellationToken cancellationToken)
-    {
-        if (roleCodes.Contains("LIBRARIAN")) return true;
-        if (collegeId is not > 0) return false;
-        var matches = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
-            SELECT COUNT(*) FROM faculty
-            WHERE user_id=@userId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL
-              AND LOWER(TRIM(COALESCE(designation,'')))='librarian'
-            """, new { userId, collegeId }, cancellationToken: cancellationToken));
-        return matches > 0;
     }
 
     private static bool IsAuthenticationOrInfrastructurePath(string path) =>

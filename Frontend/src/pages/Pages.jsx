@@ -140,14 +140,13 @@ const facultyService = facultyServiceImports_default
 const useAcademic = AcademicContextImports_useAcademic
 
 function Dashboard({ access, canView }) {
-  if (access?.isSuperAdmin === true) {
+  if (getUserRole() === ROLES.SUPER_ADMIN && access?.isSuperAdmin === true) {
     const platformScreens = [
       ['/college-institution-management', 'Organizations'],
       ['/demo-requests', 'Demo Requests'],
       ['/subscriptions', 'Subscriptions'],
       ['/accounts-billing', 'Accounts & Billing'],
       ['/roles-designations', 'Permissions'],
-      ['/settings', 'Platform Settings'],
     ]
     return (
       <DashboardLayout>
@@ -1612,7 +1611,7 @@ function Login() {
       if (rememberMe) localStorage.setItem('btech-remembered-identifier', values.identifier.trim())
       else localStorage.removeItem('btech-remembered-identifier')
       const sessionUser = { ...session.user, mustChangePassword: session.mustChangePassword ?? session.user.mustChangePassword }
-      signIn(session.roles?.length ? session.roles : sessionUser.role, session.accessToken, session.refreshToken, rememberMe, sessionUser); showSuccess('Logged in successfully.')
+      signIn(session.primaryRole || sessionUser.primaryRole || sessionUser.role, session.accessToken, session.refreshToken, rememberMe, sessionUser); showSuccess('Logged in successfully.')
       if (sessionUser.mustChangePassword) { navigate('/my-profile?setup=1'); return }
       if (sessionUser.profileCompleted === false) { navigate('/my-profile?profileSetup=1'); return }
       navigate('/dashboard')

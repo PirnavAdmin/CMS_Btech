@@ -18,19 +18,21 @@ const readStorageValue = (storage, key) => {
   }
 }
 
-function normalizeStoredRole(role) {
+export function normalizeUserRole(role) {
   const roleValue = Array.isArray(role) ? role[0] : role
   const rawRole = roleValue && typeof roleValue === 'object'
     ? roleValue.roleName ?? roleValue.name ?? roleValue.roleCode ?? roleValue.code ?? roleValue.role
     : roleValue
   const normalizedRole = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 
-  if (['admin', 'college_admin', 'collegeadmin', 'super_admin', 'superadmin'].includes(normalizedRole)) return 'admin'
+  if (['super_admin', 'superadmin'].includes(normalizedRole)) return 'super_admin'
+  if (['admin', 'college_admin', 'collegeadmin'].includes(normalizedRole)) return 'admin'
   if (librarianLabel(rawRole)) return 'staff'
   if (/^college_[1-9]\d*_/.test(normalizedRole)) return 'staff'
   if (['staff', 'non_teaching', 'non_teaching_staff', 'nonteaching', 'nonteaching_staff', 'nonteachingstaff', 'principal', 'hod', 'accountant', 'librarian'].includes(normalizedRole)) return 'staff'
   return normalizedRole
 }
+const normalizeStoredRole = normalizeUserRole
 
 function roleDisplayValue(value) {
   if (Array.isArray(value)) {
@@ -54,6 +56,30 @@ function roleFromAccessToken() {
   } catch {
     return ''
   }
+}
+
+function tokenRole() {
+  try {
+    const payload = getAccessToken().split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/')
+    const claims = payload ? JSON.parse(atob(payload)) : {}
+    const candidates = [claims.primaryRole, claims.activeRole, claims.role, claims.roleCode, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'], claims.roles]
+    for (const candidate of candidates) {
+      if (Array.isArray(candidate) && candidate.length !== 1) continue
+      const normalized = normalizeStoredRole(candidate)
+      if (normalized) return normalized
+    }
+    return ''
+  } catch { return '' }
+}
+
+function tokenIsUnexpired(token) {
+  const parts = String(token || '').split('.')
+  if (parts.length !== 3) return true // Preserve opaque tokens used by existing deployments.
+  try {
+    const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const claims = JSON.parse(atob(payload))
+    return !Number.isFinite(Number(claims.exp)) || Date.now() < Number(claims.exp) * 1000
+  } catch { return false }
 }
 
 function librarianLabel(value) {
@@ -123,9 +149,7 @@ export function getUserCollegeId() {
     const claims = payload ? JSON.parse(atob(payload)) : {}
     const roles = [claims.role, claims.roles, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role']].flat().filter(Boolean)
     if (roles.some(role => String(role).replace(/[\s_-]/g, '').toLowerCase() === 'superadmin')) return ''
-    const value = claims.collegeId ?? claims.CollegeId ?? claims.collegeID ?? claims.college_id ??
-      claims.primaryCollegeId ?? claims.primaryCollegeID ?? claims.primary_college_id ??
-      getAuthStorage()?.getItem('btech-user-college-id')
+    const value = claims.collegeId ?? claims.college_id ?? getAuthStorage()?.getItem('btech-user-college-id')
     return value && String(value) !== '0' ? String(value) : ''
   } catch { return getAuthStorage()?.getItem('btech-user-college-id') || '' }
 }
@@ -144,7 +168,11 @@ export function isAuthenticated() {
   const localStore = safeStorage('localStorage')
   const sessionStore = safeStorage('sessionStorage')
 
-  return readStorageValue(localStore, AUTH_STORAGE_KEY) === 'true' || readStorageValue(sessionStore, AUTH_STORAGE_KEY) === 'true'
+  const markedAuthenticated = readStorageValue(localStore, AUTH_STORAGE_KEY) === 'true' || readStorageValue(sessionStore, AUTH_STORAGE_KEY) === 'true'
+  if (!markedAuthenticated) return false
+  const token = getAccessToken()
+  const preview = import.meta.env?.DEV === true && [localStore, sessionStore].some(storage => readStorageValue(storage, 'cms-portal-preview') === 'true')
+  return preview || (Boolean(token) && tokenIsUnexpired(token))
 }
 
 export function rememberUserDesignation(designation) {
@@ -165,22 +193,23 @@ export function signIn(role, accessToken, refreshToken, rememberMe = false, user
   const storage = rememberMe ? safeStorage('localStorage') : safeStorage('sessionStorage')
   if (!storage) return
 
-  const assignedRole = user.assignedRole ?? user.assignedRoleName ?? user.roleName ?? user.roleCode ?? user.designation
-  const isAssignedLibrarian = [role, user.roles, user.role, user.assignedRole, user.assignedRoleName, user.roleName, user.roleCode, user.designation, user.jobTitle, user.position].some(librarianLabel)
-  const displayRole = isAssignedLibrarian ? 'Librarian' : roleDisplayValue(assignedRole) || roleDisplayValue(role) || roleDisplayValue(user.role)
+  storage.setItem('btech-access-token', accessToken || '')
+  storage.setItem('btech-refresh-token', refreshToken || '')
+  const primaryRole = user.primaryRole ?? user.role ?? user.roleCode ?? role
+  const assignedRole = user.assignedRole ?? user.assignedRoleName ?? user.roleName ?? user.roleCode ?? primaryRole ?? user.designation
+  const isAssignedLibrarian = [primaryRole, user.roles, user.assignedRole, user.assignedRoleName, user.roleName, user.designation, user.jobTitle, user.position].some(librarianLabel)
+  const displayRole = isAssignedLibrarian ? 'Librarian' : roleDisplayValue(assignedRole) || roleDisplayValue(primaryRole)
 
   storage.setItem(AUTH_STORAGE_KEY, 'true')
-  const portalRole = normalizeStoredRole(role)
-  storage.setItem(ROLE_STORAGE_KEY, isAssignedLibrarian && portalRole !== 'admin' && portalRole !== 'student' ? 'staff' : portalRole)
+  const portalRole = normalizeStoredRole(primaryRole) || tokenRole()
+  storage.setItem(ROLE_STORAGE_KEY, portalRole)
   storage.setItem(DISPLAY_ROLE_STORAGE_KEY, displayRole)
   storage.setItem('btech-user-designation', String(user.designation ?? user.jobTitle ?? user.position ?? '').trim())
   storage.setItem('btech-designation-checked', String(user.designation != null || user.jobTitle != null || user.position != null))
   storage.setItem('btech-user-assigned-role', roleDisplayValue(assignedRole))
-  storage.setItem('btech-access-token', accessToken)
-  storage.setItem('btech-refresh-token', refreshToken)
   storage.setItem('btech-user-name', String(user.name || '').trim())
   storage.setItem('btech-user-id', String(user.id || '').trim())
-  storage.setItem('btech-user-college-id', String(user.collegeId ?? user.CollegeId ?? user.college_id ?? user.collegeID ?? user.college?.collegeId ?? user.college?.CollegeId ?? user.college?.id ?? '').trim())
+  storage.setItem('btech-user-college-id', String(user.collegeId ?? user.college?.collegeId ?? user.college?.id ?? '').trim())
   storage.setItem('btech-must-change-password', String(Boolean(user.mustChangePassword)))
   storage.setItem('btech-profile-completed', String(user.profileCompleted !== false))
 }
@@ -213,7 +242,7 @@ export function getUserRole() {
   const localStore = safeStorage('localStorage')
   const sessionStore = safeStorage('sessionStorage')
   const storedRole = readStorageValue(localStore, ROLE_STORAGE_KEY) || readStorageValue(sessionStore, ROLE_STORAGE_KEY)
-  const normalizedRole = normalizeStoredRole(storedRole)
+  const normalizedRole = normalizeStoredRole(storedRole) || tokenRole()
 
   if (storedRole && storedRole !== normalizedRole && localStore) {
     localStore.setItem(ROLE_STORAGE_KEY, normalizedRole)
@@ -234,13 +263,14 @@ export function getUserRoleDisplayName() {
 
   const role = getUserRole() || ''
   if (role === 'admin') return 'Administrator'
+  if (role === 'super_admin') return 'Super Administrator'
   return role ? role.replace(/[_-]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()) : 'User'
 }
 
 export function isLibrarian() {
   const localRole = normalizeStoredRole(readStorageValue(safeStorage('localStorage'), ROLE_STORAGE_KEY))
   const sessionRole = normalizeStoredRole(readStorageValue(safeStorage('sessionStorage'), ROLE_STORAGE_KEY))
-  if ([localRole, sessionRole].some(role => role === 'admin' || role === 'student')) return false
+  if ([localRole, sessionRole].some(role => role === 'admin' || role === 'super_admin' || role === 'student')) return false
   return storedLibrarianIdentity()
 }
 

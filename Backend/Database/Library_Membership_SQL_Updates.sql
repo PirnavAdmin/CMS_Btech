@@ -1,6 +1,5 @@
 -- Consolidated SQL Migration: Library Membership Management (Students & Faculty)
 -- Target: MySQL 8.0+
--- Run after the base library and history scripts, before deploying the new API.
 -- Idempotent & backward compatible:
 --   * Preserves all existing library records and transactions.
 --   * Does NOT auto-enroll existing students or faculty.
@@ -76,9 +75,9 @@ SET @sql_li_profile_id := IF(@li_has_profile_id = 0,
 PREPARE s4 FROM @sql_li_profile_id; EXECUTE s4; DEALLOCATE PREPARE s4;
 
 UPDATE library_issues
-SET profile_id = CASE WHEN member_type = 'Faculty' THEN faculty_id ELSE student_id END,
+SET profile_id = student_id,
     member_type = COALESCE(NULLIF(member_type, ''), 'Student')
-WHERE profile_id IS NULL;
+WHERE profile_id IS NULL AND student_id IS NOT NULL;
 
 SET @li_idx_member := (
     SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
@@ -177,40 +176,3 @@ SET @sql_lr_idx := IF(@lr_exists > 0 AND @lr_idx_member = 0,
     'ALTER TABLE library_reservations ADD INDEX idx_library_res_member (college_id, member_type, profile_id, status)',
     'SELECT 1');
 PREPARE s14 FROM @sql_lr_idx; EXECUTE s14; DEALLOCATE PREPARE s14;
-
--- Store the original borrower on the regular and optional lost-book fine ledgers.
-SET @fine_table_exists := EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_fines');
-SET @fine_sql := IF(@fine_table_exists AND NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_fines' AND COLUMN_NAME='member_type'), 'ALTER TABLE library_fines ADD COLUMN member_type VARCHAR(20) NULL', 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-
-SET @fine_sql := IF(@fine_table_exists AND NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_fines' AND COLUMN_NAME='profile_id'), 'ALTER TABLE library_fines ADD COLUMN profile_id BIGINT NULL', 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-
-SET @fine_sql := IF(@fine_table_exists, 'UPDATE library_fines f JOIN library_issues i ON i.issue_id=f.issue_id AND i.college_id=f.college_id
-    SET f.member_type=COALESCE(NULLIF(i.member_type, ''''), ''Student''), f.profile_id=i.profile_id
-    WHERE f.member_type IS NULL OR f.profile_id IS NULL', 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-
-SET @fine_sql := IF(@fine_table_exists AND NOT EXISTS (SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_fines' AND INDEX_NAME='idx_library_fine_member'), 'ALTER TABLE library_fines ADD INDEX idx_library_fine_member (college_id,member_type,profile_id)', 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-
-SET @fine_table_exists := EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_lost_book_fines');
-SET @fine_student_type := (SELECT COLUMN_TYPE FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_lost_book_fines' AND COLUMN_NAME='student_id' AND IS_NULLABLE='NO');
-SET @fine_sql := IF(@fine_table_exists AND @fine_student_type IS NOT NULL, CONCAT('ALTER TABLE library_lost_book_fines MODIFY COLUMN student_id ', @fine_student_type, ' NULL'), 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-
-SET @fine_sql := IF(@fine_table_exists AND NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_lost_book_fines' AND COLUMN_NAME='member_type'), 'ALTER TABLE library_lost_book_fines ADD COLUMN member_type VARCHAR(20) NULL', 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-
-SET @fine_sql := IF(@fine_table_exists AND NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_lost_book_fines' AND COLUMN_NAME='profile_id'), 'ALTER TABLE library_lost_book_fines ADD COLUMN profile_id BIGINT NULL', 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-
-SET @fine_sql := IF(@fine_table_exists, 'UPDATE library_lost_book_fines f JOIN library_issues i ON i.issue_id=f.issue_id AND i.college_id=f.college_id
-    SET f.member_type=COALESCE(NULLIF(i.member_type, ''''), ''Student''), f.profile_id=i.profile_id
-    WHERE f.member_type IS NULL OR f.profile_id IS NULL', 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-
-SET @fine_sql := IF(@fine_table_exists AND NOT EXISTS (SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='library_lost_book_fines' AND INDEX_NAME='idx_library_lost_fine_member'), 'ALTER TABLE library_lost_book_fines ADD INDEX idx_library_lost_fine_member (college_id,member_type,profile_id)', 'SELECT 1');
-PREPARE fine_stmt FROM @fine_sql; EXECUTE fine_stmt; DEALLOCATE PREPARE fine_stmt;
-

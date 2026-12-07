@@ -409,34 +409,23 @@ export default function SyllabusManagement() {
   const courses = academic.activeCourses || []
   const branches = academic.activeBranches || []
   const semesters = academic.activeSemesters || []
-  const defaultProgram = (courses.some(course => programForCourse(course) === 'Degree') && !courses.some(course => programForCourse(course) === 'B.Tech') ? 'Degree' : 'B.Tech')
-  const program = filters.program || defaultProgram
   const detailMode = Boolean(routeSemesterId)
+  const defaultProgram = (courses.some(course => programForCourse(course) === 'Degree') && !courses.some(course => programForCourse(course) === 'B.Tech') ? 'Degree' : 'B.Tech')
+  const program = filters.program || (detailMode ? defaultProgram : '')
   const departmentForBranch = branch => value(branch, 'departmentId') || value(courses.find(course => same(displayId(course), courseIdOf(branch))), 'departmentId')
   const optionsForFilters = (selection, track) => {
-    const courseIds = new Set(courses.filter(course => programForCourse(course) === track).map(course => String(displayId(course))))
-    const programBranches = branches.filter(branch => courseIds.has(String(courseIdOf(branch))))
-    const availableDepartments = departments.filter(department => programBranches.some(branch => same(departmentForBranch(branch), displayId(department))))
+    const courseIds = new Set(courses.filter(course => !track || programForCourse(course) === track).map(course => String(displayId(course))))
+    const programBranches = branches.filter(branch => !track || courseIds.has(String(courseIdOf(branch))))
+    const availableDepartments = track
+      ? departments.filter(department => programBranches.some(branch => same(departmentForBranch(branch), displayId(department))))
+      : departments
     const availableBranches = programBranches.filter(branch => selection.departmentId && same(departmentForBranch(branch), selection.departmentId))
     const branch = availableBranches.find(item => same(displayId(item), selection.branchId))
     const configured = branch ? semesters.filter(semester =>
       same(branchIdOf(semester), displayId(branch)) && same(courseIdOf(semester), courseIdOf(branch)) && relationMatches(semester, 'academicYear', selection.academicYearId)) : []
     return { departments: availableDepartments, branches: availableBranches, branch, slots: buildProgramSemesterCards(track, configured.map(semester => ({ semester })), semNumber) }
   }
-  const getDefaults = program => {
-    const year = years.find(item => same(displayId(item), academic.selectedAcademicYearId)) || years[0]
-    const initial = { ...EMPTY_FILTERS, academicYearId: String(displayId(year) || ''), program }
-    for (const department of optionsForFilters(initial, program).departments) {
-      const departmentId = String(displayId(department))
-      for (const branch of optionsForFilters({ ...initial, departmentId }, program).branches) {
-        const branchId = String(displayId(branch))
-        const semester = optionsForFilters({ ...initial, departmentId, branchId }, program).slots.find(slot => slot.scope)?.scope.semester
-        if (semester) return { ...initial, departmentId, branchId, semesterId: String(displayId(semester)), courseId: String(courseIdOf(branch)) }
-      }
-    }
-    return initial
-  }
-  const defaults = getDefaults(defaultProgram)
+  const defaults = EMPTY_FILTERS
   const initialFilterKey = JSON.stringify([currentCollege, defaults])
   const filterCollege = useRef('')
   const initialized = useRef(false)
@@ -455,7 +444,7 @@ export default function SyllabusManagement() {
       initialized.current = Boolean(initial.semesterId)
     }
   }, [initialFilterKey, detailMode])
-  const currentDraft = filterDraft.program ? filterDraft : { ...filterDraft, program: defaultProgram }
+  const currentDraft = filterDraft
   const filterOptions = optionsForFilters(currentDraft, currentDraft.program)
   const draftSemester = filterOptions.slots.find(slot => slot.scope && same(displayId(slot.scope.semester), currentDraft.semesterId))?.scope.semester
   const filterIsValid = Boolean(!academic.loading && currentCollege && years.some(year => same(displayId(year), currentDraft.academicYearId)) && filterOptions.branch && draftSemester)
@@ -467,7 +456,7 @@ export default function SyllabusManagement() {
   const requestSemesterId = routeSemesterId || filters.semesterId
   const { courseId, departmentId, batchId } = filters
   const academicYearId = filters.academicYearId || (detailMode ? academic.selectedAcademicYearId : '')
-  const overviewYear = !detailMode && same(filterCollege.current, currentCollege) ? academicYearId : ''
+  const overviewYear = !detailMode && same(filterCollege.current, currentCollege) ? academicYearId || academic.selectedAcademicYearId || '' : ''
   const overview = useSyllabusYearOverview(currentCollege, overviewYear, summaryRevision, subjectApi, syllabusApi, readableError)
   const recordKey = JSON.stringify([currentCollege, academicYearId, program, courseId, departmentId, requestBranchId, batchId, requestSemesterId, refreshIndex])
   const canLoadRecords = Boolean(currentCollege && academicYearId && requestSemesterId && (detailMode || (requestBranchId && same(filterCollege.current, currentCollege))))
@@ -948,6 +937,7 @@ export default function SyllabusManagement() {
 
   const renderFocusedSemester = () => {
     const semesterNumber = semNumber(activeScope.semester)
+    const activeProgram = program || programForCourse(courses.find(course => same(displayId(course), courseIdOf(activeScope.branch))))
     const title = 'Semester ' + semesterNumber + ' – ' + ({ subjects: 'Subjects', documents: 'Syllabus Documents', versions: 'History & Versions' }[activeWorkspaceTab] || 'Subjects') + ' (' + branchLabel(activeScope) + ')'
     const heading = <h1><FaBookOpen aria-hidden="true" />{title}</h1>
     const tabs = <nav className="syllabus-focused-tabs" aria-label="Semester sections">
@@ -960,7 +950,7 @@ export default function SyllabusManagement() {
     const regulation = value(activeScope.semester, 'regulationName', 'regulationCode', 'regulationId') || value(activeScope.branch, 'regulationName', 'regulationCode', 'regulationId') || value(activeRecord, 'regulationName', 'regulationCode', 'regulationId') || '—'
     return <section className="syllabus-focused-semester" ref={semesterWorkspace} aria-label="Semester subject workspace">
       <div className="syllabus-focused-context">
-        <span><FaGraduationCap aria-hidden="true" /> <b>{program}</b></span>
+        <span><FaGraduationCap aria-hidden="true" /> <b>{activeProgram || '—'}</b></span>
         <span><b>Department:</b> {activeScope.department}</span>
         <span><b>Branch:</b> {branchLabel(activeScope)}</span>
         <span><b>Semester:</b> {semesterNumber}</span>
@@ -1070,13 +1060,11 @@ export default function SyllabusManagement() {
   }}>
     <h2><Filter size={19} aria-hidden="true" />Filter &amp; Manage Syllabus</h2>
     <div className="syllabus-reference-filter-row">
-      <div className="syllabus-reference-programs" role="group" aria-label="Program">
-        {['B.Tech', 'Degree'].map(item => <button key={item} type="button" aria-pressed={currentDraft.program === item} onClick={() => { if (currentDraft.program !== item) setFilterDraft({ ...currentDraft, program: item, departmentId: '', branchId: '', semesterId: '' }) }}><Circle size={16} aria-hidden="true" />{item}</button>)}
-      </div>
-      <Field label="Academic Year" required><select required value={currentDraft.academicYearId} onChange={event => setFilterDraft({ ...currentDraft, academicYearId: event.target.value, departmentId: '', branchId: '', semesterId: '' })}><option value="">Select year</option>{years.map(year => <option key={displayId(year)} value={displayId(year)}>{value(year, 'name', 'academicYearName')}</option>)}</select></Field>
-      <Field label="Department" required className="syllabus-reference-department"><select required value={currentDraft.departmentId} onChange={event => setFilterDraft({ ...currentDraft, departmentId: event.target.value, branchId: '', semesterId: '' })}><option value="">Select department</option>{filterOptions.departments.map(department => <option key={displayId(department)} value={displayId(department)}>{value(department, 'name', 'departmentName')}</option>)}</select></Field>
-      <Field label="Branch" required><select required value={currentDraft.branchId} disabled={!currentDraft.departmentId} onChange={event => setFilterDraft({ ...currentDraft, branchId: event.target.value, semesterId: '' })}><option value="">Select branch</option>{filterOptions.branches.map(branch => <option key={displayId(branch)} value={displayId(branch)}>{value(branch, 'name', 'branchName')}</option>)}</select></Field>
-      <Field label="Semester" required><select required value={currentDraft.semesterId} disabled={!filterOptions.branch} onChange={event => setFilterDraft({ ...currentDraft, semesterId: event.target.value })}><option value="">Select semester</option>{filterOptions.slots.map(({ number, scope }) => <option key={number} value={scope ? displayId(scope.semester) : 'unconfigured-' + number} disabled={!scope}>Semester {number}{!scope && ' (not configured)'}</option>)}</select></Field>
+      <Field label="Course"><select value={currentDraft.program} onChange={event => setFilterDraft({ ...currentDraft, program: event.target.value, departmentId: '', branchId: '', semesterId: '', courseId: '' })}><option value="">All courses</option><option value="B.Tech">B.Tech</option><option value="Degree">Degree</option></select></Field>
+      <Field label="Academic Year"><select value={currentDraft.academicYearId} onChange={event => setFilterDraft({ ...currentDraft, academicYearId: event.target.value, departmentId: '', branchId: '', semesterId: '' })}><option value="">All academic years</option>{years.map(year => <option key={displayId(year)} value={displayId(year)}>{value(year, 'name', 'academicYearName')}</option>)}</select></Field>
+      <Field label="Department" className="syllabus-reference-department"><select value={currentDraft.departmentId} onChange={event => setFilterDraft({ ...currentDraft, departmentId: event.target.value, branchId: '', semesterId: '' })}><option value="">All departments</option>{filterOptions.departments.map(department => <option key={displayId(department)} value={displayId(department)}>{value(department, 'name', 'departmentName')}</option>)}</select></Field>
+      <Field label="Branch"><select value={currentDraft.branchId} disabled={!currentDraft.departmentId} onChange={event => setFilterDraft({ ...currentDraft, branchId: event.target.value, semesterId: '' })}><option value="">All branches</option>{filterOptions.branches.map(branch => <option key={displayId(branch)} value={displayId(branch)}>{value(branch, 'name', 'branchName')}</option>)}</select></Field>
+      <Field label="Semester"><select value={currentDraft.semesterId} disabled={!filterOptions.branch} onChange={event => setFilterDraft({ ...currentDraft, semesterId: event.target.value })}><option value="">All semesters</option>{filterOptions.slots.map(({ number, scope }) => <option key={number} value={scope ? displayId(scope.semester) : 'unconfigured-' + number} disabled={!scope}>Semester {number}{!scope && ' (not configured)'}</option>)}</select></Field>
       <button type="submit" className="syllabus-btn syllabus-btn--primary" disabled={!filterIsValid}><Search size={17} />Apply Filters</button>
       <button type="button" className="syllabus-btn syllabus-btn--secondary" onClick={() => { setFilterDraft(defaults); switchFilters(defaults) }}><RefreshCw size={16} />Reset</button>
     </div>
@@ -1093,7 +1081,7 @@ export default function SyllabusManagement() {
         : <>{renderOverview()}{renderFilters()}{activeScope ? renderFocusedSemester() : <div className="syllabus-empty syllabus-empty--compact"><BookOpenCheck size={25} /><strong>{currentCollege ? 'Select an academic context and apply filters.' : 'Select an authorized college to manage syllabi.'}</strong></div>}</>}
       {replaceProgress && <div className="syllabus-toast-status" role="status"><LoaderCircle size={16} className="syllabus-spin" />{replaceProgress}</div>}
     </main>
-    <SyllabusModal key={modalRevision} subjectOnly={subjectOnly} subjectLocked={subjectLocked} open={modalOpen && same(modalCollege.current, currentCollege)} mode={modalMode} locked={lockedContext} canUpload={canUpload} uploadTargets={uploadTargets} onClose={closeModal} form={form} setForm={setForm} academic={academic} courses={lockedContext ? courses : courses.filter(course => programForCourse(course) === program)} branches={branches} subjects={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.rows : EMPTY_ROWS} subjectsError={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.error : ''} files={files} setFiles={setFiles} errors={formErrors} setErrors={setFormErrors} onSave={saveSyllabus} saving={saving} canPublish={canPublish} onRetryFile={retryFile} onCancelFile={cancelFile} onChooseSubject={chooseModalSubject} onPreviewFile={file => setPreview({ url: URL.createObjectURL(file), name: file.name, type: file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : /\.(txt|csv)$/i.test(file.name) ? 'text/plain' : '') })} />
+    <SyllabusModal key={modalRevision} subjectOnly={subjectOnly} subjectLocked={subjectLocked} open={modalOpen && same(modalCollege.current, currentCollege)} mode={modalMode} locked={lockedContext} canUpload={canUpload} uploadTargets={uploadTargets} onClose={closeModal} form={form} setForm={setForm} academic={academic} courses={lockedContext || !program ? courses : courses.filter(course => programForCourse(course) === program)} branches={branches} subjects={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.rows : EMPTY_ROWS} subjectsError={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.error : ''} files={files} setFiles={setFiles} errors={formErrors} setErrors={setFormErrors} onSave={saveSyllabus} saving={saving} canPublish={canPublish} onRetryFile={retryFile} onCancelFile={cancelFile} onChooseSubject={chooseModalSubject} onPreviewFile={file => setPreview({ url: URL.createObjectURL(file), name: file.name, type: file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : /\.(txt|csv)$/i.test(file.name) ? 'text/plain' : '') })} />
     {!detailMode && showCommon && renderCommon()}
     {subjectView && <div className="syllabus-modal-backdrop"><section className="syllabus-modal" role="dialog" aria-modal="true" aria-label="View Syllabus"><header className="syllabus-modal__header"><div><h2>{subjectView.name}</h2><p>{subjectView.code} &middot; {subjectView.status}</p></div><button type="button" className="syllabus-icon-button" onClick={() => setSubjectView(null)} aria-label="Close syllabus"><X size={18} /></button></header><div className="syllabus-form syllabus-content-preview">{subjectView.loading ? <div className="syllabus-loading-line" role="status"><LoaderCircle size={17} className="syllabus-spin" />Loading syllabus details</div> : <><h3>{value(subjectView.content, 'title')}</h3>{subjectView.content && <pre>{contentOf(subjectView.content) || 'No syllabus description provided.'}</pre>}<ul>{subjectView.documents.map(document => <li key={value(document, 'documentId', 'id')}>{value(document, 'fileName', 'name')}{canDownload && <button type="button" className="syllabus-btn syllabus-btn--secondary" onClick={() => documentBlob(document, true)}>Download</button>}</li>)}</ul></>}</div></section></div>}
     {readingSubject && <SubjectReader subject={readingSubject} semester={detailMode ? selectedSemester : activeScope?.semester} branch={detailMode ? selectedBranch : activeScope?.branch} onClose={() => setReadingSubject(null)} />}

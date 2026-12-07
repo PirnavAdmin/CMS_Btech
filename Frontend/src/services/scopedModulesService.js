@@ -1,5 +1,5 @@
 import { API_BASE_URL, authenticatedRequest, facultyApi, studentProfileApi } from '../api/apiEndpoints'
-import { getAccessToken, getUserCollegeId, getUserRole } from '../auth/auth'
+import { getUserCollegeId, getUserRole } from '../auth/auth'
 
 export const unwrap = body => body?.data ?? body
 export function record(row) {
@@ -107,34 +107,22 @@ function writeLibraryBookImage(collegeId, bookId, imageUrl) {
 
 export async function loadLibrary(scope) {
   const collegeId = requireId(scope.collegeId, 'college')
-  const includeDirectories = scope.includeDirectories !== false
   const { values, resourceErrors } = await readModuleResources({
     books: () => list('library/books', { collegeId }),
-    issues: () => list(scope.facultySelf ? 'library/my-issues' : 'library/issues', { collegeId }),
-    fines: () => list(scope.facultySelf ? 'library/my-fines' : 'library/fines', { collegeId }),
-    memberships: () => scope.facultySelf ? [] : list('library/memberships', { collegeId }),
+    issues: () => list('library/issues', { collegeId }),
+    fines: () => list('library/fines', { collegeId }),
     categories: () => list('library/categories', { collegeId }),
     settings: () => call('library/settings', { query: { collegeId } }),
     fineRules: () => call('library/fine-rules', { query: { collegeId } }),
-    students: () => includeDirectories ? list('students', { collegeId }) : [],
-    faculty: () => !includeDirectories || scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
+    students: () => list('students', { collegeId }),
+    faculty: () => scope.area === 'circulation' ? [] : facultyApi.getAll({ collegeId }),
   })
   const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === collegeId
-  const membershipFor = (row, type) => values.memberships.find(membership => {
-    const memberType = String(membership.memberType || membership.memberCategory || membership.type || '').toLowerCase()
-    const profileId = membership.profileId ?? membership.personId ?? membership.directoryId ?? membership[`${type.toLowerCase()}Id`] ?? membership.studentId
-    return memberType.startsWith(type.toLowerCase().slice(0, 3)) && String(profileId) === String(row.studentId ?? row.id)
-  })
   const borrowers = values.students.filter(belongs).map(row => ({
     ...row, id: String(row.studentId ?? row.id),
     code: row.rollNumber || row.admissionNumber || row.studentCode || String(row.studentId ?? row.id),
     name: row.studentName || row.fullName || row.name,
     department: row.departmentName || row.branchName, type: 'Student',
-    libraryMembershipStatus: (() => {
-      const membership = membershipFor(row, 'Student')
-      const status = String(membership?.membershipStatus || membership?.status || row.membershipStatus || '').toLowerCase()
-      return status === 'active' ? 'Active' : status ? 'Inactive' : 'Not enrolled'
-    })(),
   }))
   const faculty = values.faculty.filter(belongs).map(row => {
     const id = String(row.facultyId ?? row.id ?? row.employeeProfileId)
@@ -144,11 +132,6 @@ export async function loadLibrary(scope) {
       name: row.fullName || row.facultyName || row.name || [row.firstName, row.lastName].filter(Boolean).join(' '),
       department: row.departmentName || row.department || row.branchName || row.branch,
       type: 'Faculty', accountStatus: row.employmentStatus || row.statusName || (typeof row.status === 'string' ? row.status : row.status === 0 || row.status === false ? 'Inactive' : 'Active'),
-      libraryMembershipStatus: (() => {
-        const membership = membershipFor(row, 'Faculty')
-        const status = String(membership?.membershipStatus || membership?.status || row.membershipStatus || '').toLowerCase()
-        return status === 'active' ? 'Active' : status ? 'Inactive' : 'Not enrolled'
-      })(),
     }
   }).filter(row => row.name)
   const savedImages = readLibraryBookImages(collegeId)
@@ -159,29 +142,14 @@ export async function loadLibrary(scope) {
     issuedCopies: Number(row.totalCopies) - Number(row.availableCopies),
   }))
   const bookById = new Map(books.map(book => [String(book.bookId), book]))
-  const borrowerById = new Map([...borrowers, ...faculty].map(row => [row.id, row]))
-  for (const member of values.memberships.filter(belongs)) {
-    const id = member.memberType === 'Faculty' ? `faculty:${member.profileId}` : String(member.profileId)
-    const profile = borrowerById.get(id)
-    borrowerById.set(id, {
-      ...member, ...profile, id, type: member.memberType, profileId: member.profileId,
-      code: profile?.code || member.memberCode, membershipStatus: member.membershipStatus,
-      profileStatus: member.profileStatus,
-      libraryMembershipStatus: String(member.membershipStatus || '').toLowerCase() === 'active' ? 'Active' : 'Inactive',
-    })
-  }
+  const borrowerById = new Map(borrowers.map(row => [row.id, row]))
   const circulation = values.issues.filter(belongs).map(row => {
-    const memberType = String(row.memberType || 'Student').toLowerCase() === 'faculty' ? 'Faculty' : 'Student'
-    const memberId = memberType === 'Faculty'
-      ? `faculty:${row.profileId ?? row.facultyId}`
-      : String(row.profileId ?? row.studentId)
-    const borrower = borrowerById.get(memberId)
+    const borrower = borrowerById.get(String(row.studentId))
     const book = bookById.get(String(row.bookId))
     return {
-      ...row, id: String(row.issueId), borrowerId: memberId,
-      borrowerName: row.memberName || borrower?.name || `${memberType} ${row.studentId ?? row.facultyId ?? row.profileId ?? ''}`.trim(),
-      borrowerCode: row.memberCode || borrower?.code || String(row.studentId ?? row.facultyId ?? row.profileId ?? ''),
-      department: borrower?.department, borrowerType: memberType,
+      ...row, id: String(row.issueId), borrowerId: String(row.studentId),
+      borrowerName: borrower?.name || 'Student ' + row.studentId, borrowerCode: borrower?.code || String(row.studentId),
+      department: borrower?.department, borrowerType: 'Student',
       category: book?.category, bookTitle: row.title || book?.title, accession: row.accessionNo || book?.accessionNo,
       issueDate: dateOnly(row.issueDate), dueDate: dateOnly(row.dueDate), returnDate: dateOnly(row.returnDate),
       status: ({ ISSUED: 'Issued', OVERDUE: 'Overdue', RETURNED: 'Returned', LOST: 'Lost', CANCELLED: 'Cancelled' })[row.effectiveStatus || row.status] || row.status,
@@ -190,14 +158,10 @@ export async function loadLibrary(scope) {
   const issueById = new Map(circulation.map(row => [row.id, row]))
   const fines = values.fines.filter(belongs).map(row => {
     const issue = issueById.get(String(row.issueId))
-    const memberType = String(row.memberType || issue?.borrowerType || 'Student').toLowerCase() === 'faculty' ? 'Faculty' : 'Student'
-    const memberId = memberType === 'Faculty'
-      ? `faculty:${row.facultyId ?? row.profileId ?? issue?.borrowerId?.replace(/^faculty:/, '')}`
-      : String(row.profileId ?? row.studentId ?? issue?.borrowerId ?? '')
     return {
-      ...row, id: String(row.fineId), borrowerId: memberId,
-      borrowerName: issue?.borrowerName || borrowerById.get(memberId)?.name || row.memberName || '',
-      borrowerCode: issue?.borrowerCode || row.memberCode, department: issue?.department, borrowerType: memberType,
+      ...row, id: String(row.fineId), borrowerId: String(row.studentId),
+      borrowerName: issue?.borrowerName || borrowerById.get(String(row.studentId))?.name || 'Student ' + row.studentId,
+      borrowerCode: issue?.borrowerCode, department: issue?.department, borrowerType: 'Student',
       accession: issue?.accession, bookTitle: issue?.bookTitle, category: issue?.category,
       overdueDays: issue?.overdueDays, dueDate: issue?.dueDate,
       assessedDate: dateOnly(row.assessedDate), amount: Number(row.fineAmount), paidAmount: Number(row.paidAmount),
@@ -205,7 +169,7 @@ export async function loadLibrary(scope) {
     }
   })
   return {
-    resourceErrors, books, borrowers: [...borrowerById.values()], circulation, fines,
+    resourceErrors, books, borrowers: [...borrowers, ...faculty], circulation, fines,
     categories: values.categories.filter(belongs),
     librarySettings: record(unwrap(values.settings)),
     fineRules: record(unwrap(values.fineRules)),
@@ -336,63 +300,7 @@ export async function saveMeetingEvent(type, form, old, scope) {
       status: statusCode(form.status || 'Active'),
     }
   } else throw new Error('This action is not supported by the matching API.')
-  const saved = await call(path, { method, body, query })
-  if (type === 'announcement') {
-    const announcementId = saved?.data?.announcementId ?? saved?.data?.id ?? old?.announcementId ?? old?.id
-    if (announcementId) {
-      try {
-        for (const attId of (form._removedAttachmentIds || [])) {
-          await call(`announcements/manage/${announcementId}/attachments/${attId}`, { method: 'DELETE', query })
-        }
-        for (const file of (form._pendingFiles || [])) {
-          const fd = new FormData()
-          fd.append('file', file)
-          await authenticatedRequest(`${API_BASE_URL}/api/v1/announcements/manage/${announcementId}/attachments?collegeId=${query.collegeId}`, {
-            method: 'POST',
-            body: fd,
-          })
-        }
-      } catch (uploadError) {
-        if (!old && saved?.data?.announcementId) {
-          await call(`announcements/manage/${announcementId}`, { method: 'DELETE', query, suppressApiFailureNotice: true }).catch(() => {})
-        }
-        throw uploadError
-      }
-    }
-  }
-  return saved
-}
-
-export async function openAnnouncementAttachment(file, { inline = false } = {}) {
-  const raw = inline ? (file.viewUrl || file.downloadUrl || file.fileUrl || file.url) : (file.downloadUrl || file.viewUrl || file.fileUrl || file.url)
-  if (!raw) throw new Error('Attachment URL is unavailable.')
-  const targetUrl = /^https?:\/\//i.test(raw) ? raw : `${API_BASE_URL}${raw.startsWith('/') ? '' : '/'}${raw}`
-  const token = getAccessToken()
-  const response = await fetch(targetUrl, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  })
-  if (!response.ok) {
-    let msg = 'Unable to download attachment.'
-    try {
-      const payload = await response.json()
-      if (payload?.message) msg = payload.message
-    } catch { /* ignore */ }
-    throw new Error(msg)
-  }
-  const blob = await response.blob()
-  const blobUrl = URL.createObjectURL(blob)
-  if (inline) {
-    window.open(blobUrl, '_blank', 'noopener,noreferrer')
-    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
-    return
-  }
-  const link = document.createElement('a')
-  link.href = blobUrl
-  link.download = file.fileName || file.originalName || file.name || 'attachment'
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000)
+  await call(path, { method, body, query })
 }
 
 export async function loadPlacements(scope) {

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import useAssignedCollegeName from '../../../hooks/useAssignedCollegeName.js'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { FiBell, FiBook, FiBookOpen, FiBriefcase, FiCalendar, FiCheckSquare, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiEdit3, FiFileText, FiGrid, FiMessageSquare, FiMenu, FiSearch, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { useScreenAccess } from '../../../auth/ScreenAccess.jsx'
@@ -9,8 +10,6 @@ import FacultyNavbarActions from '../../../components/portals/FacultyNavbarActio
 import FacultySignOutDialog from '../../../components/portals/FacultySignOutDialog.jsx'
 import ThemeColorPicker from '../../../components/ThemeColorPicker.jsx'
 import FacultyBreadcrumbs from './FacultyBreadcrumbs.jsx'
-import { getCollegeById, unwrapCollegeRecord } from '../../../auth/collegeApi.js'
-import { teachingService } from '../../../services/portals/teachingService.js'
 import './FacultyPortalLayout.css'
 
 const SIDEBAR_STORAGE_KEY = 'pirnav-faculty-sidebar-collapsed'
@@ -36,25 +35,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
   const [signedOut, setSignedOut] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true')
   const [query, setQuery] = useState('')
-  const [collegeName, setCollegeName] = useState('')
-  useEffect(() => {
-    let active = true
-    setCollegeName('')
-    teachingService.getFacultyIdentity()
-      .then(identity => {
-        const collegeId = String(identity?.collegeId ?? '')
-        if (!/^[1-9]\d*$/.test(collegeId)) throw new Error('Faculty identity has no valid college assignment.')
-        return getCollegeById(collegeId).then(response => ({ collegeId, response }))
-      })
-      .then(({ collegeId, response }) => {
-        const college = unwrapCollegeRecord(response)
-        const recordId = String(college?.collegeId ?? college?.id ?? college?.CollegeId ?? '')
-        const name = String(college?.collegeName ?? college?.name ?? college?.CollegeName ?? '').trim()
-        if (active) setCollegeName(recordId === collegeId ? name : '')
-      })
-      .catch(() => { if (active) setCollegeName('') })
-    return () => { active = false }
-  }, [])
+  const collegeName = useAssignedCollegeName()
   const name = getAuthStorage()?.getItem('btech-user-name') || 'Faculty'
   const roleLabel = getUserRoleDisplayName()
   const nav = [
@@ -107,7 +88,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
     <aside className={`faculty-shell-sidebar${menuOpen ? ' is-open' : ''}${collapsed ? ' is-collapsed' : ''}`} aria-label="Teaching Faculty navigation">
       <div className="faculty-shell-brand">
         <span className="faculty-shell-brand-mark" aria-hidden="true"><FiBookOpen /></span>
-        <div className="faculty-shell-brand-copy"><strong title={collegeName}>{collegeName}</strong><span>Teaching Faculty Portal</span></div>
+        <div className="faculty-shell-brand-copy"><strong title={collegeName || undefined}>{collegeName || 'Digital Campus'}</strong><span>Teaching Faculty Portal</span></div>
         <button className="faculty-shell-collapse" type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button>
         <button className="faculty-shell-close" type="button" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><FiX /></button>
       </div>

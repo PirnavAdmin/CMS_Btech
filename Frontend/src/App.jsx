@@ -49,7 +49,6 @@ import Fees from './pages/fees/FeeManagement'
 import SubjectManagement, { SubjectDetailsPage } from './pages/subject-management/SubjectManagement'
 import CreditsManagement from './pages/credits-management/CreditsManagement'
 import TimetableManagement from './pages/timetable/TimetableManagement'
-import LabTimetableManagement from './pages/timetable/LabTimetableManagement'
 import ElectiveManagement from './pages/elective-management/ElectiveManagement'
 const SyllabusManagement = lazy(() => import('./pages/syllabus-management/SyllabusManagement.jsx'))
 import './styles/erp-theme.css'
@@ -198,10 +197,26 @@ export default function App() {
           <Route path="/register" element={<Register />} />
 
           <Route path="/portal-preview" element={<PortalPreview />} />
-          <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.STAFF, ROLES.FACULTY]} />}>
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.SUPER_ADMIN, ROLES.STAFF, ROLES.FACULTY]} />}>
             <Route path="/my-profile" element={<MyProfile />} />
           </Route>
-          <Route path="/dashboard" element={<RoleDashboard><ScreenPermissionBoundary>{permissions => <Dashboard {...permissions} />}</ScreenPermissionBoundary></RoleDashboard>} />
+          <Route path="/dashboard" element={<RoleDashboard />} />
+          <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
+            <Route path="/admin/dashboard" element={<ScreenPermissionBoundary>{permissions => <Dashboard {...permissions} />}</ScreenPermissionBoundary>} />
+          </Route>
+          <Route element={<PortalRoute roles={[ROLES.SUPER_ADMIN]} permissionCheckedByChild />}>
+            <Route path="/superadmin/dashboard" element={<ScreenPermissionBoundary>{permissions => <Dashboard {...permissions} />}</ScreenPermissionBoundary>} />
+          </Route>
+          <Route element={<PortalRoute roles={[ROLES.ADMIN, ROLES.SUPER_ADMIN]} />}>
+            <Route path="/college-institution-management" element={<CollegeInstitutionManagement />} />
+            <Route path="/college-institution-management/add" element={<AddCollege />} />
+            <Route path="/college-profile" element={<CollegeInstitutionManagement />} />
+            <Route path="/roles-designations" element={<RolesAndDesignations />} />
+            <Route path="/roles-permissions" element={<RolesAndDesignations />} />
+            <Route path="/demo-requests" element={<DemoRequests />} />
+            <Route path="/subscriptions" element={<Subscriptions />} />
+            <Route path="/accounts-billing" element={<AccountsBilling />} />
+          </Route>
           <Route path="/faculty-portal/session-expired" element={<FacultyRouteErrorBoundary><FacultySessionExpiredPage /></FacultyRouteErrorBoundary>} />
           <Route element={<PortalRoute roles={[ROLES.FACULTY]} />}>
             <Route path="/faculty-portal" element={<Navigate to="/faculty-portal/dashboard" replace />} />
@@ -296,10 +311,7 @@ export default function App() {
               </Route>
 
               {/* Administration - Admin Only */}
-              <Route path="/college-institution-management" element={<CollegeInstitutionManagement />} />
-              <Route path="/college-profile" element={<CollegeInstitutionManagement />} />
               <Route path="/campus-management" element={<CampusManagement />} />
-              <Route path="/college-institution-management/add" element={<AddCollege />} />
               <Route path="/academic-year-management" element={<AcademicYearManagement />} />
               <Route path="/academic-year-management/:id" element={<AcademicYearManagement />} />
               {/* Unified Academic Structure Single Page */}
@@ -329,14 +341,7 @@ export default function App() {
               <Route path="/syllabus-management" element={<ScreenPermissionBoundary><SyllabusManagement /></ScreenPermissionBoundary>} />
               <Route path="/syllabus-management/:semesterId" element={<ScreenPermissionBoundary><SyllabusManagement /></ScreenPermissionBoundary>} />
               <Route path="/credits-management" element={<CreditsManagement />} />
-              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.FACULTY]} />}>
-                <Route path="/timetable" element={<TimetableManagement />} />
-                <Route path="/timetable/faculty" element={<TimetableManagement />} />
-                <Route path="/timetable/room-lab-allocation" element={<TimetableManagement />} />
-              </Route>
-              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
-                <Route path="/timetable/labs" element={<LabTimetableManagement />} />
-              </Route>
+              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.FACULTY]} />}><Route path="/timetable" element={<TimetableManagement />} /></Route>
               <Route path="/elective-management" element={<ElectiveManagement />} />
               <Route path="/student-management/admissions" element={<StudentAdmission />} />
               <Route path="/student-management/admissions/new" element={<StudentAdmission />} />
@@ -350,11 +355,6 @@ export default function App() {
               <Route path="/student-management/attendance/*" element={<Attendance />} />
               <Route path="/student-management/promotions" element={<StudentPromotion />} />
               <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}><Route path="/fees/*" element={<Fees />} /></Route>
-              <Route path="/roles-designations" element={<RolesAndDesignations />} />
-              <Route path="/roles-permissions" element={<RolesAndDesignations />} />
-              <Route path="/demo-requests" element={<DemoRequests />} />
-              <Route path="/subscriptions" element={<Subscriptions />} />
-              <Route path="/accounts-billing" element={<AccountsBilling />} />
           </Route>
           </Route>
 
