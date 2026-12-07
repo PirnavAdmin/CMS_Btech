@@ -139,7 +139,33 @@ const subjectService = subjectServiceImports_default
 const facultyService = facultyServiceImports_default
 const useAcademic = AcademicContextImports_useAcademic
 
-function Dashboard() {
+function Dashboard({ access, canView }) {
+  if (access?.isSuperAdmin === true) {
+    const platformScreens = [
+      ['/college-institution-management', 'Organizations'],
+      ['/demo-requests', 'Demo Requests'],
+      ['/subscriptions', 'Subscriptions'],
+      ['/accounts-billing', 'Accounts & Billing'],
+      ['/roles-designations', 'Permissions'],
+      ['/settings', 'Platform Settings'],
+    ]
+    return (
+      <DashboardLayout>
+        <section className="ym-card">
+          <h1>Platform Dashboard</h1>
+          <ul>
+            {platformScreens.filter(([path]) => canView(path)).map(([path, label]) => (
+              <li key={path}><Link className="ym-card-link" to={path}>{label}</Link></li>
+            ))}
+          </ul>
+        </section>
+      </DashboardLayout>
+    )
+  }
+  return <CollegeDashboard />
+}
+
+function CollegeDashboard() {
   const navigate = useNavigate()
   const role = getUserRole()
   const {
