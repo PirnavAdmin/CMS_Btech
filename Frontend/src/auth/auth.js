@@ -1,6 +1,18 @@
 const AUTH_STORAGE_KEY = 'btech-authenticated'
 const ROLE_STORAGE_KEY = 'btech-user-role'
 const DISPLAY_ROLE_STORAGE_KEY = 'btech-user-display-role'
+const sessionListeners = new Set()
+let sessionVersion = 0
+
+export const getAuthSessionVersion = () => sessionVersion
+export function subscribeAuthSession(listener) {
+  sessionListeners.add(listener)
+  return () => sessionListeners.delete(listener)
+}
+function notifyAuthSessionChanged() {
+  sessionVersion++
+  for (const listener of sessionListeners) listener()
+}
 
 const safeStorage = (storageName) => {
   try {
@@ -217,6 +229,7 @@ export function signIn(role, accessToken, refreshToken, rememberMe = false, user
   storage.setItem('btech-user-college-id', String(user.collegeId ?? user.college?.collegeId ?? user.college?.id ?? '').trim())
   storage.setItem('btech-must-change-password', String(Boolean(user.mustChangePassword)))
   storage.setItem('btech-profile-completed', String(user.profileCompleted !== false))
+  notifyAuthSessionChanged()
 }
 
 export function signOut() {
@@ -241,16 +254,19 @@ export function signOut() {
     localStore?.removeItem(key)
     sessionStore?.removeItem(key)
   })
+  notifyAuthSessionChanged()
 }
 
 export function getUserRole() {
-  const localStore = safeStorage('localStorage')
-  const sessionStore = safeStorage('sessionStorage')
-  const storedRole = readStorageValue(localStore, ROLE_STORAGE_KEY) || readStorageValue(sessionStore, ROLE_STORAGE_KEY)
-  const normalizedRole = normalizeStoredRole(storedRole) || tokenRole()
+  const storage = getAuthStorage()
+  const storedRole = readStorageValue(storage, ROLE_STORAGE_KEY)
+  const storedPortalRole = normalizeStoredRole(storedRole)
+  const claimedRole = !storedPortalRole || storedPortalRole === 'admin' ? tokenRole() : ''
+  // Earlier sign-ins stored some Super Admin sessions as College Admin.
+  const normalizedRole = claimedRole === 'super_admin' ? claimedRole : storedPortalRole || claimedRole
 
-  if (storedRole && storedRole !== normalizedRole && localStore) {
-    localStore.setItem(ROLE_STORAGE_KEY, normalizedRole)
+  if (storedRole && storedRole !== normalizedRole) {
+    storage?.setItem(ROLE_STORAGE_KEY, normalizedRole)
   }
 
   return normalizedRole || null

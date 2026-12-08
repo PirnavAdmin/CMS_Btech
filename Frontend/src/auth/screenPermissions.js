@@ -2,6 +2,7 @@ import { findModuleForPath } from '../config/moduleRegistry.js'
 import { hasModuleAction } from './collegeAuthorization.js'
 import { facultyRouteByPath } from '../features/faculty/routeConfig.js'
 import { studentNavigation } from '../components/portals/portalNavigation.js'
+import { platformNavigation } from '../config/sidebarNavigation.js'
 const key = value => String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 const granted = value => value === true || value === 1 || value === 'true' || value === '1'
 
@@ -94,14 +95,19 @@ export function permissionModuleForScreen(path) {
     : portal[1] === 'student' ? studentScreenModules.get(screen) : null
   return registeredModule || portalModules[screen] || null
 }
+const platformScreenPaths = new Set(platformNavigation.flatMap(entry => [entry.path, ...entry.aliases]))
+const platformOnlyPaths = new Set(['/demo-requests', '/subscriptions', '/accounts-billing', '/college-institution-management/add'])
+
 export function canViewScreen(path, role, permissions = {}, access = {}) {
   if (!['admin', 'super_admin', 'faculty', 'student', 'staff'].includes(role)) return false
-  const pathname = String(path).split(/[?#]/)[0]
+  const pathname = String(path).split(/[?#]/)[0].replace(/\/+$/, '') || '/'
   // The dashboard is the college-admin landing shell, not an optional module.
   // Keep module permissions responsible for dashboard widgets and feature links.
-  if (pathname === '/admin/dashboard') return role === 'admin' && access.isSuperAdmin !== true
+  if (pathname === '/admin/dashboard' || (pathname === '/dashboard' && role === 'admin')) return role === 'admin' && access.isSuperAdmin !== true
   if (pathname === '/superadmin/dashboard') return role === 'super_admin' && access.isSuperAdmin === true
-  if (/^\/college-institution-management\/add\/?$/.test(pathname) && access.isSuperAdmin !== true) return false
+  if (platformOnlyPaths.has(pathname)) return role === 'super_admin' && access.isSuperAdmin === true
+  if (role === 'super_admin' && pathname !== '/my-profile') return access.isSuperAdmin === true && platformScreenPaths.has(pathname)
+  if (role === 'admin' && access.isSuperAdmin === true && pathname !== '/my-profile') return false
   if (/^\/client-onboarding\/?$/.test(pathname)) return false
   if (/^\/user-access\/?$/.test(pathname) && (role === 'super_admin' || access.isSuperAdmin === true)) return false
   if (isPersonalWorkspace(path, role)) return true

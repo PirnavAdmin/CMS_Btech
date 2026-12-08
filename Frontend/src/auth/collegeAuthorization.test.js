@@ -57,7 +57,7 @@ test('college access validation rejects mismatches and malformed effective matri
 test('shared screen policy uses registry ownership and never a normalized admin blanket grant', () => {
  assert.equal(canViewScreen('/fees/structures', 'admin', {}), false)
  assert.equal(canViewScreen('/fees/structures', 'admin', { fees: { view: true } }), true)
- assert.equal(canViewScreen('/fees/structures', 'admin', {}, { isSuperAdmin: true }), true)
+ assert.equal(canViewScreen('/fees/structures', 'admin', { fees: { view: true } }, { isSuperAdmin: true }), false)
  assert.equal(canViewScreen('/unknown', 'admin', {}, { isSuperAdmin: true }), false)
  assert.equal(canViewScreen('/user-access', 'admin', { roles_permissions: { view: true } }), true)
  assert.equal(canViewScreen('/rooms/3', 'admin', { rooms: { view: true } }), true)
@@ -81,4 +81,18 @@ test('obvious create/edit deep links use existing action permissions without cha
  assert.equal(requiredActionForScreen('/fees/structures/7/view'), 'view')
 })
 
-test('college creation and onboarding deep links require server-confirmed platform access',()=>{ const permissions={colleges:{view:true,create:true},roles_permissions:{view:true,create:true}}; assert.equal(canViewScreen('/college-institution-management/add','admin',permissions,{isCollegeAdmin:true}),false); assert.equal(canViewScreen('/client-onboarding','admin',permissions,{isCollegeAdmin:true}),false); assert.equal(canViewScreen('/college-institution-management/add','admin',permissions,{isSuperAdmin:true}),true); assert.equal(canViewScreen('/college-profile','admin',permissions,{isCollegeAdmin:true}),true); });
+test('platform and college screens are scoped to their own administrator workspace', () => {
+ const permissions = { colleges: { view: true, create: true }, roles_permissions: { view: true }, fees: { view: true } }
+ const college = { isCollegeAdmin: true }
+ const platform = { isSuperAdmin: true }
+ for (const path of ['/demo-requests', '/subscriptions', '/accounts-billing', '/college-institution-management/add']) {
+  assert.equal(canViewScreen(path, 'admin', permissions, college), false)
+  assert.equal(canViewScreen(path, 'super_admin', {}, platform), true)
+ }
+ for (const path of ['/college-profile', '/user-access', '/fees/structures']) {
+  assert.equal(canViewScreen(path, 'admin', permissions, college), true)
+  assert.equal(canViewScreen(path, 'super_admin', {}, platform), false)
+ }
+ assert.equal(canViewScreen('/client-onboarding', 'admin', permissions, college), false)
+ assert.equal(canViewScreen('/admin/dashboard/', 'admin', {}, college), true)
+})
