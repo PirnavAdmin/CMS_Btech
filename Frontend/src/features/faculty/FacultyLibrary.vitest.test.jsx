@@ -3,28 +3,21 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 vi.mock('../../auth/auth.js', () => ({ getUserCollegeId: () => 4 }))
 vi.mock('../../services/scopedModulesService.js', () => ({ list: vi.fn(), record: value => value }))
-vi.mock('../../services/portals/teachingService.js', () => ({ teachingService: { getSelfAttendanceIdentity: vi.fn() } }))
+vi.mock('../../services/portals/teachingService.js', () => ({ teachingService: { getAuthenticatedIdentity: vi.fn() } }))
 vi.mock('../../components/ViewDialog.jsx', () => ({ default: ({ title, children, onClose }) => <section role="dialog" aria-label={title}>{children}<button onClick={onClose}>Close details</button></section> }))
 
 import { list } from '../../services/scopedModulesService.js'
-import { teachingService } from '../../services/portals/teachingService.js'
 import { FacultyLibraryDashboard } from '../../pages/portals/FacultyLibrary.jsx'
 
 // Fictional fixture records are test-only; the live page reads the faculty-scoped API.
-const sampleBooks = [
-  { bookId: 51, title: 'Clean Code', author: 'Robert C. Martin', accessionNo: 'FAC-0051' },
-  { bookId: 52, title: 'Design Patterns', author: 'Erich Gamma', accessionNo: 'FAC-0052' },
-  { bookId: 53, title: 'The Pragmatic Programmer', author: 'David Thomas', accessionNo: 'FAC-0053' },
-]
 const sampleIssues = [
-  { issueId: 901, facultyId: 12, memberType: 'Faculty', bookId: 51, issueDate: '2026-11-26', dueDate: '2026-12-10', returnDate: null, effectiveStatus: 'ISSUED', status: 'ISSUED', title: 'Clean Code' },
-  { issueId: 902, facultyId: 12, memberType: 'Faculty', bookId: 52, issueDate: '2026-10-02', dueDate: '2026-10-16', returnDate: '2026-10-15', effectiveStatus: 'RETURNED', status: 'RETURNED', title: 'Design Patterns' },
-  { issueId: 903, facultyId: 12, memberType: 'Faculty', bookId: 53, issueDate: '2026-11-02', dueDate: '2026-11-16', returnDate: null, effectiveStatus: 'OVERDUE', status: 'ISSUED', title: 'The Pragmatic Programmer' },
+  { issueId: 901, facultyId: 12, memberType: 'Faculty', bookId: 51, issueDate: '2026-11-26', dueDate: '2026-12-10', returnDate: null, effectiveStatus: 'ISSUED', status: 'ISSUED', title: 'Clean Code', author: 'Robert C. Martin', accessionNo: 'FAC-0051' },
+  { issueId: 902, facultyId: 12, memberType: 'Faculty', bookId: 52, issueDate: '2026-10-02', dueDate: '2026-10-16', returnDate: '2026-10-15', effectiveStatus: 'RETURNED', status: 'RETURNED', title: 'Design Patterns', author: 'Erich Gamma', accessionNo: 'FAC-0052' },
+  { issueId: 903, facultyId: 12, memberType: 'Faculty', bookId: 53, issueDate: '2026-11-02', dueDate: '2026-11-16', returnDate: null, effectiveStatus: 'OVERDUE', status: 'ISSUED', title: 'The Pragmatic Programmer', author: 'David Thomas', accessionNo: 'FAC-0053' },
 ]
 
 beforeEach(() => {
-  teachingService.getSelfAttendanceIdentity.mockResolvedValue({ facultyId: 12, collegeId: 4 })
-  list.mockImplementation(async path => path === 'library/books' ? sampleBooks : path === 'library/my-issues' ? sampleIssues : [])
+  list.mockResolvedValue(sampleIssues)
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
@@ -32,7 +25,7 @@ test('loads the signed-in faculty records and calculates all four summary counts
   render(<FacultyLibraryDashboard />)
   expect(await screen.findByText('Clean Code')).toBeTruthy()
   expect(list).toHaveBeenCalledWith('library/my-issues', { collegeId: 4, pageSize: 200 })
-  expect(list).toHaveBeenCalledWith('library/books', { collegeId: 4, pageSize: 200 })
+  expect(list).toHaveBeenCalledTimes(1)
   const cards = document.querySelectorAll('.faculty-library__summary')
   expect(cards).toHaveLength(4)
   expect(cards[0].textContent).toContain('3')
@@ -59,8 +52,18 @@ test('searches by author, filters by status, and opens the selected book details
 })
 
 test('keeps the clear no-borrowed-books message when the faculty has no records', async () => {
-  list.mockImplementation(async path => path === 'library/books' ? sampleBooks : [])
+  list.mockResolvedValue([])
   render(<FacultyLibraryDashboard />)
   expect(await screen.findByText('No books have been borrowed')).toBeTruthy()
   await waitFor(() => expect(screen.getByText('Your borrowed book records will appear here.')).toBeTruthy())
+})
+
+test('retry repeats the failed faculty issues request and then displays the records', async () => {
+  list.mockRejectedValueOnce(new Error('You do not have permission to perform this action.'))
+  list.mockResolvedValueOnce(sampleIssues)
+  render(<FacultyLibraryDashboard />)
+  expect(await screen.findByText('You do not have permission to perform this action.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Retry/i }))
+  expect(await screen.findByText('Clean Code')).toBeTruthy()
+  expect(list).toHaveBeenCalledTimes(2)
 })

@@ -5,7 +5,6 @@ import PageHeader from '../../components/PageHeader.jsx'
 import ViewDialog from '../../components/ViewDialog.jsx'
 import { getUserCollegeId } from '../../auth/auth.js'
 import { list, record } from '../../services/scopedModulesService.js'
-import { teachingService } from '../../services/portals/teachingService.js'
 import './faculty-library.css'
 
 const cleanText = value => String(value ?? '').trim()
@@ -60,27 +59,15 @@ export function FacultyLibraryDashboard() {
     setError('')
     try {
       if (!/^\d+$/.test(String(collegeId)) || Number(collegeId) < 1) throw new Error('Your account is not linked to a college.')
-      const identity = await teachingService.getSelfAttendanceIdentity()
+      const issueRows = await list('library/my-issues', { collegeId, pageSize: 200 })
       if (signal.aborted) return
-      if (String(identity.collegeId) !== String(collegeId)) throw new Error('Your faculty account changed. Reload Library.')
-      const [issueRows, bookRows] = await Promise.all([
-        list('library/my-issues', { collegeId, pageSize: 200 }),
-        list('library/books', { collegeId, pageSize: 200 }),
-      ])
-      if (signal.aborted) return
-      const bookMap = new Map(bookRows.map(record).map(book => [String(book.bookId ?? book.id), book]))
-      const ownIssues = issueRows.map(record).filter(row => {
-        const memberType = cleanText(row.memberType).toLowerCase()
-        const ownerId = row.profileId ?? row.facultyId
-        return (!memberType || memberType === 'faculty') && (ownerId == null || String(ownerId) === String(identity.facultyId))
-      }).map(row => {
-        const book = bookMap.get(String(bookIdOf(row))) || {}
+      const ownIssues = issueRows.map(record).map(row => {
         return {
           ...row,
           bookId: bookIdOf(row),
-          title: row.title || book.title || 'Untitled book',
-          author: row.author || book.author || '—',
-          accessionNo: row.accessionNo || book.accessionNo || '',
+          title: row.title || 'Untitled book',
+          author: row.author || 'Unknown',
+          accessionNo: row.accessionNo || '',
           issueDate: row.issueDate ?? row.issue_date,
           dueDate: row.dueDate ?? row.due_date,
           returnDate: row.returnDate ?? row.return_date,
