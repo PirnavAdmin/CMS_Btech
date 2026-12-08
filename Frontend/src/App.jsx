@@ -209,10 +209,13 @@ export default function App() {
           </Route>
           <Route element={<PortalRoute roles={[ROLES.ADMIN, ROLES.SUPER_ADMIN]} />}>
             <Route path="/college-institution-management" element={<CollegeInstitutionManagement />} />
-            <Route path="/college-institution-management/add" element={<AddCollege />} />
-            <Route path="/college-profile" element={<CollegeInstitutionManagement />} />
             <Route path="/roles-designations" element={<RolesAndDesignations />} />
             <Route path="/roles-permissions" element={<RolesAndDesignations />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/global-settings" element={<Settings />} />
+          </Route>
+          <Route element={<PortalRoute roles={[ROLES.SUPER_ADMIN]} />}>
+            <Route path="/college-institution-management/add" element={<AddCollege />} />
             <Route path="/demo-requests" element={<DemoRequests />} />
             <Route path="/subscriptions" element={<Subscriptions />} />
             <Route path="/accounts-billing" element={<AccountsBilling />} />
@@ -229,11 +232,12 @@ export default function App() {
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
             <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
           </Route>
+          {/* Existing administrator screens retain their URLs and components. */}
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} />}>
+            <Route path="/college-profile" element={<CollegeInstitutionManagement />} />
             <Route path="/user-access" element={<UserAccessManagement />} />
             <Route path="/client-onboarding" element={<Navigate to="/user-access" replace />} />
           </Route>
-          {/* Existing administrator screens retain their URLs and components. */}
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
               <Route path="/library" element={<LibraryWorkspace />} />
@@ -245,8 +249,6 @@ export default function App() {
               <Route path="/results/consolidated-marks-memo" element={<ConsolidatedMarksMemo />} />
               <Route path="/results/backlog-report" element={<BacklogReport />} />
               <Route path="/results/student-result" element={<StudentResult />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="/global-settings" element={<Settings />} />
               <Route path="/settings/academic-context" element={<Settings />} />
               <Route path="/settings/configuration" element={<SettingsConfiguration />} />
               <Route path="/settings/number-series" element={<NumberSeriesManagement />} />

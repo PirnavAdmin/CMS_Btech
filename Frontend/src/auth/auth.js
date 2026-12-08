@@ -1,6 +1,18 @@
 const AUTH_STORAGE_KEY = 'btech-authenticated'
 const ROLE_STORAGE_KEY = 'btech-user-role'
 const DISPLAY_ROLE_STORAGE_KEY = 'btech-user-display-role'
+const sessionListeners = new Set()
+let sessionVersion = 0
+
+export const getAuthSessionVersion = () => sessionVersion
+export function subscribeAuthSession(listener) {
+  sessionListeners.add(listener)
+  return () => sessionListeners.delete(listener)
+}
+function notifyAuthSessionChanged() {
+  sessionVersion++
+  for (const listener of sessionListeners) listener()
+}
 
 const safeStorage = (storageName) => {
   try {
@@ -25,12 +37,16 @@ export function normalizeUserRole(role) {
     : roleValue
   const normalizedRole = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 
-  if (['super_admin', 'superadmin'].includes(normalizedRole)) return 'super_admin'
+  if (['super_admin', 'superadmin', 'super_administrator'].includes(normalizedRole)) return 'super_admin'
   if (['admin', 'college_admin', 'collegeadmin'].includes(normalizedRole)) return 'admin'
   if (librarianLabel(rawRole)) return 'staff'
   if (/^college_[1-9]\d*_/.test(normalizedRole)) return 'staff'
   if (['staff', 'non_teaching', 'non_teaching_staff', 'nonteaching', 'nonteaching_staff', 'nonteachingstaff', 'principal', 'hod', 'accountant', 'librarian'].includes(normalizedRole)) return 'staff'
   return normalizedRole
+}
+
+export function includesSuperAdmin(roles) {
+  return (Array.isArray(roles) ? roles : [roles]).some(role => normalizeUserRole(role) === 'super_admin')
 }
 const normalizeStoredRole = normalizeUserRole
 
@@ -64,6 +80,7 @@ function tokenRole() {
     const claims = payload ? JSON.parse(atob(payload)) : {}
     const candidates = [claims.primaryRole, claims.activeRole, claims.role, claims.roleCode, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'], claims.roles]
     for (const candidate of candidates) {
+      if (includesSuperAdmin(candidate)) return 'super_admin'
       if (Array.isArray(candidate) && candidate.length !== 1) continue
       const normalized = normalizeStoredRole(candidate)
       if (normalized) return normalized
@@ -212,6 +229,7 @@ export function signIn(role, accessToken, refreshToken, rememberMe = false, user
   storage.setItem('btech-user-college-id', String(user.collegeId ?? user.college?.collegeId ?? user.college?.id ?? '').trim())
   storage.setItem('btech-must-change-password', String(Boolean(user.mustChangePassword)))
   storage.setItem('btech-profile-completed', String(user.profileCompleted !== false))
+  notifyAuthSessionChanged()
 }
 
 export function signOut() {
@@ -236,16 +254,19 @@ export function signOut() {
     localStore?.removeItem(key)
     sessionStore?.removeItem(key)
   })
+  notifyAuthSessionChanged()
 }
 
 export function getUserRole() {
-  const localStore = safeStorage('localStorage')
-  const sessionStore = safeStorage('sessionStorage')
-  const storedRole = readStorageValue(localStore, ROLE_STORAGE_KEY) || readStorageValue(sessionStore, ROLE_STORAGE_KEY)
-  const normalizedRole = normalizeStoredRole(storedRole) || tokenRole()
+  const storage = getAuthStorage()
+  const storedRole = readStorageValue(storage, ROLE_STORAGE_KEY)
+  const storedPortalRole = normalizeStoredRole(storedRole)
+  const claimedRole = !storedPortalRole || storedPortalRole === 'admin' ? tokenRole() : ''
+  // Earlier sign-ins stored some Super Admin sessions as College Admin.
+  const normalizedRole = claimedRole === 'super_admin' ? claimedRole : storedPortalRole || claimedRole
 
-  if (storedRole && storedRole !== normalizedRole && localStore) {
-    localStore.setItem(ROLE_STORAGE_KEY, normalizedRole)
+  if (storedRole && storedRole !== normalizedRole) {
+    storage?.setItem(ROLE_STORAGE_KEY, normalizedRole)
   }
 
   return normalizedRole || null

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiAlertCircle, FiBookOpen, FiCheckCircle, FiClock, FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi'
+import { FiAlertCircle, FiBookOpen, FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi'
 import PortalLayout from '../../layouts/PortalLayout.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import ViewDialog from '../../components/ViewDialog.jsx'
 import { getUserCollegeId } from '../../auth/auth.js'
 import { list, record } from '../../services/scopedModulesService.js'
-import { teachingService } from '../../services/portals/teachingService.js'
 import './faculty-library.css'
 
 const cleanText = value => String(value ?? '').trim()
@@ -34,10 +33,13 @@ const issueStatus = row => {
 }
 const formatId = value => value === '' || value == null ? '—' : String(value)
 
-function SummaryCard({ icon: Icon, label, value, tone }) {
+function SummaryCard({ label, value, detail, tone }) {
   return <article className={`faculty-library__summary faculty-library__summary--${tone}`}>
-    <span className="faculty-library__summary-icon"><Icon aria-hidden="true" /></span>
-    <span className="faculty-library__summary-copy"><span>{label}</span><strong>{value}</strong></span>
+    <span className="faculty-library__summary-copy">
+      <span className="faculty-library__summary-label">{label}</span>
+      <strong>{value}</strong>
+      <small>{detail}</small>
+    </span>
   </article>
 }
 
@@ -60,27 +62,15 @@ export function FacultyLibraryDashboard() {
     setError('')
     try {
       if (!/^\d+$/.test(String(collegeId)) || Number(collegeId) < 1) throw new Error('Your account is not linked to a college.')
-      const identity = await teachingService.getSelfAttendanceIdentity()
+      const issueRows = await list('library/my-issues', { collegeId, pageSize: 200 })
       if (signal.aborted) return
-      if (String(identity.collegeId) !== String(collegeId)) throw new Error('Your faculty account changed. Reload Library.')
-      const [issueRows, bookRows] = await Promise.all([
-        list('library/my-issues', { collegeId, pageSize: 200 }),
-        list('library/books', { collegeId, pageSize: 200 }),
-      ])
-      if (signal.aborted) return
-      const bookMap = new Map(bookRows.map(record).map(book => [String(book.bookId ?? book.id), book]))
-      const ownIssues = issueRows.map(record).filter(row => {
-        const memberType = cleanText(row.memberType).toLowerCase()
-        const ownerId = row.profileId ?? row.facultyId
-        return (!memberType || memberType === 'faculty') && (ownerId == null || String(ownerId) === String(identity.facultyId))
-      }).map(row => {
-        const book = bookMap.get(String(bookIdOf(row))) || {}
+      const ownIssues = issueRows.map(record).map(row => {
         return {
           ...row,
           bookId: bookIdOf(row),
-          title: row.title || book.title || 'Untitled book',
-          author: row.author || book.author || '—',
-          accessionNo: row.accessionNo || book.accessionNo || '',
+          title: row.title || 'Untitled book',
+          author: row.author || 'Unknown',
+          accessionNo: row.accessionNo || '',
           issueDate: row.issueDate ?? row.issue_date,
           dueDate: row.dueDate ?? row.due_date,
           returnDate: row.returnDate ?? row.return_date,
@@ -122,13 +112,15 @@ export function FacultyLibraryDashboard() {
   ]
 
   return <main className="portal-page faculty-library">
-    <PageHeader title="Library" subtitle="Review books borrowed from your college library." />
-    <section className="faculty-library__summaries" aria-label="Borrowing summary">
-      <SummaryCard icon={FiBookOpen} label="Total books borrowed" value={counts.total} tone="brand" />
-      <SummaryCard icon={FiClock} label="Currently issued" value={counts.issued} tone="issued" />
-      <SummaryCard icon={FiCheckCircle} label="Returned books" value={counts.returned} tone="returned" />
-      <SummaryCard icon={FiAlertCircle} label="Overdue books" value={counts.overdue} tone="overdue" />
-    </section>
+    <div className="faculty-library__topbar">
+      <PageHeader title="Library" subtitle="Review books borrowed from your college library." />
+      <section className="faculty-library__summaries" aria-label="Borrowing summary">
+        <SummaryCard label="Total books borrowed" value={counts.total} detail="All borrowing records" tone="brand" />
+        <SummaryCard label="Currently issued" value={counts.issued} detail="Awaiting return" tone="issued" />
+        <SummaryCard label="Returned books" value={counts.returned} detail="Returned on record" tone="returned" />
+        <SummaryCard label="Overdue books" value={counts.overdue} detail="Past due today" tone="overdue" />
+      </section>
+    </div>
 
     <section className="faculty-library__panel" aria-labelledby="faculty-library-heading">
       <div className="faculty-library__panel-heading">

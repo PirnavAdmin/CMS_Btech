@@ -67,8 +67,8 @@ SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT;
  CALL sp_tf_self_owner(p_user,p_college,v_faculty);
- SELECT f.faculty_id AS facultyId,f.user_id AS userId,f.college_id AS collegeId,f.faculty_code AS facultyCode,u.employee_user_id AS employeeId,f.faculty_name AS fullName,u.email,COALESCE(f.mobile,u.mobile) AS mobile,f.department_id AS departmentId,d.department_name AS departmentName,f.designation,f.qualification,f.specialization,f.experience_years AS experienceYears,DATE_FORMAT(f.date_of_joining,'%Y-%m-%d') AS dateOfJoining,p.about_me AS bio,p.city
- FROM faculty f JOIN users u ON u.user_id=f.user_id LEFT JOIN departments d ON d.department_id=f.department_id AND d.college_id=f.college_id LEFT JOIN employee_profiles p ON p.user_id=f.user_id AND p.status=1 AND p.deleted_at IS NULL WHERE f.faculty_id=v_faculty AND f.college_id=p_college;
+ SELECT f.faculty_id AS facultyId,f.user_id AS userId,f.college_id AS collegeId,c.college_name AS collegeName,f.faculty_code AS facultyCode,u.employee_user_id AS employeeId,f.faculty_name AS fullName,u.email,COALESCE(f.mobile,u.mobile) AS mobile,f.department_id AS departmentId,d.department_name AS departmentName,f.designation,f.qualification,f.specialization,f.experience_years AS experienceYears,DATE_FORMAT(f.date_of_joining,'%Y-%m-%d') AS dateOfJoining,p.about_me AS bio,p.city
+ FROM faculty f JOIN users u ON u.user_id=f.user_id JOIN colleges c ON c.college_id=f.college_id LEFT JOIN departments d ON d.department_id=f.department_id AND d.college_id=f.college_id LEFT JOIN employee_profiles p ON p.user_id=f.user_id AND p.status=1 AND p.deleted_at IS NULL WHERE f.faculty_id=v_faculty AND f.college_id=p_college;
 END$$
 
 DROP PROCEDURE IF EXISTS sp_tf_self_allocations$$

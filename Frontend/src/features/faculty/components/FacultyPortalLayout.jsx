@@ -88,7 +88,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
     <aside className={`faculty-shell-sidebar${menuOpen ? ' is-open' : ''}${collapsed ? ' is-collapsed' : ''}`} aria-label="Teaching Faculty navigation">
       <div className="faculty-shell-brand">
         <span className="faculty-shell-brand-mark" aria-hidden="true"><FiBookOpen /></span>
-        <div className="faculty-shell-brand-copy"><strong title={collegeName || undefined}>{collegeName || 'Digital Campus'}</strong><span>Teaching Faculty Portal</span></div>
+        <div className="faculty-shell-brand-copy"><strong title={collegeName || undefined}>{collegeName}</strong><span>Teaching Faculty Portal</span></div>
         <button className="faculty-shell-collapse" type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button>
         <button className="faculty-shell-close" type="button" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><FiX /></button>
       </div>
