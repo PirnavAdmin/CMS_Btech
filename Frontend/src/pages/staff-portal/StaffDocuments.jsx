@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { FiCheckCircle, FiClock, FiDownload, FiFileText, FiSearch, FiShield, FiAlertCircle, FiEye } from 'react-icons/fi'
 import useStaffPortal from './useStaffPortal.js'
+import { documentCategories } from './staffDocumentsStore.js'
 import './staff-documents.css'
 
 const EMPTY_DOCUMENTS = []
@@ -16,10 +17,16 @@ export default function StaffDocuments() {
   const [category, setCategory] = useState('all')
   const [status, setStatus] = useState('all')
   const documents = snapshot?.documents || EMPTY_DOCUMENTS
-  const categories = useMemo(() => [...new Set(documents.map(doc => doc.type || 'Other'))].sort(), [documents])
+  // Keep the existing supported document categories available even when a
+  // category currently has no uploaded records. Include any categories returned
+  // by the API so institution-specific values remain selectable as well.
+  const categories = useMemo(() => [...new Set([
+    ...documentCategories,
+    ...documents.map(doc => String(doc.type || '').trim()).filter(Boolean),
+  ])].sort((a, b) => a.localeCompare(b)), [documents])
   const filteredDocuments = useMemo(() => documents.filter(doc => {
     const matchesQuery = `${doc.name} ${doc.fileName} ${doc.type} ${doc.remarks}`.toLowerCase().includes(query.trim().toLowerCase())
-    return matchesQuery && (category === 'all' || doc.type === category) && (status === 'all' || doc.status === status)
+    return matchesQuery && (category === 'all' || (doc.type || 'Other') === category) && (status === 'all' || doc.status === status)
   }), [documents, query, category, status])
   const verified = documents.filter(doc => doc.status === 'Verified').length
   const pending = documents.filter(doc => doc.status === 'Pending').length
