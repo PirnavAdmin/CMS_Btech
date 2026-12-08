@@ -1729,3 +1729,65 @@
   .library-workspace--portal .library-toolbar--catalog > .erp-btn { grid-column: 1 / -1; }
   .library-workspace--portal .library-toolbar--catalog > .erp-btn { justify-self: start; }
 }
+
+/* Catalog view: keep controls and book covers on a consistent, contained grid. */
+.library-toolbar--catalog {
+  display: grid;
+  grid-template-columns: minmax(230px, 1.6fr) minmax(125px, .8fr) minmax(125px, .8fr) auto auto auto;
+  align-items: end;
+  gap: 10px;
+  padding: 11px 14px;
+}
+.library-toolbar--catalog > label { width: 100%; max-width: none; min-width: 0; }
+.library-toolbar--catalog .library-search { min-width: 0; }
+.library-toolbar--catalog .library-view-switcher { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.library-toolbar--catalog > .erp-btn,
+.library-toolbar--catalog .library-view-switcher .erp-btn { min-height: 35px; padding: 6px 10px; font-size: 12px; }
+.library-workspace:not(.library-workspace--portal) .library-book-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 280px));
+  justify-content: start;
+  align-items: stretch;
+  gap: 16px;
+  padding: 16px;
+}
+.library-workspace:not(.library-workspace--portal) .library-book-card:not(.library-book-card--compact) {
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 11px;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgb(15 23 42 / 6%);
+}
+.library-workspace:not(.library-workspace--portal) .library-book-card:not(.library-book-card--compact):hover {
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--border));
+  box-shadow: 0 7px 18px rgb(15 23 42 / 9%);
+}
+.library-workspace:not(.library-workspace--portal) .library-book-stage { min-width: 0; overflow: hidden; border-radius: 9px; }
+.library-workspace:not(.library-workspace--portal) .library-book-cover,
+.library-workspace:not(.library-workspace--portal) .library-book-cover:hover {
+  width: 100%;
+  height: 310px;
+  min-height: 310px;
+  max-height: 310px;
+  transform: none !important;
+  transform-style: flat;
+  box-sizing: border-box;
+}
+.library-workspace:not(.library-workspace--portal) .library-book-cover-content { min-width: 0; padding: 14px 12px 11px 36px; }
+.library-workspace:not(.library-workspace--portal) .library-book-card-footer { padding-top: 8px; }
+@media (max-width: 1100px) {
+  .library-toolbar--catalog { grid-template-columns: minmax(220px, 1fr) minmax(120px, .65fr) minmax(120px, .65fr) auto; }
+  .library-toolbar--catalog .library-view-switcher { grid-column: 1 / 3; }
+  .library-toolbar--catalog > .erp-btn { justify-self: start; }
+  .library-workspace:not(.library-workspace--portal) .library-book-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 260px)); gap: 13px; padding: 14px; }
+}
+@media (max-width: 680px) {
+  .library-toolbar--catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .library-toolbar--catalog .library-search,
+  .library-toolbar--catalog .library-view-switcher { grid-column: 1 / -1; }
+  .library-toolbar--catalog > .erp-btn { justify-self: start; }
+  .library-workspace:not(.library-workspace--portal) .library-book-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); justify-content: stretch; }
+  .library-workspace:not(.library-workspace--portal) .library-book-cover,
+  .library-workspace:not(.library-workspace--portal) .library-book-cover:hover { height: 300px; min-height: 300px; max-height: 300px; }
+}

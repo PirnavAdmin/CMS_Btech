@@ -3256,7 +3256,7 @@
 }
 .flm-page .flm-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 432px);
   align-items: center;
 }
 .flm-page .flm-header > div:first-child { min-width: 0; }
@@ -3704,6 +3704,137 @@
   #root .flm-page .flm-category-toggle { width: 100%; }
   #root .flm-page .flm-cat-btn { flex: 1 1 0; padding-inline: 7px; font-size: 11px; }
   #root .flm-page .flm-search { flex-basis: 100%; max-width: none; }
+}
+
+/* Keep the four leave metrics as one compact strip in the page header. */
+:root #root .flm-page > .flm-header > .flm-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex-wrap: nowrap;
+  justify-self: end;
+  width: min(432px, 100%);
+  max-width: 432px;
+  min-width: 0;
+}
+:root #root .flm-page > .flm-header > .flm-summary > div {
+  min-width: 0;
+  border-right: 1px solid var(--flm-line);
+}
+:root #root .flm-page > .flm-header > .flm-summary > div:last-child { border-right: 0; }
+
+/* Confirmation dialog for leave decisions. */
+#root dialog.flm-decision-dialog {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-raised, var(--surface));
+  box-shadow: 0 26px 80px rgb(15 23 42 / 24%);
+}
+#root dialog.flm-decision-dialog::backdrop { background: rgb(15 23 42 / 48%); backdrop-filter: blur(5px); }
+#root dialog.flm-decision-dialog .shared-view-dialog__header { padding: 20px 22px; border-bottom: 1px solid var(--flm-line); }
+#root dialog.flm-decision-dialog .shared-view-dialog__icon-badge { color: #16805a; background: #eaf6ef; }
+#root dialog.flm-decision-dialog--reject .shared-view-dialog__icon-badge { color: #b42332; background: #fff0f0; }
+#root dialog.flm-decision-dialog .shared-view-dialog__title { font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+#root dialog.flm-decision-dialog .shared-view-dialog__subtitle { margin-top: 4px; color: var(--text-muted); font-size: 12px; }
+#root dialog.flm-decision-dialog .shared-view-dialog__body { padding: 22px; background: var(--surface-raised, var(--surface)); }
+#root dialog.flm-decision-dialog .shared-view-dialog__footer { justify-content: flex-end; gap: 9px; padding: 14px 22px; border-top: 1px solid var(--flm-line); background: var(--surface-soft); }
+.flm-decision-body { display: grid; gap: 16px; }
+.flm-decision-employee { display: flex; align-items: center; gap: 12px; }
+.flm-decision-avatar { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; border-radius: 13px; color: var(--flm-blue); background: var(--brand-soft, #edf2ff); font-size: 19px; }
+.flm-decision-employee strong, .flm-decision-employee small { display: block; }
+.flm-decision-employee strong { color: var(--text-primary); font-size: 14px; font-weight: 800; }
+.flm-decision-employee small { margin-top: 3px; color: var(--text-muted); font-size: 11px; }
+.flm-decision-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--flm-line); border-radius: 11px; background: var(--surface); }
+.flm-decision-details > div { display: grid; align-content: center; gap: 5px; min-width: 0; min-height: 66px; padding: 11px 13px; border-right: 1px solid var(--flm-line); }
+.flm-decision-details > div:last-child { border-right: 0; }
+.flm-decision-details small { color: var(--text-muted); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .045em; }
+.flm-decision-details strong { overflow-wrap: anywhere; color: var(--text-primary); font-size: 12px; }
+.flm-decision-guidance { margin: 0; padding: 11px 13px; border-radius: 9px; color: var(--text-secondary); background: var(--surface-soft); font-size: 12px; line-height: 1.55; }
+.flm-decision-reason { display: grid; gap: 7px; color: var(--text-primary); font-size: 12px; font-weight: 700; }
+.flm-decision-reason textarea { min-height: 86px; resize: vertical; padding: 10px 12px; border: 1px solid var(--flm-line); border-radius: 9px; color: var(--text-primary); background: var(--surface); font: inherit; }
+.flm-decision-reason textarea:focus-visible { outline: 2px solid var(--flm-blue); outline-offset: 1px; }
+.flm-decision-confirm--approve, .flm-decision-confirm--reject { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 8px 16px; border: 1px solid #16805a; border-radius: 9px; color: #fff; background: #16805a; font: inherit; font-size: 12px; font-weight: 750; cursor: pointer; }
+.flm-decision-confirm--reject { border-color: #b42332; background: #b42332; }
+.flm-decision-confirm--approve:hover:not(:disabled) { background: #116745; }
+.flm-decision-confirm--reject:hover:not(:disabled) { background: #901b28; }
+.flm-decision-confirm--approve:disabled, .flm-decision-confirm--reject:disabled { cursor: not-allowed; opacity: .55; }
+
+/* Leave type and policy state confirmations use the same accessible dialog shell. */
+#root dialog.flm-status-confirm-dialog { overflow: hidden; border: 1px solid var(--border); border-radius: 18px; background: var(--surface-raised, var(--surface)); box-shadow: 0 26px 80px rgb(15 23 42 / 24%); }
+#root dialog.flm-status-confirm-dialog::backdrop { background: rgb(15 23 42 / 48%); backdrop-filter: blur(5px); }
+#root dialog.flm-status-confirm-dialog .shared-view-dialog__header { padding: 20px 22px; border-bottom: 1px solid var(--flm-line); }
+#root dialog.flm-status-confirm-dialog .shared-view-dialog__icon-badge { color: #16805a; background: #eaf6ef; }
+#root dialog.flm-status-confirm-dialog.is-deactivating .shared-view-dialog__icon-badge { color: #a43b28; background: #fff2e9; }
+#root dialog.flm-status-confirm-dialog .shared-view-dialog__title { font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+#root dialog.flm-status-confirm-dialog .shared-view-dialog__subtitle { margin-top: 4px; color: var(--text-muted); font-size: 12px; }
+#root dialog.flm-status-confirm-dialog .shared-view-dialog__body { padding: 22px; background: var(--surface-raised, var(--surface)); }
+#root dialog.flm-status-confirm-dialog .shared-view-dialog__footer { justify-content: flex-end; gap: 9px; padding: 14px 22px; border-top: 1px solid var(--flm-line); background: var(--surface-soft); }
+.flm-confirm-content { display: grid; gap: 15px; }
+.flm-confirm-entity { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.flm-confirm-entity__icon { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; border-radius: 13px; color: var(--flm-blue); background: var(--brand-soft, #edf2ff); font-size: 18px; }
+.flm-status-confirm-dialog.is-deactivating .flm-confirm-entity__icon { color: #a43b28; background: #fff2e9; }
+.flm-confirm-entity > div { display: grid; min-width: 0; gap: 3px; flex: 1; }
+.flm-confirm-entity > div strong { overflow-wrap: anywhere; color: var(--text-primary); font-size: 14px; font-weight: 800; }
+.flm-confirm-entity > div span { color: var(--text-muted); font-size: 11px; }
+.flm-confirm-status { flex: 0 0 auto; padding: 5px 8px; border: 1px solid var(--flm-line); border-radius: 99px; color: var(--text-secondary); background: var(--surface-soft); font-size: 10px; font-weight: 750; white-space: nowrap; }
+.flm-confirm-status.is-active { border-color: #bfe5d0; color: #14744e; background: #eef9f2; }
+.flm-confirm-status.is-inactive { border-color: #f0d2c0; color: #9b4329; background: #fff5ed; }
+.flm-confirm-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--flm-line); border-radius: 11px; background: var(--surface); }
+.flm-confirm-facts > div { display: grid; align-content: center; gap: 5px; min-width: 0; min-height: 62px; padding: 10px 13px; border-right: 1px solid var(--flm-line); }
+.flm-confirm-facts > div:last-child { border-right: 0; }
+.flm-confirm-facts small { color: var(--text-muted); font-size: 10px; font-weight: 700; letter-spacing: .045em; text-transform: uppercase; }
+.flm-confirm-facts strong { overflow-wrap: anywhere; color: var(--text-primary); font-size: 12px; }
+.flm-confirm-explainer { margin: 0; padding: 11px 13px; border-radius: 9px; color: var(--text-secondary); background: var(--surface-soft); font-size: 12px; line-height: 1.55; }
+.flm-confirm-action { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 8px 16px; border: 1px solid transparent; border-radius: 9px; color: #fff; font: inherit; font-size: 12px; font-weight: 750; cursor: pointer; }
+.flm-confirm-action--activate { border-color: #16805a; background: #16805a; }
+.flm-confirm-action--activate:hover:not(:disabled) { background: #116745; }
+.flm-confirm-action--deactivate { border-color: #a43b28; background: #a43b28; }
+.flm-confirm-action--deactivate:hover:not(:disabled) { background: #81301f; }
+.flm-confirm-action:disabled { cursor: not-allowed; opacity: .55; }
+
+/* Show mutation confirmation in the familiar upper-right notification position. */
+#root .flm-page .flm-toast {
+  position: fixed;
+  top: 18px;
+  right: 22px;
+  bottom: auto;
+  z-index: 1600;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: min(430px, calc(100vw - 32px));
+  max-width: min(430px, calc(100vw - 32px));
+  min-height: 58px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, #16805a 30%, var(--flm-line));
+  border-radius: 13px;
+  color: var(--text-primary);
+  background: var(--surface-raised, var(--surface));
+  box-shadow: 0 14px 38px rgb(15 23 42 / 18%);
+  animation: flm-toast-enter .2s ease-out;
+}
+.flm-toast__icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 10px; color: #16805a; background: #eaf6ef; font-size: 17px; }
+.flm-toast__message { flex: 1; color: var(--text-primary); font-size: 12px; font-weight: 700; line-height: 1.4; }
+#root .flm-page .flm-toast button { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border: 0; border-radius: 8px; color: var(--text-muted); background: transparent; cursor: pointer; }
+#root .flm-page .flm-toast button:hover { color: var(--text-primary); background: var(--surface-soft); }
+@keyframes flm-toast-enter { from { opacity: 0; transform: translate3d(0, -8px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+
+/* Keep long request identifiers readable and anchored in the table viewport. */
+.flm-table th:first-child, .flm-table td:first-child { min-width: 190px; }
+.flm-table td.flm-request-id { color: var(--text-primary); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) {
+  #root dialog.flm-decision-dialog .shared-view-dialog__header { padding: 16px; }
+  #root dialog.flm-decision-dialog .shared-view-dialog__body { padding: 16px; }
+  #root dialog.flm-decision-dialog .shared-view-dialog__footer { padding: 12px 16px; }
+  .flm-decision-details { grid-template-columns: 1fr; }
+  .flm-decision-details > div { min-height: 54px; border-right: 0; border-bottom: 1px solid var(--flm-line); }
+  .flm-decision-details > div:last-child { border-bottom: 0; }
+  #root .flm-page .flm-toast { top: 12px; right: 12px; }
+  #root dialog.flm-status-confirm-dialog .shared-view-dialog__header { padding: 16px; }
+  #root dialog.flm-status-confirm-dialog .shared-view-dialog__body { padding: 16px; }
+  #root dialog.flm-status-confirm-dialog .shared-view-dialog__footer { padding: 12px 16px; }
+  .flm-confirm-entity { flex-wrap: wrap; }
+  .flm-confirm-status { margin-left: 56px; }
 }
 
 
@@ -5443,6 +5574,33 @@
 .fm-monitor-conflict-badge { display: inline-flex; align-items: center; justify-content: center; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: 999px; background: color-mix(in srgb, #fff4df 75%, var(--surface)); color: #985b00; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .fm-monitor-conflict-banner { border-bottom: 1px solid var(--border); background: color-mix(in srgb, #fff8e8 65%, var(--surface)); color: #854d0e; font-size: 13px; }
 .fm-monitor-message { margin: 0; padding: 14px 16px; color: var(--text-secondary); }
+
+/* Compact faculty attendance workspace */
+.fm-attendance-monitor { gap: 10px; }
+.fm-monitor-tabs { gap: 7px; }
+.fm-monitor-tabs .fm-button { min-height: 34px; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+.fm-monitor-tabs button[aria-pressed="true"] { box-shadow: 0 2px 7px color-mix(in srgb, var(--brand) 14%, transparent); }
+.fm-monitor-card { overflow: hidden; border-radius: 13px; box-shadow: 0 5px 18px rgb(35 39 48 / 5%); }
+.fm-monitor-toolbar { gap: 8px; padding: 10px 12px; }
+.fm-monitor-toolbar > label:first-child { flex: 1 1 320px; max-width: 440px; }
+.fm-monitor-toolbar > label:not(:first-child) { flex: 0 0 132px; }
+.fm-monitor-toolbar > label:has(input[type="date"]), .fm-monitor-toolbar > label:has(input[type="month"]) { flex-basis: 152px; }
+.fm-monitor-card :is(input, select) { min-height: 36px; padding: 6px 9px; border-radius: 8px; font-size: 12px; }
+.fm-monitor-actions { gap: 7px; }
+.fm-attendance-monitor :is(.fm-button, .export-button) { min-height: 34px; font-size: 12px; }
+.fm-monitor-scroll .erp-table { table-layout: auto; border-collapse: separate; border-spacing: 0; }
+.fm-monitor-scroll .erp-table th { height: 36px; padding: 7px 9px; font-size: 10px; letter-spacing: .035em; white-space: nowrap; }
+.fm-monitor-scroll .erp-table td { height: 40px; padding: 5px 9px; font-size: 12px; }
+.fm-monitor-scroll .erp-table tbody tr { transition: background-color .15s ease; }
+.fm-monitor-scroll .erp-table tbody tr:hover { background: color-mix(in srgb, var(--brand-soft) 45%, var(--surface)); }
+.fm-monitor-scroll .erp-table td:last-child { width: 72px; }
+.fm-monitor-scroll .erp-table td:last-child .fm-button { min-height: 30px; padding: 4px 10px; border-radius: 7px; font-size: 11px; }
+.fm-monitor-card > .erp-pagination, .fm-monitor-card > nav[aria-label*="pagination"] { padding: 8px 12px; }
+@media (max-width: 760px) {
+  .fm-monitor-toolbar > label:first-child { max-width: none; }
+  .fm-monitor-toolbar > label:not(:first-child) { flex: 1 1 132px; }
+  .fm-monitor-actions { margin-inline-start: 0; }
+}
 
 /* Subject allocation dialog */
 #root .faculty-management .fm-allocation-dialog.shared-view-dialog {
