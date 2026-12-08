@@ -393,14 +393,8 @@
 /* Quota Cards Grid */
 .tl-quota-cards-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-@media (max-width: 1024px) {
-  .tl-quota-cards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  gap: 12px;
 }
 
 @media (max-width: 580px) {
@@ -413,11 +407,11 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 18px;
+  padding: 13px 16px;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   transition: all 0.18s ease;
 }
 
@@ -429,15 +423,17 @@
 
 .tl-quota-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
 .tl-quota-top > div {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
 }
 
 .tl-code-pill {
@@ -479,6 +475,7 @@
   font-size: 14px;
   font-weight: 800;
   color: var(--text-primary);
+  line-height: 1.25;
 }
 
 .tl-avail-count {
@@ -517,21 +514,26 @@
 .tl-quota-breakdown {
   display: flex;
   justify-content: space-between;
+  gap: 10px;
   font-size: 11px;
   color: var(--text-secondary);
 }
+
+.tl-quota-breakdown > span { flex: 1 1 0; white-space: nowrap; }
+.tl-quota-breakdown > span:nth-child(2) { text-align: center; }
+.tl-quota-breakdown > span:last-child { text-align: right; }
 
 .tl-quota-breakdown strong {
   color: var(--text-primary);
 }
 
 .tl-quota-footer {
-  margin-top: auto;
+  margin-top: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 10px;
+  padding-top: 7px;
   border-top: 1px solid var(--border);
 }
 
