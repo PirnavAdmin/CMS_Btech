@@ -25,12 +25,16 @@ export function normalizeUserRole(role) {
     : roleValue
   const normalizedRole = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 
-  if (['super_admin', 'superadmin'].includes(normalizedRole)) return 'super_admin'
+  if (['super_admin', 'superadmin', 'super_administrator'].includes(normalizedRole)) return 'super_admin'
   if (['admin', 'college_admin', 'collegeadmin'].includes(normalizedRole)) return 'admin'
   if (librarianLabel(rawRole)) return 'staff'
   if (/^college_[1-9]\d*_/.test(normalizedRole)) return 'staff'
   if (['staff', 'non_teaching', 'non_teaching_staff', 'nonteaching', 'nonteaching_staff', 'nonteachingstaff', 'principal', 'hod', 'accountant', 'librarian'].includes(normalizedRole)) return 'staff'
   return normalizedRole
+}
+
+export function includesSuperAdmin(roles) {
+  return (Array.isArray(roles) ? roles : [roles]).some(role => normalizeUserRole(role) === 'super_admin')
 }
 const normalizeStoredRole = normalizeUserRole
 
@@ -64,6 +68,7 @@ function tokenRole() {
     const claims = payload ? JSON.parse(atob(payload)) : {}
     const candidates = [claims.primaryRole, claims.activeRole, claims.role, claims.roleCode, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'], claims.roles]
     for (const candidate of candidates) {
+      if (includesSuperAdmin(candidate)) return 'super_admin'
       if (Array.isArray(candidate) && candidate.length !== 1) continue
       const normalized = normalizeStoredRole(candidate)
       if (normalized) return normalized

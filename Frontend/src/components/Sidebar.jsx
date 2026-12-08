@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import PlatformLogo from './PlatformLogo.jsx'
 import { useLocation } from 'react-router-dom'
 import { FiChevronLeft, FiChevronRight, FiX } from 'react-icons/fi'
-import { navigationGroups, unavailableNavigationGroups, activeSidebarEntry } from '../config/sidebarNavigation.js'
+import { navigationGroups, unavailableNavigationGroups, activeSidebarEntry, platformNavigation } from '../config/sidebarNavigation.js'
 import SidebarNavigation from './navigation/SidebarNavigation.jsx'
 import { MODULE_REGISTRY } from '../config/moduleRegistry.js'
 import { adminWorkspaceForModule, groupAdminWorkspaces } from '../config/adminWorkspaces.js'
@@ -60,32 +60,16 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
     }
   }, [showCollegeBrand, selectedCollegeId, collegeLogoUrl])
   const groups = useMemo(() => {
+    if (status === 'ready' && access?.isSuperAdmin === true && ['admin', 'super_admin'].includes(userRole)) {
+      return [{ id: 'platform', label: 'Platform', items: platformNavigation }]
+    }
     const modules = userRole === 'admin' ? MODULE_REGISTRY.map(entry => entry.id === 'academic_settings' ? { ...entry, navigation: true, label: 'Global Settings' } : entry) : MODULE_REGISTRY
     const source = status === 'error' || status === 'loading' ? unavailableNavigationGroups(userRole, modules) : navigationGroups({ role: userRole, access, selectedCollegeId, modules })
-    if (userRole === 'admin' && access?.isSuperAdmin === true && status === 'ready') {
-      const entries = new Map(source.flatMap(group => group.items).map(entry => [entry.id, entry]))
-      const make = (sourceId, id, label, path) => {
-        const entry = entries.get(sourceId) || modules.find(module => module.id === sourceId)
-        return entry ? [{...entry, id, label, path, children: [], aliases: []}] : []
-      }
-      return [{id:'platform',label:'Platform',items:[
-        ...make('dashboard','dashboard','Dashboard','/dashboard'),
-        ...make('colleges','colleges','Organizations','/college-institution-management'),
-        ...make('demo_requests','demo_requests','Demo Requests','/demo-requests'),
-        ...make('subscriptions','subscriptions','Subscriptions','/subscriptions'),
-        ...make('accounts_billing','accounts_billing','Accounts & Billing','/accounts-billing'),
-        ...make('roles_permissions','roles_permissions','Permissions','/roles-designations'),
-        ...make('academic_settings','academic_settings','Platform Settings','/settings'),
-      ]}]
-    }
     return userRole === 'admin' ? groupAdminWorkspaces(source) : source
   }, [status, userRole, access, selectedCollegeId])
   const activeId = useMemo(() => {
-    const platformEntry = access?.isSuperAdmin === true
-      ? MODULE_REGISTRY.find(entry => entry.scope === 'platform' && (pathname === entry.path || pathname.startsWith(`${entry.path}/`)))?.id
-      : null
-    const module = activeSidebarEntry(pathname, userRole) || platformEntry || (pathname === '/settings' || pathname.startsWith('/settings/') || pathname === '/global-settings' ? 'academic_settings' : null)
-    if (access?.isSuperAdmin === true) return module
+    if (access?.isSuperAdmin === true) return activeSidebarEntry(pathname, userRole, platformNavigation)
+    const module = activeSidebarEntry(pathname, userRole) || (pathname === '/settings' || pathname.startsWith('/settings/') || pathname === '/global-settings' ? 'academic_settings' : null)
     const workspace = userRole === 'admin' && adminWorkspaceForModule(module)
     return workspace ? `workspace_${workspace.id}` : module
   }, [pathname, userRole, access])
@@ -122,7 +106,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
       <nav ref={navigationRef} onScroll={rememberScrollPosition} className="sidebar-navigation">
         {status === 'loading' && <p className="sidebar-access-state" role="status">{t('Loading navigation…')}</p>}
         {status === 'signed-out' && <p className="sidebar-access-state" role="status">{t('Sign in to load navigation.')}</p>}
-        {status === 'ready' && !selectedCollegeId && <p className="sidebar-access-state" role="status">{t('Select a college for college-specific records.')}</p>}
+        {status === 'ready' && !selectedCollegeId && access?.isSuperAdmin !== true && <p className="sidebar-access-state" role="status">{t('Select a college for college-specific records.')}</p>}
         {status === 'ready' && !groups.length && <p className="sidebar-access-state" role="status">{t('No navigation modules are available for your current access.')}</p>}
         <SidebarNavigation groups={groups.map(group => ({ ...group, label: t(group.label), items: group.items.map(entry => ({ ...entry, label: t(entry.label), children: entry.children?.map(child => ({ ...child, label: t(child.label) })) })) }))} activeId={activeId} pathname={pathname} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onNavigate={onClose} />
       </nav>

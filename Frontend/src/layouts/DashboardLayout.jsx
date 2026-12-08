@@ -1,5 +1,6 @@
 import { useScreenAccess } from '../auth/ScreenAccess.jsx'
-import { MODULE_REGISTRY, findModuleForPath } from '../config/moduleRegistry.js'
+import { MODULE_BY_ID, MODULE_REGISTRY, findModuleForPath } from '../config/moduleRegistry.js'
+import { platformNavigation } from '../config/sidebarNavigation.js'
 import { adminWorkspaceForModule } from '../config/adminWorkspaces.js'
 import useToastState from '../hooks/useToastState'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -223,7 +224,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
     return () => { active = false }
   }, [])
 
-  const globalLinks = MODULE_REGISTRY.filter(module => module.navigation || module.id === 'my_profile')
+  const globalLinks = platformMode ? [...platformNavigation, MODULE_BY_ID.my_profile] : MODULE_REGISTRY.filter(module => module.navigation || module.id === 'my_profile')
   const globalResults = globalQuery.trim() ? globalLinks.filter(module => module.label.toLowerCase().includes(globalQuery.trim().toLowerCase()) && canView(module.path))
     .slice(0, 10).map(module => [t(module.label), module.path, module.permission?.module]) : []
   const rules = useMemo(
