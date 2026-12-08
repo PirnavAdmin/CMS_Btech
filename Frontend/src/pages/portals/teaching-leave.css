@@ -544,25 +544,6 @@
   flex: 1;
 }
 
-.tl-btn-quick-apply {
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--surface-soft);
-  color: var(--brand, var(--brand));
-  border: 1px solid var(--border);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-
-.tl-btn-quick-apply:hover {
-  background: var(--brand-solid);
-  color: var(--text-on-dark);
-  border-color: var(--brand, var(--brand));
-}
-
 /* ==========================================================================
    Applications Main Card & Table
    ========================================================================== */
