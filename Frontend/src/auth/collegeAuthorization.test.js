@@ -1,7 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { authorizedCollegeIds, canSelectCollege, hasModuleAction, validateEffectiveAccess } from './collegeAuthorization.js'
-import { canViewScreen, requiredActionForScreen } from './screenPermissions.js'
+import { canViewScreen, isPersonalWorkspace, requiredActionForScreen } from './screenPermissions.js'
+import { getRoleEligibleModules } from '../pages/admin-management/rolePortalModules.js'
+import { SYSTEM_MODULES } from '../pages/admin-management/systemPermissionModules.js'
+import { MODULE_REGISTRY } from '../config/moduleRegistry.js'
+
+test('Faculty Library appears once in the role matrix and opens as a personal workspace', () => {
+ const modules = getRoleEligibleModules({ code: 'FACULTY' }, SYSTEM_MODULES)
+ assert.deepEqual(modules.filter(module => module.id === 'library').map(module => module.name), ['Library'])
+ const path = '/faculty-portal/library'
+ assert.equal(isPersonalWorkspace(path, 'faculty'), true)
+ assert.equal(canViewScreen(path, 'faculty', { library: { view: false } }), true)
+ assert.equal(canViewScreen(path, 'faculty', { library: { view: true } }), true)
+})
+
+test('the role matrix picks up registered admin permission modules and deduplicates shared keys', () => {
+ const modules = getRoleEligibleModules({ code: 'COLLEGE_ADMIN' })
+ for (const screen of MODULE_REGISTRY.filter(entry => entry.roles.includes('admin') && entry.permission?.module)) {
+  assert.equal(modules.filter(module => module.id === screen.permission.module).length, 1, screen.path)
+ }
+ const studentModules = getRoleEligibleModules({ code: 'STUDENT' })
+ assert.equal(studentModules.filter(module => module.id === 'library').length, 1)
+ assert.equal(studentModules.some(module => module.id === 'roles_permissions'), false)
+})
 
 test('only backend-confirmed Super Admin has platform college scope', () => {
  assert.deepEqual(authorizedCollegeIds({ role: 'admin', primaryCollegeId: 7 }), ['7'])

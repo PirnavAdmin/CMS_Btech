@@ -33,7 +33,7 @@ export const studentNavigation = [
   ['results', 'Grades & Reports'],
   ['notifications', 'Announcements'],
   ['fees', 'Fee Management'],
-  ['library', 'Library'],
+  ['library', 'Library', 'library'],
   ['messages', 'Messages'],
   ['profile', 'My Profile'],
   ['settings', 'Settings'],
