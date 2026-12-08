@@ -188,7 +188,8 @@ public class FacultyCreateController : ControllerBase
             user = new User
             {
                 college_id = request.CollegeId,
-                EmployeeUserId = $"USR{Guid.NewGuid():N}",
+                EmployeeUserId = facultyCode,
+                InternalIdentifier = false,
                 FullName = request.FacultyName.Trim(),
                 Email = officialEmail,
                 Mobile = mobile,
