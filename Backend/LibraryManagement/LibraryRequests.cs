@@ -132,6 +132,7 @@ public sealed class LibraryMembershipStatusRequest
 {
     [Required, RegularExpression("^(Active|Inactive|Suspended)$", ErrorMessage = "MembershipStatus must be Active, Inactive, or Suspended.")]
     public string MembershipStatus { get; set; } = "Active";
+    [Range(1, 50)] public int? BorrowLimit { get; set; }
     [StringLength(500)] public string? Remarks { get; set; }
 }
 

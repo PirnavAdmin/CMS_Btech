@@ -562,7 +562,7 @@ public sealed class LibraryManagementController : ControllerBase
     {
         LibraryStore.Require(!IsStudentLibraryReader, "Students cannot modify library membership status.", 403);
         College(collegeId);
-        await _store.UpdateMembershipStatusAsync(id, collegeId, r.MembershipStatus, r.Remarks, Actor());
+        await _store.UpdateMembershipStatusAsync(id, collegeId, r.MembershipStatus, r.Remarks, Actor(), r.BorrowLimit);
         return (object)await _store.GetMembershipAsync(collegeId, id);
     });
 
@@ -712,6 +712,7 @@ public sealed class LibraryManagementController : ControllerBase
     [HttpPost("notifications")]
     public Task<IActionResult> CreateNotification([FromBody] LibraryNotificationRequest r) => Run("Create library notification", async () =>
     {
+        LibraryStore.Require(!CollegeDataScope.HasRole(HttpContext, "LIBRARIAN"), "Librarians can receive and acknowledge library notifications but cannot create them.", 403);
         College(r.CollegeId);
         var id = await _store.CreateNotification(r, Actor());
         return (object)await _store.One("library_notifications", "notification_id", id, r.CollegeId);
