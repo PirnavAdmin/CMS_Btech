@@ -12,13 +12,11 @@ public sealed class AnnouncementsController : ControllerBase
 {
     private readonly AnnouncementStore _store;
     private readonly ILogger<AnnouncementsController> _logger;
-    private readonly IWebHostEnvironment _env;
 
-    public AnnouncementsController(IConfiguration configuration, ILogger<AnnouncementsController> logger, IWebHostEnvironment env)
+    public AnnouncementsController(IConfiguration configuration, ILogger<AnnouncementsController> logger)
     {
         _store = new AnnouncementStore(configuration);
         _logger = logger;
-        _env = env;
     }
 
     private async Task<IActionResult> Run(string action, long? requestedCollegeId, Func<long, long, CancellationToken, Task<object>> op, int okStatus = 200, CancellationToken ct = default)
@@ -135,58 +133,4 @@ public sealed class AnnouncementsController : ControllerBase
             await _store.DeleteAsync(resolvedCollege, actor, announcementId, ct);
             return new { deleted = true, announcementId };
         }, 200, cancellationToken);
-
-    [HttpPost("manage/{announcementId:long:min(1)}/attachments")]
-    [RequestSizeLimit(10 * 1024 * 1024)]
-    public Task<IActionResult> UploadAttachment(
-        long announcementId,
-        IFormFile file,
-        [FromQuery] long? collegeId = null,
-        CancellationToken cancellationToken = default) =>
-        Run("Upload announcement attachment", collegeId, async (resolvedCollege, actor, ct) =>
-            await _store.UploadAttachmentAsync(resolvedCollege, actor, announcementId, file, _env.ContentRootPath, ct),
-        201, cancellationToken);
-
-    [HttpDelete("manage/{announcementId:long:min(1)}/attachments/{attachmentId:long:min(1)}")]
-    public Task<IActionResult> DeleteAttachment(
-        long announcementId,
-        long attachmentId,
-        [FromQuery] long? collegeId = null,
-        CancellationToken cancellationToken = default) =>
-        Run("Delete announcement attachment", collegeId, async (resolvedCollege, actor, ct) =>
-        {
-            await _store.DeleteAttachmentAsync(resolvedCollege, actor, announcementId, attachmentId, ct);
-            return new { deleted = true, announcementId, attachmentId };
-        }, 200, cancellationToken);
-
-    [HttpGet("{announcementId:long:min(1)}/attachments/{attachmentId:long:min(1)}/download")]
-    public async Task<IActionResult> DownloadAttachment(
-        long announcementId,
-        long attachmentId,
-        [FromQuery] long? collegeId = null,
-        [FromQuery] bool inline = false,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var resolvedCollege = CollegeDataScope.Resolve(HttpContext, collegeId, required: true)!.Value;
-            var actor = CollegeDataScope.Actor(HttpContext);
-            var (fullPath, fileName, contentType) = await _store.GetAttachmentForDownloadAsync(
-                HttpContext, resolvedCollege, actor, announcementId, attachmentId, _env.ContentRootPath, cancellationToken);
-            if (inline)
-            {
-                Response.Headers.ContentDisposition = $"inline; filename=\"{fileName.Replace("\"", "_")}\"";
-                return PhysicalFile(fullPath, contentType);
-            }
-            return PhysicalFile(fullPath, contentType, fileName);
-        }
-        catch (ContractException ex)
-        {
-            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
-        }
-        catch (AnnouncementApiException ex)
-        {
-            return StatusCode(ex.StatusCode, new { success = false, code = ex.Code, message = ex.Message });
-        }
-    }
 }

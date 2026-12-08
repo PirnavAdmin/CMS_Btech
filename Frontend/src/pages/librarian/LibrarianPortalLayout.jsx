@@ -53,7 +53,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
   return <div className={`dashboard-layout portal-shell librarian-shell${collapsed ? ' sidebar-collapsed' : ''}`}>
     <button className={`sidebar-scrim ${mobileOpen ? 'is-visible' : ''}`} type="button" onClick={() => setMobileOpen(false)} aria-label="Close library navigation" tabIndex={mobileOpen ? 0 : -1} />
     <aside className={`sidebar ${mobileOpen ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`} aria-label="Librarian navigation">
-      <div className="sidebar-brand"><span className="sidebar-brand__mark"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong title={collegeName || undefined}>{collegeName || 'Digital Campus'}</strong><span className="sidebar-brand__subtitle">Library Management</span></div>
+      <div className="sidebar-brand"><span className="sidebar-brand__mark"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong title={collegeName || undefined}>{collegeName}</strong><span className="sidebar-brand__subtitle">Library Management</span></div>
         <button type="button" className="sidebar-collapse" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button>
         <button type="button" className="sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close library navigation"><FiX /></button>
       </div>

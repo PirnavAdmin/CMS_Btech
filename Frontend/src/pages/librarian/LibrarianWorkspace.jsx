@@ -51,68 +51,26 @@ const empty = { items: [] }
 const request = (path, collegeId, options = {}) =>
   call('library/' + path, { ...options, query: { collegeId } })
 
-const memberTypeOf = row => String(row.memberType || row.memberCategory || row.type || '').toLowerCase().startsWith('fac') ? 'Faculty' : 'Student'
-const memberProfileId = (row, type) => row[`${type.toLowerCase()}Id`] ?? row.profileId ?? row.personId ?? row.directoryId ?? row.studentId ?? row.facultyId
-const loanCountFor = (person, type, loans) => {
-  const explicit = person.activeLoanCount ?? person.activeLoans ?? person.currentLoans ?? person.booksIssued
-  if (explicit != null && Number.isFinite(Number(explicit))) return Number(explicit)
-  const id = String(memberProfileId(person, type) ?? person.id ?? '')
-  return loans.filter(loan => ['ISSUED', 'OVERDUE'].includes(String(loan.status || '').toUpperCase()) && String(type) === 'Student' && String(loan.studentId ?? loan.borrowerId ?? '') === id).length
-}
-function combineLibraryMembers(directoryRows, memberships, loans, type) {
-  const directory = directoryRows.map(person => {
-    const personId = memberProfileId(person, type) ?? person.id
-    const membership = memberships.find(row => memberTypeOf(row) === type &&
-      [row.studentId, row.facultyId, row.profileId, row.personId, row.memberId, row.directoryId].some(id => id != null && String(id) === String(personId)))
-      || person.membership || person.libraryMembership || (person.membershipId ? person : null)
-    const memberStatus = membership?.membershipStatus || membership?.status || person.membershipStatus || person.libraryStatus || 'Not enrolled'
-    const normalizedStatus = /active/i.test(String(memberStatus)) && !/inactive|deactiv|suspend/i.test(String(memberStatus)) ? 'Active'
-      : /suspend/i.test(String(memberStatus)) ? 'Suspended'
-        : /inactive|deactiv/i.test(String(memberStatus)) ? 'Inactive' : 'Not enrolled'
-    return {
-      ...person,
-      id: `${type.toLowerCase()}:${personId}`,
-      memberType: type,
-      profileId: personId,
-      membershipId: membership?.membershipId ?? membership?.id ?? person.membershipId,
-      membershipStatus: normalizedStatus,
-      name: person.fullName || person.studentName || person.facultyName || person.name || [person.firstName, person.lastName].filter(Boolean).join(' '),
-      code: person.studentCode || person.admissionNumber || person.rollNumber || person.employeeId || person.employeeCode || person.facultyCode || String(personId ?? ''),
-      department: person.departmentName || person.department || person.branchName || person.branch || '',
-      activeLoans: loanCountFor(person, type, loans),
-    }
-  }).filter(row => row.name && row.profileId != null)
-  const linkedIds = new Set(directory.map(row => String(row.profileId)))
-  const membershipOnly = memberships.filter(row => memberTypeOf(row) === type).map(row => {
-    const profileId = memberProfileId(row, type)
-    return profileId == null || linkedIds.has(String(profileId)) ? null : {
-      ...row,
-      id: `${type.toLowerCase()}:${profileId}`,
-      profileId,
-      membershipId: row.membershipId ?? row.id,
-      memberType: type,
-      membershipStatus: /suspend/i.test(String(row.membershipStatus || row.status || 'Active')) ? 'Suspended' : /inactive|deactiv/i.test(String(row.membershipStatus || row.status || 'Active')) ? 'Inactive' : 'Active',
-      name: row.memberName || row.fullName || row.name || 'Directory profile unavailable',
-      code: row.memberCode || row.studentCode || row.employeeId || String(profileId),
-      department: row.departmentName || row.department || row.branchName || '',
-      activeLoans: loanCountFor(row, type, loans),
-    }
-  }).filter(Boolean)
-  return [...directory, ...membershipOnly]
-}
-
 async function loadWorkspace({ collegeId, area }) {
-  if (['members', 'student-accounts', 'faculty-accounts'].includes(area)) {
-    const [students, faculty, memberships, loans] = await Promise.all([
-      area === 'faculty-accounts' ? Promise.resolve([]) : list('library/members/students', { collegeId }),
-      area === 'student-accounts' ? Promise.resolve([]) : list('library/members/faculty', { collegeId }),
-      list('library/memberships', { collegeId }),
-      list('library/issues', { collegeId, pageSize: 200 }).catch(() => []),
-    ])
-    const studentMembers = combineLibraryMembers(students, memberships, loans, 'Student')
-    const facultyMembers = combineLibraryMembers(faculty, memberships, loans, 'Faculty')
-    const items = area === 'student-accounts' ? studentMembers : area === 'faculty-accounts' ? facultyMembers : [...studentMembers, ...facultyMembers]
-    return { items, memberships, students: studentMembers, faculty: facultyMembers }
+  if (area === 'student-accounts') {
+    const students = await list('students', { collegeId })
+    const loans = await list('library/issues', { collegeId, pageSize: 200 })
+    const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === Number(collegeId)
+    const activeLoans = new Map()
+    loans.filter(belongs).filter(row => ['ISSUED', 'OVERDUE'].includes(String(row.status || '').toUpperCase())).forEach(row => {
+      const id = String(row.studentId ?? '')
+      if (id) activeLoans.set(id, (activeLoans.get(id) || 0) + 1)
+    })
+    return { items: students.filter(belongs).map(row => ({
+      ...row,
+      id: row.studentId ?? row.id,
+      studentId: row.studentId ?? row.id,
+      studentCode: row.studentCode || row.admissionNumber || row.rollNumber || String(row.studentId ?? row.id),
+      name: row.fullName || row.studentName || row.name,
+      department: row.branchName || row.departmentName || row.department || '',
+      campusStatus: row.status === true || row.status === 1 || String(row.status).toLowerCase() === 'active' ? 'Active' : 'Inactive',
+      activeLoans: activeLoans.get(String(row.studentId ?? row.id)) || 0,
+    })) }
   }
   if (area === 'stock-verification') {
     const [details, books, copies] = await Promise.all([
@@ -184,68 +142,7 @@ const label = value => String(value ?? '').replace(/[_-]+/g, ' ').replace(/\b\w/
 const statusClass = value => `librarian-status is-${String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 const display = value => value == null || value === '' ? '—' : value
 const isChecked = value => value === true || Number(value) === 1
-const centeredColumns = new Set(['id', 'code', 'studentId', 'studentCode', 'employeeId', 'isbn', 'accessionNo', 'issueId', 'issueDate', 'dueDate', 'returnDate', 'overdueDays', 'fineLabel', 'paidLabel', 'balanceLabel', 'status', 'displayStatus', 'membershipStatus', 'campusStatus', 'accountStatus', 'condition', 'type', 'memberType', 'createdAt', 'totalCopies', 'availableCopies', 'issuedCopies', 'activeLoans', 'borrowLimit', 'titles', 'loanCount', 'lastIssueDate', 'catalogTotal', 'catalogAvailable', 'trackedTotal', 'trackedAvailable'])
-
-function LibraryMemberDirectory({ screen, items, search, setSearch, filter, setFilter, busy, permitted, collegeId, mutate, setNotice, setActionError }) {
-  const [target, setTarget] = useState(null)
-  const [selected, setSelected] = useState(null)
-  const [loadingMember, setLoadingMember] = useState(false)
-  const members = items.filter(row => (screen === 'members' || row.memberType === (screen === 'student-accounts' ? 'Student' : 'Faculty')) &&
-    [row.name, row.code, row.department, row.memberType, row.membershipStatus].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())) &&
-    (!filter || (filter === 'Active loans' ? row.activeLoans > 0 : filter === 'All types' || row.membershipStatus === filter || row.memberType === filter)))
-  const enrolled = items.filter(row => row.membershipStatus !== 'Not enrolled')
-  const update = async (row, action) => {
-    setActionError('')
-    const profileId = Number(row.profileId)
-    if (action === 'enroll' && (!Number.isSafeInteger(profileId) || profileId < 1)) {
-      setActionError('This college profile has no valid numeric ID. Refresh the member list and try again.')
-      return
-    }
-    const path = action === 'enroll' ? 'memberships' : `memberships/${row.membershipId}/${action === 'deactivate' ? 'deactivate' : 'reactivate'}`
-    const body = action === 'enroll' ? {
-      collegeId: Number(collegeId),
-      memberType: row.memberType,
-      profileId,
-      membershipStatus: 'Active',
-    } : undefined
-    const result = await mutate(() => call(`library/${path}`, { method: action === 'enroll' ? 'POST' : 'PATCH', body, query: { collegeId } }), {
-      onError: error => setActionError(error.message || 'Library membership could not be updated.'),
-    })
-    if (result) {
-      setNotice(action === 'enroll' ? `${row.name} enrolled for library membership.` : `${row.name} library membership ${action === 'deactivate' ? 'deactivated' : 'reactivated'}.`)
-      setTarget(null)
-    }
-  }
-  const title = screen === 'student-accounts' ? 'Student Library Accounts' : screen === 'faculty-accounts' ? 'Faculty Library Accounts' : 'All Members'
-  const columns = screen === 'members'
-    ? [['name', 'Member'], ['code', 'Member ID'], ['memberType', 'Type'], ['department', 'Department / branch'], ['activeLoans', 'Active loans'], ['membershipStatus', 'Library membership']]
-    : [['name', screen === 'student-accounts' ? 'Student' : 'Faculty'], ['code', screen === 'student-accounts' ? 'Student ID' : 'Employee ID'], ['department', 'Department / branch'], ['activeLoans', 'Active loans'], ['membershipStatus', 'Library membership']]
-  const create = row => setTarget({ ...row, action: 'enroll' })
-  const view = async row => {
-    if (!row.membershipId) return
-    setLoadingMember(true)
-    setActionError('')
-    try {
-      setSelected(record(unwrap(await call(`library/memberships/${row.membershipId}`, { query: { collegeId } }))))
-    } catch (error) { setActionError(error.message || 'Membership details could not be loaded.') }
-    finally { setLoadingMember(false) }
-  }
-  return <>
-    <div className="librarian-local-note"><FiAlertCircle />Manage library access here. Enrollment and deactivation update library membership only; college student and faculty account statuses are unchanged.</div>
-    <MetricCards items={[[screen === 'members' ? 'College member profiles' : `College ${screen === 'student-accounts' ? 'student' : 'faculty'} profiles`, items.length], ['Enrolled members', enrolled.length, FiUsers], ['Active memberships', enrolled.filter(row => row.membershipStatus === 'Active').length, FiCheckCircle], ['Active loans', items.reduce((sum, row) => sum + Number(row.activeLoans || 0), 0), FiBookOpen]]} />
-    <Toolbar query={search} onQuery={setSearch} placeholder="Search name, member ID, department, or membership">
-      <label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter library members" value={filter} onChange={event => setFilter(event.target.value)}>
-        <option value="">All memberships</option>{screen === 'members' && <><option>Student</option><option>Faculty</option></>}<option>Not enrolled</option><option>Active</option><option>Inactive</option><option>Suspended</option><option>Active loans</option>
-      </select></label>
-    </Toolbar>
-    {members.length ? <Table items={members} columns={columns} actions={row => row.membershipStatus === 'Not enrolled'
-      ? <button type="button" className="librarian-primary-button" disabled={busy || !permitted('create')} onClick={() => create(row)}><FiPlus />Enroll</button>
-      : <div className="librarian-row-actions librarian-member-actions"><button type="button" className="librarian-secondary-button" disabled={loadingMember || !row.membershipId} onClick={() => view(row)}><FiEye />View</button><button type="button" aria-label={row.membershipStatus === 'Active' ? `Deactivate library access for ${row.name}` : `Reactivate library access for ${row.name}`} title={row.membershipStatus === 'Active' ? 'Deactivate library access' : 'Reactivate library access'} className={row.membershipStatus === 'Active' ? 'librarian-secondary-button' : 'librarian-primary-button'} disabled={busy || !permitted('edit') || !row.membershipId} onClick={() => setTarget({ ...row, action: row.membershipStatus === 'Active' ? 'deactivate' : 'reactivate' })}>{row.membershipStatus === 'Active' ? 'Deactivate' : 'Reactivate'}</button></div>} />
-      : <div className="librarian-empty"><FiBookOpen aria-hidden="true" /><strong>{search || filter ? 'No matching members' : 'No college members found'}</strong><span>{search || filter ? 'Clear the search or filter to view more members.' : 'The selected college membership directory returned no profiles.'}</span></div>}
-    {target && <Dialog danger={target.action === 'deactivate'} title={target.action === 'enroll' ? `Enroll ${target.name}?` : target.action === 'deactivate' ? `Deactivate ${target.name}’s library access?` : `Reactivate ${target.name}?`} description={target.action === 'enroll' ? `This adds ${target.memberType.toLowerCase()} ${target.code} to this college’s library membership list.` : target.action === 'deactivate' ? 'This disables library membership only. The person’s college account and existing circulation history are not changed.' : 'This restores library access for this college membership.'} onClose={() => setTarget(null)}>{<div className="librarian-modal-actions"><button type="button" disabled={busy} onClick={() => setTarget(null)}>Cancel</button><button type="button" className={target.action === 'deactivate' ? 'is-danger' : 'is-primary'} disabled={busy || !permitted(target.action === 'enroll' ? 'create' : 'edit')} onClick={() => update(target, target.action)}>{busy ? 'Saving…' : target.action === 'enroll' ? 'Confirm enrollment' : target.action === 'deactivate' ? 'Deactivate library access' : 'Reactivate membership'}</button></div>}</Dialog>}
-    {selected && <Dialog title={selected.memberName || selected.name || 'Membership details'} description={`${selected.memberType || selected.memberCategory || 'Library'} membership record`} onClose={() => setSelected(null)}><dl className="librarian-detail-list">{Object.entries(selected).filter(([, value]) => value == null || ['string', 'number', 'boolean'].includes(typeof value)).map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd>{display(value)}</dd></div>)}</dl><div className="librarian-modal-actions"><button type="button" onClick={() => setSelected(null)}>Close</button></div></Dialog>}
-  </>
-}
+const centeredColumns = new Set(['id', 'studentId', 'studentCode', 'employeeId', 'isbn', 'accessionNo', 'issueId', 'issueDate', 'dueDate', 'returnDate', 'overdueDays', 'fineLabel', 'paidLabel', 'balanceLabel', 'status', 'displayStatus', 'membershipStatus', 'campusStatus', 'accountStatus', 'condition', 'type', 'createdAt', 'totalCopies', 'availableCopies', 'issuedCopies', 'activeLoans', 'borrowLimit', 'titles', 'loanCount', 'lastIssueDate', 'catalogTotal', 'catalogAvailable', 'trackedTotal', 'trackedAvailable'])
 const fieldExamples = {
   categoryCode: ['e.g. CSE', 'Use a short, unique code staff will recognize.'],
   categoryName: ['e.g. Computer Science', 'Choose a name that describes the collection clearly.'],
@@ -272,8 +169,7 @@ const fieldExamples = {
 
 function Table({ items, columns, actions, emptyTitle = 'No records found', emptyDescription = 'Try changing the search or filter.' }) {
   if (!items.length) return <div className="librarian-empty"><FiBookOpen aria-hidden="true" /><strong>{emptyTitle}</strong><span>{emptyDescription}</span></div>
-  const tableVariant = columns.some(([key]) => key === 'catalogTotal') ? ' librarian-local-table--stock' : ''
-  return <div className={`librarian-local-table${tableVariant}`}><table style={{ '--table-columns': columns.length }}>
+  return <div className="librarian-local-table"><table>
     <thead><tr>{columns.map(([key, label]) => <th key={key} scope="col" className={centeredColumns.has(key) ? 'is-centered' : ''}>{label}</th>)}{actions && <th scope="col" className="is-centered">Actions</th>}</tr></thead>
     <tbody>{items.map(row => <tr key={row.id}>
       {columns.map(([key, , format]) => <td key={key} className={centeredColumns.has(key) ? 'is-centered' : ''}>{format ? format(row[key], row) : key.toLowerCase().includes('status') || key === 'condition' || key === 'type' ? <span className={statusClass(row[key])}>{label(row[key])}</span> : display(row[key])}</td>)}
@@ -396,6 +292,7 @@ function LibraryRecords({ screen, collegeId }) {
   const [detailLoading, setDetailLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('')
+  const [facultyPage, setFacultyPage] = useState(1)
   const [facultyBorrowLimit, setFacultyBorrowLimit] = useState('5')
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
@@ -421,14 +318,12 @@ function LibraryRecords({ screen, collegeId }) {
   const definition = directory[screen]
   const config = configuration[screen]
   const title = definition?.title || config?.title || inventoryScreens[screen] || {
-    members: 'All Members', reservations: 'Reservation Requests', notifications: 'Notifications', 'stock-verification': 'Stock Verification',
+    reservations: 'Reservation Requests', notifications: 'Notifications', 'stock-verification': 'Stock Verification',
     'student-accounts': 'Student Library Accounts', 'faculty-accounts': 'Faculty Library Membership',
   }[screen]
   let content
 
-  if (['members', 'student-accounts', 'faculty-accounts'].includes(screen)) {
-    content = <LibraryMemberDirectory screen={screen} items={items} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} busy={busy} permitted={permitted} collegeId={collegeId} mutate={mutate} setNotice={setNotice} setActionError={setActionError} />
-  } else if (screen === 'student-accounts') {
+  if (screen === 'student-accounts') {
     const filtered = items.filter(row => [row.name, row.studentCode, row.department, row.campusStatus].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())) && (!filter || (filter === 'Active loans' ? row.activeLoans > 0 : row.campusStatus === filter)))
     content = <>
       <div className="librarian-local-note"><FiAlertCircle />This is the selected college’s student directory. Campus profile status is shown separately from library membership. Library-only enrollment controls require a student-membership endpoint; the existing student status API changes the campus profile, so it is not used here.</div>
@@ -440,17 +335,67 @@ function LibraryRecords({ screen, collegeId }) {
     </>  } else if (screen === 'faculty-accounts') {
     const filtered = items.filter(row => [row.name, row.employeeId, row.department, row.membershipStatus].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())) && (!filter || row.membershipStatus === filter))
     const enrolled = items.filter(row => Number(row.accountId) > 0)
+    const pageSize = 10
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+    const currentPage = Math.min(totalPages, facultyPage)
+    const visibleFaculty = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
     const enroll = row => { setFacultyBorrowLimit('5'); setEditor(row) }
     const saveMembership = (row, patch) => write(`faculty-accounts/${row.accountId}`, 'PUT', { collegeId: Number(collegeId), employeeId: row.employeeId, name: row.name, department: row.department || 'Unassigned', membershipStatus: patch.membershipStatus ?? row.membershipStatus, borrowLimit: Number(patch.borrowLimit ?? row.borrowLimit) }, 'Faculty membership updated.')
-    content = <>
-      <div className="librarian-local-note"><FiAlertCircle />Select faculty from this college’s directory to create a library membership. This uses the existing faculty library account service. Setting a membership to Inactive removes borrowing access while preserving the record.</div>
-      <MetricCards items={[['College faculty profiles', items.filter(row => row.directoryLinked).length], ['Library memberships', enrolled.length, FiUsers], ['Active memberships', enrolled.filter(row => row.membershipStatus === 'Active').length, FiCheckCircle]]} />
-      <Toolbar query={search} onQuery={setSearch} placeholder="Search faculty name, employee ID, or department">
-        <label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter faculty membership" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All faculty</option><option>Not enrolled</option><option>Active</option><option>Suspended</option><option>Inactive</option></select></label>
+    content = <div className="librarian-faculty-membership">
+      <div className="librarian-faculty-summary" role="region" aria-label="Faculty membership summary">
+        {[['Total Faculty', items.filter(row => row.directoryLinked).length, FiLayers],
+          ['Enrolled Members', enrolled.length, FiUsers],
+          ['Active Members', enrolled.filter(row => row.membershipStatus === 'Active').length, FiCheckCircle]].map(([name, value, Icon]) => (
+          <article key={name} className="librarian-faculty-stat">
+            <span className="librarian-faculty-stat__icon"><Icon aria-hidden="true" /></span>
+            <div className="librarian-faculty-stat__copy">
+              <span className="librarian-faculty-stat__label">{name}</span>
+              <strong className="librarian-faculty-stat__value">{value ?? '—'}</strong>
+            </div>
+          </article>
+        ))}
+      </div>
+      <p className="librarian-faculty-note"><FiAlertCircle aria-hidden="true" /><span>Inactive memberships cannot borrow books.</span></p>
+      <Toolbar query={search} onQuery={val => { setSearch(val); setFacultyPage(1) }} placeholder="Search faculty name, employee ID, or department">
+        <label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter faculty membership" value={filter} onChange={event => { setFilter(event.target.value); setFacultyPage(1) }}><option value="">All faculty</option><option>Not enrolled</option><option>Active</option><option>Suspended</option><option>Inactive</option></select></label>
       </Toolbar>
-      {filtered.length ? <div className="librarian-local-table librarian-faculty-directory-table"><table><thead><tr><th>Faculty</th><th className="is-centered">Employee ID</th><th>Department</th><th className="is-centered">Profile link</th><th className="is-centered">Library membership</th><th className="is-centered">Borrow limit</th><th className="is-centered">Action</th></tr></thead><tbody>{filtered.map(row => <tr key={row.id}><td>{row.name}</td><td className="is-centered">{row.employeeId}</td><td>{display(row.department)}</td><td className="is-centered"><span className={statusClass(row.directoryLinked ? 'Linked' : 'Unlinked')}>{row.directoryLinked ? 'Linked' : 'Unlinked'}</span></td><td className="is-centered"><span className={statusClass(row.membershipStatus)}>{row.membershipStatus}</span></td><td className="is-centered">{Number(row.accountId) ? <input aria-label={`${row.name} borrow limit`} type="number" min="1" max="20" defaultValue={row.borrowLimit} disabled={busy || !permitted('edit') || !row.directoryLinked} onBlur={event => { const value = Number(event.target.value); if (value !== Number(row.borrowLimit) && value >= 1 && value <= 20) saveMembership(row, { borrowLimit: value }); else if (value < 1 || value > 20) event.target.value = row.borrowLimit }} /> : '—'}</td><td className="is-centered">{Number(row.accountId) && row.directoryLinked ? <select aria-label={`${row.name} membership status`} value={row.membershipStatus} disabled={busy || !permitted('edit')} onChange={event => saveMembership(row, { membershipStatus: event.target.value })}><option>Active</option><option>Suspended</option><option>Inactive</option></select> : Number(row.accountId) ? <button type="button" className="librarian-secondary-button" disabled={busy || !permitted('edit') || row.membershipStatus === 'Inactive'} onClick={() => saveMembership(row, { membershipStatus: 'Inactive' })}>Deactivate unlinked account</button> : <button type="button" className="librarian-primary-button" disabled={busy || !permitted('create') || !row.employmentActive} onClick={() => enroll(row)}><FiPlus />Enroll</button>}</td></tr>)}</tbody></table></div> : <div className="librarian-empty"><FiBookOpen aria-hidden="true" /><strong>{search || filter ? 'No matching faculty' : 'No faculty profiles found'}</strong><span>{search || filter ? 'Clear the search or filter to see more profiles.' : 'The selected college directory returned no faculty profiles.'}</span></div>}
+      {visibleFaculty.length ? <>
+        <div className="librarian-local-table librarian-faculty-directory-table"><table><thead><tr><th>Faculty Name / Employee ID</th><th>Department</th><th className="is-centered">Library Membership</th><th className="is-centered">Borrow Limit</th><th className="is-centered">Actions</th></tr></thead><tbody>{visibleFaculty.map(row => <tr key={row.id}>
+          <td><div className="librarian-faculty-identity"><strong title={row.name}>{row.name}</strong><div className="librarian-faculty-id-row"><span className="librarian-faculty-id" title={row.employeeId}>{row.employeeId}</span>{!row.directoryLinked && <em className="librarian-faculty-unlinked">Unlinked</em>}</div></div></td>
+          <td className="librarian-faculty-dept">{display(row.department)}</td>
+          <td className="is-centered"><span className={statusClass(row.membershipStatus)}>{row.membershipStatus}</span></td>
+          <td className="is-centered">{Number(row.accountId) ? <input className="librarian-borrow-limit-input" aria-label={`${row.name} borrow limit`} type="number" min="1" max="20" defaultValue={row.borrowLimit} disabled={busy || !permitted('edit') || !row.directoryLinked}
+            onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+            onBlur={event => { const value = Number(event.target.value); if (value !== Number(row.borrowLimit) && value >= 1 && value <= 20) saveMembership(row, { borrowLimit: value }); else if (value < 1 || value > 20) event.target.value = row.borrowLimit }} /> : '—'}</td>
+          <td className="is-centered"><div className="librarian-faculty-actions">
+            {Number(row.accountId) && row.directoryLinked ? <select className="librarian-membership-select" aria-label={`${row.name} membership status`} value={row.membershipStatus} disabled={busy || !permitted('edit')} onChange={event => saveMembership(row, { membershipStatus: event.target.value })}><option>Active</option><option>Suspended</option><option>Inactive</option></select>
+              : Number(row.accountId) ? <button type="button" className="librarian-secondary-button" disabled={busy || !permitted('edit') || row.membershipStatus === 'Inactive'} onClick={() => saveMembership(row, { membershipStatus: 'Inactive' })}>Deactivate</button>
+              : <button type="button" className="librarian-primary-button" disabled={busy || !permitted('create') || !row.employmentActive} onClick={() => enroll(row)}><FiPlus />Enroll</button>}
+            <button type="button" className="librarian-icon-button" aria-label={`View ${row.name} details`} title="View Details" onClick={() => setDetail({ facultyMember: row })}><FiEye /></button>
+          </div></td>
+        </tr>)}</tbody></table></div>
+        <div className="librarian-faculty-pagination">
+          <span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} faculty</span>
+          {totalPages > 1 && <div className="librarian-faculty-pagination__controls">
+            <button type="button" className="librarian-secondary-button" disabled={currentPage <= 1} onClick={() => setFacultyPage(p => Math.max(1, p - 1))}>Previous</button>
+            <span>Page {currentPage} of {totalPages}</span>
+            <button type="button" className="librarian-secondary-button" disabled={currentPage >= totalPages} onClick={() => setFacultyPage(p => Math.min(totalPages, p + 1))}>Next</button>
+          </div>}
+        </div>
+      </> : <div className="librarian-empty"><FiBookOpen aria-hidden="true" /><strong>{search || filter ? 'No matching faculty' : 'No faculty profiles found'}</strong><span>{search || filter ? 'Clear the search or filter to see more profiles.' : 'The selected college directory returned no faculty profiles.'}</span></div>}
+      {detail?.facultyMember && <Dialog title={detail.facultyMember.name} description="Faculty library membership and directory link details." onClose={() => setDetail(null)}>
+        <dl className="librarian-detail-list">
+          <div><dt>Employee ID</dt><dd>{detail.facultyMember.employeeId}</dd></div>
+          <div><dt>Department</dt><dd>{display(detail.facultyMember.department)}</dd></div>
+          <div><dt>Profile Link</dt><dd><span className={statusClass(detail.facultyMember.directoryLinked ? 'Linked' : 'Unlinked')}>{detail.facultyMember.directoryLinked ? 'Linked to Directory' : 'Unlinked'}</span></dd></div>
+          <div><dt>Membership Status</dt><dd><span className={statusClass(detail.facultyMember.membershipStatus)}>{detail.facultyMember.membershipStatus}</span></dd></div>
+          <div><dt>Borrow Limit</dt><dd>{Number(detail.facultyMember.accountId) ? `${detail.facultyMember.borrowLimit} books` : 'Default (5 upon enrollment)'}</dd></div>
+          <div><dt>Directory Status</dt><dd>{detail.facultyMember.employmentActive ? 'Active' : 'Inactive'}</dd></div>
+        </dl>
+        <div className="librarian-modal-actions"><button type="button" onClick={() => setDetail(null)}>Close</button></div>
+      </Dialog>}
       {editor && <Dialog title={`Enroll ${editor.name}`} description="Confirm the college faculty profile and set its library borrowing limit. This does not create or change the faculty college account." onClose={() => setEditor(null)}><dl className="librarian-detail-list"><div><dt>Employee ID</dt><dd>{editor.employeeId}</dd></div><div><dt>Department</dt><dd>{display(editor.department)}</dd></div></dl><label className="librarian-record-form__wide"><span>Borrow limit</span><input type="number" min="1" max="20" value={facultyBorrowLimit} onChange={event => setFacultyBorrowLimit(event.target.value)} placeholder="e.g. 5" /><small className="librarian-field-help">Set the approved number of books this member may borrow at one time.</small></label>{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}<div className="librarian-modal-actions"><button type="button" disabled={busy} onClick={() => setEditor(null)}>Cancel</button><button type="button" className="is-primary" disabled={busy || !permitted('create') || Number(facultyBorrowLimit) < 1 || Number(facultyBorrowLimit) > 20} onClick={() => write('faculty-accounts', 'POST', { collegeId: Number(collegeId), employeeId: editor.employeeId, name: editor.name, department: editor.department || 'Unassigned', membershipStatus: 'Active', borrowLimit: Number(facultyBorrowLimit) }, `${editor.name} enrolled for library membership.`, () => setEditor(null))}><FiPlus />Confirm enrollment</button></div></Dialog>}
-    </>
+    </div>
   } else if (definition) {
     const { id, path, fields, defaults } = definition
     const columns = fields.map(([key, label, type]) => [key, label, type === 'checkbox' ? value => Number(value) ? 'Active' : 'Inactive' : undefined])
@@ -593,7 +538,6 @@ function LibraryRecords({ screen, collegeId }) {
   }
 
   const descriptions = {
-    members: 'Review college student and faculty profiles, manage library-only membership, and check active borrowing.',
     'book-categories': 'Organize books into clear subject collections and keep catalog classifications current.',
     'authors-publishers': 'Maintain the contributor directory used by catalog records.',
     'student-accounts': 'Search the college student directory, review current loans, and check library membership readiness.',

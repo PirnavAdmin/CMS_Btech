@@ -1,10 +1,24 @@
-import { MODULE_REGISTRY } from './moduleRegistry.js'
+import { MODULE_BY_ID, MODULE_REGISTRY } from './moduleRegistry.js'
 import { NAVIGATION_SECTIONS } from './navigationSections.js'
 import { hasModuleAction } from '../auth/collegeAuthorization.js'
 
 const cleanPath = pathname => typeof pathname === 'string' ? (pathname.split(/[?#]/)[0].replace(/\/+$/, '') || '/') : ''
 const matches = (pathname, prefix) => typeof prefix === 'string' && (pathname === prefix || (prefix !== '/' && pathname.startsWith(prefix + '/')))
 const ordered = (a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id)
+
+export const platformNavigation = [
+  ['dashboard', 'Dashboard', '/superadmin/dashboard'],
+  ['colleges', 'Organizations'],
+  ['demo_requests', 'Demo Requests'],
+  ['subscriptions', 'Subscriptions'],
+  ['accounts_billing', 'Accounts & Billing'],
+  ['roles_permissions', 'Permissions'],
+  ['academic_settings', 'Platform Settings'],
+].map(([id, label, path]) => ({
+  ...MODULE_BY_ID[id], label, path: path ?? MODULE_BY_ID[id].path,
+  roles: ['super_admin'], children: [],
+  aliases: id === 'colleges' ? [] : MODULE_BY_ID[id].aliases,
+}))
 
 // Flatten only explicit sidebar entries; route-only/system registry rows stay out.
 export function sidebarEntries(modules = MODULE_REGISTRY) {

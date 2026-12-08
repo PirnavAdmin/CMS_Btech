@@ -1,0 +1,209 @@
+/* Student portal color layer. All accents derive from the existing shared theme. */
+#root .portal-shell--student {
+  --student-portal-canvas: var(--main-bg);
+  --student-accent: var(--brand);
+  --student-accent-solid: var(--brand-solid);
+  --student-accent-soft: var(--brand-soft);
+  --student-panel: var(--surface);
+  --student-panel-muted: var(--surface-soft);
+  --student-line: var(--border);
+  --student-ink: var(--text-primary);
+  --student-muted: var(--text-muted);
+  background: var(--student-portal-canvas);
+}
+
+#root .portal-shell--student :is(.portal-content, .portal-workspace) { background: var(--student-portal-canvas); }
+#root .portal-shell--student .sidebar {
+  border-right: 1px solid var(--student-line);
+  background: var(--sidebar-bg);
+}
+#root .portal-shell--student .sidebar-link {
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+}
+#root .portal-shell--student .sidebar-link > svg { color: currentColor; }
+#root .portal-shell--student .sidebar-link:hover:not([aria-disabled="true"]) {
+  border-color: color-mix(in srgb, var(--brand) 28%, var(--border));
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+#root .portal-shell--student .sidebar-link.active {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--brand) 20%, transparent);
+}
+#root .portal-shell--student .sidebar-link.active > svg { color: var(--text-on-brand); }
+#root .portal-shell--student .dashboard-header { border-bottom-color: var(--border); background: var(--header-bg); }
+#root .portal-shell--student .portal-workspace { background: var(--student-portal-canvas); }
+
+/* Normalize shared page surfaces and controls across the student routes. */
+#root .portal-shell--student .portal-page,
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page, .ss-page, .student-attendance-page,
+  .student-assignments-page, .student-dashboard, .student-timetable, .student-materials,
+  .student-examinations, .student-announcements, .student-grades-reports, .student-fees,
+  .student-library, .student-messages, .student-profile) {
+  color: var(--student-ink);
+}
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page) { background: transparent; }
+#root .portal-shell--student :is(.my-academics-card, .portal-syllabus-panel, .portal-syllabus-record,
+  .ss-card, .student-attendance-card, .student-assignment-card, .student-dashboard-card,
+  .student-timetable-card, .student-material-card, .student-exam-card, .student-announcement-card,
+  .student-grade-card, .student-fee-card, .student-library-card, .student-message-card,
+  .student-profile-card, .portal-panel, .portal-card, .dashboard-card, .content-card) {
+  border-color: var(--student-line);
+  background-color: var(--student-panel);
+  color: var(--student-ink);
+}
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page, .ss-page) :is(h1,h2,h3,h4,strong,th,td,label) { color: var(--student-ink); }
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page, .ss-page) :is(p,small,.muted,.description) { color: var(--student-muted); }
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page, .ss-page) :is(a, .my-academics-breadcrumb a) { color: var(--student-accent); }
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page, .ss-page) :is(input,select,textarea) {
+  border-color: var(--student-line);
+  background-color: var(--input-bg);
+  color: var(--student-ink);
+}
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page, .ss-page) :is(input,select,textarea):focus {
+  border-color: var(--brand);
+  outline-color: var(--brand);
+  box-shadow: var(--focus-ring);
+}
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page, .ss-page) :is(button, .my-academics button) {
+  border-color: var(--student-line);
+}
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page, .ss-page) :is(button, .my-academics button):hover:not(:disabled) {
+  border-color: var(--brand);
+}
+#root .portal-shell--student .portal-page :is([class*="card"], [class*="panel"], [class*="widget"], [class*="tile"]) {
+  border-color: var(--student-line);
+  background-color: var(--student-panel);
+  color: var(--student-ink);
+}
+#root .portal-shell--student .portal-page :is(button.primary, button.btn-primary, button[class*="-primary"], a[class*="-primary"], a[role="button"]) {
+  border-color: var(--brand-solid);
+  background-color: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+#root .portal-shell--student .portal-page :is(button.primary, button.btn-primary, button[class*="-primary"], a[class*="-primary"], a[role="button"]):hover:not(:disabled) {
+  border-color: var(--brand-solid-hover);
+  background-color: var(--brand-solid-hover);
+}
+#root .portal-shell--student .portal-page :is(button:not(.primary):not(.btn-primary), button[class*="-secondary"], [role="tab"]) {
+  border-color: var(--student-line);
+}
+#root .portal-shell--student .portal-page :is(button:not(.primary):not(.btn-primary), button[class*="-secondary"], [role="tab"]):hover:not(:disabled) {
+  border-color: var(--brand);
+  background-color: var(--brand-soft);
+  color: var(--brand);
+}
+#root .portal-shell--student .portal-page :is(button:not(.primary):not(.btn-primary):not([class*="primary"]), button[class*="-secondary"]) {
+  border-color: var(--student-line);
+  background-color: var(--student-panel);
+  color: var(--student-ink);
+}
+#root .portal-shell--student .portal-page :is([aria-current="page"], [aria-selected="true"], .active, .is-active) {
+  border-color: var(--brand);
+}
+#root .portal-shell--student .portal-page :is([class*="tabs"], [role="tablist"]) :is(button.active, button[aria-selected="true"], [role="tab"][aria-selected="true"]) {
+  border-color: var(--brand) !important;
+  background: var(--brand-solid) !important;
+  color: var(--text-on-brand) !important;
+}
+#root .portal-shell--student .portal-page :is([class*="pagination"], [aria-label*="pagination" i]) :is(button.active, button[aria-current="page"]) {
+  border-color: var(--brand) !important;
+  background: var(--brand-solid) !important;
+  color: var(--text-on-brand) !important;
+}
+#root .portal-shell--student .portal-page :is(a, .link, [class*="link"]):hover { color: var(--brand-hover); }
+#root .portal-shell--student .portal-page :is(table, th, td, thead, tbody) { border-color: var(--student-line); }
+#root .portal-shell--student .portal-page thead th { background: var(--surface-soft); color: var(--student-ink); }
+#root .portal-shell--student .portal-page tbody tr:nth-child(even) { background: var(--surface-alt); }
+#root .portal-shell--student .portal-page tbody tr:hover { background: var(--brand-soft); }
+#root .portal-shell--student .portal-page :is(input, select, textarea) { accent-color: var(--brand-solid); }
+#root .portal-shell--student .portal-page :is(input, select, textarea):focus { border-color: var(--brand); box-shadow: var(--focus-ring); }
+#root .portal-shell--student .my-academics button {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+#root .portal-shell--student .portal-syllabus-download {
+  border-color: var(--brand-solid) !important;
+  background: var(--brand-solid) !important;
+  color: var(--text-on-brand) !important;
+}
+#root .portal-shell--student .portal-syllabus-download:hover:not(:disabled) {
+  border-color: var(--brand-solid-hover) !important;
+  background: var(--brand-solid-hover) !important;
+}
+
+/* The student modules use a few page-local token names; point those at the same theme. */
+#root .portal-shell--student :is(.student-attendance, .student-assignments, .student-examinations, .student-study-materials, .student-timetable) {
+  --sat-ink: var(--text-primary); --sat-muted: var(--text-muted); --sat-line: var(--border); --sat-blue: var(--brand);
+  --sassign-ink: var(--text-primary); --sassign-line: var(--border); --sassign-blue: var(--brand);
+  --se-ink: var(--text-primary); --se-muted: var(--text-muted); --se-line: var(--border); --se-blue: var(--brand);
+  --ssm-ink: var(--text-primary); --ssm-muted: var(--text-muted); --ssm-line: var(--border); --ssm-blue: var(--brand);
+  --st-ink: var(--text-primary); --st-muted: var(--text-muted); --st-line: var(--border); --st-accent: var(--brand);
+}
+#root .portal-shell--student .student-attendance-page {
+  --sat-ink: var(--text-primary); --sat-muted: var(--text-muted); --sat-line: var(--border); --sat-blue: var(--brand);
+}
+#root .portal-shell--student :is(.student-announcements, .student-fees, .sgr-page, .sm-page, .sp-page, .sl-page) {
+  color: var(--text-primary);
+  --student-accent: var(--brand); --student-accent-soft: var(--brand-soft); --student-line: var(--border);
+}
+#root .portal-shell--student :is(.student-announcements, .student-fees, .sgr-page, .sm-page, .sp-page, .sl-page) :is(h1,h2,h3,h4) { color: var(--text-primary); }
+#root .portal-shell--student :is(.student-announcements, .student-fees, .sgr-page, .sm-page, .sp-page, .sl-page) :is(a, [class*="link"], [class*="icon"]) { color: var(--brand); }
+#root .portal-shell--student .student-overview {
+  --so-blue: var(--brand); --so-blue-dark: var(--brand-hover); --so-border: var(--border);
+  --so-surface: var(--surface); --so-soft: var(--surface-soft); --so-ink: var(--text-primary); --so-muted: var(--text-muted);
+}
+#root .portal-shell--student .portal-page :is(.sa-heading-icon, .sf-heading-icon, .ss-heading-icon, .se-heading-icon, .sat-heading-icon, .student-section-icon) {
+  background: var(--brand-soft) !important;
+  color: var(--brand) !important;
+}
+#root .portal-shell--student .portal-page :is(.so-primary, .sassign-primary, .sf-button--primary, .sat-toolbar .sat-search-button, .sat-pagination button[aria-current="page"], .se-primary, .ssm-primary, .st-primary) {
+  border-color: var(--brand-solid) !important;
+  background: var(--brand-solid) !important;
+  color: var(--text-on-brand) !important;
+}
+#root .portal-shell--student .portal-page :is(.so-primary, .sassign-primary, .sf-button--primary, .sat-toolbar .sat-search-button, .se-primary, .ssm-primary, .st-primary):hover:not(:disabled) {
+  border-color: var(--brand-solid-hover) !important;
+  background: var(--brand-solid-hover) !important;
+}
+#root .portal-shell--student .portal-page :is(.sat-tabs button[aria-selected="true"], .se-tabs button[aria-selected="true"], .sf-tabs button[aria-selected="true"], .st-tabs button[aria-selected="true"]) {
+  border-color: var(--brand) !important;
+  background: var(--brand-solid) !important;
+  color: var(--text-on-brand) !important;
+}
+#root .portal-shell--student .portal-page :is(.so-panel, .so-metric, .sa-card, .sat-panel, .se-panel, .sf-card, .st-card, .ssm-card) {
+  border-color: var(--border);
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+#root .portal-shell--student .portal-page :is(.student-overview, .student-attendance, .student-assignments, .student-examinations, .student-study-materials, .student-timetable) :is(a, [class*="link"]) { color: var(--brand); }
+#root .portal-shell--student .portal-page :is(.student-overview, .student-attendance, .student-assignments, .student-examinations, .student-study-materials, .student-timetable) :is(a, [class*="link"]):hover { color: var(--brand-hover); }
+#root .portal-shell--student .sm-page button[type="submit"] { border-color: var(--brand-solid); background: var(--brand-solid); color: var(--text-on-brand); }
+#root .portal-shell--student .sm-page button[type="submit"]:hover:not(:disabled) { border-color: var(--brand-solid-hover); background: var(--brand-solid-hover); }
+#root .portal-shell--student .portal-page :is(.student-announcements, .student-fees, .sgr-page, .sm-page, .sp-page, .sl-page) :is(button[class*="primary"], a[class*="primary"], [class*="button--primary"]) {
+  border-color: var(--brand-solid) !important; background: var(--brand-solid) !important; color: var(--text-on-brand) !important;
+}
+#root .portal-shell--student .portal-page :is(.student-announcements, .student-fees, .sgr-page, .sm-page, .sp-page, .sl-page) :is(button[class*="primary"], a[class*="primary"], [class*="button--primary"]):hover:not(:disabled) {
+  border-color: var(--brand-solid-hover) !important; background: var(--brand-solid-hover) !important;
+}
+#root .portal-shell--student .portal-page :is(a,button,input,select,textarea,[tabindex]):focus-visible { outline-color: var(--brand); }
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page) :is(table, th, td) { border-color: var(--student-line); }
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page) :is(th, thead) { background: var(--surface-soft); color: var(--student-ink); }
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page) tbody tr:nth-child(even) { background: var(--surface-alt); }
+#root .portal-shell--student :is(.my-academics, .portal-syllabus-page) tbody tr:hover { background: var(--brand-soft); }
+
+/* Settings currently has local blue surfaces; bind them to the shared palette. */
+#root .portal-shell--student .ss-page :is(.ss-heading > span:first-child, .ss-card > header > span) { background: var(--brand-soft); color: var(--brand); }
+#root .portal-shell--student .ss-page :is(.ss-card > header, .ss-row, .ss-account-grid, .ss-notification-note) { border-color: var(--border); }
+#root .portal-shell--student .ss-page :is(.ss-row-icon, .ss-row-copy strong, .ss-account-grid strong) { color: var(--text-secondary); }
+#root .portal-shell--student .ss-page :is(.ss-row-copy small, .ss-card-note, .ss-account-grid span) { color: var(--text-muted); }
+#root .portal-shell--student .ss-page .ss-notification-note { background: var(--surface-soft); }
+
+@media (max-width: 992px) {
+  #root .portal-shell--student .sidebar { background: var(--sidebar-bg); }
+}

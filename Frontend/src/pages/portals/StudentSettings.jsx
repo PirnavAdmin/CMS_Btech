@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiFileText, FiHelpCircle, FiInfo, FiMail, FiMonitor, FiMoon, FiSettings, FiSun, FiUser, FiZap } from 'react-icons/fi'
 import { useTheme } from '../../hooks/useTheme'
+import ThemeColorPicker from '../../components/ThemeColorPicker.jsx'
 import { LANGUAGE_OPTIONS, useLanguage } from '../../context/LanguageContext.jsx'
 import './student-settings.css'
 
@@ -41,6 +42,7 @@ export default function StudentSettings() {
       <SettingsCard icon={FiUser} title={t('Account Preferences')}>
         <SettingRow icon={FiMonitor} label={t('Language')} description={t('Choose the language for the application interface.')}><select value={language} onChange={event => setLanguage(event.target.value)} aria-label={t('Language')}>{LANGUAGE_OPTIONS.map(option => <option key={option.code} value={option.code}>{option.nativeName}</option>)}</select></SettingRow>
         <SettingRow icon={theme.effectiveTheme === 'dark' ? FiMoon : FiSun} label={t('Theme')} description={t('Applied across the portal')}><select value={theme.appearance} onChange={event => theme.setAppearance(event.target.value)} aria-label={t('Theme')}><option value="light">{t('Light Mode')}</option><option value="dark">{t('Dark Mode')}</option><option value="system">{t('System Default')}</option></select></SettingRow>
+        <SettingRow icon={FiZap} label={t('Theme color')} description={t('Choose an accent color for the student portal')}><ThemeColorPicker className="ss-theme-trigger" heading={t('Student Portal theme')} ariaLabel={t('Open student theme settings')} /></SettingRow>
         <div className="ss-card-note">{t('Language changes are saved on this device and applied throughout the interface.')}</div>
       </SettingsCard>
 

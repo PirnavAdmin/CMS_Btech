@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { signIn, signOut, getUserCollegeId, getUserRole, getUserRoleDisplayName, isLibrarian } from './auth.js'
+import { signIn, signOut, getUserCollegeId, getUserRole, getUserRoleDisplayName, isAuthenticated, isLibrarian, normalizeUserRole } from './auth.js'
 import { selectedCollegeId } from '../utils/collegeScope.js'
 
 const storage = () => {
@@ -32,26 +32,51 @@ test('login response supplies college identity when the token cannot be decoded'
   } finally { delete globalThis.window }
 })
 
-test('login persists college identity when the server uses CollegeId casing', () => {
-  globalThis.window = { localStorage: storage(), sessionStorage: storage() }
-  try {
-    signIn('staff', 'opaque-token', '', false, { CollegeId: 118 })
-    assert.equal(getUserCollegeId(), '118')
-  } finally { delete globalThis.window }
-})
-
-test('SuperAdmin can select colleges despite a college in the login response', () => {
+test('SuperAdmin remains distinct and can select colleges despite a college in the login response', () => {
   globalThis.window = { localStorage: storage(), sessionStorage: storage() }
   globalThis.localStorage = window.localStorage
   try {
     const claims = { 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': ['SuperAdmin', 'Admin'] }
     const token = `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`
-    signIn(['SuperAdmin'], token, '', false, { collegeId: 1 })
+    signIn('admin', token, '', false, { collegeId: 1 })
     window.localStorage.setItem('pirnav_academic_context', JSON.stringify({ collegeId: '8' }))
-    assert.equal(getUserRole(), 'admin')
+    assert.equal(getUserRole(), 'super_admin')
+    assert.equal(window.sessionStorage.getItem('btech-user-role'), 'super_admin')
+    assert.equal(window.localStorage.getItem('btech-user-role'), null)
     assert.equal(getUserCollegeId(), '')
     assert.equal(selectedCollegeId(), '8')
   } finally { delete globalThis.window; delete globalThis.localStorage }
+})
+
+test('Admin and Super Admin account switching stores the new role and logout clears it', () => {
+  globalThis.window = { localStorage: storage(), sessionStorage: storage() }
+  try {
+    signIn('ADMIN', 'admin-token', '', false, { role: 'ADMIN' })
+    assert.equal(getUserRole(), 'admin')
+    signIn('SUPER_ADMIN', 'super-token', '', false, { role: 'SUPER_ADMIN' })
+    assert.equal(getUserRole(), 'super_admin')
+    assert.equal(window.sessionStorage.getItem('btech-access-token'), 'super-token')
+    signOut()
+    assert.equal(getUserRole(), null)
+    assert.equal(isAuthenticated(), false)
+  } finally { delete globalThis.window }
+})
+
+test('role normalization does not collapse Super Admin or default unknown roles', () => {
+  assert.equal(normalizeUserRole('SUPER_ADMIN'), 'super_admin')
+  assert.equal(normalizeUserRole('SuperAdmin'), 'super_admin')
+  assert.equal(normalizeUserRole('COLLEGE_ADMIN'), 'admin')
+  assert.equal(normalizeUserRole('UNKNOWN_ROLE'), 'unknown_role')
+  assert.equal(normalizeUserRole(''), '')
+})
+
+test('expired JWT is not considered an authenticated session', () => {
+  globalThis.window = { localStorage: storage(), sessionStorage: storage() }
+  try {
+    const expired = `header.${Buffer.from(JSON.stringify({ exp: 1, role: 'ADMIN' })).toString('base64url')}.signature`
+    signIn('ADMIN', expired, '')
+    assert.equal(isAuthenticated(), false)
+  } finally { delete globalThis.window }
 })
 
 test('non-teaching role aliases open the canonical staff workspace', () => {

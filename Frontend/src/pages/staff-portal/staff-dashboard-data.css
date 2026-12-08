@@ -4,7 +4,7 @@
 .sd-api-eyebrow{margin:0 0 4px;color:var(--brand);font-size:9px;font-weight:750;letter-spacing:1.2px}
 .sd-api-panel button{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text-primary);font:inherit;font-size:11px;cursor:pointer}
 .sd-api-feedback{display:flex;align-items:center;gap:8px;margin:0;padding:12px;border-radius:8px;background:var(--surface-soft);color:var(--text-secondary);font-size:12px}
-.sd-api-feedback.is-error{background:#fff7ed;color:#9a3412}
+.sd-api-feedback.is-error{background:color-mix(in srgb,#be4450 16%,var(--surface));border:1px solid color-mix(in srgb,#be4450 42%,var(--border));color:#ff9da6}
 .sd-api-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0}
 .sd-api-fields>div{min-width:0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-soft)}
 .sd-api-fields dt{color:var(--text-secondary);font-size:10px}

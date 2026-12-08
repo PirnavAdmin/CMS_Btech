@@ -65,6 +65,17 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
   }
 
   return {
+    async getAuthenticatedIdentity() {
+      const requestedCollege = collegeId(), signedInUser = getIdentity()
+      const identity = unwrap(await get('/api/v1/teaching-faculty/me/identity'))
+      if (!positive(identity?.facultyId) || !positive(identity?.userId) || !positive(identity?.collegeId) ||
+          (signedInUser && !same(identity.userId, signedInUser)) ||
+          (requestedCollege && !same(identity.collegeId, requestedCollege)) ||
+          !same(requestedCollege, identity.collegeId)) {
+        throw new Error('Your login is not linked to an active faculty record in this college.')
+      }
+      return identity
+    },
     async getMarksWorkspace() {
       const requestedCollege = collegeId()
       const signedInUser = getIdentity()

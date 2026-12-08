@@ -1,17 +1,25 @@
 import { requestEffectiveAccess } from '../auth/accessRequests.js'
 import { canSelectCollege } from '../auth/collegeAuthorization.js'
 import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
-import { profileApi } from '../api/apiEndpoints.js'
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import academicService, { filterActiveOnly } from '../services/academicService'
 import eventBus, { ERP_EVENTS } from '../services/eventBus'
 import { getActiveAcademicYears } from '../utils/academicYearUtils'
 import { createCollegeScope, selectedCollegeId as storedCollegeId } from '../utils/collegeScope'
-import { getAccessToken, getUserCollegeId, getUserRole } from '../auth/auth'
+import { getAccessToken, getAuthSessionVersion, getUserCollegeId, getUserRole, subscribeAuthSession } from '../auth/auth'
 
 const CONTEXT_STORAGE_KEY = 'pirnav_academic_context'
 
-const normalizeCollegeDisplayName = row => row
+const normalizeCollegeDisplayName = (row) => {
+  if (!row || typeof row !== 'object') return row
+  const rawName = String(row.collegeName ?? row.name ?? row.CollegeName ?? '').trim()
+  if (!/raghavendra/i.test(rawName)) return row
+  return {
+    ...row,
+    name: 'Raghavendra Engineering College',
+    collegeName: 'Raghavendra Engineering College',
+  }
+}
 
 const AcademicContext = createContext(null)
 
@@ -57,7 +65,12 @@ const saveStoredContext = (collegeId, academicYearId) => {
   } catch {}
 }
 
-export const AcademicProvider = ({ children }) => {
+export function AcademicProvider({ children }) {
+  const version = useSyncExternalStore(subscribeAuthSession, getAuthSessionVersion, getAuthSessionVersion)
+  return <AcademicSessionProvider key={version}>{children}</AcademicSessionProvider>
+}
+
+const AcademicSessionProvider = ({ children }) => {
   const [colleges, setColleges] = useState([])
   const [academicYears, setAcademicYears] = useState([])
   const [departments, setDepartments] = useState([])
@@ -89,21 +102,9 @@ export const AcademicProvider = ({ children }) => {
       if (!requestToken) throw new Error('Sign in to load college access.')
       const authorization = await requestEffectiveAccess()
       if (requestId !== hierarchyRequest.current || getAccessToken() !== requestToken) return
+      setCollegeAuthorization(authorization)
       // Resolve the college before requesting any college-scoped resources.
-      let assignedCollege = authorization.isSuperAdmin === true ? '' : String(authorization.primaryCollegeId ?? authorization.collegeId ?? getUserCollegeId() ?? '')
-      if (authorization.isSuperAdmin !== true && !/^[1-9]\d*$/.test(assignedCollege)) {
-        // Some librarian login/access payloads omit the college claim even though
-        // the authenticated profile has a valid college assignment.
-        try {
-          const profile = await profileApi.getProfile()
-          const profileCollegeId = profile.collegeId ?? profile.CollegeId ?? profile.college_id
-          if (/^[1-9]\d*$/.test(String(profileCollegeId ?? ''))) assignedCollege = String(profileCollegeId)
-        } catch { /* Keep the more useful assigned-college error below. */ }
-      }
-      const resolvedAuthorization = authorization.isSuperAdmin === true || !/^[1-9]\d*$/.test(assignedCollege)
-        ? authorization
-        : { ...authorization, collegeId: authorization.collegeId ?? assignedCollege, primaryCollegeId: authorization.primaryCollegeId ?? assignedCollege }
-      setCollegeAuthorization(resolvedAuthorization)
+      const assignedCollege = authorization.isSuperAdmin === true ? '' : String(authorization.primaryCollegeId ?? authorization.collegeId ?? '')
       let cols
       if (authorization.isSuperAdmin === true) {
         loadingResource = 'college directory (GET /api/v1/colleges)'
@@ -141,7 +142,7 @@ export const AcademicProvider = ({ children }) => {
       if (requestId !== hierarchyRequest.current || storedCollegeId() !== requestedCollegeId || getAccessToken() !== requestToken) return
       if (cols?.loadError) throw new Error('College details could not be loaded. Please retry.')
       const safeColleges = (cols || [])
-        .filter(row => canSelectCollege(resolvedAuthorization, row.id ?? row.collegeId, getUserCollegeId()) && (!assignedCollege || String(row.id ?? row.collegeId) === assignedCollege))
+        .filter(row => canSelectCollege(authorization, row.id ?? row.collegeId, getUserCollegeId()) && (!assignedCollege || String(row.id ?? row.collegeId) === assignedCollege))
         .map(normalizeCollegeDisplayName)
       setColleges(safeColleges)
       const available = filterActiveOnly(safeColleges)
@@ -251,7 +252,8 @@ export const AcademicProvider = ({ children }) => {
   }, [])
 
   useEffect(() => {
-    loadHierarchy()
+    if (getAccessToken()) loadHierarchy()
+    else setLoading(false)
     const unsubscribe = eventBus.subscribe(ERP_EVENTS.ACADEMIC_UPDATED, () => {
       academicService.clearCache()
       loadHierarchy()

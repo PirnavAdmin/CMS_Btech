@@ -610,9 +610,9 @@ describe('library circulation and inventory', () => {
     expect(JSON.parse(write[1].body)).toMatchObject({ collegeId: 1, totalCopies: 3 })
   })
 
-  it.each(['Student', 'Faculty'])('confirms a %s issue and return using server IDs', async memberType => {
+  it('confirms issue and return using server IDs and refreshes the catalog count', async () => {
     let issued = false
-    const loan = { issueId: 11, collegeId: 1, bookId: 2, memberType, profileId: 7, status: 'ISSUED', issueDate: '2020-01-01', dueDate: '2020-01-14' }
+    const loan = { issueId: 11, collegeId: 1, bookId: 2, studentId: 7, status: 'ISSUED', issueDate: '2020-01-01', dueDate: '2020-01-20' }
     transport.mockImplementation((url, request) => {
       const path = urlPath(url)
       if (request?.method === 'POST') {
@@ -620,35 +620,33 @@ describe('library circulation and inventory', () => {
         return Promise.resolve(response(loan))
       }
       if (path.endsWith('/students')) return Promise.resolve(response([borrower, { ...borrower, studentId: 99, collegeId: 2, fullName: 'Foreign Student' }]))
-      if (path.endsWith('/memberships')) return Promise.resolve(response([
-        { collegeId: 1, memberType: 'Student', profileId: 7, name: 'Student Seven', membershipStatus: 'Active' },
-        { collegeId: 1, memberType: 'Faculty', profileId: 7, name: 'Faculty Seven', membershipStatus: 'Active' },
-      ]))
       if (path.endsWith('/issues')) return Promise.resolve(response(issued ? [loan] : []))
       if (path.endsWith('/books')) return Promise.resolve(response([{ ...book, availableCopies: issued ? 1 : 2 }]))
       return Promise.resolve(response(resources[path.split('/').at(-1)] || []))
     })
     render(<MemoryRouter><LibraryWorkspace /></MemoryRouter>)
     await screen.findByText('Circuit Design')
-    fireEvent.click(screen.getByText('Issue Book', { selector: 'button' }))
+    fireEvent.change(screen.getByLabelText('Actions for Circuit Design'), { target: { value: 'issue' } })
     const issue = within(screen.getByRole('dialog', { name: 'Issue Book' }))
     expect(issue.queryByRole('option', { name: /Foreign Student/ })).toBeNull()
-    fireEvent.change(issue.getByLabelText('Borrower'), { target: { value: memberType + ' Seven' } })
-    fireEvent.click(issue.getByRole('option', { name: new RegExp(memberType + ' Seven') }))
-    fireEvent.change(issue.getByLabelText(/Issue Date/), { target: { value: '2020-01-01' } })
-    fireEvent.change(issue.getByLabelText(/Due Date/), { target: { value: '2020-01-14' } })
+    fireEvent.change(issue.getByLabelText('Borrower'), { target: { value: '7' } })
+    fireEvent.change(issue.getByLabelText('Issue Date'), { target: { value: '2020-01-01' } })
+    fireEvent.change(issue.getByLabelText('Due Date'), { target: { value: '2020-01-20' } })
     fireEvent.click(issue.getByRole('button', { name: 'Review Issue' }))
     expect(transport.mock.calls.some(([, request]) => request?.method === 'POST')).toBe(false)
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Confirm Issue' })).getByRole('button', { name: 'Confirm Issue' }))
     await screen.findByText('Book issued.')
     const issueWrite = transport.mock.calls.find(([url, request]) => urlPath(url).endsWith('/issues') && request?.method === 'POST')
-    expect(JSON.parse(issueWrite[1].body)).toMatchObject({ collegeId: 1, bookId: 2, memberType, profileId: 7 })
+    expect(JSON.parse(issueWrite[1].body)).toMatchObject({ collegeId: 1, bookId: 2, studentId: 7 })
+    expect(within(screen.getByRole('row', { name: /Circuit Design/ })).getAllByRole('cell')[4].textContent).toBe('1')
     fireEvent.click(screen.getByRole('button', { name: 'Issue & Return' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Issued Books', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Return / Renew' }))
     fireEvent.click(screen.getByRole('button', { name: 'Return' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Confirm Return' })).getByRole('button', { name: 'Confirm Return' }))
     await screen.findByText('Book returned.')
     expect(transport.mock.calls.some(([url, request]) => urlPath(url).endsWith('/issues/11/return') && request?.method === 'POST')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Books' }))
+    expect(within(screen.getByRole('row', { name: /Circuit Design/ })).getAllByRole('cell')[4].textContent).toBe('2')
   })
 })
 

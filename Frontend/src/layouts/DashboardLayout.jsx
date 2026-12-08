@@ -1,5 +1,6 @@
 import { useScreenAccess } from '../auth/ScreenAccess.jsx'
-import { MODULE_REGISTRY, findModuleForPath } from '../config/moduleRegistry.js'
+import { MODULE_BY_ID, MODULE_REGISTRY, findModuleForPath } from '../config/moduleRegistry.js'
+import { platformNavigation } from '../config/sidebarNavigation.js'
 import { adminWorkspaceForModule } from '../config/adminWorkspaces.js'
 import useToastState from '../hooks/useToastState'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -112,6 +113,52 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  useEffect(() => {
+    if (!sidebarOpen) return undefined
+
+    const rootOverflow = document.documentElement.style.overflow
+    const bodyOverflow = document.body.style.overflow
+    const sidebar = document.querySelector('.sidebar.is-open')
+    const closeButton = sidebar?.querySelector('.sidebar-close')
+    const focusableItems = () => Array.from(sidebar?.querySelectorAll('a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])') || [])
+      .filter(element => element.getClientRects().length > 0)
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false)
+        return
+      }
+      if (event.key !== 'Tab' || !sidebar) return
+
+      const items = focusableItems()
+      if (!items.length) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    const handleViewportChange = () => {
+      if (window.matchMedia('(min-width: 992px)').matches) setSidebarOpen(false)
+    }
+
+    document.documentElement.style.overflow = 'hidden'
+    document.body.style.overflow = 'hidden'
+    closeButton?.focus()
+    document.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('resize', handleViewportChange)
+
+    return () => {
+      document.documentElement.style.overflow = rootOverflow
+      document.body.style.overflow = bodyOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('resize', handleViewportChange)
+      document.querySelector('.mobile-navigation-toggle')?.focus()
+    }
+  }, [sidebarOpen])
   const [campusGeneration, setCampusGeneration] = useState(0)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [globalQuery, setGlobalQuery] = useState('')
@@ -177,7 +224,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
     return () => { active = false }
   }, [])
 
-  const globalLinks = MODULE_REGISTRY.filter(module => module.navigation || module.id === 'my_profile')
+  const globalLinks = platformMode ? [...platformNavigation, MODULE_BY_ID.my_profile] : MODULE_REGISTRY.filter(module => module.navigation || module.id === 'my_profile')
   const globalResults = globalQuery.trim() ? globalLinks.filter(module => module.label.toLowerCase().includes(globalQuery.trim().toLowerCase()) && canView(module.path))
     .slice(0, 10).map(module => [t(module.label), module.path, module.permission?.module]) : []
   const rules = useMemo(
@@ -355,7 +402,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
 
       <main>
         <header className="dashboard-header">
-          <button type="button" className="mobile-navigation-toggle" aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><FiMenu aria-hidden="true" /></button>
+          <button type="button" className="mobile-navigation-toggle" aria-label="Open navigation" aria-controls="primary-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><FiMenu aria-hidden="true" /></button>
 
           <div className="global-search"><FiSearch aria-hidden="true" /><input aria-label={t('Search modules')} value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} placeholder={t('Search')} />{globalResults.length > 0 && <div className="global-search-results">{globalResults.map(([label, to]) => <Link to={to} key={to} onClick={() => setGlobalQuery('')}>{label}</Link>)}</div>}</div>
 

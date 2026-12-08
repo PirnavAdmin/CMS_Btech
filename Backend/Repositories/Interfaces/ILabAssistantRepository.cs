@@ -9,6 +9,7 @@ public interface ILabAssistantRepository
     Task<T> WithScopeAsync<T>(long college, long actor, Func<DbConnection, LabAssistantScope, Task<T>> action, CancellationToken ct);
     public Task<IEnumerable<LaboratoryDto>> Laboratories(DbConnection db, object parameters, DbTransaction? tx = null);
     public Task<IEnumerable<LabEquipmentDto>> Equipment(DbConnection db, object parameters, DbTransaction? tx = null);
+    public Task<long> InsertEquipment(DbConnection db, object parameters, DbTransaction? tx = null);
     public Task<IEnumerable<LabStockDto>> Stock(DbConnection db, object parameters, DbTransaction? tx = null);
     public Task<IEnumerable<LabStockRequestDto>> StockRequests(DbConnection db, object parameters, DbTransaction? tx = null);
     public Task<IEnumerable<LabMaintenanceDto>> MaintenanceRequests(DbConnection db, object parameters, DbTransaction? tx = null);

@@ -1,5 +1,6 @@
 import AsyncState from '../components/AsyncState'
 import PlatformLogo from '../components/PlatformLogo.jsx'
+import { platformNavigation } from '../config/sidebarNavigation.js'
 import { Link as react_router_domImports_Link, useNavigate as react_router_domImports_useNavigate, useSearchParams as react_router_domImports_useSearchParams, useLocation as react_router_domImports_useLocation } from 'react-router-dom'
 import { FiBookOpen as fiImports_FiBookOpen, FiLogIn as fiImports_FiLogIn, FiArrowLeft as fiImports_FiArrowLeft, FiActivity as fiImports_FiActivity, FiArrowRight as fiImports_FiArrowRight, FiAward as fiImports_FiAward, FiBarChart2 as fiImports_FiBarChart2, FiBriefcase as fiImports_FiBriefcase, FiCalendar as fiImports_FiCalendar, FiCheckCircle as fiImports_FiCheckCircle, FiChevronRight as fiImports_FiChevronRight, FiClock as fiImports_FiClock, FiExternalLink as fiImports_FiExternalLink, FiGrid as fiImports_FiGrid, FiLayers as fiImports_FiLayers, FiPieChart as fiImports_FiPieChart, FiPlus as fiImports_FiPlus, FiRefreshCw as fiImports_FiRefreshCw, FiSearch as fiImports_FiSearch, FiSliders as fiImports_FiSliders, FiStar as fiImports_FiStar, FiTrendingUp as fiImports_FiTrendingUp, FiUser as fiImports_FiUser, FiUserCheck as fiImports_FiUserCheck, FiUserPlus as fiImports_FiUserPlus, FiUsers as fiImports_FiUsers, FiZap as fiImports_FiZap, FiEye as fiImports_FiEye, FiEyeOff as fiImports_FiEyeOff, FiCheck as fiImports_FiCheck, FiHome as fiImports_FiHome, FiMenu as fiImports_FiMenu, FiTool as fiImports_FiTool, FiX as fiImports_FiX, FiBell as fiImports_FiBell, FiFileText as fiImports_FiFileText } from 'react-icons/fi'
 import { FiSun, FiMoon } from 'react-icons/fi'
@@ -140,21 +141,14 @@ const facultyService = facultyServiceImports_default
 const useAcademic = AcademicContextImports_useAcademic
 
 function Dashboard({ access, canView }) {
-  if (access?.isSuperAdmin === true) {
-    const platformScreens = [
-      ['/college-institution-management', 'Organizations'],
-      ['/demo-requests', 'Demo Requests'],
-      ['/subscriptions', 'Subscriptions'],
-      ['/accounts-billing', 'Accounts & Billing'],
-      ['/roles-designations', 'Permissions'],
-      ['/settings', 'Platform Settings'],
-    ]
+  if (getUserRole() === ROLES.SUPER_ADMIN && access?.isSuperAdmin === true) {
+    const platformScreens = platformNavigation.filter(({ id, path }) => id !== 'dashboard' && canView(path))
     return (
       <DashboardLayout>
         <section className="ym-card">
           <h1>Platform Dashboard</h1>
           <ul>
-            {platformScreens.filter(([path]) => canView(path)).map(([path, label]) => (
+            {platformScreens.map(({ path, label }) => (
               <li key={path}><Link className="ym-card-link" to={path}>{label}</Link></li>
             ))}
           </ul>
@@ -1612,7 +1606,7 @@ function Login() {
       if (rememberMe) localStorage.setItem('btech-remembered-identifier', values.identifier.trim())
       else localStorage.removeItem('btech-remembered-identifier')
       const sessionUser = { ...session.user, mustChangePassword: session.mustChangePassword ?? session.user.mustChangePassword }
-      signIn(session.roles?.length ? session.roles : sessionUser.role, session.accessToken, session.refreshToken, rememberMe, sessionUser); showSuccess('Logged in successfully.')
+      signIn(session.primaryRole || sessionUser.primaryRole || sessionUser.role, session.accessToken, session.refreshToken, rememberMe, sessionUser); showSuccess('Logged in successfully.')
       if (sessionUser.mustChangePassword) { navigate('/my-profile?setup=1'); return }
       if (sessionUser.profileCompleted === false) { navigate('/my-profile?profileSetup=1'); return }
       navigate('/dashboard')

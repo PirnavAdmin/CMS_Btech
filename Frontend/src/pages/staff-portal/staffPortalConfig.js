@@ -6,7 +6,7 @@ import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
   { match: /accountant|accounts/i, keys: ['tasks', 'documents'] },
-  { match: /system\s*administrator/i, keys: ['system-management', 'network-monitoring', 'it-assets', 'maintenance-requests'] },
+  { match: /system\s*administrator/i, keys: ['tasks', 'notices', 'meetings-events', 'system-management', 'network-monitoring', 'it-assets', 'maintenance-requests'] },
   { match: /network\s*(assistant|administrator)/i, keys: ['network-support', 'equipment-inventory', 'maintenance-requests'] },
 ]
 

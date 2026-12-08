@@ -4,7 +4,8 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
-import { getAccessToken, getAuthStorage, getRefreshToken, signOut } from '../auth/auth'
+import { getAccessToken, getAuthSessionVersion, getAuthStorage, getRefreshToken, normalizeUserRole, signOut } from '../auth/auth'
+import { normalizeLoginSession } from '../auth/loginSession.js'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
 
 if (typeof window !== 'undefined' && window.localStorage) {
@@ -16,7 +17,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://moderator-preparation-dana-insulin.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://recycling-colleges-viewers-gateway.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -345,7 +346,8 @@ const validationMessage = (body) => {
 let refreshRequestInFlight = null
 
 const refreshAccessToken = async () => {
-  if (refreshRequestInFlight) return refreshRequestInFlight
+  const version = getAuthSessionVersion()
+  if (refreshRequestInFlight?.version === version) return refreshRequestInFlight.promise
 
   const refreshToken = getRefreshToken()
   if (!refreshToken) {
@@ -354,7 +356,7 @@ const refreshAccessToken = async () => {
     throw new AuthRequestError('Your session has expired. Please sign in again.', 401)
   }
 
-  refreshRequestInFlight = (async () => {
+  const promise = (async () => {
     let response
     try {
       response = await fetch(API_ENDPOINTS.auth.refresh, {
@@ -368,6 +370,7 @@ const refreshAccessToken = async () => {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.refresh, method: 'POST', response })
 
     const body = await readBody(response)
+    if (version !== getAuthSessionVersion()) throw new DOMException('The account changed.', 'AbortError')
     if (!response.ok || !body?.data?.accessToken) {
       signOut()
       if (typeof window !== 'undefined') window.location.replace('/login')
@@ -381,10 +384,11 @@ const refreshAccessToken = async () => {
     return body.data.accessToken
   })()
 
+  refreshRequestInFlight = { version, promise }
   try {
-    return await refreshRequestInFlight
+    return await promise
   } finally {
-    refreshRequestInFlight = null
+    if (refreshRequestInFlight?.promise === promise) refreshRequestInFlight = null
   }
 }
 
@@ -419,7 +423,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     throw createApiUnavailableError(0, !suppressApiFailureNotice)
   }
   if (response.status === 401 && !retried && url !== API_ENDPOINTS.auth.refresh) {
-    await refreshAccessToken()
+    if (token !== getAccessToken()) throw new DOMException('The account changed.', 'AbortError')
+    const refreshedToken = await refreshAccessToken()
+    if (refreshedToken !== getAccessToken()) throw new DOMException('The account changed.', 'AbortError')
     return request(url, options, true, true, suppressApiFailureNotice)
   }
   const body = await readBody(response)
@@ -462,20 +468,15 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] || 'The request could not be completed.'
     const academicFeeRequest = url.includes('/api/v1/academic-fee-plans')
     const librarySelfRequest = url.includes('/api/v1/library/me')
-    const libraryRequest = /\/api\/v1\/library(?:\/|[?#]|$)/.test(url)
-    const endpointFallback = academicFeeRequest ? {
+    const academicFeeFallback = academicFeeRequest ? {
       403: 'You do not have permission to manage this fee plan.',
       404: 'The fee plan or a referenced academic record could not be found.',
       409: 'This fee configuration conflicts with a saved plan.',
     }[response.status] : librarySelfRequest ? {
       403: 'No active Librarian staff profile is mapped to your user account in this college.',
       404: 'The Librarian attendance or leave endpoint was not found (404). Make sure the running API service is updated.',
-    }[response.status] : libraryRequest ? {
-      403: method === 'GET' ? 'You do not have permission to view library records in this college.' : 'Only a Librarian may manage library records.',
-      404: 'The requested library record was not found.',
-      409: 'The library record conflicts with existing library data.',
     }[response.status] : undefined
-    const backendMessage = validationMessage(body) || endpointFallback || fallback
+    const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
     const validationText = academicFeeRequest && [400, 409, 422].includes(response.status)
       ? backendMessage.replace(/\bserver IDs?\b/gi, match => match.endsWith('s') ? 'record IDs' : 'record ID')
@@ -723,19 +724,6 @@ async function readExportFile(url) {
   return result
 }
 
-const normalizeFrontendRole = (roleValue) => {
-  const rawRole = Array.isArray(roleValue) ? roleValue.find(role => ['super_admin','superadmin','admin','college_admin','collegeadmin'].includes(String(role).trim().toLowerCase().replace(/[\s-]+/g, '_'))) || roleValue[0] : roleValue
-  const normalized = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
-
-  if (['admin', 'college_admin', 'super_admin', 'collegeadmin', 'superadmin'].includes(normalized)) {
-    return 'admin'
-  }
-
-  if (['principal','hod','accountant','librarian','non_teaching','non_teaching_staff'].includes(normalized)) return 'staff'
-
-  return normalized || 'student'
-}
-
 export async function login({ identifier, password, rememberMe = false }) {
   if (!hasConfiguredAuthLoginUrl) {
     throw new AuthRequestError('Sign in is temporarily unavailable. Please try again later.')
@@ -768,18 +756,16 @@ export async function login({ identifier, password, rememberMe = false }) {
   const data = body?.data
   if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldnâ€™t complete sign in. Please try again.')
 
-  const roleValue = data.roles ?? data.role
+  const session = normalizeLoginSession(body)
+  const roles = session.roles.map(normalizeUserRole)
+  const primaryRole = normalizeUserRole(session.primaryRole) || (roles.includes('admin') ? 'admin' : roles[0]) || 'student'
   return {
-    ...data,
-    roles: Array.isArray(roleValue) ? roleValue : roleValue ? [roleValue] : [],
+    ...session,
+    primaryRole,
     user: {
-      id: data.userId,
-      name: data.fullName,
-      role: normalizeFrontendRole(roleValue),
-      designation: data.designation || undefined,
-      collegeId: data.collegeId,
-      mustChangePassword: data.mustChangePassword,
-      profileCompleted: data.profileCompleted !== false,
+      ...session.user,
+      role: primaryRole,
+      primaryRole,
     },
   }
 }
