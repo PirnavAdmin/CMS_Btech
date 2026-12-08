@@ -390,17 +390,51 @@
   margin-top: 2px;
 }
 
-/* Quota Cards Grid */
+/* Compact leave category selectors and selected quota details. */
 .tl-quota-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
-  gap: 12px;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(120px, calc((100% - 48px) / 7), 220px);
+  grid-template-rows: minmax(58px, auto);
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
 }
 
+.tl-quota-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+
+.tl-quota-select:hover { border-color: var(--brand); }
+.tl-quota-select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.tl-quota-select.is-selected { border-color: var(--brand); background: var(--surface); box-shadow: 0 0 0 2px var(--brand-soft); }
+.tl-quota-select-copy { display: grid; gap: 3px; min-width: 0; }
+.tl-quota-select-name { display: flex; align-items: center; min-width: 0; }
+.tl-quota-select-name > strong { display: -webkit-box; overflow: hidden; color: var(--text-primary); font-size: 11px; font-weight: 700; line-height: 1.15; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tl-quota-select-copy > small { color: var(--text-muted); font-size: 9px; line-height: 1.2; }
+.tl-quota-select-copy > small strong { color: var(--text-secondary); }
+.tl-quota-select-arrow { width: 12px; height: 12px; flex: 0 0 12px; color: var(--text-muted); transition: transform .15s ease; }
+.tl-quota-select.is-selected .tl-quota-select-arrow { transform: rotate(180deg); color: var(--brand); }
+
 @media (max-width: 580px) {
-  .tl-quota-cards-grid {
-    grid-template-columns: 1fr;
-  }
+  .tl-quota-cards-grid { grid-auto-columns: 150px; }
 }
 
 .tl-quota-card {
