@@ -589,11 +589,11 @@ export default function TeachingLeave({ summaryTarget }) {
               <span>{facultyName} · {facultyDept}</span>
               <span className="tl-policy-tag">{policies.find(policy => policy.id === form.policyId)?.name || 'Select an active policy'}</span>
             </div>
-            <div className="tl-form-group"><label>Academic leave policy *</label><select name="policyId" value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
-            <div className="tl-form-group"><label>Leave dates *</label><div className="tl-date-fields"><input name="from" aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required /><input name="to" aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required /></div><span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span></div>
+            <div className="tl-form-group tl-form-group--policy"><label>Academic leave policy *</label><select name="policyId" value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
+            <div className="tl-form-group tl-form-group--dates"><label>Leave dates *</label><div className="tl-date-fields"><input name="from" aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required /><input name="to" aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required /></div><span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span></div>
 
             {/* Leave Category Selector */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-form-group--category">
               <label>Leave Category *</label>
               <select
                 name="typeId"
@@ -611,7 +611,7 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Substitute Faculty (Teaching specific feature) */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-form-group--substitute">
               <label>Alternate Teaching Arrangement (Substitute Faculty)</label>
               <input
                 type="text"
@@ -623,7 +623,7 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Workload Handover Details */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-form-group--workload">
               <label>Class / Lab Workload Handover Details (Optional)</label>
               <input
                 type="text"
@@ -635,7 +635,7 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Reason */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-form-group--reason">
               <label>Reason for Leave *</label>
               <textarea
                 name="reason"
@@ -661,7 +661,7 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Attachment File Input */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-form-group--attachment">
               <label>Supporting Document (Medical Cert / Invitation - Optional)</label>
               <div className="tl-file-picker">
                 <FiPaperclip aria-hidden="true" />
