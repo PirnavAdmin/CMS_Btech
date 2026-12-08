@@ -54,6 +54,7 @@ export default function TeachingLeave({ summaryTarget }) {
   const [selectedDetail, setSelectedDetail] = useState(null)
   const [cancelModalItem, setCancelModalItem] = useState(null)
   const [showGuidelines, setShowGuidelines] = useState(false)
+  const [selectedQuotaId, setSelectedQuotaId] = useState('')
   const [toast, setToast] = useState('')
   const [form, setForm] = useState({ typeId: '', policyId: '', from: '', to: '', reason: '', substituteFaculty: '', workloadArrangement: '', documentName: '' })
   const [formErrors, setFormErrors] = useState({})
@@ -118,6 +119,11 @@ export default function TeachingLeave({ summaryTarget }) {
     const entitled = Number(row.entitlement ?? 0), used = Number(row.used ?? 0), pending = Number(row.pending ?? 0)
     return { ...type, id: typeId, name: row.leaveTypeName ?? type?.name ?? 'Leave type unavailable', code: row.leaveTypeCode ?? type?.code ?? 'LEAVE', entitlement: entitled, entitled, used, pending, available: Math.max(0, entitled - used - pending), description: type?.description || '' }
   }), [balancesFromApi, leaveTypes])
+  const selectedBalance = balances.find(row => row.id === selectedQuotaId) || balances[0]
+  const selectedQuotaUsedPct = selectedBalance?.entitled > 0
+    ? Math.min(100, (selectedBalance.used / selectedBalance.entitled) * 100) : 0
+  const selectedQuotaPendingPct = selectedBalance?.entitled > 0
+    ? Math.min(100 - selectedQuotaUsedPct, (selectedBalance.pending / selectedBalance.entitled) * 100) : 0
   const summaryMetrics = useMemo(() => ({
     totalEntitled: balances.reduce((sum, row) => sum + row.entitled, 0),
     totalUsed: balances.reduce((sum, row) => sum + row.used, 0),
@@ -314,41 +320,55 @@ export default function TeachingLeave({ summaryTarget }) {
           </div>
         )}
 
-        <div className="tl-quota-cards-grid">
+        <div className="tl-quota-cards-grid" role="group" aria-label="Leave categories">
           {balances.map(b => {
-            const pctUsed = b.entitled > 0 ? Math.min(100, (b.used / b.entitled) * 100) : 0
-            const pctPending = b.entitled > 0 ? Math.min(100 - pctUsed, (b.pending / b.entitled) * 100) : 0
-
-            return (
-              <div key={b.id} className="tl-quota-card">
-                <div className="tl-quota-top">
-                  <div>
-                    <span className={`tl-code-pill code-${b.code.toLowerCase()}`}>{b.code}</span>
-                    <strong className="tl-quota-name">{b.name}</strong>
-                  </div>
-                  <span className="tl-avail-count">{b.available} Left</span>
-                </div>
-
-                <div className="tl-quota-bar-bg" title={`Used: ${b.used}, Pending: ${b.pending}, Available: ${b.available}`}>
-                  <div className="tl-quota-bar-fill used" style={{ width: `${pctUsed}%` }} />
-                  <div className="tl-quota-bar-fill pending" style={{ width: `${pctPending}%` }} />
-                </div>
-
-                <div className="tl-quota-breakdown">
-                  <span>Used: <strong>{b.used}</strong></span>
-                  <span>Pending: <strong>{b.pending}</strong></span>
-                  <span>Total: <strong>{b.entitled}</strong></span>
-                </div>
-
-                {b.description && (
-                  <div className="tl-quota-footer">
-                    <small className="tl-quota-desc">{b.description}</small>
-                  </div>
-                )}
-              </div>
-            )
+            const isSelected = selectedBalance?.id === b.id
+            return <button
+              key={b.id}
+              type="button"
+              className={`tl-quota-select${isSelected ? ' is-selected' : ''}`}
+              aria-pressed={isSelected}
+              aria-expanded={isSelected}
+              aria-controls="tl-quota-details"
+              onClick={() => setSelectedQuotaId(b.id)}
+            >
+              <span className="tl-quota-select-copy">
+                <span className="tl-quota-select-name">
+                  <strong>{b.name}</strong>
+                </span>
+                <small><strong>{b.available}</strong> remaining / {b.entitled} total days</small>
+              </span>
+              <FiChevronDown className="tl-quota-select-arrow" aria-hidden="true" />
+            </button>
           })}
         </div>
+
+        {selectedBalance && <article id="tl-quota-details" className="tl-quota-card" aria-live="polite">
+          <div className="tl-quota-top">
+            <div>
+              <span className={`tl-code-pill code-${selectedBalance.code.toLowerCase()}`}>{selectedBalance.code}</span>
+              <strong className="tl-quota-name">{selectedBalance.name}</strong>
+            </div>
+            <span className="tl-avail-count">{selectedBalance.available} Left</span>
+          </div>
+
+          <div className="tl-quota-bar-bg" title={`Used: ${selectedBalance.used}, Pending: ${selectedBalance.pending}, Available: ${selectedBalance.available}`}>
+            <div className="tl-quota-bar-fill used" style={{ width: `${selectedQuotaUsedPct}%` }} />
+            <div className="tl-quota-bar-fill pending" style={{ width: `${selectedQuotaPendingPct}%` }} />
+          </div>
+
+          <div className="tl-quota-breakdown">
+            <span>Used: <strong>{selectedBalance.used}</strong></span>
+            <span>Pending: <strong>{selectedBalance.pending}</strong></span>
+            <span>Total: <strong>{selectedBalance.entitled}</strong></span>
+          </div>
+
+          {selectedBalance.description && (
+            <div className="tl-quota-footer">
+              <small className="tl-quota-desc">{selectedBalance.description}</small>
+            </div>
+          )}
+        </article>}
       </section>
 
       {/* Leave Applications Management Card */}
