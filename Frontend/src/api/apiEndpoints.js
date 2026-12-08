@@ -4,7 +4,7 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
-import { getAccessToken, getAuthStorage, getRefreshToken, normalizeUserRole, signOut } from '../auth/auth'
+import { getAccessToken, getAuthSessionVersion, getAuthStorage, getRefreshToken, normalizeUserRole, signOut } from '../auth/auth'
 import { normalizeLoginSession } from '../auth/loginSession.js'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
 
@@ -346,7 +346,8 @@ const validationMessage = (body) => {
 let refreshRequestInFlight = null
 
 const refreshAccessToken = async () => {
-  if (refreshRequestInFlight) return refreshRequestInFlight
+  const version = getAuthSessionVersion()
+  if (refreshRequestInFlight?.version === version) return refreshRequestInFlight.promise
 
   const refreshToken = getRefreshToken()
   if (!refreshToken) {
@@ -355,7 +356,7 @@ const refreshAccessToken = async () => {
     throw new AuthRequestError('Your session has expired. Please sign in again.', 401)
   }
 
-  refreshRequestInFlight = (async () => {
+  const promise = (async () => {
     let response
     try {
       response = await fetch(API_ENDPOINTS.auth.refresh, {
@@ -369,6 +370,7 @@ const refreshAccessToken = async () => {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.refresh, method: 'POST', response })
 
     const body = await readBody(response)
+    if (version !== getAuthSessionVersion()) throw new DOMException('The account changed.', 'AbortError')
     if (!response.ok || !body?.data?.accessToken) {
       signOut()
       if (typeof window !== 'undefined') window.location.replace('/login')
@@ -382,10 +384,11 @@ const refreshAccessToken = async () => {
     return body.data.accessToken
   })()
 
+  refreshRequestInFlight = { version, promise }
   try {
-    return await refreshRequestInFlight
+    return await promise
   } finally {
-    refreshRequestInFlight = null
+    if (refreshRequestInFlight?.promise === promise) refreshRequestInFlight = null
   }
 }
 
@@ -420,7 +423,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     throw createApiUnavailableError(0, !suppressApiFailureNotice)
   }
   if (response.status === 401 && !retried && url !== API_ENDPOINTS.auth.refresh) {
-    await refreshAccessToken()
+    if (token !== getAccessToken()) throw new DOMException('The account changed.', 'AbortError')
+    const refreshedToken = await refreshAccessToken()
+    if (refreshedToken !== getAccessToken()) throw new DOMException('The account changed.', 'AbortError')
     return request(url, options, true, true, suppressApiFailureNotice)
   }
   const body = await readBody(response)
