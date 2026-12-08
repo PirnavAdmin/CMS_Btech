@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiAlertCircle, FiBookOpen, FiCheckCircle, FiClock, FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi'
+import { FiAlertCircle, FiBookOpen, FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi'
 import PortalLayout from '../../layouts/PortalLayout.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import ViewDialog from '../../components/ViewDialog.jsx'
@@ -33,10 +33,13 @@ const issueStatus = row => {
 }
 const formatId = value => value === '' || value == null ? '—' : String(value)
 
-function SummaryCard({ icon: Icon, label, value, tone }) {
+function SummaryCard({ label, value, detail, tone }) {
   return <article className={`faculty-library__summary faculty-library__summary--${tone}`}>
-    <span className="faculty-library__summary-icon"><Icon aria-hidden="true" /></span>
-    <span className="faculty-library__summary-copy"><span>{label}</span><strong>{value}</strong></span>
+    <span className="faculty-library__summary-copy">
+      <span className="faculty-library__summary-label">{label}</span>
+      <strong>{value}</strong>
+      <small>{detail}</small>
+    </span>
   </article>
 }
 
@@ -109,13 +112,15 @@ export function FacultyLibraryDashboard() {
   ]
 
   return <main className="portal-page faculty-library">
-    <PageHeader title="Library" subtitle="Review books borrowed from your college library." />
-    <section className="faculty-library__summaries" aria-label="Borrowing summary">
-      <SummaryCard icon={FiBookOpen} label="Total books borrowed" value={counts.total} tone="brand" />
-      <SummaryCard icon={FiClock} label="Currently issued" value={counts.issued} tone="issued" />
-      <SummaryCard icon={FiCheckCircle} label="Returned books" value={counts.returned} tone="returned" />
-      <SummaryCard icon={FiAlertCircle} label="Overdue books" value={counts.overdue} tone="overdue" />
-    </section>
+    <div className="faculty-library__topbar">
+      <PageHeader title="Library" subtitle="Review books borrowed from your college library." />
+      <section className="faculty-library__summaries" aria-label="Borrowing summary">
+        <SummaryCard label="Total books borrowed" value={counts.total} detail="All borrowing records" tone="brand" />
+        <SummaryCard label="Currently issued" value={counts.issued} detail="Awaiting return" tone="issued" />
+        <SummaryCard label="Returned books" value={counts.returned} detail="Returned on record" tone="returned" />
+        <SummaryCard label="Overdue books" value={counts.overdue} detail="Past due today" tone="overdue" />
+      </section>
+    </div>
 
     <section className="faculty-library__panel" aria-labelledby="faculty-library-heading">
       <div className="faculty-library__panel-heading">
