@@ -441,6 +441,8 @@ public sealed class ExamManagementRepository
                 TIME_FORMAT(es.end_time,'%H:%i:%s') AS endTime,
                 IF(es.reporting_time IS NULL,NULL,TIME_FORMAT(es.reporting_time,'%H:%i:%s')) AS reportingTime,
                 es.instructions,
+                es.maximum_marks AS maximumMarks,
+                es.passing_marks AS passingMarks,
                 es.status AS statusValue,
                 CASE WHEN es.status=1 THEN 'Active' ELSE 'Inactive' END AS status,
                 es.created_at AS createdAt,
@@ -471,10 +473,10 @@ public sealed class ExamManagementRepository
         const string sql = """
             INSERT INTO exam_schedules
                 (exam_id, subject_id, section_id, classroom_id, exam_date, start_time, end_time,
-                 reporting_time, instructions, status, created_at, created_by, updated_at, updated_by)
+                 reporting_time, instructions, maximum_marks, passing_marks, status, created_at, created_by, updated_at, updated_by)
             VALUES
                 (@ExamId, @SubjectId, @SectionId, @ClassroomId, @ExamDate, @StartTime, @EndTime,
-                 @ReportingTime, @Instructions, @Status, UTC_TIMESTAMP(), @Actor, UTC_TIMESTAMP(), @Actor);
+                 @ReportingTime, @Instructions, @MaximumMarks, @PassingMarks, @Status, UTC_TIMESTAMP(), @Actor, UTC_TIMESTAMP(), @Actor);
             SELECT LAST_INSERT_ID();
             """;
 
@@ -489,6 +491,8 @@ public sealed class ExamManagementRepository
             EndTime = context.EndTime,
             ReportingTime = context.ReportingTime,
             Instructions = request.NormalizedInstructions,
+            request.MaximumMarks,
+            request.PassingMarks,
             Status = Status(request.Status),
             Actor = actor
         }, cancellationToken: ct));
@@ -516,6 +520,8 @@ public sealed class ExamManagementRepository
                    end_time=@EndTime,
                    reporting_time=@ReportingTime,
                    instructions=@Instructions,
+                   maximum_marks=COALESCE(@MaximumMarks,maximum_marks),
+                   passing_marks=COALESCE(@PassingMarks,passing_marks),
                    status=COALESCE(@Status,status),
                    updated_at=UTC_TIMESTAMP(),
                    updated_by=@Actor
@@ -534,6 +540,8 @@ public sealed class ExamManagementRepository
             EndTime = context.EndTime,
             ReportingTime = context.ReportingTime,
             Instructions = request.NormalizedInstructions,
+            request.MaximumMarks,
+            request.PassingMarks,
             Status = request.Status.HasValue ? (byte?)(request.Status.Value ? 1 : 0) : null,
             Actor = actor
         }, cancellationToken: ct));
@@ -855,6 +863,19 @@ public sealed class ExamManagementRepository
     private async Task<ScheduleValidationContext> ValidateScheduleAsync(
         MySqlConnection c, long examId, ExamScheduleWriteRequest r, long? currentScheduleId, CancellationToken ct)
     {
+        var maximumMarks = r.MaximumMarks;
+        var passingMarks = r.PassingMarks;
+        if (currentScheduleId.HasValue && maximumMarks.HasValue != passingMarks.HasValue)
+        {
+            var previousMarks = await c.QuerySingleAsync<(decimal? Maximum, decimal? Passing)>(new CommandDefinition(
+                "SELECT maximum_marks, passing_marks FROM exam_schedules WHERE exam_schedule_id=@ScheduleId AND exam_id=@ExamId AND deleted_at IS NULL;",
+                new { ScheduleId = currentScheduleId.Value, ExamId = examId }, cancellationToken: ct));
+            maximumMarks ??= previousMarks.Maximum;
+            passingMarks ??= previousMarks.Passing;
+        }
+        if (passingMarks.HasValue && (!maximumMarks.HasValue || passingMarks > maximumMarks))
+            throw new ExamValidationException("passingMarks", "Passing marks require a maximum and cannot exceed it.");
+
         var exam = await c.QuerySingleOrDefaultAsync<dynamic>(new CommandDefinition("""
             SELECT exam_id, college_id, academic_year_id, course_id, branch_id, semester_id, start_date, end_date, status
               FROM exams

@@ -136,9 +136,29 @@ internal sealed class AnnouncementStore
 
                 CREATE TABLE IF NOT EXISTS college_announcement_sequences (
                     college_id BIGINT NOT NULL,
-                    academic_year_id BIGINT NOT NULL,
-                    last_sequence BIGINT NOT NULL DEFAULT 0,
-                    PRIMARY KEY (college_id, academic_year_id)
+                    category_code VARCHAR(16) NOT NULL,
+                    academic_year_code VARCHAR(24) NOT NULL,
+                    last_seq INT NOT NULL DEFAULT 0,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    PRIMARY KEY (college_id, category_code, academic_year_code)
+                );
+
+                CREATE TABLE IF NOT EXISTS college_announcement_attachments (
+                    attachment_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    announcement_id BIGINT NOT NULL,
+                    college_id BIGINT NOT NULL,
+                    attachment_kind VARCHAR(40) NOT NULL DEFAULT 'EXAM_SCHEDULE',
+                    original_file_name VARCHAR(255) NOT NULL,
+                    stored_file_name VARCHAR(80) NOT NULL,
+                    content_type VARCHAR(100) NOT NULL DEFAULT 'application/pdf',
+                    file_size_bytes BIGINT NOT NULL,
+                    sha256_hash CHAR(64) NOT NULL,
+                    uploaded_by BIGINT NOT NULL,
+                    uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    deleted_at DATETIME NULL,
+                    deleted_by BIGINT NULL,
+                    INDEX idx_caa_announcement (announcement_id, deleted_at),
+                    INDEX idx_caa_college (college_id, deleted_at)
                 );
                 """, cancellationToken: ct));
 
@@ -208,9 +228,10 @@ internal sealed class AnnouncementStore
                 Search = cleanSearch,
             }, cancellationToken: ct))).AsList();
 
-        var filtered = rows
-            .Where(row => MatchesViewer(row, scope))
-            .Select(row => ToDto(row, now))
+        var matchedRows = rows.Where(row => MatchesViewer(row, scope)).ToList();
+        var attachments = await ReadAttachmentsMapAsync(db, collegeId, matchedRows.Select(r => r.AnnouncementId), ct);
+        var filtered = matchedRows
+            .Select(row => ToDto(row, now, attachments.GetValueOrDefault(row.AnnouncementId)))
             .Where(item => string.IsNullOrWhiteSpace(status) ||
                 string.Equals(Convert.ToString(((IDictionary<string, object?>)item)["status"]), status.Trim(), StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -240,7 +261,8 @@ internal sealed class AnnouncementStore
             (row!.Status is "ACTIVE" or "SCHEDULED" && row.PublishedOn <= now && MatchesViewer(row, scope));
         Require(isVisibleToViewer, "Announcement not found.", "ANNOUNCEMENT_NOT_FOUND", 404);
 
-        return ToDto(row!, now);
+        var attachments = await ReadAttachmentsMapAsync(db, collegeId, [row!.AnnouncementId], ct);
+        return ToDto(row!, now, attachments.GetValueOrDefault(row.AnnouncementId));
     }
 
     public async Task<object> ListManageAsync(
@@ -284,8 +306,9 @@ internal sealed class AnnouncementStore
                 To = to,
             }, cancellationToken: ct))).AsList();
 
+        var attachments = await ReadAttachmentsMapAsync(db, collegeId, rows.Select(r => r.AnnouncementId), ct);
         var items = rows
-            .Select(row => ToDto(row, now))
+            .Select(row => ToDto(row, now, attachments.GetValueOrDefault(row.AnnouncementId)))
             .Where(item => string.IsNullOrWhiteSpace(status) ||
                 string.Equals(Convert.ToString(((IDictionary<string, object?>)item)["status"]), status.Trim(), StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(Convert.ToString(((IDictionary<string, object?>)item)["rawStatus"]), status.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -504,7 +527,8 @@ internal sealed class AnnouncementStore
             BaseSelect("WHERE a.announcement_id = @Id AND a.college_id = @CollegeId AND a.deleted_at IS NULL"),
             new { Id = targetId, CollegeId = collegeId, UserId = actorUserId }, cancellationToken: ct));
 
-        return ToDto(saved, DateTime.Now);
+        var attachments = await ReadAttachmentsMapAsync(db, collegeId, [saved.AnnouncementId], ct);
+        return ToDto(saved, DateTime.Now, attachments.GetValueOrDefault(saved.AnnouncementId));
     }
 
     public async Task<object> UpdateStatusAsync(long collegeId, long actorUserId, long id, string status, CancellationToken ct)
@@ -528,7 +552,8 @@ internal sealed class AnnouncementStore
         var saved = await db.QuerySingleAsync<AnnouncementRow>(new CommandDefinition(
             BaseSelect("WHERE a.announcement_id = @Id AND a.college_id = @CollegeId AND a.deleted_at IS NULL"),
             new { Id = id, CollegeId = collegeId, UserId = actorUserId }, cancellationToken: ct));
-        return ToDto(saved, DateTime.Now);
+        var attachments = await ReadAttachmentsMapAsync(db, collegeId, [saved.AnnouncementId], ct);
+        return ToDto(saved, DateTime.Now, attachments.GetValueOrDefault(saved.AnnouncementId));
     }
 
     public async Task DeleteAsync(long collegeId, long actorUserId, long id, CancellationToken ct)
@@ -648,7 +673,7 @@ internal sealed class AnnouncementStore
         ORDER BY a.is_important DESC, COALESCE(a.holiday_date, a.published_on) DESC, a.announcement_id DESC
         """;
 
-    private static object ToDto(AnnouncementRow row, DateTime now)
+    private static object ToDto(AnnouncementRow row, DateTime now, IReadOnlyList<object>? attachments = null)
     {
         var effectiveStatus = EffectiveStatus(row.Status, row.PublishedOn, row.ValidTill, now);
         return new Dictionary<string, object?>
@@ -711,7 +736,241 @@ internal sealed class AnnouncementStore
             ["createdAt"] = row.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
             ["isRead"] = row.IsRead,
             ["readCount"] = row.ReadCount,
+            ["attachments"] = attachments ?? Array.Empty<object>(),
         };
+    }
+
+    private sealed class AttachmentRow
+    {
+        public long AttachmentId { get; set; }
+        public long AnnouncementId { get; set; }
+        public long CollegeId { get; set; }
+        public string AttachmentKind { get; set; } = "ANNOUNCEMENT_ATTACHMENT";
+        public string FileName { get; set; } = string.Empty;
+        public string StoredFileName { get; set; } = string.Empty;
+        public string ContentType { get; set; } = string.Empty;
+        public long FileSize { get; set; }
+        public DateTime UploadedAt { get; set; }
+    }
+
+    private static object ToAttachmentDto(AttachmentRow row)
+    {
+        var ext = Path.GetExtension(row.FileName).ToLowerInvariant();
+        return new
+        {
+            attachmentId = row.AttachmentId,
+            id = row.AttachmentId,
+            announcementId = row.AnnouncementId,
+            collegeId = row.CollegeId,
+            attachmentKind = row.AttachmentKind,
+            fileName = row.FileName,
+            contentType = row.ContentType,
+            fileType = string.IsNullOrEmpty(ext) ? "FILE" : ext.TrimStart('.').ToUpperInvariant(),
+            extension = ext,
+            fileSize = row.FileSize,
+            uploadedAt = row.UploadedAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+            viewUrl = $"/api/v1/announcements/{row.AnnouncementId}/attachments/{row.AttachmentId}/download?collegeId={row.CollegeId}&inline=true",
+            downloadUrl = $"/api/v1/announcements/{row.AnnouncementId}/attachments/{row.AttachmentId}/download?collegeId={row.CollegeId}",
+        };
+    }
+
+    private static async Task<Dictionary<long, List<object>>> ReadAttachmentsMapAsync(
+        MySqlConnection db,
+        long collegeId,
+        IEnumerable<long> announcementIds,
+        CancellationToken ct)
+    {
+        var ids = announcementIds.Distinct().ToArray();
+        var map = new Dictionary<long, List<object>>();
+        if (ids.Length == 0) return map;
+
+        var rows = await db.QueryAsync<AttachmentRow>(new CommandDefinition("""
+            SELECT attachment_id AS AttachmentId,
+                   announcement_id AS AnnouncementId,
+                   college_id AS CollegeId,
+                   attachment_kind AS AttachmentKind,
+                   original_file_name AS FileName,
+                   stored_file_name AS StoredFileName,
+                   content_type AS ContentType,
+                   file_size_bytes AS FileSize,
+                   uploaded_at AS UploadedAt
+            FROM college_announcement_attachments
+            WHERE college_id = @CollegeId
+              AND announcement_id IN @Ids
+              AND deleted_at IS NULL
+            ORDER BY attachment_id ASC
+            """, new { CollegeId = collegeId, Ids = ids }, cancellationToken: ct));
+
+        foreach (var row in rows)
+        {
+            if (!map.TryGetValue(row.AnnouncementId, out var list))
+            {
+                list = [];
+                map[row.AnnouncementId] = list;
+            }
+            list.Add(ToAttachmentDto(row));
+        }
+        return map;
+    }
+
+    public async Task<object> UploadAttachmentAsync(
+        long collegeId,
+        long actor,
+        long announcementId,
+        IFormFile file,
+        string contentRootPath,
+        CancellationToken ct)
+    {
+        Require(file is not null && file.Length > 0, "Choose a non-empty .xlsx, .xls, or .pdf file to upload.", "INVALID_FILE");
+        Require(file!.Length <= 10 * 1024 * 1024, "Attachment size cannot exceed 10 MB.", "FILE_TOO_LARGE");
+
+        var originalName = Path.GetFileName(file.FileName ?? string.Empty).Trim();
+        var ext = Path.GetExtension(originalName).ToLowerInvariant();
+        Require(ext is ".xlsx" or ".xls" or ".pdf",
+            "Only Excel (.xlsx, .xls) and PDF (.pdf) files are allowed.", "UNSUPPORTED_FILE_TYPE");
+
+        byte[] bytes;
+        using (var ms = new MemoryStream((int)file.Length))
+        {
+            await file.CopyToAsync(ms, ct);
+            bytes = ms.ToArray();
+        }
+        if (ext == ".pdf")
+            Require(bytes.Length >= 4 && bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46,
+                "The uploaded file is not a valid PDF document.", "INVALID_FILE");
+        else if (ext == ".xlsx")
+            Require(bytes.Length >= 2 && bytes[0] == 0x50 && bytes[1] == 0x4B,
+                "The uploaded file is not a valid .xlsx workbook.", "INVALID_FILE");
+
+        var sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+
+        await using var db = await OpenAsync(ct);
+        await EnsureSchemaAsync(db, ct);
+
+        var category = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
+            SELECT category FROM college_announcements
+            WHERE announcement_id = @Id AND college_id = @CollegeId AND deleted_at IS NULL
+            LIMIT 1
+            """, new { Id = announcementId, CollegeId = collegeId }, cancellationToken: ct));
+        Require(category is not null, "Announcement not found in this college.", "NOT_FOUND", 404);
+
+        var storedName = $"{Guid.NewGuid():N}{ext}";
+        var folder = Path.Combine(contentRootPath, "wwwroot", "uploads", "announcements",
+            collegeId.ToString(CultureInfo.InvariantCulture),
+            announcementId.ToString(CultureInfo.InvariantCulture));
+        Directory.CreateDirectory(folder);
+        var fullPath = Path.Combine(folder, storedName);
+        await File.WriteAllBytesAsync(fullPath, bytes, ct);
+
+        var contentType = ext switch
+        {
+            ".pdf" => "application/pdf",
+            ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xls" => "application/vnd.ms-excel",
+            _ => "application/octet-stream"
+        };
+        var attachmentKind = string.Equals(category, "Examination", StringComparison.OrdinalIgnoreCase)
+            ? "EXAM_SCHEDULE"
+            : "ANNOUNCEMENT_ATTACHMENT";
+
+        var attachmentId = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+            INSERT INTO college_announcement_attachments
+                (announcement_id, college_id, attachment_kind, original_file_name, stored_file_name, content_type, file_size_bytes, sha256_hash, uploaded_by)
+            VALUES
+                (@AnnouncementId, @CollegeId, @AttachmentKind, @FileName, @StoredFileName, @ContentType, @FileSize, @Sha256, @UploadedBy);
+            SELECT LAST_INSERT_ID();
+            """, new
+        {
+            AnnouncementId = announcementId,
+            CollegeId = collegeId,
+            AttachmentKind = attachmentKind,
+            FileName = originalName,
+            StoredFileName = storedName,
+            ContentType = contentType,
+            FileSize = (long)bytes.Length,
+            Sha256 = sha256,
+            UploadedBy = actor,
+        }, cancellationToken: ct));
+
+        var saved = await db.QuerySingleAsync<AttachmentRow>(new CommandDefinition("""
+            SELECT attachment_id AS AttachmentId,
+                   announcement_id AS AnnouncementId,
+                   college_id AS CollegeId,
+                   attachment_kind AS AttachmentKind,
+                   original_file_name AS FileName,
+                   stored_file_name AS StoredFileName,
+                   content_type AS ContentType,
+                   file_size_bytes AS FileSize,
+                   uploaded_at AS UploadedAt
+            FROM college_announcement_attachments
+            WHERE attachment_id = @AttachmentId
+            LIMIT 1
+            """, new { AttachmentId = attachmentId }, cancellationToken: ct));
+
+        return ToAttachmentDto(saved);
+    }
+
+    public async Task DeleteAttachmentAsync(long collegeId, long actor, long announcementId, long attachmentId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        await EnsureSchemaAsync(db, ct);
+
+        var affected = await db.ExecuteAsync(new CommandDefinition("""
+            UPDATE college_announcement_attachments
+            SET deleted_at = UTC_TIMESTAMP(),
+                deleted_by = @Actor
+            WHERE attachment_id = @AttachmentId
+              AND announcement_id = @AnnouncementId
+              AND college_id = @CollegeId
+              AND deleted_at IS NULL
+            """, new { AttachmentId = attachmentId, AnnouncementId = announcementId, CollegeId = collegeId, Actor = actor }, cancellationToken: ct));
+        Require(affected > 0, "Attachment not found in this college.", "NOT_FOUND", 404);
+    }
+
+    public async Task<(string FullPath, string FileName, string ContentType)> GetAttachmentForDownloadAsync(
+        HttpContext httpContext,
+        long collegeId,
+        long actor,
+        long announcementId,
+        long attachmentId,
+        string contentRootPath,
+        CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        await EnsureSchemaAsync(db, ct);
+
+        var isAdmin = BTech.Services.CollegeDataScope.HasRole(httpContext, "SUPER_ADMIN")
+            || BTech.Services.CollegeDataScope.HasRole(httpContext, "COLLEGE_ADMIN");
+        if (!isAdmin)
+        {
+            await GetPortalAsync(httpContext, collegeId, actor, announcementId, ct);
+        }
+
+        var row = await db.QueryFirstOrDefaultAsync<AttachmentRow>(new CommandDefinition("""
+            SELECT attachment_id AS AttachmentId,
+                   announcement_id AS AnnouncementId,
+                   college_id AS CollegeId,
+                   attachment_kind AS AttachmentKind,
+                   original_file_name AS FileName,
+                   stored_file_name AS StoredFileName,
+                   content_type AS ContentType,
+                   file_size_bytes AS FileSize,
+                   uploaded_at AS UploadedAt
+            FROM college_announcement_attachments
+            WHERE attachment_id = @AttachmentId
+              AND announcement_id = @AnnouncementId
+              AND college_id = @CollegeId
+              AND deleted_at IS NULL
+            LIMIT 1
+            """, new { AttachmentId = attachmentId, AnnouncementId = announcementId, CollegeId = collegeId }, cancellationToken: ct));
+
+        Require(row is not null, "Attachment not found.", "NOT_FOUND", 404);
+        var fullPath = Path.Combine(contentRootPath, "wwwroot", "uploads", "announcements",
+            collegeId.ToString(CultureInfo.InvariantCulture),
+            announcementId.ToString(CultureInfo.InvariantCulture),
+            row!.StoredFileName);
+        Require(File.Exists(fullPath), "The attachment file is no longer available on the server.", "FILE_MISSING", 404);
+        return (fullPath, row.FileName, row.ContentType);
     }
 
     private static string EffectiveStatus(string storedStatus, DateTime publishedOn, DateTime? validTill, DateTime now) =>
@@ -742,9 +1001,12 @@ internal sealed class AnnouncementStore
         ExamReferenceContext context,
         CancellationToken ct)
     {
+        var yearCode = context.AcademicYearName.Length > 24
+            ? context.AcademicYearName[..24]
+            : context.AcademicYearName;
         await db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO college_announcement_sequences (college_id, academic_year_id, last_sequence)
-            SELECT @CollegeId, @AcademicYearId,
+            INSERT INTO college_announcement_sequences (college_id, category_code, academic_year_code, last_seq)
+            SELECT @CollegeId, 'EXAM', @YearCode,
                    COALESCE(MAX(CASE
                        WHEN SUBSTRING_INDEX(a.reference_no, '/', -1) REGEXP '^[0-9]+$'
                        THEN CAST(SUBSTRING_INDEX(a.reference_no, '/', -1) AS UNSIGNED)
@@ -755,14 +1017,14 @@ internal sealed class AnnouncementStore
               AND a.academic_year_id = @AcademicYearId
               AND a.category = 'Examination'
               AND a.reference_no LIKE CONCAT('EXAM/', @AcademicYearName, '/%')
-            ON DUPLICATE KEY UPDATE last_sequence = last_sequence + 1;
-            """, new { CollegeId = collegeId, context.AcademicYearId, context.AcademicYearName }, transaction, cancellationToken: ct));
+            ON DUPLICATE KEY UPDATE last_seq = last_seq + 1;
+            """, new { CollegeId = collegeId, context.AcademicYearId, context.AcademicYearName, YearCode = yearCode }, transaction, cancellationToken: ct));
         var sequence = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
-            SELECT last_sequence
+            SELECT last_seq
             FROM college_announcement_sequences
-            WHERE college_id = @CollegeId AND academic_year_id = @AcademicYearId
+            WHERE college_id = @CollegeId AND category_code = 'EXAM' AND academic_year_code = @YearCode
             FOR UPDATE;
-            """, new { CollegeId = collegeId, context.AcademicYearId }, transaction, cancellationToken: ct));
+            """, new { CollegeId = collegeId, YearCode = yearCode }, transaction, cancellationToken: ct));
         return $"EXAM/{context.AcademicYearName}/{sequence.ToString("D4", CultureInfo.InvariantCulture)}";
     }
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiStar, FiX } from 'react-icons/fi'
 import { API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi, studentExaminationApi } from '../../api/apiEndpoints'
+import { openAnnouncementAttachment } from '../../services/scopedModulesService'
 import AnnouncementPrintDocuments from '../../components/AnnouncementPrintDocuments'
 import './student-announcements.css'
 
@@ -117,7 +118,13 @@ function Badge({ type, value, tone }) {
 }
 
 function AnnouncementDetails({ record, onClose }) {
+  const [attachmentError, setAttachmentError] = useState('')
   if (!record) return null
+  const openAttachment = (file, inline) => {
+    setAttachmentError('')
+    openAnnouncementAttachment(file, { inline })
+      .catch(error => setAttachmentError(error.message || 'Unable to open the attachment.'))
+  }
   const Icon = categoryIcon(categoryKey(record)), files = attachmentsOf(record)
   const details = record.source === 'event'
     ? [['Event ID', record.eventId], ['Event type', record.eventType], ['Venue', record.venue],
@@ -136,7 +143,8 @@ function AnnouncementDetails({ record, onClose }) {
     <div className="sa-badges"><Badge type="category" value={category(record)} /><Badge type="priority" value={priority(record)} /><Badge type="status" value={statusOf(record)} /></div>
     <dl className="sa-detail-grid">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{text(value)}</dd></div>)}</dl>
     <section className="sa-description"><h3>Description</h3><div>{description(record) || <span className="sa-muted">No description provided.</span>}</div></section>
-    {files.length > 0 && <section className="sa-attachments"><h3>Attachments</h3>{files.map((file, index) => { const href = fileUrl(file), name = file.fileName || file.originalName || file.name || 'Attachment', size = fileSize(file.fileSize ?? file.sizeBytes ?? file.size); return <article key={file.attachmentId ?? file.id ?? index}><FiFileText /><div><strong>{name}</strong><small>{text(file.fileType || file.contentType || file.extension)}{size ? ` · ${size}` : ''}{file.uploadedAt ? ` · Uploaded ${dateLabel(file.uploadedAt)}` : ''}</small></div>{href ? <div className="sa-file-actions"><a className="sa-button sa-button--small" href={href} target="_blank" rel="noreferrer">View</a><a className="sa-button sa-button--small" href={href} download={name}><FiDownload /> Download</a></div> : <small className="sa-file-unavailable">File unavailable</small>}</article> })}</section>}
+    {files.length > 0 && <section className="sa-attachments"><h3>Attachments</h3>{files.map((file, index) => { const href = fileUrl(file), name = file.fileName || file.originalName || file.name || 'Attachment', size = fileSize(file.fileSize ?? file.sizeBytes ?? file.size); return <article key={file.attachmentId ?? file.id ?? index}><FiFileText /><div><strong>{name}</strong><small>{text(file.fileType || file.contentType || file.extension)}{size ? ` · ${size}` : ''}{file.uploadedAt ? ` · Uploaded ${dateLabel(file.uploadedAt)}` : ''}</small></div>{href && (file.downloadUrl || file.viewUrl) ? <div className="sa-file-actions"><button type="button" className="sa-button sa-button--small" onClick={() => openAttachment(file, true)}>View</button><button type="button" className="sa-button sa-button--small" onClick={() => openAttachment(file, false)}><FiDownload /> Download</button></div> : href ? <div className="sa-file-actions"><a className="sa-button sa-button--small" href={href} target="_blank" rel="noreferrer">View</a><a className="sa-button sa-button--small" href={href} download={name}><FiDownload /> Download</a></div> : <small className="sa-file-unavailable">File unavailable</small>}</article> })}</section>}
+    {attachmentError && <p role="alert">{attachmentError}</p>}
     {record.source !== 'exam-schedule' && norm(category(record)) === 'examination' && <AnnouncementPrintDocuments announcement={record} />}
     <footer>{record.source === 'exam-schedule' && <Link className="sa-button" to="/student-portal/exams">View Exam Schedule</Link>}
       <button className="sa-button sa-button--primary" onClick={onClose}>Close</button></footer>

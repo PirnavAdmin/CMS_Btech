@@ -406,8 +406,8 @@ export default function UnifiedExamManagement() {
       subjectName: row.subjectName || '',
       subjectCode: row.subjectCode || '',
       faculty: String(row.instructions || '').replace(/^Faculty:\s*/i, ''),
-      maximumMarks: row.maximumMarks ?? 100,
-      passingMarks: row.passingMarks ?? 40,
+      maximumMarks: row.maximumMarks ?? '',
+      passingMarks: row.passingMarks ?? '',
       examDate: dateOnly(row.examDate),
       startTime: row.startTime || '',
       endTime: row.endTime || '',
@@ -522,7 +522,7 @@ export default function UnifiedExamManagement() {
       savedExamId = isEditing ? editingExam.examId : created?.examId ?? created?.data?.examId
       if (!savedExamId) throw new Error('Examination was created, but the server did not return its ID.')
       for (const subject of subjects) {
-        const scheduleBody = { subjectId: requireId(subject.subjectId, 'subject'), sectionId: draft.sectionId ? Number(draft.sectionId) : null, examDate: subject.examDate, startTime: subject.startTime, endTime: subject.endTime, instructions: subject.faculty ? `Faculty: ${subject.faculty}` : null, status }
+        const scheduleBody = { subjectId: requireId(subject.subjectId, 'subject'), sectionId: draft.sectionId ? Number(draft.sectionId) : null, examDate: subject.examDate, startTime: subject.startTime, endTime: subject.endTime, maximumMarks: subject.maximumMarks === '' ? null : Number(subject.maximumMarks), passingMarks: subject.passingMarks === '' ? null : Number(subject.passingMarks), instructions: subject.faculty ? `Faculty: ${subject.faculty}` : null, status }
         const scheduleUrl = `exams/${savedExamId}/schedules${subject.scheduleId ? `/${requireId(subject.scheduleId, 'schedule')}` : ''}`
         await call(scheduleUrl, { method: subject.scheduleId ? 'PUT' : 'POST', body: scheduleBody })
       }
