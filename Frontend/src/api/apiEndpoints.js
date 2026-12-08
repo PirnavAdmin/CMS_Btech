@@ -4,7 +4,7 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
-import { getAccessToken, getAuthStorage, getRefreshToken, signOut } from '../auth/auth'
+import { getAccessToken, getAuthStorage, getRefreshToken, includesSuperAdmin, signOut } from '../auth/auth'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
 
 if (typeof window !== 'undefined' && window.localStorage) {
@@ -719,10 +719,11 @@ async function readExportFile(url) {
 }
 
 const normalizeFrontendRole = (roleValue) => {
-  const rawRole = Array.isArray(roleValue) ? roleValue.find(role => ['super_admin','superadmin','admin','college_admin','collegeadmin'].includes(String(role).trim().toLowerCase().replace(/[\s-]+/g, '_'))) || roleValue[0] : roleValue
+  if (includesSuperAdmin(roleValue)) return 'super_admin'
+  const rawRole = Array.isArray(roleValue) ? roleValue.find(role => ['admin','college_admin','collegeadmin'].includes(String(role).trim().toLowerCase().replace(/[\s-]+/g, '_'))) || roleValue[0] : roleValue
   const normalized = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 
-  if (['admin', 'college_admin', 'super_admin', 'collegeadmin', 'superadmin'].includes(normalized)) {
+  if (['admin', 'college_admin', 'collegeadmin'].includes(normalized)) {
     return 'admin'
   }
 

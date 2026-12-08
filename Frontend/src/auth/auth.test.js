@@ -38,7 +38,7 @@ test('SuperAdmin remains distinct and can select colleges despite a college in t
   try {
     const claims = { 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': ['SuperAdmin', 'Admin'] }
     const token = `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`
-    signIn(['SuperAdmin'], token, '', false, { collegeId: 1 })
+    signIn('', token, '', false, { collegeId: 1 })
     window.localStorage.setItem('pirnav_academic_context', JSON.stringify({ collegeId: '8' }))
     assert.equal(getUserRole(), 'super_admin')
     assert.equal(getUserCollegeId(), '')
