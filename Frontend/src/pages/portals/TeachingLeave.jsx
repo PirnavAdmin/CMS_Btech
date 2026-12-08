@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FiAlertCircle, FiCalendar, FiCheck, FiCheckCircle, FiChevronDown, FiChevronUp, FiClock, FiDownload, FiEye, FiFileText, FiInfo, FiPaperclip, FiPlus, FiPrinter, FiSearch, FiUser, FiX } from 'react-icons/fi'
 import { PortalDialog } from '../../components/portals/PortalUI.jsx'
@@ -58,6 +58,7 @@ export default function TeachingLeave({ summaryTarget }) {
   const [toast, setToast] = useState('')
   const [form, setForm] = useState({ typeId: '', policyId: '', from: '', to: '', reason: '', substituteFaculty: '', workloadArrangement: '', documentName: '' })
   const [formErrors, setFormErrors] = useState({})
+  const applyFormRef = useRef(null)
 
   const showToastMsg = message => {
     setToast(message)
@@ -144,8 +145,24 @@ export default function TeachingLeave({ summaryTarget }) {
   const handleSubmitApplication = async event => {
     event.preventDefault()
     const days = leaveDays(form.from, form.to)
-    if (!form.typeId || !form.policyId || !form.from || !form.to || days <= 0 || form.reason.trim().length < 10) {
-      setFormErrors({ submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 10 characters.' })
+    const reasonTooShort = form.reason.trim().length < 10
+    const invalidField = !form.policyId
+      ? '[name="policyId"]'
+      : !form.from
+        ? '[name="from"]'
+        : !form.to || days <= 0
+          ? '[name="to"]'
+          : !form.typeId
+            ? '[name="typeId"]'
+            : reasonTooShort ? '[name="reason"]' : null
+    if (invalidField) {
+      setFormErrors({
+        submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 10 characters.',
+        ...(reasonTooShort ? { reason: 'Enter at least 10 characters for the leave reason.' } : {}),
+      })
+      const firstInvalid = applyFormRef.current?.querySelector(invalidField)
+      firstInvalid?.focus({ preventScroll: true })
+      firstInvalid?.scrollIntoView({ block: 'center', behavior: 'smooth' })
       return
     }
     setActionBusy(true)
@@ -567,19 +584,19 @@ export default function TeachingLeave({ summaryTarget }) {
           title="Apply For Faculty Leave"
           onClose={() => setShowApplyModal(false)}
         >
-          <form className="tl-apply-form" onSubmit={handleSubmitApplication}>
+          <form ref={applyFormRef} className="tl-apply-form" onSubmit={handleSubmitApplication} noValidate>
             <div className="tl-dialog-subtitle">
               <span>{facultyName} · {facultyDept}</span>
               <span className="tl-policy-tag">{policies.find(policy => policy.id === form.policyId)?.name || 'Select an active policy'}</span>
             </div>
-            {formErrors.submit && <p className="tl-field-error" role="alert">{formErrors.submit}</p>}
-            <div className="tl-form-group"><label>Academic leave policy *</label><select value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
-            <div className="tl-form-group"><label>Leave dates *</label><div className="tl-date-fields"><input aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required /><input aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required /></div><span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span></div>
+            <div className="tl-form-group"><label>Academic leave policy *</label><select name="policyId" value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
+            <div className="tl-form-group"><label>Leave dates *</label><div className="tl-date-fields"><input name="from" aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required /><input name="to" aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required /></div><span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span></div>
 
             {/* Leave Category Selector */}
             <div className="tl-form-group">
               <label>Leave Category *</label>
               <select
+                name="typeId"
                 value={form.typeId}
                 onChange={e => setForm({ ...form, typeId: e.target.value })}
                 required
@@ -621,13 +638,26 @@ export default function TeachingLeave({ summaryTarget }) {
             <div className="tl-form-group">
               <label>Reason for Leave *</label>
               <textarea
+                name="reason"
                 rows={3}
                 placeholder="Provide a clear explanation for this leave application..."
                 value={form.reason}
-                onChange={e => setForm({ ...form, reason: e.target.value })}
+                onChange={e => {
+                  const reason = e.target.value
+                  setForm(current => ({ ...current, reason }))
+                  setFormErrors(current => {
+                    const next = { ...current }
+                    if (reason.trim().length >= 10) delete next.reason
+                    if (next.submit && reason.trim().length >= 10) delete next.submit
+                    return next
+                  })
+                }}
                 required
+                aria-invalid={Boolean(formErrors.reason)}
+                aria-describedby={formErrors.reason ? 'tl-reason-error tl-reason-hint' : 'tl-reason-hint'}
               />
-              {formErrors.reason && <span className="tl-field-error">{formErrors.reason}</span>}
+              {formErrors.reason && <span id="tl-reason-error" className="tl-field-error">{formErrors.reason}</span>}
+              <span id="tl-reason-hint" className="tl-field-hint">Minimum 10 characters (currently {form.reason.trim().length}/10).</span>
             </div>
 
             {/* Attachment File Input */}
@@ -646,6 +676,7 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Form Actions */}
+            {formErrors.submit && <p className="tl-field-error tl-submit-error" role="alert">{formErrors.submit}</p>}
             <div className="portal-actions">
               <button
                 type="button"

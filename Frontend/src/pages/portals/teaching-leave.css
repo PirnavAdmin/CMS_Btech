@@ -1048,6 +1048,10 @@
   font-weight: 600;
 }
 
+.tl-apply-form > .tl-submit-error {
+  margin: 0;
+}
+
 .tl-field-hint {
   font-size: 11px;
   color: var(--text-muted);
