@@ -854,7 +854,7 @@ export async function fetchStaffPortalSnapshot({ monthKey = monthKeyOf() } = {})
     ? extractRows(docsRes.value).map(doc => ({
         id: String(doc.facultyDocumentId ?? doc.id),
         name: doc.documentName || doc.originalFileName || doc.fileName || 'Document',
-        type: doc.documentType || 'Other',
+        type: doc.documentType || doc.documentCategory || doc.category || doc.type || 'Other',
         fileName: doc.originalFileName || doc.fileName || '',
         fileUrl: doc.fileUrl ? apiAssetUrl(doc.fileUrl) : doc.filePath ? apiAssetUrl(doc.filePath) : '',
         fileSize: doc.fileSize ? `${(Number(doc.fileSize) / (1024 * 1024)).toFixed(2)} MB` : '—',
