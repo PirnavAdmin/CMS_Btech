@@ -4,7 +4,8 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
-import { getAccessToken, getAuthStorage, getRefreshToken, includesSuperAdmin, signOut } from '../auth/auth'
+import { getAccessToken, getAuthStorage, getRefreshToken, normalizeUserRole, signOut } from '../auth/auth'
+import { normalizeLoginSession } from '../auth/loginSession.js'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
 
 if (typeof window !== 'undefined' && window.localStorage) {
@@ -718,20 +719,6 @@ async function readExportFile(url) {
   return result
 }
 
-const normalizeFrontendRole = (roleValue) => {
-  if (includesSuperAdmin(roleValue)) return 'super_admin'
-  const rawRole = Array.isArray(roleValue) ? roleValue.find(role => ['admin','college_admin','collegeadmin'].includes(String(role).trim().toLowerCase().replace(/[\s-]+/g, '_'))) || roleValue[0] : roleValue
-  const normalized = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
-
-  if (['admin', 'college_admin', 'collegeadmin'].includes(normalized)) {
-    return 'admin'
-  }
-
-  if (['principal','hod','accountant','librarian','non_teaching','non_teaching_staff'].includes(normalized)) return 'staff'
-
-  return normalized || 'student'
-}
-
 export async function login({ identifier, password, rememberMe = false }) {
   if (!hasConfiguredAuthLoginUrl) {
     throw new AuthRequestError('Sign in is temporarily unavailable. Please try again later.')
@@ -764,18 +751,16 @@ export async function login({ identifier, password, rememberMe = false }) {
   const data = body?.data
   if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldnâ€™t complete sign in. Please try again.')
 
-  const roleValue = data.roles ?? data.role
+  const session = normalizeLoginSession(body)
+  const roles = session.roles.map(normalizeUserRole)
+  const primaryRole = normalizeUserRole(session.primaryRole) || (roles.includes('admin') ? 'admin' : roles[0]) || 'student'
   return {
-    ...data,
-    roles: Array.isArray(roleValue) ? roleValue : roleValue ? [roleValue] : [],
+    ...session,
+    primaryRole,
     user: {
-      id: data.userId,
-      name: data.fullName,
-      role: normalizeFrontendRole(roleValue),
-      designation: data.designation || undefined,
-      collegeId: data.collegeId,
-      mustChangePassword: data.mustChangePassword,
-      profileCompleted: data.profileCompleted !== false,
+      ...session.user,
+      role: primaryRole,
+      primaryRole,
     },
   }
 }

@@ -16,7 +16,7 @@ export const platformNavigation = [
   ['academic_settings', 'Platform Settings'],
 ].map(([id, label, path]) => ({
   ...MODULE_BY_ID[id], label, path: path ?? MODULE_BY_ID[id].path,
-  roles: ['super_admin', 'admin'], children: [],
+  roles: ['super_admin'], children: [],
   aliases: id === 'colleges' ? [] : MODULE_BY_ID[id].aliases,
 }))
 

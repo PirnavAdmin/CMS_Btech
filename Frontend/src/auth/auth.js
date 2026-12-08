@@ -244,13 +244,15 @@ export function signOut() {
 }
 
 export function getUserRole() {
-  const localStore = safeStorage('localStorage')
-  const sessionStore = safeStorage('sessionStorage')
-  const storedRole = readStorageValue(localStore, ROLE_STORAGE_KEY) || readStorageValue(sessionStore, ROLE_STORAGE_KEY)
-  const normalizedRole = normalizeStoredRole(storedRole) || tokenRole()
+  const storage = getAuthStorage()
+  const storedRole = readStorageValue(storage, ROLE_STORAGE_KEY)
+  const storedPortalRole = normalizeStoredRole(storedRole)
+  const claimedRole = !storedPortalRole || storedPortalRole === 'admin' ? tokenRole() : ''
+  // Earlier sign-ins stored some Super Admin sessions as College Admin.
+  const normalizedRole = claimedRole === 'super_admin' ? claimedRole : storedPortalRole || claimedRole
 
-  if (storedRole && storedRole !== normalizedRole && localStore) {
-    localStore.setItem(ROLE_STORAGE_KEY, normalizedRole)
+  if (storedRole && storedRole !== normalizedRole) {
+    storage?.setItem(ROLE_STORAGE_KEY, normalizedRole)
   }
 
   return normalizedRole || null
