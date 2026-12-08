@@ -60,7 +60,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
     }
   }, [showCollegeBrand, selectedCollegeId, collegeLogoUrl])
   const groups = useMemo(() => {
-    if (status === 'ready' && access?.isSuperAdmin === true && ['admin', 'super_admin'].includes(userRole)) {
+    if (status === 'ready' && access?.isSuperAdmin === true && userRole === 'super_admin') {
       return [{ id: 'platform', label: 'Platform', items: platformNavigation }]
     }
     const modules = userRole === 'admin' ? MODULE_REGISTRY.map(entry => entry.id === 'academic_settings' ? { ...entry, navigation: true, label: 'Global Settings' } : entry) : MODULE_REGISTRY

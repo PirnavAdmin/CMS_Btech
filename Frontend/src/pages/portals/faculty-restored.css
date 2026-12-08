@@ -24,7 +24,7 @@
 #root .portal-shell .fsa-table button { min-height:30px; padding:6px 10px; font-size:11px; }
 #root .portal-shell .tl-container { gap:14px; }
 #root .portal-shell .tl-summary-card { padding:14px; }
-#root .portal-shell .tl-quotas-section { padding:14px; }
+#root .portal-shell .tl-quotas-section { width:100%; min-width:0; padding:0; }
 #root .portal-shell .tm-statistics article { padding:10px 14px; }
 #root .portal-shell .tm-register .tm-table-scroll { max-height:none; }
 @media(max-width:650px){ #root .portal-shell :is(.restored-faculty-page,.fa-attendance-page,.fsa-page,.fc-page) h1 { font-size:22px; } }

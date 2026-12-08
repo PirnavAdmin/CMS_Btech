@@ -340,21 +340,11 @@ export default function TeachingLeave({ summaryTarget }) {
                   <span>Total: <strong>{b.entitled}</strong></span>
                 </div>
 
-                <div className="tl-quota-footer">
-                  <small className="tl-quota-desc">{b.description}</small>
-                  <button
-                    type="button"
-                    className="tl-btn-quick-apply"
-                    onClick={() => {
-                      setForm(prev => ({ ...prev, typeId: b.id }))
-                      setFormErrors({})
-                      setShowApplyModal(true)
-                    }}
-                    title={`Apply for ${b.name}`}
-                  >
-                    Apply {b.code}
-                  </button>
-                </div>
+                {b.description && (
+                  <div className="tl-quota-footer">
+                    <small className="tl-quota-desc">{b.description}</small>
+                  </div>
+                )}
               </div>
             )
           })}
