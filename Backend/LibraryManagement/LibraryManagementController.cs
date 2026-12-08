@@ -154,7 +154,7 @@ public sealed class LibraryManagementController : ControllerBase
             ? "i.issue_id,i.book_id,i.issue_date,i.due_date,i.return_date,i.status,b.author"
             : "i.*,COALESCE(s.student_code,f.faculty_code) AS member_code,COALESCE(s.full_name,f.faculty_name) AS member_name";
         return await _store.Query($"""
-            SELECT {columns},b.title,b.accession_no,
+            SELECT {columns},b.title,{(studentView ? "" : "b.author,")}b.accession_no,
             CASE WHEN i.status='ISSUED' AND i.due_date<CURDATE() THEN 'OVERDUE' ELSE i.status END AS effective_status,
             CASE WHEN i.status IN ('ISSUED','OVERDUE','RETURNED') THEN GREATEST(DATEDIFF(COALESCE(i.return_date,CURDATE()),i.due_date),0) ELSE 0 END AS overdue_days
             FROM library_issues i

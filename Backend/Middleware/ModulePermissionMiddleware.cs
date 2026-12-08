@@ -288,6 +288,13 @@ public sealed class ModulePermissionMiddleware
                 module == "colleges" && action == "view" &&
                 IsCollegeMetadataRead(context.Request.Method, path))
                 granted = 1;
+            // Faculty can read their own loans through a controller that resolves
+            // the active faculty record from the authenticated user and enforces
+            // college scope. This does not grant access to library management APIs.
+            if (roleCodes.Contains("FACULTY") && module == "library" &&
+                HttpMethods.IsGet(context.Request.Method) &&
+                path.Equals("/api/v1/library/my-issues", StringComparison.OrdinalIgnoreCase))
+                granted = 1;
             if (roleCodes.Contains("LIBRARIAN") && module == "library")
                 granted = 1;
             if (granted != 1)
