@@ -162,15 +162,15 @@ export default function MyAcademics() {
     <section className="my-academics-metrics" aria-label="Academic summary">
       <AcademicMetric icon={FiBookOpen} title="Total Subjects" description="Current semester" tone="blue" value={subjectsLoaded ? subjects.rows.length : null} />
       <AcademicMetric icon={FiAward} title="Total Credits" description="Registered credits" tone="green" value={totalCredits} />
-      <AcademicMetric icon={FiBarChart2} title="Current SGPA"
-        description={history.state === 'loading' ? 'Loading results…' : history.state === 'error' ? 'Could not load results'
-          : currentResult?.sgpa != null ? 'Published result' : 'No published semester SGPA'}
-        tone="purple" value={currentResult?.sgpa} />
       <AcademicMetric icon={FiCalendar} title="Attendance"
         description={attendance.state === 'loading' ? 'Loading attendance…' : attendance.state === 'error'
           ? <button type="button" onClick={() => setAttendanceAttempt(value => value + 1)}>Retry attendance</button>
           : attendance.value != null ? 'This semester' : scope ? 'No attendance recorded this semester' : 'Current semester'}
         tone="orange" value={attendance.value} />
+      <AcademicMetric icon={FiBarChart2} title="Current SGPA"
+        description={history.state === 'loading' ? 'Loading results…' : history.state === 'error' ? 'Could not load results'
+          : currentResult?.sgpa != null ? 'Published result' : 'No published semester SGPA'}
+        tone="purple" value={currentResult?.sgpa} />
     </section>
     <section className="my-academics-card my-academics-subjects" aria-labelledby="subject-details-title">
       <header className="my-academics-section-header">
