@@ -35,6 +35,7 @@ import * as pageDependency25 from '../../services/subjectService'
 import * as pageDependency26 from '../../utils/facultyAttendance'
 import { exportToExcelXml } from '../../utils/exportUtils'
 import { expandSubjectMappings } from '../../utils/subjectApiData.js'
+import { accessGovernance } from '../../services/accessGovernanceService.js'
 import './FacultyManagement.css'
 
 // FacultyApiPanels screen and private helpers.
@@ -1351,9 +1352,9 @@ const { showSuccess, showError } = pageDependency15
 const PAGE_SIZE = 5
 const WORKLOAD_LIMITS = { under: 12, normal: 20 }
 const statuses = ['Working', 'On Leave', 'Resigned', 'Retired']
-const teachingDesignations = ['Professor', 'Associate Professor', 'Assistant Professor', 'Senior Lecturer', 'Lecturer', 'Visiting Faculty', 'Guest Faculty', 'HOD', 'Dean']
-const nonTeachingDesignations = ['Librarian', 'Assistant Librarian', 'Lab Assistant', 'Lab Technician', 'System Administrator', 'Network Administrator', 'Accountant', 'Administrative Officer', 'Office Assistant', 'Junior Assistant', 'Store Keeper', 'Technical Assistant', 'Clerk', 'Attender']
-const designations = [...teachingDesignations, ...nonTeachingDesignations]
+const teachingDesignations = []
+const nonTeachingDesignations = []
+const designations = []
 const employmentTypes = ['Permanent', 'Contract', 'Visiting', 'Guest']
 
 const getStoredDesignations = () => {
@@ -1361,7 +1362,7 @@ const getStoredDesignations = () => {
     const saved = localStorage.getItem('pirnav_erp_rbac_designations_clean_v1')
     if (saved) {
       const parsed = JSON.parse(saved)
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed
       }
     }
@@ -1369,25 +1370,26 @@ const getStoredDesignations = () => {
   return []
 }
 
-const getDesignationOptions = (category) => {
-  const stored = getStoredDesignations()
+const getDesignationOptions = (category, source = getStoredDesignations()) => {
+  const stored = source
+  const isActive = d => !['inactive', 'disabled', 'deleted'].includes(String(d.status ?? 'Active').trim().toLowerCase())
   const customTeaching = stored
-    .filter(d => d.status !== 'Inactive' && (d.category === 'Teaching' || d.category === 'Academic' || !d.category))
+    .filter(d => isActive(d) && (d.category === 'Teaching' || d.category === 'Academic' || !d.category))
     .map(d => d.title || d.name)
     .filter(Boolean)
   const customNonTeaching = stored
-    .filter(d => d.status !== 'Inactive' && (d.category === 'Non-Teaching' || d.category === 'Administrative' || d.category === 'Technical' || d.category === 'Other'))
+    .filter(d => isActive(d) && (d.category === 'Non-Teaching' || d.category === 'Administrative' || d.category === 'Technical' || d.category === 'Other'))
     .map(d => d.title || d.name)
     .filter(Boolean)
 
   if (category === 'Teaching') {
-    return [...new Set([...customTeaching, ...teachingDesignations])]
+    return [...new Set(customTeaching)]
   }
   if (category === 'Non-Teaching') {
-    return [...new Set([...customNonTeaching, ...nonTeachingDesignations])]
+    return [...new Set(customNonTeaching)]
   }
-  const allStored = stored.filter(d => d.status !== 'Inactive').map(d => d.title || d.name).filter(Boolean)
-  return [...new Set([...allStored, ...teachingDesignations, ...nonTeachingDesignations])]
+  const allStored = stored.filter(isActive).map(d => d.title || d.name).filter(Boolean)
+  return [...new Set(allStored)]
 }
 
 // employeeCategory is a UI-only value in the current API. Always derive it
@@ -1603,11 +1605,17 @@ const validEmail = value => {
     && !['co', 'cm'].includes(labels[labels.length - 1].toLowerCase())
 }
 
-function validateEmployee(data, rows, { sections: formSections = sections, basicTeaching = false, employeeLabel = 'Faculty' } = {}) {
+function validateEmployee(data, rows, { sections: formSections = sections, basicTeaching = false, employeeLabel = 'Faculty', designationOptions = [] } = {}) {
   const errors = {}
   formSections.forEach(section => section.fields.forEach(([key, label, type, required]) => {
     if (required && !(basicTeaching && optionalTeachingCreateFields.has(key)) && !String(data[key] ?? '').trim()) errors[key] = label + ' is required.'
-    if (data[key] && Array.isArray(type) && !type.includes(data[key])) errors[key] = 'Select a valid ' + label.toLowerCase() + '.'
+    if (data[key] && Array.isArray(type)) {
+      const acceptedValues = key === 'designation' ? designationOptions : type
+      const selected = String(data[key]).trim().toLocaleLowerCase()
+      if (!acceptedValues.some(value => String(value).trim().toLocaleLowerCase() === selected)) {
+        errors[key] = 'Select a valid ' + label.toLowerCase() + '.'
+      }
+    }
   }))
   if (['Others', 'Other'].includes(data.employeeCategory) && !String(data.employeeCategoryOther || '').trim()) errors.employeeCategoryOther = 'Specify the employee category.'
   if (!data.employeeId) errors.employeeId = `${employeeLabel} Code is required.`
@@ -1630,14 +1638,16 @@ function validateEmployee(data, rows, { sections: formSections = sections, basic
   if (address && !/^[A-Za-z0-9\s,./#'()\-]+$/.test(address)) errors.address = 'Address contains unsupported characters.'
   return errors
 }
-const validateTeachingFaculty = (data, rows, basicCreate = false) => validateEmployee(data, rows, {
+const validateTeachingFaculty = (data, rows, basicCreate = false, designationOptions = []) => validateEmployee(data, rows, {
   sections: teachingFacultyFormSections,
   basicTeaching: basicCreate,
   employeeLabel: 'Faculty',
+  designationOptions,
 })
-const validateNonTeachingStaff = (data, rows) => validateEmployee(data, rows, {
+const validateNonTeachingStaff = (data, rows, _basicCreate = false, designationOptions = []) => validateEmployee(data, rows, {
   sections: nonTeachingStaffFormSections,
   employeeLabel: 'Staff',
+  designationOptions,
 })
 
 function Avatar({ faculty, large = false }) {
@@ -2218,7 +2228,7 @@ function FacultyDocumentsForm({ documents = {}, onChange }) {
     </div>
   )
 }
-function Field({ field, data, errors, update, native = false, collegeOptions = [], departmentOptions = [], departmentLoading = false, departmentLoadError = '', touched = {}, liveErrors = {}, markTouched }) {
+function Field({ field, data, errors, update, native = false, collegeOptions = [], departmentOptions = [], departmentLoading = false, departmentLoadError = '', designationOptions = [], touched = {}, liveErrors = {}, markTouched }) {
   const [key, label, type, required] = field
   const id = 'fm-' + key
   const isNonTeaching = data.employeeCategory === 'Non-Teaching'
@@ -2266,7 +2276,7 @@ function Field({ field, data, errors, update, native = false, collegeOptions = [
     <>
       <div className={'fm-field ' + (type === 'textarea' ? 'fm-wide' : '') + (key === 'gender' ? ' fm-gender' : '')}><label htmlFor={Array.isArray(type) && !native ? undefined : id}>{displayLabel}{required && <span className="fm-required" aria-hidden="true"> *</span>}</label>
         {type === 'college' || type === 'department' ? <SearchableSelect menuPlacement="bottom" label={displayLabel} value={data[key] || ''} options={type === 'college' ? collegeOptions : departmentOptions} onChange={value => update(key, value)} required={required} error={Boolean(errors[key])} placeholder={departmentLoading && type === 'department' ? 'Loading departments...' : 'Select ' + displayLabel.toLowerCase()} noOptionsMessage={type === 'department' ? (departmentLoading ? 'Loading departments...' : departmentLoadError || `No active ${departmentLabel} are available for this college.`) : 'No matching options found.'} /> : Array.isArray(type) ? (() => {
-          const effectiveOptions = key === 'designation' ? getDesignationOptions(data.employeeCategory) : type
+          const effectiveOptions = key === 'designation' ? designationOptions : type
           return native ? <ProjectSelect {...props}><option value="">Select {displayLabel.toLowerCase()}</option>{effectiveOptions.map(value => <option key={value}>{value}</option>)}</ProjectSelect> : <SearchableSelect placement="bottom" label={displayLabel} value={data[key] || ''} options={effectiveOptions} onChange={value => update(key, value)} required={required} error={Boolean(errors[key])} placeholder={'Select ' + displayLabel.toLowerCase()} hideSearch />
         })() : type === 'textarea' ? <textarea {...props} rows={2} /> : <input {...props} type={type === 'readonly' ? 'text' : type} placeholder={['email', 'personalEmail'].includes(key) ? 'name@gmail.com' : undefined} readOnly={type === 'readonly'} max={type === 'date' ? today() : key === 'passingYear' ? new Date().getFullYear() : key === 'weeklyHours' ? 60 : type === 'number' ? 80 : undefined} min={key === 'joiningDate' ? joiningDateMinimum(data.dob) : key === 'passingYear' ? 1950 : type === 'number' ? 0 : undefined} step={key === 'passingYear' ? 1 : type === 'number' ? 0.5 : undefined} inputMode={type === 'tel' || key === 'pincode' ? 'numeric' : undefined} />}
         {fieldError && <small id={id + '-error'} className="fm-field-error" role="alert">{fieldError}</small>}
@@ -2412,7 +2422,7 @@ const getNextFacultyCode = (list = [], collegeId, collegeOptions = [], isNonTeac
   return `${prefix}${String(nextSeq).padStart(3, '0')}`
 }
 
-function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOptions = [], departmentOptions = [], departmentLoading = false, departmentLoadError = '', selectedCollegeId = '', saving, saveError = '' }) {
+function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOptions = [], departmentOptions = [], departmentLoading = false, departmentLoadError = '', designationOptions = [], selectedCollegeId = '', saving, saveError = '' }) {
   const defaultCollegeId = initial?.collegeId || selectedCollegeId || collegeOptions[0]?.value || ''
   const isInitialNonTeaching = staffType ? staffType === 'Non-Teaching' : (initial?.employeeCategory || initial?.employee_category) === 'Non-Teaching'
   const [data, setData] = useState(() => {
@@ -2443,7 +2453,9 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
     fields: section.fields.map(field => basicTeaching && optionalTeachingCreateFields.has(field[0])
       ? [field[0], field[1], field[2], false] : field),
   }))
-  const validate = data.employeeCategory === 'Non-Teaching' ? validateNonTeachingStaff : validateTeachingFaculty
+  const validate = data.employeeCategory === 'Non-Teaching'
+    ? (value, rows, basicCreate) => validateNonTeachingStaff(value, rows, basicCreate, designationOptions)
+    : (value, rows, basicCreate) => validateTeachingFaculty(value, rows, basicCreate, designationOptions)
   const liveErrors = useMemo(() => validate(clean(data), faculty, basicTeaching), [data, faculty, basicTeaching, validate])
   useEffect(() => {
     // Keep displayed errors current, but leave a field cleared while the user
@@ -2589,7 +2601,7 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
             {section ? (
               <div className="fm-form-grid">
                 {section.fields.map(field => (
-                  <Field key={field[0]} field={field[0] === 'employeeCategory' && ['Teaching', 'Non-Teaching'].includes(initial.employeeCategory) ? [field[0], field[1], 'readonly', field[3]] : field} data={data} errors={errors} update={update} collegeOptions={collegeOptions} departmentOptions={formDepartmentOptions} departmentLoading={departmentLoading} departmentLoadError={departmentLoadError} touched={touched} liveErrors={liveErrors} markTouched={markTouched} />
+                  <Field key={field[0]} field={field[0] === 'employeeCategory' && ['Teaching', 'Non-Teaching'].includes(initial.employeeCategory) ? [field[0], field[1], 'readonly', field[3]] : field} data={data} errors={errors} update={update} collegeOptions={collegeOptions} departmentOptions={formDepartmentOptions} departmentLoading={departmentLoading} departmentLoadError={departmentLoadError} designationOptions={designationOptions} touched={touched} liveErrors={liveErrors} markTouched={markTouched} />
                 ))}
               </div>
             ) : (
@@ -2680,6 +2692,29 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState({ department: '', designation: '', employmentType: '', employmentStatus: '' })
   const [page, setPage] = useState(1)
+  const [designationCatalog, setDesignationCatalog] = useState([])
+
+  useEffect(() => {
+    let active = true
+    setDesignationCatalog([])
+    try { localStorage.setItem('pirnav_erp_rbac_designations_clean_v1', '[]') } catch { /* storage may be unavailable */ }
+    if (!selectedCollegeId) return () => { active = false }
+    accessGovernance.bootstrap(selectedCollegeId).then(data => {
+      if (!active) return
+      const rows = (Array.isArray(data?.designations) ? data.designations : []).map(row => ({
+        ...row,
+        title: row.title ?? row.name ?? row.designationName ?? '',
+        status: row.status ?? 'Active',
+      }))
+      setDesignationCatalog(rows)
+      try { localStorage.setItem('pirnav_erp_rbac_designations_clean_v1', JSON.stringify(rows)) } catch { /* ignore */ }
+    }).catch(() => {
+      if (!active) return
+      setDesignationCatalog([])
+      try { localStorage.setItem('pirnav_erp_rbac_designations_clean_v1', '[]') } catch { /* ignore */ }
+    })
+    return () => { active = false }
+  }, [selectedCollegeId])
 
   const [assignmentId, setAssignmentId] = useState(null)
   const [collegeOptions, setCollegeOptions] = useState([])
@@ -2821,7 +2856,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const nonTeachingFaculty = useMemo(() => faculty.filter(f => employeeCategoryOf(f) === 'Non-Teaching'), [faculty])
   const activeCategory = staffType || selectedCategory || 'Teaching'
   const categoryFaculty = activeCategory === 'Non-Teaching' ? nonTeachingFaculty : teachingFaculty
-  const currentDesignations = useMemo(() => getDesignationOptions(activeCategory), [activeCategory])
+  const currentDesignations = useMemo(() => getDesignationOptions(activeCategory, designationCatalog), [activeCategory, designationCatalog])
 
   const listed = faculty.find(item => (String(item.id) === String(targetId) || String(item.facultyId) === String(targetId) || String(item.employeeId) === String(targetId)) && (!staffType || employeeCategoryOf(item) === staffType))
   // The directory route must never render an old detail record. This can occur
@@ -2962,6 +2997,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
           departmentOptions={departmentOptions}
           departmentLoading={departmentLoading}
           departmentLoadError={departmentLoadError}
+          designationOptions={getDesignationOptions(defaultNewCategory, designationCatalog)}
           selectedCollegeId={selectedCollegeId}
           saving={saving}
           saveError={loadError}
@@ -2975,6 +3011,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
             departmentOptions={departmentOptions}
             departmentLoading={departmentLoading}
             departmentLoadError={departmentLoadError}
+            designationOptions={getDesignationOptions(defaultNewCategory, designationCatalog)}
             selectedCollegeId={selectedCollegeId}
             saving={saving}
             saveError={loadError}
