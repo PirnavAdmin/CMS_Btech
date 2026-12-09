@@ -5,7 +5,7 @@ import {
   CreditCard, ClipboardList, RefreshCw, Settings2, ShieldCheck, WalletCards,
 } from 'lucide-react'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
-import { PLATFORM_SIDEBAR_ENTRIES } from '../../config/sidebarNavigation.js'
+import { PLATFORM_WORKSPACE_ENTRIES } from '../../config/sidebarNavigation.js'
 import { DASHBOARD_SOURCES, dateLabel, demoTrend, recentDemoRequests, statusKey, summarizeSubscriptions } from './platformDashboardData.js'
 import './PlatformDashboard.css'
 
@@ -141,7 +141,7 @@ function DemoActivity({ source }) {
 }
 
 export default function PlatformDashboard({ canView }) {
-  const entries = PLATFORM_SIDEBAR_ENTRIES.filter(({ path }) => canView(path))
+  const entries = PLATFORM_WORKSPACE_ENTRIES.filter(({ path }) => canView(path))
   const paths = new Set(entries.map(entry => entry.path))
   const workspaces = Object.keys(DASHBOARD_SOURCES).filter(key => paths.has(DASHBOARD_SOURCES[key].path)).join(',')
   const { sources, loading, failures, loadedAt, refresh } = usePlatformData(workspaces)
