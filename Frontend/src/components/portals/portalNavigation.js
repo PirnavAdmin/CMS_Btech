@@ -34,7 +34,6 @@ export const studentNavigation = [
   ['notifications', 'Announcements'],
   ['fees', 'Fee Management'],
   ['library', 'Library'],
-  ['messages', 'Messages'],
   ['profile', 'My Profile'],
   ['settings', 'Settings'],
 ]
