@@ -33,6 +33,7 @@ const issueStatus = row => {
   return ''
 }
 const formatId = value => value === '' || value == null ? '—' : String(value)
+const formatFine = value => `INR ${Number(value).toFixed(2)}`
 
 function SummaryCard({ icon: Icon, label, value, tone }) {
   return <article className={`faculty-library__summary faculty-library__summary--${tone}`}>
@@ -47,6 +48,7 @@ export default function FacultyLibraryPage() {
 
 export function FacultyLibraryDashboard() {
   const [issues, setIssues] = useState([])
+  const [fineIssueIds, setFineIssueIds] = useState(() => new Set())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -63,18 +65,28 @@ export function FacultyLibraryDashboard() {
       const identity = await teachingService.getSelfAttendanceIdentity()
       if (signal.aborted) return
       if (String(identity.collegeId) !== String(collegeId)) throw new Error('Your faculty account changed. Reload Library.')
-      const [issueRows, bookRows] = await Promise.all([
+      const [issueRows, bookRows, fineRows] = await Promise.all([
         list('library/my-issues', { collegeId, pageSize: 200 }),
         list('library/books', { collegeId, pageSize: 200 }),
+        list('library/my-fines', { collegeId, pageSize: 200 }),
       ])
       if (signal.aborted) return
       const bookMap = new Map(bookRows.map(record).map(book => [String(book.bookId ?? book.id), book]))
+      const finesByIssue = new Map()
+      fineRows.map(record).forEach(fine => {
+        const issueId = fine.issueId ?? fine.issue_id
+        const amount = Number(fine.fineAmount ?? fine.fine_amount)
+        if (issueId == null || !Number.isFinite(amount) || amount <= 0) return
+        const key = String(issueId)
+        finesByIssue.set(key, (finesByIssue.get(key) || 0) + amount)
+      })
       const ownIssues = issueRows.map(record).filter(row => {
         const memberType = cleanText(row.memberType).toLowerCase()
         const ownerId = row.profileId ?? row.facultyId
         return (!memberType || memberType === 'faculty') && (ownerId == null || String(ownerId) === String(identity.facultyId))
       }).map(row => {
         const book = bookMap.get(String(bookIdOf(row))) || {}
+        const fineAmount = finesByIssue.get(String(row.issueId ?? row.issue_id))
         return {
           ...row,
           bookId: bookIdOf(row),
@@ -85,9 +97,12 @@ export function FacultyLibraryDashboard() {
           dueDate: row.dueDate ?? row.due_date,
           returnDate: row.returnDate ?? row.return_date,
           displayStatus: issueStatus(row),
+          fineApplied: fineAmount != null,
+          fineAmount: fineAmount ?? null,
         }
       }).filter(row => row.displayStatus)
       setIssues(ownIssues)
+      setFineIssueIds(new Set(ownIssues.filter(row => row.fineApplied).map(row => String(row.issueId ?? row.issue_id))))
     } catch (loadError) {
       if (!signal.aborted) setError(loadError?.message || 'Library records could not be loaded. Please retry.')
     } finally {
@@ -111,14 +126,14 @@ export function FacultyLibraryDashboard() {
   const visibleIssues = useMemo(() => {
     const needle = search.trim().toLowerCase()
     return issues.filter(row => {
-      const matchesFilter = filter === 'all' || row.displayStatus.toLowerCase() === filter
+      const matchesFilter = filter === 'all' || (filter === 'fines' ? row.fineApplied : row.displayStatus.toLowerCase() === filter)
       const matchesSearch = !needle || [row.title, row.author, row.bookId, row.accessionNo].some(value => cleanText(value).toLowerCase().includes(needle))
       return matchesFilter && matchesSearch
     })
   }, [issues, filter, search])
 
   const filterOptions = [
-    ['all', 'All books'], ['issued', 'Currently issued'], ['returned', 'Returned'], ['overdue', 'Overdue'],
+    ['all', 'All books'], ['issued', 'Currently issued'], ['returned', 'Returned'], ['overdue', 'Overdue'], ['fines', 'Fines'],
   ]
 
   return <main className="portal-page faculty-library">
@@ -144,12 +159,13 @@ export function FacultyLibraryDashboard() {
 
       {error ? <div className="faculty-library__message faculty-library__message--error" role="alert"><FiAlertCircle aria-hidden="true" /><span>{error}</span><button className="erp-btn erp-btn--secondary" type="button" onClick={() => setRetry(value => value + 1)}><FiRefreshCw aria-hidden="true" /> Retry</button></div>
         : loading ? <div className="faculty-library__message" role="status">Loading your borrowed books…</div>
-          : issues.length === 0 ? <div className="faculty-library__message faculty-library__message--empty"><FiBookOpen aria-hidden="true" /><strong>No books have been borrowed</strong><span>Your borrowed book records will appear here.</span></div>
+          : filter === 'fines' && fineIssueIds.size === 0 ? <div className="faculty-library__message faculty-library__message--empty"><FiBookOpen aria-hidden="true" /><strong>No fines found</strong><span>No fines have been recorded for your borrowed books.</span></div>
+            : issues.length === 0 ? <div className="faculty-library__message faculty-library__message--empty"><FiBookOpen aria-hidden="true" /><strong>No books have been borrowed</strong><span>Your borrowed book records will appear here.</span></div>
             : visibleIssues.length === 0 ? <div className="faculty-library__message faculty-library__message--empty"><FiSearch aria-hidden="true" /><strong>No matching books</strong><span>Try another search or filter.</span></div>
               : <div className="faculty-library__table-wrap" role="region" aria-label="Borrowed books" tabIndex={0}><table className="faculty-library__table">
                 <thead><tr><th scope="col">Book</th><th scope="col">Author</th><th scope="col">Book ID</th><th scope="col">Issue date</th><th scope="col">Due date</th><th scope="col">Return date</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
                 <tbody>{visibleIssues.map(row => <tr key={row.issueId ?? row.id ?? `${row.bookId}-${row.issueDate}`}>
-                  <td><strong>{row.title}</strong>{row.accessionNo && <small>Accession {row.accessionNo}</small>}</td>
+                  <td><strong>{row.title}</strong>{row.accessionNo && <small>Accession {row.accessionNo}</small>}{filter === 'fines' && <small>Fine: {formatFine(row.fineAmount)}</small>}</td>
                   <td>{row.author}</td><td>{formatId(row.bookId)}</td><td>{formatDate(row.issueDate)}</td><td>{formatDate(row.dueDate)}</td><td>{formatDate(row.returnDate)}</td>
                   <td><span className={`faculty-library__status faculty-library__status--${row.displayStatus.toLowerCase()}`}>{row.displayStatus}</span></td>
                   <td><button type="button" className="faculty-library__details-button" onClick={() => setSelected(row)}><FiEye aria-hidden="true" /> View details</button></td>
@@ -163,6 +179,7 @@ export function FacultyLibraryDashboard() {
         <div><dt>Book ID</dt><dd>{formatId(selected.bookId)}</dd></div><div><dt>Issue date</dt><dd>{formatDate(selected.issueDate)}</dd></div>
         <div><dt>Due date</dt><dd>{formatDate(selected.dueDate)}</dd></div><div><dt>Return date</dt><dd>{formatDate(selected.returnDate)}</dd></div>
         <div><dt>Status</dt><dd><span className={`faculty-library__status faculty-library__status--${selected.displayStatus.toLowerCase()}`}>{selected.displayStatus}</span></dd></div>
+        {selected.fineApplied && <div><dt>Fine amount</dt><dd>{formatFine(selected.fineAmount)}</dd></div>}
       </dl>
     </ViewDialog>}
   </main>

@@ -202,7 +202,9 @@ export const LAB_ASSISTANT_PORTAL_MODULES = [
   .concat(buildPortalList([{ id: 'faculty_attendance', category: 'Lab Assistant Portal', name: 'My Attendance',
     description: 'View personal attendance, check in, and check out.' },
     { id: 'faculty_leaves', category: 'Lab Assistant Portal', name: 'Leave Management',
-      description: 'View balances, apply for leave, and cancel pending requests.' }]))
+      description: 'View balances, apply for leave, and cancel pending requests.' },
+    { id: 'notifications', category: 'Lab Assistant Portal', name: 'Announcements',
+      description: 'View official notices and circulars in the Staff Portal.' }]))
 
 export const modulePermissionKey = (module) => module.permissionKey || module.id
 

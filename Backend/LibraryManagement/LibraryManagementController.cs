@@ -210,7 +210,7 @@ public sealed class LibraryManagementController : ControllerBase
               CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
             FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id AND i.college_id=f.college_id
             WHERE f.college_id=@collegeId AND COALESCE(i.member_type,'Student')='Faculty'
-              AND COALESCE(i.profile_id,i.faculty_id)=@facultyId
+              AND COALESCE(i.faculty_id,i.profile_id)=@facultyId
             ORDER BY f.fine_id DESC LIMIT @pageSize OFFSET @offset
             """, new { collegeId = scopedCollegeId, facultyId, pageSize, offset = (page - 1) * pageSize });
     });
