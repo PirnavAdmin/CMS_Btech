@@ -39,10 +39,13 @@
 }
 
 .sidebar--platform .sidebar-brand__copy strong { color: var(--text-primary); }
+.sidebar--platform .sidebar-navigation { padding-inline: 8px; }
 .sidebar--platform .sidebar-section-label { color: var(--text-muted); }
 .sidebar--platform .sidebar-link {
   position: relative;
-  min-height: 43px;
+  min-height: 44px;
+  margin-bottom: 4px;
+  font-size: 13px;
   transition: color .2s ease, background .2s ease, transform .2s ease, box-shadow .2s ease;
 }
 .sidebar--platform .sidebar-link:hover:not([aria-disabled="true"]) {

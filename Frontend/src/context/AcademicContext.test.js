@@ -13,7 +13,7 @@ test('resolves college before scoped requests and retains details when academic 
   const scoped = async (rows = []) => { assert.equal(stored, '7'); return rows }
   const context = vm.createContext({
     storedCollegeId: () => stored, hierarchyRequest: { current: 0 },
-    getAccessToken: () => 'test-token', requestEffectiveAccess: async () => ({ isSuperAdmin: true, collegeId: 7 }),
+    getAccessToken: () => 'test-token', getSessionRevision: () => 0, requestEffectiveAccess: async () => ({ isSuperAdmin: true, collegeId: 7 }),
     canSelectCollege: () => true, setCollegeAuthorization() {}, setCollegeAccessSnapshot() {},
     academicService: {
       getColleges: async () => [college],
@@ -22,7 +22,7 @@ test('resolves college before scoped requests and retains details when academic 
       getBranches: () => scoped(), getSemesters: () => scoped(), getSections: () => scoped(),
     },
     getUserRole: () => 'admin', getUserCollegeId: () => '',
-    filterActiveOnly: rows => rows, createCollegeScope: () => rows => rows,
+    filterActiveOnly: rows => rows, normalizeCollegeDisplayName: row => row, createCollegeScope: () => rows => rows,
     readStoredContext: () => ({ collegeId: stored, academicYearId: '' }),
     saveStoredContext: id => { stored = id },
     setColleges: rows => { colleges = rows }, setDepartments: rows => { departments = rows },

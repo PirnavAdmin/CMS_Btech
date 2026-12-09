@@ -12,11 +12,11 @@ test('nested profile completion flags retain precedence over outer flags', () =>
 })
 test('backend primaryRole wins over the generic user role and role-list ordering', () => {
  const result = normalizeLoginSession({ accessToken: 'test', primaryRole: 'SUPER_ADMIN', roles: ['ADMIN', 'SUPER_ADMIN'], user: { role: 'ADMIN' } })
- assert.equal(result.primaryRole, 'SUPER_ADMIN')
- assert.equal(result.user.role, 'SUPER_ADMIN')
+ assert.equal(result.primaryRole, 'super_admin')
+ assert.equal(result.user.role, 'super_admin')
 })
 test('an ambiguous role list without a primary role stays unresolved', () => {
- assert.equal(resolvePrimaryRole({ roles: ['ADMIN', 'SUPER_ADMIN'] }, ['ADMIN', 'SUPER_ADMIN']), '')
+ assert.equal(resolvePrimaryRole({ roles: ['FACULTY', 'STAFF'] }, ['FACULTY', 'STAFF']), '')
  const token = `header.${Buffer.from(JSON.stringify({ role: 'SUPER_ADMIN' })).toString('base64url')}.signature`
- assert.equal(resolvePrimaryRole({ accessToken: token, roles: ['ADMIN', 'SUPER_ADMIN'] }, ['ADMIN', 'SUPER_ADMIN']), 'SUPER_ADMIN')
+ assert.equal(resolvePrimaryRole({ accessToken: token, roles: ['ADMIN', 'SUPER_ADMIN'] }, ['ADMIN', 'SUPER_ADMIN']), 'super_admin')
 })

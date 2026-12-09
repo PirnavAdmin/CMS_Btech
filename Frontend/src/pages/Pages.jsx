@@ -15,6 +15,7 @@ import { useEffect as reactImports_useEffect, useState as reactImports_useState,
 import { getUserRole as authImports_getUserRole, signIn as authImports_signIn } from '../auth/auth'
 import { ROLES as rolesImports_ROLES } from '../auth/roles'
 import DashboardLayoutImports_default from '../layouts/DashboardLayout'
+import PlatformDashboard from './platform/PlatformDashboard.jsx'
 import { buildTrend as dashboardDataImports_buildTrend } from '../utils/dashboardData'
 import { studentAdmissionApi as apiEndpointsImports_studentAdmissionApi, studentProfilesApi as apiEndpointsImports_studentProfilesApi, profileApi as apiEndpointsImports_profileApi, AuthRequestError as apiEndpointsImports_AuthRequestError, login as apiEndpointsImports_login, completeAccountSetup as apiEndpointsImports_completeAccountSetup } from '../api/apiEndpoints'
 import subjectServiceImports_default from '../services/subjectService'
@@ -141,30 +142,12 @@ const useAcademic = AcademicContextImports_useAcademic
 
 function Dashboard({ access, canView }) {
   if (getUserRole() === ROLES.SUPER_ADMIN && access?.isSuperAdmin === true) {
-    const platformScreens = [
-      ['/college-institution-management', 'Organizations'],
-      ['/demo-requests', 'Demo Requests'],
-      ['/subscriptions', 'Subscriptions'],
-      ['/accounts-billing', 'Accounts & Billing'],
-      ['/roles-designations', 'Permissions'],
-    ]
-    return (
-      <DashboardLayout>
-        <section className="ym-card">
-          <h1>Platform Dashboard</h1>
-          <ul>
-            {platformScreens.filter(([path]) => canView(path)).map(([path, label]) => (
-              <li key={path}><Link className="ym-card-link" to={path}>{label}</Link></li>
-            ))}
-          </ul>
-        </section>
-      </DashboardLayout>
-    )
+    return <PlatformDashboard canView={canView} />
   }
-  return <CollegeDashboard />
+  return <CollegeDashboard permissions={access?.permissions} />
 }
 
-function CollegeDashboard() {
+function CollegeDashboard({ permissions }) {
   const navigate = useNavigate()
   const role = getUserRole()
   const {
@@ -208,22 +191,30 @@ function CollegeDashboard() {
   const [activeDonut1, setActiveDonut1] = useState(null)
   const [activeDonut2, setActiveDonut2] = useState(null)
 
+  const canReadAdmissions = permissions?.student_admissions?.view === true
+  const canReadStudents = permissions?.student_profiles?.view === true
+  const canReadFaculty = permissions?.faculty_directory?.view === true
+  const canReadSubjects = permissions?.subjects?.view === true
   useEffect(() => {
     let active = true
+    if (!selectedCollegeId) {
+      setLoadingStats(false)
+      return undefined
+    }
     const loadDashboard = () => {
       setLoadingStats(true); setDashboardError(false)
       return Promise.allSettled([
-        studentAdmissionApi.getAll({ collegeId: selectedCollegeId }),
-        studentProfilesApi.getAll({ collegeId: selectedCollegeId }),
-        facultyService.list({ collegeId: selectedCollegeId }),
-        subjectService.getSubjects({ collegeId: selectedCollegeId }),
+        canReadAdmissions ? studentAdmissionApi.getAll({ collegeId: selectedCollegeId }) : [],
+        canReadStudents ? studentProfilesApi.getAll({ collegeId: selectedCollegeId }) : [],
+        canReadFaculty ? facultyService.list({ collegeId: selectedCollegeId }) : [],
+        canReadSubjects ? subjectService.getSubjects({ collegeId: selectedCollegeId }) : [],
       ])
         .then(([admRes, studentRes, facRes, subRes]) => {
           if (!active) return
           setDashboardError([admRes, studentRes, facRes, subRes].some(result => result.status !== 'fulfilled' || !Array.isArray(result.value)))
           setSetupApiAvailability({
-            admissions: admRes.status === 'fulfilled' && Array.isArray(admRes.value),
-            faculty: facRes.status === 'fulfilled' && Array.isArray(facRes.value),
+            admissions: canReadAdmissions ? admRes.status === 'fulfilled' && Array.isArray(admRes.value) : null,
+            faculty: canReadFaculty ? facRes.status === 'fulfilled' && Array.isArray(facRes.value) : null,
           })
           if (admRes.status === 'fulfilled' && Array.isArray(admRes.value)) setAdmissions(admRes.value)
           if (studentRes.status === 'fulfilled' && Array.isArray(studentRes.value)) setStudents(studentRes.value)
@@ -244,7 +235,7 @@ function CollegeDashboard() {
       active = false
       window.clearInterval(interval)
     }
-  }, [selectedCollegeId, selectedAcademicYearId, refreshVersion])
+  }, [selectedCollegeId, selectedAcademicYearId, refreshVersion, canReadAdmissions, canReadStudents, canReadFaculty, canReadSubjects])
 
   useEffect(() => {
     let active = true

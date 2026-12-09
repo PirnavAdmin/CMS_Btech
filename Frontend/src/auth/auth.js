@@ -21,18 +21,44 @@ const readStorageValue = (storage, key) => {
 export function normalizeUserRole(role) {
   const roleValue = Array.isArray(role) ? role[0] : role
   const rawRole = roleValue && typeof roleValue === 'object'
-    ? roleValue.roleName ?? roleValue.name ?? roleValue.roleCode ?? roleValue.code ?? roleValue.role
+    ? roleValue.roleCode ?? roleValue.code ?? roleValue.role ?? roleValue.roleName ?? roleValue.name
     : roleValue
   const normalizedRole = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 
-  if (['super_admin', 'superadmin'].includes(normalizedRole)) return 'super_admin'
-  if (['admin', 'college_admin', 'collegeadmin'].includes(normalizedRole)) return 'admin'
+  if (['super_admin', 'superadmin', 'super_administrator'].includes(normalizedRole)) return 'super_admin'
+  if (['admin', 'administrator', 'college_admin', 'collegeadmin', 'college_administrator'].includes(normalizedRole)) return 'admin'
   if (librarianLabel(rawRole)) return 'staff'
   if (/^college_[1-9]\d*_/.test(normalizedRole)) return 'staff'
   if (['staff', 'non_teaching', 'non_teaching_staff', 'nonteaching', 'nonteaching_staff', 'nonteachingstaff', 'principal', 'hod', 'accountant', 'librarian'].includes(normalizedRole)) return 'staff'
   return normalizedRole
 }
 const normalizeStoredRole = normalizeUserRole
+
+export function decodeAccessClaims(token) {
+  try {
+    const payload = String(token || '').split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/')
+    return payload ? JSON.parse(atob(payload)) : null
+  } catch { return null }
+}
+
+export function resolveRoleList(values) {
+  const roles = new Set([values].flat(2).map(normalizeStoredRole).filter(Boolean))
+  // Match live server authorization: platform access wins and a student
+  // assignment caps ordinary module permissions.
+  for (const role of ['super_admin', 'student', 'admin']) {
+    if (roles.has(role)) return role
+  }
+  return roles.size === 1 ? roles.values().next().value : ''
+}
+
+export function accessTokenRole(token) {
+  const claims = decodeAccessClaims(token)
+  if (!claims) return null
+  const roles = [claims.role, claims.roles, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role']].flat().filter(Boolean)
+  const primaryRole = resolveRoleList([claims.primaryRole ?? claims.activeRole ?? claims.roleCode])
+  if (roles.length) return resolveRoleList(roles) || (roles.map(normalizeStoredRole).includes(primaryRole) ? primaryRole : '')
+  return primaryRole || null
+}
 
 function roleDisplayValue(value) {
   if (Array.isArray(value)) {
@@ -56,20 +82,6 @@ function roleFromAccessToken() {
   } catch {
     return ''
   }
-}
-
-function tokenRole() {
-  try {
-    const payload = getAccessToken().split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/')
-    const claims = payload ? JSON.parse(atob(payload)) : {}
-    const candidates = [claims.primaryRole, claims.activeRole, claims.role, claims.roleCode, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'], claims.roles]
-    for (const candidate of candidates) {
-      if (Array.isArray(candidate) && candidate.length !== 1) continue
-      const normalized = normalizeStoredRole(candidate)
-      if (normalized) return normalized
-    }
-    return ''
-  } catch { return '' }
 }
 
 function tokenIsUnexpired(token) {
@@ -97,61 +109,42 @@ function tokenHasLibrarianIdentity() {
 }
 
 function storedLibrarianIdentity() {
-  const localStore = safeStorage('localStorage')
-  const sessionStore = safeStorage('sessionStorage')
-  return [
-    readStorageValue(localStore, DISPLAY_ROLE_STORAGE_KEY), readStorageValue(sessionStore, DISPLAY_ROLE_STORAGE_KEY),
-    readStorageValue(localStore, 'btech-user-designation'), readStorageValue(sessionStore, 'btech-user-designation'),
-    readStorageValue(localStore, 'btech-user-assigned-role'), readStorageValue(sessionStore, 'btech-user-assigned-role'),
-  ].some(librarianLabel) || tokenHasLibrarianIdentity()
+  return [DISPLAY_ROLE_STORAGE_KEY, 'btech-user-designation', 'btech-user-assigned-role']
+    .some(key => librarianLabel(readSessionValue([key]))) || tokenHasLibrarianIdentity()
 }
 
 export function getAuthStorage() {
   const localStore = safeStorage('localStorage')
   const sessionStore = safeStorage('sessionStorage')
 
-  if (localStore && readStorageValue(localStore, AUTH_STORAGE_KEY) === 'true') return localStore
   if (sessionStore && readStorageValue(sessionStore, AUTH_STORAGE_KEY) === 'true') return sessionStore
+  if (localStore && readStorageValue(localStore, AUTH_STORAGE_KEY) === 'true') return localStore
 
   if (localStore && readStorageValue(localStore, 'btech-remember-me') === 'true') return localStore
   return sessionStore || localStore || null
 }
 
 export function getAccessToken() {
-  const localStore = safeStorage('localStorage')
-  const sessionStore = safeStorage('sessionStorage')
-
-  return readStorageValue(localStore, 'btech-access-token')
-    || readStorageValue(sessionStore, 'btech-access-token')
-    || readStorageValue(localStore, 'accessToken')
-    || readStorageValue(sessionStore, 'accessToken')
-    || readStorageValue(localStore, 'token')
-    || readStorageValue(sessionStore, 'token')
-    || ''
+  return readSessionValue(['btech-access-token', 'accessToken', 'token'])
 }
 
 export function getRefreshToken() {
-  const localStore = safeStorage('localStorage')
-  const sessionStore = safeStorage('sessionStorage')
+  return readSessionValue(['btech-refresh-token', 'refreshToken'])
+}
 
-  return readStorageValue(localStore, 'btech-refresh-token')
-    || readStorageValue(sessionStore, 'btech-refresh-token')
-    || readStorageValue(localStore, 'refreshToken')
-    || readStorageValue(sessionStore, 'refreshToken')
-    || ''
+function readSessionValue(keys) {
+  const active = getAuthStorage()
+  const read = storage => keys.map(key => readStorageValue(storage, key)).find(Boolean) || ''
+  if (readStorageValue(active, AUTH_STORAGE_KEY) === 'true') return read(active)
+  return read(active) || read(safeStorage('localStorage')) || read(safeStorage('sessionStorage'))
 }
 
 // The signed-in college owns the context; a previous browser selection must not override it.
 export function getUserCollegeId() {
-  try {
-    const token = getAccessToken()
-    const payload = token.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/')
-    const claims = payload ? JSON.parse(atob(payload)) : {}
-    const roles = [claims.role, claims.roles, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role']].flat().filter(Boolean)
-    if (roles.some(role => String(role).replace(/[\s_-]/g, '').toLowerCase() === 'superadmin')) return ''
-    const value = claims.collegeId ?? claims.college_id ?? getAuthStorage()?.getItem('btech-user-college-id')
-    return value && String(value) !== '0' ? String(value) : ''
-  } catch { return getAuthStorage()?.getItem('btech-user-college-id') || '' }
+  if (getUserRole() === 'super_admin') return ''
+  const claims = decodeAccessClaims(getAccessToken())
+  const value = claims?.collegeId ?? claims?.college_id ?? readSessionValue(['btech-user-college-id'])
+  return value && String(value) !== '0' ? String(value) : ''
 }
 
 export function setAccessToken(token, rememberMe = false) {
@@ -175,6 +168,36 @@ export function isAuthenticated() {
   return preview || (Boolean(token) && tokenIsUnexpired(token))
 }
 
+let sessionRevision = 0
+const sessionListeners = new Set()
+export const getSessionRevision = () => sessionRevision
+export function subscribeToSession(listener) {
+  sessionListeners.add(listener)
+  return () => { sessionListeners.delete(listener) }
+}
+function sessionChanged() {
+  sessionRevision++
+  sessionListeners.forEach(listener => listener())
+}
+
+export function saveRefreshedSession(accessToken, refreshToken) {
+  const storage = getAuthStorage()
+  const previousRole = getUserRole()
+  const previousCollege = getUserCollegeId()
+  const role = accessTokenRole(accessToken) ?? previousRole
+  const claims = decodeAccessClaims(accessToken)
+  const college = role === 'super_admin' ? '' : String(claims?.collegeId ?? claims?.college_id ?? previousCollege)
+  storage.setItem('btech-access-token', accessToken)
+  if (refreshToken) storage.setItem('btech-refresh-token', refreshToken)
+  storage.setItem(ROLE_STORAGE_KEY, role || '')
+  storage.setItem('btech-user-college-id', college)
+  if (role !== previousRole || college !== previousCollege) {
+    clearAcademicContext()
+    for (const key of [DISPLAY_ROLE_STORAGE_KEY, 'btech-user-assigned-role', 'btech-user-designation', 'btech-designation-checked']) storage.removeItem(key)
+    sessionChanged()
+  }
+}
+
 export function rememberUserDesignation(designation) {
   const storage = getAuthStorage()
   const value = String(designation || '').trim()
@@ -188,7 +211,7 @@ export function rememberUserDesignation(designation) {
 }
 
 export function signIn(role, accessToken, refreshToken, rememberMe = false, user = {}) {
-  signOut()
+  clearSession()
 
   const storage = rememberMe ? safeStorage('localStorage') : safeStorage('sessionStorage')
   if (!storage) return
@@ -201,7 +224,7 @@ export function signIn(role, accessToken, refreshToken, rememberMe = false, user
   const displayRole = isAssignedLibrarian ? 'Librarian' : roleDisplayValue(assignedRole) || roleDisplayValue(primaryRole)
 
   storage.setItem(AUTH_STORAGE_KEY, 'true')
-  const portalRole = normalizeStoredRole(primaryRole) || tokenRole()
+  const portalRole = accessTokenRole(accessToken) ?? resolveRoleList(primaryRole)
   storage.setItem(ROLE_STORAGE_KEY, portalRole)
   storage.setItem(DISPLAY_ROLE_STORAGE_KEY, displayRole)
   storage.setItem('btech-user-designation', String(user.designation ?? user.jobTitle ?? user.position ?? '').trim())
@@ -212,12 +235,20 @@ export function signIn(role, accessToken, refreshToken, rememberMe = false, user
   storage.setItem('btech-user-college-id', String(user.collegeId ?? user.college?.collegeId ?? user.college?.id ?? '').trim())
   storage.setItem('btech-must-change-password', String(Boolean(user.mustChangePassword)))
   storage.setItem('btech-profile-completed', String(user.profileCompleted !== false))
+  sessionChanged()
 }
 
-export function signOut() {
+function clearAcademicContext() {
+  for (const storage of [safeStorage('localStorage'), safeStorage('sessionStorage')]) {
+    for (const key of ['pirnav_academic_context', 'pirnav-selected-college-id', 'selected_college_id', 'pirnav-selected-academic-year-id']) storage?.removeItem(key)
+  }
+}
+
+function clearSession() {
+  clearAcademicContext()
   const localStore = safeStorage('localStorage')
   const sessionStore = safeStorage('sessionStorage')
-  ;['pirnav_academic_context', 'pirnav-selected-college-id', 'selected_college_id', 'pirnav-selected-academic-year-id', 'btech-user-college-id', 'btech-user-designation', 'btech-designation-checked', 'btech-user-assigned-role', 'btech-must-change-password', 'btech-profile-completed', 'cms-portal-preview'].forEach(key => {
+  ;['btech-user-college-id', 'btech-user-designation', 'btech-designation-checked', 'btech-user-assigned-role', 'btech-must-change-password', 'btech-profile-completed', 'cms-portal-preview'].forEach(key => {
     localStore?.removeItem(key)
     sessionStore?.removeItem(key)
   })
@@ -238,17 +269,13 @@ export function signOut() {
   })
 }
 
+export function signOut() {
+  clearSession()
+  sessionChanged()
+}
+
 export function getUserRole() {
-  const localStore = safeStorage('localStorage')
-  const sessionStore = safeStorage('sessionStorage')
-  const storedRole = readStorageValue(localStore, ROLE_STORAGE_KEY) || readStorageValue(sessionStore, ROLE_STORAGE_KEY)
-  const normalizedRole = normalizeStoredRole(storedRole) || tokenRole()
-
-  if (storedRole && storedRole !== normalizedRole && localStore) {
-    localStore.setItem(ROLE_STORAGE_KEY, normalizedRole)
-  }
-
-  return normalizedRole || null
+  return (accessTokenRole(getAccessToken()) ?? normalizeStoredRole(readSessionValue([ROLE_STORAGE_KEY]))) || null
 }
 
 // Keep the assigned role label separate from the normalized value used by RBAC checks.
@@ -256,8 +283,6 @@ export function getUserRoleDisplayName() {
   if (isLibrarian()) return 'Librarian'
   const storage = getAuthStorage()
   const storedName = readStorageValue(storage, DISPLAY_ROLE_STORAGE_KEY)
-    || readStorageValue(safeStorage('localStorage'), DISPLAY_ROLE_STORAGE_KEY)
-    || readStorageValue(safeStorage('sessionStorage'), DISPLAY_ROLE_STORAGE_KEY)
   const assignedRole = storedName || roleFromAccessToken()
   if (assignedRole) return assignedRole
 
@@ -268,9 +293,7 @@ export function getUserRoleDisplayName() {
 }
 
 export function isLibrarian() {
-  const localRole = normalizeStoredRole(readStorageValue(safeStorage('localStorage'), ROLE_STORAGE_KEY))
-  const sessionRole = normalizeStoredRole(readStorageValue(safeStorage('sessionStorage'), ROLE_STORAGE_KEY))
-  if ([localRole, sessionRole].some(role => role === 'admin' || role === 'super_admin' || role === 'student')) return false
+  if (['admin', 'super_admin', 'student'].includes(getUserRole())) return false
   return storedLibrarianIdentity()
 }
 

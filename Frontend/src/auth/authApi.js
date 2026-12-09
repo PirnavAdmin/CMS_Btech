@@ -1,8 +1,7 @@
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { getAccessToken } from './auth'
-import { ROLES } from './roles'
-import { normalizeLoginSession } from './loginSession.js'
 import { notifyApiUnavailable } from '../api/apiFailureNotice'
+export { login } from '../api/apiEndpoints.js'
 
 const fetchWithApiNotice = async (...args) => {
   let response
@@ -24,9 +23,6 @@ export class AuthRequestError extends Error {
 }
 
 const DEFAULT_API_BASE_URL ='https://container-paperbacks-java-eggs.trycloudflare.com'
-const authEndpoint = import.meta.env.DEV
-  ? '/api/v1/auth/login'
-  : (import.meta.env.VITE_AUTH_API_URL || `${String(import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/+$/, '')}/api/v1/auth/login`)
 const registrationBaseUrl = String(import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL)).replace(/\/+$/, '')
 const registrationEndpoint = import.meta.env.VITE_REGISTRATION_API_URL || (registrationBaseUrl ? `${registrationBaseUrl}/api/v1/access-requests` : import.meta.env.DEV ? '/api/v1/access-requests' : '')
 const otpApiBaseUrl = (import.meta.env.DEV ? '' : (import.meta.env.VITE_OTP_API_URL || import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL)).replace(/\/+$/, '')
@@ -103,38 +99,6 @@ const otpRequest = async (path, payload) => {
   }
 
   return data
-}
-
-export async function login({ identifier, password }, fallbackRole = ROLES.ADMIN) {
-  if (!authEndpoint) {
-    throw new AuthRequestError('Sign in is temporarily unavailable. Please try again later.')
-  }
-
-  let response
-  try {
-    response = await fetchWithApiNotice(authEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
-      body: JSON.stringify({ loginId: identifier, identifier, username: identifier, password })
-    })
-  } catch {
-    notifyApiUnavailable()
-    throw new AuthRequestError(GENERIC_ERROR_MESSAGE)
-  }
-
-  if (!response.ok) {
-    if (response.status >= 500) {
-      notifyApiUnavailable({ status: response.status, url: authEndpoint, method: 'POST', response })
-      throw new AuthRequestError(GENERIC_ERROR_MESSAGE)
-    }
-    throw new AuthRequestError()
-  }
-
-  try {
-    return normalizeLoginSession(await response.json())
-  } catch {
-    throw new AuthRequestError(GENERIC_ERROR_MESSAGE)
-  }
 }
 
 /**
