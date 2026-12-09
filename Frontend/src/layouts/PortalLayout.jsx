@@ -7,6 +7,7 @@ import { FiBell, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiC
 import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
 import { getAuthStorage, getUserCollegeId, getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth.js'
 import { facultyNavigation, studentNavigation, facultySidebarKeys } from '../components/portals/portalNavigation.js'
+import NavigationIcon from '../config/NavigationIcon.jsx'
 import { isPortalPreview } from '../auth/portalPreview.js'
 import { PortalDialog } from '../components/portals/PortalUI.jsx'
 import FacultyNavbarActions from '../components/portals/FacultyNavbarActions.jsx'
@@ -33,10 +34,17 @@ const navigationIcons = {
 }
 
 const studentNavigationGroups = [
-  { id: 'learning-resources', label: 'Learning Resources', icon: FiBookOpen, keys: ['materials', 'library'] },
-  { id: 'student-services', label: 'Student Services', icon: FiBriefcase, keys: ['notifications', 'fees'] },
+  { id: 'learning-resources', label: 'Learning Resources', keys: ['materials', 'library'] },
+  { id: 'student-services', label: 'Student Services', keys: ['notifications', 'fees'] },
 ]
 const studentAcademicKeys = ['subjects', 'syllabus', 'timetable', 'assignments', 'exams', 'attendance', 'results']
+const studentSidebarIconModules = {
+  dashboard: 'dashboard', academics: 'workspace_academic_structure', subjects: 'subjects',
+  syllabus: 'workspace_academic_structure', timetable: 'timetable', assignments: 'marks',
+  exams: 'examinations', materials: 'subjects', attendance: 'student_attendance', results: 'results',
+  notifications: 'meetings_events', fees: 'fees', library: 'library', settings: 'settings',
+  'learning-resources': 'library', 'student-services': 'workspace_administration',
+}
 
 export default function PortalLayout({ children, title, screen }) {
   const { t } = useLanguage()
@@ -97,10 +105,10 @@ export default function PortalLayout({ children, title, screen }) {
   const results = query.trim() ? nav.filter(([, label]) => label.toLowerCase().includes(query.trim().toLowerCase())) : []
   const toggleCollapse = () => setCollapsed(value => { localStorage.setItem('pirnav-sidebar-collapsed', String(!value)); return !value })
   const renderSidebarLink = ([key, label]) => {
-    const [Icon, tone] = navigationIcons[key] || [FiGrid, 'blue']
+    const [, tone] = navigationIcons[key] || [FiGrid, 'blue']
     const path = destination(key)
     const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')
-    return <NavLink key={key} to={path} end ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{t(label)}</span></NavLink>
+    return <NavLink key={key} to={path} end ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><NavigationIcon moduleId={studentSidebarIconModules[key] || key} /><span>{t(label)}</span></NavLink>
   }
   const renderStudentSidebar = () => {
     const navByKey = new Map(sidebarNav.map(entry => [entry[0], entry]))
@@ -112,7 +120,6 @@ export default function PortalLayout({ children, title, screen }) {
       {studentAcademicKeys.map(key => navByKey.get(key)).filter(Boolean).map(renderSidebarLink)}
       {menuGroups.map(group => {
         const expanded = studentGroupsOpen[group.id] ?? activeStudentGroup === group.id
-        const GroupIcon = group.icon
         const submenuId = `student-sidebar-${group.id}`
         return <div className="student-sidebar-group" key={group.id}>
           <button type="button" className={`sidebar-link sidebar-disclosure ${activeStudentGroup === group.id ? 'is-module-active' : ''}`} aria-expanded={expanded} aria-controls={submenuId} onClick={() => {
@@ -123,7 +130,7 @@ export default function PortalLayout({ children, title, screen }) {
             }
             setStudentGroupsOpen(previous => ({ ...previous, [group.id]: !(previous[group.id] ?? activeStudentGroup === group.id) }))
           }} title={collapsed ? t(group.label) : undefined}>
-            <GroupIcon aria-hidden="true" /><span>{t(group.label)}</span><FiChevronDown className="sidebar-disclosure__chevron" aria-hidden="true" />
+            <NavigationIcon moduleId={studentSidebarIconModules[group.id]} /><span>{t(group.label)}</span><FiChevronDown className="sidebar-disclosure__chevron" aria-hidden="true" />
           </button>
           <div className={`sidebar-submenu student-sidebar-submenu ${expanded ? 'is-expanded' : ''}`} id={submenuId} aria-hidden={!expanded} inert={!expanded}>
             {group.children.map(renderSidebarLink)}
