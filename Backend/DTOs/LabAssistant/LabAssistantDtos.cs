@@ -119,16 +119,3 @@ public sealed record LabUsageDto(long Id);
 public sealed record LabChecklistDto(long Id, string[] Checked);
 public sealed record LabInspectionDetailsDto(long Id, long ClassroomId, DateTime Date, long InspectorId,
     string Period, string Status, bool HasEvidence, System.Text.Json.JsonElement Results);
-// Existing last class ends here
-
-
-// Add this below it
-public sealed record AddEquipmentInput(
-    [Required, Range(typeof(long), "1", "9223372036854775807")] long ClassroomId,
-    [Required, StringLength(60)] string AssetCode,
-    [Required, StringLength(160)] string Name,
-    [Required, StringLength(100)] string Brand,
-    [Required, StringLength(100)] string Model,
-    [Required, StringLength(100)] string Serial,
-    [Range(1, 100000)] uint Quantity
-);

@@ -15,7 +15,6 @@ import SyllabusPortalView from '../../pages/portals/SyllabusPortalView.jsx'
 import FacultyAssignmentsScreen from './FacultyAssignmentsScreen.jsx'
 import FacultyAnnouncementsPage from './FacultyAnnouncementsPage.jsx'
 import MyProfile from '../../pages/profile/MyProfile.jsx'
-import './faculty-design-system.css'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const safeText = value => String(value ?? '')

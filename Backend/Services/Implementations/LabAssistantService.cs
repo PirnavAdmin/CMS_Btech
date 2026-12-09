@@ -1,4 +1,3 @@
-
 using System.Text.Json;
 using BTech.DTOs.LabAssistant;
 using BTech.DTOs.TimetableManagement;
@@ -84,44 +83,6 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         return new LabSavedDto(id, "Pending");
     }, ct);
 
-    // Add new equipment
-    public Task<LabSavedDto> AddEquipmentAsync(
-        long collegeId, long userId, AddEquipmentInput input, CancellationToken ct) =>
-        repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
-        {
-            Found(scope.RoomIds.Contains(input.ClassroomId));
-
-            var assetCode = input.AssetCode?.Trim() ?? string.Empty;
-            var name = input.Name?.Trim() ?? string.Empty;
-            var brand = input.Brand?.Trim() ?? string.Empty;
-            var model = input.Model?.Trim() ?? string.Empty;
-            var serial = input.Serial?.Trim() ?? string.Empty;
-
-            Require(
-                assetCode.Length > 0 &&
-                name.Length > 0 &&
-                brand.Length > 0 &&
-                model.Length > 0 &&
-                serial.Length > 0 &&
-                input.Quantity > 0,
-                "Enter valid equipment details and a quantity greater than zero.");
-
-            var id = await repository.InsertEquipment(db, new
-            {
-                CollegeId = scope.CollegeId,
-                input.ClassroomId,
-                AssetCode = assetCode,
-                Name = name,
-                Brand = brand,
-                Model = model,
-                Serial = serial,
-                input.Quantity
-            });
-
-            Found(id > 0);
-            return new LabSavedDto(id, "Added");
-        }, ct);
-
     public Task<LabChecklistDto> PracticalAsync(long collegeId, long userId, long id, PracticalInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
     {
         Require(input.Date.Year is >= 2000 and <= 9998, "Choose a valid session date.");
@@ -139,15 +100,8 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         Require(input.Completed != true || allChecked, "Check every preparation step before marking the session complete.");
         var progress = new PracticalProgress(steps, input.Remarks?.Trim() ?? previous.Remarks,
             allChecked && (input.Completed ?? previous.Completed));
-        await repository.SaveProgress(db, new
-        {
-            scope.CollegeId,
-            row.ClassroomId,
-            id,
-            date = sessionDate,
-            steps = JsonSerializer.Serialize(progress),
-            scope.UserId
-        });
+        await repository.SaveProgress(db, new { scope.CollegeId, row.ClassroomId, id, date = sessionDate,
+            steps = JsonSerializer.Serialize(progress), scope.UserId });
         return new LabChecklistDto(id, steps);
     }, ct);
 
@@ -178,17 +132,8 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
             "Provide one valid result for each laboratory checklist item.");
         var (imageType, imageData) = await ReadPhoto(input.Photo, ct);
         var status = results.Any(item => item.Status == "Critical") ? "Critical issue reported" : "Submitted for supervisor review";
-        var id = await repository.InsertInspection(db, new
-        {
-            scope.CollegeId,
-            input.ClassroomId,
-            scope.UserId,
-            input.Period,
-            status,
-            results = JsonSerializer.Serialize(results, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
-            imageType,
-            imageData
-        });
+        var id = await repository.InsertInspection(db, new { scope.CollegeId, input.ClassroomId, scope.UserId, input.Period, status,
+                results = JsonSerializer.Serialize(results, new JsonSerializerOptions(JsonSerializerDefaults.Web)), imageType, imageData });
         return new LabSavedDto(id, status);
     }, ct);
 

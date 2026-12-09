@@ -168,10 +168,4 @@ test('sidebar scroll position is restored and saved through registry rendering',
 
  test.each(['/settings', '/global-settings', '/settings/academic-context', '/college-institution-management/add', '/academic-year-management'])('settings stays directly active on %s', async path => { mount({}, path); const link = await settings(); expect(link.getAttribute('href')).toBe('/settings'); expect(link.getAttribute('aria-current')).toBe('page'); expect(link.hasAttribute('aria-expanded')).toBe(false) })
 
-test('server-confirmed Super Admin navigation excludes the user access screen', async () => {
- session.role = 'super_admin'
- authAccessApi.get.mockResolvedValue({ isSuperAdmin: true, collegeId: 7, permissions: {} })
- mount({}, '/superadmin/dashboard')
- await screen.findByRole('link', { name: 'Platform Settings' })
- expect(screen.queryByRole('link', { name: 'User Access Management' })).toBeNull()
-})
+test('server-confirmed platform owner receives consolidated onboarding navigation',async()=>{authAccessApi.get.mockResolvedValue({isSuperAdmin:true,collegeId:7,permissions:{}});mount({},'/client-onboarding');await screen.findByRole('link',{name:'Client Onboarding'});for(const name of ['Dashboard','Colleges','User Access Management','Module Access Configuration','Platform Settings']) expect(screen.getByRole('link',{name})).toBeTruthy();expect(screen.queryByRole('button',{name:'Fee Management'})).toBeNull();});

@@ -492,7 +492,7 @@ const DirectoryEmptyState = pageDependency5.default
 const { selectedCollegeId } = pageDependency6
 const useCollegeState = pageDependency7.default
 const { useCallback, useEffect, useMemo, useRef, useState } = pageDependency1
-const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheck, FiCheckCircle, FiChevronDown, FiChevronUp, FiEdit2, FiEye, FiFileText, FiFilter, FiPlus, FiPower, FiSearch, FiSlash, FiTrash2, FiUser, FiX } = pageDependency4
+const { FiArrowLeft, FiCheck, FiChevronDown, FiChevronUp, FiEdit2, FiEye, FiFilter, FiPlus, FiPower, FiSearch, FiSlash, FiX } = pageDependency4
 const DashboardLayout = pageDependency8.default
 const ExportMenu = pageDependency9.default
 const SharedViewDialog = pageDependency10.default
@@ -622,7 +622,7 @@ function FacultyLeaveManagement() {
   }, [])
   useEffect(() => {
     if (!notice) return
-    const timer = setTimeout(() => setNotice(''), 3500)
+    const timer = setTimeout(() => setNotice(''), 2000)
     return () => clearTimeout(timer)
   }, [notice])
   const mutate = async (action, message, module) => {
@@ -685,15 +685,10 @@ function FacultyLeaveManagement() {
     }
     return mutate(
       () => facultyLeaveApi.updateType(type.id, payload),
-      `Leave type "${type.name}" ${isActivating ? 'activated' : 'deactivated'}.`,
+      `Leave type "${type.name}" ${isActivating ? 'activated' : 'deactivated / deleted'}.`,
       'leave-types'
     )
   }
-  const deleteType = type => mutate(
-    () => facultyLeaveApi.deleteType(type.id),
-    `Leave type "${type.name}" deleted.`,
-    'leave-types'
-  )
   const savePolicy = policy => {
     const selectedYear = academicYears.find(year => year.name === policy.academicYear)
     const updatedPolicy = {
@@ -773,10 +768,10 @@ function FacultyLeaveManagement() {
     } else {
       setDialog({ kind: 'type', item: { ...item,  } })
     }
-  }} onActivate={(item, status = 'Active') => setDialog({ kind: 'activate', item, status })} onDecision={(item, status) => setDialog({ kind: 'decision', item, status })} onToggleType={item => setDialog({ kind: 'toggleType', item })} onDeleteType={item => setDialog({ kind: 'deleteType', item })} />{filtered.length > PAGE_SIZE && <TablePagination currentPage={currentPage} totalPages={pages} onPageChange={setPage} />}</>}</section>{dialog && <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0 }}><LeaveDialog dialog={dialog} faculty={faculty} leaveTypes={leaveTypes} policies={policies} requests={requests} academicYears={academicYears} getBalance={getBalance} busy={busy} onClose={() => setDialog(null)} onSaveType={saveType} onToggleType={toggleType} onDeleteType={deleteType} onSavePolicy={savePolicy} onActivate={setPolicyStatus} onDecision={decideRequest} onSaveRequest={saveRequest} /></fieldset>}{notice && <div className="flm-toast" role="status" aria-live="polite"><span className="flm-toast__icon"><FiCheckCircle aria-hidden="true" /></span><span className="flm-toast__message">{notice}</span><button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><FiX /></button></div>}</main></DashboardLayout>
+  }} onActivate={(item, status = 'Active') => setDialog({ kind: 'activate', item, status })} onDecision={(item, status) => setDialog({ kind: 'decision', item, status })} onToggleType={item => setDialog({ kind: 'toggleType', item })} />{filtered.length > PAGE_SIZE && <TablePagination currentPage={currentPage} totalPages={pages} onPageChange={setPage} />}</>}</section>{dialog && <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0 }}><LeaveDialog dialog={dialog} faculty={faculty} leaveTypes={leaveTypes} policies={policies} requests={requests} academicYears={academicYears} getBalance={getBalance} onClose={() => setDialog(null)} onSaveType={saveType} onToggleType={toggleType} onSavePolicy={savePolicy} onActivate={setPolicyStatus} onDecision={decideRequest} onSaveRequest={saveRequest} /></fieldset>}{notice && <div className="flm-toast">{notice}<button onClick={() => setNotice('')}><FiX /></button></div>}</main></DashboardLayout>
 }
 
-function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onView, onEdit, onActivate, onDecision, onToggleType, onDeleteType }) {
+function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onView, onEdit, onActivate, onDecision, onToggleType }) {
   const Action = ({title,children,onClick}) => <button type="button" title={title} aria-label={title} disabled={!canManage && !title.startsWith('View')} onClick={onClick}>{children}</button>
   if (!rows.length && ['Leave Types', 'Leave Policies'].includes(tab)) return <DirectoryEmptyState title={tab === 'Leave Types' ? 'No leave types found.' : 'No leave policies found.'} actionLabel={tab === 'Leave Types' ? 'Add Leave Type' : 'Create Leave Policy'} onAction={canManage ? onCreate : undefined} />
   if (!rows.length) return <div className="flm-empty"><FiFilter /><h3>No Records Found</h3><p>{tab === 'Leave Requests' ? 'No pending leave requests.' : tab === 'Leave History' ? 'No completed leave decisions match these filters.' : tab === 'Leave Balances' ? 'No employee balances are available.' : 'No configuration records match these filters.'}</p></div>
@@ -795,7 +790,7 @@ function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onV
               <Action title="View leave type" onClick={() => onView(row)}><FiEye /></Action>
               <Action title="Edit leave type" onClick={() => onEdit(row)}><FiEdit2 /></Action>
               {row.status === 'Active' ? (
-                <Action title="Deactivate leave type" onClick={() => onToggleType(row)}>
+                <Action title="Deactivate / Delete leave type" onClick={() => onToggleType(row)}>
                   <FiSlash style={{ color: '#dc2626' }} />
                 </Action>
               ) : (
@@ -803,9 +798,6 @@ function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onV
                   <FiCheck style={{ color: '#1769C2' }} />
                 </Action>
               )}
-              <Action title="Delete leave type" aria-label={`Delete ${row.name}`} onClick={() => onDeleteType(row)}>
-                <FiTrash2 style={{ color: '#b42318' }} />
-              </Action>
             </Actions>
           </td>
         </tr>
@@ -818,18 +810,17 @@ function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onV
     const { totals } = getBalance(employee, policy)
     return <tr key={employee.id}><td>{employee.employeeId || employee.id}</td><td><Employee employee={employee} /></td><td>{typeOf(employee)}</td><td>{employee.department || '-'}</td><td>{policy ? policy.name : <span className="flm-unassigned">Not Assigned</span>}</td>{['entitled', 'used', 'pending', 'available'].map(key => <td key={key}>{totals[key] ?? 'Not provided'}</td>)}<td><Actions><Action title="View leave balance" onClick={() => onView({ employee, policy })}><FiEye /></Action></Actions></td></tr>
   })}</DataTable>
-  return <DataTable headers={['Request ID', 'Employee', 'Faculty Type', 'Department', 'Leave Type', 'Duration', 'Days', 'Applied On', 'Status', 'Action']}>{rows.map(row => { const requestId = row.requestId || row.id; return <tr key={row.id}><td className="flm-request-id" title={requestId}>{requestId}</td><td><Employee employee={row.employee || {}} /></td><td>{typeOf(row.employee)}</td><td>{row.employee?.department || '-'}</td><td>{leaveTypes.find(type => type.id === row.typeId)?.name || row.leaveTypeName || 'Unavailable'}</td><td>{range(row.from, row.to)}</td><td>{row.days ?? 1}</td><td>{dateLabel(row.applied)}</td><td><Status value={row.status} /></td><td><Actions><Action title="View request" onClick={() => onView(row)}><FiEye /></Action>{row.status === 'Pending' && onDecision && <><Action title="Reject leave request" onClick={() => onDecision(row, 'Rejected')}><FiX style={{ color: '#dc2626' }} /></Action><Action title="Approve leave request" onClick={() => onDecision(row, 'Approved')}><FiCheck style={{ color: '#16a34a' }} /></Action></>}</Actions></td></tr> })}</DataTable>
+  return <DataTable headers={['Request ID', 'Employee', 'Faculty Type', 'Department', 'Leave Type', 'Duration', 'Days', 'Applied On', 'Status', 'Action']}>{rows.map(row => <tr key={row.id}><td>{row.requestId || row.id}</td><td><Employee employee={row.employee || {}} /></td><td>{typeOf(row.employee)}</td><td>{row.employee?.department || '-'}</td><td>{leaveTypes.find(type => type.id === row.typeId)?.name || row.leaveTypeName || 'Unavailable'}</td><td>{range(row.from, row.to)}</td><td>{row.days ?? 1}</td><td>{dateLabel(row.applied)}</td><td><Status value={row.status} /></td><td><Actions><Action title="View request" onClick={() => onView(row)}><FiEye /></Action>{row.status === 'Pending' && onDecision && <><Action title="Reject leave request" onClick={() => onDecision(row, 'Rejected')}><FiX style={{ color: '#dc2626' }} /></Action><Action title="Approve leave request" onClick={() => onDecision(row, 'Approved')}><FiCheck style={{ color: '#16a34a' }} /></Action></>}</Actions></td></tr>)}</DataTable>
 }
 
-function LeaveDialog({ dialog, faculty, leaveTypes, policies, academicYears, getBalance, busy = false, onClose, onSaveType, onToggleType, onDeleteType, onSavePolicy, onActivate, onDecision, onSaveRequest }) {
+function LeaveDialog({ dialog, faculty, leaveTypes, policies, academicYears, getBalance, onClose, onSaveType, onToggleType, onSavePolicy, onActivate, onDecision, onSaveRequest }) {
   if (dialog.kind === 'view') return <ViewDialog item={dialog.item} leaveTypes={leaveTypes} policies={policies} getBalance={getBalance} onClose={onClose} onDecision={onDecision} />
   if (dialog.kind === 'type') return <TypeDialog item={dialog.item} onClose={onClose} onSave={onSaveType} />
-  if (dialog.kind === 'toggleType') return <ToggleTypeDialog item={dialog.item} busy={busy} onClose={onClose} onConfirm={onToggleType} />
-  if (dialog.kind === 'deleteType') return <DeleteLeaveTypeDialog item={dialog.item} busy={busy} onClose={onClose} onConfirm={onDeleteType} />
+  if (dialog.kind === 'toggleType') return <ToggleTypeDialog item={dialog.item} onClose={onClose} onConfirm={onToggleType} />
   if (dialog.kind === 'policy') return <PolicyDialog item={dialog.item} leaveTypes={leaveTypes} academicYears={academicYears} onClose={onClose} onSave={onSavePolicy} />
-  if (dialog.kind === 'activate') return <ActivationDialog policy={dialog.item} status={dialog.status} busy={busy} onClose={onClose} onActivate={onActivate} />
+  if (dialog.kind === 'activate') return <ActivationDialog policy={dialog.item} status={dialog.status} onClose={onClose} onActivate={onActivate} />
   if (dialog.kind === 'request') return <RequestLeaveDialog faculty={faculty} leaveTypes={leaveTypes} policies={policies} onClose={onClose} onSave={onSaveRequest} />
-  return <DecisionDialog request={dialog.item} leaveTypeName={leaveTypes.find(type => String(type.id) === String(dialog.item.typeId))?.name || dialog.item.leaveTypeName || 'Leave'} status={dialog.status} busy={busy} onClose={onClose} onSave={onDecision} />
+  return <DecisionDialog request={dialog.item} status={dialog.status} onClose={onClose} onSave={onDecision} />
 }
 
 function ViewDialog({ item, leaveTypes, policies, getBalance, onClose, onDecision }) {
@@ -965,25 +956,25 @@ function TypeDialog({ item = {}, onClose, onSave }) {
   );
 }
 
-function ToggleTypeDialog({ item, busy = false, onClose, onConfirm }) {
+function ToggleTypeDialog({ item, onClose, onConfirm }) {
   const isDeactivating = item.status === 'Active'
-  return <LeaveTypeStatusDialog item={item} busy={busy} status={isDeactivating ? 'Inactive' : 'Active'} onClose={onClose} onConfirm={onConfirm} />
-}
-
-function DeleteLeaveTypeDialog({ item, busy = false, onClose, onConfirm }) {
-  return <SharedViewDialog title="Delete leave type?" subtitle="This permanently removes the leave type from the catalogue." icon={FiTrash2} onClose={onClose} showExport={false} busy={busy} maxWidth="540px" className="flm-status-confirm-dialog is-deactivating" footerContent={<>
-    <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
-    <button type="button" className="flm-confirm-action flm-confirm-action--deactivate" disabled={busy} onClick={() => onConfirm(item)}>{busy ? 'Deleting…' : 'Delete leave type'}</button>
-  </>}>
-    <div className="flm-confirm-content">
-      <div className="flm-confirm-entity"><span className="flm-confirm-entity__icon"><FiFileText aria-hidden="true" /></span><div><strong>{item.name}</strong><span>{item.code ? `Leave code ${item.code}` : 'Leave type'}</span></div><span className={`flm-confirm-status ${item.status === 'Active' ? 'is-active' : 'is-inactive'}`}>{item.status}</span></div>
-      <p className="flm-confirm-explainer">This cannot be undone. The server will prevent deletion while this type is used by a leave policy or request.</p>
-    </div>
-  </SharedViewDialog>
-}
-
-function ActivationDialog({ policy, status = 'Active', busy = false, onClose, onActivate }) {
-  return <PolicyStatusDialog policy={policy} status={status} busy={busy} onClose={onClose} onConfirm={onActivate} />
+  return (
+    <Modal title={isDeactivating ? 'Deactivate / Delete Leave Type' : 'Activate Leave Type'} onClose={onClose}>
+      <p style={{ margin: '14px 0', fontSize: '13px', lineHeight: 1.5 }}>
+        {isDeactivating ? (
+          <>Are you sure you want to deactivate/delete <strong>{item.name} ({item.code})</strong>? It will no longer be available for faculty leave requests.</>
+        ) : (
+          <>Activate <strong>{item.name} ({item.code})</strong> for faculty leave policies and requests?</>
+        )}
+      </p>
+      <Footer>
+        <button onClick={onClose}>Cancel</button>
+        <button className={isDeactivating ? 'reject-action' : 'approve-action'} onClick={() => onConfirm(item)}>
+          {isDeactivating ? 'Deactivate / Delete' : 'Activate'}
+        </button>
+      </Footer>
+    </Modal>
+  )
 }
 
 function PolicyDialog({ item = {}, leaveTypes, academicYears, onClose, onSave }) {
@@ -1212,69 +1203,8 @@ function RequestLeaveDialog({ faculty, leaveTypes, policies, onClose }) {
   )
 }
 
-function LeaveTypeStatusDialog({ item, status, busy, onClose, onConfirm }) {
-  const activating = status === 'Active'
-  const title = activating ? 'Activate leave type' : 'Deactivate leave type'
-  const actionLabel = activating ? 'Activate type' : 'Deactivate type'
-  return <SharedViewDialog title={title} subtitle="Update whether this leave type can be selected for future requests." icon={activating ? FiCheckCircle : FiAlertCircle} onClose={onClose} showExport={false} busy={busy} maxWidth="540px" className={`flm-status-confirm-dialog ${activating ? 'is-activating' : 'is-deactivating'}`} footerContent={<>
-    <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
-    <button type="button" className={`flm-confirm-action ${activating ? 'flm-confirm-action--activate' : 'flm-confirm-action--deactivate'}`} disabled={busy} onClick={() => onConfirm(item)}>{busy ? 'Saving…' : actionLabel}</button>
-  </>}>
-    <div className="flm-confirm-content">
-      <div className="flm-confirm-entity"><span className="flm-confirm-entity__icon"><FiFileText aria-hidden="true" /></span><div><strong>{item.name}</strong><span>{item.code ? `Leave code ${item.code}` : 'Leave type'}</span></div><span className={`flm-confirm-status ${activating ? 'is-active' : 'is-inactive'}`}>{activating ? 'Inactive → Active' : 'Active → Inactive'}</span></div>
-      <div className="flm-confirm-facts"><div><small>Category</small><strong>{item.category || 'Regular'}</strong></div><div><small>Pay category</small><strong>{item.payCategory || 'Not specified'}</strong></div></div>
-      <p className="flm-confirm-explainer">{activating ? 'This leave type will become available when configuring leave policies and submitting requests.' : 'This leave type will no longer be available for new policy assignments or leave requests. Existing records will remain in the system.'}</p>
-    </div>
-  </SharedViewDialog>
-}
-
-function PolicyStatusDialog({ policy, status, busy, onClose, onConfirm }) {
-  const activating = status === 'Active'
-  return <SharedViewDialog title={`${activating ? 'Activate' : 'Deactivate'} leave policy`} subtitle="Confirm the policy status change." icon={activating ? FiCheckCircle : FiAlertCircle} onClose={onClose} showExport={false} busy={busy} maxWidth="540px" className={`flm-status-confirm-dialog ${activating ? 'is-activating' : 'is-deactivating'}`} footerContent={<>
-    <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
-    <button type="button" className={`flm-confirm-action ${activating ? 'flm-confirm-action--activate' : 'flm-confirm-action--deactivate'}`} disabled={busy} onClick={() => onConfirm(policy, status)}>{busy ? 'Saving…' : activating ? 'Activate policy' : 'Deactivate policy'}</button>
-  </>}>
-    <div className="flm-confirm-content">
-      <div className="flm-confirm-entity"><span className="flm-confirm-entity__icon"><FiBriefcase aria-hidden="true" /></span><div><strong>{policy.name}</strong><span>{policy.academicYear || 'Academic year not assigned'}</span></div><span className={`flm-confirm-status ${activating ? 'is-active' : 'is-inactive'}`}>{activating ? 'Inactive → Active' : 'Active → Inactive'}</span></div>
-      <div className="flm-confirm-facts"><div><small>Applicable to</small><strong>{policy.applicableTo || 'Employees'}</strong></div><div><small>Effective period</small><strong>{range(policy.from, policy.to)}</strong></div></div>
-      <p className="flm-confirm-explainer">{activating ? 'This policy will be used when evaluating leave eligibility for its assigned employee group.' : 'This policy will no longer be used for new leave eligibility checks. Existing leave requests and history will remain available.'}</p>
-    </div>
-  </SharedViewDialog>
-}
-function DecisionDialog({ request, leaveTypeName, status, busy, onClose, onSave }) {
-  const [reason, setReason] = useState('')
-  const reject = status === 'Rejected'
-  const employeeName = request.employee?.fullName || request.employeeName || 'this employee'
-  const employeeCode = request.employee?.employeeId || request.employeeId || '—'
-  const details = [
-    ['Leave type', leaveTypeName],
-    ['Duration', range(request.from, request.to)],
-    ['Total days', request.days ?? 1],
-  ]
-  return <SharedViewDialog
-    title={reject ? 'Reject leave request' : 'Approve leave request'}
-    subtitle="Review the request details before recording your decision."
-    icon={reject ? FiAlertCircle : FiCheckCircle}
-    onClose={onClose}
-    showExport={false}
-    busy={busy}
-    maxWidth="560px"
-    className={`flm-decision-dialog ${reject ? 'flm-decision-dialog--reject' : 'flm-decision-dialog--approve'}`}
-    footerContent={<>
-      <button type="button" className="erp-btn erp-btn--secondary" onClick={onClose} disabled={busy}>Cancel</button>
-      <button type="button" className={`erp-btn ${reject ? 'flm-decision-confirm--reject' : 'flm-decision-confirm--approve'}`} disabled={busy || (reject && reason.trim().length < 3)} onClick={() => onSave(request, status, reason)}>
-        {busy ? 'Saving decision…' : reject ? 'Reject request' : 'Approve leave'}
-      </button>
-    </>}
-  >
-    <div className="flm-decision-body">
-      <div className="flm-decision-employee"><span className="flm-decision-avatar"><FiUser aria-hidden="true" /></span><div><strong>{employeeName}</strong><small>Employee ID {employeeCode}</small></div></div>
-      <div className="flm-decision-details">{details.map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-      <p className="flm-decision-guidance">{reject ? 'The request will be marked as rejected. Provide a reason so the employee understands the decision.' : 'The request status will change to Approved and the decision will be recorded in leave history.'}</p>
-      {reject && <label className="flm-decision-reason"><span>Reason for rejection <b className="required-mark">*</b></span><textarea value={reason} onChange={event => setReason(event.target.value)} placeholder="Add a brief reason for this decision…" rows={3} /></label>}
-    </div>
-  </SharedViewDialog>
-}
+function ActivationDialog({ policy, status = 'Active', onClose, onActivate }) { const activating = status === 'Active'; return <Modal title={`${activating ? 'Activate' : 'Deactivate'} Leave Policy`} onClose={onClose}><p>{activating ? 'Activate' : 'Deactivate'} <strong>{policy.name}</strong> for {policy.applicableTo} employees?</p><Footer><button onClick={onClose}>Cancel</button><button className={activating ? 'approve-action' : 'reject-action'} onClick={() => onActivate(policy, status)}>{activating ? 'Activate Policy' : 'Deactivate Policy'}</button></Footer></Modal> }
+function DecisionDialog({ request, status, onClose, onSave }) { const [reason, setReason] = useState(''); const reject = status === 'Rejected'; return <Modal title={reject ? 'Reject Leave Request' : 'Approve Leave Request?'} onClose={onClose}>{reject && <label><span>Reason for Rejection <b className="required-mark">*</b></span><textarea value={reason} onChange={event => setReason(event.target.value)} /></label>}<Footer><button onClick={onClose}>Cancel</button><button className={reject ? 'reject-action' : 'approve-action'} disabled={reject && reason.trim().length < 3} onClick={() => onSave(request, status, reason)}>Confirm</button></Footer></Modal> }
 function BalanceTable({ employee, policy, leaveTypes, getBalance }) {
   const balance = getBalance(employee, policy)
   const rules = leaveBalanceRules(balance, policy).filter(rule => {

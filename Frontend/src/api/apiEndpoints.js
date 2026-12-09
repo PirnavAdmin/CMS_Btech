@@ -4,8 +4,7 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
-import { getAccessToken, getAuthSessionVersion, getAuthStorage, getRefreshToken, normalizeUserRole, signOut } from '../auth/auth'
-import { normalizeLoginSession } from '../auth/loginSession.js'
+import { getAccessToken, getAuthStorage, getRefreshToken, signOut } from '../auth/auth'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
 
 if (typeof window !== 'undefined' && window.localStorage) {
@@ -17,7 +16,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://recycling-colleges-viewers-gateway.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://container-paperbacks-java-eggs.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -346,8 +345,7 @@ const validationMessage = (body) => {
 let refreshRequestInFlight = null
 
 const refreshAccessToken = async () => {
-  const version = getAuthSessionVersion()
-  if (refreshRequestInFlight?.version === version) return refreshRequestInFlight.promise
+  if (refreshRequestInFlight) return refreshRequestInFlight
 
   const refreshToken = getRefreshToken()
   if (!refreshToken) {
@@ -356,7 +354,7 @@ const refreshAccessToken = async () => {
     throw new AuthRequestError('Your session has expired. Please sign in again.', 401)
   }
 
-  const promise = (async () => {
+  refreshRequestInFlight = (async () => {
     let response
     try {
       response = await fetch(API_ENDPOINTS.auth.refresh, {
@@ -370,7 +368,6 @@ const refreshAccessToken = async () => {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.refresh, method: 'POST', response })
 
     const body = await readBody(response)
-    if (version !== getAuthSessionVersion()) throw new DOMException('The account changed.', 'AbortError')
     if (!response.ok || !body?.data?.accessToken) {
       signOut()
       if (typeof window !== 'undefined') window.location.replace('/login')
@@ -384,11 +381,10 @@ const refreshAccessToken = async () => {
     return body.data.accessToken
   })()
 
-  refreshRequestInFlight = { version, promise }
   try {
-    return await promise
+    return await refreshRequestInFlight
   } finally {
-    if (refreshRequestInFlight?.promise === promise) refreshRequestInFlight = null
+    refreshRequestInFlight = null
   }
 }
 
@@ -423,9 +419,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     throw createApiUnavailableError(0, !suppressApiFailureNotice)
   }
   if (response.status === 401 && !retried && url !== API_ENDPOINTS.auth.refresh) {
-    if (token !== getAccessToken()) throw new DOMException('The account changed.', 'AbortError')
-    const refreshedToken = await refreshAccessToken()
-    if (refreshedToken !== getAccessToken()) throw new DOMException('The account changed.', 'AbortError')
+    await refreshAccessToken()
     return request(url, options, true, true, suppressApiFailureNotice)
   }
   const body = await readBody(response)
@@ -724,6 +718,19 @@ async function readExportFile(url) {
   return result
 }
 
+const normalizeFrontendRole = (roleValue) => {
+  const rawRole = Array.isArray(roleValue) ? roleValue.find(role => ['super_admin','superadmin','admin','college_admin','collegeadmin'].includes(String(role).trim().toLowerCase().replace(/[\s-]+/g, '_'))) || roleValue[0] : roleValue
+  const normalized = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+
+  if (['admin', 'college_admin', 'super_admin', 'collegeadmin', 'superadmin'].includes(normalized)) {
+    return 'admin'
+  }
+
+  if (['principal','hod','accountant','librarian','non_teaching','non_teaching_staff'].includes(normalized)) return 'staff'
+
+  return normalized || 'student'
+}
+
 export async function login({ identifier, password, rememberMe = false }) {
   if (!hasConfiguredAuthLoginUrl) {
     throw new AuthRequestError('Sign in is temporarily unavailable. Please try again later.')
@@ -756,16 +763,18 @@ export async function login({ identifier, password, rememberMe = false }) {
   const data = body?.data
   if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldnâ€™t complete sign in. Please try again.')
 
-  const session = normalizeLoginSession(body)
-  const roles = session.roles.map(normalizeUserRole)
-  const primaryRole = normalizeUserRole(session.primaryRole) || (roles.includes('admin') ? 'admin' : roles[0]) || 'student'
+  const roleValue = data.roles ?? data.role
   return {
-    ...session,
-    primaryRole,
+    ...data,
+    roles: Array.isArray(roleValue) ? roleValue : roleValue ? [roleValue] : [],
     user: {
-      ...session.user,
-      role: primaryRole,
-      primaryRole,
+      id: data.userId,
+      name: data.fullName,
+      role: normalizeFrontendRole(roleValue),
+      designation: data.designation || undefined,
+      collegeId: data.collegeId,
+      mustChangePassword: data.mustChangePassword,
+      profileCompleted: data.profileCompleted !== false,
     },
   }
 }
@@ -2060,7 +2069,6 @@ export const facultyLeaveApi = {
   getTypes: async (params, requestOptions) => leaveList(API_ENDPOINTS.facultyLeave.types, params, ['types', 'leaveTypes'], requestOptions),
   createType: async payload => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.types, 'POST', payload)),
   updateType: async (id, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.type(requiredId(id, 'Leave type ID')), 'PUT', payload)),
-  deleteType: async id => request(API_ENDPOINTS.facultyLeave.type(requiredId(id, 'Leave type ID')), { method: 'DELETE' }),
   getPolicies: async (params, requestOptions) => leaveList(API_ENDPOINTS.facultyLeave.policies, params, ['policies', 'leavePolicies'], requestOptions),
   getPolicy: async id => normalizeRecord(await request(API_ENDPOINTS.facultyLeave.policy(requiredId(id, 'Policy ID')))),
   createPolicy: async payload => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.policies, 'POST', payload)),

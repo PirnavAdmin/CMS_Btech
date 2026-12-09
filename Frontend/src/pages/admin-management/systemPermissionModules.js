@@ -1,8 +1,5 @@
-import { MODULE_REGISTRY } from '../../config/moduleRegistry.js'
-import { NAVIGATION_SECTIONS } from '../../config/navigationSections.js'
-
-// Existing labels and descriptions for the permissions editor.
-const moduleOverrides = [
+// Shared screen catalog for the platform permissions matrix and organization setup wizard.
+export const SYSTEM_MODULES = [
   { id: 'colleges', name: 'Colleges & Institutions', description: 'Manage campus details, leadership & accreditation', category: 'Administration' },
   { id: 'departments', name: 'Departments & Leadership', description: 'Department HODs, academic streams & allocations', category: 'Administration' },
   { id: 'academic_years', name: 'Academic Years', description: 'Configure academic batches, terms & calendars', category: 'Administration' },
@@ -31,13 +28,3 @@ const moduleOverrides = [
   { id: 'roles_permissions', name: 'Roles & Access Control', description: 'Manage RBAC permissions matrix and security policies', category: 'System Settings' },
   { id: 'academic_settings', name: 'Academic Context Settings', description: 'Active academic year, college selection & global rules', category: 'System Settings' },
 ]
-
-const modules = new Map(moduleOverrides.map(module => [module.id, module]))
-const sectionLabels = new Map(NAVIGATION_SECTIONS.map(section => [section.id, section.label]))
-for (const screen of MODULE_REGISTRY) {
-  const id = screen.permission?.module
-  if (!id || !screen.roles.includes('admin') || modules.has(id)) continue
-  modules.set(id, { id, name: screen.label, description: screen.description || '', category: sectionLabels.get(screen.section) || 'System Settings' })
-}
-
-export const SYSTEM_MODULES = [...modules.values()]

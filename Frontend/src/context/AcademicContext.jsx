@@ -1,12 +1,12 @@
 import { requestEffectiveAccess } from '../auth/accessRequests.js'
 import { canSelectCollege } from '../auth/collegeAuthorization.js'
 import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import academicService, { filterActiveOnly } from '../services/academicService'
 import eventBus, { ERP_EVENTS } from '../services/eventBus'
 import { getActiveAcademicYears } from '../utils/academicYearUtils'
 import { createCollegeScope, selectedCollegeId as storedCollegeId } from '../utils/collegeScope'
-import { getAccessToken, getAuthSessionVersion, getUserCollegeId, getUserRole, subscribeAuthSession } from '../auth/auth'
+import { getAccessToken, getUserCollegeId, getUserRole } from '../auth/auth'
 
 const CONTEXT_STORAGE_KEY = 'pirnav_academic_context'
 
@@ -65,12 +65,7 @@ const saveStoredContext = (collegeId, academicYearId) => {
   } catch {}
 }
 
-export function AcademicProvider({ children }) {
-  const version = useSyncExternalStore(subscribeAuthSession, getAuthSessionVersion, getAuthSessionVersion)
-  return <AcademicSessionProvider key={version}>{children}</AcademicSessionProvider>
-}
-
-const AcademicSessionProvider = ({ children }) => {
+export const AcademicProvider = ({ children }) => {
   const [colleges, setColleges] = useState([])
   const [academicYears, setAcademicYears] = useState([])
   const [departments, setDepartments] = useState([])
@@ -252,8 +247,7 @@ const AcademicSessionProvider = ({ children }) => {
   }, [])
 
   useEffect(() => {
-    if (getAccessToken()) loadHierarchy()
-    else setLoading(false)
+    loadHierarchy()
     const unsubscribe = eventBus.subscribe(ERP_EVENTS.ACADEMIC_UPDATED, () => {
       academicService.clearCache()
       loadHierarchy()

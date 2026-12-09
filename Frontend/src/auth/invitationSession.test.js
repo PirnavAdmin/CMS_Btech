@@ -16,14 +16,7 @@ test('backend primaryRole wins over the generic user role and role-list ordering
  assert.equal(result.user.role, 'SUPER_ADMIN')
 })
 test('an ambiguous role list without a primary role stays unresolved', () => {
- assert.equal(resolvePrimaryRole({ roles: ['ADMIN', 'FACULTY'] }, ['ADMIN', 'FACULTY']), '')
+ assert.equal(resolvePrimaryRole({ roles: ['ADMIN', 'SUPER_ADMIN'] }, ['ADMIN', 'SUPER_ADMIN']), '')
  const token = `header.${Buffer.from(JSON.stringify({ role: 'SUPER_ADMIN' })).toString('base64url')}.signature`
  assert.equal(resolvePrimaryRole({ accessToken: token, roles: ['ADMIN', 'SUPER_ADMIN'] }, ['ADMIN', 'SUPER_ADMIN']), 'SUPER_ADMIN')
-})
-test('Super Admin resolves from an active role list or the backend JWT role aliases', () => {
- const claims = { 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': ['COLLEGE_ADMIN', 'SUPER_ADMIN', 'SuperAdmin'] }
- const token = `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`
- assert.equal(normalizeLoginSession({ accessToken: token, roles: ['COLLEGE_ADMIN', 'SUPER_ADMIN'] }).user.role, 'SUPER_ADMIN')
- assert.equal(normalizeLoginSession({ accessToken: token }).user.role, 'SUPER_ADMIN')
- assert.equal(normalizeLoginSession({ accessToken: 'opaque', roles: ['COLLEGE_ADMIN', 'SUPER_ADMIN'] }).user.role, 'SUPER_ADMIN')
 })
