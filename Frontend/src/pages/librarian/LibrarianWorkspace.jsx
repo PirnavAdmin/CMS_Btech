@@ -6,7 +6,6 @@ import { FiAlertCircle, FiBookOpen, FiCheck, FiCheckCircle, FiClock, FiEdit2, Fi
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { MyProfile } from '../profile/MyProfile.jsx'
 import TablePagination from '../../components/TablePagination.jsx'
-import { facultyApi } from '../../api/apiEndpoints.js'
 import { call, dateOnly, list, record, unwrap } from '../../services/scopedModulesService.js'
 import useScopedModule from '../../services/useScopedModule.js'
 import './LibrarianPortal.css'
@@ -53,6 +52,23 @@ const request = (path, collegeId, options = {}) =>
   call('library/' + path, { ...options, query: { collegeId } })
 
 async function loadWorkspace({ collegeId, area }) {
+  if (area === 'faculty-accounts') {
+    const directoryRows = await list('library/members/faculty', { collegeId })
+    return { items: directoryRows.map(row => ({
+      ...row,
+      id: row.membershipId || `directory-${row.profileId}`,
+      profileId: row.profileId,
+      accountId: row.membershipId,
+      membershipId: row.membershipId,
+      employeeId: row.memberCode || String(row.profileId),
+      name: row.name,
+      department: row.department || '',
+      membershipStatus: row.membershipId ? row.membershipStatus : 'Not enrolled',
+      borrowLimit: row.borrowLimit ?? 5,
+      employmentActive: true,
+      directoryLinked: true,
+    })).filter(row => row.name && row.profileId), books: [] }
+  }
   if (area === 'student-accounts') {
     const [students, loans, memberships] = await Promise.all([
       list('students', { collegeId }),
@@ -111,36 +127,6 @@ async function loadWorkspace({ collegeId, area }) {
     list('library/' + path, { collegeId, condition }),
     inventoryScreens[area] ? list('library/books', { collegeId, status: true }) : Promise.resolve([]),
   ])
-  if (area === 'faculty-accounts') {
-    const faculty = await facultyApi.getAll({ collegeId })
-    const belongs = row => Number(row.collegeId ?? row.college_id ?? row.CollegeId) === Number(collegeId)
-    const accounts = new Map(items.map(row => [String(row.employeeId || '').trim().toLowerCase(), row]))
-    const directoryRows = faculty.filter(belongs).map(row => {
-      const identifiers = [row.employeeId, row.employeeCode, row.facultyCode, row.faculty_code, row.employeeProfileId, row.facultyId, row.id]
-        .filter(value => value != null && String(value).trim())
-        .map(value => String(value).trim())
-      const matchedId = identifiers.find(value => accounts.has(value.toLowerCase()))
-      const employeeId = matchedId || identifiers[0]
-      const account = employeeId ? accounts.get(employeeId.toLowerCase()) : null
-      const employment = row.employmentStatus || row.statusName || row.status
-      const employmentActive = !['inactive', 'suspended', 'deactivated', 'resigned', 'retired', '0', 'false'].includes(String(employment ?? 'Active').toLowerCase())
-      return {
-        ...account,
-        id: account?.accountId || `directory-${row.facultyId || row.id || employeeId}`,
-        accountId: account?.accountId,
-        employeeId,
-        name: row.fullName || row.facultyName || row.name || [row.firstName, row.lastName].filter(Boolean).join(' '),
-        department: row.departmentName || row.department || row.branchName || row.branch || account?.department || '',
-        membershipStatus: account?.membershipStatus || 'Not enrolled',
-        borrowLimit: account?.borrowLimit ?? 5,
-        employmentActive,
-        directoryLinked: true,
-      }
-    }).filter(row => row.name && row.employeeId)
-    const linkedIds = new Set(directoryRows.filter(row => row.accountId).map(row => String(row.accountId)))
-    const unlinkedAccounts = items.filter(row => !linkedIds.has(String(row.accountId))).map(row => ({ ...row, id: row.accountId, directoryLinked: false, employmentActive: false }))
-    return { items: [...directoryRows, ...unlinkedAccounts], books }
-  }
   return { items, books }
 }
 
@@ -354,7 +340,7 @@ function LibraryRecords({ screen, collegeId }) {
     const currentPage = Math.min(totalPages, facultyPage)
     const visibleFaculty = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
     const enroll = row => { setFacultyBorrowLimit('5'); setEditor(row) }
-    const saveMembership = (row, patch) => write(`faculty-accounts/${row.accountId}`, 'PUT', { collegeId: Number(collegeId), employeeId: row.employeeId, name: row.name, department: row.department || 'Unassigned', membershipStatus: patch.membershipStatus ?? row.membershipStatus, borrowLimit: Number(patch.borrowLimit ?? row.borrowLimit) }, 'Faculty membership updated.')
+    const saveMembership = (row, patch) => write(`memberships/${row.membershipId}/status`, 'PATCH', { membershipStatus: patch.membershipStatus ?? row.membershipStatus, borrowLimit: Number(patch.borrowLimit ?? row.borrowLimit) }, 'Faculty membership updated.')
     content = <div className="librarian-faculty-membership">
       <div className="librarian-faculty-summary" role="region" aria-label="Faculty membership summary">
         {[['Total Faculty', items.filter(row => row.directoryLinked).length, FiLayers],
@@ -407,7 +393,7 @@ function LibraryRecords({ screen, collegeId }) {
         </dl>
         <div className="librarian-modal-actions"><button type="button" onClick={() => setDetail(null)}>Close</button></div>
       </Dialog>}
-      {editor && <Dialog title={`Enroll ${editor.name}`} description="Confirm the college faculty profile and set its library borrowing limit. This does not create or change the faculty college account." onClose={() => setEditor(null)}><dl className="librarian-detail-list"><div><dt>Employee ID</dt><dd>{editor.employeeId}</dd></div><div><dt>Department</dt><dd>{display(editor.department)}</dd></div></dl><label className="librarian-record-form__wide"><span>Borrow limit</span><input type="number" min="1" max="20" value={facultyBorrowLimit} onChange={event => setFacultyBorrowLimit(event.target.value)} placeholder="e.g. 5" /><small className="librarian-field-help">Set the approved number of books this member may borrow at one time.</small></label>{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}<div className="librarian-modal-actions"><button type="button" disabled={busy} onClick={() => setEditor(null)}>Cancel</button><button type="button" className="is-primary" disabled={busy || !permitted('create') || Number(facultyBorrowLimit) < 1 || Number(facultyBorrowLimit) > 20} onClick={() => write('faculty-accounts', 'POST', { collegeId: Number(collegeId), employeeId: editor.employeeId, name: editor.name, department: editor.department || 'Unassigned', membershipStatus: 'Active', borrowLimit: Number(facultyBorrowLimit) }, `${editor.name} enrolled for library membership.`, () => setEditor(null))}><FiPlus />Confirm enrollment</button></div></Dialog>}
+      {editor && <Dialog title={`Enroll ${editor.name}`} description="Confirm this college faculty profile and set the approved library borrowing limit." onClose={() => setEditor(null)}><dl className="librarian-detail-list"><div><dt>Employee ID</dt><dd>{editor.employeeId}</dd></div><div><dt>Department</dt><dd>{display(editor.department)}</dd></div></dl><label className="librarian-record-form__wide"><span>Borrow limit</span><input type="number" min="1" max="20" value={facultyBorrowLimit} onChange={event => setFacultyBorrowLimit(event.target.value)} placeholder="e.g. 5" /><small className="librarian-field-help">Set the approved number of books this member may borrow at one time.</small></label>{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}<div className="librarian-modal-actions"><button type="button" disabled={busy} onClick={() => setEditor(null)}>Cancel</button><button type="button" className="is-primary" disabled={busy || !permitted('create') || Number(facultyBorrowLimit) < 1 || Number(facultyBorrowLimit) > 20} onClick={() => write('memberships', 'POST', { collegeId: Number(collegeId), memberType: 'Faculty', profileId: Number(editor.profileId), membershipStatus: 'Active', borrowLimit: Number(facultyBorrowLimit) }, `${editor.name} enrolled for library membership.`, () => setEditor(null))}><FiPlus />Confirm enrollment</button></div></Dialog>}
     </div>
   } else if (definition) {
     const { id, path, fields, defaults } = definition
@@ -534,7 +520,11 @@ function LibraryRecords({ screen, collegeId }) {
   } else if (screen === 'stock-verification' && data.details) {
     const metrics = [['totalTitles', 'Catalog titles'], ['catalogTotalCopies', 'Catalog copies'], ['catalogAvailableCopies', 'Catalog available'], ['totalRegisteredCopies', 'Registered copies'], ['availableCopies', 'Tracked available'], ['damagedCopies', 'Damaged'], ['lostCopies', 'Lost'], ['missingCopies', 'Missing'], ['withdrawnCopies', 'Withdrawn']]
     const mismatches = (data.stockRows || []).filter(row => row.status === 'Review')
-    content = <><div className="librarian-stock-overview"><div><strong>{mismatches.length ? `${mismatches.length} to review` : 'In balance'}</strong></div><button type="button" className="librarian-primary-button" onClick={() => navigate(`${basePath}/add-book`)}><FiPlus />Add catalog book</button></div><MetricCards items={metrics.map(([key, caption], index) => [caption, data.details[key], [FiBookOpen, FiLayers, FiCheckCircle, FiCheckCircle, FiCheckCircle, FiAlertCircle, FiAlertCircle, FiAlertCircle, FiX][index]])} /><section className="librarian-inventory-catalog"><h2>Title-by-title reconciliation</h2>{(data.stockRows || []).length ? <><div className="librarian-stock-desktop-table"><Table items={data.stockRows || []} columns={ [['title', 'Book title'], ['author', 'Author'], ['category', 'Category'], ['catalogTotal', 'Catalog copies'], ['catalogAvailable', 'Catalog available'], ['trackedTotal', 'Registered copies'], ['trackedAvailable', 'Tracked available'], ['status', 'Check']] } actions={row => <button type="button" className="librarian-secondary-button" onClick={() => setDetail({ stockReview: row })}>Review</button>} /></div><div className="librarian-stock-mobile-list">{(data.stockRows || []).map(row => <article key={row.id}><div className="librarian-stock-mobile-list__heading"><div><strong>{row.title}</strong><span>{row.author} · {row.category}</span></div><span className={statusClass(row.status)}>{row.status}</span></div><div className="librarian-stock-mobile-list__counts"><span>Catalog<strong>{row.catalogTotal}</strong></span><span>Available<strong>{row.catalogAvailable}</strong></span><span>Registered<strong>{row.trackedTotal}</strong></span><span>Tracked available<strong>{row.trackedAvailable}</strong></span></div><button type="button" className="librarian-secondary-button" onClick={() => setDetail({ stockReview: row })}>Review copy records</button></article>)}</div></> : <div className="librarian-stock-empty"><FiBookOpen /><h3>No catalog books to review</h3><p>Add a book with its total physical copy count. Then return here to register and review each copy.</p><button type="button" className="librarian-primary-button" onClick={() => navigate(`${basePath}/add-book`)}><FiPlus />Add first book</button></div>}</section>{detail?.stockReview && <Dialog title={`Review ${detail.stockReview.title}`} description="Compare the catalog quantity with registered copy records, then update the actual copies in Inventory." onClose={() => setDetail(null)}><MetricCards items={[["Catalog copies", detail.stockReview.catalogTotal], ["Catalog available", detail.stockReview.catalogAvailable], ["Registered copies", detail.stockReview.trackedTotal], ["Tracked available", detail.stockReview.trackedAvailable]]} /><Table items={detail.stockReview.copies || []} columns={ [['accessionNo', 'Accession'], ['shelfLocation', 'Shelf / rack'], ['condition', 'Condition'], ['remarks', 'Notes']] } emptyTitle="No individual copies registered" emptyDescription="Register each physical copy here, using its accession number and shelf location." actions={permitted('edit') && (copy => <button type="button" className="librarian-icon-button" aria-label={`Edit ${copy.accessionNo}`} title="Edit copy" onClick={async () => { try { const result = record(unwrap(await request(`inventory/${copy.inventoryId}`, collegeId))); setDetail(null); setEditor(result); setActionError('') } catch (reason) { setActionError(reason?.message || 'The copy details could not be loaded.') } }}><FiEdit2 /></button>)} />{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}<div className="librarian-modal-actions"><button type="button" onClick={() => setDetail(null)}>Close</button>{permitted('create') && <button type="button" className="is-primary" onClick={() => { setEditor({ bookId: detail.stockReview.id, condition: 'Available' }); setDetail(null); setActionError('') }}><FiPlus />Register physical copy</button>}</div></Dialog>}{editor && <Dialog title={`${editor.inventoryId ? 'Edit' : 'Register'} physical copy`} description="Save the real accession number and shelf details so this copy appears in Inventory and reconciliation." onClose={() => setEditor(null)}>{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}{state.saveError && <p className="librarian-inline-error" role="alert">{state.saveError}</p>}<InventoryForm key={editor.inventoryId ?? 'verification-copy'} initial={editor} books={data.books || []} disabled={busy} cancel={() => setEditor(null)} save={values => write(editor.inventoryId ? `inventory/${editor.inventoryId}` : 'inventory', editor.inventoryId ? 'PUT' : 'POST', { ...values, collegeId: Number(collegeId) }, editor.inventoryId ? 'Copy updated.' : 'Physical copy registered.', () => setEditor(null))} /></Dialog>}</>
+    const filteredStockRows = (data.stockRows || []).filter(row =>
+      (!search.trim() || [row.title, row.author, row.category, row.status].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))) &&
+      (!filter || row.status === filter)
+    )
+    content = <><div className="librarian-stock-overview"><div><strong>{mismatches.length ? `${mismatches.length} to review` : 'In balance'}</strong></div><button type="button" className="librarian-primary-button" onClick={() => navigate(`${basePath}/add-book`)}><FiPlus />Add catalog book</button></div><MetricCards items={metrics.map(([key, caption], index) => [caption, data.details[key], [FiBookOpen, FiLayers, FiCheckCircle, FiCheckCircle, FiCheckCircle, FiAlertCircle, FiAlertCircle, FiAlertCircle, FiX][index]])} /><section className="librarian-inventory-catalog"><h2>Title-by-title reconciliation</h2>{(data.stockRows || []).length ? <><Toolbar query={search} onQuery={value => { setSearch(value); setFilter('') }} placeholder="Search title, author, category, or check"><label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter stock check" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All checks</option><option value="Review">To review</option><option value="Matched">Matched</option></select></label></Toolbar><div className="librarian-stock-desktop-table"><Table items={filteredStockRows} columns={ [['title', 'Book title'], ['author', 'Author'], ['category', 'Category'], ['catalogTotal', 'Catalog copies'], ['catalogAvailable', 'Catalog available'], ['trackedTotal', 'Registered copies'], ['trackedAvailable', 'Tracked available'], ['status', 'Check']] } emptyTitle="No matching books" emptyDescription="Clear or adjust your search and check filter." actions={row => <button type="button" className="librarian-secondary-button" onClick={() => setDetail({ stockReview: row })}>Review</button>} /></div><div className="librarian-stock-mobile-list">{filteredStockRows.map(row => <article key={row.id}><div className="librarian-stock-mobile-list__heading"><div><strong>{row.title}</strong><span>{row.author} · {row.category}</span></div><span className={statusClass(row.status)}>{row.status}</span></div><div className="librarian-stock-mobile-list__counts"><span>Catalog<strong>{row.catalogTotal}</strong></span><span>Available<strong>{row.catalogAvailable}</strong></span><span>Registered<strong>{row.trackedTotal}</strong></span><span>Tracked available<strong>{row.trackedAvailable}</strong></span></div><button type="button" className="librarian-secondary-button" onClick={() => setDetail({ stockReview: row })}>Review copy records</button></article>)}</div></> : <div className="librarian-stock-empty"><FiBookOpen /><h3>No catalog books to review</h3><p>Add a book with its total physical copy count. Then return here to register and review each copy.</p><button type="button" className="librarian-primary-button" onClick={() => navigate(`${basePath}/add-book`)}><FiPlus />Add first book</button></div>}</section>{detail?.stockReview && <Dialog title={`Review ${detail.stockReview.title}`} description="Compare the catalog quantity with registered copy records, then update the actual copies in Inventory." onClose={() => setDetail(null)}><MetricCards items={[["Catalog copies", detail.stockReview.catalogTotal], ["Catalog available", detail.stockReview.catalogAvailable], ["Registered copies", detail.stockReview.trackedTotal], ["Tracked available", detail.stockReview.trackedAvailable]]} /><Table items={detail.stockReview.copies || []} columns={ [['accessionNo', 'Accession'], ['shelfLocation', 'Shelf / rack'], ['condition', 'Condition'], ['remarks', 'Notes']] } emptyTitle="No individual copies registered" emptyDescription="Register each physical copy here, using its accession number and shelf location." actions={permitted('edit') && (copy => <button type="button" className="librarian-icon-button" aria-label={`Edit ${copy.accessionNo}`} title="Edit copy" onClick={async () => { try { const result = record(unwrap(await request(`inventory/${copy.inventoryId}`, collegeId))); setDetail(null); setEditor(result); setActionError('') } catch (reason) { setActionError(reason?.message || 'The copy details could not be loaded.') } }}><FiEdit2 /></button>)} />{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}<div className="librarian-modal-actions"><button type="button" onClick={() => setDetail(null)}>Close</button>{permitted('create') && <button type="button" className="is-primary" onClick={() => { setEditor({ bookId: detail.stockReview.id, condition: 'Available' }); setDetail(null); setActionError('') }}><FiPlus />Register physical copy</button>}</div></Dialog>}{editor && <Dialog title={`${editor.inventoryId ? 'Edit' : 'Register'} physical copy`} description="Save the real accession number and shelf details so this copy appears in Inventory and reconciliation." onClose={() => setEditor(null)}>{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}{state.saveError && <p className="librarian-inline-error" role="alert">{state.saveError}</p>}<InventoryForm key={editor.inventoryId ?? 'verification-copy'} initial={editor} books={data.books || []} disabled={busy} cancel={() => setEditor(null)} save={values => write(editor.inventoryId ? `inventory/${editor.inventoryId}` : 'inventory', editor.inventoryId ? 'PUT' : 'POST', { ...values, collegeId: Number(collegeId) }, editor.inventoryId ? 'Copy updated.' : 'Physical copy registered.', () => setEditor(null))} /></Dialog>}</>
   }
 
   return <main className="librarian-records-page">

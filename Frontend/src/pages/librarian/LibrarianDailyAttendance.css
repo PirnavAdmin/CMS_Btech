@@ -137,3 +137,24 @@
   .librarian-attendance__history-tools { width: 100%; flex-wrap: wrap; }
   .librarian-attendance__leave-dates { grid-template-columns: 1fr; }
 }
+
+@media (min-width: 601px) {
+  .librarian-attendance { gap: 12px; padding-bottom: 14px; }
+  .librarian-attendance__notice,
+  .librarian-attendance__feedback { gap: 8px; padding: 9px 12px; }
+  .librarian-attendance__today { padding: 16px; }
+  .librarian-attendance__status-line { margin-top: 13px; }
+  .librarian-attendance__metrics { gap: 10px; margin-top: 16px; }
+  .librarian-attendance__metrics article { gap: 5px; padding: 11px 12px; }
+  .librarian-attendance__actions { gap: 8px; margin-top: 14px; }
+  .librarian-attendance__actions button { min-height: 36px; padding: 7px 12px; }
+  .librarian-attendance__timeline { gap: 10px; margin-top: 16px; padding-top: 11px; }
+  .librarian-attendance__history > header,
+  .librarian-attendance__leave > header { padding: 12px 15px; }
+  .librarian-attendance__table-wrap th,
+  .librarian-attendance__table-wrap td { padding: 8px 11px; }
+  .librarian-attendance__summary { gap: 10px; }
+  .librarian-attendance__summary article { gap: 5px; padding: 11px 13px; }
+  .librarian-attendance__summary article strong { font-size: 21px; }
+  .librarian-attendance__leave-notice { gap: 8px; margin: 10px 14px; padding: 9px 11px; }
+}
