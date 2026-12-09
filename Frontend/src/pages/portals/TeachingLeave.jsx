@@ -54,6 +54,7 @@ export default function TeachingLeave({ summaryTarget }) {
   const [selectedDetail, setSelectedDetail] = useState(null)
   const [cancelModalItem, setCancelModalItem] = useState(null)
   const [showGuidelines, setShowGuidelines] = useState(false)
+  const [showLeaveCategories, setShowLeaveCategories] = useState(false)
   const [toast, setToast] = useState('')
   const [form, setForm] = useState({ typeId: '', policyId: '', from: '', to: '', reason: '', substituteFaculty: '', workloadArrangement: '', documentName: '' })
   const [formErrors, setFormErrors] = useState({})
@@ -290,15 +291,27 @@ export default function TeachingLeave({ summaryTarget }) {
             <h3>Leave Categories & Quota Breakdown</h3>
             <p>Active leave entitlements returned by the college service.</p>
           </div>
-          <button
-            type="button"
-            className="tl-btn-guidelines"
-            onClick={() => setShowGuidelines(!showGuidelines)}
-          >
-            <FiInfo aria-hidden="true" />
-            <span>{showGuidelines ? 'Hide Policy Rules' : 'View Policy Rules'}</span>
-            {showGuidelines ? <FiChevronUp /> : <FiChevronDown />}
-          </button>
+          <div className="tl-section-header-actions">
+            <button
+              type="button"
+              className="tl-btn-categories-toggle"
+              aria-expanded={showLeaveCategories}
+              aria-controls="tl-quota-cards"
+              onClick={() => setShowLeaveCategories(value => !value)}
+            >
+              <span>Leave Categories</span>
+              {showLeaveCategories ? <FiChevronUp aria-hidden="true" /> : <FiChevronDown aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className="tl-btn-guidelines"
+              onClick={() => setShowGuidelines(!showGuidelines)}
+            >
+              <FiInfo aria-hidden="true" />
+              <span>{showGuidelines ? 'Hide Policy Rules' : 'View Policy Rules'}</span>
+              {showGuidelines ? <FiChevronUp /> : <FiChevronDown />}
+            </button>
+          </div>
         </div>
 
         {/* Collapsible Guidelines Box */}
@@ -314,7 +327,7 @@ export default function TeachingLeave({ summaryTarget }) {
           </div>
         )}
 
-        <div className="tl-quota-cards-grid">
+        {showLeaveCategories && <div id="tl-quota-cards" className="tl-quota-cards-grid">
           {balances.map(b => {
             const pctUsed = b.entitled > 0 ? Math.min(100, (b.used / b.entitled) * 100) : 0
             const pctPending = b.entitled > 0 ? Math.min(100 - pctUsed, (b.pending / b.entitled) * 100) : 0
@@ -323,7 +336,7 @@ export default function TeachingLeave({ summaryTarget }) {
               <div key={b.id} className="tl-quota-card">
                 <div className="tl-quota-top">
                   <div>
-                    <span className={`tl-code-pill code-${b.code.toLowerCase()}`}>{b.code}</span>
+                    <span className="tl-code-pill">{b.code}</span>
                     <strong className="tl-quota-name">{b.name}</strong>
                   </div>
                   <span className="tl-avail-count">{b.available} Left</span>
@@ -358,7 +371,7 @@ export default function TeachingLeave({ summaryTarget }) {
               </div>
             )
           })}
-        </div>
+        </div>}
       </section>
 
       {/* Leave Applications Management Card */}
