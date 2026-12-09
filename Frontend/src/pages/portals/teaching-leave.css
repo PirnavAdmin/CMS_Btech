@@ -306,6 +306,14 @@
   margin: 2px 0 0 0;
 }
 
+.tl-section-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .tl-btn-guidelines {
   display: inline-flex;
   align-items: center;
@@ -559,6 +567,91 @@
   background: var(--brand-solid);
   color: var(--text-on-dark);
   border-color: var(--brand, var(--brand));
+}
+
+/* Leave categories: compact, consistently themed cards and independent toggle. */
+.tl-btn-categories-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--brand);
+  border-radius: 8px;
+  color: var(--text-on-dark);
+  background: var(--brand-solid);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.tl-btn-categories-toggle:hover,
+.tl-btn-categories-toggle:focus-visible {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.tl-btn-categories-toggle:focus-visible,
+.tl-btn-quick-apply:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.tl-quota-cards-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 10px;
+}
+
+.tl-quota-card {
+  gap: 8px;
+  padding: 12px;
+  border-color: var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.tl-quota-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--brand);
+  background: var(--surface-soft);
+}
+
+.tl-quota-top > div { gap: 3px; }
+.tl-code-pill {
+  padding: 1px 6px;
+  color: var(--brand);
+  background: var(--surface-soft);
+}
+.tl-quota-name { font-size: 13px; line-height: 1.25; }
+.tl-avail-count {
+  padding: 3px 7px;
+  color: var(--brand);
+  background: var(--surface-soft);
+  font-size: 13px;
+}
+.tl-quota-bar-bg { height: 6px; }
+.tl-quota-bar-fill.used,
+.tl-quota-bar-fill.pending { background: var(--brand); }
+.tl-quota-breakdown { font-size: 10px; }
+.tl-quota-footer {
+  padding-top: 7px;
+  border-color: var(--border);
+}
+.tl-quota-desc { font-size: 10px; }
+.tl-btn-quick-apply {
+  padding: 5px 9px;
+  border-color: var(--brand);
+  color: var(--text-on-dark);
+  background: var(--brand-solid);
+}
+.tl-btn-quick-apply:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
 }
 
 /* ==========================================================================
