@@ -1,6 +1,16 @@
-import { MODULE_REGISTRY } from './moduleRegistry.js'
+import { MODULE_BY_ID, MODULE_REGISTRY } from './moduleRegistry.js'
 import { NAVIGATION_SECTIONS } from './navigationSections.js'
 import { hasModuleAction } from '../auth/collegeAuthorization.js'
+import { ROLES } from '../auth/roles.js'
+
+export const PLATFORM_WORKSPACE_ENTRIES = [
+  'colleges', 'demo_requests', 'subscriptions', 'accounts_billing', 'roles_permissions', 'platform_settings',
+].map(id => ({ ...MODULE_BY_ID[id], roles: [ROLES.SUPER_ADMIN] }))
+
+export const PLATFORM_SIDEBAR_ENTRIES = [
+  { ...MODULE_BY_ID.dashboard, label: 'Dashboard', path: '/superadmin/dashboard', roles: [ROLES.SUPER_ADMIN] },
+  ...PLATFORM_WORKSPACE_ENTRIES,
+]
 
 const cleanPath = pathname => typeof pathname === 'string' ? (pathname.split(/[?#]/)[0].replace(/\/+$/, '') || '/') : ''
 const matches = (pathname, prefix) => typeof prefix === 'string' && (pathname === prefix || (prefix !== '/' && pathname.startsWith(prefix + '/')))

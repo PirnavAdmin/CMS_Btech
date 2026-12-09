@@ -12,6 +12,8 @@ vi.mock('../layouts/DashboardLayout', () => ({ default: ({ children }) => childr
 vi.mock('../context/AcademicContext', async () => { const { createContext, useContext } = await import('react'); const context = createContext(null); return { default: context, useAcademic: () => useContext(context) } })
 vi.mock('../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canView: () => access.view, canAction: () => access.create, access: { isSuperAdmin: access.isSuperAdmin } }) }))
 vi.mock('../api/apiEndpoints.js', () => ({
+  platformLogoUrl: '/api/platform-branding/logo',
+  platformLogoUpdated: 'platform-logo-updated',
   uploadPlatformLogo: vi.fn(async () => ({})),
   demoRequestsApi: { getRecipient: vi.fn(async () => 'old@example.test'), saveRecipient: vi.fn(async email => email) },
 }))
@@ -29,7 +31,8 @@ afterEach(cleanup)
 test('Super Admin settings uploads a platform logo and saves the demo recipient in place', async () => {
   access.isSuperAdmin = true
   render(<Harness />)
-  expect(screen.getByRole('heading', { name: 'Global Settings' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Platform Settings' })).toBeTruthy()
+  expect(screen.getByRole('img', { name: 'Current platform logo' })).toBeTruthy()
   expect(within(screen.getByRole('main')).getAllByRole('heading')).toHaveLength(3)
   expect(screen.queryByRole('heading', { name: 'Working Context' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'View demo requests' })).toBeNull()

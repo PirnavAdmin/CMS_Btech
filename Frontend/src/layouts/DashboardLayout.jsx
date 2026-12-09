@@ -1,5 +1,6 @@
 import { useScreenAccess } from '../auth/ScreenAccess.jsx'
 import { MODULE_REGISTRY, findModuleForPath } from '../config/moduleRegistry.js'
+import { activeSidebarEntry, PLATFORM_SIDEBAR_ENTRIES } from '../config/sidebarNavigation.js'
 import { adminWorkspaceForModule } from '../config/adminWorkspaces.js'
 import useToastState from '../hooks/useToastState'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -187,16 +188,20 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
     else if (!mustChangePassword && profileIncomplete && pathname !== '/my-profile') navigate('/my-profile?profileSetup=1', { replace: true })
   }, [mustChangePassword, profileIncomplete, pathname, navigate])
   const roleLabel = t(account.role || getUserRoleDisplayName())
+  const platformEntryId = platformMode ? activeSidebarEntry(pathname, userRole, PLATFORM_SIDEBAR_ENTRIES) : null
+  const platformPage = platformMode && /^\/superadmin\/dashboard\/?$/.test(pathname)
+    ? 'Platform Dashboard'
+    : PLATFORM_SIDEBAR_ENTRIES.find(entry => entry.id === platformEntryId)?.label
   const isMarksWorkspace = pathname === '/marks-management' || /^\/marks-management\/(marks-entry|bulk-marks-upload|submitted-marks|marks-approval|publish-results)\/?$/.test(pathname)
-  const pageName = isMarksWorkspace ? 'Marks Management' : ({
+  const pageName = platformPage || (isMarksWorkspace ? 'Marks Management' : ({
     '/library': 'Library Management', '/placement': 'Placements', '/meetings-events': 'Meetings & Events', '/user-access': 'User Access Management', '/dashboard': 'Overview', '/academic-structure': 'Program Configuration', '/my-profile': 'My Profile', '/settings': 'Settings',
     '/college-institution-management': accountAccess?.isSuperAdmin === true ? 'Organizations' : 'College Profile', '/college-profile': 'College Profile', '/campus-management': 'Campus Management', '/academic-year-management': 'Academic Years', '/roles-designations': 'Permissions', '/demo-requests': 'Demo Requests', '/subscriptions': 'Subscriptions',
     '/student-management/attendance': 'Student Attendance',
     '/department-management': 'Departments', '/semester-management': 'Semesters', '/section-management': 'Sections',
     '/student-management/admissions': 'Student Admissions',
     '/student-management/profiles': 'Student Profiles', '/student-management/promotions': 'Student Promotions',
-  })[pathname] || (pathname.startsWith('/settings/number-series/') ? 'Number Series Configuration' : pathname.startsWith('/settings/number-series') ? 'ID & Number Series' : pathname.startsWith('/settings/') ? 'Settings Configuration' : pathname.startsWith('/semester-management') ? 'Semesters' : pathname.startsWith('/section-management') ? 'Sections' : pathname.startsWith('/student-management/admissions') ? 'Student Admissions' : pathname.startsWith('/student-management/profiles') ? 'Student Profiles' : pathname.startsWith('/student-management/promotions') ? 'Student Promotions' : pathname.startsWith('/faculty/') ? pathname.startsWith('/faculty/attendance') ? 'Faculty Attendance' : 'Faculty Management' : pathname.startsWith('/courses') ? 'Courses' : pathname.startsWith('/branches') ? 'Branches' : 'Digital Campus')
-  const breadcrumbSection = pathname === '/library' ? 'Campus Services' : ['/user-access', '/roles-designations', '/demo-requests', '/subscriptions'].includes(pathname) ? 'Platform' : isMarksWorkspace ? 'Exams & Results' : (userRole === 'admin' && adminWorkspaceForModule(findModuleForPath(pathname)?.id)?.label) || (['My Profile', 'Settings'].includes(pageName) ? 'Account' : pageName === 'Overview' ? 'Digital Campus' : pageName.startsWith('Student ') ? 'Student Management' : pageName.startsWith('Faculty ') ? 'Faculty' : 'Academic Configuration')
+  })[pathname] || (pathname.startsWith('/settings/number-series/') ? 'Number Series Configuration' : pathname.startsWith('/settings/number-series') ? 'ID & Number Series' : pathname.startsWith('/settings/') ? 'Settings Configuration' : pathname.startsWith('/semester-management') ? 'Semesters' : pathname.startsWith('/section-management') ? 'Sections' : pathname.startsWith('/student-management/admissions') ? 'Student Admissions' : pathname.startsWith('/student-management/profiles') ? 'Student Profiles' : pathname.startsWith('/student-management/promotions') ? 'Student Promotions' : pathname.startsWith('/faculty/') ? pathname.startsWith('/faculty/attendance') ? 'Faculty Attendance' : 'Faculty Management' : pathname.startsWith('/courses') ? 'Courses' : pathname.startsWith('/branches') ? 'Branches' : 'Digital Campus'))
+  const breadcrumbSection = platformPage ? 'Platform' : pathname === '/library' ? 'Campus Services' : ['/user-access', '/roles-designations', '/demo-requests', '/subscriptions'].includes(pathname) ? 'Platform' : isMarksWorkspace ? 'Exams & Results' : (userRole === 'admin' && adminWorkspaceForModule(findModuleForPath(pathname)?.id)?.label) || (['My Profile', 'Settings'].includes(pageName) ? 'Account' : pageName === 'Overview' ? 'Digital Campus' : pageName.startsWith('Student ') ? 'Student Management' : pageName.startsWith('Faculty ') ? 'Faculty' : 'Academic Configuration')
   const financeBreadcrumbs = feeBreadcrumbs(pathname)?.map(crumb => ({ ...crumb, label: ({ 'Fee Structures': 'Fee Plans', 'Student Accounts': 'Student Fees', 'Create Fee Structure': 'Create Fee Plan', 'Edit Fee Structure': 'Edit Fee Plan', 'Structure Details': 'Fee Plan Details' })[crumb.label] || crumb.label }))
 
   // Logout confirmation state
@@ -397,7 +402,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
 
   return (
     <div className={`dashboard-layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${platformMode ? 'dashboard-layout--platform' : ''}`}>
-      <Sidebar platformMode={platformMode} open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(value => { const next = !value; localStorage.setItem('pirnav-sidebar-collapsed', String(next)); return next })} />
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(value => { const next = !value; localStorage.setItem('pirnav-sidebar-collapsed', String(next)); return next })} />
 
       <main>
         <header className="dashboard-header">

@@ -7,6 +7,7 @@ import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import AcademicContextSelect from '../../components/AcademicContextSelect.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import AsyncState from '../../components/AsyncState.jsx'
+import PlatformLogo from '../../components/PlatformLogo.jsx'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { demoRequestsApi, uploadPlatformLogo } from '../../api/apiEndpoints.js'
@@ -14,14 +15,13 @@ import './GlobalSettings.css'
 
 export default function GlobalSettings() {
   const screenAccess = useScreenAccess()
+  if (screenAccess.access?.isSuperAdmin === true) return <PlatformSettings />
   return <DashboardLayout><main className="configuration-workspace">
-    {screenAccess.access?.isSuperAdmin === true
-      ? <PlatformSettings />
-      : <CollegeSettings screenAccess={screenAccess} />}
+    <CollegeSettings screenAccess={screenAccess} />
   </main></DashboardLayout>
 }
 
-function PlatformSettings() {
+export function PlatformSettings() {
   const [file, setFile] = useState(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -29,7 +29,7 @@ function PlatformSettings() {
   const saveLogo = async event => {
     event.preventDefault()
     if (!file || saving) return
-    if (!/\.(png|jpe?g)$/i.test(file.name) || file.size > 2 * 1024 * 1024) {
+    if (!/\.(png|jpe?g)$/i.test(file.name) || !file.size || file.size > 2 * 1024 * 1024) {
       setNotice({ error: true, message: 'Choose a JPG, JPEG, or PNG file up to 2 MB.' })
       return
     }
@@ -48,24 +48,28 @@ function PlatformSettings() {
     }
   }
 
-  return <>
-    <PageHeader title="Global Settings" />
-    <div className="configuration-grid">
+  return <DashboardLayout><main className="configuration-workspace">
+    <PageHeader title="Platform Settings" />
+    <div className="configuration-grid configuration-grid--platform">
       <section className="configuration-card" aria-labelledby="platform-logo-heading">
         <header><Image aria-hidden="true" /><h2 id="platform-logo-heading">Upload Logo</h2></header>
-        <p>Update the logo shown on the public landing page and in the platform sidebar.</p>
-        <form onSubmit={saveLogo}>
+        <p>Update the logo shown on the public landing page and in the Superadmin sidebar.</p>
+        <div className="configuration-logo-preview">
+          <div className="configuration-logo-preview__mark"><PlatformLogo alt="Current platform logo" fallback={<Image aria-hidden="true" />} /></div>
+          <strong>Current logo</strong>
+        </div>
+        <form onSubmit={saveLogo} aria-busy={saving}>
           <footer>
-            <input type="file" aria-label="Platform logo" accept=".png,.jpg,.jpeg" disabled={saving} onChange={event => { setFile(event.target.files[0] ?? null); setNotice(null) }} />
+            <input type="file" aria-label="Platform logo" aria-describedby="platform-logo-format" accept=".png,.jpg,.jpeg" disabled={saving} onChange={event => { setFile(event.target.files[0] ?? null); setNotice(null) }} />
             <button className="erp-btn erp-btn--primary" type="submit" disabled={!file || saving}>{saving ? 'Uploading…' : 'Upload logo'}</button>
           </footer>
-          <small>JPG, JPEG, or PNG up to 2 MB.</small>
+          <small id="platform-logo-format">JPG, JPEG, or PNG up to 2 MB.</small>
           {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.message}</p>}
         </form>
       </section>
       <DemoRequestRecipient />
     </div>
-  </>
+  </main></DashboardLayout>
 }
 
 function DemoRequestRecipient() {
@@ -99,8 +103,8 @@ function DemoRequestRecipient() {
   }
 
   return <section className="configuration-card" aria-labelledby="platform-demo-heading">
-    <header><ClipboardList aria-hidden="true" /><h2 id="platform-demo-heading">Demo Request Information</h2></header>
-    <p>New demo requests will be emailed to this address.</p>
+    <header><ClipboardList aria-hidden="true" /><h2 id="platform-demo-heading">Demo Request Email</h2></header>
+    <p>New demo requests submitted on the landing page will be emailed to this address.</p>
     <form className="configuration-recipient" onSubmit={save} aria-busy={loading || saving}>
       <label htmlFor="demo-recipient-email">Recipient email</label>
       <input id="demo-recipient-email" type="email" value={email} maxLength={254} required disabled={loading || saving} onChange={event => { setEmail(event.target.value); setNotice(null) }} />

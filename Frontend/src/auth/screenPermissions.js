@@ -89,11 +89,11 @@ export function permissionModuleForScreen(path) {
 }
 export function canViewScreen(path, role, permissions = {}, access = {}) {
   if (!['admin', 'super_admin', 'faculty', 'student', 'staff'].includes(role)) return false
-  const pathname = String(path).split(/[?#]/)[0]
+  const pathname = String(path).split(/[?#]/)[0].replace(/\/+$/, '')
   // The dashboard is the college-admin landing shell, not an optional module.
   // Keep module permissions responsible for dashboard widgets and feature links.
   if (pathname === '/admin/dashboard') return role === 'admin' && access.isSuperAdmin !== true
-  if (pathname === '/superadmin/dashboard') return role === 'super_admin' && access.isSuperAdmin === true
+  if (pathname === '/superadmin/dashboard' || pathname === '/superadmin/settings') return role === 'super_admin' && access.isSuperAdmin === true
   if (/^\/college-institution-management\/add\/?$/.test(pathname) && access.isSuperAdmin !== true) return false
   if (pathname.startsWith('/client-onboarding') && access.isSuperAdmin !== true) return false
   if (isPersonalWorkspace(path, role)) return true

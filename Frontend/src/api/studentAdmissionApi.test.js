@@ -7,7 +7,7 @@ const source = (await readFile(new URL('./apiEndpoints.js', import.meta.url), 'u
   .replace(/^\uFEFF/, '').replace(/^import .*$/gm, '')
   .replaceAll('import.meta.env', '({ DEV: false, VITE_API_BASE_URL: "https://example.test" })')
 const { studentAdmissionApi, studentAcademicDetailsApi } = await import(`data:text/javascript;base64,${Buffer.from(
-  `const getAccessToken = () => 'test'; const collegeRequest = (url, options) => ({ url, options });\n${source}`
+  `const getSessionRevision = () => 0; const getAccessToken = () => 'test'; const collegeRequest = (url, options) => ({ url, options });\n${source}`
 ).toString('base64')}`)
 
 for (const method of ['create', 'update']) {

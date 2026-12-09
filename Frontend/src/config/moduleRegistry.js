@@ -306,6 +306,14 @@ const entries = [
     aliases: [], children: [], prerequisites: [],
   },
   {
+    id: "platform_settings", label: "Settings", icon: "settings",
+    path: "/superadmin/settings", section: "account", order: 30,
+    permission: {"module":"academic_settings","action":"view","source":"Super Admin platform access"}, authorization: "super-admin-route-and-api-guard",
+    roles: ["super_admin"], scope: "platform", navigation: false,
+    component: "src/pages/settings/GlobalSettings.jsx", exportName: "PlatformSettings",
+    aliases: [], children: [], prerequisites: [],
+  },
+  {
     id: "academic_settings", label: "Settings", icon: "settings",
     path: "/settings", section: "account", order: 20,
     permission: {"module":"academic_settings","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",

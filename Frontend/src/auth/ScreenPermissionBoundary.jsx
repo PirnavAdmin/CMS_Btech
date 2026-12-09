@@ -5,6 +5,8 @@ import { requiredActionForScreen } from './screenPermissions.js'
 import { useScreenAccess } from './ScreenAccess.jsx'
 import DashboardLayout from '../layouts/DashboardLayout.jsx'
 import { MODULE_REGISTRY } from '../config/moduleRegistry.js'
+import { getUserRole } from './auth.js'
+import { authDiagnostic } from './authDiagnostics.js'
 import './ScreenPermissionBoundary.css'
 
 export default function ScreenPermissionBoundary({ children }) {
@@ -14,7 +16,8 @@ export default function ScreenPermissionBoundary({ children }) {
   const { access, canView, canAction, loading, error, retry, collegeId } = useScreenAccess()
   const page = MODULE_REGISTRY.filter(entry => pathname === entry.path || pathname.startsWith(entry.path + '/'))
     .sort((a, b) => b.path.length - a.path.length)[0]
-  if (canAction(pathname, requiredActionForScreen(pathname))) return <Fragment key={collegeId || 'unselected'}>{typeof children === 'function' ? children({ access, canView }) : children}</Fragment>
+  const action = requiredActionForScreen(pathname)
+  if (canAction(pathname, action)) return <Fragment key={collegeId || 'unselected'}>{typeof children === 'function' ? children({ access, canView }) : children}</Fragment>
   if (loading) return <main className="screen-access-loading" role="status" aria-busy="true">
     <span className="screen-access-loading__spinner" aria-hidden="true" />
     <span>Loading workspace...</span>
@@ -29,5 +32,7 @@ export default function ScreenPermissionBoundary({ children }) {
       </section>
     </main>)
   )
+  const dashboard = pathname.match(/^\/(admin|superadmin)\/dashboard\/?$/)?.[1]
+  authDiagnostic('screen permission denied', { dashboard, role: getUserRole(), isSuperAdmin: access?.isSuperAdmin, module: page?.permission?.module, action })
   return <Navigate to="/unauthorized" replace />
 }

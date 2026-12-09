@@ -5,6 +5,7 @@ import { Dashboard, LandingPage, Login, ActivateAccount, Register, Unauthorized 
 import { CollegeInstitutionManagement, AddCollege, AcademicYearManagement, RolesAndDesignations, RoomsManagement } from './pages/admin-management/AdminManagement'
 import { MyProfile, Settings } from './pages/profile/MyProfile'
 import { SettingsConfiguration } from './pages/settings/SettingsConfiguration.jsx'
+import { PlatformSettings } from './pages/settings/GlobalSettings.jsx'
 import { NumberSeriesManagement, NumberSeriesEdit } from './pages/settings/NumberSeriesManagement.jsx'
 import CollegePolicySettings from './pages/settings/CollegePolicySettings.jsx'
 import { Attendance, AttendanceSessionDetails } from './pages/attendance/Attendance'
@@ -206,6 +207,7 @@ export default function App() {
           </Route>
           <Route element={<PortalRoute roles={[ROLES.SUPER_ADMIN]} permissionCheckedByChild />}>
             <Route path="/superadmin/dashboard" element={<ScreenPermissionBoundary>{permissions => <Dashboard {...permissions} />}</ScreenPermissionBoundary>} />
+            <Route path="/superadmin/settings" element={<ScreenPermissionBoundary><PlatformSettings /></ScreenPermissionBoundary>} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.ADMIN, ROLES.SUPER_ADMIN]} />}>
             <Route path="/college-institution-management" element={<CollegeInstitutionManagement />} />
