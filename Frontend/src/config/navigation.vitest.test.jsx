@@ -12,7 +12,7 @@ import { authAccessApi } from '../api/apiEndpoints'
 const session = vi.hoisted(() => ({ role: 'admin', token: 'test-token', academic: { selectedCollege: { id: '7', name: 'Test College' }, selectedCollegeId: '7', colleges: [], loading: false } }))
 vi.mock('../auth/auth', async original => ({ ...await original(), getUserRole: () => session.role, getAccessToken: () => session.token }))
 vi.mock('../context/AcademicContext', () => ({ useAcademic: () => session.academic }))
-vi.mock('../api/apiEndpoints', () => ({ authAccessApi: { get: vi.fn() } }))
+vi.mock('../api/apiEndpoints', () => ({ authAccessApi: { get: vi.fn() }, platformLogoUrl: '', platformLogoUpdated: 'platform-logo-updated' }))
 vi.mock('../auth/collegeApi', () => ({ collegeLogoValue: () => '', cacheCollegeLogo: vi.fn(), fetchCollegeLogo: vi.fn(), getCollegeById: vi.fn(async () => ({})), getCollegeLogoEndpoint: () => '', getCollegeLogoUrl: () => '', getColleges: vi.fn(async () => []), isBackendCollegeLogo: () => false, readCachedCollegeLogo: () => '', unwrapCollegeRecord: value => value }))
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-theme') })
 let generation = 0
@@ -168,10 +168,31 @@ test('sidebar scroll position is restored and saved through registry rendering',
 
  test.each(['/settings', '/global-settings', '/settings/academic-context', '/college-institution-management/add', '/academic-year-management'])('settings stays directly active on %s', async path => { mount({}, path); const link = await settings(); expect(link.getAttribute('href')).toBe('/settings'); expect(link.getAttribute('aria-current')).toBe('page'); expect(link.hasAttribute('aria-expanded')).toBe(false) })
 
-test('server-confirmed Super Admin navigation excludes the user access screen', async () => {
+test('a verified Super Admin gets platform screens and settings without selecting a college', async () => {
  session.role = 'super_admin'
- authAccessApi.get.mockResolvedValue({ isSuperAdmin: true, collegeId: 7, permissions: {} })
- mount({}, '/superadmin/dashboard')
- await screen.findByRole('link', { name: 'Platform Settings' })
- expect(screen.queryByRole('link', { name: 'User Access Management' })).toBeNull()
+ session.academic = { selectedCollegeId: '', selectedCollege: null, loading: false }
+ authAccessApi.get.mockResolvedValue({ isSuperAdmin: true, permissions: {} })
+ const onClose = vi.fn()
+ mount({ open: true, onClose }, '/roles-permissions')
+ const permissions = await screen.findByRole('link', { name: 'Permissions' })
+ expect(screen.getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+  ['Dashboard', '/superadmin/dashboard'],
+  ['Organizations', '/college-institution-management'],
+  ['Demo Requests', '/demo-requests'],
+  ['Subscriptions', '/subscriptions'],
+  ['Accounts & Billing', '/accounts-billing'],
+  ['Permissions', '/roles-designations'],
+  ['Settings', '/superadmin/settings'],
+ ])
+ expect(permissions.getAttribute('aria-current')).toBe('page')
+ expect(screen.queryByText('Select a college for college-specific records.')).toBeNull()
+ const billing = screen.getByRole('link', { name: 'Accounts & Billing' })
+ fireEvent.click(billing)
+ expect(billing.getAttribute('aria-current')).toBe('page')
+ expect(permissions.getAttribute('aria-current')).toBe('false')
+ expect(onClose).toHaveBeenCalledOnce()
+ const dashboard = screen.getByRole('link', { name: 'Dashboard' })
+ fireEvent.click(dashboard)
+ expect(dashboard.getAttribute('aria-current')).toBe('page')
+ expect(billing.getAttribute('aria-current')).toBe('false')
 })

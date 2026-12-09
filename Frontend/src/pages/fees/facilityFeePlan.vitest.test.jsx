@@ -1,5 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest'
-vi.mock('../../auth/auth', () => ({getUserCollegeId:()=>null,getUserRole:()=> 'admin',getAccessToken:()=> 'test-token',getAuthStorage:()=>localStorage,getRefreshToken:()=>null,signOut:vi.fn()}))
+vi.mock('../../auth/auth', async importOriginal => ({
+  ...await importOriginal(),
+  getUserCollegeId: () => null,
+  getUserRole: () => 'admin',
+  getAccessToken: () => 'test-token',
+  getAuthStorage: () => localStorage,
+  getRefreshToken: () => null,
+  signOut: vi.fn(),
+}))
 import { facilityFeePlanApi, studentAdmissionApi } from '../../api/apiEndpoints'
 afterEach(()=>vi.unstubAllGlobals())
 function reply(body){return new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}})}

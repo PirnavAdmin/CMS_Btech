@@ -7,7 +7,7 @@ import './index.css'
 import './App.css'
 import './styles/global.css'
 import App from './App.jsx'
-import { AcademicProvider } from './context/AcademicContext.jsx'
+import SessionWorkspace from './auth/SessionWorkspace.jsx'
 import { LanguageProvider } from './context/LanguageContext.jsx'
 import { ThemeSync } from './components/ThemeColorPicker.jsx'
 import ToastProvider from './components/ToastProvider.jsx'
@@ -21,6 +21,6 @@ import './components/CompactSummary.css'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ThemeSync />
-    <LanguageProvider><ToastProvider><BrowserRouter><AcademicProvider><App /></AcademicProvider></BrowserRouter></ToastProvider></LanguageProvider>
+    <LanguageProvider><ToastProvider><BrowserRouter><SessionWorkspace><App /></SessionWorkspace></BrowserRouter></ToastProvider></LanguageProvider>
   </StrictMode>,
 )

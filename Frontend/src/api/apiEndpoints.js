@@ -4,8 +4,9 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
-import { getAccessToken, getAuthSessionVersion, getAuthStorage, getRefreshToken, normalizeUserRole, signOut } from '../auth/auth'
+import { decodeAccessClaims, getAccessToken, getRefreshToken, getSessionRevision, saveRefreshedSession, signOut } from '../auth/auth'
 import { normalizeLoginSession } from '../auth/loginSession.js'
+import { authDiagnostic, authResponseDiagnostic } from '../auth/authDiagnostics.js'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
 
 if (typeof window !== 'undefined' && window.localStorage) {
@@ -17,7 +18,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://recycling-colleges-viewers-gateway.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://casting-cam-busy-grocery.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -30,7 +31,7 @@ export const API_BASE_URL = import.meta.env.DEV
 // tunnel changes or is unavailable, even though the local proxy is configured.
 const AUTH_LOGIN_URL = import.meta.env.DEV
   ? '/api/v1/auth/login'
-  : normalizeBaseUrl(import.meta.env.VITE_AUTH_API_URL || `${DEFAULT_API_BASE_URL}/api/v1/auth/login`)
+  : normalizeBaseUrl(import.meta.env.VITE_AUTH_API_URL || `${API_BASE_URL}/api/v1/auth/login`)
 const hasConfiguredAuthLoginUrl = Boolean(AUTH_LOGIN_URL || API_BASE_URL)
 
 const endpoint = (path) => `${API_BASE_URL}${path}`
@@ -344,12 +345,12 @@ const validationMessage = (body) => {
 }
 
 let refreshRequestInFlight = null
+const sessionChangedError = () => new DOMException('The signed-in account changed.', 'AbortError')
 
-const refreshAccessToken = async () => {
-  const version = getAuthSessionVersion()
-  if (refreshRequestInFlight?.version === version) return refreshRequestInFlight.promise
-
+export const refreshAccessToken = async () => {
   const refreshToken = getRefreshToken()
+  const revision = getSessionRevision()
+  if (refreshRequestInFlight?.token === refreshToken && refreshRequestInFlight.revision === revision) return refreshRequestInFlight.promise
   if (!refreshToken) {
     signOut()
     if (typeof window !== 'undefined') window.location.replace('/login')
@@ -370,26 +371,32 @@ const refreshAccessToken = async () => {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.refresh, method: 'POST', response })
 
     const body = await readBody(response)
-    if (version !== getAuthSessionVersion()) throw new DOMException('The account changed.', 'AbortError')
-    if (!response.ok || !body?.data?.accessToken) {
+    if (revision !== getSessionRevision() || refreshToken !== getRefreshToken()) throw sessionChangedError()
+    authResponseDiagnostic('refresh response', response, body)
+    if (response.status >= 500 || response.status === 429) throw createApiUnavailableError(response.status, false)
+    if (!response.ok || !body?.data?.accessToken || !body?.data?.refreshToken) {
       signOut()
       if (typeof window !== 'undefined') window.location.replace('/login')
       throw new AuthRequestError(body?.message || 'Your session has expired. Please sign in again.', response.status || 401)
     }
 
-    const storage = getAuthStorage()
-    storage.setItem('btech-access-token', body.data.accessToken)
-    if (body.data.refreshToken) storage.setItem('btech-refresh-token', body.data.refreshToken)
+    saveRefreshedSession(body.data.accessToken, body.data.refreshToken)
 
     return body.data.accessToken
   })()
+  refreshRequestInFlight = { token: refreshToken, revision, promise }
 
-  refreshRequestInFlight = { version, promise }
   try {
     return await promise
   } finally {
     if (refreshRequestInFlight?.promise === promise) refreshRequestInFlight = null
   }
+}
+
+async function renewRequestSession(token, revision) {
+  if (revision !== getSessionRevision()) throw sessionChangedError()
+  if (getAccessToken() === token) await refreshAccessToken()
+  if (revision !== getSessionRevision()) throw sessionChangedError()
 }
 
 const pendingGetRequests = new Map()
@@ -412,6 +419,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     throw new DOMException('The operation was aborted.', 'AbortError')
   }
   const token = getAccessToken()
+  const revision = getSessionRevision()
   let response
   try {
     response = await fetch(url, {
@@ -422,13 +430,12 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     if (error?.name === 'AbortError' || options.signal?.aborted) throw error
     throw createApiUnavailableError(0, !suppressApiFailureNotice)
   }
+  const body = await readBody(response)
+  if (url.split('?')[0].endsWith('/api/auth/me/access')) authResponseDiagnostic('effective access response', response, body)
   if (response.status === 401 && !retried && url !== API_ENDPOINTS.auth.refresh) {
-    if (token !== getAccessToken()) throw new DOMException('The account changed.', 'AbortError')
-    const refreshedToken = await refreshAccessToken()
-    if (refreshedToken !== getAccessToken()) throw new DOMException('The account changed.', 'AbortError')
+    await renewRequestSession(token, revision)
     return request(url, options, true, true, suppressApiFailureNotice)
   }
-  const body = await readBody(response)
   if (!response.ok || body?.success === false) {
     // Some read APIs are deliberately optional. Their callers can provide the
     // statuses that mean "no related record yet" so an expected absence does
@@ -523,6 +530,7 @@ export const uploadPlatformLogo = async file => {
   const form = new FormData()
   form.append('logo', file)
   const result = await request(platformLogoUrl, { method: 'POST', body: form })
+  try { localStorage.setItem(platformLogoUpdated, String(Date.now())) } catch { /* The current page can still refresh. */ }
   window.dispatchEvent(new Event(platformLogoUpdated))
   return result
 }
@@ -562,10 +570,11 @@ export const campusApi = {
 
 export const blobRequest = async (url, options = {}, retried = false) => {
   const token = getAccessToken()
+  const revision = getSessionRevision()
   let response
   try { response = await fetch(url, { ...options, headers: { 'ngrok-skip-browser-warning': 'true', ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) } }) }
   catch { throw createApiUnavailableError() }
-  if (response.status === 401 && !retried && url !== API_ENDPOINTS.auth.refresh) { await refreshAccessToken(); return blobRequest(url, options, true) }
+  if (response.status === 401 && !retried && url !== API_ENDPOINTS.auth.refresh) { await renewRequestSession(token, revision); return blobRequest(url, options, true) }
   if (!response.ok) {
     const body = await readBody(response)
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url, method: options.method || 'GET', body, response })
@@ -744,6 +753,7 @@ export async function login({ identifier, password, rememberMe = false }) {
     throw new AuthRequestError('Weâ€™re having trouble signing you in right now. Please try again shortly.')
   }
   const body = await readBody(response)
+  authResponseDiagnostic('login response', response, body)
   if (!response.ok || body?.success === false) {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.login, method: 'POST', body, response })
     const message = response.status === 401
@@ -757,17 +767,14 @@ export async function login({ identifier, password, rememberMe = false }) {
   if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldnâ€™t complete sign in. Please try again.')
 
   const session = normalizeLoginSession(body)
-  const roles = session.roles.map(normalizeUserRole)
-  const primaryRole = normalizeUserRole(session.primaryRole) || (roles.includes('admin') ? 'admin' : roles[0]) || 'student'
-  return {
-    ...session,
-    primaryRole,
-    user: {
-      ...session.user,
-      role: primaryRole,
-      primaryRole,
-    },
-  }
+  const claims = decodeAccessClaims(session.accessToken)
+  const safeRoles = values => values.flat().filter(value => typeof value === 'string' && /^[A-Za-z][ A-Za-z0-9_-]{0,63}$/.test(value))
+  authDiagnostic('login role resolved', {
+    role: safeRoles([session.primaryRole])[0],
+    responseRoles: safeRoles(session.roles),
+    jwtRoles: safeRoles([claims?.role, claims?.roles, claims?.['http://schemas.microsoft.com/ws/2008/06/identity/claims/role']]),
+  })
+  return session
 }
 
 export async function changePassword({ currentPassword, newPassword, confirmNewPassword }) {
@@ -784,7 +791,7 @@ const normalizeProfile = (source) => {
   const application = data.application && typeof data.application === 'object' ? data.application : {}
   const lastLoginAt = data.lastLoginAt ?? data.last_login_at ?? data.LastLoginAt ?? data.lastLogin ?? data.last_login ?? ''
   return {
-    id: data.userId ?? data.studentId ?? '', studentId: data.studentId ?? '', facultyId: data.facultyId ?? '', identifier: data.employeeUserId ?? data.studentCode ?? data.studentId ?? '', fullName: data.fullName ?? data.studentName ?? '', collegeName: data.collegeName ?? '', collegeType: data.collegeType ?? '', universityName: data.universityName ?? '', collegeEmail: data.collegeEmail ?? '', collegeMobile: data.collegeMobile ?? '', collegePhone: data.collegePhone ?? '', collegeAddressLine1: data.collegeAddressLine1 ?? '', collegeAddressLine2: data.collegeAddressLine2 ?? '', collegeCity: data.collegeCity ?? '', collegeDistrict: data.collegeDistrict ?? '', collegeState: data.collegeState ?? '', collegeCountry: data.collegeCountry ?? '', collegePincode: data.collegePincode ?? '', collegeWebsite: data.collegeWebsite ?? '', profileImagePath: data.profileImagePath ?? '',
+    id: data.userId ?? data.studentId ?? '', studentId: data.studentId ?? '', facultyId: data.facultyId ?? '', identifier: data.employeeUserId ?? data.studentCode ?? data.studentId ?? '', fullName: data.fullName ?? data.studentName ?? '', collegeName: data.collegeName ?? '', collegeLogo: data.collegeLogo ?? data.collegeLogoUrl ?? data.logoUrl ?? data.logoPath ?? data.LogoPath ?? '', collegeType: data.collegeType ?? '', universityName: data.universityName ?? '', collegeEmail: data.collegeEmail ?? '', collegeMobile: data.collegeMobile ?? '', collegePhone: data.collegePhone ?? '', collegeAddressLine1: data.collegeAddressLine1 ?? '', collegeAddressLine2: data.collegeAddressLine2 ?? '', collegeCity: data.collegeCity ?? '', collegeDistrict: data.collegeDistrict ?? '', collegeState: data.collegeState ?? '', collegeCountry: data.collegeCountry ?? '', collegePincode: data.collegePincode ?? '', collegeWebsite: data.collegeWebsite ?? '', profileImagePath: data.profileImagePath ?? '',
     email: data.email ?? '', mobile: data.mobile ?? '', role: Array.isArray(data.roles) ? data.roles.join(', ') : String(data.role ?? ''),
     dateOfBirth: data.dateOfBirth ?? '', gender: data.gender ?? '', department: data.department ?? data.departmentName ?? '', departmentId: data.departmentId ?? '',
     designation: data.designation ?? '', houseNumber: data.houseNumber ?? data.currentHouseNumber ?? '', address: data.address ?? data.currentAddress ?? '', permanentHouseNumber: data.permanentHouseNumber ?? '', permanentAddress: data.permanentAddress ?? '', postalCode: data.postalCode ?? '',
@@ -2060,6 +2067,7 @@ export const facultyLeaveApi = {
   getTypes: async (params, requestOptions) => leaveList(API_ENDPOINTS.facultyLeave.types, params, ['types', 'leaveTypes'], requestOptions),
   createType: async payload => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.types, 'POST', payload)),
   updateType: async (id, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.type(requiredId(id, 'Leave type ID')), 'PUT', payload)),
+  deleteType: async id => request(API_ENDPOINTS.facultyLeave.type(requiredId(id, 'Leave type ID')), { method: 'DELETE' }),
   getPolicies: async (params, requestOptions) => leaveList(API_ENDPOINTS.facultyLeave.policies, params, ['policies', 'leavePolicies'], requestOptions),
   getPolicy: async id => normalizeRecord(await request(API_ENDPOINTS.facultyLeave.policy(requiredId(id, 'Policy ID')))),
   createPolicy: async payload => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyLeave.policies, 'POST', payload)),

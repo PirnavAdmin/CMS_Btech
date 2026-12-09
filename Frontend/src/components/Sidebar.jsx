@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import PlatformLogo from './PlatformLogo.jsx'
 import { useLocation } from 'react-router-dom'
 import { FiChevronLeft, FiChevronRight, FiX } from 'react-icons/fi'
-import { navigationGroups, unavailableNavigationGroups, activeSidebarEntry, platformNavigation } from '../config/sidebarNavigation.js'
+import { navigationGroups, unavailableNavigationGroups, activeSidebarEntry, PLATFORM_SIDEBAR_ENTRIES } from '../config/sidebarNavigation.js'
 import SidebarNavigation from './navigation/SidebarNavigation.jsx'
 import { MODULE_REGISTRY } from '../config/moduleRegistry.js'
 import { adminWorkspaceForModule, groupAdminWorkspaces } from '../config/adminWorkspaces.js'
 import useSidebarAccess from '../hooks/useSidebarAccess.js'
 import { getUserRole, getAccessToken } from '../auth/auth'
+import { ROLES } from '../auth/roles.js'
 import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../auth/collegeApi'
 import { collegeLogoValue } from '../utils/collegeLogo'
 import { useLanguage } from '../context/LanguageContext.jsx'
@@ -22,7 +23,7 @@ function PlatformBrandMark({ platformMode }) {
   return platformMode ? <PlatformLogo fallback={fallback} /> : fallback
 }
 
-export default function Sidebar({ open = false, onClose = () => {}, collapsed = false, onToggleCollapse = () => {}, platformMode = false }) {
+export default function Sidebar({ open = false, onClose = () => {}, collapsed = false, onToggleCollapse = () => {} }) {
   const { t } = useLanguage()
   const userRole = getUserRole()
   const { pathname } = useLocation()
@@ -30,6 +31,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
   const { selectedCollegeId, selectedCollege, loading: collegeLoading = false, collegeAccess = null } = useAcademic()
   const [collegeBrandLogo, setCollegeBrandLogo] = useState('')
   const { status, access } = useSidebarAccess({ token: getAccessToken(), collegeId: selectedCollegeId, collegeLoading, providedAccess: collegeAccess })
+  const platformMode = userRole === ROLES.SUPER_ADMIN && status === 'ready' && access?.isSuperAdmin === true
   const normalizedRole = String(userRole || '').toLowerCase().replace(/[\s-]+/g, '_')
   const showCollegeBrand = status === 'ready' && ['admin', 'college_admin', 'collegeadmin'].includes(normalizedRole) && access?.isSuperAdmin !== true
   const collegeName = selectedCollege?.collegeName || selectedCollege?.name || selectedCollege?.CollegeName || 'College'
@@ -60,19 +62,17 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
     }
   }, [showCollegeBrand, selectedCollegeId, collegeLogoUrl])
   const groups = useMemo(() => {
-    if (status === 'ready' && access?.isSuperAdmin === true && userRole === 'super_admin') {
-      return [{ id: 'platform', label: 'Platform', items: platformNavigation }]
-    }
+    if (platformMode) return [{ id: 'platform', label: 'Platform', items: PLATFORM_SIDEBAR_ENTRIES }]
     const modules = userRole === 'admin' ? MODULE_REGISTRY.map(entry => entry.id === 'academic_settings' ? { ...entry, navigation: true, label: 'Global Settings' } : entry) : MODULE_REGISTRY
     const source = status === 'error' || status === 'loading' ? unavailableNavigationGroups(userRole, modules) : navigationGroups({ role: userRole, access, selectedCollegeId, modules })
     return userRole === 'admin' ? groupAdminWorkspaces(source) : source
-  }, [status, userRole, access, selectedCollegeId])
+  }, [platformMode, status, userRole, access, selectedCollegeId])
   const activeId = useMemo(() => {
-    if (access?.isSuperAdmin === true) return activeSidebarEntry(pathname, userRole, platformNavigation)
+    if (platformMode) return activeSidebarEntry(pathname, userRole, PLATFORM_SIDEBAR_ENTRIES)
     const module = activeSidebarEntry(pathname, userRole) || (pathname === '/settings' || pathname.startsWith('/settings/') || pathname === '/global-settings' ? 'academic_settings' : null)
     const workspace = userRole === 'admin' && adminWorkspaceForModule(module)
     return workspace ? `workspace_${workspace.id}` : module
-  }, [pathname, userRole, access])
+  }, [pathname, userRole, platformMode])
 
 
   useEffect(() => {
@@ -106,7 +106,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
       <nav ref={navigationRef} onScroll={rememberScrollPosition} className="sidebar-navigation">
         {status === 'loading' && <p className="sidebar-access-state" role="status">{t('Loading navigation…')}</p>}
         {status === 'signed-out' && <p className="sidebar-access-state" role="status">{t('Sign in to load navigation.')}</p>}
-        {status === 'ready' && !selectedCollegeId && access?.isSuperAdmin !== true && <p className="sidebar-access-state" role="status">{t('Select a college for college-specific records.')}</p>}
+        {status === 'ready' && !platformMode && !selectedCollegeId && <p className="sidebar-access-state" role="status">{t('Select a college for college-specific records.')}</p>}
         {status === 'ready' && !groups.length && <p className="sidebar-access-state" role="status">{t('No navigation modules are available for your current access.')}</p>}
         <SidebarNavigation groups={groups.map(group => ({ ...group, label: t(group.label), items: group.items.map(entry => ({ ...entry, label: t(entry.label), children: entry.children?.map(child => ({ ...child, label: t(child.label) })) })) }))} activeId={activeId} pathname={pathname} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onNavigate={onClose} />
       </nav>

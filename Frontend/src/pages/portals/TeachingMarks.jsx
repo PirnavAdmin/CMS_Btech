@@ -310,7 +310,7 @@ function MarksWorkspace({ data, loadError, workspaceLoading }) {
                   value={maximumMarks || ''}
                   readOnly
                   aria-label="Configured maximum marks"
-                  placeholder={selectedExam ? 'Not configured' : '—'}
+                  placeholder="Not configured"
                 />
                 <span className="tm-max-unit">Pts</span>
               </div>
@@ -347,7 +347,7 @@ function MarksWorkspace({ data, loadError, workspaceLoading }) {
               <span>
                 {examError
                   ? `Unable to load assessments: ${examError}`
-                  : 'No active exam schedule exists for this subject and section. Ask the examination administrator to add one.'}
+                  : 'No matching examinations were returned for this course. Contact the examination branch.'}
               </span>
               <button
                 type="button"

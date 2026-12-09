@@ -1,26 +1,15 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { FiAlertTriangle, FiAward, FiBriefcase, FiCalendar, FiCheck, FiCheckCircle, FiChevronRight, FiClock, FiDownload, FiEdit2, FiEye, FiFileText, FiInfo, FiMail, FiMapPin, FiPhone, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiAlertTriangle, FiAward, FiBriefcase, FiCalendar, FiCheck, FiCheckCircle, FiClock, FiDownload, FiEdit2, FiEye, FiFileText, FiInfo, FiMail, FiMapPin, FiPhone, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { STAFF_PROFILE } from './staffSampleData.js'
 import './staff-portal.css'
 import { getStaffEmployeeIdentity } from './staffPortalConfig.js'
 import { formatEmployeeShift } from './staffLocalAttendanceService.js'
+import { useStaffCollegeInfo } from './StaffPortalLayout.jsx'
 
 export default function StaffProfile() {
+  const { collegeName } = useStaffCollegeInfo()
   const identity = getStaffEmployeeIdentity()
   const profileData = { ...STAFF_PROFILE, name: identity.name || STAFF_PROFILE.name, employeeId: identity.employeeId || STAFF_PROFILE.employeeId, designation: identity.designation || STAFF_PROFILE.designation, department: identity.department || STAFF_PROFILE.department, joiningDate: identity.joiningDate || STAFF_PROFILE.joiningDate, email: identity.email || STAFF_PROFILE.email, shift: formatEmployeeShift(identity.shift || STAFF_PROFILE.shift) }
-  const overviewItems = [
-    { label: 'Department', value: profileData.department, icon: FiBriefcase },
-    { label: 'Designation', value: profileData.designation, icon: FiAward },
-    { label: 'Employee ID', value: profileData.employeeId, icon: FiUser },
-    { label: 'Employment Type', value: profileData.employmentType, icon: FiBriefcase },
-  ]
-  const quickLinks = [
-    { label: 'My Attendance', to: '/staff-portal/my-attendance', icon: FiCheckCircle },
-    { label: 'Apply Leave', to: '/staff-portal/leave', icon: FiCalendar },
-    { label: 'My Documents', to: '/staff-portal/documents', icon: FiFileText },
-    { label: 'My Tasks', to: '/staff-portal/tasks', icon: FiCheck },
-  ]
   // Contact Information Form Local State
   const [contact, setContact] = useState({
     mobile: profileData.mobile,
@@ -194,7 +183,7 @@ export default function StaffProfile() {
   return (
     <div className="sp-page">
       {/* Page Header */}
-      <header className="sp-heading sp-profile-page-heading">
+      <header className="sp-heading">
         <div>
           <p className="sp-eyebrow">DIGITAL CAMPUS / NON-TEACHING STAFF</p>
           <h1>My Profile</h1>
@@ -203,32 +192,10 @@ export default function StaffProfile() {
             and view verified credential records.
           </p>
         </div>
-        <div className="sp-profile-header-facts" aria-label="Staff schedule and joining information">
-          <article className="sp-profile-header-fact"><span><FiCalendar aria-hidden="true" /></span><div><small>Joining Date</small><strong>{String(profileData.joiningDate ?? '').trim() || 'Not available'}</strong></div></article>
-          <article className="sp-profile-header-fact"><span><FiClock aria-hidden="true" /></span><div><small>Working Shift</small><strong>{String(profileData.shift ?? '').trim() || 'Not available'}</strong></div></article>
-        </div>
+
       </header>
 
-      <div className="sp-dashboard sp-profile-dashboard">
-          <section className="sp-profile-overview" aria-labelledby="sp-profile-overview-title">
-            <header className="sp-profile-overview__header">
-              <div><p className="sp-eyebrow">STAFF SNAPSHOT</p><h2 id="sp-profile-overview-title">Staff Quick Overview</h2><p>Your current employment details at a glance.</p></div>
-            </header>
-            <div className="sp-profile-overview__grid">
-              {overviewItems.map(({ label, value, icon: Icon }) => <article className="sp-profile-overview__item" key={label}>
-                <span className="sp-profile-overview__icon"><Icon aria-hidden="true" /></span>
-                <div><span>{label}</span><strong>{String(value ?? '').trim() || 'Not available'}</strong></div>
-              </article>)}
-            </div>
-          </section>
-
-          <section className="sp-profile-shortcuts" aria-labelledby="sp-profile-shortcuts-title">
-            <div className="sp-profile-shortcuts__heading"><div><h2 id="sp-profile-shortcuts-title">Quick Access</h2><p>Go directly to a staff workspace.</p></div></div>
-            <div className="sp-profile-shortcuts__grid">
-              {quickLinks.map(({ label, to, icon: Icon }) => <Link className="sp-profile-shortcut" to={to} key={to}><span><Icon aria-hidden="true" /></span><strong>{label}</strong><FiChevronRight aria-hidden="true" className="sp-profile-shortcut__arrow" /></Link>)}
-            </div>
-          </section>
-
+      <div className="sp-dashboard">
           {/* 1. Top Card: Avatar, Name, Lab Assistant chip, Chemistry Lab · Morning shift, Active status */}
           <section className="sp-profile-top-card">
             <div className="sp-profile-hero-left">
@@ -253,7 +220,7 @@ export default function StaffProfile() {
                   </span>
                   <span>·</span>
                   <span>
-                    <FiClock /> {profileData.shift || 'Not available'}
+                    <FiClock /> Morning shift (08:30 AM – 04:30 PM)
                   </span>
                 </div>
               </div>
@@ -307,6 +274,11 @@ export default function StaffProfile() {
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Date of Joining</span>
                       <span className="sp-kv-value">{profileData.joiningDate}</span>
+                    </div>
+
+                    <div className="sp-kv-item">
+                      <span className="sp-kv-label">College Name</span>
+                      <span className="sp-kv-value">{collegeName || '—'}</span>
                     </div>
 
                     <div className="sp-kv-item">

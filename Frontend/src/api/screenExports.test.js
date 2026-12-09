@@ -5,7 +5,7 @@ import { test } from 'node:test'
 const source = (await readFile(new URL('./apiEndpoints.js', import.meta.url), 'utf8'))
   .replace(/^import .*$/gm, '')
   .replaceAll('import.meta.env', '({ DEV: false, VITE_API_BASE_URL: "https://example.test/" })')
-const api = await import(`data:text/javascript;base64,${Buffer.from(`const getAccessToken = () => 'test-token';\n${source}`).toString('base64')}`)
+const api = await import(`data:text/javascript;base64,${Buffer.from(`const getSessionRevision = () => 0; const getAccessToken = () => 'test-token';\n${source}`).toString('base64')}`)
 
 test('all screen aliases use the specified routes, auth, and encoded filters', async () => {
   assert.equal(Object.keys(api.SCREEN_EXPORT_ENDPOINTS).length, 20)

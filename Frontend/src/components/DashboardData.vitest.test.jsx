@@ -12,7 +12,13 @@ vi.mock('../services/facultyService', () => ({ default: { list: vi.fn(async () =
 vi.mock('../services/subjectService', () => ({ default: { getSubjects: vi.fn(async () => []) } }))
 beforeEach(() => { studentAdmissionApi.getAll.mockReset().mockResolvedValue([]) })
 afterEach(cleanup)
-const mount = () => render(<MemoryRouter><Dashboard /></MemoryRouter>)
+const mount = (permissions = { student_admissions: { view: true }, student_profiles: { view: true }, faculty_directory: { view: true }, subjects: { view: true } }) =>
+  render(<MemoryRouter><Dashboard access={{ permissions }} /></MemoryRouter>)
+test('dashboard does not request admissions without the server grant', async () => {
+  mount({})
+  await screen.findByText('No admissions found for this selection.')
+  expect(studentAdmissionApi.getAll).not.toHaveBeenCalled()
+})
 test('empty backend collections show empty directories without sample applicants or capacities', async () => {
   mount()
   expect(await screen.findByText('No admissions found for this selection.')).toBeTruthy()
