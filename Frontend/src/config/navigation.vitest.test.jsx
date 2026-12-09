@@ -176,6 +176,7 @@ test('a verified Super Admin gets platform screens and settings without selectin
  mount({ open: true, onClose }, '/roles-permissions')
  const permissions = await screen.findByRole('link', { name: 'Permissions' })
  expect(screen.getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+  ['Dashboard', '/superadmin/dashboard'],
   ['Organizations', '/college-institution-management'],
   ['Demo Requests', '/demo-requests'],
   ['Subscriptions', '/subscriptions'],
@@ -190,4 +191,8 @@ test('a verified Super Admin gets platform screens and settings without selectin
  expect(billing.getAttribute('aria-current')).toBe('page')
  expect(permissions.getAttribute('aria-current')).toBe('false')
  expect(onClose).toHaveBeenCalledOnce()
+ const dashboard = screen.getByRole('link', { name: 'Dashboard' })
+ fireEvent.click(dashboard)
+ expect(dashboard.getAttribute('aria-current')).toBe('page')
+ expect(billing.getAttribute('aria-current')).toBe('false')
 })

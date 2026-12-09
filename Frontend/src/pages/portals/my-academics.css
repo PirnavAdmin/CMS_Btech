@@ -11,3 +11,14 @@
 .my-academics-bottom{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);align-items:stretch;gap:12px}.my-academics-bottom>.my-academics-card{min-height:190px}.my-academics-bottom table{min-width:620px}.my-academics-course{display:flex;flex-direction:column}.my-academics-course dl{display:grid;gap:7px;margin:0}.my-academics-course button{align-self:flex-end;margin-top:auto}.my-academics-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.my-academics-alert{padding:14px;border:1px solid #dca9a9;border-radius:8px;color:#8e2836;background:#fff5f5}
 @media(max-width:1200px){.my-academics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.my-academics-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.my-academics-overview-grid>dl:last-child{grid-column:2}.my-academics-section-header{align-items:flex-start;flex-direction:column}.my-academics-controls{justify-content:flex-start;flex-wrap:wrap;width:100%}.my-academics-bottom{grid-template-columns:1fr}}
 @media(max-width:650px){.my-academics{gap:12px;padding:14px}.my-academics-header h1{font-size:25px!important}.my-academics-overview-grid,.my-academics-metrics{grid-template-columns:1fr}.my-academics-overview-grid>dl,.my-academics-overview-grid>dl:last-child{grid-column:auto;padding:12px 0 0;border-top:1px solid var(--ma-border);border-left:0}.my-academics-person{align-items:flex-start}.my-academics-avatar{width:72px;height:72px;font-size:30px}.my-academics-controls label:not(.my-academics-search){flex:1}.my-academics-controls select,.my-academics-search{width:100%}.my-academics-search{flex:1 1 100%}.my-academics-bottom>.my-academics-card{min-height:0}}
+
+/* Compact academic summary cards evenly across the full available row. */
+.my-academics-metrics{grid-template-columns:repeat(4,minmax(0,1fr));justify-content:stretch;gap:12px}
+.my-academics-metric{min-height:78px;gap:9px;padding:10px}
+.my-academics-metric-icon{width:46px;height:46px;border-radius:10px;font-size:23px}
+.my-academics-metric>div>span{font-size:12px}
+.my-academics-metric strong{font-size:21px}
+.my-academics-metric small{font-size:10px}
+.my-academics-metric-arrow{font-size:17px}
+@media(max-width:1200px){.my-academics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.my-academics-metrics{grid-template-columns:1fr}}
