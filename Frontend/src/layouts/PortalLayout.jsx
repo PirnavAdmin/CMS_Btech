@@ -3,10 +3,11 @@ import { useScreenAccess } from '../auth/ScreenAccess.jsx'
 import { additionalScreens } from '../auth/screenPermissions.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FiBell, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiClock, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit3, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiSearch, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiBell, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSquare, FiClock, FiChevronDown, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit3, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiMessageSquare, FiSearch, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
 import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
 import { getAuthStorage, getUserCollegeId, getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth.js'
 import { facultyNavigation, studentNavigation, facultySidebarKeys } from '../components/portals/portalNavigation.js'
+import NavigationIcon from '../config/NavigationIcon.jsx'
 import { isPortalPreview } from '../auth/portalPreview.js'
 import { PortalDialog } from '../components/portals/PortalUI.jsx'
 import FacultyNavbarActions from '../components/portals/FacultyNavbarActions.jsx'
@@ -32,6 +33,19 @@ const navigationIcons = {
   assignments: [FiFileText, 'gold'], exams: [FiFileText, 'purple'], library: [FiBookOpen, 'blue'], messages: [FiMessageSquare, 'cyan'], settings: [FiSettings, 'blue'],
 }
 
+const studentNavigationGroups = [
+  { id: 'learning-resources', label: 'Learning Resources', keys: ['materials', 'library'] },
+  { id: 'student-services', label: 'Student Services', keys: ['notifications', 'fees'] },
+]
+const studentAcademicKeys = ['subjects', 'syllabus', 'timetable', 'assignments', 'exams', 'attendance', 'results']
+const studentSidebarIconModules = {
+  dashboard: 'dashboard', academics: 'workspace_academic_structure', subjects: 'subjects',
+  syllabus: 'workspace_academic_structure', timetable: 'timetable', assignments: 'marks',
+  exams: 'examinations', materials: 'subjects', attendance: 'student_attendance', results: 'results',
+  notifications: 'meetings_events', fees: 'fees', library: 'library', settings: 'settings',
+  'learning-resources': 'library', 'student-services': 'workspace_administration',
+}
+
 export default function PortalLayout({ children, title, screen }) {
   const { t } = useLanguage()
   const role = getUserRole(), navigate = useNavigate()
@@ -45,10 +59,13 @@ export default function PortalLayout({ children, title, screen }) {
   const accountMenuRef = useRef(null)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
+  const [studentGroupsOpen, setStudentGroupsOpen] = useState({})
   const [studentProfile, setStudentProfile] = useState(null)
   const assignedCollegeName = useAssignedCollegeName(['staff', 'faculty'].includes(role))
   const staffCollegeName = role === 'staff' ? assignedCollegeName : ''
   const facultyCollegeName = role === 'faculty' ? assignedCollegeName : ''
+  const base = role === 'admin' ? '/roles-designations' : `/${role}-portal`
+  const destination = key => key.startsWith('/') ? key : role === 'admin' ? base : `${base}/${key}`
   useEffect(() => { let active = true; if (role === 'student' && !isPortalPreview()) profileApi.getProfile().then(row => { if (active) setStudentProfile(row) }).catch(() => {}); return () => { active = false } }, [role])
   useEffect(() => {
     const closeOnOutsideClick = event => { if (accountMenuRef.current && !accountMenuRef.current.contains(event.target)) accountMenuRef.current.removeAttribute('open') }
@@ -61,14 +78,18 @@ export default function PortalLayout({ children, title, screen }) {
   const nav = [...allNav.filter(([key]) => canView(`/${role}-portal/${key}`)), ...(['faculty', 'staff'].includes(role) ? additionalScreens.filter(([path]) => canView(path)) : [])]
   const sidebarNav = nav.filter(([key]) => role === 'faculty' ? facultySidebarKeys.has(key) : role === 'student' ? key !== 'profile' : key !== 'notifications')
   const sidebarMenuSignature = sidebarNav.map(([key]) => key).join('|')
-  const base = role === 'admin' ? '/roles-designations' : `/${role}-portal`
+  const activeStudentGroup = role === 'student'
+    ? studentNavigationGroups.find(group => group.keys.some(key => sidebarNav.some(([navKey]) => navKey === key) && location.pathname.replace(/\/+$/, '') === destination(key).replace(/\/+$/, '')))?.id
+    : null
+  useEffect(() => {
+    if (activeStudentGroup) setStudentGroupsOpen(previous => previous[activeStudentGroup] ? previous : { ...previous, [activeStudentGroup]: true })
+  }, [activeStudentGroup, location.pathname])
   const storage = getAuthStorage()
   const name = studentProfile?.fullName || storage?.getItem('btech-user-name') || role
   const photo = studentProfile?.profileImagePath
   const photoSrc = photo && (/^(data:|https?:\/\/)/i.test(photo) ? photo : `${import.meta.env.DEV ? '' : API_BASE_URL}/${String(photo).replace(/^\/+/, '')}`)
   const roleDisplayName = getUserRoleDisplayName()
   const profileUrl = role === 'admin' ? base : `${base}/profile`
-  const destination = key => key.startsWith('/') ? key : role === 'admin' ? base : `${base}/${key}`
   useLayoutEffect(() => {
     const navigation = navigationRef.current
     const activeLink = activeMenuItemRef.current
@@ -83,12 +104,48 @@ export default function PortalLayout({ children, title, screen }) {
   }, [location.pathname, sidebarMenuSignature])
   const results = query.trim() ? nav.filter(([, label]) => label.toLowerCase().includes(query.trim().toLowerCase())) : []
   const toggleCollapse = () => setCollapsed(value => { localStorage.setItem('pirnav-sidebar-collapsed', String(!value)); return !value })
+  const renderSidebarLink = ([key, label]) => {
+    const [, tone] = navigationIcons[key] || [FiGrid, 'blue']
+    const path = destination(key)
+    const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')
+    return <NavLink key={key} to={path} end ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}><NavigationIcon moduleId={studentSidebarIconModules[key] || key} /><span>{t(label)}</span></NavLink>
+  }
+  const renderStudentSidebar = () => {
+    const navByKey = new Map(sidebarNav.map(entry => [entry[0], entry]))
+    const standalone = new Set(['dashboard', 'settings'])
+    const grouped = new Set(studentNavigationGroups.flatMap(group => group.keys))
+    const menuGroups = studentNavigationGroups.map(group => ({ ...group, children: group.keys.map(key => navByKey.get(key)).filter(Boolean) })).filter(group => group.children.length)
+    return <>
+      {navByKey.has('dashboard') && renderSidebarLink(navByKey.get('dashboard'))}
+      {studentAcademicKeys.map(key => navByKey.get(key)).filter(Boolean).map(renderSidebarLink)}
+      {menuGroups.map(group => {
+        const expanded = studentGroupsOpen[group.id] ?? activeStudentGroup === group.id
+        const submenuId = `student-sidebar-${group.id}`
+        return <div className="student-sidebar-group" key={group.id}>
+          <button type="button" className={`sidebar-link sidebar-disclosure ${activeStudentGroup === group.id ? 'is-module-active' : ''}`} aria-expanded={expanded} aria-controls={submenuId} onClick={() => {
+            if (collapsed) {
+              setStudentGroupsOpen(previous => ({ ...previous, [group.id]: true }))
+              toggleCollapse()
+              return
+            }
+            setStudentGroupsOpen(previous => ({ ...previous, [group.id]: !(previous[group.id] ?? activeStudentGroup === group.id) }))
+          }} title={collapsed ? t(group.label) : undefined}>
+            <NavigationIcon moduleId={studentSidebarIconModules[group.id]} /><span>{t(group.label)}</span><FiChevronDown className="sidebar-disclosure__chevron" aria-hidden="true" />
+          </button>
+          <div className={`sidebar-submenu student-sidebar-submenu ${expanded ? 'is-expanded' : ''}`} id={submenuId} aria-hidden={!expanded} inert={!expanded}>
+            {group.children.map(renderSidebarLink)}
+          </div>
+        </div>
+      })}
+      {sidebarNav.filter(([key]) => standalone.has(key) && key !== 'dashboard' || !standalone.has(key) && !grouped.has(key) && !studentAcademicKeys.includes(key)).map(renderSidebarLink)}
+    </>
+  }
 
   return <div className={`dashboard-layout portal-shell portal-shell--${role} ${collapsed ? 'sidebar-collapsed' : ''}`}>
     <button className={`sidebar-scrim ${open ? 'is-visible' : ''}`} onClick={() => setOpen(false)} aria-label="Close navigation" tabIndex={open ? 0 : -1} />
     <aside className={`sidebar ${open ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`} aria-label="Portal navigation">
       <div className="sidebar-brand"><span className="sidebar-brand__mark" aria-hidden="true"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong>{isPortalPreview() ? 'Campus Preview' : role === 'faculty' ? facultyCollegeName : staffCollegeName || studentProfile?.collegeName || 'Digital Campus'}</strong><span className="sidebar-brand__subtitle">{role === 'faculty' ? 'Teaching Faculty' : role} Portal</span></div><button className="sidebar-collapse" onClick={toggleCollapse} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button><button className="sidebar-close" onClick={() => setOpen(false)} aria-label="Close navigation"><FiX /></button></div>
-      <nav ref={navigationRef} className="sidebar-navigation"><p className="sidebar-section-label">{t('My workspace')}</p>{sidebarNav.map(([key, label]) => {
+      <nav ref={navigationRef} className="sidebar-navigation"><p className="sidebar-section-label">{t('My workspace')}</p>{role === 'student' ? renderStudentSidebar() : sidebarNav.map(([key, label]) => {
         const [Icon, tone] = navigationIcons[key] || [FiGrid, 'blue']
         const path = destination(key)
         const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')

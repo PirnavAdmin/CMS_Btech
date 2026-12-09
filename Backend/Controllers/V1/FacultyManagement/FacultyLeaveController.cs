@@ -268,48 +268,6 @@ ORDER BY f.faculty_name,t.name;";
     public Task<IActionResult> UpdateType(string id, [FromBody] FacultyLeaveTypeRequest request,
         [FromQuery] long? collegeId) => SaveType(id, request, collegeId);
 
-    [HttpDelete("types/{id}")]
-    public async Task<IActionResult> DeleteType(string id, [FromQuery] long? collegeId)
-    {
-        if (!CanManageLeaves()) return Forbid();
-        if (string.IsNullOrWhiteSpace(id))
-            return BadRequest(new { success = false, message = "Leave type ID is required." });
-        try
-        {
-            var selectedCollege = CollegeDataScope.Resolve(HttpContext, collegeId);
-            await using var c = Connection();
-            await c.OpenAsync();
-            await using var tx = await c.BeginTransactionAsync();
-            var type = await c.QuerySingleOrDefaultAsync<TypeScope>(@"SELECT college_id AS CollegeId
-                FROM faculty_leave_types WHERE leave_type_id=@id FOR UPDATE", new { id }, tx);
-            if (type is null || (selectedCollege.HasValue && type.CollegeId != selectedCollege)
-                || (type.CollegeId is null && !CollegeDataScope.IsSuper(HttpContext)))
-            {
-                await tx.RollbackAsync();
-                return NotFound(new { success = false, message = "Leave type not found in the selected college." });
-            }
-
-            var hasDependencies = await c.ExecuteScalarAsync<bool>(@"SELECT EXISTS(
-                    SELECT 1 FROM faculty_leave_policy_entitlements WHERE leave_type_id=@id
-                    UNION ALL
-                    SELECT 1 FROM faculty_leave_requests WHERE leave_type_id=@id)", new { id }, tx);
-            if (hasDependencies)
-            {
-                await tx.RollbackAsync();
-                return Conflict(new { success = false, code = "LEAVE_TYPE_IN_USE",
-                    message = "This leave type is used by a leave policy or request. Deactivate it to preserve existing records." });
-            }
-
-            await c.ExecuteAsync("DELETE FROM faculty_leave_types WHERE leave_type_id=@id", new { id }, tx);
-            await tx.CommitAsync();
-            _logger.LogInformation("Leave type deleted. TypeId={TypeId}, CollegeId={CollegeId}, UserId={UserId}",
-                id, type.CollegeId, CurrentUserId());
-            return Ok(new { success = true, message = "Leave type deleted successfully." });
-        }
-        catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
-        catch (MySqlException ex) { return DbError(ex); }
-    }
-
     private async Task<IActionResult> SaveType(string? id, FacultyLeaveTypeRequest request, long? queryCollegeId)
     {
         if (!CanManageLeaves()) return Forbid();

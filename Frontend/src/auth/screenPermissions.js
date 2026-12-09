@@ -1,8 +1,5 @@
 import { findModuleForPath } from '../config/moduleRegistry.js'
 import { hasModuleAction } from './collegeAuthorization.js'
-import { facultyRouteByPath } from '../features/faculty/routeConfig.js'
-import { studentNavigation } from '../components/portals/portalNavigation.js'
-import { platformNavigation } from '../config/sidebarNavigation.js'
 const key = value => String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 const granted = value => value === true || value === 1 || value === 'true' || value === '1'
 
@@ -80,7 +77,6 @@ const portalModules = {
   fees: 'fees',
   settings: 'academic_settings',
 }
-const studentScreenModules = new Map(studentNavigation.flatMap(([screen, , permissionModule]) => permissionModule ? [[screen, permissionModule]] : []))
 export const additionalScreens = [
   ['/subject-management', 'Subject Management'], ['/timetable', 'Timetable Management'], ['/student-management/profiles', 'Student Profiles'], ['/student-management/attendance', 'Student Attendance'], ['/marks-management/marks-entry', 'Marks Management'], ['/faculty/leave-management', 'Faculty Leave Management'],
   ['/college-institution-management', 'Colleges'], ['/academic-year-management', 'Academic Years'], ['/department-management', 'Departments'], ['/courses', 'Courses'], ['/branches', 'Branches'], ['/semester-management', 'Semesters'], ['/section-management', 'Sections'], ['/rooms-management', 'Rooms & Classrooms'],
@@ -89,27 +85,17 @@ export const additionalScreens = [
 
 export function permissionModuleForScreen(path) {
   const portal = path.match(/^\/(faculty|student|staff)-portal(?:\/([^/]+))?\/?$/)
-  if (!portal) return findModuleForPath(path)?.permission?.module || null
-  const screen = portal[2] || 'dashboard'
-  const registeredModule = portal[1] === 'faculty' ? facultyRouteByPath[`/faculty-portal/${screen}`]?.permissionModule
-    : portal[1] === 'student' ? studentScreenModules.get(screen) : null
-  return registeredModule || portalModules[screen] || null
+  return portal ? portalModules[portal[2] || 'dashboard'] || null : findModuleForPath(path)?.permission?.module || null
 }
-const platformScreenPaths = new Set(platformNavigation.flatMap(entry => [entry.path, ...entry.aliases]))
-const platformOnlyPaths = new Set(['/demo-requests', '/subscriptions', '/accounts-billing', '/college-institution-management/add'])
-
 export function canViewScreen(path, role, permissions = {}, access = {}) {
   if (!['admin', 'super_admin', 'faculty', 'student', 'staff'].includes(role)) return false
-  const pathname = String(path).split(/[?#]/)[0].replace(/\/+$/, '') || '/'
+  const pathname = String(path).split(/[?#]/)[0]
   // The dashboard is the college-admin landing shell, not an optional module.
   // Keep module permissions responsible for dashboard widgets and feature links.
-  if (pathname === '/admin/dashboard' || (pathname === '/dashboard' && role === 'admin')) return role === 'admin' && access.isSuperAdmin !== true
+  if (pathname === '/admin/dashboard') return role === 'admin' && access.isSuperAdmin !== true
   if (pathname === '/superadmin/dashboard') return role === 'super_admin' && access.isSuperAdmin === true
-  if (platformOnlyPaths.has(pathname)) return role === 'super_admin' && access.isSuperAdmin === true
-  if (role === 'super_admin' && pathname !== '/my-profile') return access.isSuperAdmin === true && platformScreenPaths.has(pathname)
-  if (role === 'admin' && access.isSuperAdmin === true && pathname !== '/my-profile') return false
-  if (/^\/client-onboarding\/?$/.test(pathname)) return false
-  if (/^\/user-access\/?$/.test(pathname) && (role === 'super_admin' || access.isSuperAdmin === true)) return false
+  if (/^\/college-institution-management\/add\/?$/.test(pathname) && access.isSuperAdmin !== true) return false
+  if (pathname.startsWith('/client-onboarding') && access.isSuperAdmin !== true) return false
   if (isPersonalWorkspace(path, role)) return true
   // Own-profile access is necessary for the existing first-login completion flow.
   if (path === '/my-profile') return true
@@ -120,8 +106,8 @@ export function canViewScreen(path, role, permissions = {}, access = {}) {
   if (portal && portal[1] !== role) return false
   if (portal && portal[1] === 'student') {
     const screen = portal[2] || 'dashboard'
-    if (!workspaceScreens.student.includes(screen) && !studentScreenModules.has(screen)) return false
-    const moduleKey = permissionModuleForScreen(path)
+    if (!workspaceScreens.student.includes(screen)) return false
+    const moduleKey = portalModules[screen]
     if (moduleKey) return hasModuleAction({ ...access, permissions }, moduleKey)
     return Object.values(permissions || {}).some(actions => granted(actions?.view))
   }

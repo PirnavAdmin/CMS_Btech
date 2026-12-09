@@ -1,5 +1,3 @@
-import { includesSuperAdmin } from './auth.js'
-
 function singleRole(value) {
   if (Array.isArray(value)) return value.length === 1 ? singleRole(value[0]) : ''
   if (value && typeof value === 'object') return singleRole(value.roleCode ?? value.code ?? value.roleName ?? value.name ?? value.role)
@@ -13,7 +11,7 @@ function roleFromToken(token) {
     const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/')
     const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')))
     return [claims.primaryRole, claims.activeRole, claims.roleCode, claims.role, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'], claims.roles]
-      .map(value => includesSuperAdmin(value) ? 'SUPER_ADMIN' : singleRole(value)).find(Boolean) || ''
+      .map(singleRole).find(Boolean) || ''
   } catch { return '' }
 }
 
@@ -21,7 +19,7 @@ export function resolvePrimaryRole(session, roles = []) {
   const user = session?.user ?? {}
   const explicit = [session?.primaryRole, session?.activeRole, user.primaryRole, user.activeRole,
     session?.roleCode, user.roleCode, session?.role, user.role].map(singleRole).find(Boolean) || ''
-  return explicit || roleFromToken(session?.accessToken) || (includesSuperAdmin(roles) ? 'SUPER_ADMIN' : roles.length === 1 ? singleRole(roles[0]) : '')
+  return explicit || roleFromToken(session?.accessToken) || (roles.length === 1 ? singleRole(roles[0]) : '')
 }
 
 // Accept the API envelope as well as the existing direct session contract.

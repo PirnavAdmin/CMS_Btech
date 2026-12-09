@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FiAlertCircle, FiCalendar, FiCheck, FiCheckCircle, FiChevronDown, FiChevronUp, FiClock, FiDownload, FiEye, FiFileText, FiInfo, FiPaperclip, FiPlus, FiPrinter, FiSearch, FiUser, FiX } from 'react-icons/fi'
 import { PortalDialog } from '../../components/portals/PortalUI.jsx'
@@ -54,11 +54,9 @@ export default function TeachingLeave({ summaryTarget }) {
   const [selectedDetail, setSelectedDetail] = useState(null)
   const [cancelModalItem, setCancelModalItem] = useState(null)
   const [showGuidelines, setShowGuidelines] = useState(false)
-  const [selectedQuotaId, setSelectedQuotaId] = useState('')
   const [toast, setToast] = useState('')
   const [form, setForm] = useState({ typeId: '', policyId: '', from: '', to: '', reason: '', substituteFaculty: '', workloadArrangement: '', documentName: '' })
   const [formErrors, setFormErrors] = useState({})
-  const applyFormRef = useRef(null)
 
   const showToastMsg = message => {
     setToast(message)
@@ -120,11 +118,6 @@ export default function TeachingLeave({ summaryTarget }) {
     const entitled = Number(row.entitlement ?? 0), used = Number(row.used ?? 0), pending = Number(row.pending ?? 0)
     return { ...type, id: typeId, name: row.leaveTypeName ?? type?.name ?? 'Leave type unavailable', code: row.leaveTypeCode ?? type?.code ?? 'LEAVE', entitlement: entitled, entitled, used, pending, available: Math.max(0, entitled - used - pending), description: type?.description || '' }
   }), [balancesFromApi, leaveTypes])
-  const selectedBalance = balances.find(row => row.id === selectedQuotaId) || balances[0]
-  const selectedQuotaUsedPct = selectedBalance?.entitled > 0
-    ? Math.min(100, (selectedBalance.used / selectedBalance.entitled) * 100) : 0
-  const selectedQuotaPendingPct = selectedBalance?.entitled > 0
-    ? Math.min(100 - selectedQuotaUsedPct, (selectedBalance.pending / selectedBalance.entitled) * 100) : 0
   const summaryMetrics = useMemo(() => ({
     totalEntitled: balances.reduce((sum, row) => sum + row.entitled, 0),
     totalUsed: balances.reduce((sum, row) => sum + row.used, 0),
@@ -145,24 +138,8 @@ export default function TeachingLeave({ summaryTarget }) {
   const handleSubmitApplication = async event => {
     event.preventDefault()
     const days = leaveDays(form.from, form.to)
-    const reasonTooShort = form.reason.trim().length < 10
-    const invalidField = !form.policyId
-      ? '[name="policyId"]'
-      : !form.from
-        ? '[name="from"]'
-        : !form.to || days <= 0
-          ? '[name="to"]'
-          : !form.typeId
-            ? '[name="typeId"]'
-            : reasonTooShort ? '[name="reason"]' : null
-    if (invalidField) {
-      setFormErrors({
-        submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 10 characters.',
-        ...(reasonTooShort ? { reason: 'Enter at least 10 characters for the leave reason.' } : {}),
-      })
-      const firstInvalid = applyFormRef.current?.querySelector(invalidField)
-      firstInvalid?.focus({ preventScroll: true })
-      firstInvalid?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (!form.typeId || !form.policyId || !form.from || !form.to || days <= 0 || form.reason.trim().length < 10) {
+      setFormErrors({ submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 10 characters.' })
       return
     }
     setActionBusy(true)
@@ -337,55 +314,51 @@ export default function TeachingLeave({ summaryTarget }) {
           </div>
         )}
 
-        <div className="tl-quota-cards-grid" role="group" aria-label="Leave categories">
+        <div className="tl-quota-cards-grid">
           {balances.map(b => {
-            const isSelected = selectedBalance?.id === b.id
-            return <button
-              key={b.id}
-              type="button"
-              className={`tl-quota-select${isSelected ? ' is-selected' : ''}`}
-              aria-pressed={isSelected}
-              aria-expanded={isSelected}
-              aria-controls="tl-quota-details"
-              onClick={() => setSelectedQuotaId(b.id)}
-            >
-              <span className="tl-quota-select-copy">
-                <span className="tl-quota-select-name">
-                  <strong>{b.name}</strong>
-                </span>
-                <small><strong>{b.available}</strong> remaining / {b.entitled} total days</small>
-              </span>
-              <FiChevronDown className="tl-quota-select-arrow" aria-hidden="true" />
-            </button>
+            const pctUsed = b.entitled > 0 ? Math.min(100, (b.used / b.entitled) * 100) : 0
+            const pctPending = b.entitled > 0 ? Math.min(100 - pctUsed, (b.pending / b.entitled) * 100) : 0
+
+            return (
+              <div key={b.id} className="tl-quota-card">
+                <div className="tl-quota-top">
+                  <div>
+                    <span className={`tl-code-pill code-${b.code.toLowerCase()}`}>{b.code}</span>
+                    <strong className="tl-quota-name">{b.name}</strong>
+                  </div>
+                  <span className="tl-avail-count">{b.available} Left</span>
+                </div>
+
+                <div className="tl-quota-bar-bg" title={`Used: ${b.used}, Pending: ${b.pending}, Available: ${b.available}`}>
+                  <div className="tl-quota-bar-fill used" style={{ width: `${pctUsed}%` }} />
+                  <div className="tl-quota-bar-fill pending" style={{ width: `${pctPending}%` }} />
+                </div>
+
+                <div className="tl-quota-breakdown">
+                  <span>Used: <strong>{b.used}</strong></span>
+                  <span>Pending: <strong>{b.pending}</strong></span>
+                  <span>Total: <strong>{b.entitled}</strong></span>
+                </div>
+
+                <div className="tl-quota-footer">
+                  <small className="tl-quota-desc">{b.description}</small>
+                  <button
+                    type="button"
+                    className="tl-btn-quick-apply"
+                    onClick={() => {
+                      setForm(prev => ({ ...prev, typeId: b.id }))
+                      setFormErrors({})
+                      setShowApplyModal(true)
+                    }}
+                    title={`Apply for ${b.name}`}
+                  >
+                    Apply {b.code}
+                  </button>
+                </div>
+              </div>
+            )
           })}
         </div>
-
-        {selectedBalance && <article id="tl-quota-details" className="tl-quota-card" aria-live="polite">
-          <div className="tl-quota-top">
-            <div>
-              <span className={`tl-code-pill code-${selectedBalance.code.toLowerCase()}`}>{selectedBalance.code}</span>
-              <strong className="tl-quota-name">{selectedBalance.name}</strong>
-            </div>
-            <span className="tl-avail-count">{selectedBalance.available} Left</span>
-          </div>
-
-          <div className="tl-quota-bar-bg" title={`Used: ${selectedBalance.used}, Pending: ${selectedBalance.pending}, Available: ${selectedBalance.available}`}>
-            <div className="tl-quota-bar-fill used" style={{ width: `${selectedQuotaUsedPct}%` }} />
-            <div className="tl-quota-bar-fill pending" style={{ width: `${selectedQuotaPendingPct}%` }} />
-          </div>
-
-          <div className="tl-quota-breakdown">
-            <span>Used: <strong>{selectedBalance.used}</strong></span>
-            <span>Pending: <strong>{selectedBalance.pending}</strong></span>
-            <span>Total: <strong>{selectedBalance.entitled}</strong></span>
-          </div>
-
-          {selectedBalance.description && (
-            <div className="tl-quota-footer">
-              <small className="tl-quota-desc">{selectedBalance.description}</small>
-            </div>
-          )}
-        </article>}
       </section>
 
       {/* Leave Applications Management Card */}
@@ -584,19 +557,19 @@ export default function TeachingLeave({ summaryTarget }) {
           title="Apply For Faculty Leave"
           onClose={() => setShowApplyModal(false)}
         >
-          <form ref={applyFormRef} className="tl-apply-form" onSubmit={handleSubmitApplication} noValidate>
+          <form className="tl-apply-form" onSubmit={handleSubmitApplication}>
             <div className="tl-dialog-subtitle">
               <span>{facultyName} · {facultyDept}</span>
               <span className="tl-policy-tag">{policies.find(policy => policy.id === form.policyId)?.name || 'Select an active policy'}</span>
             </div>
-            <div className="tl-form-group tl-form-group--policy"><label>Academic leave policy *</label><select name="policyId" value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
-            <div className="tl-form-group tl-form-group--dates"><label>Leave dates *</label><div className="tl-date-fields"><input name="from" aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required /><input name="to" aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required /></div><span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span></div>
+            {formErrors.submit && <p className="tl-field-error" role="alert">{formErrors.submit}</p>}
+            <div className="tl-form-group"><label>Academic leave policy *</label><select value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
+            <div className="tl-form-group"><label>Leave dates *</label><div className="tl-date-fields"><input aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required /><input aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required /></div><span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span></div>
 
             {/* Leave Category Selector */}
-            <div className="tl-form-group tl-form-group--category">
+            <div className="tl-form-group">
               <label>Leave Category *</label>
               <select
-                name="typeId"
                 value={form.typeId}
                 onChange={e => setForm({ ...form, typeId: e.target.value })}
                 required
@@ -611,7 +584,7 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Substitute Faculty (Teaching specific feature) */}
-            <div className="tl-form-group tl-form-group--substitute">
+            <div className="tl-form-group">
               <label>Alternate Teaching Arrangement (Substitute Faculty)</label>
               <input
                 type="text"
@@ -623,7 +596,7 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Workload Handover Details */}
-            <div className="tl-form-group tl-form-group--workload">
+            <div className="tl-form-group">
               <label>Class / Lab Workload Handover Details (Optional)</label>
               <input
                 type="text"
@@ -635,33 +608,20 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Reason */}
-            <div className="tl-form-group tl-form-group--reason">
+            <div className="tl-form-group">
               <label>Reason for Leave *</label>
               <textarea
-                name="reason"
                 rows={3}
                 placeholder="Provide a clear explanation for this leave application..."
                 value={form.reason}
-                onChange={e => {
-                  const reason = e.target.value
-                  setForm(current => ({ ...current, reason }))
-                  setFormErrors(current => {
-                    const next = { ...current }
-                    if (reason.trim().length >= 10) delete next.reason
-                    if (next.submit && reason.trim().length >= 10) delete next.submit
-                    return next
-                  })
-                }}
+                onChange={e => setForm({ ...form, reason: e.target.value })}
                 required
-                aria-invalid={Boolean(formErrors.reason)}
-                aria-describedby={formErrors.reason ? 'tl-reason-error tl-reason-hint' : 'tl-reason-hint'}
               />
-              {formErrors.reason && <span id="tl-reason-error" className="tl-field-error">{formErrors.reason}</span>}
-              <span id="tl-reason-hint" className="tl-field-hint">Minimum 10 characters (currently {form.reason.trim().length}/10).</span>
+              {formErrors.reason && <span className="tl-field-error">{formErrors.reason}</span>}
             </div>
 
             {/* Attachment File Input */}
-            <div className="tl-form-group tl-form-group--attachment">
+            <div className="tl-form-group">
               <label>Supporting Document (Medical Cert / Invitation - Optional)</label>
               <div className="tl-file-picker">
                 <FiPaperclip aria-hidden="true" />
@@ -676,7 +636,6 @@ export default function TeachingLeave({ summaryTarget }) {
             </div>
 
             {/* Form Actions */}
-            {formErrors.submit && <p className="tl-field-error tl-submit-error" role="alert">{formErrors.submit}</p>}
             <div className="portal-actions">
               <button
                 type="button"
