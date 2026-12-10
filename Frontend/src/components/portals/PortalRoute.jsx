@@ -5,6 +5,7 @@ import { getAuthStorage, getUserRole, isAuthenticated, isLibrarian, rememberUser
 import { profileApi } from '../../api/apiEndpoints.js'
 import { isPortalPreview } from '../../auth/portalPreview.js'
 import { portalHome } from './portalNavigation.js'
+import { authDiagnostic } from '../../auth/authDiagnostics.js'
 
 export default function PortalRoute({ roles, permissionCheckedByChild = false }) {
   const location = useLocation()
@@ -25,7 +26,10 @@ export default function PortalRoute({ roles, permissionCheckedByChild = false })
     if (roles.includes('staff')) return <Outlet />
     if (roles.includes('faculty')) return <Navigate to="/staff-portal/dashboard" replace />
   }
-  if (!roles.includes(getUserRole())) return <Navigate to="/unauthorized" replace />
+  if (!roles.includes(role)) {
+    authDiagnostic('portal role denied', { role, allowedRoles: roles })
+    return <Navigate to="/unauthorized" replace />
+  }
   return permissionCheckedByChild ? <Outlet /> : <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>
 }
 export function RoleDashboard() {
@@ -34,7 +38,10 @@ export function RoleDashboard() {
   if (isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
   if (role === 'admin') return isPortalPreview() ? <Navigate to="/user-access" replace /> : <Navigate to="/admin/dashboard" replace />
   if (role === 'super_admin') return <Navigate to="/superadmin/dashboard" replace />
-  if (!['faculty', 'student', 'staff'].includes(role)) return <Navigate to="/unauthorized" replace />
+  if (!['faculty', 'student', 'staff'].includes(role)) {
+    authDiagnostic('dashboard role unresolved', { role })
+    return <Navigate to="/unauthorized" replace />
+  }
   return <Navigate to={portalHome(role)} replace />
 }
 export function RoleAlias({ screen }) {

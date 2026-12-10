@@ -5,6 +5,7 @@ import { Dashboard, LandingPage, Login, ActivateAccount, Register, Unauthorized 
 import { CollegeInstitutionManagement, AddCollege, AcademicYearManagement, RolesAndDesignations, RoomsManagement } from './pages/admin-management/AdminManagement'
 import { MyProfile, Settings } from './pages/profile/MyProfile'
 import { SettingsConfiguration } from './pages/settings/SettingsConfiguration.jsx'
+import { PlatformSettings } from './pages/settings/GlobalSettings.jsx'
 import { NumberSeriesManagement, NumberSeriesEdit } from './pages/settings/NumberSeriesManagement.jsx'
 import CollegePolicySettings from './pages/settings/CollegePolicySettings.jsx'
 import CollegeExamPolicySettings from './pages/settings/CollegeExamPolicySettings.jsx'
@@ -208,16 +209,14 @@ export default function App() {
           </Route>
           <Route element={<PortalRoute roles={[ROLES.SUPER_ADMIN]} permissionCheckedByChild />}>
             <Route path="/superadmin/dashboard" element={<ScreenPermissionBoundary>{permissions => <Dashboard {...permissions} />}</ScreenPermissionBoundary>} />
+            <Route path="/superadmin/settings" element={<ScreenPermissionBoundary><PlatformSettings /></ScreenPermissionBoundary>} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.ADMIN, ROLES.SUPER_ADMIN]} />}>
             <Route path="/college-institution-management" element={<CollegeInstitutionManagement />} />
+            <Route path="/college-institution-management/add" element={<AddCollege />} />
+            <Route path="/college-profile" element={<CollegeInstitutionManagement />} />
             <Route path="/roles-designations" element={<RolesAndDesignations />} />
             <Route path="/roles-permissions" element={<RolesAndDesignations />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/global-settings" element={<Settings />} />
-          </Route>
-          <Route element={<PortalRoute roles={[ROLES.SUPER_ADMIN]} />}>
-            <Route path="/college-institution-management/add" element={<AddCollege />} />
             <Route path="/demo-requests" element={<DemoRequests />} />
             <Route path="/subscriptions" element={<Subscriptions />} />
             <Route path="/accounts-billing" element={<AccountsBilling />} />
@@ -234,12 +233,11 @@ export default function App() {
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
             <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
           </Route>
-          {/* Existing administrator screens retain their URLs and components. */}
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} />}>
-            <Route path="/college-profile" element={<CollegeInstitutionManagement />} />
             <Route path="/user-access" element={<UserAccessManagement />} />
             <Route path="/client-onboarding" element={<Navigate to="/user-access" replace />} />
           </Route>
+          {/* Existing administrator screens retain their URLs and components. */}
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
               <Route path="/library" element={<LibraryWorkspace />} />
@@ -251,6 +249,8 @@ export default function App() {
               <Route path="/results/consolidated-marks-memo" element={<ConsolidatedMarksMemo />} />
               <Route path="/results/backlog-report" element={<BacklogReport />} />
               <Route path="/results/student-result" element={<StudentResult />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/global-settings" element={<Settings />} />
               <Route path="/settings/academic-context" element={<Settings />} />
               <Route path="/settings/configuration" element={<SettingsConfiguration />} />
               <Route path="/settings/number-series" element={<NumberSeriesManagement />} />

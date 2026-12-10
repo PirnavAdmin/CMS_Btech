@@ -33,19 +33,17 @@ export default function StaffDutyRoster({ employee }) {
   const [revision, setRevision] = useState(0)
   const [detail, setDetail] = useState(null)
   const week = mondayOf(date)
-  const requestDate = view === 'week' ? week : date
-  const requestDays = view === 'week' ? 7 : 1
   useEffect(() => {
     if (!labStaff) return undefined
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    labAssistantApi.workspace(requestDate, requestDays, controller.signal)
+    labAssistantApi.workspace(week, 7, controller.signal)
       .then(data => { if (!controller.signal.aborted) setSnapshot({ week, rows: data.timetable }) })
       .catch(reason => { if (!controller.signal.aborted) setError(reason.message || 'Unable to load assigned laboratory sessions.') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [labStaff, requestDate, requestDays, week, revision])
+  }, [labStaff, week, revision])
 
   const rows = snapshot?.week === week ? snapshot.rows : []
   const daily = rows.filter(row => row.date === date)
@@ -69,7 +67,7 @@ export default function StaffDutyRoster({ employee }) {
         <label className="dr-filter-field"><span>Select date</span><span className="dr-date-control"><FiCalendar /><input type="date" value={date} onChange={event => { if (event.target.value) setDate(event.target.value) }} /></span></label>
         <label className="dr-filter-field">View <select value={view} onChange={event => setView(event.target.value)}><option value="day">Daily schedule</option><option value="week">Week overview</option></select></label>
         {view === 'week' && <label className="dr-filter-field">Layout <select value={layout} onChange={event => setLayout(event.target.value)}><option value="grid">Grid</option><option value="list">List</option></select></label>}
-        <button type="button" className="dr-today-button" onClick={() => { setDate(collegeDate()); setRevision(value => value + 1) }}><FiRefreshCw /> Today</button>
+        <button type="button" className="dr-today-button" onClick={() => setDate(collegeDate())}><FiRefreshCw /> Today</button>
       </section>
       {view === 'week' && <div className="dr-week-controls">
         <button type="button" aria-label="Previous week" onClick={() => setDate(addDays(date, -7))}><FiChevronLeft /></button>

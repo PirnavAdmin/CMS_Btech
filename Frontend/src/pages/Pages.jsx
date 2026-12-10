@@ -1,6 +1,5 @@
 import AsyncState from '../components/AsyncState'
 import PlatformLogo from '../components/PlatformLogo.jsx'
-import { platformNavigation } from '../config/sidebarNavigation.js'
 import { Link as react_router_domImports_Link, useNavigate as react_router_domImports_useNavigate, useSearchParams as react_router_domImports_useSearchParams, useLocation as react_router_domImports_useLocation } from 'react-router-dom'
 import { FiBookOpen as fiImports_FiBookOpen, FiLogIn as fiImports_FiLogIn, FiArrowLeft as fiImports_FiArrowLeft, FiActivity as fiImports_FiActivity, FiArrowRight as fiImports_FiArrowRight, FiAward as fiImports_FiAward, FiBarChart2 as fiImports_FiBarChart2, FiBriefcase as fiImports_FiBriefcase, FiCalendar as fiImports_FiCalendar, FiCheckCircle as fiImports_FiCheckCircle, FiChevronRight as fiImports_FiChevronRight, FiClock as fiImports_FiClock, FiExternalLink as fiImports_FiExternalLink, FiGrid as fiImports_FiGrid, FiLayers as fiImports_FiLayers, FiPieChart as fiImports_FiPieChart, FiPlus as fiImports_FiPlus, FiRefreshCw as fiImports_FiRefreshCw, FiSearch as fiImports_FiSearch, FiSliders as fiImports_FiSliders, FiStar as fiImports_FiStar, FiTrendingUp as fiImports_FiTrendingUp, FiUser as fiImports_FiUser, FiUserCheck as fiImports_FiUserCheck, FiUserPlus as fiImports_FiUserPlus, FiUsers as fiImports_FiUsers, FiZap as fiImports_FiZap, FiEye as fiImports_FiEye, FiEyeOff as fiImports_FiEyeOff, FiCheck as fiImports_FiCheck, FiHome as fiImports_FiHome, FiMenu as fiImports_FiMenu, FiTool as fiImports_FiTool, FiX as fiImports_FiX, FiBell as fiImports_FiBell, FiFileText as fiImports_FiFileText } from 'react-icons/fi'
 import { FiSun, FiMoon } from 'react-icons/fi'
@@ -16,6 +15,7 @@ import { useEffect as reactImports_useEffect, useState as reactImports_useState,
 import { getUserRole as authImports_getUserRole, signIn as authImports_signIn } from '../auth/auth'
 import { ROLES as rolesImports_ROLES } from '../auth/roles'
 import DashboardLayoutImports_default from '../layouts/DashboardLayout'
+import PlatformDashboard from './platform/PlatformDashboard.jsx'
 import { buildTrend as dashboardDataImports_buildTrend } from '../utils/dashboardData'
 import { studentAdmissionApi as apiEndpointsImports_studentAdmissionApi, studentProfilesApi as apiEndpointsImports_studentProfilesApi, profileApi as apiEndpointsImports_profileApi, AuthRequestError as apiEndpointsImports_AuthRequestError, login as apiEndpointsImports_login, completeAccountSetup as apiEndpointsImports_completeAccountSetup } from '../api/apiEndpoints'
 import subjectServiceImports_default from '../services/subjectService'
@@ -142,24 +142,12 @@ const useAcademic = AcademicContextImports_useAcademic
 
 function Dashboard({ access, canView }) {
   if (getUserRole() === ROLES.SUPER_ADMIN && access?.isSuperAdmin === true) {
-    const platformScreens = platformNavigation.filter(({ id, path }) => id !== 'dashboard' && canView(path))
-    return (
-      <DashboardLayout>
-        <section className="ym-card">
-          <h1>Platform Dashboard</h1>
-          <ul>
-            {platformScreens.map(({ path, label }) => (
-              <li key={path}><Link className="ym-card-link" to={path}>{label}</Link></li>
-            ))}
-          </ul>
-        </section>
-      </DashboardLayout>
-    )
+    return <PlatformDashboard canView={canView} />
   }
-  return <CollegeDashboard />
+  return <CollegeDashboard permissions={access?.permissions} />
 }
 
-function CollegeDashboard() {
+function CollegeDashboard({ permissions }) {
   const navigate = useNavigate()
   const role = getUserRole()
   const {
@@ -203,22 +191,30 @@ function CollegeDashboard() {
   const [activeDonut1, setActiveDonut1] = useState(null)
   const [activeDonut2, setActiveDonut2] = useState(null)
 
+  const canReadAdmissions = permissions?.student_admissions?.view === true
+  const canReadStudents = permissions?.student_profiles?.view === true
+  const canReadFaculty = permissions?.faculty_directory?.view === true
+  const canReadSubjects = permissions?.subjects?.view === true
   useEffect(() => {
     let active = true
+    if (!selectedCollegeId) {
+      setLoadingStats(false)
+      return undefined
+    }
     const loadDashboard = () => {
       setLoadingStats(true); setDashboardError(false)
       return Promise.allSettled([
-        studentAdmissionApi.getAll({ collegeId: selectedCollegeId }),
-        studentProfilesApi.getAll({ collegeId: selectedCollegeId }),
-        facultyService.list({ collegeId: selectedCollegeId }),
-        subjectService.getSubjects({ collegeId: selectedCollegeId }),
+        canReadAdmissions ? studentAdmissionApi.getAll({ collegeId: selectedCollegeId }) : [],
+        canReadStudents ? studentProfilesApi.getAll({ collegeId: selectedCollegeId }) : [],
+        canReadFaculty ? facultyService.list({ collegeId: selectedCollegeId }) : [],
+        canReadSubjects ? subjectService.getSubjects({ collegeId: selectedCollegeId }) : [],
       ])
         .then(([admRes, studentRes, facRes, subRes]) => {
           if (!active) return
           setDashboardError([admRes, studentRes, facRes, subRes].some(result => result.status !== 'fulfilled' || !Array.isArray(result.value)))
           setSetupApiAvailability({
-            admissions: admRes.status === 'fulfilled' && Array.isArray(admRes.value),
-            faculty: facRes.status === 'fulfilled' && Array.isArray(facRes.value),
+            admissions: canReadAdmissions ? admRes.status === 'fulfilled' && Array.isArray(admRes.value) : null,
+            faculty: canReadFaculty ? facRes.status === 'fulfilled' && Array.isArray(facRes.value) : null,
           })
           if (admRes.status === 'fulfilled' && Array.isArray(admRes.value)) setAdmissions(admRes.value)
           if (studentRes.status === 'fulfilled' && Array.isArray(studentRes.value)) setStudents(studentRes.value)
@@ -239,7 +235,7 @@ function CollegeDashboard() {
       active = false
       window.clearInterval(interval)
     }
-  }, [selectedCollegeId, selectedAcademicYearId, refreshVersion])
+  }, [selectedCollegeId, selectedAcademicYearId, refreshVersion, canReadAdmissions, canReadStudents, canReadFaculty, canReadSubjects])
 
   useEffect(() => {
     let active = true

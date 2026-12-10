@@ -1225,12 +1225,11 @@ internal sealed class LibraryStore
         return id;
     });
 
-    public Task<long> UpdateMembershipStatusAsync(long membershipId, long collegeId, string newStatus, string? remarks, long actor, int? borrowLimit = null) => Write(async (db, tx) =>
+    public Task<long> UpdateMembershipStatusAsync(long membershipId, long collegeId, string newStatus, string? remarks, long actor) => Write(async (db, tx) =>
     {
         await EnsureMissingTablesExist(collegeId);
         newStatus = Text(newStatus, "MembershipStatus");
         Require(newStatus is "Active" or "Inactive" or "Suspended", "MembershipStatus must be Active, Inactive, or Suspended.");
-        if (borrowLimit.HasValue) Require(borrowLimit.Value is >= 1 and <= 50, "BorrowLimit must be between 1 and 50.");
 
         var row = await Lock(db, tx, "library_memberships", "membership_id", membershipId, collegeId);
         var oldStatus = (string)row.membership_status;
@@ -1240,12 +1239,11 @@ internal sealed class LibraryStore
         await db.ExecuteAsync("""
             UPDATE library_memberships
             SET membership_status = @newStatus,
-                borrow_limit = COALESCE(@borrowLimit, borrow_limit),
                 deactivated_at = CASE WHEN @newStatus = 'Active' THEN NULL ELSE COALESCE(deactivated_at, CURRENT_TIMESTAMP) END,
                 remarks = COALESCE(@remarks, remarks),
                 updated_by = @actor
             WHERE membership_id = @membershipId AND college_id = @collegeId
-            """, new { newStatus, borrowLimit, remarks = Optional(remarks), actor, membershipId, collegeId }, tx);
+            """, new { newStatus, remarks = Optional(remarks), actor, membershipId, collegeId }, tx);
 
         var action = newStatus switch
         {

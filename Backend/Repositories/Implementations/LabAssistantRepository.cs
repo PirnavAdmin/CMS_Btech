@@ -24,11 +24,6 @@ public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionF
 
     public Task<IEnumerable<LabEquipmentDto>> Equipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.QueryAsync<LabEquipmentDto>(new CommandDefinition("CALL sp_lab_equipment(@CollegeId, @RoomIdsJson)", parameters, tx));
-    public Task<long> InsertEquipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
-    db.ExecuteScalarAsync<long>(new CommandDefinition(
-        "INSERT INTO lab_equipment (college_id, classroom_id, asset_code, name, brand, model, serial, quantity) " +
-        "VALUES (@CollegeId, @ClassroomId, @AssetCode, @Name, @Brand, @Model, @Serial, @Quantity); " +
-        "SELECT LAST_INSERT_ID();", parameters, tx));
 
     public Task<IEnumerable<LabStockDto>> Stock(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.QueryAsync<LabStockDto>(new CommandDefinition("CALL sp_lab_stock(@CollegeId, @RoomIdsJson)", parameters, tx));

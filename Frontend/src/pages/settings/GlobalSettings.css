@@ -12,6 +12,13 @@
 .configuration-card footer svg { width:14px; height:14px; }
 .configuration-card input[type="file"] { max-width:100%; min-width:0; color:var(--text-primary); }
 .configuration-card form > small { display:block; }
+.configuration-grid--platform { margin-top: 14px; gap: 14px; }
+.configuration-grid--platform .configuration-card { justify-content: flex-start; padding: clamp(14px, 2vw, 22px); }
+.configuration-grid--platform .configuration-card p { flex: 0 0 auto; }
+.configuration-grid--platform [role="status"], .configuration-grid--platform [role="alert"] { margin-top: 8px; }
+.configuration-logo-preview { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: 12px; }
+.configuration-logo-preview__mark { display: grid; place-items: center; width: 64px; height: 64px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); color: var(--text-muted); overflow: hidden; }
+.configuration-logo-preview__mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .configuration-recipient { display:grid; gap:6px; margin-top:10px; }
 .configuration-recipient label { font-size:12px; font-weight:600; }
 .configuration-recipient input { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text-primary); }

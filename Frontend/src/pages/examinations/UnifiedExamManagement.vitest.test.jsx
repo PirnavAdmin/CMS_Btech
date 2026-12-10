@@ -136,7 +136,7 @@ test('shows the form in a modal and only creates after confirmation', async () =
   fireEvent.click(within(confirmation).getByRole('button', { name: 'Confirm & Create' }))
   await waitFor(() => expect(call).toHaveBeenCalledWith('exams', expect.objectContaining({ method: 'POST', body: expect.objectContaining({ examName: 'Mid Term 2026', academicYearId: 1, examTypeId: 9 }) })))
   expect(call.mock.calls.filter(([path, options]) => path === 'exams' && options.method === 'POST')).toHaveLength(1)
-  expect(call).toHaveBeenCalledWith('exams/100/schedules', expect.objectContaining({ method: 'POST', body: expect.objectContaining({ subjectId: 5, examDate: '2026-12-03', startTime: '09:00', endTime: '12:00', maximumMarks: 100, passingMarks: 40 }) }))
+  expect(call).toHaveBeenCalledWith('exams/100/schedules', expect.objectContaining({ method: 'POST', body: expect.objectContaining({ subjectId: 5, examDate: '2026-12-03', startTime: '09:00', endTime: '12:00' }) }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create Examination' })).toBeNull())
   expect(screen.getByRole('heading', { name: 'All Examinations' })).toBeTruthy()
   expect(showSuccess).toHaveBeenCalledWith('Examination created successfully')

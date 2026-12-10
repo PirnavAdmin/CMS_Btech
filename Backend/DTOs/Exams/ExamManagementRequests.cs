@@ -63,8 +63,6 @@ public sealed class ExamScheduleWriteRequest
     [Range(1, long.MaxValue)] public long SubjectId { get; set; }
     [Range(1, long.MaxValue)] public long? SectionId { get; set; }
     [Range(1, long.MaxValue)] public long? ClassroomId { get; set; }
-    [Range(typeof(decimal), "0.01", "99999.99")] public decimal? MaximumMarks { get; set; }
-    [Range(typeof(decimal), "0", "99999.99")] public decimal? PassingMarks { get; set; }
     public DateTime ExamDate { get; set; }
 
     [Required, RegularExpression(@"^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$",

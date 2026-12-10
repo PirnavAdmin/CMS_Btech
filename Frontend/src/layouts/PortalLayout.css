@@ -253,10 +253,47 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#root .portal-shell--student .student-sidebar-group { flex: 0 0 auto; }
+#root .portal-shell--student .student-sidebar-group > .sidebar-disclosure {
+  text-align: left;
+}
+#root .portal-shell--student .student-sidebar-group > .sidebar-disclosure.is-module-active {
+  border-color: color-mix(in srgb, var(--brand) 26%, var(--border));
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+#root .portal-shell--student .student-sidebar-group > .sidebar-disclosure .sidebar-disclosure__chevron {
+  flex: 0 0 14px;
+}
+#root .portal-shell--student .student-sidebar-submenu {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: max-height .24s ease, opacity .18s ease, visibility 0s linear .24s;
+}
+#root .portal-shell--student .student-sidebar-submenu.is-expanded {
+  max-height: 400px;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+#root .portal-shell--student .student-sidebar-submenu > .sidebar-link.active {
+  border-color: transparent;
+  background: var(--brand-soft);
+  color: var(--brand);
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+#root .portal-shell--student .student-sidebar-submenu > .sidebar-link.active > svg { color: var(--brand); }
 
 @media (min-width: 993px) {
   #root .portal-shell--student.sidebar-collapsed .portal-content { margin-left: var(--sidebar-collapsed-width); }
   #root .portal-shell--student .sidebar.is-collapsed .sidebar-link { justify-content: center; padding: 7px 0; }
+  #root .portal-shell--student .sidebar.is-collapsed .student-sidebar-submenu { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root .portal-shell--student .student-sidebar-submenu { transition: none; }
 }
 
 @media (max-width: 992px) {

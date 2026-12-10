@@ -35,6 +35,7 @@ import * as pageDependency25 from '../../services/subjectService'
 import * as pageDependency26 from '../../utils/facultyAttendance'
 import { exportToExcelXml } from '../../utils/exportUtils'
 import { expandSubjectMappings } from '../../utils/subjectApiData.js'
+import { accessGovernance } from '../../services/accessGovernanceService.js'
 import './FacultyManagement.css'
 
 // FacultyApiPanels screen and private helpers.
@@ -491,7 +492,7 @@ const DirectoryEmptyState = pageDependency5.default
 const { selectedCollegeId } = pageDependency6
 const useCollegeState = pageDependency7.default
 const { useCallback, useEffect, useMemo, useRef, useState } = pageDependency1
-const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheck, FiCheckCircle, FiChevronDown, FiChevronUp, FiEdit2, FiEye, FiFileText, FiFilter, FiPlus, FiPower, FiSearch, FiSlash, FiTrash2, FiUser, FiX } = pageDependency4
+const { FiArrowLeft, FiCheck, FiChevronDown, FiChevronUp, FiEdit2, FiEye, FiFilter, FiPlus, FiPower, FiSearch, FiSlash, FiX } = pageDependency4
 const DashboardLayout = pageDependency8.default
 const ExportMenu = pageDependency9.default
 const SharedViewDialog = pageDependency10.default
@@ -621,7 +622,7 @@ function FacultyLeaveManagement() {
   }, [])
   useEffect(() => {
     if (!notice) return
-    const timer = setTimeout(() => setNotice(''), 3500)
+    const timer = setTimeout(() => setNotice(''), 2000)
     return () => clearTimeout(timer)
   }, [notice])
   const mutate = async (action, message, module) => {
@@ -684,15 +685,10 @@ function FacultyLeaveManagement() {
     }
     return mutate(
       () => facultyLeaveApi.updateType(type.id, payload),
-      `Leave type "${type.name}" ${isActivating ? 'activated' : 'deactivated'}.`,
+      `Leave type "${type.name}" ${isActivating ? 'activated' : 'deactivated / deleted'}.`,
       'leave-types'
     )
   }
-  const deleteType = type => mutate(
-    () => facultyLeaveApi.deleteType(type.id),
-    `Leave type "${type.name}" deleted.`,
-    'leave-types'
-  )
   const savePolicy = policy => {
     const selectedYear = academicYears.find(year => year.name === policy.academicYear)
     const updatedPolicy = {
@@ -772,10 +768,10 @@ function FacultyLeaveManagement() {
     } else {
       setDialog({ kind: 'type', item: { ...item,  } })
     }
-  }} onActivate={(item, status = 'Active') => setDialog({ kind: 'activate', item, status })} onDecision={(item, status) => setDialog({ kind: 'decision', item, status })} onToggleType={item => setDialog({ kind: 'toggleType', item })} onDeleteType={item => setDialog({ kind: 'deleteType', item })} />{filtered.length > PAGE_SIZE && <TablePagination currentPage={currentPage} totalPages={pages} onPageChange={setPage} />}</>}</section>{dialog && <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0 }}><LeaveDialog dialog={dialog} faculty={faculty} leaveTypes={leaveTypes} policies={policies} requests={requests} academicYears={academicYears} getBalance={getBalance} busy={busy} onClose={() => setDialog(null)} onSaveType={saveType} onToggleType={toggleType} onDeleteType={deleteType} onSavePolicy={savePolicy} onActivate={setPolicyStatus} onDecision={decideRequest} onSaveRequest={saveRequest} /></fieldset>}{notice && <div className="flm-toast" role="status" aria-live="polite"><span className="flm-toast__icon"><FiCheckCircle aria-hidden="true" /></span><span className="flm-toast__message">{notice}</span><button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><FiX /></button></div>}</main></DashboardLayout>
+  }} onActivate={(item, status = 'Active') => setDialog({ kind: 'activate', item, status })} onDecision={(item, status) => setDialog({ kind: 'decision', item, status })} onToggleType={item => setDialog({ kind: 'toggleType', item })} />{filtered.length > PAGE_SIZE && <TablePagination currentPage={currentPage} totalPages={pages} onPageChange={setPage} />}</>}</section>{dialog && <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0 }}><LeaveDialog dialog={dialog} faculty={faculty} leaveTypes={leaveTypes} policies={policies} requests={requests} academicYears={academicYears} getBalance={getBalance} onClose={() => setDialog(null)} onSaveType={saveType} onToggleType={toggleType} onSavePolicy={savePolicy} onActivate={setPolicyStatus} onDecision={decideRequest} onSaveRequest={saveRequest} /></fieldset>}{notice && <div className="flm-toast">{notice}<button onClick={() => setNotice('')}><FiX /></button></div>}</main></DashboardLayout>
 }
 
-function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onView, onEdit, onActivate, onDecision, onToggleType, onDeleteType }) {
+function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onView, onEdit, onActivate, onDecision, onToggleType }) {
   const Action = ({title,children,onClick}) => <button type="button" title={title} aria-label={title} disabled={!canManage && !title.startsWith('View')} onClick={onClick}>{children}</button>
   if (!rows.length && ['Leave Types', 'Leave Policies'].includes(tab)) return <DirectoryEmptyState title={tab === 'Leave Types' ? 'No leave types found.' : 'No leave policies found.'} actionLabel={tab === 'Leave Types' ? 'Add Leave Type' : 'Create Leave Policy'} onAction={canManage ? onCreate : undefined} />
   if (!rows.length) return <div className="flm-empty"><FiFilter /><h3>No Records Found</h3><p>{tab === 'Leave Requests' ? 'No pending leave requests.' : tab === 'Leave History' ? 'No completed leave decisions match these filters.' : tab === 'Leave Balances' ? 'No employee balances are available.' : 'No configuration records match these filters.'}</p></div>
@@ -794,7 +790,7 @@ function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onV
               <Action title="View leave type" onClick={() => onView(row)}><FiEye /></Action>
               <Action title="Edit leave type" onClick={() => onEdit(row)}><FiEdit2 /></Action>
               {row.status === 'Active' ? (
-                <Action title="Deactivate leave type" onClick={() => onToggleType(row)}>
+                <Action title="Deactivate / Delete leave type" onClick={() => onToggleType(row)}>
                   <FiSlash style={{ color: '#dc2626' }} />
                 </Action>
               ) : (
@@ -802,9 +798,6 @@ function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onV
                   <FiCheck style={{ color: '#1769C2' }} />
                 </Action>
               )}
-              <Action title="Delete leave type" aria-label={`Delete ${row.name}`} onClick={() => onDeleteType(row)}>
-                <FiTrash2 style={{ color: '#b42318' }} />
-              </Action>
             </Actions>
           </td>
         </tr>
@@ -817,18 +810,17 @@ function LeaveList({ canManage, onCreate, tab, rows, leaveTypes, getBalance, onV
     const { totals } = getBalance(employee, policy)
     return <tr key={employee.id}><td>{employee.employeeId || employee.id}</td><td><Employee employee={employee} /></td><td>{typeOf(employee)}</td><td>{employee.department || '-'}</td><td>{policy ? policy.name : <span className="flm-unassigned">Not Assigned</span>}</td>{['entitled', 'used', 'pending', 'available'].map(key => <td key={key}>{totals[key] ?? 'Not provided'}</td>)}<td><Actions><Action title="View leave balance" onClick={() => onView({ employee, policy })}><FiEye /></Action></Actions></td></tr>
   })}</DataTable>
-  return <DataTable headers={['Request ID', 'Employee', 'Faculty Type', 'Department', 'Leave Type', 'Duration', 'Days', 'Applied On', 'Status', 'Action']}>{rows.map(row => { const requestId = row.requestId || row.id; return <tr key={row.id}><td className="flm-request-id" title={requestId}>{requestId}</td><td><Employee employee={row.employee || {}} /></td><td>{typeOf(row.employee)}</td><td>{row.employee?.department || '-'}</td><td>{leaveTypes.find(type => type.id === row.typeId)?.name || row.leaveTypeName || 'Unavailable'}</td><td>{range(row.from, row.to)}</td><td>{row.days ?? 1}</td><td>{dateLabel(row.applied)}</td><td><Status value={row.status} /></td><td><Actions><Action title="View request" onClick={() => onView(row)}><FiEye /></Action>{row.status === 'Pending' && onDecision && <><Action title="Reject leave request" onClick={() => onDecision(row, 'Rejected')}><FiX style={{ color: '#dc2626' }} /></Action><Action title="Approve leave request" onClick={() => onDecision(row, 'Approved')}><FiCheck style={{ color: '#16a34a' }} /></Action></>}</Actions></td></tr> })}</DataTable>
+  return <DataTable headers={['Request ID', 'Employee', 'Faculty Type', 'Department', 'Leave Type', 'Duration', 'Days', 'Applied On', 'Status', 'Action']}>{rows.map(row => <tr key={row.id}><td>{row.requestId || row.id}</td><td><Employee employee={row.employee || {}} /></td><td>{typeOf(row.employee)}</td><td>{row.employee?.department || '-'}</td><td>{leaveTypes.find(type => type.id === row.typeId)?.name || row.leaveTypeName || 'Unavailable'}</td><td>{range(row.from, row.to)}</td><td>{row.days ?? 1}</td><td>{dateLabel(row.applied)}</td><td><Status value={row.status} /></td><td><Actions><Action title="View request" onClick={() => onView(row)}><FiEye /></Action>{row.status === 'Pending' && onDecision && <><Action title="Reject leave request" onClick={() => onDecision(row, 'Rejected')}><FiX style={{ color: '#dc2626' }} /></Action><Action title="Approve leave request" onClick={() => onDecision(row, 'Approved')}><FiCheck style={{ color: '#16a34a' }} /></Action></>}</Actions></td></tr>)}</DataTable>
 }
 
-function LeaveDialog({ dialog, faculty, leaveTypes, policies, academicYears, getBalance, busy = false, onClose, onSaveType, onToggleType, onDeleteType, onSavePolicy, onActivate, onDecision, onSaveRequest }) {
+function LeaveDialog({ dialog, faculty, leaveTypes, policies, academicYears, getBalance, onClose, onSaveType, onToggleType, onSavePolicy, onActivate, onDecision, onSaveRequest }) {
   if (dialog.kind === 'view') return <ViewDialog item={dialog.item} leaveTypes={leaveTypes} policies={policies} getBalance={getBalance} onClose={onClose} onDecision={onDecision} />
   if (dialog.kind === 'type') return <TypeDialog item={dialog.item} onClose={onClose} onSave={onSaveType} />
-  if (dialog.kind === 'toggleType') return <ToggleTypeDialog item={dialog.item} busy={busy} onClose={onClose} onConfirm={onToggleType} />
-  if (dialog.kind === 'deleteType') return <DeleteLeaveTypeDialog item={dialog.item} busy={busy} onClose={onClose} onConfirm={onDeleteType} />
+  if (dialog.kind === 'toggleType') return <ToggleTypeDialog item={dialog.item} onClose={onClose} onConfirm={onToggleType} />
   if (dialog.kind === 'policy') return <PolicyDialog item={dialog.item} leaveTypes={leaveTypes} academicYears={academicYears} onClose={onClose} onSave={onSavePolicy} />
-  if (dialog.kind === 'activate') return <ActivationDialog policy={dialog.item} status={dialog.status} busy={busy} onClose={onClose} onActivate={onActivate} />
+  if (dialog.kind === 'activate') return <ActivationDialog policy={dialog.item} status={dialog.status} onClose={onClose} onActivate={onActivate} />
   if (dialog.kind === 'request') return <RequestLeaveDialog faculty={faculty} leaveTypes={leaveTypes} policies={policies} onClose={onClose} onSave={onSaveRequest} />
-  return <DecisionDialog request={dialog.item} leaveTypeName={leaveTypes.find(type => String(type.id) === String(dialog.item.typeId))?.name || dialog.item.leaveTypeName || 'Leave'} status={dialog.status} busy={busy} onClose={onClose} onSave={onDecision} />
+  return <DecisionDialog request={dialog.item} status={dialog.status} onClose={onClose} onSave={onDecision} />
 }
 
 function ViewDialog({ item, leaveTypes, policies, getBalance, onClose, onDecision }) {
@@ -964,25 +956,25 @@ function TypeDialog({ item = {}, onClose, onSave }) {
   );
 }
 
-function ToggleTypeDialog({ item, busy = false, onClose, onConfirm }) {
+function ToggleTypeDialog({ item, onClose, onConfirm }) {
   const isDeactivating = item.status === 'Active'
-  return <LeaveTypeStatusDialog item={item} busy={busy} status={isDeactivating ? 'Inactive' : 'Active'} onClose={onClose} onConfirm={onConfirm} />
-}
-
-function DeleteLeaveTypeDialog({ item, busy = false, onClose, onConfirm }) {
-  return <SharedViewDialog title="Delete leave type?" subtitle="This permanently removes the leave type from the catalogue." icon={FiTrash2} onClose={onClose} showExport={false} busy={busy} maxWidth="540px" className="flm-status-confirm-dialog is-deactivating" footerContent={<>
-    <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
-    <button type="button" className="flm-confirm-action flm-confirm-action--deactivate" disabled={busy} onClick={() => onConfirm(item)}>{busy ? 'Deleting…' : 'Delete leave type'}</button>
-  </>}>
-    <div className="flm-confirm-content">
-      <div className="flm-confirm-entity"><span className="flm-confirm-entity__icon"><FiFileText aria-hidden="true" /></span><div><strong>{item.name}</strong><span>{item.code ? `Leave code ${item.code}` : 'Leave type'}</span></div><span className={`flm-confirm-status ${item.status === 'Active' ? 'is-active' : 'is-inactive'}`}>{item.status}</span></div>
-      <p className="flm-confirm-explainer">This cannot be undone. The server will prevent deletion while this type is used by a leave policy or request.</p>
-    </div>
-  </SharedViewDialog>
-}
-
-function ActivationDialog({ policy, status = 'Active', busy = false, onClose, onActivate }) {
-  return <PolicyStatusDialog policy={policy} status={status} busy={busy} onClose={onClose} onConfirm={onActivate} />
+  return (
+    <Modal title={isDeactivating ? 'Deactivate / Delete Leave Type' : 'Activate Leave Type'} onClose={onClose}>
+      <p style={{ margin: '14px 0', fontSize: '13px', lineHeight: 1.5 }}>
+        {isDeactivating ? (
+          <>Are you sure you want to deactivate/delete <strong>{item.name} ({item.code})</strong>? It will no longer be available for faculty leave requests.</>
+        ) : (
+          <>Activate <strong>{item.name} ({item.code})</strong> for faculty leave policies and requests?</>
+        )}
+      </p>
+      <Footer>
+        <button onClick={onClose}>Cancel</button>
+        <button className={isDeactivating ? 'reject-action' : 'approve-action'} onClick={() => onConfirm(item)}>
+          {isDeactivating ? 'Deactivate / Delete' : 'Activate'}
+        </button>
+      </Footer>
+    </Modal>
+  )
 }
 
 function PolicyDialog({ item = {}, leaveTypes, academicYears, onClose, onSave }) {
@@ -1211,69 +1203,8 @@ function RequestLeaveDialog({ faculty, leaveTypes, policies, onClose }) {
   )
 }
 
-function LeaveTypeStatusDialog({ item, status, busy, onClose, onConfirm }) {
-  const activating = status === 'Active'
-  const title = activating ? 'Activate leave type' : 'Deactivate leave type'
-  const actionLabel = activating ? 'Activate type' : 'Deactivate type'
-  return <SharedViewDialog title={title} subtitle="Update whether this leave type can be selected for future requests." icon={activating ? FiCheckCircle : FiAlertCircle} onClose={onClose} showExport={false} busy={busy} maxWidth="540px" className={`flm-status-confirm-dialog ${activating ? 'is-activating' : 'is-deactivating'}`} footerContent={<>
-    <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
-    <button type="button" className={`flm-confirm-action ${activating ? 'flm-confirm-action--activate' : 'flm-confirm-action--deactivate'}`} disabled={busy} onClick={() => onConfirm(item)}>{busy ? 'Saving…' : actionLabel}</button>
-  </>}>
-    <div className="flm-confirm-content">
-      <div className="flm-confirm-entity"><span className="flm-confirm-entity__icon"><FiFileText aria-hidden="true" /></span><div><strong>{item.name}</strong><span>{item.code ? `Leave code ${item.code}` : 'Leave type'}</span></div><span className={`flm-confirm-status ${activating ? 'is-active' : 'is-inactive'}`}>{activating ? 'Inactive → Active' : 'Active → Inactive'}</span></div>
-      <div className="flm-confirm-facts"><div><small>Category</small><strong>{item.category || 'Regular'}</strong></div><div><small>Pay category</small><strong>{item.payCategory || 'Not specified'}</strong></div></div>
-      <p className="flm-confirm-explainer">{activating ? 'This leave type will become available when configuring leave policies and submitting requests.' : 'This leave type will no longer be available for new policy assignments or leave requests. Existing records will remain in the system.'}</p>
-    </div>
-  </SharedViewDialog>
-}
-
-function PolicyStatusDialog({ policy, status, busy, onClose, onConfirm }) {
-  const activating = status === 'Active'
-  return <SharedViewDialog title={`${activating ? 'Activate' : 'Deactivate'} leave policy`} subtitle="Confirm the policy status change." icon={activating ? FiCheckCircle : FiAlertCircle} onClose={onClose} showExport={false} busy={busy} maxWidth="540px" className={`flm-status-confirm-dialog ${activating ? 'is-activating' : 'is-deactivating'}`} footerContent={<>
-    <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
-    <button type="button" className={`flm-confirm-action ${activating ? 'flm-confirm-action--activate' : 'flm-confirm-action--deactivate'}`} disabled={busy} onClick={() => onConfirm(policy, status)}>{busy ? 'Saving…' : activating ? 'Activate policy' : 'Deactivate policy'}</button>
-  </>}>
-    <div className="flm-confirm-content">
-      <div className="flm-confirm-entity"><span className="flm-confirm-entity__icon"><FiBriefcase aria-hidden="true" /></span><div><strong>{policy.name}</strong><span>{policy.academicYear || 'Academic year not assigned'}</span></div><span className={`flm-confirm-status ${activating ? 'is-active' : 'is-inactive'}`}>{activating ? 'Inactive → Active' : 'Active → Inactive'}</span></div>
-      <div className="flm-confirm-facts"><div><small>Applicable to</small><strong>{policy.applicableTo || 'Employees'}</strong></div><div><small>Effective period</small><strong>{range(policy.from, policy.to)}</strong></div></div>
-      <p className="flm-confirm-explainer">{activating ? 'This policy will be used when evaluating leave eligibility for its assigned employee group.' : 'This policy will no longer be used for new leave eligibility checks. Existing leave requests and history will remain available.'}</p>
-    </div>
-  </SharedViewDialog>
-}
-function DecisionDialog({ request, leaveTypeName, status, busy, onClose, onSave }) {
-  const [reason, setReason] = useState('')
-  const reject = status === 'Rejected'
-  const employeeName = request.employee?.fullName || request.employeeName || 'this employee'
-  const employeeCode = request.employee?.employeeId || request.employeeId || '—'
-  const details = [
-    ['Leave type', leaveTypeName],
-    ['Duration', range(request.from, request.to)],
-    ['Total days', request.days ?? 1],
-  ]
-  return <SharedViewDialog
-    title={reject ? 'Reject leave request' : 'Approve leave request'}
-    subtitle="Review the request details before recording your decision."
-    icon={reject ? FiAlertCircle : FiCheckCircle}
-    onClose={onClose}
-    showExport={false}
-    busy={busy}
-    maxWidth="560px"
-    className={`flm-decision-dialog ${reject ? 'flm-decision-dialog--reject' : 'flm-decision-dialog--approve'}`}
-    footerContent={<>
-      <button type="button" className="erp-btn erp-btn--secondary" onClick={onClose} disabled={busy}>Cancel</button>
-      <button type="button" className={`erp-btn ${reject ? 'flm-decision-confirm--reject' : 'flm-decision-confirm--approve'}`} disabled={busy || (reject && reason.trim().length < 3)} onClick={() => onSave(request, status, reason)}>
-        {busy ? 'Saving decision…' : reject ? 'Reject request' : 'Approve leave'}
-      </button>
-    </>}
-  >
-    <div className="flm-decision-body">
-      <div className="flm-decision-employee"><span className="flm-decision-avatar"><FiUser aria-hidden="true" /></span><div><strong>{employeeName}</strong><small>Employee ID {employeeCode}</small></div></div>
-      <div className="flm-decision-details">{details.map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-      <p className="flm-decision-guidance">{reject ? 'The request will be marked as rejected. Provide a reason so the employee understands the decision.' : 'The request status will change to Approved and the decision will be recorded in leave history.'}</p>
-      {reject && <label className="flm-decision-reason"><span>Reason for rejection <b className="required-mark">*</b></span><textarea value={reason} onChange={event => setReason(event.target.value)} placeholder="Add a brief reason for this decision…" rows={3} /></label>}
-    </div>
-  </SharedViewDialog>
-}
+function ActivationDialog({ policy, status = 'Active', onClose, onActivate }) { const activating = status === 'Active'; return <Modal title={`${activating ? 'Activate' : 'Deactivate'} Leave Policy`} onClose={onClose}><p>{activating ? 'Activate' : 'Deactivate'} <strong>{policy.name}</strong> for {policy.applicableTo} employees?</p><Footer><button onClick={onClose}>Cancel</button><button className={activating ? 'approve-action' : 'reject-action'} onClick={() => onActivate(policy, status)}>{activating ? 'Activate Policy' : 'Deactivate Policy'}</button></Footer></Modal> }
+function DecisionDialog({ request, status, onClose, onSave }) { const [reason, setReason] = useState(''); const reject = status === 'Rejected'; return <Modal title={reject ? 'Reject Leave Request' : 'Approve Leave Request?'} onClose={onClose}>{reject && <label><span>Reason for Rejection <b className="required-mark">*</b></span><textarea value={reason} onChange={event => setReason(event.target.value)} /></label>}<Footer><button onClick={onClose}>Cancel</button><button className={reject ? 'reject-action' : 'approve-action'} disabled={reject && reason.trim().length < 3} onClick={() => onSave(request, status, reason)}>Confirm</button></Footer></Modal> }
 function BalanceTable({ employee, policy, leaveTypes, getBalance }) {
   const balance = getBalance(employee, policy)
   const rules = leaveBalanceRules(balance, policy).filter(rule => {
@@ -1421,9 +1352,9 @@ const { showSuccess, showError } = pageDependency15
 const PAGE_SIZE = 5
 const WORKLOAD_LIMITS = { under: 12, normal: 20 }
 const statuses = ['Working', 'On Leave', 'Resigned', 'Retired']
-const teachingDesignations = ['Professor', 'Associate Professor', 'Assistant Professor', 'Senior Lecturer', 'Lecturer', 'Visiting Faculty', 'Guest Faculty', 'HOD', 'Dean']
-const nonTeachingDesignations = ['Librarian', 'Assistant Librarian', 'Lab Assistant', 'Lab Technician', 'System Administrator', 'Network Administrator', 'Accountant', 'Administrative Officer', 'Office Assistant', 'Junior Assistant', 'Store Keeper', 'Technical Assistant', 'Clerk', 'Attender']
-const designations = [...teachingDesignations, ...nonTeachingDesignations]
+const teachingDesignations = []
+const nonTeachingDesignations = []
+const designations = []
 const employmentTypes = ['Permanent', 'Contract', 'Visiting', 'Guest']
 
 const getStoredDesignations = () => {
@@ -1431,7 +1362,7 @@ const getStoredDesignations = () => {
     const saved = localStorage.getItem('pirnav_erp_rbac_designations_clean_v1')
     if (saved) {
       const parsed = JSON.parse(saved)
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed
       }
     }
@@ -1439,25 +1370,26 @@ const getStoredDesignations = () => {
   return []
 }
 
-const getDesignationOptions = (category) => {
-  const stored = getStoredDesignations()
+const getDesignationOptions = (category, source = getStoredDesignations()) => {
+  const stored = source
+  const isActive = d => !['inactive', 'disabled', 'deleted'].includes(String(d.status ?? 'Active').trim().toLowerCase())
   const customTeaching = stored
-    .filter(d => d.status !== 'Inactive' && (d.category === 'Teaching' || d.category === 'Academic' || !d.category))
+    .filter(d => isActive(d) && (d.category === 'Teaching' || d.category === 'Academic' || !d.category))
     .map(d => d.title || d.name)
     .filter(Boolean)
   const customNonTeaching = stored
-    .filter(d => d.status !== 'Inactive' && (d.category === 'Non-Teaching' || d.category === 'Administrative' || d.category === 'Technical' || d.category === 'Other'))
+    .filter(d => isActive(d) && (d.category === 'Non-Teaching' || d.category === 'Administrative' || d.category === 'Technical' || d.category === 'Other'))
     .map(d => d.title || d.name)
     .filter(Boolean)
 
   if (category === 'Teaching') {
-    return [...new Set([...customTeaching, ...teachingDesignations])]
+    return [...new Set(customTeaching)]
   }
   if (category === 'Non-Teaching') {
-    return [...new Set([...customNonTeaching, ...nonTeachingDesignations])]
+    return [...new Set(customNonTeaching)]
   }
-  const allStored = stored.filter(d => d.status !== 'Inactive').map(d => d.title || d.name).filter(Boolean)
-  return [...new Set([...allStored, ...teachingDesignations, ...nonTeachingDesignations])]
+  const allStored = stored.filter(isActive).map(d => d.title || d.name).filter(Boolean)
+  return [...new Set(allStored)]
 }
 
 // employeeCategory is a UI-only value in the current API. Always derive it
@@ -1673,11 +1605,17 @@ const validEmail = value => {
     && !['co', 'cm'].includes(labels[labels.length - 1].toLowerCase())
 }
 
-function validateEmployee(data, rows, { sections: formSections = sections, basicTeaching = false, employeeLabel = 'Faculty' } = {}) {
+function validateEmployee(data, rows, { sections: formSections = sections, basicTeaching = false, employeeLabel = 'Faculty', designationOptions = [] } = {}) {
   const errors = {}
   formSections.forEach(section => section.fields.forEach(([key, label, type, required]) => {
     if (required && !(basicTeaching && optionalTeachingCreateFields.has(key)) && !String(data[key] ?? '').trim()) errors[key] = label + ' is required.'
-    if (data[key] && Array.isArray(type) && !type.includes(data[key])) errors[key] = 'Select a valid ' + label.toLowerCase() + '.'
+    if (data[key] && Array.isArray(type)) {
+      const acceptedValues = key === 'designation' ? designationOptions : type
+      const selected = String(data[key]).trim().toLocaleLowerCase()
+      if (!acceptedValues.some(value => String(value).trim().toLocaleLowerCase() === selected)) {
+        errors[key] = 'Select a valid ' + label.toLowerCase() + '.'
+      }
+    }
   }))
   if (['Others', 'Other'].includes(data.employeeCategory) && !String(data.employeeCategoryOther || '').trim()) errors.employeeCategoryOther = 'Specify the employee category.'
   if (!data.employeeId) errors.employeeId = `${employeeLabel} Code is required.`
@@ -1700,14 +1638,16 @@ function validateEmployee(data, rows, { sections: formSections = sections, basic
   if (address && !/^[A-Za-z0-9\s,./#'()\-]+$/.test(address)) errors.address = 'Address contains unsupported characters.'
   return errors
 }
-const validateTeachingFaculty = (data, rows, basicCreate = false) => validateEmployee(data, rows, {
+const validateTeachingFaculty = (data, rows, basicCreate = false, designationOptions = []) => validateEmployee(data, rows, {
   sections: teachingFacultyFormSections,
   basicTeaching: basicCreate,
   employeeLabel: 'Faculty',
+  designationOptions,
 })
-const validateNonTeachingStaff = (data, rows) => validateEmployee(data, rows, {
+const validateNonTeachingStaff = (data, rows, _basicCreate = false, designationOptions = []) => validateEmployee(data, rows, {
   sections: nonTeachingStaffFormSections,
   employeeLabel: 'Staff',
+  designationOptions,
 })
 
 function Avatar({ faculty, large = false }) {
@@ -2288,7 +2228,7 @@ function FacultyDocumentsForm({ documents = {}, onChange }) {
     </div>
   )
 }
-function Field({ field, data, errors, update, native = false, collegeOptions = [], departmentOptions = [], departmentLoading = false, departmentLoadError = '', touched = {}, liveErrors = {}, markTouched }) {
+function Field({ field, data, errors, update, native = false, collegeOptions = [], departmentOptions = [], departmentLoading = false, departmentLoadError = '', designationOptions = [], touched = {}, liveErrors = {}, markTouched }) {
   const [key, label, type, required] = field
   const id = 'fm-' + key
   const isNonTeaching = data.employeeCategory === 'Non-Teaching'
@@ -2336,7 +2276,7 @@ function Field({ field, data, errors, update, native = false, collegeOptions = [
     <>
       <div className={'fm-field ' + (type === 'textarea' ? 'fm-wide' : '') + (key === 'gender' ? ' fm-gender' : '')}><label htmlFor={Array.isArray(type) && !native ? undefined : id}>{displayLabel}{required && <span className="fm-required" aria-hidden="true"> *</span>}</label>
         {type === 'college' || type === 'department' ? <SearchableSelect menuPlacement="bottom" label={displayLabel} value={data[key] || ''} options={type === 'college' ? collegeOptions : departmentOptions} onChange={value => update(key, value)} required={required} error={Boolean(errors[key])} placeholder={departmentLoading && type === 'department' ? 'Loading departments...' : 'Select ' + displayLabel.toLowerCase()} noOptionsMessage={type === 'department' ? (departmentLoading ? 'Loading departments...' : departmentLoadError || `No active ${departmentLabel} are available for this college.`) : 'No matching options found.'} /> : Array.isArray(type) ? (() => {
-          const effectiveOptions = key === 'designation' ? getDesignationOptions(data.employeeCategory) : type
+          const effectiveOptions = key === 'designation' ? designationOptions : type
           return native ? <ProjectSelect {...props}><option value="">Select {displayLabel.toLowerCase()}</option>{effectiveOptions.map(value => <option key={value}>{value}</option>)}</ProjectSelect> : <SearchableSelect placement="bottom" label={displayLabel} value={data[key] || ''} options={effectiveOptions} onChange={value => update(key, value)} required={required} error={Boolean(errors[key])} placeholder={'Select ' + displayLabel.toLowerCase()} hideSearch />
         })() : type === 'textarea' ? <textarea {...props} rows={2} /> : <input {...props} type={type === 'readonly' ? 'text' : type} placeholder={['email', 'personalEmail'].includes(key) ? 'name@gmail.com' : undefined} readOnly={type === 'readonly'} max={type === 'date' ? today() : key === 'passingYear' ? new Date().getFullYear() : key === 'weeklyHours' ? 60 : type === 'number' ? 80 : undefined} min={key === 'joiningDate' ? joiningDateMinimum(data.dob) : key === 'passingYear' ? 1950 : type === 'number' ? 0 : undefined} step={key === 'passingYear' ? 1 : type === 'number' ? 0.5 : undefined} inputMode={type === 'tel' || key === 'pincode' ? 'numeric' : undefined} />}
         {fieldError && <small id={id + '-error'} className="fm-field-error" role="alert">{fieldError}</small>}
@@ -2482,7 +2422,7 @@ const getNextFacultyCode = (list = [], collegeId, collegeOptions = [], isNonTeac
   return `${prefix}${String(nextSeq).padStart(3, '0')}`
 }
 
-function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOptions = [], departmentOptions = [], departmentLoading = false, departmentLoadError = '', selectedCollegeId = '', saving, saveError = '' }) {
+function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOptions = [], departmentOptions = [], departmentLoading = false, departmentLoadError = '', designationOptions = [], selectedCollegeId = '', saving, saveError = '' }) {
   const defaultCollegeId = initial?.collegeId || selectedCollegeId || collegeOptions[0]?.value || ''
   const isInitialNonTeaching = staffType ? staffType === 'Non-Teaching' : (initial?.employeeCategory || initial?.employee_category) === 'Non-Teaching'
   const [data, setData] = useState(() => {
@@ -2513,7 +2453,9 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
     fields: section.fields.map(field => basicTeaching && optionalTeachingCreateFields.has(field[0])
       ? [field[0], field[1], field[2], false] : field),
   }))
-  const validate = data.employeeCategory === 'Non-Teaching' ? validateNonTeachingStaff : validateTeachingFaculty
+  const validate = data.employeeCategory === 'Non-Teaching'
+    ? (value, rows, basicCreate) => validateNonTeachingStaff(value, rows, basicCreate, designationOptions)
+    : (value, rows, basicCreate) => validateTeachingFaculty(value, rows, basicCreate, designationOptions)
   const liveErrors = useMemo(() => validate(clean(data), faculty, basicTeaching), [data, faculty, basicTeaching, validate])
   useEffect(() => {
     // Keep displayed errors current, but leave a field cleared while the user
@@ -2659,7 +2601,7 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
             {section ? (
               <div className="fm-form-grid">
                 {section.fields.map(field => (
-                  <Field key={field[0]} field={field[0] === 'employeeCategory' && ['Teaching', 'Non-Teaching'].includes(initial.employeeCategory) ? [field[0], field[1], 'readonly', field[3]] : field} data={data} errors={errors} update={update} collegeOptions={collegeOptions} departmentOptions={formDepartmentOptions} departmentLoading={departmentLoading} departmentLoadError={departmentLoadError} touched={touched} liveErrors={liveErrors} markTouched={markTouched} />
+                  <Field key={field[0]} field={field[0] === 'employeeCategory' && ['Teaching', 'Non-Teaching'].includes(initial.employeeCategory) ? [field[0], field[1], 'readonly', field[3]] : field} data={data} errors={errors} update={update} collegeOptions={collegeOptions} departmentOptions={formDepartmentOptions} departmentLoading={departmentLoading} departmentLoadError={departmentLoadError} designationOptions={designationOptions} touched={touched} liveErrors={liveErrors} markTouched={markTouched} />
                 ))}
               </div>
             ) : (
@@ -2750,6 +2692,29 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState({ department: '', designation: '', employmentType: '', employmentStatus: '' })
   const [page, setPage] = useState(1)
+  const [designationCatalog, setDesignationCatalog] = useState([])
+
+  useEffect(() => {
+    let active = true
+    setDesignationCatalog([])
+    try { localStorage.setItem('pirnav_erp_rbac_designations_clean_v1', '[]') } catch { /* storage may be unavailable */ }
+    if (!selectedCollegeId) return () => { active = false }
+    accessGovernance.bootstrap(selectedCollegeId).then(data => {
+      if (!active) return
+      const rows = (Array.isArray(data?.designations) ? data.designations : []).map(row => ({
+        ...row,
+        title: row.title ?? row.name ?? row.designationName ?? '',
+        status: row.status ?? 'Active',
+      }))
+      setDesignationCatalog(rows)
+      try { localStorage.setItem('pirnav_erp_rbac_designations_clean_v1', JSON.stringify(rows)) } catch { /* ignore */ }
+    }).catch(() => {
+      if (!active) return
+      setDesignationCatalog([])
+      try { localStorage.setItem('pirnav_erp_rbac_designations_clean_v1', '[]') } catch { /* ignore */ }
+    })
+    return () => { active = false }
+  }, [selectedCollegeId])
 
   const [assignmentId, setAssignmentId] = useState(null)
   const [collegeOptions, setCollegeOptions] = useState([])
@@ -2891,7 +2856,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const nonTeachingFaculty = useMemo(() => faculty.filter(f => employeeCategoryOf(f) === 'Non-Teaching'), [faculty])
   const activeCategory = staffType || selectedCategory || 'Teaching'
   const categoryFaculty = activeCategory === 'Non-Teaching' ? nonTeachingFaculty : teachingFaculty
-  const currentDesignations = useMemo(() => getDesignationOptions(activeCategory), [activeCategory])
+  const currentDesignations = useMemo(() => getDesignationOptions(activeCategory, designationCatalog), [activeCategory, designationCatalog])
 
   const listed = faculty.find(item => (String(item.id) === String(targetId) || String(item.facultyId) === String(targetId) || String(item.employeeId) === String(targetId)) && (!staffType || employeeCategoryOf(item) === staffType))
   // The directory route must never render an old detail record. This can occur
@@ -3032,6 +2997,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
           departmentOptions={departmentOptions}
           departmentLoading={departmentLoading}
           departmentLoadError={departmentLoadError}
+          designationOptions={getDesignationOptions(defaultNewCategory, designationCatalog)}
           selectedCollegeId={selectedCollegeId}
           saving={saving}
           saveError={loadError}
@@ -3045,6 +3011,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
             departmentOptions={departmentOptions}
             departmentLoading={departmentLoading}
             departmentLoadError={departmentLoadError}
+            designationOptions={getDesignationOptions(defaultNewCategory, designationCatalog)}
             selectedCollegeId={selectedCollegeId}
             saving={saving}
             saveError={loadError}

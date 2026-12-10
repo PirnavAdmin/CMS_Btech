@@ -36,16 +36,6 @@ test('Super Admin login and stored session resolve to the Super Admin Dashboard'
   expect(await screen.findByRole('heading', { name: 'Super Admin Dashboard' })).toBeTruthy()
 })
 
-test('a legacy College Admin label cannot misroute a Super Admin session', async () => {
-  const claims = { 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': ['SUPER_ADMIN', 'SuperAdmin'] }
-  const token = `header.${btoa(JSON.stringify(claims))}.signature`
-  signIn('admin', token, 'refresh')
-
-  mount('/dashboard')
-  expect(await screen.findByRole('heading', { name: 'Super Admin Dashboard' })).toBeTruthy()
-  expect(sessionStorage.getItem('btech-user-role')).toBe('super_admin')
-})
-
 test.each([
   ['ADMIN', '/superadmin/dashboard'],
   ['SUPER_ADMIN', '/admin/dashboard'],

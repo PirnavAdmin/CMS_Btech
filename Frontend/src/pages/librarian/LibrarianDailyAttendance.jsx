@@ -409,17 +409,19 @@ export default function LibrarianDailyAttendance() {
   const checkInBlockedByLeave = onApprovedLeaveToday && !todayRecord.checkInAt
 
   return <main className="librarian-attendance">
-    <PageHeader title="Attendance & Leave" subtitle="Track your workday, review attendance history, and manage leave requests." />
+    <div className="librarian-attendance__intro">
+      <PageHeader title="Attendance & Leave" subtitle="Track your workday, review attendance history, and manage leave requests." />
+      <section className="librarian-attendance__summary" aria-label="This month's attendance summary">
+        <article><span>Days present</span><strong>{presentDays}</strong><small>This month</small></article>
+        <article><span>Completed days</span><strong>{completedDays}</strong><small>Check-in and check-out recorded</small></article>
+        <article><span>Hours recorded</span><strong>{Math.floor(totalMinutes / 60)}h {String(totalMinutes % 60).padStart(2, '0')}m</strong><small>Completed workdays</small></article>
+        <article><span>Leave requests</span><strong>{leaves.length}</strong><small>Submitted to college</small></article>
+      </section>
+    </div>
     <div className="librarian-attendance__notice" role="note"><FiAlertCircle aria-hidden="true" /><span><strong>College attendance &amp; leave sync</strong><small>{profile?.employeeId ? `${profile.fullName || 'Staff'} (${profile.employeeId}) · ` : ''}Synced with {selectedCollege?.name || selectedCollege?.collegeName || 'the selected college'} for administration review.</small></span></div>
     {attendanceConflicts.length > 0 && <div className="librarian-attendance__notice" role="alert"><FiAlertCircle aria-hidden="true" /><span><strong>Attendance and approved leave conflict</strong><small>{attendanceConflicts.map(item => `${formatDate(item.date)}: recorded check-in (${formatTime(item.checkInAt)}) overlaps approved ${item.leaveTypeName} (${formatDate(item.fromDate)} – ${formatDate(item.toDate)})`).join(' · ')}. Existing records were preserved without modification.</small></span></div>}
     {feedback.notice && <p className="librarian-attendance__feedback is-success" role="status"><FiCheckCircle aria-hidden="true" />{feedback.notice}</p>}
     {feedback.error && <p className="librarian-attendance__feedback is-error" role="alert">{feedback.error}</p>}
-    <section className="librarian-attendance__summary" aria-label="This month's attendance summary">
-      <article><span>Days present</span><strong>{presentDays}</strong><small>This month</small></article>
-      <article><span>Completed days</span><strong>{completedDays}</strong><small>Check-in and check-out recorded</small></article>
-      <article><span>Hours recorded</span><strong>{Math.floor(totalMinutes / 60)}h {String(totalMinutes % 60).padStart(2, '0')}m</strong><small>Completed workdays</small></article>
-      <article><span>Leave requests</span><strong>{leaves.length}</strong><small>Submitted to college</small></article>
-    </section>
     <section className="librarian-attendance__today" aria-labelledby="librarian-attendance-today">
       <div className="librarian-attendance__today-heading"><div><p className="librarian-attendance__eyebrow"><FiCalendar aria-hidden="true" /> TODAY'S ATTENDANCE</p><h2 id="librarian-attendance-today">{new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now)}</h2></div><div className="librarian-attendance__live-clock"><span>Current time</span><strong>{formatTime(now.toISOString())}</strong></div></div>
       <div className="librarian-attendance__status-line"><span className={`librarian-attendance__status${onApprovedLeaveToday && !complete ? ' is-leave' : complete ? ' is-complete' : todayRecord.checkInAt ? ' is-active' : ''}`}><i />{status}</span><span className="librarian-attendance__status-caption">{loading ? 'Loading attendance status…' : checkInBlockedByLeave ? `On approved full-day leave (${todayApprovedLeave.leaveLabel}, ${formatDate(todayApprovedLeave.from)} – ${formatDate(todayApprovedLeave.to)}). Check-in is disabled.` : onApprovedLeaveToday ? `Approved full-day leave (${todayApprovedLeave.leaveLabel}, ${formatDate(todayApprovedLeave.from)} – ${formatDate(todayApprovedLeave.to)}) covers today alongside an earlier check-in.` : complete ? 'Your workday is recorded for today.' : todayRecord.checkInAt ? 'Your workday is in progress.' : 'Your attendance has not been recorded today.'}</span></div>
