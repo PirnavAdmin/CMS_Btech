@@ -1,9 +1,11 @@
 import ThemeColorPicker from '../../components/ThemeColorPicker'
 import useAssignedCollegeName from '../../hooks/useAssignedCollegeName.js'
 import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
+import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
+import { Activity, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, RefreshCw, ShieldCheck, UserRound, Wallet } from 'lucide-react'
+import pirnavLogo from '../../assets/pirnav.png'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
 import '../../components/Sidebar.css'
@@ -14,7 +16,7 @@ import './staff-portal.css'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 
 export const STAFF_NAVIGATION = [
-  { key: 'dashboard', label: 'Dashboard', path: '/staff-portal/dashboard', icon: FiGrid, tone: 'blue', desc: 'Daily operations overview, duties and announcements.' },
+  { key: 'dashboard', label: 'Dashboard', path: '/staff-portal/dashboard', icon: FiGrid, tone: 'blue', desc: 'Daily finance operations, collections and alerts.' },
   { key: 'my-profile', label: 'My Profile', path: '/staff-portal/my-profile', icon: FiUser, tone: 'purple', desc: 'Employment details, personal information and contact settings.' },
   { key: 'my-attendance', label: 'My Attendance', path: '/staff-portal/my-attendance', icon: FiCheckSquare, tone: 'green', desc: 'Punch-in records, monthly calendar and attendance trends.' },
   { key: 'leave', label: 'Leave Management', path: '/staff-portal/leave', icon: FiCalendar, tone: 'pink', desc: 'Apply for leave, check balances and track leave history.' },
@@ -22,8 +24,50 @@ export const STAFF_NAVIGATION = [
   { key: 'tasks', label: 'My Tasks', path: '/staff-portal/tasks', icon: FiCheckCircle, tone: 'cyan', desc: 'Operational tasks, lab maintenance and equipment servicing.' },
   { key: 'notices', label: 'Announcements', path: '/staff-portal/notices', icon: FiBell, tone: 'gold', desc: 'Official administrative circulars, drills and department memos.' },
   { key: 'meetings-events', label: 'Campus Calendar', path: '/staff-portal/meetings-events', icon: FiUsers, tone: 'teal', desc: 'Staff meetings, safety workshops and campus activities.' },
-  { key: 'documents', label: 'My Documents', path: '/staff-portal/documents', icon: FiFileText, tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
+  { key: 'documents', label: 'Documents', path: '/staff-portal/documents', icon: FiFileText, tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
+  { key: 'student-accounts', label: 'Student Accounts', path: '/staff-portal/student-accounts', icon: FiUsers, tone: 'teal', desc: 'Review student fee balances, programs and account activity.' },
+  { key: 'procurement', label: 'Procurement', path: '/staff-portal/procurement', icon: FiBriefcase, tone: 'teal', desc: 'Track departmental requisitions, purchase approvals, receipt and invoice matching.' },
+  { key: 'fee-collection', label: 'Fee Collection', path: '/staff-portal/fee-collection', icon: IndianRupee, tone: 'teal', desc: 'Record a demonstration payment and issue a local sample receipt.' },
+  { key: 'pending-fees', label: 'Pending Fees', path: '/staff-portal/pending-fees', icon: Clock3, tone: 'teal', desc: 'Review outstanding and overdue student fee balances.' },
+  { key: 'payment-receipts', label: 'Payment Receipts', path: '/staff-portal/payment-receipts', icon: ReceiptText, tone: 'teal', desc: 'Search, view and print local demonstration receipts.' },
+  { key: 'student-ledger', label: 'Student Ledger', path: '/staff-portal/student-ledger', icon: FiBookOpen, tone: 'teal', desc: 'Review a student’s fee activity and balance.' },
+  { key: 'fee-structures', label: 'Fee Structures', path: '/staff-portal/fee-structures', icon: FiLayers, tone: 'teal', desc: 'Review sample program fee plans and installments.' },
+  { key: 'scholarships', label: 'Scholarships & Concessions', path: '/staff-portal/scholarships', icon: FiAward, tone: 'teal', desc: 'Track sample scholarship and concession decisions.' },
+  { key: 'expenses', label: 'Expenses & Payables', path: '/staff-portal/expenses', icon: FiCreditCard, tone: 'teal', desc: 'Track local sample expense vouchers and payable status.' },
+  { key: 'payroll', label: 'Payroll Register', path: '/staff-portal/payroll', icon: FiDollarSign, tone: 'teal', desc: 'Review illustrative monthly salary, deductions and disbursement status.' },
+  { key: 'budgets', label: 'Budgets & Funds', path: '/staff-portal/budgets', icon: FiDollarSign, tone: 'teal', desc: 'Review sample annual allocations and utilization.' },
+  { key: 'funds-grants', label: 'Grants & Project Funds', path: '/staff-portal/funds-grants', icon: FiDollarSign, tone: 'teal', desc: 'Maintain grant-wise balances, advances, interest and utilization certificate deadlines.' },
+  { key: 'cashbook', label: 'Cash Book & Deposits', path: '/staff-portal/cashbook', icon: FiBookOpen, tone: 'teal', desc: 'Review daily cash and bank book entries and fixed deposit maturities.' },
+  { key: 'reconciliation', label: 'Bank Reconciliation', path: '/staff-portal/reconciliation', icon: FiRefreshCw, tone: 'teal', desc: 'Match sample bank entries against demonstration receipts.' },
+  { key: 'tax-compliance', label: 'Tax & Compliance', path: '/staff-portal/tax-compliance', icon: FiShield, tone: 'teal', desc: 'Track illustrative GST, TDS and institutional statutory review dates.' },
+  { key: 'financial-statements', label: 'Financial Statements', path: '/staff-portal/financial-statements', icon: FiPieChart, tone: 'teal', desc: 'Review illustrative income and expenditure, balance sheet and cash flow statements.' },
+  { key: 'vendors', label: 'Vendor Register', path: '/staff-portal/vendors', icon: FiBriefcase, tone: 'teal', desc: 'Review supplier records and payment terms.' },
+  { key: 'staff-claims', label: 'Staff Claims & Advances', path: '/staff-portal/staff-claims', icon: FiCreditCard, tone: 'teal', desc: 'Review sample staff reimbursements and advance settlements.' },
+  { key: 'general-ledger', label: 'General Ledger', path: '/staff-portal/general-ledger', icon: FiBookOpen, tone: 'teal', desc: 'Review sample journal entries and account balances.' },
+  { key: 'tax-compliance', label: 'Tax & Compliance', path: '/staff-portal/tax-compliance', icon: FiShield, tone: 'teal', desc: 'Track illustrative statutory and internal finance dates.' },
+  { key: 'asset-register', label: 'Fixed Asset Register', path: '/staff-portal/asset-register', icon: FiPackage, tone: 'teal', desc: 'Review the sample institutional asset register.' },
+  { key: 'fee-reports', label: 'Reports & Audit', path: '/staff-portal/fee-reports', icon: FiPieChart, tone: 'teal', desc: 'Explore fee summaries, reports and local activity history.' },
+  { key: 'attendance-leave', label: 'Attendance & Leave', path: '/staff-portal/attendance-leave', icon: FiCalendar, tone: 'green', desc: 'Review attendance, balances and staff leave requests.' },
 ]
+
+const accountantSidebarIcons = {
+  dashboard: LayoutDashboard,
+  'my-profile': UserRound,
+  'student-accounts': GraduationCap,
+  expenses: Wallet,
+  procurement: BriefcaseBusiness,
+  'funds-grants': Landmark,
+  cashbook: BookOpen,
+  reconciliation: RefreshCw,
+  'tax-compliance': ShieldCheck,
+  'financial-statements': ChartNoAxesCombined,
+  'fee-reports': ClipboardCheck,
+  'attendance-leave': CalendarDays,
+}
+const accountantVisibleSidebarKeys = new Set([
+  'dashboard', 'student-accounts', 'expenses', 'procurement',
+  'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports',
+])
 
 export const LAB_ASSISTANT_NAVIGATION = [
   STAFF_NAVIGATION[0], STAFF_NAVIGATION[1], STAFF_NAVIGATION[2], STAFF_NAVIGATION[3], STAFF_NAVIGATION[4],
@@ -39,13 +83,18 @@ export const LAB_ASSISTANT_NAVIGATION = [
 ]
 
 export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
-  const collegeName = useAssignedCollegeName()
-  const navigate = useNavigate()
-  const userName = getAuthStorage()?.getItem('btech-user-name')?.trim() || 'Staff'
+  const authStorage = getAuthStorage()
+  const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
   const roleDisplayName = getUserRoleDisplayName()
+  const accountantWorkspace = /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
+  const collegeName = useAssignedCollegeName(!accountantWorkspace)
+  const navigate = useNavigate()
+  const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
+  const sidebarName = userName
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
+  const [sidebarQuery, setSidebarQuery] = useState('')
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const menuRef = useRef(null)
@@ -69,7 +118,15 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
-  const sidebarNavigation = navigation.filter(item => item.key !== 'my-profile')
+  const sidebarNavigation = accountantWorkspace
+    ? navigation.filter(item => accountantVisibleSidebarKeys.has(item.key))
+    : navigation
+  const matchesSidebarQuery = item => `${item.label} ${item.desc || ''}`.toLowerCase().includes(sidebarQuery.trim().toLowerCase())
+  const filteredSidebarNavigation = sidebarQuery.trim()
+    ? sidebarNavigation.filter(matchesSidebarQuery)
+    : sidebarNavigation
+  const hasProfileRoute = navigation.some(item => item.key === 'my-profile' && item.path === '/staff-portal/my-profile')
+  const sidebarInitial = String(sidebarName || 'S').trim().charAt(0).toUpperCase()
 
   const closeMenu = () => {
     menuRef.current?.removeAttribute('open')
@@ -87,13 +144,13 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
       />
 
       {/* Left Navy Sidebar */}
-      <aside className={`sidebar ${open ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`} aria-label="Staff Portal navigation">
+      <aside className={`sidebar ${open ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''} ${accountantWorkspace ? 'accountant-sidebar' : ''}`} aria-label="Staff Portal navigation">
         <div className="sidebar-brand">
-          <span className="sidebar-brand__mark" aria-hidden="true">
-            <FiBookOpen />
+          <span className="sidebar-brand__mark" aria-hidden="true" title={collegeName || 'Pirnav Engineering College'}>
+            {accountantWorkspace ? <img src={pirnavLogo} alt="" /> : <FiBookOpen />}
           </span>
           <div className="sidebar-brand__copy">
-            <strong title={collegeName || undefined}>{collegeName}</strong>
+            <strong title={collegeName || 'Pirnav Engineering College'}>{collegeName || (accountantWorkspace ? 'Pirnav Engineering College' : '')}</strong>
             <span className="sidebar-brand__subtitle">Staff Portal</span>
           </div>
           <button
@@ -116,29 +173,52 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         </div>
 
         <nav className="sidebar-navigation">
-          <p className="sidebar-section-label">MY WORKSPACE</p>
-          {sidebarNavigation.map(item => {
-            const Icon = item.icon
-            return (
+          {!accountantWorkspace && !filteredSidebarNavigation.some(item => item.group) && <p className="sidebar-section-label">MY WORKSPACE</p>}
+          {!accountantWorkspace && <label className="staff-sidebar-search">
+            <FiSearch aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search workspace navigation"
+              placeholder="Find a workspace..."
+              value={sidebarQuery}
+              onChange={event => setSidebarQuery(event.target.value)}
+            />
+            {sidebarQuery && <button type="button" onClick={() => setSidebarQuery('')} aria-label="Clear workspace search"><FiX /></button>}
+          </label>}
+          {filteredSidebarNavigation.map((item, index) => {
+            const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
+            return <Fragment key={item.key}>
+              {!accountantWorkspace && item.group && (index === 0 || item.group !== filteredSidebarNavigation[index - 1]?.group) && <p className="sidebar-section-label staff-sidebar-group-label">{item.group}</p>}
               <NavLink
-                key={item.key}
                 to={item.path}
                 onClick={() => {
                   setOpen(false)
                   setQuery('')
+                  setSidebarQuery('')
                 }}
                 title={collapsed ? item.label : undefined}
                 className={({ isActive }) => {
-                  const isMatch = isActive || currentScreen === item.key || (item.key === 'my-profile' && currentScreen === 'profile') || (item.key === 'my-attendance' && currentScreen === 'attendance')
+                  const isMatch = isActive || currentScreen === (item.activeKey || item.key) || (item.key === 'my-profile' && currentScreen === 'profile') || (item.key === 'my-attendance' && currentScreen === 'attendance')
                   return `sidebar-link sidebar-link--${item.tone} ${isMatch ? 'active' : ''}`
                 }}
               >
                 <Icon aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
-            )
+            </Fragment>
           })}
+          {sidebarQuery.trim() && !filteredSidebarNavigation.length && <p className="staff-sidebar-search-empty">No matching workspace</p>}
         </nav>
+        <div className="staff-sidebar-user">
+          {hasProfileRoute ? <Link className="staff-sidebar-user__profile" to="/staff-portal/my-profile" onClick={() => setOpen(false)} title={collapsed ? `${sidebarName} · ${sidebarDesignation}` : undefined}>
+            <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
+            <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
+            <FiChevronRight className="staff-sidebar-user__arrow" aria-hidden="true" />
+          </Link> : <div className="staff-sidebar-user__profile" title={collapsed ? `${sidebarName} · ${sidebarDesignation || 'Staff'}` : undefined}>
+            <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
+            <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
+          </div>}
+        </div>
       </aside>
 
       {/* Main Content Area */}

@@ -1,7 +1,7 @@
 import ScreenPermissionBoundary from '../../auth/ScreenPermissionBoundary.jsx'
 import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { getAuthStorage, getUserRole, isAuthenticated, isLibrarian, rememberUserDesignation } from '../../auth/auth.js'
+import { getAuthStorage, getUserRole, getUserRoleDisplayName, isAuthenticated, isLibrarian, rememberUserDesignation } from '../../auth/auth.js'
 import { profileApi } from '../../api/apiEndpoints.js'
 import { isPortalPreview } from '../../auth/portalPreview.js'
 import { portalHome } from './portalNavigation.js'
@@ -9,7 +9,10 @@ import { portalHome } from './portalNavigation.js'
 export default function PortalRoute({ roles, permissionCheckedByChild = false }) {
   const location = useLocation()
   const role = getUserRole()
-  const needsDesignationLookup = ['faculty', 'staff'].includes(role) && !isLibrarian() && getAuthStorage()?.getItem('btech-designation-checked') !== 'true'
+  const staffStorage = getAuthStorage()
+  const accountantIdentity = role === 'staff' && /accountant|accounts/i.test(`${getUserRoleDisplayName()} ${staffStorage?.getItem('btech-user-designation') || ''} ${staffStorage?.getItem('btech-user-assigned-role') || ''}`)
+  const accountantWorkspace = accountantIdentity && location.pathname.startsWith('/staff-portal/')
+  const needsDesignationLookup = ['faculty', 'staff'].includes(role) && !isLibrarian() && !accountantIdentity && staffStorage?.getItem('btech-designation-checked') !== 'true'
   const [designationLookup, setDesignationLookup] = useState(() => needsDesignationLookup ? 'loading' : 'done')
   useEffect(() => {
     if (!needsDesignationLookup) return undefined
@@ -26,7 +29,7 @@ export default function PortalRoute({ roles, permissionCheckedByChild = false })
     if (roles.includes('faculty')) return <Navigate to="/staff-portal/dashboard" replace />
   }
   if (!roles.includes(getUserRole())) return <Navigate to="/unauthorized" replace />
-  return permissionCheckedByChild ? <Outlet /> : <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>
+  return permissionCheckedByChild || accountantWorkspace ? <Outlet /> : <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>
 }
 export function RoleDashboard() {
   const role = getUserRole()
