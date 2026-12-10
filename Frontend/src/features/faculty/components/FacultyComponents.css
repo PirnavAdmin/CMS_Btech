@@ -128,6 +128,11 @@
   font-size: 11px;
 }
 
+.faculty-breadcrumb-brand {
+  color: var(--brand);
+  font-weight: 750;
+}
+
 .faculty-breadcrumbs a {
   color: var(--text-secondary);
   text-decoration: none;
