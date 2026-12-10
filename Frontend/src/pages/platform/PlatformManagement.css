@@ -260,18 +260,16 @@
 }
 
 /* Subscription workspace */
-.platform-subscriptions { gap:18px; }
+.platform-subscriptions { grid-template-columns:minmax(0,1fr); gap:18px; }
 .platform-subscriptions .erp-page-header { align-items:center; margin-bottom:0; }
 .platform-subscriptions .erp-page-header__right { justify-content:flex-end; }
 .platform-subscriptions .compact-summary { max-width:100%; }
 :root #root .platform-subscriptions .erp-page-header .compact-summary > .compact-summary__item { align-items:center; text-align:center; }
 :root #root .platform-subscriptions .erp-page-header .compact-summary .compact-summary__item :is(strong,small) { width:100%; text-align:center; }
 :root #root .platform-subscriptions .erp-page-header .compact-summary .compact-summary__item small { white-space:normal; overflow-wrap:anywhere; line-height:1.2; }
-.platform-subscriptions__create { border-color:color-mix(in srgb,var(--brand,#625e47) 24%,var(--border-color,#ded8c4)); }
 .platform-subscriptions__toolbar { padding:16px 20px; background:linear-gradient(110deg,color-mix(in srgb,var(--brand-soft,#f4efd9) 55%,var(--surface,#fffdf7)),var(--surface,#fffdf7) 64%); }
 .platform-subscriptions__section-title { display:flex; align-items:center; gap:12px; min-width:0; }
 .platform-subscriptions__icon { display:grid; flex:0 0 42px; width:42px; height:42px; place-items:center; border:1px solid color-mix(in srgb,var(--brand,#625e47) 18%,var(--border-color,#ded8c4)); border-radius:12px; background:var(--brand-soft,#f4efd9); color:var(--brand,#625e47); font-size:19px; }
-.platform-subscriptions__icon--directory { background:color-mix(in srgb,#dcece7 70%,var(--surface,#fffdf7)); color:#267057; }
 .platform-subscriptions__eyebrow { display:block; margin-bottom:4px; color:var(--text-muted,#647084); font-size:9px; font-weight:800; letter-spacing:.13em; }
 .platform-subscriptions__toolbar h2 { font-size:16px; letter-spacing:-.01em; }
 .platform-subscriptions__toolbar p { font-size:12px; }
@@ -306,7 +304,7 @@
 .platform-subscriptions__filters :is(input,select):focus-visible { border-color:var(--brand,#625e47); outline:0; box-shadow:0 0 0 3px color-mix(in srgb,var(--brand,#625e47) 13%,transparent); }
 .platform-subscriptions__refresh { min-height:38px; }
 .platform-subscriptions__refresh:disabled { cursor:wait; opacity:.65; }
-.platform-subscriptions__table { width:min(100%, 1120px); min-width:740px; margin-inline:auto; table-layout:auto; }
+.platform-subscriptions__table { width:100%; min-width:740px; table-layout:auto; }
 .platform-subscriptions__table th,
 .platform-subscriptions__table td { padding:7px 6px; text-align:center; vertical-align:middle; }
 .platform-subscriptions__table th:last-child,
