@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using Dapper;
 using MySqlConnector;
 using BTech.DTOs.Department;
@@ -8,21 +8,20 @@ namespace BTech.Repositories
 {
     public class DepartmentRepository : IDepartmentRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<DepartmentRepository> _logger;
 
         public DepartmentRepository(
-            IConfiguration configuration,
+            BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
             ILogger<DepartmentRepository> logger)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
         }
 
         private MySqlConnection CreateConnection()
         {
-            return new MySqlConnection(
-                _configuration.GetConnectionString("DefaultConnection"));
+            return _tenantConnections.CreateConnection();
         }
 
         public async Task<HodResponseDto?> GetHodAsync(

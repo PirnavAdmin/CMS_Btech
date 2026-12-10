@@ -14,6 +14,52 @@
   }
 }
 
+/* Desktop density: keep routine data and forms visible with less scrolling. */
+@media (min-width: 901px) {
+  #root .portal-shell .portal-workspace {
+    --page-top-padding: 14px;
+    --page-bottom-padding: 22px;
+    --page-section-gap: 12px;
+  }
+
+  #root .portal-shell .portal-page { font-size: 14px; }
+  #root .portal-shell .portal-page h1 { font-size: clamp(27px, 2vw, 34px); }
+  #root .portal-shell .portal-page h2 { font-size: 18px; }
+  #root .portal-shell .portal-card { padding: 16px; border-radius: 14px; }
+  #root .portal-shell .portal-stats { gap: 12px; margin-bottom: 12px; }
+  #root .portal-shell .portal-stats article { gap: 6px; padding: 14px; border-radius: 12px; }
+  #root .portal-shell .portal-stats article > strong { font-size: 23px; }
+  #root .portal-shell .portal-section-heading { margin-bottom: 9px; }
+  #root .portal-shell .portal-table-wrap { margin-top: 12px; border-radius: 12px; }
+  #root .portal-shell .portal-table th { padding: 11px 12px; }
+  #root .portal-shell .portal-table td { padding: 11px 12px; }
+  #root .portal-shell .portal-field { gap: 6px; margin-bottom: 12px; }
+  #root .portal-shell .portal-field > input,
+  #root .portal-shell .portal-field > select,
+  #root .portal-shell .portal-field > textarea { padding: 9px 11px; }
+
+  #root .erp-page { gap: 12px; }
+  #root .erp-page-title { font-size: 25px; }
+  #root .erp-page-heading { gap: 12px; }
+  #root :is(.cm-page, .college-module, .semester-management, .section-management,
+    .student-admission, .student-profile, .student-promotion, .profile-page, .settings-page) {
+    --page-section-gap: 12px;
+    --surface-padding: 16px;
+    --table-cell-padding: 8px 11px;
+  }
+  #root :is(.cm-page, .college-module, .semester-management, .section-management,
+    .student-admission, .student-profile, .student-promotion, .profile-page, .settings-page) :is(h1, .page-title) {
+    font-size: clamp(24px, 1.8vw, 30px);
+    line-height: 1.2;
+  }
+  #root :is(.cm-page, .college-module, .semester-management, .section-management,
+    .student-admission, .student-profile, .student-promotion, .profile-page, .settings-page) :is(.erp-table, .cm-table, .course-advanced-table, .department-table-wrap table, .sa-table-wrap table, .module-table table) th,
+  #root :is(.cm-page, .college-module, .semester-management, .section-management,
+    .student-admission, .student-profile, .student-promotion, .profile-page, .settings-page) :is(.erp-table, .cm-table, .course-advanced-table, .department-table-wrap table, .sa-table-wrap table, .module-table table) td {
+    padding: var(--table-cell-padding);
+  }
+}
+
 @media (min-width: 901px) and (max-width: 1180px) {
 
   #root .portal-shell .faculty-dashboard-metrics {

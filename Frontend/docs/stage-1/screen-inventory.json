@@ -167,6 +167,23 @@
       "kind": "screen-or-redirect"
     },
     {
+      "moduleId": "platform_settings",
+      "moduleName": "Settings",
+      "route": "/superadmin/settings",
+      "component": "PlatformSettings",
+      "componentFile": "src/pages/settings/GlobalSettings.jsx",
+      "source": "src/App.jsx:210",
+      "permission": "academic_settings",
+      "roles": ["super_admin"],
+      "guard": "PortalRoute",
+      "scope": "platform",
+      "dependencies": [],
+      "icon": "settings",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
       "moduleId": "colleges",
       "moduleName": "Organizations",
       "route": "/college-institution-management",

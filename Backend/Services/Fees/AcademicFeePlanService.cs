@@ -6,13 +6,12 @@ using MySqlConnector;
 
 namespace BTech.Services.Fees;
 
-public sealed class AcademicFeePlanService(IConfiguration config, FeePlanAccess access, ILogger<AcademicFeePlanService> logger)
+public sealed class AcademicFeePlanService(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, FeePlanAccess access, ILogger<AcademicFeePlanService> logger)
 {
-    private readonly string _connectionString = config.GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException("DefaultConnection is missing.");
+    private MySqlConnection CreateConnection() => tenantConnections.CreateConnection();
     private async Task<MySqlConnection> OpenAsync()
     {
-        var c = new MySqlConnection(_connectionString);
+        var c = CreateConnection();
         try { await c.OpenAsync(); return c; } catch { await c.DisposeAsync(); throw; }
     }
 

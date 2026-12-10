@@ -15,7 +15,7 @@ public sealed class EventsController : ControllerBase
     private readonly EventStore _store;
     private readonly IWebHostEnvironment _environment;
     private readonly ILogger<EventsController> _logger;
-    public EventsController(IConfiguration configuration,IWebHostEnvironment environment,ILogger<EventsController> logger)
+    public EventsController(BTech.MultiTenancy.ITenantConnectionFactory configuration,IWebHostEnvironment environment,ILogger<EventsController> logger)
     { _store=new EventStore(configuration,logger);_environment=environment;_logger=logger; }
     private EventActor Actor()
     {

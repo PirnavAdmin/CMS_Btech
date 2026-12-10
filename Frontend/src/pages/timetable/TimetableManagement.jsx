@@ -11,8 +11,8 @@ import { backendWorkflow, loadBackendWorkflow } from '../../services/timetable/t
 import { resolveMyFaculty, updateWeeklyRequirement } from '../../services/timetable/timetableWorkflowService'
 import { academicLevel, decorateEntries, scopeSections, contextOptions, changeContext, hierarchy, publishedForFaculty, availableSlots } from '../../services/timetable/timetableDomain'
 import { same, DAYS, active, conflictsFor, conflictPairs, matchesScope, overlaps, timeMinutes, key, eligibleSubjects, eligibleFaculty } from '../../utils/timetableUtils'
-import { roomOptions, localDate, schedulingIssues, subjectRequirements, planningErrors, suitableRoom, isLabSubject, weekday, entryPlanningErrors, WEEKDAYS } from '../../utils/timetablePlanner'
-import { FiClock, FiUsers, FiCheckCircle, FiAlertTriangle, FiLayers, FiBookOpen, FiClipboard, FiUserCheck, FiHome, FiGrid, FiPlus } from 'react-icons/fi'
+import { roomOptions, localDate, schedulingIssues, subjectRequirements, planningErrors, suitableRoom, isLabSubject, entryPlanningErrors, WEEKDAYS } from '../../utils/timetablePlanner'
+import { FiClock, FiUsers, FiCheckCircle, FiAlertTriangle, FiLayers, FiBookOpen, FiClipboard, FiUserCheck, FiHome, FiGrid, FiPlus, FiCalendar, FiChevronLeft, FiChevronRight, FiArrowUpRight, FiMapPin } from 'react-icons/fi'
 import { useMemo, useState, useEffect, useRef } from 'react'
 import ExportMenu, { PrintDetailsButton } from '../../components/ExportMenu'
 import { exportToExcelXml } from '../../utils/exportUtils'
@@ -118,7 +118,7 @@ export default function TimetableManagement() {
       {admin && <div hidden={tab !== 'dashboard'}><TimetableOverview key={activeAcademicYearId} academicYearId={activeAcademicYearId} tables={tables} sources={sources} open={open} deleteDraft={table => run(() => backendWorkflow.deleteDraft(table), 'Draft timetable deleted.')} busy={busy || refreshPending} canManage={canManage && !refreshPending} /></div>}
       {admin && tab === 'builder' && <><TimetableBuilder key={builderKey} defaultAcademicYearId={activeAcademicYearId} sources={sources} entries={entries} tables={tables} initial={initial} onBack={backToOverview} unsavedSetup={unsavedSetup} busy={busy || refreshPending} enabled={canManage && !refreshPending} refresh={refresh} faculty={setFacultyDrawer} generate={args => run(() => backendWorkflow.generate(args))} saveSetup={(tables, config) => run(() => backendWorkflow.saveSetup(tables, config))} save={(table, form) => mutate(() => backendWorkflow.saveEntry(table, form))} remove={(table, id) => mutate(() => backendWorkflow.removeEntry(table, id))} validate={validate} publish={expected => run(() => backendWorkflow.publish(expected), 'Timetable published.')} reopen={table => run(() => backendWorkflow.reopen(table))} /></>}
       {tab === 'faculty' && <section className="tt-card">{facultyError && <p className="tt-error" role="alert">{facultyError}</p>}{facultyId ? <FacultyTimetable key={facultyId} facultyId={facultyId} sources={sources} entries={entries} tables={tables} /> : !facultyError && <p className="tt-clean-step">Select a faculty member to view published classes.</p>}</section>}
-      {facultyDrawer && <WorkspaceDrawer title="Faculty schedule" close={() => setFacultyDrawer('')}><FacultyTimetable facultyId={facultyDrawer} sources={sources} entries={entries} tables={tables} /></WorkspaceDrawer>}
+      {facultyDrawer && <WorkspaceDrawer title="Faculty schedule" icon={FiCalendar} className="tt-faculty-dialog" maxWidth="1000px" close={() => setFacultyDrawer('')}><FacultyTimetable facultyId={facultyDrawer} sources={sources} entries={entries} tables={tables} /></WorkspaceDrawer>}
     </>}
   </main></DashboardLayout>
 }
@@ -619,6 +619,7 @@ export function TimetableWorkspace({ canManage = true, mockMode = false, table, 
     <p className="tt-workspace-coverage">Weekly coverage: {coverage == null ? 'Unavailable' : `${coverage}%`}</p>
     {!local && <p className="tt-notice">Backend entries use existing timetable and slot IDs. Publication status is not supplied by the entry API; publish and generation require a timetable lifecycle API.</p>}
     <p>Timetable Validity Period: {table.planning.calendar.startDate || 'Not configured'} – {table.planning.calendar.endDate || 'Not configured'}</p>
+    <TimetableGrid rows={rows} periods={table.planning.periods} workingDays={table.planning.calendar.workingDays} subjects={sources.subjects} editable={draft || (!local && table.publicationStatus === 'unavailable')} add={row => setDrawer({ kind: 'entry', initial: row })} inspect={row => setDrawer({ kind: 'entry', initial: row })} faculty={faculty} highlight={highlight} clearHighlight={() => setHighlight('')} />
     <section className="tt-review-analytics" aria-label="Timetable schedule analysis">
       <header><div><h3>Schedule analysis</h3><p>Weekly subject targets are checked against valid, conflict-free periods.</p></div><span className={`tt-review-health ${scheduleNeedsAttention ? 'is-warning' : 'is-ready'}`}>{scheduleNeedsAttention ? 'Needs attention' : 'Targets met'}</span></header>
       <div className="tt-review-metrics">
@@ -637,7 +638,6 @@ export function TimetableWorkspace({ canManage = true, mockMode = false, table, 
         <section className="tt-review-days" aria-label="Weekly section load"><h4>Weekly section load</h4>{dailyLoad.map(item => <div className="tt-review-day" key={item.day}><span>{item.day.slice(0, 3)}</span><div><i style={{ width: `${item.count / maxDailyLoad * 100}%` }} /></div><strong>{item.count}</strong></div>)}</section>
       </div>
     </section>
-    <TimetableGrid rows={rows} periods={table.planning.periods} workingDays={table.planning.calendar.workingDays} editable={draft || (!local && table.publicationStatus === 'unavailable')} add={row => setDrawer({ kind: 'entry', initial: row })} inspect={row => setDrawer({ kind: 'entry', initial: row })} faculty={faculty} highlight={highlight} clearHighlight={() => setHighlight('')} />
     {drawer?.kind === 'entry' && <ScheduleDialog key={`${table.id}-${drawer.initial.id || 'new'}`} initial={drawer.initial} table={table} sources={sources} entries={entries} save={form => save(table, form)} remove={id => remove(table, id)} close={() => setDrawer(null)} readOnly={!canManage || table.publicationStatus === 'published'} />}
     {['validation', 'unscheduled', 'conflicts'].includes(drawer?.kind) && <WorkspaceDrawer title={drawer.kind === 'validation' ? 'Validation result' : drawer.kind === 'unscheduled' ? 'Unscheduled requirements' : 'Conflicts'} close={() => setDrawer(null)}><div className="tt-clean-step">{drawer.kind === 'validation' && <><h3>{blockingIssues.length ? 'VALIDATION FAILED' : 'READY TO PUBLISH'}</h3><div className="tt-validation-summary">{categoryCounts.map(([label, count]) => <div key={label}><span>{label}</span><strong>{count}</strong></div>)}</div><p>{validationCurrent ? 'Checked against the current timetable revision and loaded campus schedule.' : 'Timetable changed after validation. Validate again before publishing.'}</p></>}{!drawerIssues.length ? <p>No issues found.</p> : drawerIssues.map((issue, index) => <button className="tt-issue" key={`${issue.tableId || ''}-${issue.entryId || ''}-${index}`} onClick={() => focus(issue)}><strong>{issue.blocking === false ? 'Warning · ' : ''}{sources.sections.find(row => same(row.id, issue.sectionId || table.sectionId))?.name || `Section ${issue.sectionId || table.sectionId}`} · {issue.subjectName || ''}</strong><span>{issue.reason}</span>{issue.entryId && <small>View Issue</small>}</button>)}</div></WorkspaceDrawer>}
     {['publish', 'regenerate', 'reopen'].includes(drawer?.kind) && <WorkspaceDrawer modal title={drawer.kind === 'publish' ? 'Publish timetable' : drawer.kind === 'regenerate' ? 'Regenerate selected sections?' : 'Open published timetable as draft?'} busy={busy} close={() => setDrawer(null)}><div className="tt-clean-step"><p>{table.name}</p>{drawer.kind === 'publish' ? <><p>Academic scope: {sources.years.find(row => same(row.id, table.academicYearId))?.name || 'Unavailable'} · {sources.branches.find(row => same(row.id, table.branchId))?.name || 'Unavailable'} · {tables.length} section(s)</p><p>Current status: {table.publicationStatus.toUpperCase()} · Validation: READY TO PUBLISH · Blocking conflicts: 0</p><p className="tt-notice">{mockMode ? "Mock Mode: this publishes only to this browser's timetable view." : 'This publishes the selected timetable period through the backend. Existing published timetables are retained.'}</p></> : <p>{drawer.kind === 'regenerate' ? 'Generated scheduling may be replaced across the selected sections. Manual additions, edits and moves will be preserved.' : 'This section will stop appearing in published faculty schedules until it is published again.'}</p>}<div className="tt-actions"><button className="tt-button" disabled={busy} onClick={() => setDrawer(null)}>Cancel</button><button className="tt-button tt-primary" disabled={busy || (drawer.kind === 'publish' && !canPublish)} onClick={async () => { const result = drawer.kind === 'publish' ? await publish(tables) : drawer.kind === 'regenerate' ? await regenerate() : await reopen(table); if (result) setDrawer(null) }}>Confirm {drawer.kind === 'publish' ? 'Publish Timetable' : drawer.kind === 'regenerate' ? 'Regenerate' : 'Open Draft'}</button></div></div></WorkspaceDrawer>}
@@ -645,44 +645,145 @@ export function TimetableWorkspace({ canManage = true, mockMode = false, table, 
 }
 
 // FacultyTimetable
+const facultyDateFormat = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const facultyWeekFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const dateAtNoon = date => new Date(`${date}T12:00:00Z`)
+const shiftFacultyDate = (date, offset) => new Date(date.getTime() + offset * 86_400_000)
+
+function FacultyScheduleStatus({ icon: Icon, label, entries, empty, current = false }) {
+  return <article className="tt-faculty-status" data-current={current && entries.length > 0}>
+    <span className="tt-faculty-status__icon"><Icon aria-hidden="true" /></span>
+    <div><h3>{label}</h3>
+      {entries.length ? entries.map(row => <div className="tt-faculty-status__entry" key={`${row.timetableId}-${row.id}`}><strong>{subjectLabel(row)}</strong><small>{[slotTime(row), row.classroom].filter(Boolean).join(' · ')}</small></div>) : <strong>{empty}</strong>}
+    </div>
+  </article>
+}
+
 export function FacultyTimetable({ facultyId, sources, entries, tables, inspect }) {
-  const [view, setView] = useState('today'), [date, setDate] = useState(localDate())
+  const [view, setView] = useState('day')
+  const [date, setDate] = useState(localDate)
+  const [now, setNow] = useState(() => new Date())
   const faculty = sources.faculty.find(row => same(row.id, facultyId))
-  const weekStart = new Date(`${date}T12:00:00Z`)
-  weekStart.setUTCDate(weekStart.getUTCDate() - (weekStart.getUTCDay() + 6) % 7)
-  const weekDates = Number.isNaN(weekStart.getTime()) ? [] : Array.from({ length: 7 }, (_, index) => new Date(weekStart.getTime() + index * 86400000).toISOString().slice(0, 10))
-  const rows = view === 'today' ? publishedForFaculty(facultyId, entries, tables, date) : [...new Map(weekDates.flatMap(day => publishedForFaculty(facultyId, entries, tables, day)).map(row => [`${row.timetableId}:${row.id}`, row])).values()]
-  const branchNames = row => [sources.departments.find(item => same(item.id, sources.branches.find(branch => same(branch.id, row.branchId))?.departmentId))?.name, sources.branches.find(item => same(item.id, row.branchId))?.name, sources.semesters.find(item => same(item.id, row.semesterId))?.name, row.sectionName].filter(Boolean).join(' · ')
-  const now = new Date(), nowMinutes = now.getHours() * 60 + now.getMinutes()
-  const current = date === localDate() ? rows.filter(row => { const start = row.startTime.slice(0, 5).split(':').map(Number), end = row.endTime.slice(0, 5).split(':').map(Number); return start[0] * 60 + start[1] <= nowMinutes && end[0] * 60 + end[1] > nowMinutes }) : []
-  const next = date === localDate() ? [...rows].filter(row => row.startTime.slice(0, 5).split(':').map(Number).reduce((hours, minutes) => hours * 60 + minutes) > nowMinutes).sort((a, b) => a.startTime.localeCompare(b.startTime))[0] : null
-  return <section className="tt-clean-step"><h2>{faculty?.name || 'My Timetable'}</h2><p>{faculty?.employeeId ? `Employee ID: ${faculty.employeeId} · ` : ''}{sources.departments.find(row => same(row.id, faculty?.departmentId))?.name || 'Department unavailable'}</p><div className="tt-actions">{['today', 'week'].map(value => <button key={value} className={`tt-button ${view === value ? 'tt-primary' : ''}`} aria-pressed={view === value} onClick={() => setView(value)}>{value === 'today' ? 'Today' : 'Week'}</button>)}{<label className="tt-field"><span>Schedule date</span><input type="date" value={date} onChange={event => setDate(event.target.value)} /></label>}</div><p>{rows.length} teaching sessions · {new Set(rows.map(row => row.sectionId)).size} sections</p>
-    {view === 'today' && date === localDate() && <div className="tt-live-summary"><article><strong>{current.map(row => row.subjectName).join(', ') || 'No current class'}</strong><span>Current class</span></article><article><strong>{next ? `${next.subjectName} · ${next.startTime.slice(0, 5)}` : 'No upcoming class'}</strong><span>Next class</span></article></div>}
-    {view === 'today' ? <div className="tt-faculty-agenda">{rows.sort((a, b) => a.startTime.localeCompare(b.startTime)).map(row => <button className="tt-class" key={`${row.origin}-${row.id}`} onClick={() => inspect?.(row)}><strong>{row.startTime.slice(0, 5)}–{row.endTime.slice(0, 5)} · {row.subjectName}</strong><span>{branchNames(row)} · {row.classroom}</span></button>)}{!rows.length && <p>No published classes on this date. Holidays and non-working days are skipped.</p>}</div> : <TimetableGrid rows={rows} inspect={inspect} occupancy />}
-    {view === 'today' && <small>{weekday(date)} · Published weekly templates</small>}
+  const department = sources.departments.find(row => same(row.id, faculty?.departmentId))?.name
+  const staffMeta = [department, faculty?.employeeId && `Employee ID: ${faculty.employeeId}`].filter(Boolean)
+  const initials = faculty?.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+  const weekly = view === 'week'
+  const today = localDate(now)
+  const selectedDate = dateAtNoon(date)
+  const hasDate = Number.isFinite(selectedDate.getTime())
+  const weekStart = shiftFacultyDate(selectedDate, -((selectedDate.getUTCDay() + 6) % 7))
+  const weekDates = hasDate && weekly ? Array.from({ length: 7 }, (_, index) => shiftFacultyDate(weekStart, index).toISOString().slice(0, 10)) : []
+  const rows = weekly
+    ? [...new Map(weekDates.flatMap(day => publishedForFaculty(facultyId, entries, tables, day)).map(row => [`${row.timetableId}:${row.id}`, row])).values()]
+    : hasDate ? publishedForFaculty(facultyId, entries, tables, date).sort((a, b) => a.startTime.localeCompare(b.startTime)) : []
+  const sectionCount = new Set(rows.map(row => row.sectionId).filter(Boolean)).size
+  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+  const showStatus = !weekly && date === today
+  const current = showStatus ? rows.filter(row => {
+    const start = timeMinutes(row.startTime)
+    const end = timeMinutes(row.endTime)
+    return start != null && end != null && start <= nowMinutes && end > nowMinutes
+  }) : []
+  const next = showStatus ? rows.find(row => timeMinutes(row.startTime) > nowMinutes) : null
+  const periodLabel = hasDate ? weekly ? facultyWeekFormat.formatRange(weekStart, shiftFacultyDate(weekStart, 6)) : facultyDateFormat.format(selectedDate) : 'Choose a schedule date'
+  const moveDate = direction => setDate(shiftFacultyDate(selectedDate, direction * (weekly ? 7 : 1)).toISOString().slice(0, 10))
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  return <section className="tt-faculty-schedule" aria-label="Teaching timetable">
+    <header className="tt-faculty-profile">
+      <div className="tt-faculty-identity">
+        <span className="tt-faculty-avatar" aria-hidden="true">{initials || <FiUsers />}</span>
+        <div><h2>{faculty?.name || 'My Timetable'}</h2>{staffMeta.length > 0 && <p>{staffMeta.join(' · ')}</p>}</div>
+      </div>
+      <dl className="tt-faculty-metrics" aria-label="Schedule totals">
+        <div><dt>Teaching sessions</dt><dd>{rows.length}</dd></div>
+        <div><dt>Sections</dt><dd>{sectionCount}</dd></div>
+      </dl>
+    </header>
+
+    <div className="tt-faculty-toolbar">
+      <div className="tt-faculty-view" role="group" aria-label="Schedule view">
+        <button type="button" aria-pressed={!weekly} onClick={() => setView('day')}>Day</button>
+        <button type="button" aria-pressed={weekly} onClick={() => setView('week')}>Week</button>
+      </div>
+      <div className="tt-faculty-date-controls">
+        <div className="tt-faculty-date-picker">
+          <button type="button" aria-label={`Previous ${view}`} disabled={!hasDate} onClick={() => moveDate(-1)}><FiChevronLeft aria-hidden="true" /></button>
+          <input aria-label="Schedule date" type="date" value={date} onChange={event => setDate(event.target.value)} />
+          <button type="button" aria-label={`Next ${view}`} disabled={!hasDate} onClick={() => moveDate(1)}><FiChevronRight aria-hidden="true" /></button>
+        </div>
+        <button className="tt-faculty-today" type="button" onClick={() => setDate(localDate())}>Today</button>
+      </div>
+    </div>
+
+    {showStatus && <div className="tt-faculty-statuses">
+      <FacultyScheduleStatus icon={FiClock} label="Current class" entries={current} empty="No current class" current />
+      <FacultyScheduleStatus icon={FiArrowUpRight} label="Next class" entries={next ? [next] : []} empty="No upcoming class" />
+    </div>}
+
+    <section className="tt-faculty-period" aria-label={weekly ? 'Weekly schedule' : 'Daily schedule'}>
+      <header className="tt-faculty-period__heading"><h3>{periodLabel}</h3>{hasDate && <small>Published schedule</small>}</header>
+      {weekly ? <TimetableGrid rows={rows} subjects={sources.subjects} inspect={inspect} occupancy /> : rows.length > 0 ? <ul className="tt-faculty-agenda">
+        {rows.map(row => {
+          const branch = sources.branches.find(item => same(item.id, row.branchId))
+          const semester = sources.semesters.find(item => same(item.id, row.semesterId))
+          const sessionDepartment = sources.departments.find(item => same(item.id, branch?.departmentId))?.name
+          const context = [sessionDepartment !== department && sessionDepartment, branch?.name, semester?.name].filter(Boolean).join(' · ')
+          const Item = inspect ? 'button' : 'div'
+          return <li key={`${row.timetableId}-${row.id}`}>
+            <Item className="tt-faculty-session" {...(inspect && { type: 'button', onClick: () => inspect(row) })}>
+              <span className="tt-faculty-session__time">{slotTime(row)}</span>
+              <span className="tt-faculty-session__subject"><strong>{subjectLabel(row)}</strong>{context && <small>{context}</small>}</span>
+              <span className="tt-faculty-session__location">
+                {row.sectionName && <span>{row.sectionName}</span>}
+                {row.classroom && <span><FiMapPin aria-hidden="true" />{row.classroom}</span>}
+              </span>
+              {inspect && <FiArrowUpRight className="tt-faculty-session__arrow" aria-hidden="true" />}
+            </Item>
+          </li>
+        })}
+      </ul> : <div className="tt-faculty-empty"><FiCalendar aria-hidden="true" /><p>{hasDate ? 'No published classes on this date.' : 'Select a date to view published classes.'}</p></div>}
+    </section>
   </section>
 }
 
 // TimetableGrid
 
-function TimetableCell({ row, inspect, faculty, highlight }) {
-  return <article data-entry-id={row.id} className={`tt-class ${highlight === row.id ? 'tt-highlight' : ''}`}>
-    <div className="tt-print-slot" aria-hidden="true"><strong>{row.subjectName || row.subjectCode}</strong><small>{row.facultyName}</small><small>{row.classroom}</small></div>
-    <button className="tt-class-details" onClick={() => inspect?.(row)}><strong>{row.subjectCode || row.subjectName || 'Subject unavailable'}</strong>{row.subjectCode && row.subjectName && row.subjectName !== row.subjectCode && <span>{row.subjectName}</span>}<small>{row.startTime?.slice(0, 5)} - {row.endTime?.slice(0, 5)}</small><small>{row.classroom || 'Room not assigned'}</small>{row.sectionName && <small>{row.sectionName}</small>}</button>
-    {faculty ? <button className="tt-faculty-link" onClick={() => faculty(row.facultyId)}>{row.facultyName}</button> : <small>{row.facultyName || 'Faculty not assigned'}</small>}
+const subjectLabel = row => row.subjectName || row.subjectCode || 'Subject unavailable'
+const slotTime = row => [row.startTime?.slice(0, 5), row.endTime?.slice(0, 5)].filter(Boolean).join(' – ')
+
+function TimetableCell({ row, inspect, faculty, highlight, lab }) {
+  const subject = subjectLabel(row)
+  const subjectTitle = row.subjectCode && row.subjectCode !== subject ? `${subject} (${row.subjectCode})` : subject
+  const location = [row.classroom || 'Room not assigned', row.sectionName].filter(Boolean).join(' · ')
+  const facultyName = row.facultyName || 'Faculty not assigned'
+  return <article data-entry-id={row.id} data-session={lab ? 'lab' : 'theory'} className={`tt-class ${highlight === row.id ? 'tt-highlight' : ''}`}>
+    <div className="tt-print-slot" aria-hidden="true"><div><strong>{subjectTitle}</strong></div><div>{location}</div><div>{facultyName}</div></div>
+    <div className="tt-class-content" data-no-print>
+      <button type="button" className="tt-class-details" aria-label={[subjectTitle, slotTime(row), location].filter(Boolean).join(', ')} title={`${subjectTitle} · ${location}`} onClick={() => inspect?.(row)}>
+        <strong>{subject}</strong><small>{location}</small>
+      </button>
+      {faculty ? <button type="button" className="tt-faculty-link" title={facultyName} onClick={() => faculty(row.facultyId)}>{facultyName}</button> : <small className="tt-class-faculty" title={facultyName}>{facultyName}</small>}
+    </div>
   </article>
 }
 
 const periodKey = slot => [slot.startTime, slot.endTime, periodType(slot)].join('|')
 
-export function TimetableGrid({ rows, periods: configured = [], workingDays, editable = false, add, inspect, occupancy = false, faculty, highlight, clearHighlight }) {
+export function TimetableGrid({ rows, periods: configured = [], workingDays, subjects = [], editable = false, add, inspect, occupancy = false, faculty, highlight, clearHighlight }) {
   const days = [...new Set([...(workingDays?.length ? workingDays : DAYS), ...rows.map(row => row.dayOfWeek)])]
   const [selectedDay, setSelectedDay] = useState('MONDAY')
+  const [mobileView, setMobileView] = useState('week')
   const root = useRef(null)
   useEffect(() => {
     if (!highlight) return
-    requestAnimationFrame(() => [...(root.current?.querySelectorAll('[data-entry-id]') || [])].find(element => element.dataset.entryId === String(highlight) && element.getClientRects().length)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
-  }, [highlight, rows])
+    const frame = requestAnimationFrame(() => [...(root.current?.querySelectorAll('[data-entry-id]') || [])].find(element => element.dataset.entryId === String(highlight) && element.getClientRects().length)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }))
+    return () => cancelAnimationFrame(frame)
+  }, [highlight, rows, mobileView])
   const day = rows.find(row => row.id === highlight)?.dayOfWeek || (days.includes(selectedDay) ? selectedDay : days[0])
   const candidates = [...configured.map((row, index) => ({ ...row, name: periodLabel(row, index) })), ...rows.filter(row => !configured.some(period => isTeachingPeriod(period) && overlaps(period, row))).map(row => ({ startTime: row.startTime, endTime: row.endTime, type: 'class', name: 'Class' }))]
   const periods = [...new Map(candidates.map(row => [`${row.startTime.slice(0, 5)}|${row.endTime.slice(0, 5)}|${periodType(row)}`, row])).values()]
@@ -690,23 +791,47 @@ export function TimetableGrid({ rows, periods: configured = [], workingDays, edi
     .sort((a, b) => (timeMinutes(a.startTime) ?? 1440) - (timeMinutes(b.startTime) ?? 1440))
   if (!periods.length && !editable) return <EmptyState title="No scheduled classes for this selection" message="Choose a timetable or publish a draft for this academic context." />
   const slots = periods.length ? periods : [{ startTime: '', endTime: '', name: 'Period', type: 'class' }]
-  const empty = (slot, day) => <button className="tt-empty-cell" aria-label={`Add class ${day} ${slot.name} ${slot.startTime.slice(0, 5)}`} onClick={() => add({ dayOfWeek: day, startTime: slot.startTime, endTime: slot.endTime, timetableSlotId: slot.id })}><FiPlus /><span>Add Slot</span></button>
-  const card = row => <TimetableCell key={`${row.origin}-${row.id}`} row={row} inspect={inspect} occupancy={occupancy} faculty={faculty} highlight={highlight} />
+  const columns = slots.map(slot => {
+    const bookings = new Map()
+    if (!isTeachingPeriod(slot)) return { slot, bookings, width: 60 }
+    let width = 108
+    for (const row of rows) {
+      if (!overlaps(row, slot) && (row.startTime || slot.startTime)) continue
+      const dayRows = bookings.get(row.dayOfWeek) || []
+      dayRows.push(row)
+      bookings.set(row.dayOfWeek, dayRows)
+      width = Math.max(width, Math.min(272, Math.ceil(subjectLabel(row).length * 6.4 + 24)))
+    }
+    return { slot, bookings, width }
+  })
+  const dayWidth = 82
+  const tableWidth = columns.reduce((total, column) => total + column.width, dayWidth)
+  const labSubjects = new Set(subjects.filter(isLabSubject).map(subject => key(subject.id)))
+  const empty = (slot, day) => editable ? <>
+    <button type="button" className="tt-empty-cell" title="Add class" aria-label={`Add class ${day} ${slot.name} ${slot.startTime.slice(0, 5)}`} onClick={() => add({ dayOfWeek: day, startTime: slot.startTime, endTime: slot.endTime, timetableSlotId: slot.id })}><FiPlus aria-hidden="true" /><span>Free Period</span></button>
+    <span className="tt-print-slot" aria-hidden="true">Free Period</span>
+  </> : <span className="tt-empty-slot" title={occupancy ? 'No published booking' : undefined}>Free Period</span>
+  const card = row => <TimetableCell key={`${row.origin}-${row.id}`} row={row} inspect={inspect} faculty={faculty} highlight={highlight} lab={labSubjects.has(key(row.subjectId)) || isLabSubject({ subjectType: row.entryType })} />
   const agenda = [
-    ...rows.filter(row => row.dayOfWeek === day).map(row => ({ startTime: row.startTime, id: `entry-${row.origin}-${row.id}`, content: card(row) })),
-    ...slots.filter(slot => !isTeachingPeriod(slot) || (editable && !rows.some(row => row.dayOfWeek === day && overlaps(row, slot)))).map(slot => ({ startTime: slot.startTime, id: `period-${slot.id || slot.startTime}-${periodType(slot)}`, content: isTeachingPeriod(slot) ? <div className="tt-agenda-slot"><small>{slot.name} · {slot.startTime.slice(0, 5)}–{slot.endTime.slice(0, 5)}</small>{empty(slot, day)}</div> : <div className="tt-agenda-break"><strong>{slot.name}</strong><span>{slot.startTime.slice(0, 5)}–{slot.endTime.slice(0, 5)}</span></div> })),
+    ...rows.filter(row => row.dayOfWeek === day).map(row => ({ startTime: row.startTime, id: `entry-${row.origin}-${row.id}`, content: <div className="tt-agenda-slot"><small>{slotTime(row)}</small>{card(row)}</div> })),
+    ...columns.filter(({ slot, bookings }) => !isTeachingPeriod(slot) || !bookings.has(day)).map(({ slot }) => ({ startTime: slot.startTime, id: `period-${slot.id || slot.startTime}-${periodType(slot)}`, content: isTeachingPeriod(slot) ? <div className="tt-agenda-slot"><small>{slot.name} · {slotTime(slot)}</small>{empty(slot, day)}</div> : <div className="tt-agenda-break"><strong>{slot.name}</strong><span>{slotTime(slot)}</span></div> })),
   ].sort((a, b) => timeMinutes(a.startTime) - timeMinutes(b.startTime))
-  return <div ref={root} className="tt-grid-container">
+  return <div ref={root} className="tt-grid-container" data-mobile-view={mobileView}>
     {!rows.length && <p className="tt-notice tt-grid-empty-note" role="status">{editable ? 'No classes have been scheduled yet. Add a class or use Generate Missing to fill this draft.' : 'No scheduled classes were returned for this timetable.'}</p>}
-    <div className="tt-grid-scroll" tabIndex={0} role="region" aria-label="Weekly timetable grid"><table className="tt-week tt-inter-grid" style={{ '--tt-period-count': slots.length }}>
+    <div className="tt-mobile-views" role="group" aria-label="Timetable layout" data-no-print>
+      <button type="button" className="tt-button" aria-pressed={mobileView === 'week'} onClick={() => setMobileView('week')}>Weekly grid</button>
+      <button type="button" className="tt-button" aria-pressed={mobileView === 'day'} onClick={() => setMobileView('day')}>Day agenda</button>
+    </div>
+    <div className="tt-grid-scroll" tabIndex={0} role="region" aria-label="Weekly timetable grid"><table className="tt-week tt-inter-grid" style={{ '--tt-grid-width': `${tableWidth}px` }}>
       <caption>Weekly timetable</caption>
-      <thead><tr><th scope="col">Day</th>{slots.map(slot => <th scope="col" key={periodKey(slot)}>{slot.name}<small>{slot.startTime.slice(0, 5)} – {slot.endTime.slice(0, 5)}</small></th>)}</tr></thead>
+      <colgroup><col style={{ width: `${dayWidth / tableWidth * 100}%` }} />{columns.map(({ slot, width }) => <col key={periodKey(slot)} style={{ width: `${width / tableWidth * 100}%` }} />)}</colgroup>
+      <thead><tr><th scope="col">Day</th>{slots.map(slot => <th scope="col" key={periodKey(slot)} data-period-type={periodType(slot)}><span title={slot.name}>{slot.name}</span>{slotTime(slot) && <small>{slot.startTime.slice(0, 5)}<span> – </span>{slot.endTime.slice(0, 5)}</small>}</th>)}</tr></thead>
       <tbody>{days.map(day => <tr key={day}>
         <th scope="row">{day.slice(0, 1) + day.slice(1).toLowerCase()}</th>
-        {slots.map(slot => {
-          if (!isTeachingPeriod(slot)) return <td key={periodKey(slot)} className="tt-inter-break" data-period-type={periodType(slot)}>{slot.name}<small>{slot.startTime.slice(0, 5)} – {slot.endTime.slice(0, 5)}</small></td>
-          const matching = rows.filter(row => row.dayOfWeek === day && (overlaps(row, slot) || (!row.startTime && !slot.startTime)))
-          return <td key={periodKey(slot)}>{matching.map(card)}{!matching.length && (editable ? empty(slot, day) : <span className="tt-empty-slot" aria-label={occupancy ? 'No published booking' : 'No class scheduled'}>—</span>)}</td>
+        {columns.map(({ slot, bookings }) => {
+          if (!isTeachingPeriod(slot)) return <td key={periodKey(slot)} className="tt-inter-break" data-period-type={periodType(slot)}><span title={slot.name}>{slot.name}</span></td>
+          const matching = bookings.get(day)
+          return <td key={periodKey(slot)}>{matching ? matching.map(card) : empty(slot, day)}</td>
         })}
       </tr>)}</tbody>
     </table></div>
@@ -762,6 +887,6 @@ export function ScheduleDialog({ initial, table, sources, entries, save, remove,
 
 // WorkspaceDrawer
 // Shared focus handling for timetable drawers and compact confirmations.
-function WorkspaceDrawer({ title, subtitle, close, busy = false, modal = false, children, footer, className }) {
-  return <ViewDialog title={title} subtitle={subtitle} onClose={close} busy={busy} showExport={false} hideFooter={!footer} footerActions={footer} maxWidth={modal ? '560px' : '1100px'} className={className}><div className="tt-drawer-content">{children}</div></ViewDialog>
+function WorkspaceDrawer({ title, subtitle, icon, close, busy = false, modal = false, children, footer, className, maxWidth = modal ? '560px' : '1100px' }) {
+  return <ViewDialog title={title} subtitle={subtitle} icon={icon} onClose={close} busy={busy} showExport={false} hideFooter={!footer} footerActions={footer} maxWidth={maxWidth} className={className}><div className="tt-drawer-content">{children}</div></ViewDialog>
 }

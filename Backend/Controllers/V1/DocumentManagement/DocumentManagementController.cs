@@ -14,7 +14,7 @@ public sealed class DocumentManagementController : ControllerBase
     private readonly DocumentManagementStore _store;
     private readonly ILogger<DocumentManagementController> _logger;
 
-    public DocumentManagementController(IConfiguration configuration, IWebHostEnvironment environment, ILogger<DocumentManagementController> logger)
+    public DocumentManagementController(BTech.MultiTenancy.ITenantConnectionFactory configuration, IWebHostEnvironment environment, ILogger<DocumentManagementController> logger)
     {
         _store = new DocumentManagementStore(configuration, environment, logger);
         _logger = logger;

@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using System.Text.Json;
 using BTech.Data;
 using BTech.DTOs.AdminGovernance;
@@ -21,7 +21,7 @@ namespace BTech.Controllers
         private readonly ApplicationDbContext _context;
         private readonly IAccessGovernanceService _accessGovernanceService;
         private readonly ILogger<RolesController> _logger;
-        private readonly string _connectionString;
+        private string _connectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetMasterOrTenantConnectionString();
 
         private static readonly JsonSerializerOptions PermissionJsonOptions = new()
         {
@@ -37,9 +37,7 @@ namespace BTech.Controllers
             _context = context;
             _accessGovernanceService = accessGovernanceService;
             _logger = logger;
-            _connectionString = configuration.GetConnectionString("DefaultConnection")
-                ?? throw new InvalidOperationException("DefaultConnection is missing.");
-        }
+}
 
         // =========================================================
         // GET: api/roles

@@ -3,11 +3,16 @@ using MySqlConnector;
 
 namespace BTech.Services.Invitations;
 
-public sealed class MySqlAccountInvitationStore(IConfiguration config, ILogger<MySqlAccountInvitationStore>? logger=null) : IAccountInvitationStore
+public sealed class MySqlAccountInvitationStore(
+    BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+    BTech.MultiTenancy.ITenantContext tenantContext,
+    BTech.MultiTenancy.ITenantCatalogService catalogService,
+    Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings> multiTenancyOptions,
+    ILogger<MySqlAccountInvitationStore>? logger=null) : IAccountInvitationStore
 {
     private async Task<MySqlConnection> Open(string trace)
     {
-        var c=new MySqlConnection(config.GetConnectionString("DefaultConnection"));
+        var c = tenantConnections.CreateConnection();
         try { await c.OpenAsync();await UserAccessSchema.RequireAsync(c,logger??Microsoft.Extensions.Logging.Abstractions.NullLogger<MySqlAccountInvitationStore>.Instance,trace);return c; } catch { await c.DisposeAsync();throw; }
     }
     private static Task Audit(MySqlConnection c,MySqlTransaction tx,long? actor,long target,long? college,string action,string trace)=>
@@ -67,6 +72,18 @@ public sealed class MySqlAccountInvitationStore(IConfiguration config, ILogger<M
     }
     public async Task<(bool Success,string Message)> RedeemAsync(string email,string hash,string password,DateTime now,string trace)
     {
+        if (multiTenancyOptions.Value.Enabled && !tenantContext.IsResolved)
+        {
+            var matches = await catalogService.LookupUserTenantsAsync(email);
+            if (matches.Count == 1 && string.Equals(matches[0].TenantStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                var tenant = await catalogService.GetTenantByCollegeIdAsync(matches[0].CollegeId);
+                if (tenant is not null)
+                {
+                    tenantContext.SetTenant(tenant);
+                }
+            }
+        }
         await using var c=await Open(trace);await using var tx=await c.BeginTransactionAsync();
         var user=await c.QuerySingleOrDefaultAsync<Account>("SELECT user_id AS UserId,college_id AS CollegeId,email AS Email,full_name AS FullName,status AS Status,must_change_password AS MustChangePassword FROM users WHERE email=@email AND deleted_at IS NULL FOR UPDATE",new{email},tx);
         if(user is null||user.Status!=1)return(false,"Setup link is invalid or expired.");

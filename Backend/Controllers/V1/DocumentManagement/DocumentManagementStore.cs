@@ -6,19 +6,18 @@ namespace BTech.DocumentManagement;
 
 public sealed class DocumentManagementStore
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly IWebHostEnvironment _environment;
     private readonly ILogger _logger;
 
-    public DocumentManagementStore(IConfiguration configuration, IWebHostEnvironment environment, ILogger logger)
+    public DocumentManagementStore(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, IWebHostEnvironment environment, ILogger logger)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is required.");
+        _tenantConnections = tenantConnections;
         _environment = environment;
         _logger = logger;
     }
 
-    private MySqlConnection Connection() => new(_connectionString);
+    private MySqlConnection Connection() => _tenantConnections.CreateConnection();
     private static CommandDefinition Command(string name, object args, CancellationToken ct)
         => new(name, args, commandType: CommandType.StoredProcedure, cancellationToken: ct);
     private static DynamicParameters Parameters(DocumentActor actor)

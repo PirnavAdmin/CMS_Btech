@@ -7,7 +7,7 @@ const source = (await readFile(new URL('./apiEndpoints.js', import.meta.url), 'u
   .replace(/^import .*$/gm, '')
   .replaceAll('import.meta.env', '({ DEV: false, VITE_API_BASE_URL: "https://example.test" })')
 const { profileApi } = await import(`data:text/javascript;base64,${Buffer.from(
-  `const getAccessToken = () => 'profile-access-token'; const getAuthStorage = () => null; const collegeRequest = (url, options) => ({ url, options });\n${source}`
+  `const getSessionRevision = () => 0; const getAccessToken = () => 'profile-access-token'; const getAuthStorage = () => null; const collegeRequest = (url, options) => ({ url, options });\n${source}`
 ).toString('base64')}`)
 
 test('profile update uses authenticated PATCH /api/v1/profile with supported DTO fields', async () => {

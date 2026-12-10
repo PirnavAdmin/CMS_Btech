@@ -2,11 +2,12 @@ import collegeImage from '../../assets/inter-reference/college-configuration.png
 import yearImage from '../../assets/inter-reference/academic-year-configuration.png'
 import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { ArrowRight, Hash, Image, RotateCcw, Settings2, ClipboardList, UserCheck } from 'lucide-react'
+import { ArrowRight, Award, Hash, Image, Receipt, RotateCcw, Settings2, ClipboardList, UserCheck } from 'lucide-react'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import AcademicContextSelect from '../../components/AcademicContextSelect.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import AsyncState from '../../components/AsyncState.jsx'
+import PlatformLogo from '../../components/PlatformLogo.jsx'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { demoRequestsApi, uploadPlatformLogo } from '../../api/apiEndpoints.js'
@@ -14,14 +15,13 @@ import './GlobalSettings.css'
 
 export default function GlobalSettings() {
   const screenAccess = useScreenAccess()
+  if (screenAccess.access?.isSuperAdmin === true) return <PlatformSettings />
   return <DashboardLayout><main className="configuration-workspace">
-    {screenAccess.access?.isSuperAdmin === true
-      ? <PlatformSettings />
-      : <CollegeSettings screenAccess={screenAccess} />}
+    <CollegeSettings screenAccess={screenAccess} />
   </main></DashboardLayout>
 }
 
-function PlatformSettings() {
+export function PlatformSettings() {
   const [file, setFile] = useState(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -29,7 +29,7 @@ function PlatformSettings() {
   const saveLogo = async event => {
     event.preventDefault()
     if (!file || saving) return
-    if (!/\.(png|jpe?g)$/i.test(file.name) || file.size > 2 * 1024 * 1024) {
+    if (!/\.(png|jpe?g)$/i.test(file.name) || !file.size || file.size > 2 * 1024 * 1024) {
       setNotice({ error: true, message: 'Choose a JPG, JPEG, or PNG file up to 2 MB.' })
       return
     }
@@ -48,24 +48,28 @@ function PlatformSettings() {
     }
   }
 
-  return <>
-    <PageHeader title="Global Settings" />
-    <div className="configuration-grid">
+  return <DashboardLayout><main className="configuration-workspace">
+    <PageHeader title="Platform Settings" />
+    <div className="configuration-grid configuration-grid--platform">
       <section className="configuration-card" aria-labelledby="platform-logo-heading">
         <header><Image aria-hidden="true" /><h2 id="platform-logo-heading">Upload Logo</h2></header>
-        <p>Update the logo shown on the public landing page and in the platform sidebar.</p>
-        <form onSubmit={saveLogo}>
+        <p>Update the logo shown on the public landing page and in the Superadmin sidebar.</p>
+        <div className="configuration-logo-preview">
+          <div className="configuration-logo-preview__mark"><PlatformLogo alt="Current platform logo" fallback={<Image aria-hidden="true" />} /></div>
+          <strong>Current logo</strong>
+        </div>
+        <form onSubmit={saveLogo} aria-busy={saving}>
           <footer>
-            <input type="file" aria-label="Platform logo" accept=".png,.jpg,.jpeg" disabled={saving} onChange={event => { setFile(event.target.files[0] ?? null); setNotice(null) }} />
+            <input type="file" aria-label="Platform logo" aria-describedby="platform-logo-format" accept=".png,.jpg,.jpeg" disabled={saving} onChange={event => { setFile(event.target.files[0] ?? null); setNotice(null) }} />
             <button className="erp-btn erp-btn--primary" type="submit" disabled={!file || saving}>{saving ? 'Uploading…' : 'Upload logo'}</button>
           </footer>
-          <small>JPG, JPEG, or PNG up to 2 MB.</small>
+          <small id="platform-logo-format">JPG, JPEG, or PNG up to 2 MB.</small>
           {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.message}</p>}
         </form>
       </section>
       <DemoRequestRecipient />
     </div>
-  </>
+  </main></DashboardLayout>
 }
 
 function DemoRequestRecipient() {
@@ -99,8 +103,8 @@ function DemoRequestRecipient() {
   }
 
   return <section className="configuration-card" aria-labelledby="platform-demo-heading">
-    <header><ClipboardList aria-hidden="true" /><h2 id="platform-demo-heading">Demo Request Information</h2></header>
-    <p>New demo requests will be emailed to this address.</p>
+    <header><ClipboardList aria-hidden="true" /><h2 id="platform-demo-heading">Demo Request Email</h2></header>
+    <p>New demo requests submitted on the landing page will be emailed to this address.</p>
     <form className="configuration-recipient" onSubmit={save} aria-busy={loading || saving}>
       <label htmlFor="demo-recipient-email">Recipient email</label>
       <input id="demo-recipient-email" type="email" value={email} maxLength={254} required disabled={loading || saving} onChange={event => { setEmail(event.target.value); setNotice(null) }} />
@@ -152,6 +156,8 @@ function CollegeSettings({ screenAccess }) {
       {canView('/academic-year-management') && <section className="configuration-card" aria-labelledby="year-configuration-heading"><header><img src={yearImage} alt="" /><h2 id="year-configuration-heading">Academic Year Configuration</h2></header><p>View, edit and manage dates and activation for the selected college’s academic years.</p>{!loading && !selectedCollegeId && <small>Select a working college to configure academic years.</small>}<footer><Link className="erp-btn erp-btn--primary" to="/academic-year-management">Configure academic years <ArrowRight aria-hidden="true" /></Link>{selectedCollegeId && !loading && !error && canAction('/academic-year-management', 'create') && <Link className="erp-btn erp-btn--secondary" to="/academic-year-management?action=add">Add academic year</Link>}</footer></section>}
       {canView('/settings') && <section className="configuration-card" aria-labelledby="number-series-heading"><header><Hash aria-hidden="true" /><h2 id="number-series-heading">ID &amp; Number Series</h2></header><p>Configure automatic student admission numbers, teaching staff IDs, non-teaching staff IDs, examination codes, and fee receipt formats.</p><footer><Link className="erp-btn erp-btn--primary" to="/settings/number-series">Manage Number Series <ArrowRight aria-hidden="true" /></Link></footer></section>}
       {canView('/settings') && <section className="configuration-card" aria-labelledby="attendance-policy-heading"><header><UserCheck aria-hidden="true" /><h2 id="attendance-policy-heading">Attendance Policy</h2></header><p>Set institution-wide minimum attendance eligibility percentage, critical shortage threshold, and faculty edit lock window.</p><footer><Link className="erp-btn erp-btn--primary" to="/settings/attendance-policy">Configure Attendance Policy <ArrowRight aria-hidden="true" /></Link></footer></section>}
+      {canView('/settings') && <section className="configuration-card" aria-labelledby="exam-policy-heading"><header><Award aria-hidden="true" /><h2 id="exam-policy-heading">Examination &amp; Grading Policy</h2></header><p>Configure internal/external pass percentages, CGPA/percentage grading scale, grace marks, and supplementary backlog rules.</p><footer><Link className="erp-btn erp-btn--primary" to="/settings/exam-policy">Configure Exam Policy <ArrowRight aria-hidden="true" /></Link></footer></section>}
+      {canView('/settings') && <section className="configuration-card" aria-labelledby="fee-policy-heading"><header><Receipt aria-hidden="true" /><h2 id="fee-policy-heading">Fee &amp; Receipt Policy</h2></header><p>Configure late-fee grace days, daily overdue penalty, partial payment rules, and official fee receipt footer text.</p><footer><Link className="erp-btn erp-btn--primary" to="/settings/fee-policy">Configure Fee Policy <ArrowRight aria-hidden="true" /></Link></footer></section>}
     </div>
   </>
 }

@@ -5,6 +5,7 @@ import { STAFF_PROFILE } from './staffSampleData.js'
 import './staff-portal.css'
 import { getStaffEmployeeIdentity } from './staffPortalConfig.js'
 import { formatEmployeeShift } from './staffLocalAttendanceService.js'
+import { useStaffCollegeInfo } from './StaffPortalLayout.jsx'
 
 const displayInfo = value => String(value ?? '').trim() || 'Not available'
 const hasDisplayValue = value => value !== undefined && value !== null && String(value).trim() !== ''
@@ -87,6 +88,7 @@ function calculateServiceRecord(joinDate, today) {
 }
 
 export default function StaffProfile() {
+  const { collegeName } = useStaffCollegeInfo()
   const identity = getStaffEmployeeIdentity()
   const profileData = { ...STAFF_PROFILE, name: identity.name || STAFF_PROFILE.name, employeeId: identity.employeeId || STAFF_PROFILE.employeeId, designation: identity.designation || STAFF_PROFILE.designation, department: identity.department || STAFF_PROFILE.department, joiningDate: identity.joiningDate || STAFF_PROFILE.joiningDate, email: identity.email || STAFF_PROFILE.email, shift: formatEmployeeShift(identity.shift || STAFF_PROFILE.shift) }
   const [serviceToday, setServiceToday] = useState(() => new Date())
@@ -506,7 +508,7 @@ export default function StaffProfile() {
   return (
     <div className="sp-page">
       {/* Page Header */}
-      <header className="sp-heading sp-profile-page-heading">
+      <header className="sp-heading">
         <div>
           <p className="sp-eyebrow">DIGITAL CAMPUS / NON-TEACHING STAFF</p>
           <h1>My Profile</h1>
@@ -565,7 +567,7 @@ export default function StaffProfile() {
                   </span>
                   <span>·</span>
                   <span>
-                    <FiClock /> {profileData.shift || 'Not available'}
+                    <FiClock /> Morning shift (08:30 AM – 04:30 PM)
                   </span>
                 </div>
               </div>
@@ -619,6 +621,11 @@ export default function StaffProfile() {
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Date of Joining</span>
                       <span className="sp-kv-value">{profileData.joiningDate}</span>
+                    </div>
+
+                    <div className="sp-kv-item">
+                      <span className="sp-kv-label">College Name</span>
+                      <span className="sp-kv-value">{collegeName || '—'}</span>
                     </div>
 
                     <div className="sp-kv-item">

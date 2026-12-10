@@ -7,17 +7,16 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger<AccessGovernanceRepository> _logger;
 
-    public AccessGovernanceRepository(IConfiguration configuration, ILogger<AccessGovernanceRepository> logger)
+    public AccessGovernanceRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, ILogger<AccessGovernanceRepository> logger)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
+        _tenantConnections = tenantConnections;
         _logger = logger;
     }
 
-    private MySqlConnection CreateConnection() => new(_connectionString);
+    private MySqlConnection CreateConnection() => _tenantConnections.CreateConnection();
 
     public async Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, byte? status, long? collegeId = null)
     {

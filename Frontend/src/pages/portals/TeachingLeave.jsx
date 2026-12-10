@@ -21,6 +21,12 @@ const normalizeAcademicYear = value => {
   const match = String(value || '').match(/(\d{4})\D+(\d{2,4})/)
   return match ? `${match[1]}-${match[2].slice(-2)}` : ''
 }
+const fullAcademicYear = value => {
+  const normalized = normalizeAcademicYear(value)
+  if (!normalized) return ''
+  const startYear = Number(normalized.slice(0, 4))
+  return `${startYear}-${startYear + 1}`
+}
 const currentAcademicYear = () => academicYearForDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()))
 const normalizeStatus = value => {
   const status = String(value || '').trim().toLowerCase()
@@ -54,6 +60,7 @@ export default function TeachingLeave({ summaryTarget }) {
   const [selectedDetail, setSelectedDetail] = useState(null)
   const [cancelModalItem, setCancelModalItem] = useState(null)
   const [showGuidelines, setShowGuidelines] = useState(false)
+  const [showLeaveCategories, setShowLeaveCategories] = useState(false)
   const [toast, setToast] = useState('')
   const [form, setForm] = useState({ typeId: '', policyId: '', from: '', to: '', reason: '', substituteFaculty: '', workloadArrangement: '', documentName: '' })
   const [formErrors, setFormErrors] = useState({})
@@ -110,7 +117,10 @@ export default function TeachingLeave({ summaryTarget }) {
   useEffect(() => { loadData() }, [])
 
   const facultyName = faculty?.fullName || 'Faculty member'
-  const facultyDept = faculty?.departmentName || 'Department unavailable'
+  const facultyDept = [faculty?.departmentName, faculty?.department?.name, faculty?.department?.departmentName, typeof faculty?.department === 'string' ? faculty.department : '', faculty?.DepartmentName, faculty?.Department?.name, typeof faculty?.Department === 'string' ? faculty.Department : '', faculty?.deptName, faculty?.DeptName].find(value => typeof value === 'string' && value.trim()) || 'Department not assigned'
+  const facultyDeptCode = [faculty?.departmentShortCode, faculty?.DepartmentShortCode, faculty?.departmentCode, faculty?.DepartmentCode, faculty?.deptCode, faculty?.DeptCode, faculty?.departmentAbbreviation, faculty?.DepartmentAbbreviation, faculty?.department?.shortCode, faculty?.Department?.shortCode, faculty?.department?.code, faculty?.Department?.code].find(value => typeof value === 'string' && value.trim())?.trim().toUpperCase() || (facultyDept === 'Department not assigned' ? '' : facultyDept.split(/[\s-]+/).filter(part => part && !['of', 'and', '&'].includes(part.toLowerCase())).map(part => part[0].replace(/[^a-z0-9]/gi, '')).join('').toUpperCase())
+  const selectedPolicy = policies.find(policy => policy.id === form.policyId)
+  const leaveAcademicYear = fullAcademicYear(selectedPolicy?.academicYear || selectedYear)
   const facultyEmpId = faculty?.employeeId || faculty?.facultyCode || '—'
   const balances = useMemo(() => balancesFromApi.map(row => {
     const typeId = String(row.leaveTypeId ?? row.typeId ?? '')
@@ -138,8 +148,8 @@ export default function TeachingLeave({ summaryTarget }) {
   const handleSubmitApplication = async event => {
     event.preventDefault()
     const days = leaveDays(form.from, form.to)
-    if (!form.typeId || !form.policyId || !form.from || !form.to || days <= 0 || form.reason.trim().length < 10) {
-      setFormErrors({ submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 10 characters.' })
+    if (!form.typeId || !form.policyId || !form.from || !form.to || days <= 0 || form.reason.trim().length < 8) {
+      setFormErrors({ submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 8 characters.' })
       return
     }
     setActionBusy(true)
@@ -290,15 +300,27 @@ export default function TeachingLeave({ summaryTarget }) {
             <h3>Leave Categories & Quota Breakdown</h3>
             <p>Active leave entitlements returned by the college service.</p>
           </div>
-          <button
-            type="button"
-            className="tl-btn-guidelines"
-            onClick={() => setShowGuidelines(!showGuidelines)}
-          >
-            <FiInfo aria-hidden="true" />
-            <span>{showGuidelines ? 'Hide Policy Rules' : 'View Policy Rules'}</span>
-            {showGuidelines ? <FiChevronUp /> : <FiChevronDown />}
-          </button>
+          <div className="tl-section-header-actions">
+            <button
+              type="button"
+              className="tl-btn-categories-toggle"
+              aria-expanded={showLeaveCategories}
+              aria-controls="tl-quota-cards"
+              onClick={() => setShowLeaveCategories(value => !value)}
+            >
+              <span>Leave Categories</span>
+              {showLeaveCategories ? <FiChevronUp aria-hidden="true" /> : <FiChevronDown aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className="tl-btn-guidelines"
+              onClick={() => setShowGuidelines(!showGuidelines)}
+            >
+              <FiInfo aria-hidden="true" />
+              <span>{showGuidelines ? 'Hide Policy Rules' : 'View Policy Rules'}</span>
+              {showGuidelines ? <FiChevronUp /> : <FiChevronDown />}
+            </button>
+          </div>
         </div>
 
         {/* Collapsible Guidelines Box */}
@@ -314,7 +336,7 @@ export default function TeachingLeave({ summaryTarget }) {
           </div>
         )}
 
-        <div className="tl-quota-cards-grid">
+        {showLeaveCategories && <div id="tl-quota-cards" className="tl-quota-cards-grid">
           {balances.map(b => {
             const pctUsed = b.entitled > 0 ? Math.min(100, (b.used / b.entitled) * 100) : 0
             const pctPending = b.entitled > 0 ? Math.min(100 - pctUsed, (b.pending / b.entitled) * 100) : 0
@@ -323,7 +345,7 @@ export default function TeachingLeave({ summaryTarget }) {
               <div key={b.id} className="tl-quota-card">
                 <div className="tl-quota-top">
                   <div>
-                    <span className={`tl-code-pill code-${b.code.toLowerCase()}`}>{b.code}</span>
+                    <span className="tl-code-pill">{b.code}</span>
                     <strong className="tl-quota-name">{b.name}</strong>
                   </div>
                   <span className="tl-avail-count">{b.available} Left</span>
@@ -358,7 +380,7 @@ export default function TeachingLeave({ summaryTarget }) {
               </div>
             )
           })}
-        </div>
+        </div>}
       </section>
 
       {/* Leave Applications Management Card */}
@@ -559,17 +581,15 @@ export default function TeachingLeave({ summaryTarget }) {
         >
           <form className="tl-apply-form" onSubmit={handleSubmitApplication}>
             <div className="tl-dialog-subtitle">
-              <span>{facultyName} · {facultyDept}</span>
-              <span className="tl-policy-tag">{policies.find(policy => policy.id === form.policyId)?.name || 'Select an active policy'}</span>
+              <span>Faculty Member · {facultyDeptCode} ({leaveAcademicYear})</span>
             </div>
             {formErrors.submit && <p className="tl-field-error" role="alert">{formErrors.submit}</p>}
-            <div className="tl-form-group"><label>Academic leave policy *</label><select value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
-            <div className="tl-form-group"><label>Leave dates *</label><div className="tl-date-fields"><input aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required /><input aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required /></div><span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span></div>
+            <div className="tl-form-group tl-apply-policy"><label>Academic leave policy *</label><div className="tl-select-wrap"><select value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name}</option>)}</select><FiChevronDown aria-hidden="true" /></div></div>
 
             {/* Leave Category Selector */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-apply-category">
               <label>Leave Category *</label>
-              <select
+              <div className="tl-select-wrap"><select
                 value={form.typeId}
                 onChange={e => setForm({ ...form, typeId: e.target.value })}
                 required
@@ -579,12 +599,22 @@ export default function TeachingLeave({ summaryTarget }) {
                     {b.name} ({b.code}) — {b.available} Days Available
                   </option>
                 ))}
-              </select>
+              </select><FiChevronDown aria-hidden="true" /></div>
               {formErrors.typeId && <span className="tl-field-error">{formErrors.typeId}</span>}
             </div>
 
+            {/* Leave dates and working-day count */}
+            <div className="tl-form-group tl-apply-dates">
+              <div className="tl-date-fields">
+                <label>From Date *</label>
+                <label>To Date *</label>
+                <input aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required />
+                <input aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required />
+              </div>
+            </div>
+
             {/* Substitute Faculty (Teaching specific feature) */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-apply-alternate">
               <label>Alternate Teaching Arrangement (Substitute Faculty)</label>
               <input
                 type="text"
@@ -592,11 +622,11 @@ export default function TeachingLeave({ summaryTarget }) {
                 value={form.substituteFaculty}
                 onChange={e => setForm({ ...form, substituteFaculty: e.target.value })}
               />
-              <span className="tl-field-hint">The current leave API does not persist alternate faculty details.</span>
+              <span className="tl-field-hint"><FiInfo aria-hidden="true" />Provide the faculty name who will handle your classes during your leave.</span>
             </div>
 
             {/* Workload Handover Details */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-apply-workload">
               <label>Class / Lab Workload Handover Details (Optional)</label>
               <input
                 type="text"
@@ -604,24 +634,25 @@ export default function TeachingLeave({ summaryTarget }) {
                 value={form.workloadArrangement}
                 onChange={e => setForm({ ...form, workloadArrangement: e.target.value })}
               />
-              <span className="tl-field-hint">The current leave API does not persist workload handover notes.</span>
+              <span className="tl-field-hint"><FiInfo aria-hidden="true" />Mention the classes/labs and related handover notes.</span>
             </div>
 
             {/* Reason */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-apply-reason">
               <label>Reason for Leave *</label>
               <textarea
-                rows={3}
+                rows={2}
                 placeholder="Provide a clear explanation for this leave application..."
                 value={form.reason}
                 onChange={e => setForm({ ...form, reason: e.target.value })}
                 required
               />
-              {formErrors.reason && <span className="tl-field-error">{formErrors.reason}</span>}
+              <span className="tl-field-hint"><FiInfo aria-hidden="true" />Minimum 8 characters are required.</span>
+              <span className="tl-field-hint tl-working-days">Working Days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span>
             </div>
 
             {/* Attachment File Input */}
-            <div className="tl-form-group">
+            <div className="tl-form-group tl-apply-document">
               <label>Supporting Document (Medical Cert / Invitation - Optional)</label>
               <div className="tl-file-picker">
                 <FiPaperclip aria-hidden="true" />
@@ -632,11 +663,11 @@ export default function TeachingLeave({ summaryTarget }) {
                   onChange={e => setForm({ ...form, documentName: e.target.files[0]?.name || '' })}
                 />
               </div>
-              <span className="tl-field-hint">The current leave API does not accept document uploads.</span>
+              <span className="tl-field-hint"><FiInfo aria-hidden="true" />Upload a medical certificate, invitation, or any relevant document (if applicable).</span>
             </div>
 
             {/* Form Actions */}
-            <div className="portal-actions">
+            <div className="portal-actions tl-apply-actions">
               <button
                 type="button"
                 onClick={() => setShowApplyModal(false)}

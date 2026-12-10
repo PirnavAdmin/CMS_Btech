@@ -1,5 +1,6 @@
 .librarian-attendance { display: grid; gap: 16px; min-width: 0; padding-bottom: 20px; }
-.librarian-attendance > .erp-page-header { margin: 0; }
+.librarian-attendance__intro { display: grid; grid-template-columns: minmax(250px, .8fr) minmax(0, 2fr); align-items: center; gap: 16px; min-width: 0; }
+.librarian-attendance__intro > .erp-page-header { min-width: 0; margin: 0; }
 .librarian-attendance__notice,
 .librarian-attendance__feedback { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 15px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 .librarian-attendance__notice { align-items: flex-start; border-color: color-mix(in srgb, #d69a32 32%, var(--border)); background: color-mix(in srgb, #fff8e8 58%, var(--surface)); }
@@ -78,6 +79,11 @@
 .librarian-attendance__summary article span { color: var(--text-secondary); font-size: 12px; font-weight: 650; }
 .librarian-attendance__summary article strong { color: var(--text-primary); font-size: 24px; font-variant-numeric: tabular-nums; }
 .librarian-attendance__summary article small { color: var(--text-muted); font-size: 11px; }
+.librarian-attendance__intro .librarian-attendance__summary { gap: 8px; }
+.librarian-attendance__intro .librarian-attendance__summary article { gap: 4px; padding: 10px 12px; }
+.librarian-attendance__intro .librarian-attendance__summary article span { font-size: 10px; }
+.librarian-attendance__intro .librarian-attendance__summary article strong { font-size: 19px; }
+.librarian-attendance__intro .librarian-attendance__summary article small { font-size: 10px; line-height: 1.2; }
 .librarian-attendance__history > header,
 .librarian-attendance__leave > header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .librarian-attendance__history-tools { display: flex; align-items: center; gap: 9px; }
@@ -118,6 +124,7 @@
 .librarian-attendance__history-tools button:focus-visible,
 .librarian-attendance__leave > header button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (max-width: 850px) { .librarian-attendance__summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) { .librarian-attendance__intro { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
   .librarian-attendance__today { padding: 16px; }
   .librarian-attendance__today-heading { align-items: flex-start; flex-direction: column; }
@@ -136,4 +143,25 @@
   .librarian-attendance__leave > header { align-items: flex-start; flex-direction: column; }
   .librarian-attendance__history-tools { width: 100%; flex-wrap: wrap; }
   .librarian-attendance__leave-dates { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 601px) {
+  .librarian-attendance { gap: 12px; padding-bottom: 14px; }
+  .librarian-attendance__notice,
+  .librarian-attendance__feedback { gap: 8px; padding: 9px 12px; }
+  .librarian-attendance__today { padding: 16px; }
+  .librarian-attendance__status-line { margin-top: 13px; }
+  .librarian-attendance__metrics { gap: 10px; margin-top: 16px; }
+  .librarian-attendance__metrics article { gap: 5px; padding: 11px 12px; }
+  .librarian-attendance__actions { gap: 8px; margin-top: 14px; }
+  .librarian-attendance__actions button { min-height: 36px; padding: 7px 12px; }
+  .librarian-attendance__timeline { gap: 10px; margin-top: 16px; padding-top: 11px; }
+  .librarian-attendance__history > header,
+  .librarian-attendance__leave > header { padding: 12px 15px; }
+  .librarian-attendance__table-wrap th,
+  .librarian-attendance__table-wrap td { padding: 8px 11px; }
+  .librarian-attendance__summary { gap: 10px; }
+  .librarian-attendance__summary article { gap: 5px; padding: 11px 13px; }
+  .librarian-attendance__summary article strong { font-size: 21px; }
+  .librarian-attendance__leave-notice { gap: 8px; margin: 10px 14px; padding: 9px 11px; }
 }

@@ -10,15 +10,14 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class RoomManagementRepository : IRoomManagementRepository
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger<RoomManagementRepository> _logger;
     private readonly IHttpContextAccessor _http;
     private long? CampusId => CampusWorkspaceScope.From(_http.HttpContext)?.CampusId;
 
-    public RoomManagementRepository(IConfiguration configuration, ILogger<RoomManagementRepository> logger, IHttpContextAccessor http)
+    public RoomManagementRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, ILogger<RoomManagementRepository> logger, IHttpContextAccessor http)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
+        _tenantConnections = tenantConnections;
         _logger = logger;
         _http = http;
     }
@@ -37,7 +36,7 @@ public sealed class RoomManagementRepository : IRoomManagementRepository
             p_mappings = JsonSerializer.Serialize(mappings.Select(x => new { sectionId = x.SectionId, subjectId = x.SubjectId })), p_actor = actorUserId }, commandType: CommandType.StoredProcedure);
     }
 
-    private MySqlConnection CreateConnection() => new(_connectionString);
+    private MySqlConnection CreateConnection() => _tenantConnections.CreateConnection();
 
     public async Task<List<RoomDirectoryDto>> GetRoomsAsync(long collegeId, string? search, string? roomType, string? buildingBlock, string? availabilityStatus)
     {

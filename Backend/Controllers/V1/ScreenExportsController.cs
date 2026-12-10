@@ -84,7 +84,7 @@ public sealed class ScreenExportsController(IConfiguration configuration, ILogge
         if (query.Status != null && !columns.Contains("Status")) return BadRequest(new { success=false,message="Status is not a filter for this screen." });
         var status = query.Status?.Trim();
         if (screen != "student-admissions") status = status?.ToLowerInvariant() switch { "active" or "true" => "1", "inactive" or "false" => "0", _ => status };
-        await using var connection = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var connection = new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         await connection.OpenAsync(HttpContext.RequestAborted);
         var parameters = new DynamicParameters(new
         {

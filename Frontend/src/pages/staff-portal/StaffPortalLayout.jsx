@@ -1,7 +1,8 @@
 import ThemeColorPicker from '../../components/ThemeColorPicker'
-import useAssignedCollegeName from '../../hooks/useAssignedCollegeName.js'
-import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName } from '../../auth/auth.js'
+import { profileApi } from '../../api/apiEndpoints.js'
+import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi.js'
+import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
 import { Activity, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, RefreshCw, ShieldCheck, UserRound, Wallet } from 'lucide-react'
@@ -14,6 +15,9 @@ import '../../styles/portalAdmin.css'
 import '../../components/portals/FacultyNavbarActions.css'
 import './staff-portal.css'
 import { useAcademic } from '../../context/AcademicContext.jsx'
+
+const StaffCollegeContext = createContext({ collegeName: '', collegeLogo: '' })
+export const useStaffCollegeInfo = () => useContext(StaffCollegeContext)
 
 export const STAFF_NAVIGATION = [
   { key: 'dashboard', label: 'Dashboard', path: '/staff-portal/dashboard', icon: FiGrid, tone: 'blue', desc: 'Daily finance operations, collections and alerts.' },
@@ -85,9 +89,9 @@ export const LAB_ASSISTANT_NAVIGATION = [
 export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
   const authStorage = getAuthStorage()
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
+  const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
   const roleDisplayName = getUserRoleDisplayName()
   const accountantWorkspace = /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
-  const collegeName = useAssignedCollegeName(!accountantWorkspace)
   const navigate = useNavigate()
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
   const sidebarName = userName
@@ -98,6 +102,42 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const menuRef = useRef(null)
+
+  useEffect(() => {
+    if (accountantWorkspace) return undefined
+    let active = true
+    let logoObjectUrl = ''
+    const loadCollegeInfo = async () => {
+      try {
+        const profile = await profileApi.getProfile()
+        const assignedCollegeId = getUserCollegeId()
+        const profileCollegeId = String(profile.collegeId || assignedCollegeId || '')
+        // The profile endpoint is authenticated; still reject mismatched IDs before showing any college data.
+        if (assignedCollegeId && profile.collegeId && String(profile.collegeId) !== String(assignedCollegeId)) return
+        const collegeName = String(profile.collegeName || '').trim()
+        const nextInfo = { collegeName, collegeLogo: '' }
+        if (active) setCollegeInfo(nextInfo)
+        if (!profileCollegeId || !profile.collegeLogo) return
+        const logoUrl = getCollegeLogoUrl(profileCollegeId, profile.collegeLogo)
+        if (!logoUrl) return
+        let src = logoUrl
+        if (isBackendCollegeLogo(logoUrl)) {
+          const blob = await fetchCollegeLogo(logoUrl)
+          logoObjectUrl = URL.createObjectURL(blob)
+          src = logoObjectUrl
+        }
+        if (active) setCollegeInfo(current => ({ ...current, collegeLogo: src }))
+      } catch {
+        // Keep the existing book mark and an empty college label when profile branding is unavailable.
+      }
+    }
+    loadCollegeInfo()
+    return () => {
+      active = false
+      if (logoObjectUrl) URL.revokeObjectURL(logoObjectUrl)
+    }
+  }, [accountantWorkspace])
+  const collegeName = collegeInfo.collegeName || (accountantWorkspace ? 'Pirnav Engineering College' : '')
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
@@ -133,6 +173,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   }
 
   return (
+    <StaffCollegeContext.Provider value={collegeInfo}>
     <div className={`dashboard-layout portal-shell staff-portal-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
@@ -147,7 +188,11 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
       <aside className={`sidebar ${open ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''} ${accountantWorkspace ? 'accountant-sidebar' : ''}`} aria-label="Staff Portal navigation">
         <div className="sidebar-brand">
           <span className="sidebar-brand__mark" aria-hidden="true" title={collegeName || 'Pirnav Engineering College'}>
-            {accountantWorkspace ? <img src={pirnavLogo} alt="" /> : <FiBookOpen />}
+            {accountantWorkspace
+              ? <img src={pirnavLogo} alt="" />
+              : collegeInfo.collegeLogo
+                ? <img src={collegeInfo.collegeLogo} alt="" onError={() => setCollegeInfo(current => ({ ...current, collegeLogo: '' }))} />
+                : <FiBookOpen />}
           </span>
           <div className="sidebar-brand__copy">
             <strong title={collegeName || 'Pirnav Engineering College'}>{collegeName || (accountantWorkspace ? 'Pirnav Engineering College' : '')}</strong>
@@ -418,5 +463,6 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         </dialog>
       )}
     </div>
+    </StaffCollegeContext.Provider>
   )
 }

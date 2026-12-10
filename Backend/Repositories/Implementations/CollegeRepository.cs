@@ -17,13 +17,20 @@ namespace BTech.Repositories.Implementations
     {
         private readonly ApplicationDbContext _context;
         private readonly IHttpContextAccessor _http;
+        private readonly BTech.MultiTenancy.ITenantContext _tenantContext;
+        private readonly BTech.MultiTenancy.IMasterConnectionFactory _masterFactory;
         private CollegeManagementScope Scope => CollegeManagementScope.From(_http.HttpContext);
 
         public CollegeRepository(
-            ApplicationDbContext context, IHttpContextAccessor http)
+            ApplicationDbContext context,
+            IHttpContextAccessor http,
+            BTech.MultiTenancy.ITenantContext tenantContext,
+            BTech.MultiTenancy.IMasterConnectionFactory masterFactory)
         {
             _context = context;
             _http = http;
+            _tenantContext = tenantContext;
+            _masterFactory = masterFactory;
         }
 
         // =====================================================
@@ -33,6 +40,34 @@ namespace BTech.Repositories.Implementations
         public async Task<College?> GetByIdAsync(
             long collegeId)
         {
+            if (_tenantContext.IsMasterScope)
+            {
+                await using var masterConn = await _masterFactory.OpenConnectionAsync();
+                return await Dapper.SqlMapper.QueryFirstOrDefaultAsync<College>(
+                    masterConn,
+                    """
+                    SELECT
+                        college_id AS CollegeId,
+                        college_name AS CollegeName,
+                        college_code AS CollegeCode,
+                        email AS Email,
+                        phone AS Mobile,
+                        address AS AddressLine1,
+                        city AS City,
+                        state AS State,
+                        country AS Country,
+                        status AS Status,
+                        created_by AS CreatedBy,
+                        created_at AS CreatedAt,
+                        updated_at AS UpdatedAt,
+                        deleted_at AS DeletedAt
+                    FROM colleges
+                    WHERE college_id = @CollegeId AND deleted_at IS NULL
+                    LIMIT 1;
+                    """,
+                    new { CollegeId = collegeId });
+            }
+
             var result = await ExecuteSingleAsync("sp_College_GetById", ("p_college_id", collegeId));
             if (result == null || !Scope.CanAccess(result)) return null;
             await LoadContactPeopleAsync([result]);
@@ -58,6 +93,37 @@ namespace BTech.Repositories.Implementations
             string? search = null,
             sbyte? status = null)
         {
+            if (_tenantContext.IsMasterScope)
+            {
+                await using var masterConn = await _masterFactory.OpenConnectionAsync();
+                var q = string.IsNullOrWhiteSpace(search) ? null : $"%{search.Trim()}%";
+                return (await Dapper.SqlMapper.QueryAsync<College>(
+                    masterConn,
+                    """
+                    SELECT
+                        college_id AS CollegeId,
+                        college_name AS CollegeName,
+                        college_code AS CollegeCode,
+                        email AS Email,
+                        phone AS Mobile,
+                        address AS AddressLine1,
+                        city AS City,
+                        state AS State,
+                        country AS Country,
+                        status AS Status,
+                        created_by AS CreatedBy,
+                        created_at AS CreatedAt,
+                        updated_at AS UpdatedAt,
+                        deleted_at AS DeletedAt
+                    FROM colleges
+                    WHERE deleted_at IS NULL
+                      AND (@Status IS NULL OR status = @Status)
+                      AND (@Query IS NULL OR college_name LIKE @Query OR college_code LIKE @Query OR city LIKE @Query)
+                    ORDER BY college_id DESC;
+                    """,
+                    new { Status = status, Query = q })).ToList();
+            }
+
             var items =
                 new List<College>();
 
@@ -99,6 +165,15 @@ namespace BTech.Repositories.Implementations
             int TotalCount)> SearchAsync(
                 CollegeSearchFilterDto filter)
         {
+            if (_tenantContext.IsMasterScope)
+            {
+                var all = (await GetAllAsync(filter.Query, filter.Status)).ToList();
+                var page = Math.Max(1, filter.PageNumber);
+                var size = Math.Max(1, filter.PageSize);
+                var paged = all.Skip((page - 1) * size).Take(size).ToList();
+                return (paged, all.Count);
+            }
+
             var items =
                 new List<College>();
 
@@ -220,6 +295,50 @@ namespace BTech.Repositories.Implementations
         public async Task UpdateAsync(
             College college, bool updateContactPerson = false)
         {
+            if (_tenantContext.IsMasterScope)
+            {
+                await using var masterConn = await _masterFactory.OpenConnectionAsync();
+                var rows = await Dapper.SqlMapper.ExecuteAsync(
+                    masterConn,
+                    """
+                    UPDATE colleges
+                    SET college_name = @CollegeName,
+                        college_code = @CollegeCode,
+                        email = @Email,
+                        phone = @Mobile,
+                        address = @AddressLine1,
+                        city = @City,
+                        state = @State,
+                        country = @Country,
+                        updated_at = UTC_TIMESTAMP()
+                    WHERE college_id = @CollegeId AND deleted_at IS NULL;
+
+                    UPDATE tenants
+                    SET college_name = @CollegeName,
+                        college_code = @CollegeCode,
+                        updated_at = UTC_TIMESTAMP()
+                    WHERE college_id = @CollegeId;
+                    """,
+                    new
+                    {
+                        college.CollegeId,
+                        college.CollegeName,
+                        college.CollegeCode,
+                        college.Email,
+                        college.Mobile,
+                        college.AddressLine1,
+                        college.City,
+                        college.State,
+                        college.Country
+                    });
+
+                if (rows == 0)
+                {
+                    throw new InvalidOperationException($"College with ID {college.CollegeId} was not found.");
+                }
+                return;
+            }
+
             if (!Scope.CanAccess(college)) throw new UnauthorizedAccessException();
             await using var transaction = updateContactPerson ? await _context.Database.BeginTransactionAsync() : null;
             var updated =
@@ -272,6 +391,24 @@ namespace BTech.Repositories.Implementations
             sbyte status,
             long? updatedBy)
         {
+            if (_tenantContext.IsMasterScope)
+            {
+                await using var masterConn = await _masterFactory.OpenConnectionAsync();
+                await Dapper.SqlMapper.ExecuteAsync(
+                    masterConn,
+                    """
+                    UPDATE colleges
+                    SET status = @Status, updated_at = UTC_TIMESTAMP()
+                    WHERE college_id = @CollegeId AND deleted_at IS NULL;
+
+                    UPDATE tenants
+                    SET status = @TenantStatus, updated_at = UTC_TIMESTAMP()
+                    WHERE college_id = @CollegeId;
+                    """,
+                    new { CollegeId = collegeId, Status = status, TenantStatus = status == 1 ? "ACTIVE" : "SUSPENDED" });
+                return await GetByIdAsync(collegeId);
+            }
+
             if (await GetByIdAsync(collegeId) == null) return null;
             return await ExecuteSingleAsync(
                 "sp_College_UpdateStatus",
@@ -289,6 +426,24 @@ namespace BTech.Repositories.Implementations
             long collegeId,
             long? deletedBy)
         {
+            if (_tenantContext.IsMasterScope)
+            {
+                await using var masterConn = await _masterFactory.OpenConnectionAsync();
+                var affected = await Dapper.SqlMapper.ExecuteAsync(
+                    masterConn,
+                    """
+                    UPDATE colleges
+                    SET status = 0, deleted_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP()
+                    WHERE college_id = @CollegeId AND deleted_at IS NULL;
+
+                    UPDATE tenants
+                    SET status = 'ARCHIVED', updated_at = UTC_TIMESTAMP()
+                    WHERE college_id = @CollegeId;
+                    """,
+                    new { CollegeId = collegeId });
+                return affected > 0;
+            }
+
             if (await GetByIdAsync(collegeId) == null) return false;
             var deleted = false;
 
@@ -326,6 +481,21 @@ namespace BTech.Repositories.Implementations
             string collegeCode,
             long? excludeId = null)
         {
+            if (_tenantContext.IsMasterScope)
+            {
+                await using var masterConn = await _masterFactory.OpenConnectionAsync();
+                var count = await Dapper.SqlMapper.ExecuteScalarAsync<int>(
+                    masterConn,
+                    """
+                    SELECT COUNT(*) FROM colleges
+                    WHERE UPPER(college_code) = UPPER(@Code)
+                      AND deleted_at IS NULL
+                      AND (@ExcludeId IS NULL OR college_id <> @ExcludeId);
+                    """,
+                    new { Code = collegeCode.Trim(), ExcludeId = excludeId });
+                return count > 0;
+            }
+
             var exists = false;
 
             await WithCommandAsync(

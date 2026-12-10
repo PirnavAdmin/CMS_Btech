@@ -106,7 +106,9 @@ namespace BTech.Middleware
             try
             {
                 var action=context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
-                await using var connection=new MySqlConnection(_configuration.GetConnectionString("DefaultConnection"));
+                var tenantFactory = context.RequestServices.GetService<BTech.MultiTenancy.ITenantConnectionFactory>();
+                if (tenantFactory is null) return;
+                await using var connection = await tenantFactory.OpenMasterOrTenantAsync();
                 await connection.ExecuteAsync("sp_cms_log_api_activity",new {
                     p_correlation=context.TraceIdentifier,
                     p_user_id=long.TryParse(GetUserId(context),out var userId)?(long?)userId:null,

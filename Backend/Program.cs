@@ -156,14 +156,38 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "DefaultConnection is missing from appsettings.json.");
 }
 
+ServerVersion serverVersion;
+try
+{
+    serverVersion = ServerVersion.AutoDetect(connectionString);
+}
+catch
+{
+    serverVersion = new MySqlServerVersion(new Version(8, 0, 36));
+}
+
+builder.Services.Configure<BTech.MultiTenancy.MultiTenancySettings>(
+    builder.Configuration.GetSection(BTech.MultiTenancy.MultiTenancySettings.SectionName));
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<BTech.MultiTenancy.ITenantContext, BTech.MultiTenancy.TenantContext>();
+builder.Services.AddSingleton<BTech.MultiTenancy.IMasterConnectionFactory, BTech.MultiTenancy.MasterConnectionFactory>();
+builder.Services.AddSingleton<BTech.MultiTenancy.ITenantCatalogService, BTech.MultiTenancy.TenantCatalogService>();
+builder.Services.AddScoped<BTech.MultiTenancy.ITenantConnectionFactory, BTech.MultiTenancy.TenantConnectionFactory>();
+builder.Services.AddScoped<BTech.MultiTenancy.ISubscriptionSeatService, BTech.MultiTenancy.SubscriptionSeatService>();
+builder.Services.AddScoped<BTech.MultiTenancy.ITenantProvisioningService, BTech.MultiTenancy.TenantProvisioningService>();
+builder.Services.AddScoped<BTech.MultiTenancy.TenantMasterInitializer>();
+builder.Services.AddScoped<BTech.MultiTenancy.TenantSchemaDeploymentService>();
+builder.Services.AddScoped<BTech.MultiTenancy.TenantMigrationService>();
+builder.Services.AddScoped<BTech.MultiTenancy.TenantIsolationVerificationService>();
+
 builder.Services.AddScoped<BTech.Repositories.Interfaces.ISubscriptionRepository, BTech.Repositories.Implementations.SubscriptionRepository>();
 builder.Services.AddScoped<BTech.Services.Interfaces.ISubscriptionService, BTech.Services.Implementations.SubscriptionService>();
 builder.Services.AddDbContext<ApplicationDbContext>(
-    options =>
+    (sp, options) =>
     {
-        options.UseMySql(
-            connectionString,
-            ServerVersion.AutoDetect(connectionString));
+        var connStr = sp.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>()
+            .GetMasterOrTenantConnectionString();
+        options.UseMySql(connStr, serverVersion);
     });
 
 
@@ -172,11 +196,11 @@ builder.Services.AddDbContext<ApplicationDbContext>(
 // ============================================================
 
 builder.Services.AddDbContext<AppDbContext>(
-    options =>
+    (sp, options) =>
     {
-        options.UseMySql(
-            connectionString,
-            ServerVersion.AutoDetect(connectionString));
+        var connStr = sp.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>()
+            .GetMasterOrTenantConnectionString();
+        options.UseMySql(connStr, serverVersion);
     });
 
 
@@ -261,6 +285,48 @@ builder.Services
                 ClockSkew =
                     TimeSpan.Zero
             };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async ctx =>
+            {
+                var settings = ctx.HttpContext.RequestServices
+                    .GetRequiredService<Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings>>()
+                    .Value;
+                if (!settings.Enabled)
+                {
+                    return;
+                }
+
+                var principal = ctx.Principal;
+                if (principal is null)
+                {
+                    ctx.Fail("Invalid security principal.");
+                    return;
+                }
+
+                var isSuperAdmin = principal.Claims.Any(c =>
+                    c.Type == System.Security.Claims.ClaimTypes.Role &&
+                    string.Equals(BTech.Services.CanonicalRoleCode.Normalize(c.Value), "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase));
+                if (isSuperAdmin)
+                {
+                    return;
+                }
+
+                var collegeClaim = principal.FindFirst("collegeId")?.Value;
+                if (!long.TryParse(collegeClaim, out var collegeId) || collegeId <= 0)
+                {
+                    ctx.Fail("Missing or invalid collegeId claim.");
+                    return;
+                }
+
+                var catalog = ctx.HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantCatalogService>();
+                var tenant = await catalog.GetTenantByCollegeIdAsync(collegeId, ctx.HttpContext.RequestAborted);
+                if (tenant is null || !tenant.IsActive)
+                {
+                    ctx.Fail("College tenant is inactive or not provisioned.");
+                }
+            }
+        };
     });
 
 
@@ -889,6 +955,13 @@ builder.Services.AddScoped<BTech.UserAccess.UserAccessService>();
 
 var app = builder.Build();
 
+if (BTech.MultiTenancy.MultiTenancyCliRunner.HasCliCommand(args))
+{
+    var exitCode = await BTech.MultiTenancy.MultiTenancyCliRunner.RunAsync(app.Services, args);
+    Environment.ExitCode = exitCode;
+    return;
+}
+
 // Report the actual runtime database and prerequisite state without exposing secrets.
 var runtimeDb = new MySqlConnector.MySqlConnectionStringBuilder(connectionString);
 app.Logger.LogInformation("CMS runtime. Build={Build}, Environment={Environment}, Server={Server}, Port={Port}, Database={Database}, SmtpHostConfigured={SmtpHostConfigured}, SmtpCredentialsConfigured={SmtpCredentialsConfigured}",
@@ -977,6 +1050,8 @@ app.UseCors("AllowFrontend");
 // ============================================================
 
 app.UseAuthentication();
+
+app.UseMiddleware<BTech.MultiTenancy.TenantResolutionMiddleware>();
 
 // Accounts issued a temporary password may only change it or refresh their
 // token until the password has been changed. Existing APIs are otherwise untouched.

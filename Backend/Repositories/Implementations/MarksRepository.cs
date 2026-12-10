@@ -22,21 +22,19 @@ public sealed class MarksRepository : IMarksRepository
                     column.Replace("_", string.Empty), StringComparison.OrdinalIgnoreCase))!));
     }
 
-    private readonly IConfiguration _configuration;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger<MarksRepository> _logger;
 
-    public MarksRepository(IConfiguration configuration, ILogger<MarksRepository> logger)
+    public MarksRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, ILogger<MarksRepository> logger)
     {
-        _configuration = configuration;
+        _tenantConnections = tenantConnections;
         _logger = logger;
     }
 
     private MySqlConnection CreateConnection()
     {
-        var cs = _configuration.GetConnectionString("DefaultConnection");
-        if (string.IsNullOrWhiteSpace(cs))
-            throw new InvalidOperationException("DefaultConnection is missing from appsettings.json.");
-        return new MySqlConnection(cs);
+        
+        return _tenantConnections.CreateConnection();
     }
 
     private static CommandDefinition Cmd(string name, object? args = null, MySqlTransaction? tx = null)

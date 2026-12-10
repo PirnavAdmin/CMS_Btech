@@ -1,12 +1,12 @@
 import { requestEffectiveAccess } from '../auth/accessRequests.js'
 import { canSelectCollege } from '../auth/collegeAuthorization.js'
 import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import academicService, { filterActiveOnly } from '../services/academicService'
 import eventBus, { ERP_EVENTS } from '../services/eventBus'
 import { getActiveAcademicYears } from '../utils/academicYearUtils'
 import { createCollegeScope, selectedCollegeId as storedCollegeId } from '../utils/collegeScope'
-import { getAccessToken, getAuthSessionVersion, getUserCollegeId, getUserRole, subscribeAuthSession } from '../auth/auth'
+import { getAccessToken, getSessionRevision, getUserCollegeId, getUserRole } from '../auth/auth'
 
 const CONTEXT_STORAGE_KEY = 'pirnav_academic_context'
 
@@ -65,12 +65,7 @@ const saveStoredContext = (collegeId, academicYearId) => {
   } catch {}
 }
 
-export function AcademicProvider({ children }) {
-  const version = useSyncExternalStore(subscribeAuthSession, getAuthSessionVersion, getAuthSessionVersion)
-  return <AcademicSessionProvider key={version}>{children}</AcademicSessionProvider>
-}
-
-const AcademicSessionProvider = ({ children }) => {
+export const AcademicProvider = ({ children }) => {
   const [colleges, setColleges] = useState([])
   const [academicYears, setAcademicYears] = useState([])
   const [departments, setDepartments] = useState([])
@@ -93,15 +88,18 @@ const AcademicSessionProvider = ({ children }) => {
     let requestedCollegeId = storedCollegeId()
     let loadingResource = 'account access (GET /api/auth/me/access)'
     const requestId = ++hierarchyRequest.current
-    const requestToken = getAccessToken()
+    const revision = getSessionRevision()
     try {
       setLoading(true)
       setError(null)
       setCollegeAccessSnapshot(null)
       setAcademicYears([]); setDepartments([]); setCourses([]); setBranches([]); setSemesters([]); setSections([])
-      if (!requestToken) throw new Error('Sign in to load college access.')
+      if (!getAccessToken()) {
+        setCollegeAuthorization(null)
+        return
+      }
       const authorization = await requestEffectiveAccess()
-      if (requestId !== hierarchyRequest.current || getAccessToken() !== requestToken) return
+      if (requestId !== hierarchyRequest.current || getSessionRevision() !== revision) return
       setCollegeAuthorization(authorization)
       // Resolve the college before requesting any college-scoped resources.
       const assignedCollege = authorization.isSuperAdmin === true ? '' : String(authorization.primaryCollegeId ?? authorization.collegeId ?? '')
@@ -139,7 +137,7 @@ const AcademicSessionProvider = ({ children }) => {
           }
         }
       }
-      if (requestId !== hierarchyRequest.current || storedCollegeId() !== requestedCollegeId || getAccessToken() !== requestToken) return
+      if (requestId !== hierarchyRequest.current || storedCollegeId() !== requestedCollegeId || getSessionRevision() !== revision) return
       if (cols?.loadError) throw new Error('College details could not be loaded. Please retry.')
       const safeColleges = (cols || [])
         .filter(row => canSelectCollege(authorization, row.id ?? row.collegeId, getUserCollegeId()) && (!assignedCollege || String(row.id ?? row.collegeId) === assignedCollege))
@@ -169,8 +167,8 @@ const AcademicSessionProvider = ({ children }) => {
       setSelectedCollegeId(initialCollegeId)
       loadingResource = 'college account access (GET /api/auth/me/access)'
       const scopedAccess = initialCollegeId && String(authorization.collegeId ?? '') !== initialCollegeId ? await requestEffectiveAccess(initialCollegeId) : authorization
-      if (requestId !== hierarchyRequest.current || storedCollegeId() !== requestedCollegeId || getAccessToken() !== requestToken) return
-      setCollegeAccessSnapshot({ token: requestToken, collegeId: initialCollegeId, value: scopedAccess })
+      if (requestId !== hierarchyRequest.current || storedCollegeId() !== requestedCollegeId || getSessionRevision() !== revision) return
+      setCollegeAccessSnapshot({ revision, collegeId: initialCollegeId, value: scopedAccess })
       const hasModuleView = moduleKey => authorization.isSuperAdmin === true || authorization.permissions?.[moduleKey]?.view !== false
       const results = await Promise.allSettled([
         hasModuleView('academic_years') ? academicService.getAcademicYears(false) : Promise.resolve([]),
@@ -182,7 +180,7 @@ const AcademicSessionProvider = ({ children }) => {
       ])
       const [years, depts, crss, brns, sems, secs] = results.map(result =>
         result.status === 'fulfilled' ? result.value : Object.assign([], { loadError: true }))
-      if (requestId !== hierarchyRequest.current || getAccessToken() !== requestToken) return
+      if (requestId !== hierarchyRequest.current || getSessionRevision() !== revision) return
 
       if (storedCollegeId() !== requestedCollegeId) return
 
@@ -231,7 +229,7 @@ const AcademicSessionProvider = ({ children }) => {
       // Persist validated context
       saveStoredContext(resolvedColId, resolvedYearId)
     } catch (err) {
-      if (getAccessToken() !== requestToken) return
+      if (getSessionRevision() !== revision) return
       if (storedCollegeId() !== requestedCollegeId) return
       if (requestId !== hierarchyRequest.current) return
       const status = Number(err.status ?? err.response?.status)
@@ -252,8 +250,7 @@ const AcademicSessionProvider = ({ children }) => {
   }, [])
 
   useEffect(() => {
-    if (getAccessToken()) loadHierarchy()
-    else setLoading(false)
+    loadHierarchy()
     const unsubscribe = eventBus.subscribe(ERP_EVENTS.ACADEMIC_UPDATED, () => {
       academicService.clearCache()
       loadHierarchy()
@@ -315,16 +312,16 @@ const AcademicSessionProvider = ({ children }) => {
     const colId = String(newCollegeId ?? '')
     if (!collegeAuthorization || !canSelectCollege(collegeAuthorization, colId, getUserCollegeId()) || !filterActiveOnly(colleges).some(row => String(row.id ?? row.collegeId) === colId)) throw new Error('An active authorized college assignment is required.')
     const changeId = ++contextChangeRequest.current
-    const changeToken = getAccessToken()
+    const revision = getSessionRevision()
     const verifiedAccess = await requestEffectiveAccess(colId)
-    if (changeId !== contextChangeRequest.current || changeToken !== getAccessToken()) return { success: false, cancelled: true }
+    if (changeId !== contextChangeRequest.current || revision !== getSessionRevision()) return { success: false, cancelled: true }
     const collegeChanged = colId !== String(readStoredContext().collegeId || '')
     const yrId = collegeChanged ? '' : String(newAcademicYearId ?? '')
     if (yrId && !academicYears.some(row => String(row.id ?? row.academicYearId) === yrId)) throw new Error('Select an academic year belonging to the current college.')
 
     hierarchyRequest.current++
     setLoading(true)
-    setCollegeAccessSnapshot({ token: getAccessToken(), collegeId: colId, value: verifiedAccess })
+    setCollegeAccessSnapshot({ revision, collegeId: colId, value: verifiedAccess })
     setSelectedCollegeId(colId)
     if (collegeChanged) { setAcademicYears([]); setDepartments([]); setCourses([]); setBranches([]); setSemesters([]); setSections([]) }
     setSelectedAcademicYearId(yrId)
@@ -399,7 +396,7 @@ const AcademicSessionProvider = ({ children }) => {
     scopeRecords,
     isSuperAdmin: collegeAuthorization?.isSuperAdmin === true,
     assignedCollegeId: collegeAuthorization?.isSuperAdmin === true ? null : String(collegeAuthorization?.primaryCollegeId ?? collegeAuthorization?.collegeId ?? ''),
-    collegeAccess: collegeAccessSnapshot?.token === getAccessToken() && collegeAccessSnapshot?.collegeId === selectedCollegeId ? collegeAccessSnapshot.value : null,
+    collegeAccess: collegeAccessSnapshot?.revision === getSessionRevision() && collegeAccessSnapshot?.collegeId === selectedCollegeId ? collegeAccessSnapshot.value : null,
     loading,
     error,
     isContextReady,

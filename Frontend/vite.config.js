@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const baseUrl = (env.VITE_API_BASE_URL || 'https://stories-moderator-solo-forbes.trycloudflare.com').trim().replace(/\/+$/, '')
+  const baseUrl = (env.VITE_API_BASE_URL || 'https://jesus-cities-effective-helpful.trycloudflare.com').trim().replace(/\/+$/, '')
 
   const secureApiProxy = !/^https:\/\/localhost(?::|\/|$)/i.test(baseUrl)
   return {
@@ -46,6 +46,7 @@ export default defineConfig(({ mode }) => {
       'src/components/**/*.vitest.test.{js,jsx}',
       'src/pages/academic-structure/**/*.vitest.test.{js,jsx}',
       'src/pages/admin-management/**/*.vitest.test.{js,jsx}',
+      'src/pages/platform/**/*.vitest.test.{js,jsx}',
       'src/config/**/*.vitest.test.{js,jsx}',
       'src/features/faculty/**/*.vitest.test.{js,jsx}',
       'src/pages/semester-management/**/*.vitest.test.{js,jsx}',

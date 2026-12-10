@@ -6,7 +6,7 @@ using MySqlConnector;
 
 namespace BTech.Repositories.Implementations;
 
-public sealed class SubscriptionRepository(IConfiguration configuration) : ISubscriptionRepository
+public sealed class SubscriptionRepository(BTech.MultiTenancy.IMasterConnectionFactory masterConnections) : ISubscriptionRepository
 {
     public Task<SubscriptionRecord> UpdateAsync(long id, SaveSubscriptionDto request,
         long actorId, string traceId, CancellationToken cancellationToken) =>
@@ -36,8 +36,7 @@ public sealed class SubscriptionRepository(IConfiguration configuration) : ISubs
     private async Task<T> ExecuteAsync<T>(string procedure, object parameters,
         Func<MySqlConnection, CommandDefinition, Task<T>> execute, CancellationToken cancellationToken)
     {
-        await using var db = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
-        await db.OpenAsync(cancellationToken);
+        await using var db = await masterConnections.OpenConnectionAsync(cancellationToken);
         await using var transaction = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var command = new CommandDefinition(procedure, parameters, transaction,
             commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken);

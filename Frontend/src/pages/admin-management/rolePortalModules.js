@@ -1,8 +1,4 @@
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
-import { permissionModuleForScreen } from '../../auth/screenPermissions.js'
-import { facultyRoutes } from '../../features/faculty/routeConfig.js'
-import { studentNavigation } from '../../components/portals/portalNavigation.js'
-import { SYSTEM_MODULES } from './systemPermissionModules.js'
 
 const PORTAL_CATALOG_META = {
   dashboard: {
@@ -141,7 +137,7 @@ const buildPortalList = (entries) =>
     ...(description ? { description } : {}),
   }))
 
-const studentModuleOverrides = buildPortalList([
+export const STUDENT_PORTAL_MODULES = buildPortalList([
   { id: 'dashboard', category: 'Student Portal — Overview & Profile', name: 'Dashboard' },
   { id: 'my_profile', category: 'Student Portal — Overview & Profile', name: 'My Profile & Password Setup' },
   { id: 'notifications', category: 'Student Portal — Overview & Profile', name: 'Announcements & Notices' },
@@ -157,7 +153,7 @@ const studentModuleOverrides = buildPortalList([
   { id: 'library', category: 'Student Portal — Finance & Campus Services', name: 'Library' },
 ])
 
-const facultyModuleOverrides = buildPortalList([
+export const FACULTY_PORTAL_MODULES = buildPortalList([
   { id: 'dashboard', category: 'Faculty Portal — Workspace', name: 'Dashboard' },
   { id: 'my_profile', category: 'Faculty Portal — Workspace', name: 'My Profile' },
   { id: 'notifications', category: 'Faculty Portal — Workspace', name: 'Notifications' },
@@ -176,30 +172,6 @@ const facultyModuleOverrides = buildPortalList([
   { id: 'meetings_events', category: 'Faculty Portal — Campus & Coordination', name: 'Meetings & Events' },
   { id: 'placement', category: 'Faculty Portal — Campus & Coordination', name: 'Placement Coordination' },
 ])
-
-function portalModules(screens, overrides, catalog, category) {
-  const modules = new Map(overrides.map(module => [module.id, module]))
-  const catalogById = new Map(catalog.map(module => [module.id, module]))
-  for (const route of screens) {
-    const id = permissionModuleForScreen(route.path)
-    const registered = catalogById.get(id)
-    if (!registered || modules.has(id)) continue
-    modules.set(id, {
-      ...registered,
-      name: route.title,
-      category,
-      description: route.description ?? registered.description,
-    })
-  }
-  return [...modules.values()]
-}
-
-const studentScreens = studentNavigation.map(([screen, title]) => ({ path: `/student-portal/${screen}`, title }))
-const facultyPortalModules = catalog => portalModules(facultyRoutes, facultyModuleOverrides, catalog, 'Faculty Portal — Campus & Coordination')
-const studentPortalModules = catalog => portalModules(studentScreens, studentModuleOverrides, catalog, 'Student Portal — Academics')
-
-export const FACULTY_PORTAL_MODULES = facultyPortalModules(SYSTEM_MODULES)
-export const STUDENT_PORTAL_MODULES = studentPortalModules(SYSTEM_MODULES)
 
 export const LIBRARIAN_PORTAL_MODULES = buildPortalList([
   { id: 'dashboard', category: 'Library Portal — Workspace', name: 'Dashboard' },
@@ -230,7 +202,9 @@ export const LAB_ASSISTANT_PORTAL_MODULES = [
   .concat(buildPortalList([{ id: 'faculty_attendance', category: 'Lab Assistant Portal', name: 'My Attendance',
     description: 'View personal attendance, check in, and check out.' },
     { id: 'faculty_leaves', category: 'Lab Assistant Portal', name: 'Leave Management',
-      description: 'View balances, apply for leave, and cancel pending requests.' }]))
+      description: 'View balances, apply for leave, and cancel pending requests.' },
+    { id: 'notifications', category: 'Lab Assistant Portal', name: 'Announcements',
+      description: 'View official notices and circulars in the Staff Portal.' }]))
 
 export const modulePermissionKey = (module) => module.permissionKey || module.id
 
@@ -254,10 +228,10 @@ export const resolvePortalScopeKey = (role) => {
   return 'admin'
 }
 
-export const getRoleEligibleModules = (role, catalog = SYSTEM_MODULES) => {
+export const getRoleEligibleModules = (role, catalog) => {
   const scope = resolvePortalScopeKey(role)
-  if (scope === 'student') return studentPortalModules(catalog)
-  if (scope === 'faculty') return facultyPortalModules(catalog)
+  if (scope === 'student') return STUDENT_PORTAL_MODULES
+  if (scope === 'faculty') return FACULTY_PORTAL_MODULES
   if (scope === 'librarian') return LIBRARIAN_PORTAL_MODULES
   if (scope === 'lab-assistant') return LAB_ASSISTANT_PORTAL_MODULES
   return catalog

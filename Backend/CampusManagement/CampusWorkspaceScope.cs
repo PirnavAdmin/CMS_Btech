@@ -23,7 +23,7 @@ public sealed record CampusWorkspaceScope(long CollegeId, long CampusId)
 
 public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfiguration config)
 {
-    public async Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(HttpContext context, BTech.MultiTenancy.ITenantConnectionFactory tenantConnections)
     {
         var endpoint = context.GetEndpoint();
         var action = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>();
@@ -67,7 +67,7 @@ public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfigurati
             throw new ContractException(400, "INVALID_CAMPUS", "X-Campus-Id must be one positive integer.");
 
         var collegeId = CollegeDataScope.Resolve(context, required: true)!.Value;
-        await using var db = new MySqlConnection(config.GetConnectionString("DefaultConnection"));
+        await using var db = tenantConnections.CreateConnection();
         var permitted = await db.ExecuteScalarAsync<int>(new CommandDefinition(
             "sp_campus_workspace_can_access", new
             {

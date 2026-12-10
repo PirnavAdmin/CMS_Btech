@@ -6,9 +6,9 @@ using MySqlConnector;
 
 namespace BTech.Repositories.Implementations;
 
-public sealed class SyllabusRepository(IConfiguration configuration) : ISyllabusRepository
+public sealed class SyllabusRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) : ISyllabusRepository
 {
-    private MySqlConnection Connect() => new(configuration.GetConnectionString("DefaultConnection"));
+    private MySqlConnection Connect() => tenantConnections.CreateConnection();
 
     private const string Visibility = """
         s.college_id = @CollegeId AND (

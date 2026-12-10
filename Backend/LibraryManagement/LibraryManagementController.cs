@@ -13,7 +13,7 @@ public sealed class LibraryManagementController : ControllerBase
 {
     private readonly LibraryStore _store;
     private readonly ILogger<LibraryManagementController> _logger;
-    public LibraryManagementController(IConfiguration configuration, ILogger<LibraryManagementController> logger)
+    public LibraryManagementController(BTech.MultiTenancy.ITenantConnectionFactory configuration, ILogger<LibraryManagementController> logger)
     { _store = new LibraryStore(configuration); _logger = logger; }
 
     private long College(long requested)
@@ -154,7 +154,7 @@ public sealed class LibraryManagementController : ControllerBase
             ? "i.issue_id,i.book_id,i.issue_date,i.due_date,i.return_date,i.status,b.author"
             : "i.*,COALESCE(s.student_code,f.faculty_code) AS member_code,COALESCE(s.full_name,f.faculty_name) AS member_name";
         return await _store.Query($"""
-            SELECT {columns},b.title,{(studentView ? "" : "b.author,")}b.accession_no,
+            SELECT {columns},b.title,b.accession_no,
             CASE WHEN i.status='ISSUED' AND i.due_date<CURDATE() THEN 'OVERDUE' ELSE i.status END AS effective_status,
             CASE WHEN i.status IN ('ISSUED','OVERDUE','RETURNED') THEN GREATEST(DATEDIFF(COALESCE(i.return_date,CURDATE()),i.due_date),0) ELSE 0 END AS overdue_days
             FROM library_issues i
@@ -210,7 +210,7 @@ public sealed class LibraryManagementController : ControllerBase
               CASE WHEN f.status='WAIVED' THEN 0 ELSE f.fine_amount-f.paid_amount END AS balance
             FROM library_fines f JOIN library_issues i ON i.issue_id=f.issue_id AND i.college_id=f.college_id
             WHERE f.college_id=@collegeId AND COALESCE(i.member_type,'Student')='Faculty'
-              AND COALESCE(i.profile_id,i.faculty_id)=@facultyId
+              AND COALESCE(i.faculty_id,i.profile_id)=@facultyId
             ORDER BY f.fine_id DESC LIMIT @pageSize OFFSET @offset
             """, new { collegeId = scopedCollegeId, facultyId, pageSize, offset = (page - 1) * pageSize });
     });

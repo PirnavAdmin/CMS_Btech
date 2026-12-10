@@ -25,7 +25,6 @@ public sealed class ModulePermissionMiddleware
     public const string SuperAdminItem = "AcademicYearAuthorization.IsSuperAdmin";
 
     private readonly RequestDelegate _next;
-    private readonly string _connectionString;
     private readonly ILogger<ModulePermissionMiddleware> _logger;
 
     private static readonly HashSet<string> StudentModules = new(StringComparer.OrdinalIgnoreCase)
@@ -37,12 +36,14 @@ public sealed class ModulePermissionMiddleware
     public ModulePermissionMiddleware(RequestDelegate next, IConfiguration configuration, ILogger<ModulePermissionMiddleware> logger)
     {
         _next = next;
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
         _logger = logger;
     }
 
-    public async Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(
+        HttpContext context,
+        BTech.MultiTenancy.ITenantContext tenantContext,
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+        BTech.MultiTenancy.IMasterConnectionFactory masterConnections)
     {
         var endpoint = context.GetEndpoint();
         if (endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() != null)
@@ -91,7 +92,7 @@ public sealed class ModulePermissionMiddleware
 
 
         var action = portalDownload ? "view" : ResolveAction(context.Request.Method, path);
-        if (!await AuthorizeAsync(context, path, module, userId, selectedAcademicCollege, action))
+        if (!await AuthorizeAsync(context, path, module, userId, selectedAcademicCollege, action, tenantContext, tenantConnections, masterConnections))
             return;
 
         // Existing services read collegeId from the principal. Use the verified request
@@ -108,13 +109,43 @@ public sealed class ModulePermissionMiddleware
     }
 
     private async Task<bool> AuthorizeAsync(HttpContext context, string path, string? module,
-        long userId, long? selectedAcademicCollege, string action)
+        long userId, long? selectedAcademicCollege, string action,
+        BTech.MultiTenancy.ITenantContext tenantContext,
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+        BTech.MultiTenancy.IMasterConnectionFactory masterConnections)
     {
         var dependency = "database-connection";
+        string activeConnectionString = string.Empty;
         try
         {
-            await using var connection = new MySqlConnection(_connectionString);
-            await connection.OpenAsync(context.RequestAborted);
+            var claimIsSuperAdmin = context.User.Claims.Any(c =>
+                c.Type == ClaimTypes.Role &&
+                string.Equals(CanonicalRoleCode.Normalize(c.Value), "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase));
+
+            if (claimIsSuperAdmin)
+            {
+                activeConnectionString = masterConnections.GetConnectionString();
+                await using var masterConn = await masterConnections.OpenConnectionAsync(context.RequestAborted);
+                dependency = "super-admin/super_admins";
+                var activeSuperAdmin = await masterConn.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT COUNT(*) FROM super_admins WHERE super_admin_id=@userId AND status=1 AND deleted_at IS NULL;",
+                    new { userId }, cancellationToken: context.RequestAborted));
+                if (activeSuperAdmin == 1)
+                {
+                    var saRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SUPER_ADMIN" };
+                    context.Items[ActiveRolesItem] = saRoles;
+                    context.Items[SuperAdminItem] = true;
+                    context.Items[CurrentCollegeItem] = tenantContext.CollegeId;
+                    context.Items[AssignedCollegeItem] = tenantContext.CollegeId;
+                    return true;
+                }
+
+                await Deny(context, StatusCodes.Status401Unauthorized, "The Super Admin account is inactive or no longer exists.");
+                return false;
+            }
+
+            activeConnectionString = tenantConnections.GetConnectionString();
+            await using var connection = await tenantConnections.OpenConnectionAsync(context.RequestAborted);
             dependency = "active-account/users";
             var collegeId = await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
                 "SELECT college_id FROM users WHERE user_id=@userId AND status=1 AND deleted_at IS NULL LIMIT 1;",
@@ -288,13 +319,6 @@ public sealed class ModulePermissionMiddleware
                 module == "colleges" && action == "view" &&
                 IsCollegeMetadataRead(context.Request.Method, path))
                 granted = 1;
-            // Faculty can read their own loans through a controller that resolves
-            // the active faculty record from the authenticated user and enforces
-            // college scope. This does not grant access to library management APIs.
-            if (roleCodes.Contains("FACULTY") && module == "library" &&
-                HttpMethods.IsGet(context.Request.Method) &&
-                path.Equals("/api/v1/library/my-issues", StringComparison.OrdinalIgnoreCase))
-                granted = 1;
             if (roleCodes.Contains("LIBRARIAN") && module == "library")
                 granted = 1;
             if (granted != 1)
@@ -328,7 +352,7 @@ public sealed class ModulePermissionMiddleware
         }
         catch (MySqlException ex)
         {
-            throw new AuthorizationDependencyException(ex, dependency, _connectionString);
+            throw new AuthorizationDependencyException(ex, dependency, activeConnectionString);
         }
     }
 

@@ -6,11 +6,11 @@ using MySqlConnector;
 
 namespace BTech.Repositories.Implementations;
 
-public sealed class LabAssistantRepository(IConfiguration configuration) : ILabAssistantRepository
+public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) : ILabAssistantRepository
 {
     public async Task<T> WithScopeAsync<T>(long college, long actor, Func<DbConnection, LabAssistantScope, Task<T>> action, CancellationToken ct)
     {
-        await using var db = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var db = tenantConnections.CreateConnection();
         await db.OpenAsync(ct);
         var rooms = await AssignedRooms(db, new { college, actor });
         return await action(db, new LabAssistantScope(college, actor, rooms.ToArray()));
@@ -24,11 +24,6 @@ public sealed class LabAssistantRepository(IConfiguration configuration) : ILabA
 
     public Task<IEnumerable<LabEquipmentDto>> Equipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.QueryAsync<LabEquipmentDto>(new CommandDefinition("CALL sp_lab_equipment(@CollegeId, @RoomIdsJson)", parameters, tx));
-    public Task<long> InsertEquipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
-    db.ExecuteScalarAsync<long>(new CommandDefinition(
-        "INSERT INTO lab_equipment (college_id, classroom_id, asset_code, name, brand, model, serial, quantity) " +
-        "VALUES (@CollegeId, @ClassroomId, @AssetCode, @Name, @Brand, @Model, @Serial, @Quantity); " +
-        "SELECT LAST_INSERT_ID();", parameters, tx));
 
     public Task<IEnumerable<LabStockDto>> Stock(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.QueryAsync<LabStockDto>(new CommandDefinition("CALL sp_lab_stock(@CollegeId, @RoomIdsJson)", parameters, tx));
