@@ -32,7 +32,7 @@ public interface ILabAssistantRepository
 
 public sealed record LabAssistantScope(long CollegeId, long UserId, long[] RoomIds)
 {
-    public string RoomIdsJson { get; } = JsonSerializer.Serialize(RoomIds);
+    public string RoomIdsJson => System.Text.Json.JsonSerializer.Serialize(RoomIds);
 }
 
 public sealed class PracticalTemplate

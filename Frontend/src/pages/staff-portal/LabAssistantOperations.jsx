@@ -134,6 +134,7 @@ export default function LabAssistantOperations({ screen, employee }) {
   const workspaceKey = `${employee?.userId || ''}:${date}:${days}`
   const [loadedKey, setLoadedKey] = useState('')
   const workspace = loadedKey === workspaceKey ? data : null
+  console.log('LAB WORKSPACE:', data)
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
