@@ -233,6 +233,22 @@ public class FacultyCreateController : ControllerBase
         _context.Faculties.Add(faculty);
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
+        var multiTenancy = HttpContext.RequestServices.GetService<Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings>>()?.Value;
+        if (multiTenancy?.Enabled == true)
+        {
+            var catalog = HttpContext.RequestServices.GetService<BTech.MultiTenancy.ITenantCatalogService>();
+            if (catalog is not null)
+            {
+                await catalog.UpsertUserDirectoryAsync(
+                    request.CollegeId,
+                    user.user_id,
+                    user.Email,
+                    user.InternalIdentifier ? null : user.EmployeeUserId,
+                    user.Mobile,
+                    request.FacultyType == "NON_TEACHING" ? "NON_TEACHING" : "FACULTY",
+                    true);
+            }
+        }
         _logger.LogInformation("Faculty created. FacultyId={FacultyId}, UserId={UserId}, CollegeId={CollegeId}, Resolution={Resolution}",
             faculty.FacultyId, user.user_id, request.CollegeId, resolution);
 

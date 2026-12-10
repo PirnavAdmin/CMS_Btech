@@ -14,7 +14,7 @@ public sealed class AnnouncementsController : ControllerBase
     private readonly ILogger<AnnouncementsController> _logger;
     private readonly IWebHostEnvironment _env;
 
-    public AnnouncementsController(IConfiguration configuration, ILogger<AnnouncementsController> logger, IWebHostEnvironment env)
+    public AnnouncementsController(BTech.MultiTenancy.ITenantConnectionFactory configuration, ILogger<AnnouncementsController> logger, IWebHostEnvironment env)
     {
         _store = new AnnouncementStore(configuration);
         _logger = logger;

@@ -13,13 +13,11 @@ namespace BTech.Controllers.V1;
 [Route("api/v1/admin/users")]
 public sealed class AdminUsersController : ControllerBase
 {
-    private readonly string _connectionString;
+    private string _connectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString();
 
     public AdminUsersController(IConfiguration configuration)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
-    }
+}
 
     private bool IsVerifiedSuperAdmin =>
         HttpContext.Items[ModulePermissionMiddleware.SuperAdminItem] is true;

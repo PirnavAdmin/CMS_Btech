@@ -29,7 +29,7 @@ public sealed class CreditManagementController : ControllerBase
     }
 
     private MySqlConnection Connection() =>
-        new(_configuration.GetConnectionString("DefaultConnection"));
+        new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
 
     // =========================================================
     // DASHBOARD

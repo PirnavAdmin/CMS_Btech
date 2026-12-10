@@ -8,10 +8,8 @@ namespace BTech.LibraryManagement;
 // auto-discovered; the module requires no changes to Program.cs or EF mappings.
 internal sealed class LibraryStore
 {
-    private readonly string _connectionString;
-    public LibraryStore(IConfiguration configuration) => _connectionString =
-        configuration.GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException("DefaultConnection is required.");
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
+    public LibraryStore(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) => _tenantConnections = tenantConnections;
 
     internal static void Require(bool condition, string message, int status = 400)
     { if (!condition) throw new LibraryApiException(status, message); }
@@ -25,7 +23,7 @@ internal sealed class LibraryStore
 
     public async Task<IReadOnlyList<dynamic>> Query(string sql, object args)
     {
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         return (await db.QueryAsync(sql, args)).AsList();
     }
@@ -38,7 +36,7 @@ internal sealed class LibraryStore
     }
     private async Task<T> Write<T>(Func<MySqlConnection, MySqlTransaction, Task<T>> operation)
     {
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         try { var result = await operation(db, tx); await tx.CommitAsync(); return result; }
@@ -108,7 +106,7 @@ internal sealed class LibraryStore
     // first requests safe and prevents duplicate default rows.
     public async Task EnsureDefaultCategories(long collegeId)
     {
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         await db.ExecuteAsync("""
             INSERT IGNORE INTO library_categories
@@ -339,7 +337,7 @@ internal sealed class LibraryStore
     {
         try
         {
-            await using var db = new MySqlConnection(_connectionString);
+            await using var db = _tenantConnections.CreateConnection();
             await db.OpenAsync();
             await db.ExecuteAsync("""
                 CREATE TABLE IF NOT EXISTS library_authors_publishers (
@@ -753,7 +751,7 @@ internal sealed class LibraryStore
     public async Task<object> StockVerification(long collegeId)
     {
         await EnsureMissingTablesExist(collegeId);
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         var counts = await db.QuerySingleOrDefaultAsync("""
             SELECT
@@ -788,7 +786,7 @@ internal sealed class LibraryStore
 
     public async Task<object> GetReportsSummary(long collegeId)
     {
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         var books = await db.QuerySingleOrDefaultAsync("""
             SELECT COUNT(book_id) AS totalBooks, COALESCE(SUM(total_copies), 0) AS totalCopies, COALESCE(SUM(available_copies), 0) AS availableCopies
@@ -833,7 +831,7 @@ internal sealed class LibraryStore
     public async Task<object> GetMostBorrowedBooks(long collegeId, string? from, string? to, int limit)
     {
         limit = Math.Clamp(limit, 1, 100);
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         return await db.QueryAsync("""
             SELECT b.book_id AS bookId, b.title AS bookTitle, b.author, c.category_name AS category,
@@ -853,7 +851,7 @@ internal sealed class LibraryStore
     public async Task<object> GetOverdueReport(long collegeId, int page, int pageSize)
     {
         Require(page >= 1 && pageSize is >= 1 and <= 200, "page must be >= 1 and pageSize must be 1–200.");
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         var where = """
             WHERE i.college_id=@collegeId
@@ -888,7 +886,7 @@ internal sealed class LibraryStore
     public async Task<object> ListStudentDirectoryAsync(long collegeId, string? search, string? statusFilter, int page, int pageSize)
     {
         await EnsureMissingTablesExist(collegeId);
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
 
         var cleanSearch = Optional(search);
@@ -956,7 +954,7 @@ internal sealed class LibraryStore
     public async Task<object> ListFacultyDirectoryAsync(long collegeId, string? search, string? statusFilter, int page, int pageSize)
     {
         await EnsureMissingTablesExist(collegeId);
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
 
         var cleanSearch = Optional(search);
@@ -1020,7 +1018,7 @@ internal sealed class LibraryStore
     public async Task<object> ListMembershipsAsync(long collegeId, string? memberType, string? status, string? search, int page, int pageSize)
     {
         await EnsureMissingTablesExist(collegeId);
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
 
         var cleanType = string.IsNullOrWhiteSpace(memberType) ? null : NormalizeMemberType(memberType);
@@ -1077,7 +1075,7 @@ internal sealed class LibraryStore
     public async Task<dynamic> GetMembershipAsync(long collegeId, long membershipId)
     {
         await EnsureMissingTablesExist(collegeId);
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         var row = await db.QuerySingleOrDefaultAsync("""
             SELECT m.membership_id AS membershipId,
@@ -1126,7 +1124,7 @@ internal sealed class LibraryStore
     {
         var normalizedType = NormalizeMemberType(memberType);
         await EnsureMissingTablesExist(collegeId);
-        await using var db = new MySqlConnection(_connectionString);
+        await using var db = _tenantConnections.CreateConnection();
         await db.OpenAsync();
         var membershipId = await db.QuerySingleOrDefaultAsync<long?>("""
             SELECT membership_id

@@ -8,7 +8,7 @@ using MySqlConnector;
 namespace BTech.CampusManagement;
 
 [ApiController, Authorize, Route("api/v1/campus-workspace")]
-public sealed class CampusWorkspaceController(IConfiguration config) : ControllerBase
+public sealed class CampusWorkspaceController(IConfiguration config, BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) : ControllerBase
 {
     [HttpGet("campuses")]
     public async Task<IActionResult> GetCampuses([FromQuery] long? collegeId, CancellationToken cancellationToken)
@@ -16,7 +16,7 @@ public sealed class CampusWorkspaceController(IConfiguration config) : Controlle
         if (!config.GetValue<bool>("CampusWorkspace:Enabled"))
             throw new ContractException(409, "CAMPUS_WORKSPACE_DISABLED", "Campus workspace is disabled on this backend.");
         var selectedCollegeId = CollegeDataScope.Resolve(HttpContext, collegeId, required: true)!.Value;
-        await using var connection = new MySqlConnection(config.GetConnectionString("DefaultConnection"));
+        await using var connection = await tenantConnections.OpenConnectionForCollegeAsync(selectedCollegeId, cancellationToken);
         var campuses = await connection.QueryAsync<CampusOption>(new CommandDefinition(
             "sp_campus_workspace_options", new
             {

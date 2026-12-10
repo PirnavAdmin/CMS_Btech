@@ -17,7 +17,7 @@ public sealed class StudentExaminationsController(IConfiguration configuration) 
 
         var userId = CollegeDataScope.Actor(HttpContext);
         var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
-        await using var connection = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var connection = new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         await connection.OpenAsync(cancellationToken);
         var studentIds = (await connection.QueryAsync<long>(new CommandDefinition("""
             SELECT student_id

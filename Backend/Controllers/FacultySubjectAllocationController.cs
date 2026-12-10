@@ -12,11 +12,11 @@ public sealed class FacultySubjectAllocationController : ControllerBase
     private readonly ILogger<FacultySubjectAllocationController> _logger;
 
     public FacultySubjectAllocationController(
-        IConfiguration configuration,
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
         ILogger<FacultySubjectAllocationController> logger)
     {
         _repository =
-            new FacultySubjectAllocationRepository(configuration);
+            new FacultySubjectAllocationRepository(tenantConnections);
 
         _logger = logger;
     }

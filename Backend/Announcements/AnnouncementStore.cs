@@ -12,7 +12,7 @@ namespace BTech.Announcements;
 /// </summary>
 internal sealed class AnnouncementStore
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private static readonly SemaphoreSlim SchemaGate = new(1, 1);
     private static volatile bool _schemaReady;
 
@@ -64,9 +64,8 @@ internal sealed class AnnouncementStore
         ["cancelled"] = "ARCHIVED",
     };
 
-    public AnnouncementStore(IConfiguration configuration) =>
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is required.");
+    public AnnouncementStore(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) =>
+        _tenantConnections = tenantConnections;
 
     private static void Require(bool condition, string message, string code = "INVALID_ANNOUNCEMENT", int status = 400)
     {
@@ -75,7 +74,7 @@ internal sealed class AnnouncementStore
 
     private async Task<MySqlConnection> OpenAsync(CancellationToken ct)
     {
-        var db = new MySqlConnection(_connectionString);
+        var db = _tenantConnections.CreateConnection();
         await db.OpenAsync(ct);
         await EnsureSchemaAsync(db, ct);
         return db;

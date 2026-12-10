@@ -47,7 +47,7 @@ public sealed class StudentTimetableBreaksController(IConfiguration configuratio
 
         var first = firstDay.ToDateTime(TimeOnly.MinValue);
         var last = first.AddDays(6);
-        await using var connection = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var connection = new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         var timetables = (await connection.QueryAsync<PublishedTimetable>(new CommandDefinition("""
             SELECT t.timetable_id AS TimetableId, t.effective_from AS EffectiveFrom,
                    t.effective_to AS EffectiveTo, t.published_at AS PublishedAt, p.planning AS Planning

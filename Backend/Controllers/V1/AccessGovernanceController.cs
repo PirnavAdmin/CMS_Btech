@@ -16,14 +16,13 @@ public sealed class AccessGovernanceController : ControllerBase
 {
     private readonly IAccessGovernanceService _service;
     private readonly ILogger<AccessGovernanceController> _logger;
-    private readonly string _connectionString;
+    private string _connectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString();
 
     public AccessGovernanceController(IAccessGovernanceService service, ILogger<AccessGovernanceController> logger, IConfiguration configuration)
     {
         _service = service;
         _logger = logger;
-        _connectionString = configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("DefaultConnection is missing.");
-    }
+}
 
     [HttpGet("bootstrap")]
     [ProducesResponseType(StatusCodes.Status200OK)]

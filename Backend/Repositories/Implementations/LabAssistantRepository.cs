@@ -6,11 +6,11 @@ using MySqlConnector;
 
 namespace BTech.Repositories.Implementations;
 
-public sealed class LabAssistantRepository(IConfiguration configuration) : ILabAssistantRepository
+public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) : ILabAssistantRepository
 {
     public async Task<T> WithScopeAsync<T>(long college, long actor, Func<DbConnection, LabAssistantScope, Task<T>> action, CancellationToken ct)
     {
-        await using var db = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var db = tenantConnections.CreateConnection();
         await db.OpenAsync(ct);
         var rooms = await AssignedRooms(db, new { college, actor });
         return await action(db, new LabAssistantScope(college, actor, rooms.ToArray()));

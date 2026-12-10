@@ -7,9 +7,12 @@ namespace BTech.UserAccess;
 
 // Runs before module middleware, including for SUPER_ADMIN. Live checks prevent
 // stale JWTs from bypassing account deactivation, password reset or profile setup.
-public sealed class AccountReadinessMiddleware(RequestDelegate next, IConfiguration config)
+public sealed class AccountReadinessMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(
+        HttpContext context,
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+        BTech.MultiTenancy.IMasterConnectionFactory masterConnections)
     {
         var path=(context.Request.Path.Value??"").TrimEnd('/');
         if(!path.StartsWith("/api/",StringComparison.OrdinalIgnoreCase) || context.User.Identity?.IsAuthenticated!=true || context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>()!=null)
@@ -19,7 +22,10 @@ public sealed class AccountReadinessMiddleware(RequestDelegate next, IConfigurat
         if(path is "/api/v1/auth/login" or "/api/v1/auth/refresh" or "/api/v1/auth/forgot-password") {await next(context);return;}
         if(!long.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)??context.User.FindFirstValue("sub"),out var userId))
         {await Reject(context,401,"INVALID_IDENTITY","A valid user identity is required.");return;}
-        var user = await LoadAccountAsync(userId, context.RequestAborted);
+        var isSuperAdmin = context.User.Claims.Any(c =>
+            c.Type == ClaimTypes.Role &&
+            string.Equals(BTech.Services.CanonicalRoleCode.Normalize(c.Value), "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase));
+        var user = await LoadAccountAsync(userId, isSuperAdmin, tenantConnections, masterConnections, context.RequestAborted);
         var versionText=context.User.FindFirstValue("accessVersion");
         var version=0;if(versionText!=null && !int.TryParse(versionText,out version))version=-1;
         if(user is null || version!=user.Version){await Reject(context,401,"SESSION_INVALID","Account or session is no longer valid. Sign in again.");return;}
@@ -33,15 +39,33 @@ public sealed class AccountReadinessMiddleware(RequestDelegate next, IConfigurat
         {await Reject(context,403,"PROFILE_COMPLETION_REQUIRED","Complete your profile using PATCH /api/v1/profile or PUT /api/v1/account/profile.");return;}
         await next(context);
     }
-    private async Task<Row?> LoadAccountAsync(long userId, CancellationToken cancellationToken)
+    private async Task<Row?> LoadAccountAsync(
+        long userId,
+        bool isSuperAdmin,
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+        BTech.MultiTenancy.IMasterConnectionFactory masterConnections,
+        CancellationToken cancellationToken)
     {
-        var connectionString = config.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
+        var connectionString = isSuperAdmin
+            ? masterConnections.GetConnectionString()
+            : tenantConnections.GetConnectionString();
         var dependency = "account-readiness/database-connection";
         try
         {
             await using var connection = new MySqlConnection(connectionString);
             await connection.OpenAsync(cancellationToken);
+            if (isSuperAdmin)
+            {
+                dependency = "account-readiness/super_admins";
+                return await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
+                    """
+                    SELECT 1 AS Completed, access_version AS Version, must_change_password AS MustChange
+                    FROM super_admins
+                    WHERE super_admin_id=@userId AND status=1 AND deleted_at IS NULL
+                    LIMIT 1;
+                    """,
+                    new { userId }, cancellationToken: cancellationToken));
+            }
             dependency = "account-readiness/users.profile_completed+access_version";
             var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
                 """

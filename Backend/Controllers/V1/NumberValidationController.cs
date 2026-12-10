@@ -51,8 +51,9 @@ namespace BTech.Controllers.V1
             }
 
             var connectionString =
-                _configuration.GetConnectionString(
-                    "DefaultConnection");
+                HttpContext.RequestServices
+                    .GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>()
+                    .GetConnectionString();
 
             if (string.IsNullOrWhiteSpace(connectionString))
             {

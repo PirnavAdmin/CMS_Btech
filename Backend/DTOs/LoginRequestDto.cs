@@ -12,5 +12,8 @@ namespace BTech.DTOs
 
         // REMEMBER ME
         public bool RememberMe { get; set; }
+
+        // Optional college disambiguation when one email/mobile exists across multiple colleges
+        public long? CollegeId { get; set; }
     }
 }

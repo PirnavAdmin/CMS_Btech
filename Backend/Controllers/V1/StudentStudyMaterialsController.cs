@@ -98,7 +98,7 @@ public sealed class StudentStudyMaterialsController(
         {
             var userId = CollegeDataScope.Actor(HttpContext);
             var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
-            await using var connection = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+            await using var connection = new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
             await connection.OpenAsync(cancellationToken);
             var scope = await connection.QuerySingleOrDefaultAsync<StudentScope>(new CommandDefinition("""
                 SELECT MAX(st.student_id) AS StudentId, MAX(st.academic_year_id) AS AcademicYearId,

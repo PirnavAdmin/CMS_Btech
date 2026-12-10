@@ -9,7 +9,7 @@ namespace BTech.LibraryManagement;
 public sealed class LostBookFinesController : ControllerBase
 {
  private readonly LostBookFineStore _store;private readonly ILogger<LostBookFinesController> _log;
- public LostBookFinesController(IConfiguration configuration,ILogger<LostBookFinesController> log){_store=new(configuration);_log=log;}
+ public LostBookFinesController(BTech.MultiTenancy.ITenantConnectionFactory configuration,ILogger<LostBookFinesController> log){_store=new(configuration);_log=log;}
  private long College(long id){try{return CollegeDataScope.Resolve(HttpContext,id,required:true)!.Value;}catch(ContractException ex){throw new LibraryApiException(ex.StatusCode,ex.Message);}}
  private long Actor(){var value=User.FindFirst(ClaimTypes.NameIdentifier)?.Value??User.FindFirst("sub")?.Value??User.FindFirst("user_id")?.Value;if(!long.TryParse(value,out var id)||id<=0)throw new LibraryApiException(401,"Valid user identifier required.");return id;}
  private async Task<IActionResult> Run(Func<Task<object>> fn,int status=200){try{return StatusCode(status,new{success=true,data=await fn()});}catch(LibraryApiException ex){return StatusCode(ex.StatusCode,new{success=false,message=ex.Message});}catch(MySqlException ex) when(ex.Number is 1062 or 1451 or 1452 or 3819){return Conflict(new{success=false,message="Duplicate or invalid related record."});}catch(Exception ex){_log.LogError(ex,"Lost book fine operation failed");return StatusCode(500,new{success=false,message="Operation failed.",correlationId=HttpContext.TraceIdentifier});}}

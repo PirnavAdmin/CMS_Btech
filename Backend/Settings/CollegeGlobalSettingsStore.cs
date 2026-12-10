@@ -51,15 +51,55 @@ public sealed class AttendancePolicyUpdateRequest
     public int AttendanceEditWindowHours { get; set; }
 }
 
+public sealed class ExamPolicyRecord
+{
+    public long CollegeId { get; set; }
+    public int InternalPassPercent { get; set; } = 40;
+    public int ExternalPassPercent { get; set; } = 35;
+    public int OverallPassPercent { get; set; } = 40;
+    public string GradingScale { get; set; } = "10-Point CGPA";
+    public int MaxGraceMarks { get; set; } = 5;
+    public bool AllowSupplementaryWithBacklogs { get; set; } = true;
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public sealed class ExamPolicyUpdateRequest
+{
+    public int InternalPassPercent { get; set; }
+    public int ExternalPassPercent { get; set; }
+    public int OverallPassPercent { get; set; }
+    public string GradingScale { get; set; } = "10-Point CGPA";
+    public int MaxGraceMarks { get; set; }
+    public bool AllowSupplementaryWithBacklogs { get; set; }
+}
+
+public sealed class FeePolicyRecord
+{
+    public long CollegeId { get; set; }
+    public int LateFeeGraceDays { get; set; } = 7;
+    public decimal LateFeePerDay { get; set; } = 50m;
+    public bool AllowPartialPayment { get; set; } = true;
+    public string ReceiptFooterNote { get; set; } = "System-generated receipt. Valid without physical signature.";
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public sealed class FeePolicyUpdateRequest
+{
+    public int LateFeeGraceDays { get; set; }
+    public decimal LateFeePerDay { get; set; }
+    public bool AllowPartialPayment { get; set; }
+    public string ReceiptFooterNote { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// College-scoped MySQL persistence for Global Settings: ID/Number Series and
-/// institutional Attendance Policy thresholds.
+/// institutional Attendance, Examination, and Fee policies.
 /// </summary>
 internal sealed class CollegeGlobalSettingsStore
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private static readonly SemaphoreSlim SchemaGate = new(1, 1);
-    private static volatile bool _schemaReady;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> ReadyDatabases = new(StringComparer.OrdinalIgnoreCase);
 
     private sealed record SeriesSeed(
         string Id,
@@ -83,9 +123,8 @@ internal sealed class CollegeGlobalSettingsStore
         new("section-id", "Section ID", "Academics", "SEC", "{PREFIX}-{SEQ}", 4, 1, false, "Configurable ID format for academic sections."),
     };
 
-    public CollegeGlobalSettingsStore(IConfiguration configuration) =>
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is required.");
+    public CollegeGlobalSettingsStore(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) =>
+        _tenantConnections = tenantConnections;
 
     private static void Require(bool condition, string message, string code = "INVALID_GLOBAL_SETTING", int status = 400)
     {
@@ -94,7 +133,7 @@ internal sealed class CollegeGlobalSettingsStore
 
     private async Task<MySqlConnection> OpenAsync(CancellationToken ct)
     {
-        var db = new MySqlConnection(_connectionString);
+        var db = _tenantConnections.CreateConnection();
         await db.OpenAsync(ct);
         await EnsureSchemaAsync(db, ct);
         return db;
@@ -102,11 +141,12 @@ internal sealed class CollegeGlobalSettingsStore
 
     private static async Task EnsureSchemaAsync(MySqlConnection db, CancellationToken ct)
     {
-        if (_schemaReady) return;
+        var dbKey = db.Database ?? "default";
+        if (ReadyDatabases.ContainsKey(dbKey)) return;
         await SchemaGate.WaitAsync(ct);
         try
         {
-            if (_schemaReady) return;
+            if (ReadyDatabases.ContainsKey(dbKey)) return;
             await db.ExecuteAsync(new CommandDefinition("""
                 CREATE TABLE IF NOT EXISTS college_number_series (
                     college_id BIGINT NOT NULL,
@@ -135,8 +175,30 @@ internal sealed class CollegeGlobalSettingsStore
                     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     updated_by BIGINT NULL
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+                CREATE TABLE IF NOT EXISTS college_exam_policies (
+                    college_id BIGINT NOT NULL PRIMARY KEY,
+                    internal_pass_percent INT NOT NULL DEFAULT 40,
+                    external_pass_percent INT NOT NULL DEFAULT 35,
+                    overall_pass_percent INT NOT NULL DEFAULT 40,
+                    grading_scale VARCHAR(40) NOT NULL DEFAULT '10-Point CGPA',
+                    max_grace_marks INT NOT NULL DEFAULT 5,
+                    allow_supplementary_with_backlogs TINYINT(1) NOT NULL DEFAULT 1,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+                CREATE TABLE IF NOT EXISTS college_fee_policies (
+                    college_id BIGINT NOT NULL PRIMARY KEY,
+                    late_fee_grace_days INT NOT NULL DEFAULT 7,
+                    late_fee_per_day DECIMAL(10,2) NOT NULL DEFAULT 50.00,
+                    allow_partial_payment TINYINT(1) NOT NULL DEFAULT 1,
+                    receipt_footer_note VARCHAR(300) NOT NULL DEFAULT 'System-generated receipt. Valid without physical signature.',
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
                 """, cancellationToken: ct));
-            _schemaReady = true;
+            ReadyDatabases[dbKey] = true;
         }
         finally
         {
@@ -329,5 +391,113 @@ internal sealed class CollegeGlobalSettingsStore
         }, cancellationToken: ct));
 
         return await GetAttendancePolicyAsync(collegeId, ct);
+    }
+
+    public async Task<ExamPolicyRecord> GetExamPolicyAsync(long collegeId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<ExamPolicyRecord>(new CommandDefinition("""
+            SELECT college_id AS CollegeId,
+                   internal_pass_percent AS InternalPassPercent,
+                   external_pass_percent AS ExternalPassPercent,
+                   overall_pass_percent AS OverallPassPercent,
+                   grading_scale AS GradingScale,
+                   max_grace_marks AS MaxGraceMarks,
+                   allow_supplementary_with_backlogs AS AllowSupplementaryWithBacklogs,
+                   updated_at AS UpdatedAt
+            FROM college_exam_policies
+            WHERE college_id = @collegeId;
+            """, new { collegeId }, cancellationToken: ct));
+
+        return row ?? new ExamPolicyRecord { CollegeId = collegeId };
+    }
+
+    public async Task<ExamPolicyRecord> SaveExamPolicyAsync(long collegeId, long actorId, ExamPolicyUpdateRequest request, CancellationToken ct)
+    {
+        Require(request.InternalPassPercent is >= 0 and <= 100, "Internal pass % must be between 0 and 100.");
+        Require(request.ExternalPassPercent is >= 0 and <= 100, "External pass % must be between 0 and 100.");
+        Require(request.OverallPassPercent is >= 1 and <= 100, "Overall pass % must be between 1 and 100.");
+        Require(request.MaxGraceMarks is >= 0 and <= 25, "Maximum grace marks must be between 0 and 25.");
+        var scale = (request.GradingScale ?? string.Empty).Trim();
+        Require(scale is "10-Point CGPA" or "Percentage" or "4-Point GPA", "Choose a valid grading scale.");
+
+        await using var db = await OpenAsync(ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO college_exam_policies
+                (college_id, internal_pass_percent, external_pass_percent, overall_pass_percent, grading_scale, max_grace_marks, allow_supplementary_with_backlogs, updated_by, updated_at)
+            VALUES
+                (@collegeId, @internalPct, @externalPct, @overallPct, @scale, @graceMarks, @allowSupp, @actorId, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE
+                internal_pass_percent = VALUES(internal_pass_percent),
+                external_pass_percent = VALUES(external_pass_percent),
+                overall_pass_percent = VALUES(overall_pass_percent),
+                grading_scale = VALUES(grading_scale),
+                max_grace_marks = VALUES(max_grace_marks),
+                allow_supplementary_with_backlogs = VALUES(allow_supplementary_with_backlogs),
+                updated_by = VALUES(updated_by),
+                updated_at = UTC_TIMESTAMP();
+            """, new
+        {
+            collegeId,
+            internalPct = request.InternalPassPercent,
+            externalPct = request.ExternalPassPercent,
+            overallPct = request.OverallPassPercent,
+            scale,
+            graceMarks = request.MaxGraceMarks,
+            allowSupp = request.AllowSupplementaryWithBacklogs ? 1 : 0,
+            actorId
+        }, cancellationToken: ct));
+
+        return await GetExamPolicyAsync(collegeId, ct);
+    }
+
+    public async Task<FeePolicyRecord> GetFeePolicyAsync(long collegeId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<FeePolicyRecord>(new CommandDefinition("""
+            SELECT college_id AS CollegeId,
+                   late_fee_grace_days AS LateFeeGraceDays,
+                   late_fee_per_day AS LateFeePerDay,
+                   allow_partial_payment AS AllowPartialPayment,
+                   receipt_footer_note AS ReceiptFooterNote,
+                   updated_at AS UpdatedAt
+            FROM college_fee_policies
+            WHERE college_id = @collegeId;
+            """, new { collegeId }, cancellationToken: ct));
+
+        return row ?? new FeePolicyRecord { CollegeId = collegeId };
+    }
+
+    public async Task<FeePolicyRecord> SaveFeePolicyAsync(long collegeId, long actorId, FeePolicyUpdateRequest request, CancellationToken ct)
+    {
+        Require(request.LateFeeGraceDays is >= 0 and <= 90, "Late fee grace days must be between 0 and 90.");
+        Require(request.LateFeePerDay is >= 0 and <= 10000, "Late fee per day must be between 0 and 10000.");
+        var footer = (request.ReceiptFooterNote ?? string.Empty).Trim();
+        Require(footer.Length <= 300, "Receipt footer note must be 300 characters or fewer.");
+
+        await using var db = await OpenAsync(ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO college_fee_policies
+                (college_id, late_fee_grace_days, late_fee_per_day, allow_partial_payment, receipt_footer_note, updated_by, updated_at)
+            VALUES
+                (@collegeId, @graceDays, @perDay, @allowPartial, @footer, @actorId, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE
+                late_fee_grace_days = VALUES(late_fee_grace_days),
+                late_fee_per_day = VALUES(late_fee_per_day),
+                allow_partial_payment = VALUES(allow_partial_payment),
+                receipt_footer_note = VALUES(receipt_footer_note),
+                updated_by = VALUES(updated_by),
+                updated_at = UTC_TIMESTAMP();
+            """, new
+        {
+            collegeId,
+            graceDays = request.LateFeeGraceDays,
+            perDay = decimal.Round(request.LateFeePerDay, 2),
+            allowPartial = request.AllowPartialPayment ? 1 : 0,
+            footer,
+            actorId
+        }, cancellationToken: ct));
+
+        return await GetFeePolicyAsync(collegeId, ct);
     }
 }

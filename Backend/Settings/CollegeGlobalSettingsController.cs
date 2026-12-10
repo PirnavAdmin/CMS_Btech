@@ -13,7 +13,7 @@ public sealed class CollegeGlobalSettingsController : ControllerBase
     private readonly CollegeGlobalSettingsStore _store;
     private readonly ILogger<CollegeGlobalSettingsController> _logger;
 
-    public CollegeGlobalSettingsController(IConfiguration configuration, ILogger<CollegeGlobalSettingsController> logger)
+    public CollegeGlobalSettingsController(BTech.MultiTenancy.ITenantConnectionFactory configuration, ILogger<CollegeGlobalSettingsController> logger)
     {
         _store = new CollegeGlobalSettingsStore(configuration);
         _logger = logger;
@@ -85,5 +85,39 @@ public sealed class CollegeGlobalSettingsController : ControllerBase
         CancellationToken cancellationToken = default) =>
         Run("Update attendance policy", collegeId, async (resolvedCollege, actorId, ct) =>
             await _store.SaveAttendancePolicyAsync(resolvedCollege, actorId, request, ct),
+        cancellationToken);
+
+    [HttpGet("exam-policy")]
+    public Task<IActionResult> GetExamPolicy([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get exam policy", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetExamPolicyAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpPut("exam-policy")]
+    public Task<IActionResult> SaveExamPolicy(
+        [FromBody] ExamPolicyUpdateRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update exam policy", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveExamPolicyAsync(resolvedCollege, actorId, request, ct),
+        cancellationToken);
+
+    [HttpGet("fee-policy")]
+    public Task<IActionResult> GetFeePolicy([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get fee policy", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetFeePolicyAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpPut("fee-policy")]
+    public Task<IActionResult> SaveFeePolicy(
+        [FromBody] FeePolicyUpdateRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update fee policy", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveFeePolicyAsync(resolvedCollege, actorId, request, ct),
         cancellationToken);
 }

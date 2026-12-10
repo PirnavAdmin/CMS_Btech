@@ -15,17 +15,16 @@ namespace BTech.Services.Implementations
             };
 
         private readonly BTech.Services.Fees.AdmissionFeePlanCoordinator _feePlans;
-        private readonly string _connectionString;
+        private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
         private readonly IWebHostEnvironment _environment;
         private readonly ILogger<StudentIntegrationService> _logger;
 
         public StudentIntegrationService(
-            IConfiguration configuration,
+            BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
             IWebHostEnvironment environment,
             ILogger<StudentIntegrationService> logger, BTech.Services.Fees.AdmissionFeePlanCoordinator feePlans)
         {
-            _connectionString = configuration.GetConnectionString("DefaultConnection")
-                ?? throw new InvalidOperationException("DefaultConnection is missing.");
+            _tenantConnections = tenantConnections;
             _environment = environment;
             _feePlans = feePlans;
             _logger = logger;
@@ -470,7 +469,7 @@ namespace BTech.Services.Implementations
             return Page(items, total, pageNumber, pageSize);
         }
 
-        private MySqlConnection CreateConnection() => new(_connectionString);
+        private MySqlConnection CreateConnection() => _tenantConnections.CreateConnection();
 
         private static void SetDownloadUrl(StudentDocumentDetailDto document)
         {

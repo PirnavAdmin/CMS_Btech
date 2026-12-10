@@ -18,7 +18,13 @@ public sealed class SuperAdminCollegeService(
     IHttpContextAccessor http,
     AccountInvitationService invitations,
     IEmailService emailSender,
-    ILogger<SuperAdminCollegeService> logger) : ISuperAdminCollegeService
+    ILogger<SuperAdminCollegeService> logger,
+    BTech.MultiTenancy.IMasterConnectionFactory masterFactory,
+    BTech.MultiTenancy.ITenantProvisioningService provisioningService,
+    BTech.MultiTenancy.ITenantCatalogService catalogService,
+    BTech.MultiTenancy.ITenantContext tenantContext,
+    BTech.MultiTenancy.ISubscriptionSeatService seatService,
+    Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings> multiTenancyOptions) : ISuperAdminCollegeService
 {
     public async Task<CollegeOnboardingResult> CreateCollegeAsync(SuperAdminCreateCollegeDto dto)
     {
@@ -158,6 +164,48 @@ public sealed class SuperAdminCollegeService(
         var placeholderHash = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
 
         (College College, long AdminUserId) created;
+        if (multiTenancyOptions.Value.Enabled)
+        {
+            await using var masterConn = await masterFactory.OpenConnectionAsync();
+            var masterCollegeId = await Dapper.SqlMapper.ExecuteScalarAsync<long>(
+                masterConn,
+                """
+                INSERT INTO colleges (organization_id, college_name, college_code, email, phone, address, city, state, country, status, created_by, created_at, updated_at)
+                VALUES (@OrgId, @Name, @Code, @Email, @Phone, @Address, @City, @State, @Country, 1, @CreatedBy, UTC_TIMESTAMP(), UTC_TIMESTAMP());
+                SELECT LAST_INSERT_ID();
+                """,
+                new
+                {
+                    OrgId = (long?)null,
+                    Name = college.CollegeName,
+                    Code = college.CollegeCode,
+                    Email = college.Email,
+                    Phone = college.Mobile,
+                    Address = college.AddressLine1,
+                    City = college.City,
+                    State = college.State,
+                    Country = college.Country,
+                    CreatedBy = userId
+                });
+
+            var prov = await provisioningService.ProvisionTenantAsync(
+                masterCollegeId,
+                college.CollegeName,
+                college.CollegeCode,
+                null,
+                "superadmin-create",
+                CancellationToken.None,
+                seedCollegeRow: false);
+            if (!prov.Success)
+            {
+                throw new InvalidOperationException($"Failed to provision tenant database for college {masterCollegeId}: {prov.ErrorMessage}");
+            }
+
+            var tenant = await catalogService.GetTenantByCollegeIdAsync(masterCollegeId)
+                ?? throw new InvalidOperationException($"Provisioned tenant {masterCollegeId} could not be loaded.");
+            tenantContext.SetTenant(tenant);
+        }
+
         try
         {
             created = await onboardingRepository.AddWithAdministratorAsync(
@@ -175,6 +223,18 @@ public sealed class SuperAdminCollegeService(
 
         logger.LogInformation("College and administrator created. CollegeId={CollegeId}, AdminUserId={AdminUserId}, CorrelationId={CorrelationId}",
             created.College.CollegeId, created.AdminUserId, traceId);
+
+        if (multiTenancyOptions.Value.Enabled)
+        {
+            await catalogService.UpsertUserDirectoryAsync(
+                created.College.CollegeId,
+                created.AdminUserId,
+                adminEmail,
+                internalId,
+                null,
+                "COLLEGE_ADMIN",
+                true);
+        }
 
         var adminEmailStatus = await SendAdminInvitationAsync(created.AdminUserId, traceId);
         var collegeEmailStatus = await SendCollegeWelcomeEmailAsync(created.College.CollegeId, traceId);

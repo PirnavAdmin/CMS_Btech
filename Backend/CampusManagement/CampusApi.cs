@@ -52,10 +52,9 @@ public sealed class CampusProblem(int status, string message) : Exception(messag
     public int Status { get; } = status;
 }
 
-public sealed class CampusService(IConfiguration config, IHttpContextAccessor accessor)
+public sealed class CampusService(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, IHttpContextAccessor accessor)
 {
-    private readonly string _connectionString = config.GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException("DefaultConnection is missing.");
+    private readonly string _unused = string.Empty;
     private CollegeManagementScope Scope => CollegeManagementScope.From(accessor.HttpContext);
     public long MyCollegeId()
     {
@@ -90,7 +89,7 @@ public sealed class CampusService(IConfiguration config, IHttpContextAccessor ac
     }
     private async Task<MySqlConnection> OpenAsync()
     {
-        var c = new MySqlConnection(_connectionString);
+        var c = tenantConnections.CreateConnection();
         try { await c.OpenAsync(); return c; } catch { await c.DisposeAsync(); throw; }
     }
     public async Task<object> ListAsync(long? collegeId, string? search, bool? active, int page, int pageSize)

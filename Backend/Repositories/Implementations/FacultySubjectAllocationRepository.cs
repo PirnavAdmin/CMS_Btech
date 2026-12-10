@@ -6,26 +6,19 @@ namespace BTech.Task_FacultySubjectAllocation.Repositories;
 
 public sealed class FacultySubjectAllocationRepository
 {
-    private readonly IConfiguration _configuration;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
 
     public FacultySubjectAllocationRepository(
-        IConfiguration configuration)
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections)
     {
-        _configuration = configuration;
+        _tenantConnections = tenantConnections;
     }
 
     private MySqlConnection CreateConnection()
     {
-        var connectionString =
-            _configuration.GetConnectionString("DefaultConnection");
+        
 
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
-                "DefaultConnection is missing from appsettings.json.");
-        }
-
-        return new MySqlConnection(connectionString);
+        return _tenantConnections.CreateConnection();
     }
 
     // ============================================================

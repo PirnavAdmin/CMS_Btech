@@ -62,6 +62,14 @@ export const API_ENDPOINTS = Object.freeze({
     create: endpoint('/api/v1/subscriptions'),
     detail: id => endpoint(`/api/v1/subscriptions/${id}`),
   }),
+  tenants: Object.freeze({
+    list: endpoint('/api/v1/tenants'),
+    inspect: endpoint('/api/v1/tenants/inspect'),
+    provision: collegeId => endpoint(`/api/v1/tenants/${collegeId}/provision`),
+    suspend: collegeId => endpoint(`/api/v1/tenants/${collegeId}/suspend`),
+    activate: collegeId => endpoint(`/api/v1/tenants/${collegeId}/activate`),
+    syncSchemas: endpoint('/api/v1/tenants/sync-schemas'),
+  }),
   exports: Object.freeze({
     list: endpoint('/api/v1/exports'),
     screen: screen => endpoint(`/api/v1/exports/${encodeURIComponent(screen === 'semester' ? 'semesters' : screen)}`),
@@ -401,8 +409,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   }
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
+  const activeCollegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
   if (method === 'GET' && !bypassDedupe && !options.signal) {
-    const key = `${getAccessToken()}:${method}:${url}:${options.headers?.['X-Campus-Id'] ?? ''}`
+    const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${options.headers?.['X-Campus-Id'] ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
@@ -416,7 +425,12 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   try {
     response = await fetch(url, {
       ...options,
-      headers: { 'ngrok-skip-browser-warning': 'true', ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: {
+        'ngrok-skip-browser-warning': 'true',
+        ...(activeCollegeId && !options.headers?.['X-College-Id'] ? { 'X-College-Id': String(activeCollegeId) } : {}),
+        ...options.headers,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
     })
   } catch (error) {
     if (error?.name === 'AbortError' || options.signal?.aborted) throw error
@@ -2321,4 +2335,12 @@ export const globalSettingsApi = {
     dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), options)),
   saveAttendancePolicy: async (payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), 'PUT', payload)),
+  getExamPolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/exam-policy'), { collegeId }), options)),
+  saveExamPolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/exam-policy'), { collegeId }), 'PUT', payload)),
+  getFeePolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), options)),
+  saveFeePolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), 'PUT', payload)),
 };

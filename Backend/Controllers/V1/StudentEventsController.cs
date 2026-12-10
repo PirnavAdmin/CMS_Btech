@@ -65,5 +65,5 @@ public sealed class StudentEventsController(IConfiguration configuration) : Cont
         return CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
     }
 
-    private MySqlConnection Connect() => new(configuration.GetConnectionString("DefaultConnection"));
+    private MySqlConnection Connect() => new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
 }

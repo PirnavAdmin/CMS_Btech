@@ -9,17 +9,16 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class PlacementRepository : IPlacementRepository
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger<PlacementRepository> _logger;
-    public PlacementRepository(IConfiguration config,ILogger<PlacementRepository> logger)
+    public PlacementRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,ILogger<PlacementRepository> logger)
     {
         _logger=logger;
-        _connectionString=config.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
+        _tenantConnections = tenantConnections;
     }
     public async Task<T> RunAsync<T>(long userId,long? requestedCollegeId,bool write,Func<PlacementSession,PlacementActor,Task<T>> action,CancellationToken ct)
     {
-        await using var c=new MySqlConnection(_connectionString);
+        await using var c=_tenantConnections.CreateConnection();
         await c.OpenAsync(ct);
         await using var tx=await c.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct);
         var s=new PlacementSession(c,tx,ct);

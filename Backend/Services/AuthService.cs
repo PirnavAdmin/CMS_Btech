@@ -4,6 +4,7 @@ using BTech.DTOs.ForgotPassword;
 using BTech.Models;
 using BTech.Repositories.Interfaces;
 using BTech.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
@@ -21,6 +22,13 @@ namespace BTech.Services
         private readonly IRefreshTokenRepository _refreshTokenRepository;
         private readonly IOtpVerificationRepository _otpVerificationRepository;
         private readonly IEmailService _emailService;
+        private readonly BTech.MultiTenancy.ITenantContext _tenantContext;
+        private readonly BTech.MultiTenancy.ITenantCatalogService _catalogService;
+        private readonly BTech.MultiTenancy.IMasterConnectionFactory _masterFactory;
+        private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
+        private readonly BTech.Data.ApplicationDbContext _dbContext;
+        private readonly UserRoleManagement.API.Data.AppDbContext _appDbContext;
+        private readonly BTech.MultiTenancy.MultiTenancySettings _multiTenancy;
 
         public AuthService(
             BTech.UserAccess.UserAccessService access,
@@ -31,7 +39,14 @@ namespace BTech.Services
             IRefreshTokenRepository refreshTokenRepository,
             IJwtService jwtService,
             IOtpVerificationRepository otpVerificationRepository,
-            IEmailService emailService)
+            IEmailService emailService,
+            BTech.MultiTenancy.ITenantContext tenantContext,
+            BTech.MultiTenancy.ITenantCatalogService catalogService,
+            BTech.MultiTenancy.IMasterConnectionFactory masterFactory,
+            BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+            BTech.Data.ApplicationDbContext dbContext,
+            UserRoleManagement.API.Data.AppDbContext appDbContext,
+            Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings> multiTenancyOptions)
         {
             _access = access;
             _userRepository = userRepository;
@@ -42,6 +57,21 @@ namespace BTech.Services
             _jwtService = jwtService;
             _otpVerificationRepository = otpVerificationRepository;
             _emailService = emailService;
+            _tenantContext = tenantContext;
+            _catalogService = catalogService;
+            _masterFactory = masterFactory;
+            _tenantConnections = tenantConnections;
+            _dbContext = dbContext;
+            _appDbContext = appDbContext;
+            _multiTenancy = multiTenancyOptions.Value;
+        }
+
+        private void ApplyTenantToDbContexts(BTech.MultiTenancy.TenantInfo tenant)
+        {
+            _tenantContext.SetTenant(tenant);
+            var connStr = _tenantConnections.GetConnectionString();
+            _dbContext.Database.SetConnectionString(connStr);
+            _appDbContext.Database.SetConnectionString(connStr);
         }
 
         public async Task<(bool Success, string Message, LoginResponseDto? Data)>
@@ -51,6 +81,54 @@ namespace BTech.Services
                 string? userAgent)
         {
             var identifier = request.LoginId.Trim();
+
+            if (_multiTenancy.Enabled && !_tenantContext.IsResolved)
+            {
+                if (!request.CollegeId.HasValue && await _catalogService.IsSuperAdminIdentifierAsync(identifier))
+                {
+                    return await LoginSuperAdminAsync(identifier, request, ipAddress, userAgent);
+                }
+
+                var directoryMatches = await _catalogService.LookupUserTenantsAsync(identifier);
+                if (directoryMatches.Count == 0)
+                {
+                    await CreateMasterAuditAsync(null, request.CollegeId, identifier, "FAILED", "User not found in tenant directory", ipAddress, userAgent);
+                    return (false, "Invalid login credentials.", null);
+                }
+
+                BTech.MultiTenancy.UserTenantDirectoryEntry? chosen;
+                if (request.CollegeId.HasValue)
+                {
+                    chosen = directoryMatches.FirstOrDefault(m => m.CollegeId == request.CollegeId.Value);
+                    if (chosen is null)
+                    {
+                        await CreateMasterAuditAsync(null, request.CollegeId, identifier, "FAILED", "User not found in selected college", ipAddress, userAgent);
+                        return (false, "Invalid login credentials.", null);
+                    }
+                }
+                else if (directoryMatches.Count > 1)
+                {
+                    return (false, "Multiple college accounts found for this email/ID. Please select your college.", null);
+                }
+                else
+                {
+                    chosen = directoryMatches[0];
+                }
+
+                if (!string.Equals(chosen.TenantStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                {
+                    await CreateMasterAuditAsync(null, chosen.CollegeId, identifier, "FAILED", $"Tenant status is {chosen.TenantStatus}", ipAddress, userAgent);
+                    return (false, "User account is inactive.", null);
+                }
+
+                var tenant = await _catalogService.GetTenantByCollegeIdAsync(chosen.CollegeId);
+                if (tenant is null || !tenant.IsActive)
+                {
+                    return (false, "College tenant is inactive or not provisioned.", null);
+                }
+
+                ApplyTenantToDbContexts(tenant);
+            }
 
             User? user;
             try
@@ -257,6 +335,22 @@ namespace BTech.Services
                 _jwtService.HashRefreshToken(
                     refreshToken);
 
+            if (_multiTenancy.Enabled && !_tenantContext.IsResolved)
+            {
+                var masterRefresh = await TryRefreshSuperAdminAsync(tokenHash, ipAddress);
+                if (masterRefresh.HasValue)
+                {
+                    return masterRefresh.Value;
+                }
+
+                var resolvedTenant = await ResolveTenantForRefreshTokenAsync(tokenHash);
+                if (resolvedTenant is null)
+                {
+                    return (false, "Invalid refresh token.", null);
+                }
+                ApplyTenantToDbContexts(resolvedTenant);
+            }
+
             var storedToken =
                 await _refreshTokenRepository
                     .GetByTokenHashAsync(tokenHash);
@@ -386,6 +480,26 @@ namespace BTech.Services
             const string responseMessage = "If an account matches the provided email, a verification code will be emailed.";
             var identifier = request.Identifier.Trim();
 
+            if (_multiTenancy.Enabled && !_tenantContext.IsResolved)
+            {
+                var matches = await _catalogService.LookupUserTenantsAsync(identifier);
+                if (matches.Count == 1 && string.Equals(matches[0].TenantStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                {
+                    var tenant = await _catalogService.GetTenantByCollegeIdAsync(matches[0].CollegeId);
+                    if (tenant is not null)
+                    {
+                        ApplyTenantToDbContexts(tenant);
+                    }
+                }
+
+                if (!_tenantContext.IsResolved)
+                {
+                    await CreateMasterAuditAsync(null, null, identifier, "FAILED",
+                        "Forgot password requested for non-existent or ambiguous tenant user", ipAddress, userAgent);
+                    return (true, responseMessage, new ForgotPasswordResponseDto { Success = true, Message = responseMessage });
+                }
+            }
+
             User? user;
             try
             {
@@ -472,6 +586,320 @@ namespace BTech.Services
 
             await _loginAuditRepository
                 .CreateAsync(audit);
+        }
+
+        private async Task<(bool Success, string Message, LoginResponseDto? Data)> LoginSuperAdminAsync(
+            string identifier,
+            LoginRequestDto request,
+            string? ipAddress,
+            string? userAgent)
+        {
+            await using var masterConn = await _masterFactory.OpenConnectionAsync();
+            var sa = await Dapper.SqlMapper.QueryFirstOrDefaultAsync<SuperAdminRow>(
+                masterConn,
+                """
+                SELECT
+                    super_admin_id AS SuperAdminId,
+                    employee_user_id AS EmployeeUserId,
+                    full_name AS FullName,
+                    email AS Email,
+                    mobile AS Mobile,
+                    password_hash AS PasswordHash,
+                    must_change_password AS MustChangePassword,
+                    access_version AS AccessVersion,
+                    status AS Status,
+                    deleted_at AS DeletedAt
+                FROM super_admins
+                WHERE deleted_at IS NULL
+                  AND (
+                        (email IS NOT NULL AND LOWER(email) = LOWER(@Identifier))
+                     OR (employee_user_id IS NOT NULL AND employee_user_id = @Identifier)
+                     OR (mobile IS NOT NULL AND mobile = @Identifier)
+                  )
+                LIMIT 1;
+                """,
+                new { Identifier = identifier });
+
+            if (sa is null)
+            {
+                await CreateMasterAuditAsync(null, null, identifier, "FAILED", "SuperAdmin not found", ipAddress, userAgent);
+                return (false, "Invalid login credentials.", null);
+            }
+
+            if (sa.Status != 1 || sa.DeletedAt != null)
+            {
+                await CreateMasterAuditAsync(sa.SuperAdminId, null, identifier, "FAILED", "SuperAdmin account inactive", ipAddress, userAgent);
+                return (false, "User account is inactive.", null);
+            }
+
+            bool passwordValid;
+            try
+            {
+                passwordValid = BCrypt.Net.BCrypt.Verify(request.Password, sa.PasswordHash);
+            }
+            catch (BCrypt.Net.SaltParseException)
+            {
+                passwordValid = false;
+            }
+
+            if (!passwordValid)
+            {
+                await CreateMasterAuditAsync(sa.SuperAdminId, null, identifier, "FAILED", "Invalid SuperAdmin password", ipAddress, userAgent);
+                return (false, "Invalid login credentials.", null);
+            }
+
+            var saUser = new User
+            {
+                user_id = sa.SuperAdminId,
+                college_id = null,
+                EmployeeUserId = sa.EmployeeUserId ?? string.Empty,
+                InternalIdentifier = string.IsNullOrWhiteSpace(sa.EmployeeUserId),
+                FullName = sa.FullName,
+                Email = sa.Email,
+                Mobile = sa.Mobile ?? string.Empty,
+                MustChangePassword = sa.MustChangePassword,
+                AccessVersion = sa.AccessVersion,
+                ProfileCompleted = true,
+                AcademicYearRestricted = false
+            };
+
+            var roles = new List<string> { "SUPER_ADMIN" };
+            var accessToken = _jwtService.GenerateToken(saUser, roles);
+            var refreshToken = _jwtService.GenerateRefreshToken();
+            var refreshTokenHash = _jwtService.HashRefreshToken(refreshToken);
+
+            await Dapper.SqlMapper.ExecuteAsync(
+                masterConn,
+                """
+                INSERT INTO master_refresh_tokens (super_admin_id, token_hash, expires_at, created_at, created_by_ip)
+                VALUES (@SuperAdminId, @TokenHash, @ExpiresAt, UTC_TIMESTAMP(), @Ip);
+
+                UPDATE super_admins SET last_login_at = UTC_TIMESTAMP() WHERE super_admin_id = @SuperAdminId;
+                """,
+                new
+                {
+                    sa.SuperAdminId,
+                    TokenHash = refreshTokenHash,
+                    ExpiresAt = DateTime.UtcNow.AddDays(_jwtService.GetRefreshTokenExpiryDays()),
+                    Ip = ipAddress
+                });
+
+            await CreateMasterAuditAsync(sa.SuperAdminId, null, identifier, "SUCCESS", null, ipAddress, userAgent);
+
+            var response = new LoginResponseDto
+            {
+                AccessToken = accessToken,
+                RefreshToken = refreshToken,
+                ExpiresIn = _jwtService.GetAccessTokenExpiryMinutes() * 60,
+                AccessTokenExpiresAt = DateTime.UtcNow.AddMinutes(_jwtService.GetAccessTokenExpiryMinutes()),
+                UserId = sa.SuperAdminId,
+                CollegeId = null,
+                EmployeeUserId = saUser.EmployeeUserId,
+                ProfileCompleted = true,
+                AcademicYearRestricted = false,
+                AssignedAcademicYearIds = Array.Empty<long>(),
+                FullName = sa.FullName,
+                Designation = "Platform Super Admin",
+                Email = sa.Email,
+                Mobile = sa.Mobile ?? string.Empty,
+                Roles = roles,
+                MustChangePassword = sa.MustChangePassword,
+                RememberMe = request.RememberMe
+            };
+
+            return (true, "Login successful.", response);
+        }
+
+        private async Task<(bool Success, string Message, RefreshTokenResponseDto? Data)?> TryRefreshSuperAdminAsync(
+            string tokenHash,
+            string? ipAddress)
+        {
+            await using var masterConn = await _masterFactory.OpenConnectionAsync();
+            var row = await Dapper.SqlMapper.QueryFirstOrDefaultAsync<MasterRefreshRow>(
+                masterConn,
+                """
+                SELECT
+                    rt.id AS Id,
+                    rt.super_admin_id AS SuperAdminId,
+                    rt.expires_at AS ExpiresAt,
+                    rt.revoked_at AS RevokedAt,
+                    sa.employee_user_id AS EmployeeUserId,
+                    sa.full_name AS FullName,
+                    sa.email AS Email,
+                    sa.mobile AS Mobile,
+                    sa.must_change_password AS MustChangePassword,
+                    sa.access_version AS AccessVersion,
+                    sa.status AS Status,
+                    sa.deleted_at AS DeletedAt
+                FROM master_refresh_tokens rt
+                INNER JOIN super_admins sa ON sa.super_admin_id = rt.super_admin_id
+                WHERE rt.token_hash = @TokenHash
+                LIMIT 1;
+                """,
+                new { TokenHash = tokenHash });
+
+            if (row is null)
+            {
+                return null;
+            }
+
+            if (row.RevokedAt != null)
+            {
+                return (false, "Refresh token has been revoked.", null);
+            }
+
+            if (row.ExpiresAt <= DateTime.UtcNow)
+            {
+                return (false, "Refresh token has expired.", null);
+            }
+
+            if (row.Status != 1 || row.DeletedAt != null)
+            {
+                return (false, "User account is inactive.", null);
+            }
+
+            if (row.MustChangePassword)
+            {
+                return (false, "Password change is required before refreshing tokens.", null);
+            }
+
+            var saUser = new User
+            {
+                user_id = row.SuperAdminId,
+                college_id = null,
+                EmployeeUserId = row.EmployeeUserId ?? string.Empty,
+                InternalIdentifier = string.IsNullOrWhiteSpace(row.EmployeeUserId),
+                FullName = row.FullName,
+                Email = row.Email,
+                Mobile = row.Mobile ?? string.Empty,
+                MustChangePassword = row.MustChangePassword,
+                AccessVersion = row.AccessVersion,
+                ProfileCompleted = true
+            };
+
+            var roles = new List<string> { "SUPER_ADMIN" };
+            var newAccessToken = _jwtService.GenerateToken(saUser, roles);
+            var newRefreshToken = _jwtService.GenerateRefreshToken();
+            var newHash = _jwtService.HashRefreshToken(newRefreshToken);
+
+            await Dapper.SqlMapper.ExecuteAsync(
+                masterConn,
+                """
+                UPDATE master_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE id = @Id;
+                INSERT INTO master_refresh_tokens (super_admin_id, token_hash, expires_at, created_at, created_by_ip)
+                VALUES (@SuperAdminId, @NewHash, @ExpiresAt, UTC_TIMESTAMP(), @Ip);
+                """,
+                new
+                {
+                    row.Id,
+                    row.SuperAdminId,
+                    NewHash = newHash,
+                    ExpiresAt = DateTime.UtcNow.AddDays(_jwtService.GetRefreshTokenExpiryDays()),
+                    Ip = ipAddress
+                });
+
+            return (true, "Token refreshed successfully.", new RefreshTokenResponseDto
+            {
+                AccessToken = newAccessToken,
+                RefreshToken = newRefreshToken,
+                ExpiresIn = _jwtService.GetAccessTokenExpiryMinutes() * 60,
+                AccessTokenExpiresAt = DateTime.UtcNow.AddMinutes(_jwtService.GetAccessTokenExpiryMinutes())
+            });
+        }
+
+        private async Task<BTech.MultiTenancy.TenantInfo?> ResolveTenantForRefreshTokenAsync(string tokenHash)
+        {
+            var tenants = await _catalogService.GetAllActiveTenantsAsync();
+            foreach (var tenant in tenants)
+            {
+                try
+                {
+                    var connStr = _masterFactory.BuildDatabaseConnectionString(tenant.DatabaseName, tenant.DatabaseHost, tenant.DatabasePort, 5);
+                    await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                    await conn.OpenAsync();
+                    var found = await Dapper.SqlMapper.ExecuteScalarAsync<int>(
+                        conn,
+                        "SELECT COUNT(*) FROM refresh_tokens WHERE token_hash = @TokenHash LIMIT 1;",
+                        new { TokenHash = tokenHash });
+                    if (found > 0)
+                    {
+                        return tenant;
+                    }
+                }
+                catch
+                {
+                    // Skip unreachable tenant DBs during lookup
+                }
+            }
+
+            return null;
+        }
+
+        private async Task CreateMasterAuditAsync(
+            long? superAdminId,
+            long? collegeId,
+            string identifier,
+            string status,
+            string? failureReason,
+            string? ipAddress,
+            string? userAgent)
+        {
+            try
+            {
+                await using var masterConn = await _masterFactory.OpenConnectionAsync();
+                await Dapper.SqlMapper.ExecuteAsync(
+                    masterConn,
+                    """
+                    INSERT INTO master_login_audits
+                        (super_admin_id, college_id, login_identifier, status, failure_reason, ip_address, user_agent, created_at)
+                    VALUES
+                        (@SuperAdminId, @CollegeId, @Identifier, @Status, @FailureReason, @Ip, @UserAgent, UTC_TIMESTAMP());
+                    """,
+                    new
+                    {
+                        SuperAdminId = superAdminId,
+                        CollegeId = collegeId,
+                        Identifier = identifier,
+                        Status = status,
+                        FailureReason = failureReason,
+                        Ip = ipAddress,
+                        UserAgent = userAgent
+                    });
+            }
+            catch
+            {
+                // Master audit logging should not fail auth response
+            }
+        }
+
+        private sealed class SuperAdminRow
+        {
+            public long SuperAdminId { get; set; }
+            public string? EmployeeUserId { get; set; }
+            public string FullName { get; set; } = string.Empty;
+            public string Email { get; set; } = string.Empty;
+            public string? Mobile { get; set; }
+            public string PasswordHash { get; set; } = string.Empty;
+            public bool MustChangePassword { get; set; }
+            public int AccessVersion { get; set; }
+            public int Status { get; set; }
+            public DateTime? DeletedAt { get; set; }
+        }
+
+        private sealed class MasterRefreshRow
+        {
+            public long Id { get; set; }
+            public long SuperAdminId { get; set; }
+            public DateTime ExpiresAt { get; set; }
+            public DateTime? RevokedAt { get; set; }
+            public string? EmployeeUserId { get; set; }
+            public string FullName { get; set; } = string.Empty;
+            public string Email { get; set; } = string.Empty;
+            public string? Mobile { get; set; }
+            public bool MustChangePassword { get; set; }
+            public int AccessVersion { get; set; }
+            public int Status { get; set; }
+            public DateTime? DeletedAt { get; set; }
         }
     }
 }

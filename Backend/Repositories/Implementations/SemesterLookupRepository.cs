@@ -5,15 +5,14 @@ using MySqlConnector;
 namespace BTech.Repositories.Implementations;
 
 /// <summary>Scoped semester dropdown/list backed by the academic mapping procedure.</summary>
-public sealed class SemesterLookupRepository(IConfiguration configuration)
+public sealed class SemesterLookupRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections)
 {
-    private readonly string _connectionString = configuration.GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException("DefaultConnection is missing.");
+    private MySqlConnection CreateConnection() => tenantConnections.CreateConnection();
 
     public async Task<IReadOnlyList<SemesterLookupRow>> ListAsync(long? collegeId, long? courseId,
         long? branchId, long? academicYearId, byte? status, CancellationToken cancellationToken)
     {
-        await using var connection = new MySqlConnection(_connectionString);
+        await using var connection = CreateConnection();
         var rows = await connection.QueryAsync<SemesterLookupRow>(new CommandDefinition(
             "sp_admin_semester_lookup", new
             {

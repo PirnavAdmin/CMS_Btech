@@ -9,20 +9,42 @@ namespace BTech.UserAccess;
 
 public sealed partial class UserAccessService
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
+    private readonly BTech.MultiTenancy.ITenantCatalogService _catalogService;
+    private readonly BTech.MultiTenancy.ISubscriptionSeatService _seatService;
+    private readonly BTech.MultiTenancy.IMasterConnectionFactory _masterFactory;
+    private readonly BTech.MultiTenancy.ITenantContext _tenantContext;
+    private readonly BTech.MultiTenancy.ITenantProvisioningService _provisioningService;
+    private readonly BTech.MultiTenancy.MultiTenancySettings _multiTenancy;
     private readonly ILogger<UserAccessService> _logger;
     private readonly IAccountSetupService _accountSetup;
     private readonly AccountInvitationService _invitations;
-    public UserAccessService(IConfiguration config, IAccountSetupService accountSetup, AccountInvitationService invitations, ILogger<UserAccessService> logger)
+    public UserAccessService(
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+        BTech.MultiTenancy.ITenantCatalogService catalogService,
+        BTech.MultiTenancy.ISubscriptionSeatService seatService,
+        BTech.MultiTenancy.IMasterConnectionFactory masterFactory,
+        BTech.MultiTenancy.ITenantContext tenantContext,
+        BTech.MultiTenancy.ITenantProvisioningService provisioningService,
+        Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings> multiTenancyOptions,
+        IAccountSetupService accountSetup,
+        AccountInvitationService invitations,
+        ILogger<UserAccessService> logger)
     {
-        _connectionString = config.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("DefaultConnection is missing.");
+        _tenantConnections = tenantConnections;
+        _catalogService = catalogService;
+        _seatService = seatService;
+        _masterFactory = masterFactory;
+        _tenantContext = tenantContext;
+        _provisioningService = provisioningService;
+        _multiTenancy = multiTenancyOptions.Value;
         _logger = logger;
         _accountSetup = accountSetup;
         _invitations = invitations;
     }
     public async Task<MySqlConnection> OpenAsync(string trace="unavailable")
     {
-        var c = new MySqlConnection(_connectionString);
+        var c = _tenantConnections.CreateConnection();
         try { await c.OpenAsync(); await UserAccessSchema.RequireAsync(c,_logger,trace); return c; } catch { await c.DisposeAsync(); throw; }
     }
     private static Task Audit(MySqlConnection c, MySqlTransaction tx, long? actor, long? target, long? college, string action, string trace) =>
@@ -101,23 +123,89 @@ public sealed partial class UserAccessService
     }
     public async Task<object> Onboard(OnboardCollegeRequest request,long actor,string trace)
     {
-        long collegeId,userId;
+        long collegeId = 0, userId;
+        _invitations.ValidateConfiguration();
+        if (_multiTenancy.Enabled)
+        {
+            await using var masterConn = await _masterFactory.OpenConnectionAsync();
+            var dupCode = await masterConn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM colleges WHERE UPPER(college_code)=UPPER(@Code) AND deleted_at IS NULL;",
+                new { Code = request.CollegeCode.Trim() });
+            if (dupCode > 0)
+            {
+                throw new OnboardingConflictException("ONBOARDING_IDENTITY_CONFLICT", "College code already exists. Choose a different college code.");
+            }
+
+            var existingUsers = await _catalogService.LookupUserTenantsAsync(request.AdminEmail);
+            if (existingUsers.Count > 0)
+            {
+                throw new OnboardingConflictException("ONBOARDING_IDENTITY_CONFLICT", "The administrator email is already in use in another college.");
+            }
+
+            collegeId = await masterConn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO colleges (organization_id, college_name, college_code, email, phone, address, city, state, country, status, created_by, created_at, updated_at)
+                VALUES (NULL, @Name, @Code, @Email, @Phone, @Address, @City, @State, @Country, 1, @Actor, UTC_TIMESTAMP(), UTC_TIMESTAMP());
+                SELECT LAST_INSERT_ID();
+                """,
+                new
+                {
+                    Name = request.CollegeName.Trim(),
+                    Code = request.CollegeCode.Trim(),
+                    Email = string.IsNullOrWhiteSpace(request.Email) ? request.AdminEmail.Trim() : request.Email.Trim(),
+                    Phone = request.Mobile,
+                    Address = request.AddressLine1,
+                    City = request.City,
+                    State = request.State,
+                    Country = request.Country,
+                    Actor = actor
+                });
+
+            var prov = await _provisioningService.ProvisionTenantAsync(
+                collegeId,
+                request.CollegeName.Trim(),
+                request.CollegeCode.Trim(),
+                null,
+                "onboard-college",
+                CancellationToken.None,
+                seedCollegeRow: false);
+            if (!prov.Success)
+            {
+                throw new InvalidOperationException($"Failed to provision tenant database for college {collegeId}: {prov.ErrorMessage}");
+            }
+
+            var tenant = await _catalogService.GetTenantByCollegeIdAsync(collegeId)
+                ?? throw new InvalidOperationException($"Provisioned tenant {collegeId} could not be loaded.");
+            _tenantContext.SetTenant(tenant);
+        }
+
         try
         {
         await using(var c=await OpenAsync(trace))
         {
             await CheckOnboardingConflict(c,request,trace);
-            _invitations.ValidateConfiguration();
             await using var tx=await c.BeginTransactionAsync();
             var roleId=await c.ExecuteScalarAsync<long?>("SELECT role_id FROM roles WHERE role_code='COLLEGE_ADMIN' AND college_id IS NULL AND status=1 AND deleted_at IS NULL LIMIT 1",transaction:tx);
             if(roleId is null) throw new AccessSetupException("An active global COLLEGE_ADMIN role is required. Configure it before onboarding.");
-            await c.ExecuteAsync("""
-                INSERT INTO colleges(college_code,college_name,college_type,university_name,contact_person,email,mobile,address_line1,city,state,pincode,country,status,created_by)
-                VALUES(@code,@name,@type,@UniversityName,@contactPerson,@email,@Mobile,@AddressLine1,@City,@State,@Pincode,@Country,1,@actor)
-                """,new{code=request.CollegeCode.Trim(),name=request.CollegeName.Trim(),type=request.CollegeType,
-                request.UniversityName,contactPerson=request.AdminName.Trim(),email=string.IsNullOrWhiteSpace(request.Email)?request.AdminEmail.Trim():request.Email.Trim(),
-                request.Mobile,request.AddressLine1,request.City,request.State,request.Pincode,request.Country,actor},tx);
-            collegeId=await c.ExecuteScalarAsync<long>("SELECT LAST_INSERT_ID()",transaction:tx);
+            if (_multiTenancy.Enabled)
+            {
+                await c.ExecuteAsync("""
+                    INSERT INTO colleges(college_id,college_code,college_name,college_type,university_name,contact_person,email,mobile,address_line1,city,state,pincode,country,status,created_by)
+                    VALUES(@collegeId,@code,@name,@type,@UniversityName,@contactPerson,@email,@Mobile,@AddressLine1,@City,@State,@Pincode,@Country,1,@actor)
+                    """,new{collegeId,code=request.CollegeCode.Trim(),name=request.CollegeName.Trim(),type=request.CollegeType,
+                    request.UniversityName,contactPerson=request.AdminName.Trim(),email=string.IsNullOrWhiteSpace(request.Email)?request.AdminEmail.Trim():request.Email.Trim(),
+                    request.Mobile,request.AddressLine1,request.City,request.State,request.Pincode,request.Country,actor},tx);
+            }
+            else
+            {
+                await c.ExecuteAsync("""
+                    INSERT INTO colleges(college_code,college_name,college_type,university_name,contact_person,email,mobile,address_line1,city,state,pincode,country,status,created_by)
+                    VALUES(@code,@name,@type,@UniversityName,@contactPerson,@email,@Mobile,@AddressLine1,@City,@State,@Pincode,@Country,1,@actor)
+                    """,new{code=request.CollegeCode.Trim(),name=request.CollegeName.Trim(),type=request.CollegeType,
+                    request.UniversityName,contactPerson=request.AdminName.Trim(),email=string.IsNullOrWhiteSpace(request.Email)?request.AdminEmail.Trim():request.Email.Trim(),
+                    request.Mobile,request.AddressLine1,request.City,request.State,request.Pincode,request.Country,actor},tx);
+                collegeId=await c.ExecuteScalarAsync<long>("SELECT LAST_INSERT_ID()",transaction:tx);
+            }
             userId=await InsertUser(c,tx,request.AdminName,request.AdminEmail,collegeId,actor,request.AdminMobile);
             await AssignRoles(c,tx,userId,[roleId.Value],actor);
             await EnsureMapping(c,tx,userId,collegeId,actor);
@@ -133,6 +221,10 @@ public sealed partial class UserAccessService
             await using var existing=await OpenAsync(trace);
             await CheckOnboardingConflict(existing,request,trace);
             throw new OnboardingConflictException("ONBOARDING_IDENTITY_CONFLICT","An onboarding identifier is already in use. Review existing colleges and accounts; no invitation was sent.");
+        }
+        if (_multiTenancy.Enabled)
+        {
+            await _catalogService.UpsertUserDirectoryAsync(collegeId, userId, request.AdminEmail, null, request.AdminMobile, "COLLEGE_ADMIN", true);
         }
         try
         {
@@ -163,6 +255,16 @@ public sealed partial class UserAccessService
             await RegisterInvitation(c,tx,userId,request.CollegeId,request.Email,trace);
             if(request.Permissions is not null) await SaveModules(c,tx,userId,request.CollegeId,request.Permissions,actor);
             await Audit(c,tx,actor,userId,request.CollegeId,"user_invited",trace);await tx.CommitAsync();
+        }
+        if (_multiTenancy.Enabled)
+        {
+            await _catalogService.UpsertUserDirectoryAsync(request.CollegeId, userId, request.Email, null, request.Mobile, "USER", true);
+            await using var masterConn = await _masterFactory.OpenConnectionAsync();
+            var orgId = await masterConn.ExecuteScalarAsync<long?>("SELECT organization_id FROM colleges WHERE college_id=@CollegeId LIMIT 1;", new { request.CollegeId });
+            if (orgId.HasValue)
+            {
+                await _seatService.AllocateSeatAsync(orgId.Value, request.CollegeId, userId, request.Email);
+            }
         }
         try { await _accountSetup.SendSetupLinkAsync(userId, "College user"); }
         catch(AccountInvitationDeliveryException ex) { ex.AccountCreated=true;throw; }
