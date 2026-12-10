@@ -4,8 +4,10 @@ import { STAFF_PROFILE } from './staffSampleData.js'
 import './staff-portal.css'
 import { getStaffEmployeeIdentity } from './staffPortalConfig.js'
 import { formatEmployeeShift } from './staffLocalAttendanceService.js'
+import { useStaffCollegeInfo } from './StaffPortalLayout.jsx'
 
 export default function StaffProfile() {
+  const { collegeName } = useStaffCollegeInfo()
   const identity = getStaffEmployeeIdentity()
   const profileData = { ...STAFF_PROFILE, name: identity.name || STAFF_PROFILE.name, employeeId: identity.employeeId || STAFF_PROFILE.employeeId, designation: identity.designation || STAFF_PROFILE.designation, department: identity.department || STAFF_PROFILE.department, joiningDate: identity.joiningDate || STAFF_PROFILE.joiningDate, email: identity.email || STAFF_PROFILE.email, shift: formatEmployeeShift(identity.shift || STAFF_PROFILE.shift) }
   // Contact Information Form Local State
@@ -272,6 +274,11 @@ export default function StaffProfile() {
                     <div className="sp-kv-item">
                       <span className="sp-kv-label">Date of Joining</span>
                       <span className="sp-kv-value">{profileData.joiningDate}</span>
+                    </div>
+
+                    <div className="sp-kv-item">
+                      <span className="sp-kv-label">College Name</span>
+                      <span className="sp-kv-value">{collegeName || '—'}</span>
                     </div>
 
                     <div className="sp-kv-item">

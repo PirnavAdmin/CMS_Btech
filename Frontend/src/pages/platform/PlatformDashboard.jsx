@@ -11,13 +11,13 @@ import './PlatformDashboard.css'
 
 const number = new Intl.NumberFormat('en-IN')
 const updatedTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-const workspaceCopy = {
-  colleges: { icon: Building2, tone: 'green', description: 'Manage organization profiles' },
-  demo_requests: { icon: ClipboardList, tone: 'blue', description: 'Review incoming enquiries' },
-  subscriptions: { icon: WalletCards, tone: 'violet', description: 'Manage plans and renewals' },
-  accounts_billing: { icon: CreditCard, tone: 'amber', description: 'Review accounts and billing' },
-  roles_permissions: { icon: ShieldCheck, tone: 'green', description: 'Configure administrator access' },
-  platform_settings: { icon: Settings2, tone: 'violet', description: 'Update the platform logo and demo email' },
+const workspaceAppearance = {
+  colleges: { icon: Building2, tone: 'green' },
+  demo_requests: { icon: ClipboardList, tone: 'blue' },
+  subscriptions: { icon: WalletCards, tone: 'violet' },
+  accounts_billing: { icon: CreditCard, tone: 'amber' },
+  roles_permissions: { icon: ShieldCheck, tone: 'green' },
+  platform_settings: { icon: Settings2, tone: 'violet' },
 }
 
 function usePlatformData(workspaces) {
@@ -54,10 +54,10 @@ function Metric({ icon: Icon, tone, label, source, value, detail, to }) {
   return <Link className="pd-metric pd-surface" to={to} aria-label={`${label} ${displayValue} ${description}`}>
     <span className="pd-metric__top">
       <span className={`pd-icon pd-tone--${tone}`}><Icon size={19} aria-hidden="true" /></span>
+      <strong>{displayValue}</strong>
       <ArrowUpRight size={17} aria-hidden="true" />
     </span>
     <span className="pd-metric__label">{label}</span>
-    <strong>{displayValue}</strong>
     <small>{description}</small>
   </Link>
 }
@@ -69,20 +69,21 @@ function PanelState({ source, empty }) {
 function DemoChart({ source, now }) {
   const [days, setDays] = useState(30)
   const trend = demoTrend(source.rows || [], days, now)
+  const tickCount = Math.max(2, Math.ceil(Math.max(...trend.buckets.map(bucket => bucket.count)) / trend.step))
   return <section className="pd-surface pd-panel pd-chart-panel" aria-labelledby="pd-demand-title">
     <div className="pd-panel__header">
-      <div><h2 id="pd-demand-title">Demo demand</h2><p>Requests submitted through the public site</p></div>
+      <div><h2 id="pd-demand-title">Demo demand</h2>
+        {source.rows && <p className="pd-chart__summary"><strong>{number.format(trend.total)}</strong> {trend.total === 1 ? 'request' : 'requests'} in this period</p>}
+      </div>
       <select aria-label="Demo demand date range" value={days} onChange={event => setDays(Number(event.target.value))}>
         <option value={7}>Last 7 days</option>
         <option value={30}>Last 30 days</option>
         <option value={90}>Last 90 days</option>
       </select>
     </div>
-    {source.rows ? <>
-      <p className="pd-chart__summary"><strong>{number.format(trend.total)}</strong> {trend.total === 1 ? 'request' : 'requests'}</p>
-      <div className="pd-chart">
+    {source.rows ? <div className="pd-chart" style={{ '--pd-chart-grid-step': `${100 / tickCount}%` }}>
         <div className="pd-chart__scale" aria-hidden="true">
-          {[4, 3, 2, 1, 0].map(tick => <span key={tick}>{number.format(tick * trend.step)}</span>)}
+          {Array.from({ length: tickCount + 1 }, (_, index) => <span key={index}>{number.format((tickCount - index) * trend.step)}</span>)}
         </div>
         <div className="pd-chart__body">
           <ul className="pd-chart__bars" aria-label="Demo request counts by date">
@@ -90,7 +91,7 @@ function DemoChart({ source, now }) {
               const description = `${label}${end ? ` to ${end}` : ''}: ${count} ${count === 1 ? 'request' : 'requests'}`
               return <li key={day} title={description}>
                 <span className="pd-sr-only">{description}</span>
-                <span className="pd-chart__bar" aria-hidden="true" style={{ '--pd-bar-height': `${count / (trend.step * 4) * 100}%` }} />
+                <span className="pd-chart__bar" aria-hidden="true" style={{ '--pd-bar-height': `${count / (trend.step * tickCount) * 100}%` }} />
               </li>
             })}
           </ul>
@@ -99,8 +100,7 @@ function DemoChart({ source, now }) {
             {trend.buckets.map(({ day, label }) => <span key={day}>{label}</span>)}
           </div>
         </div>
-      </div>
-    </> : <PanelState source={source} />}
+      </div> : <PanelState source={source} />}
   </section>
 }
 
@@ -124,15 +124,17 @@ function DemoActivity({ source }) {
   const rows = recentDemoRequests(source.rows || [])
   return <section className="pd-surface pd-panel" aria-labelledby="pd-activity-title">
     <div className="pd-panel__header">
-      <div><h2 id="pd-activity-title">Recent demo requests</h2><p>Latest organization enquiries</p></div>
+      <h2 id="pd-activity-title">Recent demo requests</h2>
       <Link className="pd-text-link" to="/demo-requests">View all <ArrowRight size={15} aria-hidden="true" /></Link>
     </div>
-    {rows.length ? <ul className="pd-rows">
+    {rows.length ? <ul className="pd-rows pd-activity-rows">
       {rows.map(row => {
         const status = statusKey(row.status)
         const tone = { pending: 'amber', scheduled: 'blue', completed: 'green', contacted: 'violet' }[status]
+        const location = [row.city, row.state].filter(Boolean).join(' · ')
         return <li key={row.requestId}>
-          <div><strong>{row.institutionName || row.fullName || 'Demo request'}</strong><small>{[row.city, row.state, dateLabel(row.createdAt)].filter(Boolean).join(' · ')}</small></div>
+          <div><strong>{row.institutionName || row.fullName || 'Demo request'}</strong>{location && <small>{location}</small>}</div>
+          <small className="pd-activity-date">{dateLabel(row.createdAt)}</small>
           <span className={`pd-badge ${tone ? `pd-tone--${tone}` : ''}`}>{status.replaceAll('_', ' ') || 'Unknown'}</span>
         </li>
       })}
@@ -156,49 +158,50 @@ export default function PlatformDashboard({ canView }) {
       <header className="pd-hero">
         <div className="pd-hero__copy">
           <h1>Platform Dashboard</h1>
-          <p>Monitor organizations, demo demand, and subscription renewals across the platform.</p>
           {organizations && <Link className="pd-hero__link" to="/college-institution-management">Manage organizations <ArrowUpRight size={16} aria-hidden="true" /></Link>}
         </div>
-        {workspaces && <div className="pd-hero__status">
-          <span className="pd-hero__pulse"><Activity size={18} aria-hidden="true" /></span>
-          <div role="status">
-            <strong>{loading ? 'Refreshing data' : failures.length ? 'Refresh incomplete' : 'Data refreshed'}</strong>
-            {loadedAt > 0 && <time dateTime={loadedAt.toISOString()}>{updatedTime.format(loadedAt)}</time>}
+        {workspaces && <div className="pd-hero__aside">
+          <section className="pd-metrics" aria-label="Platform metrics" tabIndex={0}>
+            {organizations && <Metric icon={Building2} tone="green" label="Organizations" source={organizations} value={organizations.rows?.length} detail="In the organization directory" to="/college-institution-management" />}
+            {subscriptions && <Metric icon={WalletCards} tone="violet" label="Active subscriptions" source={subscriptions} value={portfolio.active} detail={`${number.format(portfolio.trials)} in trial`} to="/subscriptions" />}
+            {demos && <Metric icon={ClipboardList} tone="blue" label="Pending demo requests" source={demos} value={pendingDemos} detail={`${number.format(demos.rows?.length || 0)} total requests`} to="/demo-requests" />}
+            {subscriptions && <Metric icon={CalendarClock} tone="amber" label="Upcoming renewals" source={subscriptions} value={portfolio.renewals.length} detail="Due in the next 30 days" to={canViewBilling ? '/accounts-billing' : '/subscriptions'} />}
+          </section>
+          <div className="pd-hero__status">
+            <span className="pd-hero__pulse"><Activity size={18} aria-hidden="true" /></span>
+            <div role="status">
+              <strong>{loading ? 'Refreshing data' : failures.length ? 'Refresh incomplete' : 'Data refreshed'}</strong>
+              {loadedAt > 0 && <time dateTime={loadedAt.toISOString()}>{updatedTime.format(loadedAt)}</time>}
+            </div>
+            <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh dashboard" title="Refresh dashboard"><RefreshCw size={17} aria-hidden="true" /></button>
           </div>
-          <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh dashboard" title="Refresh dashboard"><RefreshCw size={17} aria-hidden="true" /></button>
         </div>}
       </header>
 
       {failures.length > 0 && <div className="pd-alert" role="alert"><CircleAlert size={18} aria-hidden="true" /> Could not load {failures.map(key => DASHBOARD_SOURCES[key].label.toLowerCase()).join(', ')}. Refresh dashboard data to retry.</div>}
 
-      {workspaces && <section className="pd-metrics" aria-label="Platform metrics">
-        {organizations && <Metric icon={Building2} tone="green" label="Organizations" source={organizations} value={organizations.rows?.length} detail="In the organization directory" to="/college-institution-management" />}
-        {subscriptions && <Metric icon={WalletCards} tone="violet" label="Active subscriptions" source={subscriptions} value={portfolio.active} detail={`${number.format(portfolio.trials)} in trial`} to="/subscriptions" />}
-        {demos && <Metric icon={ClipboardList} tone="blue" label="Pending demo requests" source={demos} value={pendingDemos} detail={`${number.format(demos.rows?.length || 0)} total requests`} to="/demo-requests" />}
-        {subscriptions && <Metric icon={CalendarClock} tone="amber" label="Upcoming renewals" source={subscriptions} value={portfolio.renewals.length} detail="Due in the next 30 days" to={canViewBilling ? '/accounts-billing' : '/subscriptions'} />}
-      </section>}
-
-      {(demos || subscriptions) && <div className="pd-grid">
-        {demos && <DemoChart source={demos} now={now} />}
-        {subscriptions && <RenewalPanel source={subscriptions} renewals={portfolio.renewals} canViewBilling={canViewBilling} />}
+      {(demos || entries.length > 0) && <div className="pd-grid">
+        {demos && <div className="pd-stack">
+          <DemoChart source={demos} now={now} />
+          <DemoActivity source={demos} />
+        </div>}
+        {entries.length > 0 && <div className="pd-stack">
+          {subscriptions && <RenewalPanel source={subscriptions} renewals={portfolio.renewals} canViewBilling={canViewBilling} />}
+          <section className="pd-surface pd-panel" aria-labelledby="pd-workspaces-title">
+            <div className="pd-panel__header"><h2 id="pd-workspaces-title">Platform workspaces</h2></div>
+            <div className="pd-workspaces">
+              {entries.map(({ id, path, label }) => {
+                const { icon: Icon, tone } = workspaceAppearance[id]
+                return <Link to={path} key={id}>
+                  <span className={`pd-icon pd-tone--${tone}`}><Icon size={15} aria-hidden="true" /></span>
+                  <strong>{label}</strong>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
+              })}
+            </div>
+          </section>
+        </div>}
       </div>}
-
-      <div className="pd-grid">
-        {demos && <DemoActivity source={demos} />}
-        {entries.length > 0 && <section className="pd-surface pd-panel" aria-labelledby="pd-workspaces-title">
-          <div className="pd-panel__header"><h2 id="pd-workspaces-title">Platform workspaces</h2></div>
-          <div className="pd-workspaces">
-            {entries.map(({ id, path, label }) => {
-              const { icon: Icon, description, tone } = workspaceCopy[id]
-              return <Link to={path} key={id}>
-                <span className={`pd-icon pd-tone--${tone}`}><Icon size={17} aria-hidden="true" /></span>
-                <span><strong>{label}</strong><small>{description}</small></span>
-                <ArrowUpRight size={16} aria-hidden="true" />
-              </Link>
-            })}
-          </div>
-        </section>}
-      </div>
     </div>
   </DashboardLayout>
 }
