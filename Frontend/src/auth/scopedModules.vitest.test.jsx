@@ -14,7 +14,7 @@ vi.mock('../context/AcademicContext', () => ({ useAcademic: () => academic }))
 vi.mock('../layouts/DashboardLayout', () => ({ default: ({children}) => <div>{children}</div> }))
 vi.mock('../auth/auth', () => ({ getUserRole: () => roleState.role, getUserCollegeId: () => '', getAccessToken: () => '', signOut: vi.fn() }))
 vi.mock('../components/SearchableSelect', async importOriginal => ({ ...await importOriginal(), ProjectSelect: props => <select {...props} /> }))
-vi.mock('../services/academicService',()=>({default:{getDepartments:async()=>[]}}))
+vi.mock('../services/academicService',()=>({default:{getDepartments:async()=>[],getCourses:async()=>[],getBranches:async()=>[],getSemesters:async()=>[]}}))
 vi.mock('../services/roomService',()=>({default:{getRooms:async()=>[]}}))
 import * as api from '../services/scopedModulesService'
 import useScopedModule from '../services/useScopedModule'
@@ -149,18 +149,23 @@ describe('scoped module API contracts', () => {
 })
 
 describe('campus screens with institutional data',()=>{
-  it('does not request the faculty directory on librarian circulation screens', async () => {
+  it('loads enrolled faculty from the library directory on circulation screens', async () => {
     transport.mockResolvedValue(response([]))
     const { loadLibrary } = await import('../services/scopedModulesService')
     await loadLibrary({ collegeId: 1, area: 'circulation' })
     const paths = transport.mock.calls.map(([url]) => urlPath(url))
     expect(paths).toContain('/api/v1/library/issues')
-    expect(paths).toContain('/api/v1/students')
+    expect(paths).toContain('/api/v1/library/members/students')
+    expect(paths).toContain('/api/v1/library/members/faculty')
     expect(paths).not.toContain('/api/v1/faculty')
   })
 
   it('keeps the library catalog usable when student lookup is denied and ISBN is null',async()=>{
-    transport.mockImplementation(url=>urlPath(url)==='/api/v1/students'?Promise.reject(Object.assign(new Error('No student permission'),{status:403})):Promise.resolve(response(urlPath(url)==='/api/v1/library/books'?[{book_id:2,college_id:1,title:'Catalog Book',author:'Author',isbn:null,category_name:'Science',total_copies:2,available_copies:1}]:[])))
+    transport.mockImplementation(url => {
+      const path = urlPath(url)
+      if (path === '/api/v1/students' || path === '/api/v1/library/members/students') return Promise.reject(Object.assign(new Error('No student permission'), { status: 403 }))
+      return Promise.resolve(response(path === '/api/v1/library/books' ? [{ book_id: 2, college_id: 1, title: 'Catalog Book', author: 'Author', isbn: null, category_name: 'Science', total_copies: 2, available_copies: 1 }] : []))
+    })
     render(<MemoryRouter><LibraryWorkspace /></MemoryRouter>)
     await screen.findAllByText('Catalog Book')
     fireEvent.change(screen.getByPlaceholderText('Search title, author, ISBN or accession'),{target:{value:'not matching anything'}})
@@ -248,7 +253,7 @@ describe('campus screens with institutional data',()=>{
 describe('librarian directory and inventory screens', () => {
   it('creates a server-backed book category from the librarian screen', async () => {
     transport.mockResolvedValue(response([{ category_id: 4, college_id: 1, category_code: 'CS', category_name: 'Computer Science', description: 'Computing', status: 1 }]))
-    render(<LibrarianWorkspace screen="book-categories" />)
+    render(<MemoryRouter><LibrarianWorkspace screen="book-categories" /></MemoryRouter>)
     await screen.findByText('Computer Science')
     fireEvent.click(screen.getByRole('button', { name: 'Add category' }))
     fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'MATH' } })
@@ -265,7 +270,7 @@ describe('librarian directory and inventory screens', () => {
       if (path === '/api/v1/library/inventory' && options.method === 'POST') return Promise.resolve(response({ inventory_id: 11 }))
       return Promise.resolve(response([]))
     })
-    render(<LibrarianWorkspace screen="inventory" />)
+    render(<MemoryRouter><LibrarianWorkspace screen="inventory" /></MemoryRouter>)
     await screen.findByText('No registered copies')
     fireEvent.click(screen.getByRole('button', { name: 'Add copy' }))
     fireEvent.change(screen.getByLabelText('Catalog book'), { target: { value: '8' } })
@@ -579,7 +584,7 @@ describe('merged grades and results workspace', () => {
 
 describe('library circulation and inventory', () => {
   const book = { bookId: 2, collegeId: 1, categoryId: 5, categoryName: 'Science', title: 'Circuit Design', author: 'Author', accessionNo: 'ACC-2', totalCopies: 2, availableCopies: 2, status: true }
-  const borrower = { studentId: 7, collegeId: 1, fullName: 'Student Seven', rollNumber: 'R-7' }
+  const borrower = { studentId: 7, collegeId: 1, fullName: 'Student Seven', rollNumber: 'R-7', membershipStatus: 'ACTIVE' }
   const category = { categoryId: 5, collegeId: 1, categoryName: 'Science', status: true }
   const resources = { books: [book], categories: [category], issues: [], fines: [] }
 
@@ -600,7 +605,8 @@ describe('library circulation and inventory', () => {
     expect((await dialog.findByRole('alert')).textContent).toContain('A matching catalog record already exists')
     expect(transport.mock.calls.some(([, request]) => request?.method === 'POST')).toBe(false)
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
-    fireEvent.change(screen.getByLabelText('Actions for Circuit Design'), { target: { value: 'copies' } })
+    fireEvent.click(screen.getByLabelText('Actions menu for Circuit Design'))
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Copies' }))
     dialog = within(screen.getByRole('dialog', { name: 'Manage Copies' }))
     fireEvent.change(dialog.getByLabelText('Number of Copies'), { target: { value: '3' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Save Stock' }))
@@ -619,34 +625,67 @@ describe('library circulation and inventory', () => {
         issued = path.endsWith('/issues')
         return Promise.resolve(response(loan))
       }
-      if (path.endsWith('/students')) return Promise.resolve(response([borrower, { ...borrower, studentId: 99, collegeId: 2, fullName: 'Foreign Student' }]))
+      if (path.endsWith('/students') || path.endsWith('/members/students')) return Promise.resolve(response([borrower, { ...borrower, studentId: 99, collegeId: 2, fullName: 'Foreign Student' }]))
       if (path.endsWith('/issues')) return Promise.resolve(response(issued ? [loan] : []))
       if (path.endsWith('/books')) return Promise.resolve(response([{ ...book, availableCopies: issued ? 1 : 2 }]))
       return Promise.resolve(response(resources[path.split('/').at(-1)] || []))
     })
     render(<MemoryRouter><LibraryWorkspace /></MemoryRouter>)
     await screen.findByText('Circuit Design')
-    fireEvent.change(screen.getByLabelText('Actions for Circuit Design'), { target: { value: 'issue' } })
+    fireEvent.click(screen.getByLabelText('Actions menu for Circuit Design'))
+    fireEvent.click(screen.getByRole('button', { name: 'Issue Book' }))
     const issue = within(screen.getByRole('dialog', { name: 'Issue Book' }))
     expect(issue.queryByRole('option', { name: /Foreign Student/ })).toBeNull()
     fireEvent.change(issue.getByLabelText('Borrower'), { target: { value: '7' } })
+    fireEvent.click(await issue.findByRole('option', { name: /Student Seven/ }))
     fireEvent.change(issue.getByLabelText('Issue Date'), { target: { value: '2020-01-01' } })
-    fireEvent.change(issue.getByLabelText('Due Date'), { target: { value: '2020-01-20' } })
+    fireEvent.change(issue.getByLabelText('Due Date'), { target: { value: '2020-01-15' } })
     fireEvent.click(issue.getByRole('button', { name: 'Review Issue' }))
     expect(transport.mock.calls.some(([, request]) => request?.method === 'POST')).toBe(false)
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Confirm Issue' })).getByRole('button', { name: 'Confirm Issue' }))
     await screen.findByText('Book issued.')
     const issueWrite = transport.mock.calls.find(([url, request]) => urlPath(url).endsWith('/issues') && request?.method === 'POST')
     expect(JSON.parse(issueWrite[1].body)).toMatchObject({ collegeId: 1, bookId: 2, studentId: 7 })
-    expect(within(screen.getByRole('row', { name: /Circuit Design/ })).getAllByRole('cell')[4].textContent).toBe('1')
+    expect(within(screen.getByRole('row', { name: /Circuit Design/ })).getAllByRole('cell')[7].textContent).toBe('1')
     fireEvent.click(screen.getByRole('button', { name: 'Issue & Return' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Return / Renew' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Issued Books' }))
     fireEvent.click(screen.getByRole('button', { name: 'Return' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Confirm Return' })).getByRole('button', { name: 'Confirm Return' }))
     await screen.findByText('Book returned.')
     expect(transport.mock.calls.some(([url, request]) => urlPath(url).endsWith('/issues/11/return') && request?.method === 'POST')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Books' }))
-    expect(within(screen.getByRole('row', { name: /Circuit Design/ })).getAllByRole('cell')[4].textContent).toBe('2')
+    expect(within(screen.getByRole('row', { name: /Circuit Design/ })).getAllByRole('cell')[7].textContent).toBe('2')
+  })
+
+  it('issues a book to an actively enrolled faculty member using the faculty profile ID', async () => {
+    let issued = false
+    const facultyIssue = { issueId: 21, collegeId: 1, bookId: 2, profileId: 17, facultyId: 17, memberType: 'Faculty', status: 'ISSUED', issueDate: '2026-12-09', dueDate: '2026-12-23' }
+    transport.mockImplementation((url, request) => {
+      const path = urlPath(url)
+      if (request?.method === 'POST' && path.endsWith('/issues')) { issued = true; return Promise.resolve(response(facultyIssue)) }
+      if (path.endsWith('/members/faculty')) return Promise.resolve(response([{ profileId: 17, memberType: 'Faculty', memberCode: 'FAC-17', name: 'Faculty Seventeen', department: 'Computer Science', membershipStatus: 'ACTIVE' }]))
+      if (path.endsWith('/students') || path.endsWith('/members/students')) return Promise.resolve(response([borrower]))
+      if (path.endsWith('/issues')) return Promise.resolve(response(issued ? [facultyIssue] : []))
+      if (path.endsWith('/books')) return Promise.resolve(response([book]))
+      if (path.endsWith('/categories')) return Promise.resolve(response([category]))
+      return Promise.resolve(response([]))
+    })
+    render(<MemoryRouter><LibraryWorkspace /></MemoryRouter>)
+    await screen.findByText('Circuit Design')
+    fireEvent.click(screen.getByRole('button', { name: 'Issue & Return' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start Issue' }))
+    const issue = within(screen.getByRole('dialog', { name: 'Issue Book' }))
+    fireEvent.change(issue.getByLabelText('Borrower'), { target: { value: 'Faculty Seventeen' } })
+    fireEvent.click(await issue.findByRole('option', { name: /Faculty Seventeen · Faculty/ }))
+    fireEvent.change(issue.getByLabelText('Available book'), { target: { value: 'Circuit Design' } })
+    fireEvent.click(await issue.findByRole('option', { name: /Circuit Design/ }))
+    fireEvent.change(issue.getByLabelText('Issue Date'), { target: { value: '2026-12-09' } })
+    fireEvent.change(issue.getByLabelText('Due Date'), { target: { value: '2026-12-23' } })
+    fireEvent.click(issue.getByRole('button', { name: 'Review Issue' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Confirm Issue' })).getByRole('button', { name: 'Confirm Issue' }))
+    await screen.findByText('Book issued.')
+    const issueWrite = transport.mock.calls.find(([url, request]) => urlPath(url).endsWith('/issues') && request?.method === 'POST')
+    expect(JSON.parse(issueWrite[1].body)).toMatchObject({ collegeId: 1, bookId: 2, memberType: 'Faculty', facultyId: 17 })
   })
 })
 

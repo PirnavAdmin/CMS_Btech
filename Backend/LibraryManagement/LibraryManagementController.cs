@@ -13,7 +13,7 @@ public sealed class LibraryManagementController : ControllerBase
 {
     private readonly LibraryStore _store;
     private readonly ILogger<LibraryManagementController> _logger;
-    public LibraryManagementController(IConfiguration configuration, ILogger<LibraryManagementController> logger)
+    public LibraryManagementController(BTech.MultiTenancy.ITenantConnectionFactory configuration, ILogger<LibraryManagementController> logger)
     { _store = new LibraryStore(configuration); _logger = logger; }
 
     private long College(long requested)

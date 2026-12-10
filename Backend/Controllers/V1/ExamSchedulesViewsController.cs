@@ -30,7 +30,7 @@ public sealed class ExamSchedulesViewsController : ControllerBase
         _logger = logger;
     }
 
-    private string ConnectionString => _configuration.GetConnectionString("DefaultConnection")
+    private string ConnectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString()
         ?? throw new InvalidOperationException("DefaultConnection is not configured.");
 
     private long CollegeId

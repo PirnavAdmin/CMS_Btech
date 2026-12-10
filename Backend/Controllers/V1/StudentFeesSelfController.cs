@@ -101,7 +101,7 @@ public sealed class StudentFeesSelfController(IConfiguration configuration, IFee
         return (CollegeDataScope.Actor(HttpContext), CollegeDataScope.Resolve(HttpContext, required: true)!.Value);
     }
 
-    private MySqlConnection OpenFeeConnection() => new(configuration.GetConnectionString("DefaultConnection"));
+    private MySqlConnection OpenFeeConnection() => new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
 
     private static async Task<StudentIdentity> FindStudentAsync(MySqlConnection connection, long userId, long collegeId,
         IDbTransaction? transaction, CancellationToken cancellationToken)

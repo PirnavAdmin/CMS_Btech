@@ -44,12 +44,14 @@ public sealed class ProfilePhotoController(
             return await SaveStudentPhotoAsync(currentProfile.StudentId.Value, actor, file, extension, header, read, input, ct);
         }
 
-        var directory = Path.Combine(environment.ContentRootPath, "wwwroot", "uploads", "profile-photos");
+        var collegeId = CollegeDataScope.Resolve(HttpContext, required: false);
+        var collegeSegment = collegeId.HasValue ? $"college_{collegeId.Value}" : "platform";
+        var directory = Path.Combine(environment.ContentRootPath, "wwwroot", "uploads", "profile-photos", collegeSegment);
         Directory.CreateDirectory(directory);
         var name = $"{Guid.NewGuid():N}{extension}";
         var path = Path.Combine(directory, name);
-        var imagePath = "/uploads/profile-photos/" + name;
-        await using var c = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        var imagePath = $"/uploads/profile-photos/{collegeSegment}/{name}";
+        await using var c = new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         await c.OpenAsync(ct);
         await using var tx = await c.BeginTransactionAsync(ct);
         try

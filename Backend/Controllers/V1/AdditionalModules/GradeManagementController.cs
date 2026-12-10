@@ -8,7 +8,7 @@ namespace BTech.Controllers.V1.AdditionalModules;
 [ApiController,Authorize,Route("api/v1/grades")]
 public sealed class GradeManagementController(IConfiguration config) : ControllerBase
 {
- private MySqlConnection Connection()=>new(config.GetConnectionString("DefaultConnection"));
+ private MySqlConnection Connection()=>new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
  private const string SelectSql="SELECT grade_id AS id,grade_id AS gradeId,college_id AS collegeId,grade_code AS gradeCode,grade_name AS gradeName,min_percentage AS minPercentage,max_percentage AS maxPercentage,grade_point AS gradePoint,is_pass AS isPass,description,status FROM grades WHERE deleted_at IS NULL AND (@scope IS NULL OR college_id=@scope)";
  [HttpGet] public async Task<IActionResult> GetAll(CancellationToken ct)
  {var scope=CollegeDataScope.Resolve(HttpContext);await using var c=Connection();return Ok(new{success=true,data=await c.QueryAsync(new CommandDefinition(SelectSql+" ORDER BY min_percentage DESC,grade_id",new{scope},cancellationToken:ct))});}

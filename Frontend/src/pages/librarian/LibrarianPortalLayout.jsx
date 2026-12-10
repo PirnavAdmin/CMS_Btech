@@ -10,12 +10,12 @@ import './LibrarianPortal.css'
 const groups = [
   { label: 'Book management', items: [['all-books', 'All Books', FiBookOpen], ['book-categories', 'Book Categories', FiTag], ['authors-publishers', 'Authors & Publishers', FiUsers]] },
   { label: 'Circulation', items: [['issue-books', 'Issue & Return', FiBookOpen], ['reservations', 'Reservation Requests', FiClock]] },
-  { label: 'My workday', items: [['daily-attendance', 'Daily Attendance', FiClock]] },
   { label: 'Students & members', items: [['members', 'All Members', FiUsers], ['student-accounts', 'Student Library Accounts', FiUser], ['faculty-accounts', 'Faculty Library Accounts', FiBriefcase]] },
   { label: 'Fine management', items: [['pending-fines', 'Pending Fines', FiAlertCircle], ['paid-fines', 'Paid Fines', FiCheckSquare], ['fine-rules', 'Fine Rules', FiSettings]] },
   { label: 'Inventory', items: [['inventory', 'Inventory', FiLayers], ['stock-verification', 'Stock Verification', FiCheckSquare]] },
-  { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiGrid]] },
   { label: 'Account', items: [['notifications', 'Notifications', FiBell], ['settings', 'Library Settings', FiSettings], ['profile', 'My Profile', FiUser]] },
+  { label: 'My workday', items: [['daily-attendance', 'Daily Attendance', FiClock]] },
+  { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiGrid]] },
 ]
 
 export default function LibrarianPortalLayout({ children, title, basePath = '/faculty-portal' }) {
@@ -60,17 +60,22 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
       <nav ref={navigationRef} className="sidebar-navigation librarian-navigation">
         <section className="librarian-nav-group librarian-nav-group--main" aria-label="Main menu">
           <p className="sidebar-section-label">Main menu</p>
-          <NavLink to={href('dashboard')} end onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? 'Dashboard' : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === 'dashboard' ? 'active' : ''}`}><FiGrid aria-hidden="true" /><span>Dashboard</span></NavLink>
+          <NavLink to={href('dashboard')} end onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? 'Dashboard' : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === 'dashboard' ? 'active' : ''}`}><span className="librarian-nav-icon librarian-nav-icon--dashboard"><FiGrid aria-hidden="true" /></span><span>Dashboard</span></NavLink>
         </section>
-        {visibleGroups.map(group => <section className="librarian-nav-group" key={group.label}>
-          <button type="button" className={`sidebar-section-label librarian-nav-toggle${screenInGroup(group) ? ' is-current' : ''}`} aria-expanded={groupIsExpanded(group)} aria-controls={`librarian-nav-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} onClick={() => toggleGroup(group)}>
-            <span>{group.label}</span><FiChevronDown aria-hidden="true" />
-          </button>
-          <div className="librarian-nav-items" id={`librarian-nav-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} hidden={!groupIsExpanded(group)}>
-            {group.items.map(([key, label, Icon]) => <NavLink key={key} to={href(key)} end onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === key || groupAliases[screen] === key || (key === 'all-books' && screen === 'add-book') ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink>)}
-          </div>
-        </section>)}
-        <button className="sidebar-link librarian-logout" type="button" onClick={() => setConfirmLogout(true)}><FiLogOut aria-hidden="true" /><span>Logout</span></button>
+        {visibleGroups.map(group => {
+          const [singleKey, singleLabel, SingleIcon] = group.items[0]
+          return <section className={`librarian-nav-group${group.items.length === 1 ? ' librarian-nav-group--single' : ''}`} key={group.label}>
+          {group.items.length === 1 ? <div className="librarian-nav-items"><NavLink to={href(singleKey)} end={singleKey !== 'reports'} onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? singleLabel : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === singleKey || groupAliases[screen] === singleKey ? 'active' : ''}`}><span className="librarian-nav-icon"><SingleIcon aria-hidden="true" /></span><span>{singleLabel}</span></NavLink></div> : <>
+            <button type="button" className={`sidebar-section-label librarian-nav-toggle${screenInGroup(group) ? ' is-current' : ''}`} aria-expanded={groupIsExpanded(group)} aria-controls={`librarian-nav-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} onClick={() => toggleGroup(group)}>
+              <span>{group.label}</span><FiChevronDown aria-hidden="true" />
+            </button>
+            <div className="librarian-nav-items" id={`librarian-nav-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} hidden={!groupIsExpanded(group)}>
+              {group.items.map(([key, label, Icon]) => <NavLink key={key} to={href(key)} end onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === key || groupAliases[screen] === key || (key === 'all-books' && screen === 'add-book') ? 'active' : ''}`}><span className="librarian-nav-icon"><Icon aria-hidden="true" /></span><span>{label}</span></NavLink>)}
+            </div>
+          </>}
+        </section>
+        })}
+        <button className="sidebar-link librarian-logout" type="button" onClick={() => setConfirmLogout(true)}><span className="librarian-nav-icon librarian-nav-icon--logout"><FiLogOut aria-hidden="true" /></span><span>Logout</span></button>
       </nav>
       {!collapsed && <div className="librarian-sidebar-card"><FiBookOpen aria-hidden="true" /><strong>Central Library</strong><span>Knowledge is Power</span></div>}
     </aside>

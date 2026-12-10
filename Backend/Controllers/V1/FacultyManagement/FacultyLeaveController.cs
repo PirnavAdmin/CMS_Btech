@@ -21,7 +21,7 @@ public class FacultyLeaveController : ControllerBase
         _configuration = configuration;
         _logger = logger;
     }
-    private MySqlConnection Connection() => new(_configuration.GetConnectionString("DefaultConnection"));
+    private MySqlConnection Connection() => new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
     private bool CanManageLeaves() => new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x));
     private long? CurrentUserId()
     {

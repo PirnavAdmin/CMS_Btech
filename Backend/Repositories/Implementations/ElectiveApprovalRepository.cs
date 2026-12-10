@@ -1,4 +1,4 @@
-﻿using BTech.DTOs.Electives;
+using BTech.DTOs.Electives;
 using BTech.Repositories.Interfaces;
 using Dapper;
 using MySqlConnector;
@@ -8,29 +8,22 @@ namespace BTech.Repositories.Implementations
 {
     public class ElectiveApprovalRepository : IElectiveApprovalRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<ElectiveApprovalRepository> _logger;
 
         public ElectiveApprovalRepository(
-            IConfiguration configuration,
+            BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
             ILogger<ElectiveApprovalRepository> logger)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
         }
 
         private MySqlConnection CreateConnection()
         {
-            var connectionString =
-                _configuration.GetConnectionString("DefaultConnection");
+            
 
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                throw new InvalidOperationException(
-                    "DefaultConnection connection string is not configured.");
-            }
-
-            return new MySqlConnection(connectionString);
+            return _tenantConnections.CreateConnection();
         }
 
         public async Task<IEnumerable<ElectiveApprovalResponseDto>> GetAllAsync(

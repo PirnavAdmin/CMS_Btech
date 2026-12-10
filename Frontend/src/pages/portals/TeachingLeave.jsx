@@ -117,7 +117,8 @@ export default function TeachingLeave({ summaryTarget }) {
   useEffect(() => { loadData() }, [])
 
   const facultyName = faculty?.fullName || 'Faculty member'
-  const facultyDept = faculty?.departmentName || faculty?.department || faculty?.DepartmentName || faculty?.Department || faculty?.deptName || faculty?.DeptName || 'Department unavailable'
+  const facultyDept = [faculty?.departmentName, faculty?.department?.name, faculty?.department?.departmentName, typeof faculty?.department === 'string' ? faculty.department : '', faculty?.DepartmentName, faculty?.Department?.name, typeof faculty?.Department === 'string' ? faculty.Department : '', faculty?.deptName, faculty?.DeptName].find(value => typeof value === 'string' && value.trim()) || 'Department not assigned'
+  const facultyDeptCode = [faculty?.departmentShortCode, faculty?.DepartmentShortCode, faculty?.departmentCode, faculty?.DepartmentCode, faculty?.deptCode, faculty?.DeptCode, faculty?.departmentAbbreviation, faculty?.DepartmentAbbreviation, faculty?.department?.shortCode, faculty?.Department?.shortCode, faculty?.department?.code, faculty?.Department?.code].find(value => typeof value === 'string' && value.trim())?.trim().toUpperCase() || (facultyDept === 'Department not assigned' ? '' : facultyDept.split(/[\s-]+/).filter(part => part && !['of', 'and', '&'].includes(part.toLowerCase())).map(part => part[0].replace(/[^a-z0-9]/gi, '')).join('').toUpperCase())
   const selectedPolicy = policies.find(policy => policy.id === form.policyId)
   const leaveAcademicYear = fullAcademicYear(selectedPolicy?.academicYear || selectedYear)
   const facultyEmpId = faculty?.employeeId || faculty?.facultyCode || '—'
@@ -147,8 +148,8 @@ export default function TeachingLeave({ summaryTarget }) {
   const handleSubmitApplication = async event => {
     event.preventDefault()
     const days = leaveDays(form.from, form.to)
-    if (!form.typeId || !form.policyId || !form.from || !form.to || days <= 0 || form.reason.trim().length < 10) {
-      setFormErrors({ submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 10 characters.' })
+    if (!form.typeId || !form.policyId || !form.from || !form.to || days <= 0 || form.reason.trim().length < 8) {
+      setFormErrors({ submit: 'Choose an active leave type and policy, select valid dates with at least one working day, and enter a reason of at least 8 characters.' })
       return
     }
     setActionBusy(true)
@@ -580,16 +581,15 @@ export default function TeachingLeave({ summaryTarget }) {
         >
           <form className="tl-apply-form" onSubmit={handleSubmitApplication}>
             <div className="tl-dialog-subtitle">
-              <span>{facultyName} · {facultyDept}</span>
-              <span className="tl-policy-tag">{policies.find(policy => policy.id === form.policyId)?.name || 'Select an active policy'}</span>
+              <span>Faculty Member · {facultyDeptCode} ({leaveAcademicYear})</span>
             </div>
             {formErrors.submit && <p className="tl-field-error" role="alert">{formErrors.submit}</p>}
-            <div className="tl-form-group tl-apply-policy"><label>Academic leave policy *</label><select value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name} ({policy.academicYear || 'Academic year unavailable'})</option>)}</select></div>
+            <div className="tl-form-group tl-apply-policy"><label>Academic leave policy *</label><div className="tl-select-wrap"><select value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value }))} required>{policies.map(policy => <option key={policy.id} value={policy.id}>{policy.name}</option>)}</select><FiChevronDown aria-hidden="true" /></div></div>
 
             {/* Leave Category Selector */}
             <div className="tl-form-group tl-apply-category">
               <label>Leave Category *</label>
-              <select
+              <div className="tl-select-wrap"><select
                 value={form.typeId}
                 onChange={e => setForm({ ...form, typeId: e.target.value })}
                 required
@@ -599,7 +599,7 @@ export default function TeachingLeave({ summaryTarget }) {
                     {b.name} ({b.code}) — {b.available} Days Available
                   </option>
                 ))}
-              </select>
+              </select><FiChevronDown aria-hidden="true" /></div>
               {formErrors.typeId && <span className="tl-field-error">{formErrors.typeId}</span>}
             </div>
 
@@ -611,7 +611,6 @@ export default function TeachingLeave({ summaryTarget }) {
                 <input aria-label="Leave start date" type="date" value={form.from} onChange={event => setForm(current => ({ ...current, from: event.target.value }))} required />
                 <input aria-label="Leave end date" type="date" value={form.to} min={form.from || undefined} onChange={event => setForm(current => ({ ...current, to: event.target.value }))} required />
               </div>
-              <span className="tl-field-hint">Working days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span>
             </div>
 
             {/* Substitute Faculty (Teaching specific feature) */}
@@ -623,7 +622,7 @@ export default function TeachingLeave({ summaryTarget }) {
                 value={form.substituteFaculty}
                 onChange={e => setForm({ ...form, substituteFaculty: e.target.value })}
               />
-              <span className="tl-field-hint">The current leave API does not persist alternate faculty details.</span>
+              <span className="tl-field-hint"><FiInfo aria-hidden="true" />Provide the faculty name who will handle your classes during your leave.</span>
             </div>
 
             {/* Workload Handover Details */}
@@ -635,7 +634,7 @@ export default function TeachingLeave({ summaryTarget }) {
                 value={form.workloadArrangement}
                 onChange={e => setForm({ ...form, workloadArrangement: e.target.value })}
               />
-              <span className="tl-field-hint">The current leave API does not persist workload handover notes.</span>
+              <span className="tl-field-hint"><FiInfo aria-hidden="true" />Mention the classes/labs and related handover notes.</span>
             </div>
 
             {/* Reason */}
@@ -648,7 +647,8 @@ export default function TeachingLeave({ summaryTarget }) {
                 onChange={e => setForm({ ...form, reason: e.target.value })}
                 required
               />
-              {formErrors.reason && <span className="tl-field-error">{formErrors.reason}</span>}
+              <span className="tl-field-hint"><FiInfo aria-hidden="true" />Minimum 8 characters are required.</span>
+              <span className="tl-field-hint tl-working-days">Working Days: {form.from && form.to ? leaveDays(form.from, form.to) : 0}</span>
             </div>
 
             {/* Attachment File Input */}
@@ -663,7 +663,7 @@ export default function TeachingLeave({ summaryTarget }) {
                   onChange={e => setForm({ ...form, documentName: e.target.files[0]?.name || '' })}
                 />
               </div>
-              <span className="tl-field-hint">The current leave API does not accept document uploads.</span>
+              <span className="tl-field-hint"><FiInfo aria-hidden="true" />Upload a medical certificate, invitation, or any relevant document (if applicable).</span>
             </div>
 
             {/* Form Actions */}
