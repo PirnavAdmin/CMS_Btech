@@ -1,6 +1,9 @@
 import { Navigate, useParams } from 'react-router-dom'
+import { FiInfo } from 'react-icons/fi'
 import { isLibrarian } from '../../auth/auth.js'
 import StaffPortalLayout from './StaffPortalLayout.jsx'
+import AccountantWorkspace from './AccountantWorkspace.jsx'
+import AccountantAttendanceHub from './AccountantAttendanceHub.jsx'
 import StaffDashboard from './StaffDashboard.jsx'
 import StaffProfile from './StaffProfile.jsx'
 import StaffAttendance from './StaffAttendance.jsx'
@@ -13,7 +16,7 @@ import StaffDocuments from './StaffDocuments.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
 import SystemAdministration from './SystemAdministration.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation, isLabStaff } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isLabStaff } from './staffPortalConfig.js'
 
 const MODULE_COPY = {
   'library-management': 'Library operations and circulation assigned to your account.',
@@ -23,6 +26,45 @@ const MODULE_COPY = {
   'network-monitoring': 'Network monitoring information for your assigned scope.',
   'it-assets': 'IT assets assigned to your department.',
   'network-support': 'Network support work assigned to your team.',
+}
+
+const SUPPORT_PLACEHOLDERS = {
+  notifications: {
+    title: 'Notifications',
+    description: 'This frontend workspace is ready for staff notifications when an authorized notifications page is available.',
+  },
+  announcements: {
+    title: 'Announcements',
+    description: 'This frontend workspace is ready for institutional announcements when the existing announcements page is available to your role.',
+  },
+  'events-holidays': {
+    title: 'Events & Holidays',
+    description: 'This frontend workspace is ready for staff events and holiday information when an authorized calendar page is available.',
+  },
+  'my-certificates': {
+    title: 'My Certificates',
+    description: 'A certificate-specific workspace is not available for this account. Certificate information may be included in My Documents when that page is assigned.',
+  },
+  'help-support': {
+    title: 'Help & Support',
+    description: 'A dedicated staff support workspace is not configured here. Please use your institution’s existing support channels.',
+  },
+  'account-settings': {
+    title: 'Account Settings',
+    description: 'A dedicated account settings page is not available here. Existing account actions remain in the profile menu.',
+  },
+}
+
+function StaffSupportPlaceholder({ title, description }) {
+  return <main className="sp-page sp-support-placeholder">
+    <section className="sp-card" aria-labelledby="sp-support-placeholder-title">
+      <span className="sp-support-placeholder__icon"><FiInfo aria-hidden="true" /></span>
+      <p className="sp-eyebrow">STAFF PORTAL / PERSONAL &amp; SUPPORT</p>
+      <h1 id="sp-support-placeholder-title">{title}</h1>
+      <p>{description}</p>
+      <div className="sp-support-placeholder__note" role="status">This is a frontend navigation placeholder. No account or institutional data was changed.</div>
+    </section>
+  </main>
 }
 
 function DesignationWorkspace({ title, identity, screen }) {
@@ -40,10 +82,23 @@ export default function StaffPortal() {
   if (isLibrarian()) return <LibrarianPortal basePath="/staff-portal" />
   const identity = getStaffEmployeeIdentity()
   const navigation = getStaffPortalNavigation(identity)
+  const isAccountant = isAccountantStaff(identity)
 
   // Normalize aliases: 'profile' -> 'my-profile', 'attendance' -> 'my-attendance'
-  const normalizedKey =
-    screen === 'profile'
+  const accountantScreenAliases = {
+    'fee-collection': 'student-accounts', 'pending-fees': 'student-accounts', 'payment-receipts': 'student-accounts',
+    'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts',
+    scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'expenses', budgets: 'expenses',
+    'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', payroll: 'expenses',
+    vendors: 'procurement', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
+    'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements',
+    'audit-findings': 'fee-reports', documents: 'fee-reports',
+  }
+  const normalizedKey = isAccountant && ['attendance', 'my-attendance', 'leave'].includes(screen)
+      ? 'attendance-leave'
+      : isAccountant && accountantScreenAliases[screen]
+      ? accountantScreenAliases[screen]
+      : screen === 'profile'
       ? 'my-profile'
       : screen === 'attendance'
       ? 'my-attendance'
@@ -52,6 +107,11 @@ export default function StaffPortal() {
   // Match the navigation item
   const currentNav =
     navigation.find(item => item.key === normalizedKey)
+
+  const supportPlaceholder = SUPPORT_PLACEHOLDERS[normalizedKey]
+  if (!currentNav && supportPlaceholder) return <StaffPortalLayout currentScreen={normalizedKey} title={supportPlaceholder.title} navigation={navigation}>
+    <StaffSupportPlaceholder {...supportPlaceholder} />
+  </StaffPortalLayout>
 
   if (!currentNav) return <Navigate to={navigation[0]?.path || '/staff-portal/dashboard'} replace />
 
@@ -65,18 +125,20 @@ export default function StaffPortal() {
       subtitle={currentNav.desc}
       navigation={navigation}
     >
-      {currentNav.key === 'dashboard' && !isLabRole && <StaffDashboard />}
-      {currentNav.key === 'my-profile' && <StaffProfile />}
+      {currentNav.key === 'dashboard' && !isLabRole && !isAccountant && <StaffDashboard />}
+      {isAccountant && ['dashboard', 'my-profile', 'student-accounts', 'expenses', 'procurement', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports'].includes(currentNav.key) && <AccountantWorkspace screen={screen} employee={identity} />}
+      {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub employee={identity} />}
+      {currentNav.key === 'my-profile' && !isAccountant && <StaffProfile />}
       {currentNav.key === 'my-attendance' && <StaffAttendance />}
       {currentNav.key === 'leave' && <StaffLeave />}
       {currentNav.key === 'duty-roster' && <StaffDutyRoster employee={identity} />}
       {currentNav.key === 'tasks' && <StaffTasks />}
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
-      {currentNav.key === 'documents' && <StaffDocuments />}
+      {currentNav.key === 'documents' && !isAccountant && <StaffDocuments />}
       {currentNav.key === 'system-management' && <SystemAdministration identity={identity} />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'system-management'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'system-management'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }

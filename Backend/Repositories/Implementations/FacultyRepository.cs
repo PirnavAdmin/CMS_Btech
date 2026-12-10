@@ -1,31 +1,24 @@
-﻿using System.Data;
+using System.Data;
 using BTech.DTOs.Faculty;
 using BTech.Repositories.Interfaces;
 using Dapper;
-using MySqlConnector;
+using BTech.MultiTenancy;
 
 namespace BTech.Repositories.Implementations
 {
     public class FacultyRepository : IFacultyRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<FacultyRepository> _logger;
 
         public FacultyRepository(
-            IConfiguration configuration,
+            ITenantConnectionFactory tenantConnections,
             ILogger<FacultyRepository> logger)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
         }
 
-
-        private MySqlConnection CreateConnection()
-        {
-            return new MySqlConnection(
-                _configuration.GetConnectionString(
-                    "DefaultConnection"));
-        }
 
 
         // =====================================================
@@ -37,7 +30,7 @@ namespace BTech.Repositories.Implementations
                 FacultyListRequestDto request)
         {
             await using var connection =
-                CreateConnection();
+                _tenantConnections.CreateConnection();
 
             await connection.OpenAsync();
 
@@ -109,7 +102,7 @@ namespace BTech.Repositories.Implementations
                 long facultyId)
         {
             await using var connection =
-                CreateConnection();
+                _tenantConnections.CreateConnection();
 
             await connection.OpenAsync();
 
@@ -136,7 +129,7 @@ namespace BTech.Repositories.Implementations
         long facultyId)
         {
             await using var connection =
-                CreateConnection();
+                _tenantConnections.CreateConnection();
 
             await connection.OpenAsync();
 

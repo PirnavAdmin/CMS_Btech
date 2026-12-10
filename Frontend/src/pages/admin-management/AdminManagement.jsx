@@ -7827,13 +7827,11 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     if (Array.isArray(sections)) {
       sections.forEach((s) => {
         const id = String(s.id || s.sectionId || '')
-        const name = String(s.sectionName || s.name || '').trim()
         const count = Math.max(
           map.get(id) || 0,
           Number(s.currentStrength ?? s.assignedStudents ?? s.studentCount ?? 0)
         )
         if (id) map.set(id, count)
-        if (name) map.set(name, count)
       })
     }
     return map
@@ -7875,12 +7873,25 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
           fullTitle,
           capacity: s.capacity,
         }
-        if (name) map.set(name.toLowerCase(), info)
+        if (name) {
+          const key = name.toLowerCase()
+          map.set(key, map.has(key) ? null : info)
+        }
         if (id) map.set(id, info)
       })
     }
     return map
   }, [sections])
+
+  const getRoomSection = useCallback((room) => {
+    const key = room?.sectionId ?? room?.assignedSection?.trim().toLowerCase()
+    return key == null ? null : sectionMetaMap.get(String(key))
+  }, [sectionMetaMap])
+
+  const getRoomStudentCount = (room) => {
+    const sectionId = room?.sectionId ?? getRoomSection(room)?.id
+    return sectionStudentCountMap.get(String(sectionId)) ?? room?.assignedStudentCount ?? 0
+  }
 
   // Older section saves can contain a room label without a classroom allocation.
   const pendingSectionByRoom = useMemo(() => {
@@ -7908,7 +7919,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const filteredRooms = useMemo(() => {
     const q = query.trim().toLowerCase()
     return rooms.filter((r) => {
-      const secMeta = r.assignedSection ? sectionMetaMap.get(r.assignedSection.toLowerCase()) : null
+      const secMeta = getRoomSection(r)
       const secMetaText = secMeta ? `${secMeta.course} ${secMeta.branch} ${secMeta.sem}`.toLowerCase() : ''
 
       const matchesSearch =
@@ -7928,7 +7939,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
       return matchesSearch && matchesType && matchesBlock && matchesFloor && matchesStatus
     })
-  }, [rooms, query, typeFilter, blockFilter, floorFilter, statusFilter, sectionMetaMap])
+  }, [rooms, query, typeFilter, blockFilter, floorFilter, statusFilter, getRoomSection])
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredRooms.length / PAGE_SIZE))
@@ -8023,10 +8034,8 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     const otherAllocatedMap = new Map()
     rooms.forEach((r) => {
       if (r.id !== currentRoomId && !isLaboratoryRoom(r) && r.assignedSection) {
-        otherAllocatedMap.set(r.assignedSection.trim().toLowerCase(), r.roomNumber)
-        if (r.sectionId) {
-          otherAllocatedMap.set(String(r.sectionId), r.roomNumber)
-        }
+        const sectionId = r.sectionId ?? getRoomSection(r)?.id
+        if (sectionId) otherAllocatedMap.set(String(sectionId), r.roomNumber)
       }
     })
 
@@ -8039,7 +8048,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         const branch = s.branchName || s.branch || ''
         const course = s.courseName || s.course || ''
         const sem = s.semesterName || s.semester || (s.semesterNumber ? `Sem ${s.semesterNumber}` : '')
-        const count = sectionStudentCountMap.get(name) || sectionStudentCountMap.get(String(secId)) || 0
+        const count = sectionStudentCountMap.get(String(secId)) || 0
         const allocatedRoomNum = secId ? otherAllocatedMap.get(String(secId)) : otherAllocatedMap.get(name.trim().toLowerCase())
 
         const details = [course, branch, sem].filter(Boolean).join(' - ')
@@ -8083,19 +8092,13 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const initializeEdit = useCallback((room) => {
     setCustomBuildingBlock(Boolean(room.buildingBlock && !BUILDING_BLOCKS.includes(room.buildingBlock)))
     setCustomRoomType(Boolean(room.roomType && !ROOM_TYPES.includes(room.roomType)))
-    const foundSec = sections.find((s) => {
-      const sId = s.sectionId ?? s.id
-      if (room.sectionId) return String(sId) === String(room.sectionId)
-      const sName = String(s.sectionName || s.name || '').trim().toLowerCase()
-      const rName = String(room.assignedSection || '').trim().toLowerCase()
-      return sName && rName && sName === rName
-    })
+    const foundSec = getRoomSection(room)
     setEditingRoom({
       ...room,
       sectionId: foundSec ? (foundSec.sectionId ?? foundSec.id) : (room.sectionId || null),
       facilities: Array.isArray(room.facilities) ? [...room.facilities] : [],
     })
-  }, [sections])
+  }, [getRoomSection])
 
   useEffect(() => {
     if (!formMode || editingRoom) return
@@ -8142,9 +8145,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     // Rule 1: Prevent double allocation of the same section to multiple rooms
     if (editingRoom.assignedSection) {
       const conflictRoom = rooms.find(
-        (r) => r.id !== editingRoom.id && !isLaboratoryRoom(r) && (r.sectionId && editingRoom.sectionId
-          ? Number(r.sectionId) === Number(editingRoom.sectionId)
-          : r.assignedSection?.trim().toLowerCase() === editingRoom.assignedSection?.trim().toLowerCase())
+        (r) => r.id !== editingRoom.id && !isLaboratoryRoom(r) && (editingRoom.sectionId && String(r.sectionId ?? getRoomSection(r)?.id) === String(editingRoom.sectionId))
       )
       if (conflictRoom) {
         return showError(
@@ -8155,7 +8156,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
     // Rule 2: Cannot set room to Inactive/Maintenance if assigned section has active enrolled students
     if (editingRoom.assignedSection && (editingRoom.status === 'Inactive' || editingRoom.status === 'Maintenance')) {
-      const studentCount = sectionStudentCountMap.get(editingRoom.assignedSection) || 0
+      const studentCount = getRoomStudentCount(editingRoom)
       if (studentCount > 0) {
         return showError(
           `Cannot deactivate room: Section "${editingRoom.assignedSection}" currently has ${studentCount} enrolled student${studentCount === 1 ? '' : 's'}. Please reallocate or transfer the section first.`
@@ -8200,7 +8201,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     if (deletingRoom.labSections?.length) return showError('Clear laboratory section allocations before deleting.')
     if (pendingSectionByRoom.get(deletingRoom.id)) return showError('Remove the room from its section before deleting it.')
     if (deletingRoom.assignedSection && deletingRoom.assignedSection.trim()) {
-      const studentCount = sectionStudentCountMap.get(deletingRoom.assignedSection) || 0
+      const studentCount = getRoomStudentCount(deletingRoom)
       return showError(
         `Cannot delete room "${deletingRoom.roomNumber}": Section "${deletingRoom.assignedSection}" is currently allocated to this room${studentCount > 0 ? ` (${studentCount} students)` : ''}. Please deallocate or transfer the section first.`
       )
@@ -8246,13 +8247,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
       finally { setAllocationBusy(false) }
       return
     }
-    const foundSec = sections.find((s) => {
-      const sId = s.sectionId ?? s.id
-      if (room.sectionId) return String(sId) === String(room.sectionId)
-      const sName = String(s.sectionName || s.name || '').trim().toLowerCase()
-      const rName = String(room.assignedSection || '').trim().toLowerCase()
-      return sName && rName && sName === rName
-    })
+    const foundSec = getRoomSection(room)
     const secIdVal = foundSec ? (foundSec.sectionId ?? foundSec.id) : (room.sectionId || '')
     setSelectedSectionId(secIdVal ? String(secIdVal) : '')
   }
@@ -8299,7 +8294,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
     // Rule: Prevent double allocation of the same section to multiple rooms
     const conflictRoom = rooms.find(
-      (r) => r.id !== allocatingRoom.id && !isLaboratoryRoom(r) && (r.sectionId ? Number(r.sectionId) === secId : r.assignedSection?.trim().toLowerCase() === secName.trim().toLowerCase())
+      (r) => r.id !== allocatingRoom.id && !isLaboratoryRoom(r) && Number(r.sectionId ?? getRoomSection(r)?.id) === secId
     )
     if (conflictRoom) {
       return showError(
@@ -8369,8 +8364,8 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
   if (isDetailsView) {
     const RoomIcon = getRoomIcon(targetRoom?.roomType)
-    const assignedStudentsCount = targetRoom?.assignedSection ? (sectionStudentCountMap.get(targetRoom.assignedSection) || 0) : 0
-    const sectionMeta = targetRoom?.assignedSection ? sectionMetaMap.get(targetRoom.assignedSection.toLowerCase()) : null
+    const assignedStudentsCount = getRoomStudentCount(targetRoom)
+    const sectionMeta = getRoomSection(targetRoom)
 
     return (
       <DashboardLayout>
@@ -8703,7 +8698,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
           {/* Delete confirmation modal */}
           {deletingRoom && (() => {
-            const studentCount = deletingRoom.assignedSection ? (sectionStudentCountMap.get(deletingRoom.assignedSection) || 0) : 0
+            const studentCount = getRoomStudentCount(deletingRoom)
             const hasAssignedSection = Boolean(deletingRoom.assignedSection && deletingRoom.assignedSection.trim())
             const isBlocked = hasAssignedSection
             return (
@@ -8818,7 +8813,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
           {/* Deallocate confirmation modal */}
           {deallocatingRoom && (() => {
-            const studentCount = deallocatingRoom.assignedSection ? (sectionStudentCountMap.get(deallocatingRoom.assignedSection) || 0) : 0
+            const studentCount = getRoomStudentCount(deallocatingRoom)
             return (
               <div className="rooms-modal-backdrop" onClick={() => setDeallocatingRoom(null)}>
                 <div className="rooms-modal-card rooms-confirm-modal" onClick={(e) => e.stopPropagation()}>
@@ -9148,8 +9143,8 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   paginatedRooms.map((room) => {
                     const RoomIcon = getRoomIcon(room.roomType)
                     const pendingSection = pendingSectionByRoom.get(room.id)
-                    const assignedStudentsCount = room.assignedSection ? (sectionStudentCountMap.get(room.assignedSection) || 0) : 0
-                    const sectionMeta = room.assignedSection ? sectionMetaMap.get(room.assignedSection.toLowerCase()) : null
+                    const assignedStudentsCount = getRoomStudentCount(room)
+                    const sectionMeta = getRoomSection(room)
 
                     return (
                       <tr key={room.id}>
@@ -9392,7 +9387,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         {/* DELETE CONFIRMATION MODAL POPUP */}
         {/* ============================================================== */}
         {deletingRoom && (() => {
-          const studentCount = deletingRoom.assignedSection ? (sectionStudentCountMap.get(deletingRoom.assignedSection) || 0) : 0
+          const studentCount = getRoomStudentCount(deletingRoom)
           const hasAssignedSection = Boolean(deletingRoom.assignedSection && deletingRoom.assignedSection.trim())
           const isBlocked = hasAssignedSection
           return (
@@ -9506,7 +9501,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         {/* DEALLOCATE / FREE CONFIRMATION MODAL POPUP */}
         {/* ============================================================== */}
         {deallocatingRoom && (() => {
-          const studentCount = deallocatingRoom.assignedSection ? (sectionStudentCountMap.get(deallocatingRoom.assignedSection) || 0) : 0
+          const studentCount = getRoomStudentCount(deallocatingRoom)
           return (
             <div className="rooms-modal-backdrop" onClick={() => setDeallocatingRoom(null)}>
               <div className="rooms-modal-card rooms-confirm-modal" onClick={(e) => e.stopPropagation()}>
