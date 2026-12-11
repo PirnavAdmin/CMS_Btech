@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FiCalendar, FiBriefcase, FiBookOpen, FiSearch, FiPlus, FiMapPin } from 'react-icons/fi'
-import PortalLayout from '../../layouts/PortalLayout.jsx'
+import FacultyPortalLayout from '../../features/faculty/components/FacultyPortalLayout.jsx'
 import { Field, PortalDialog, Feedback } from '../../components/portals/PortalUI.jsx'
 import { getAuthStorage } from '../../auth/auth.js'
 import { usePortalData } from '../../hooks/usePortalData.js'
@@ -28,7 +28,7 @@ const SummaryTarget = createContext(null)
 export default function FacultyCampusPage({ screen }) {
   const [summaryTarget, setSummaryTarget] = useState(null)
   const [title, description, Icon] = metadata[screen]
-  return <PortalLayout title={title}><main className="portal-page fc-page"><header className="fc-heading"><div><p className="portal-eyebrow">DIGITAL CAMPUS / TEACHING FACULTY</p><h1><Icon aria-hidden="true" />{title}</h1><p>{description}</p></div><div className="fc-summary-anchor" ref={setSummaryTarget} /></header>{screen === 'materials' && <div className="fc-sample" role="note">Sample records for workflow testing. Changes are saved in this browser for your account; they are not sent to the college system.</div>}<SummaryTarget.Provider value={summaryTarget}>{screen === 'events' ? <Events /> : screen === 'placements' ? <Placements /> : <Materials />}</SummaryTarget.Provider></main></PortalLayout>
+  return <FacultyPortalLayout title={title}><main className="portal-page fc-page"><header className="fc-heading"><div><h1><Icon aria-hidden="true" />{title}</h1><p>{description}</p></div><div className="fc-summary-anchor" ref={setSummaryTarget} /></header>{screen === 'materials' && <div className="fc-sample" role="note">Sample records for workflow testing. Changes are saved in this browser for your account; they are not sent to the college system.</div>}<SummaryTarget.Provider value={summaryTarget}>{screen === 'events' ? <Events /> : screen === 'placements' ? <Placements /> : <Materials />}</SummaryTarget.Provider></main></FacultyPortalLayout>
 }
 function Summary({ items }) { const target = useContext(SummaryTarget); const summary = <div className="fc-summary" aria-label="Workspace summary">{items.map(([label, value]) => <div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>; return target ? createPortal(summary, target) : summary }
 function Pager({ page, count, setPage, total }) { return <footer className="fc-pager"><span>{total} matching records</span><nav aria-label="Workspace table pages"><button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span>{page} / {count}</span><button disabled={page === count} onClick={() => setPage(page + 1)}>Next</button></nav></footer> }
