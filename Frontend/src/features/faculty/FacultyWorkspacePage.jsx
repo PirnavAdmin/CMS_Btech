@@ -9,6 +9,7 @@ import FacultyEmptyState from './components/FacultyEmptyState.jsx'
 import { facultyRouteByPath, restoredFacultyScreens } from './routeConfig.js'
 import { facultyService } from './services/facultyService.js'
 import { useLiveFacultyService } from './services/liveFacultyService.js'
+import { TableActionButton, TableActionsGroup } from '../../components/TableActionButton.jsx'
 import { buildAttendanceRecords, getAttendanceCounts, validateMarks } from './domain/validation.js'
 import './workspace.css'
 import SyllabusPortalView from '../../pages/portals/SyllabusPortalView.jsx'
@@ -277,7 +278,7 @@ function SubjectsScreen({ data }) {
     { key: 'credits', label: 'Credits', render: row => data.subjects.find(subject => subject.id === row.subjectId)?.credits ?? '—' },
     { key: 'semesterName', label: 'Semester' }, { key: 'sectionName', label: 'Section' },
     { key: 'periodsPerWeek', label: 'Periods / week' },
-    { key: 'action', label: 'Details', render: row => <button className="fw-button fw-button-small" onClick={() => setSelected(row.subjectId)}>Open</button> },
+    { key: 'action', label: 'Details', render: row => <TableActionsGroup><TableActionButton type="view" ariaLabel={`View subject ${row.subjectCode || row.subjectId}`} onClick={() => setSelected(row.subjectId)} /></TableActionsGroup> },
   ]
   const subject = data.subjects.find(row => row.id === selected)
   const allocations = subject ? data.allocations.filter(row => row.subjectId === subject.id) : []
@@ -747,7 +748,7 @@ function EventsScreen({ data }) {
       { key: 'title', label: 'Event' }, { key: 'date', label: 'Starts' }, { key: 'endAt', label: 'Ends' },
       { key: 'location', label: 'Venue' }, { key: 'status', label: 'Status' },
       { key: 'registrationStatus', label: 'Registration', render: row => row.registered ? 'Registered' : 'See event administration' },
-      { key: 'details', label: 'Details', render: row => <button type="button" className="fw-button fw-button-small" onClick={() => setSelected(row)}>View</button> },
+      { key: 'details', label: 'Details', render: row => <TableActionsGroup><TableActionButton type="view" ariaLabel={`View event ${row.title}`} onClick={() => setSelected(row)} /></TableActionsGroup> },
     ]} rows={data} empty="No campus events are published for your scope" /></section>
     {selected && <PortalDialog title={selected.title} onClose={() => setSelected(null)}><DetailPairs rows={[["Type", selected.type], ["Starts", selected.date], ["Ends", selected.endAt], ["Venue", selected.location], ["Status", selected.status], ["Registration", selected.registered ? 'Registered' : 'Managed by event administration']]} /><p>{selected.description || 'No event description provided.'}</p></PortalDialog>}
   </>
@@ -914,11 +915,11 @@ function MaterialsScreen({ data, action, service }) {
               <td><div className="fw-material-table-file"><span className="fw-material-file-icon" aria-hidden="true"><FiFileText /></span><div className="fw-material-table-file-content"><strong title={row.title}>{row.title}</strong><div className="fw-material-file-meta"><span className="fw-material-type">{row.type || 'File'}</span><span title={row.fileName}>{row.fileName || 'Material file'}</span>{row.fileSize && <span>{row.fileSize}</span>}</div></div></div></td>
               <td><div className="fw-material-table-subject"><strong>{row.subjectCode || row.subjectName}</strong><span>{row.subjectCode ? row.subjectName : ''}</span><small>{row.unitTitle || (row.unit ? 'Unit ' + row.unit : 'Course resource')}</small></div></td>
               <td><div className="fw-material-sections fw-material-table-sections">{sectionNames.length ? <div>{sectionNames.slice(0, 3).map((name, index) => <span key={row.id + '-section-' + index}>{name}</span>)}{sectionNames.length > 3 && <span>+{sectionNames.length - 3} more</span>}</div> : <small>No sections assigned</small>}</div></td>
-              <td><div className="fw-material-actions" aria-label={'Actions for ' + row.title}>
-                <button type="button" className="fw-icon-button fw-material-action-view" aria-label={'View ' + row.title} title="View details" onClick={() => setViewMaterial(row)}><FiFileText /><span>View</span></button>
-                <button type="button" className="fw-icon-button fw-material-action-edit" aria-label={'Edit ' + row.title} title="Edit resource" onClick={() => beginEdit(row)}><FiEdit2 /><span>Edit</span></button>
-                <button type="button" className="fw-icon-button fw-material-action-delete" aria-label={'Delete ' + row.title} title="Delete resource" onClick={() => { setDeleteError(''); setDeleteMaterial(row) }}><FiTrash2 /><span>Delete</span></button>
-              </div></td>
+              <td><TableActionsGroup className="fw-material-actions" aria-label={'Actions for ' + row.title}>
+                <TableActionButton type="view" ariaLabel={'View ' + row.title} title="View details" onClick={() => setViewMaterial(row)} />
+                <TableActionButton type="edit" ariaLabel={'Edit ' + row.title} title="Edit resource" onClick={() => beginEdit(row)} />
+                <TableActionButton type="delete" ariaLabel={'Delete ' + row.title} title="Delete resource" onClick={() => { setDeleteError(''); setDeleteMaterial(row) }} />
+              </TableActionsGroup></td>
             </tr>
           })}</tbody>
         </table> : <FacultyEmptyState title="No materials found" description={search || subject || type ? 'Try another search or clear one of the filters.' : 'Upload your first teaching resource to share it with your assigned classes.'} />}
@@ -1068,7 +1069,7 @@ function DocumentsScreen({ data: rows }) {
   const [selectedDocument, setSelectedDocument] = useState(null)
   return <><FeatureHeading eyebrow="FACULTY RECORDS" title="Documents" subtitle="View and organize your employment, qualification and certification records." />
     <section className="fw-leave-balance-grid">{[...new Set(rows.map(row => row.category))].map(category => <article key={category}><span>Category</span><strong className="fw-category-title">{category}</strong><small>{rows.filter(row => row.category === category).length} documents</small></article>)}</section>
-    <section className="fw-card"><FeatureTable columns={[{ key: 'title', label: 'Document' }, { key: 'category', label: 'Category' }, { key: 'fileName', label: 'File' }, { key: 'uploadedOn', label: 'Uploaded' }, { key: 'validUntil', label: 'Valid until' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }, { key: 'action', label: 'Action', render: row => <button className="fw-button fw-button-small" onClick={() => setSelectedDocument(row)}>View details</button> }]} rows={rows} empty="No faculty documents on record" /></section>
+    <section className="fw-card"><FeatureTable columns={[{ key: 'title', label: 'Document' }, { key: 'category', label: 'Category' }, { key: 'fileName', label: 'File' }, { key: 'uploadedOn', label: 'Uploaded' }, { key: 'validUntil', label: 'Valid until' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }, { key: 'action', label: 'Action', render: row => <TableActionsGroup><TableActionButton type="view" ariaLabel={`View document ${row.title}`} onClick={() => setSelectedDocument(row)} /></TableActionsGroup> }]} rows={rows} empty="No faculty documents on record" /></section>
     <section className="fw-card"><h2>Expired documents</h2><FeatureTable columns={[{ key: 'title', label: 'Document' }, { key: 'fileName', label: 'File' }, { key: 'validUntil', label: 'Expired on' }, { key: 'status', label: 'Status' }]} rows={rows.filter(row => row.status === 'Expired')} empty="No expired documents" /></section>
     {selectedDocument && <PortalDialog title={selectedDocument.title} onClose={() => setSelectedDocument(null)}><DetailPairs rows={[['Category', selectedDocument.category], ['File', selectedDocument.fileName], ['Size', selectedDocument.fileSize], ['Uploaded', selectedDocument.uploadedOn], ['Valid until', selectedDocument.validUntil], ['Status', selectedDocument.status]]} /></PortalDialog>}
   </>
@@ -1090,7 +1091,7 @@ function MeetingsScreen({ data, action, service }) {
         { key: 'date', label: 'Date' }, { key: 'title', label: 'Meeting' }, { key: 'organizer', label: 'Organizer' },
         { key: 'time', label: 'Time' }, { key: 'venue', label: 'Venue' },
         { key: 'myAttendance', label: 'My response', render: row => <Status>{row.myAttendance}</Status> },
-        { key: 'action', label: 'Details', render: row => <button className="fw-button fw-button-small" onClick={() => { setSelected(row); setResponse('ACCEPTED') }}>View details</button> },
+        { key: 'action', label: 'Details', render: row => <TableActionsGroup><TableActionButton type="view" ariaLabel={`View meeting ${row.title}`} onClick={() => { setSelected(row); setResponse('ACCEPTED') }} /></TableActionsGroup> },
       ]} rows={meetings} empty="No meetings scheduled" />
     </section>}
     {tab === 'Events' && <>
@@ -1098,7 +1099,7 @@ function MeetingsScreen({ data, action, service }) {
         { key: 'title', label: 'Event' }, { key: 'date', label: 'Date' }, { key: 'location', label: 'Location' },
         { key: 'role', label: 'Faculty role' }, { key: 'registrationsCount', label: 'Registrations' },
         { key: 'status', label: 'Status' },
-        { key: 'details', label: 'Details', render: row => <button className="fw-button fw-button-small" onClick={() => { setSelectedEvent(row); setEventTab('Overview') }}>View</button> },
+        { key: 'details', label: 'Details', render: row => <TableActionsGroup><TableActionButton type="view" ariaLabel={`View event ${row.title}`} onClick={() => { setSelectedEvent(row); setEventTab('Overview') }} /></TableActionsGroup> },
         { key: 'action', label: 'Registration', render: row => row.registered ? 'Registered' : 'Managed by event administration' },
       ]} rows={events} empty="No upcoming events" /></section>
     </>}
