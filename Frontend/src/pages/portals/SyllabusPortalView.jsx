@@ -268,10 +268,31 @@ function PublishedSyllabusLibrary({ role }) {
   const [downloading, setDownloading] = useState('')
   const load = useCallback(async () => {
     setLoading(true); setError('')
-    try { setRecords((await syllabusApi.listPublished({ collegeId })).filter(row => String(value(row, 'status')).toLowerCase() === 'published')) }
+    try {
+      let published
+      if (role === 'faculty') {
+        const query = new URLSearchParams({ collegeId })
+        const allocationResponse = await authenticatedRequest(`${API_BASE_URL}/api/v1/teaching-faculty/me/allocations?${query}`)
+        const responseData = unwrap(allocationResponse)
+        const allocationData = responseData?.data ?? responseData
+        const allocations = Array.isArray(allocationData) ? allocationData : Array.isArray(allocationData?.items) ? allocationData.items : []
+        const scopes = [...new Map(allocations.map(row => {
+          const scope = {
+            academicYearId: value(row, 'academicYearId'), courseId: value(row, 'courseId'),
+            branchId: value(row, 'branchId'), semesterId: value(row, 'semesterId'),
+          }
+          return [[scope.academicYearId, scope.courseId, scope.branchId, scope.semesterId].join(':'), scope]
+        }).filter(([key, scope]) => key && Object.values(scope).every(Boolean)))].map(([, scope]) => scope)
+        const results = await Promise.all(scopes.map(scope => syllabusApi.listPublished({ collegeId, ...scope })))
+        published = results.flat()
+      } else published = await syllabusApi.listPublished({ collegeId })
+      const unique = [...new Map(published.filter(row => String(value(row, 'status')).toLowerCase() === 'published')
+        .map(row => [String(value(row, 'syllabusId', 'id')), row]).filter(([key]) => key)).values()]
+      setRecords(unique)
+    }
     catch (reason) { setRecords([]); setError(friendlyError(reason)) }
     finally { setLoading(false) }
-  }, [collegeId])
+  }, [collegeId, role])
   useEffect(() => { load() }, [load])
   const download = async document => {
     const id = value(document, 'documentId', 'id', 'fileId')

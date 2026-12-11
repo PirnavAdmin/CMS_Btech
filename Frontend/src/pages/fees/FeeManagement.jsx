@@ -3108,7 +3108,7 @@ export const ServerFeeCollectionModule = (() => {
     return str;
   }
 
-  function FinanceOverview({ academic, configuration, feeManagementTabs = [] }) {
+  function FinanceOverview({ academic, configuration, feeManagementTabs = [], accountantWorkspace = false }) {
     const navigate = useNavigate();
     const [trendPeriod, setTrendPeriod] = useState("30");
     const [dashData, setDashData] = useState(null);
@@ -3228,6 +3228,7 @@ export const ServerFeeCollectionModule = (() => {
 
     const pendingStudents = dashData?.studentsWithPending || 0;
     const overdueStudents = dashData?.studentsOverdue || 0;
+    const dashboardTotalsAvailable = !accountantWorkspace || (!loading && !error && Boolean(dashData));
 
     const collectionPct =
       totalFees > 0 ? ((collected / totalFees) * 100).toFixed(1) : "0.0";
@@ -3428,10 +3429,10 @@ export const ServerFeeCollectionModule = (() => {
           description="Track fee demand, collections, outstanding balances and receipts."
           icon={FiPieChart}
           compactSummary={[
-            { label: "Total Fee Demand", value: feeMoney(totalFees) },
-            { label: "Total Collected", value: feeMoney(collected), tone: "active" },
-            { label: "Outstanding Balance", value: feeMoney(balance), tone: "warning" },
-            { label: "Overdue Amount", value: feeMoney(overdue), tone: "danger" },
+            { label: "Total Fee Demand", value: dashboardTotalsAvailable ? feeMoney(totalFees) : "—" },
+            { label: "Total Collected", value: dashboardTotalsAvailable ? feeMoney(collected) : "—", tone: "active" },
+            { label: "Outstanding Balance", value: dashboardTotalsAvailable ? feeMoney(balance) : "—", tone: "warning" },
+            { label: "Overdue Amount", value: dashboardTotalsAvailable ? feeMoney(overdue) : "—", tone: "danger" },
           ]}
         />
 
@@ -4049,7 +4050,7 @@ export const ServerFeeCollectionModule = (() => {
   // ==========================================================================
   // CASHIER WORKFLOW: COLLECT PAYMENT (`/fees/collection`)
   // ==========================================================================
-  function CollectPayment({ academic }) {
+  function CollectPayment({ academic, basePath = '' }) {
     const navigate = useNavigate();
     const location = useLocation();
     const initialQuery = location.state?.studentSearch || "";
@@ -4184,7 +4185,7 @@ export const ServerFeeCollectionModule = (() => {
         const receipt = await collectVerifiedPayment(feeCollectionApi.collect, payload, collectionProgress.current, academic.selectedCollegeId);
         if (!receipt) {
           showError("The server returned no receipt. Check payment history before collecting again.");
-          navigate("/fees/receipts");
+          navigate(basePath ? `${basePath}/payment-receipts` : "/fees/receipts");
           return;
         }
         setSuccessReceipt(receipt);
@@ -4204,7 +4205,7 @@ export const ServerFeeCollectionModule = (() => {
             <button
               type="button"
               className="fm-back-btn"
-              onClick={() => navigate("/fees/students")}
+              onClick={() => navigate(basePath ? `${basePath}/fee-collection` : "/fees/students")}
             >
               <FiArrowLeft /> Back to Student Fees
             </button>
@@ -4285,7 +4286,7 @@ export const ServerFeeCollectionModule = (() => {
               <button
                 type="button"
                 className="erp-btn erp-btn--primary"
-                onClick={() => navigate("/fees/receipts")}
+                onClick={() => navigate(basePath ? `${basePath}/payment-receipts` : "/fees/receipts")}
               >
                 Done
               </button>
@@ -4478,7 +4479,7 @@ export const ServerFeeCollectionModule = (() => {
                 <button
                   type="button"
                   className="erp-btn erp-btn--secondary"
-                  onClick={() => navigate("/fees/receipts")}
+                  onClick={() => navigate(basePath ? `${basePath}/payment-receipts` : "/fees/receipts")}
                 >
                   Cancel
                 </button>
@@ -4546,7 +4547,7 @@ export const ServerFeeCollectionModule = (() => {
       { id: "transactions", name: "Payment Transactions" },
       { id: "ledger", name: "Student Payment History" },
     ];
-    const [type, setType] = useState(page === "dues" ? "overdue" : "summary");
+    const [type, setType] = useState(page === "dues" ? "overdue" : page === "pending" ? "outstanding" : page === "ledger" ? "ledger" : "summary");
     const [academicYearId, setAcademicYearId] = useState(academic.selectedAcademicYearId || "");
     const [courseId, setCourseId] = useState("");
     const [branchId, setBranchId] = useState("");
@@ -4764,7 +4765,11 @@ export const ServerFeeCollectionModule = (() => {
 
     return (
       <div className="fm-page-container fm-reports-container">
-        <FeePageHeading title={page === "dues" ? "Overdues" : "Fee Reports & Analytics"} description="Review collections, outstanding dues and confirmed payment activity." icon={external3.FiFileText}>
+        <FeePageHeading
+          title={page === "dues" ? "Overdues" : page === "pending" ? "Outstanding Student Fees" : page === "ledger" ? "Student Ledger" : "Fee Reports & Analytics"}
+          description={page === "pending" ? "Review student balances that remain outstanding." : page === "ledger" ? "Search confirmed payment history for an individual student." : "Review collections, outstanding dues and confirmed payment activity."}
+          icon={external3.FiFileText}
+        >
           <ExportMenu rows={filteredRows} columns={columns} filename={"fee-report-" + type} title={title} loading={loading} unavailable={rangeError} />
         </FeePageHeading>
 
@@ -4938,7 +4943,7 @@ export const ServerFeeCollectionModule = (() => {
     if (props.page === "receipts") {
       return <Payments {...props} />;
     }
-    if (props.page === "reports" || props.page === "dues") {
+    if (props.page === "reports" || props.page === "dues" || props.page === "pending" || props.page === "ledger") {
       return <FeeReports {...props} />;
     }
     return <FinanceOverview {...props} />;

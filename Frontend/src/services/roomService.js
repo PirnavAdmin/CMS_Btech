@@ -88,6 +88,7 @@ export const normalizeRoom = (r) => {
     id: String(classroomId || roomNumber),
     classroomId: classroomId || roomNumber,
     sectionId: sectionId ? Number(sectionId) : null,
+    assignedStudentCount: Number(r.assignedStudentCount ?? r.AssignedStudentCount ?? 0),
     roomNumber,
     roomName,
     buildingBlock,

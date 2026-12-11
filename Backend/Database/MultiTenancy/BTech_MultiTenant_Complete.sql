@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS `organizations` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted_at` DATETIME NULL,
+  `deleted_at` DATETIME NULL,
   PRIMARY KEY (`organization_id`),
   UNIQUE KEY `uq_master_org_code` (`organization_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS `colleges` (
   `organization_id` BIGINT NULL,
   `college_name` VARCHAR(200) NOT NULL,
   `college_code` VARCHAR(50) NULL,
+  `contact_person` VARCHAR(200) NULL,
   `email` VARCHAR(150) NULL,
   `phone` VARCHAR(30) NULL,
   `address` TEXT NULL,
@@ -178,12 +180,23 @@ CREATE TABLE IF NOT EXISTS `demo_requests` (
   `demo_request_id` BIGINT NOT NULL AUTO_INCREMENT,
   `full_name` VARCHAR(150) NOT NULL,
   `email` VARCHAR(150) NOT NULL,
-  `phone` VARCHAR(30) NULL,
-  `organization_name` VARCHAR(200) NULL,
-  `message` TEXT NULL,
+  `mobile` VARCHAR(30) NOT NULL,
+  `institution_name` VARCHAR(200) NOT NULL,
+  `role` VARCHAR(150) NOT NULL,
+  `city` VARCHAR(100) NULL,
+  `state` VARCHAR(100) NULL,
+  `number_of_students` INT NULL,
+  `agree_to_contact` TINYINT(1) NOT NULL DEFAULT 0,
   `status` VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+  `demo_date` DATE NULL,
+  `demo_time` TIME NULL,
+  `remarks` TEXT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `reviewed_by` BIGINT NULL,
+  `reviewed_at` DATETIME NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`demo_request_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 

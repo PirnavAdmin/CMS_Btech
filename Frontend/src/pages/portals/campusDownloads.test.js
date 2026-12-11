@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { eventCalendar, mentoringCsv } from './campusDownloads.js'
 import { facultyNavigation, facultySidebarKeys } from '../../components/portals/portalNavigation.js'
-import { restoredFacultyScreens } from '../../features/faculty/routeConfig.js'
+import { facultyRoutes } from '../../features/faculty/routeConfig.js'
 import { canViewScreen } from '../../auth/screenPermissions.js'
-test('meeting links and the legacy events URL reach the restored faculty workspace', () => {
+test('meeting and campus event URLs remain inside the existing faculty workspace', () => {
   for (const screen of ['meetings', 'events', 'placements']) {
-    assert.ok(restoredFacultyScreens.includes(screen))
+    assert.ok(facultyRoutes.some(route => route.screen === screen))
     assert.equal(canViewScreen(`/faculty-portal/${screen}`, 'faculty', {}), true)
     assert.equal(canViewScreen(`/faculty-portal/${screen}`, 'student', {}), false)
   }
@@ -15,6 +15,12 @@ test('meeting links and the legacy events URL reach the restored faculty workspa
     assert.ok(facultyNavigation.some(([screen]) => screen === key))
   }
   assert.equal(facultyNavigation.filter(([key]) => ['meetings', 'events'].includes(key)).length, 1)
+})
+test('faculty sidebar keeps its established module set', () => {
+  const establishedModules = ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'meetings', 'placements']
+  assert.deepEqual([...facultySidebarKeys].sort(), [...establishedModules].sort())
+  for (const key of establishedModules) assert.ok(facultyNavigation.some(([screen]) => screen === key))
+  assert.ok(facultyRoutes.some(route => route.screen === 'events'), 'Events remains available through the existing Meetings & Events workflow')
 })
 test('calendar download preserves local event time and escapes text', () => {
   const text = eventCalendar({id:'e1', date:'2026-11-02',time:'03:30 PM', title:'Meeting, review',venue:'Hall',description:'Task; one'})

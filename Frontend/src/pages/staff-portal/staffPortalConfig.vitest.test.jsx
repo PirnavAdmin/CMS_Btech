@@ -11,13 +11,22 @@ describe('designation and department portal scoping', () => {
 
   it('keeps shared staff modules and grants lab modules only to lab roles', () => {
     const lab = keysFor('Lab Assistant')
-    expect(lab).toContain('my-attendance')
+    expect(lab).toContain('attendance-leave')
+    expect(lab).not.toContain('my-attendance')
+    expect(lab).not.toContain('leave')
+    expect(keysFor('Lab Incharge')).toContain('attendance-leave')
     expect(lab).toContain('my-laboratories')
-    expect(keysFor('Accountant')).toContain('documents')
+    expect(keysFor('Accountant')).toEqual(['dashboard', 'my-profile', 'student-accounts', 'expenses', 'procurement', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'])
     expect(keysFor('Accountant')).not.toContain('my-laboratories')
     expect(keysFor('System Administrator')).toContain('network-monitoring')
     expect(keysFor('Network Assistant')).toContain('network-support')
     expect(keysFor('Librarian')).toContain('book-issue-return')
+  })
+
+  it('resolves navigation for staff identities without an accountant designation', () => {
+    const navigation = getStaffPortalNavigation({ designation: 'Non-Teaching Staff' })
+    expect(navigation.map(item => item.key)).toContain('tasks')
+    expect(navigation.map(item => item.key)).toContain('documents')
   })
 
   it('opens the Lab Incharge workspace and expands its shared operations grant to every lab screen', () => {
@@ -35,7 +44,7 @@ describe('designation and department portal scoping', () => {
 
   it('honors assigned module permissions and employee-specific department data', () => {
     const permitted = getStaffPortalNavigation({ designation: 'Lab Assistant', permissions: ['dashboard', 'my-attendance'] }).map(item => item.key)
-    expect(permitted).toEqual(['dashboard', 'my-attendance'])
+    expect(permitted).toEqual(['dashboard', 'attendance-leave'])
 
     const cse = { employeeId: 'CSE-01', departmentId: '11', department: 'CSE' }
     const ece = { employeeId: 'ECE-01', departmentId: '12', department: 'ECE' }

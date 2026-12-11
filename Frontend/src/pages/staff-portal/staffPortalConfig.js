@@ -1,11 +1,11 @@
-import { getAuthStorage } from '../../auth/auth.js'
+import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth.js'
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
 
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
-  { match: /accountant|accounts/i, keys: ['tasks', 'documents'] },
+  { match: /accountant|accounts/i, keys: ['student-accounts', 'expenses', 'procurement', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'] },
   { match: /system\s*administrator/i, keys: ['tasks', 'notices', 'meetings-events', 'system-management', 'network-monitoring', 'it-assets', 'maintenance-requests'] },
   { match: /network\s*(assistant|administrator)/i, keys: ['network-support', 'equipment-inventory', 'maintenance-requests'] },
 ]
@@ -20,10 +20,14 @@ const extraModules = {
   'network-support': ['Network Support', 'Network support requests assigned to your team.'],
 }
 const icons = STAFF_NAVIGATION
-const labOperationKeys = new Set(['dashboard', 'duty-roster', ...LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key)
+const accountantDemoKeys = new Set(['student-accounts', 'expenses', 'procurement', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'])
+const labAttendanceLeave = { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
+  path: '/staff-portal/attendance-leave', desc: 'Review your attendance, balances and leave requests.' }
+const labOperationKeys = new Set(['dashboard', ...LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key)
   .filter(key => key !== 'documents' && key !== 'notices')])
 
 export const isLabStaff = identity => isLabAssistantIdentity(identity.designation, identity.assignedRole)
+export const isAccountantStaff = identity => /accountant|accounts/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`)
 
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
@@ -57,28 +61,40 @@ export function getStaffEmployeeIdentity() {
 }
 
 export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) {
-  const common = STAFF_NAVIGATION.slice(0, 5)
   const labStaff = isLabStaff(identity)
   const group = labStaff
-    ? { keys: LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key) }
-    : designationGroups.find(item => item.match.test(identity.designation || ''))
+    ? { keys: LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key) }
+    : isAccountantStaff(identity)
+      ? designationGroups.find(item => item.match.test('Accountant'))
+      : designationGroups.find(item => item.match.test(`${identity.designation || ''} ${identity.assignedRole || ''}`))
+  const common = labStaff ? [STAFF_NAVIGATION[0], STAFF_NAVIGATION[1], labAttendanceLeave]
+    : isAccountantStaff(identity) ? STAFF_NAVIGATION.slice(0, 2)
+      : group?.keys?.includes('attendance-leave') ? STAFF_NAVIGATION.slice(0, 2) : STAFF_NAVIGATION.slice(0, 4)
   const keys = new Set(group?.keys || ['tasks', 'notices', 'meetings-events', 'documents'])
-  let items = [...common, ...STAFF_NAVIGATION.filter(item => keys.has(item.key))]
+  let items = [...common, ...STAFF_NAVIGATION.filter(item => item.key === 'duty-roster' && labStaff), ...Array.from(keys, key => STAFF_NAVIGATION.find(item => item.key === key)).filter(Boolean)]
   for (const key of keys) {
     if (items.some(item => item.key === key)) continue
     const [label, desc] = extraModules[key] || [key.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), 'Department workspace and assigned responsibilities.']
     const base = icons.find(item => item.key === (key.includes('maintenance') ? 'tasks' : key.includes('inventory') || key.includes('assets') ? 'documents' : 'tasks'))
     items.push({ ...base, key, label, desc, path: `/staff-portal/${key}` })
   }
+  items = [...new Map(items.map(item => [item.key, item])).values()]
   const permissions = identity.permissions
   if (Array.isArray(permissions) && permissions.length) {
     const allowed = new Set(permissions
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
-    items = items.filter(item => item.key === 'dashboard' || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+    const accountantRole = isAccountantStaff(identity)
+    items = items.filter(item => item.key === 'dashboard' || accountantRole && accountantDemoKeys.has(item.key) || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
       || (item.key === 'my-attendance' && allowed.has('faculty_attendance'))
       || (item.key === 'leave' && allowed.has('faculty_leaves'))
+      || (item.key === 'attendance-leave' && (allowed.has('faculty_attendance') || allowed.has('faculty_leaves') || allowed.has('my-attendance') || allowed.has('leave')))
+      || (item.key === 'attendance-leave' && labStaff && (allowed.has('my-attendance') || allowed.has('leave')))
       || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key)))
+  }
+  if (isAccountantStaff(identity)) {
+    const sections = { dashboard: 'Overview', 'my-profile': 'Overview', 'student-accounts': 'Student finance', expenses: 'Accounts & procurement', procurement: 'Accounts & procurement', 'funds-grants': 'Funds & treasury', cashbook: 'Funds & treasury', reconciliation: 'Funds & treasury', 'tax-compliance': 'Compliance & reporting', 'financial-statements': 'Compliance & reporting', 'fee-reports': 'Compliance & reporting', 'attendance-leave': 'Staff & administration' }
+    return items.map(item => ({ ...item, group: sections[item.key] || 'Reports & records' }))
   }
   return items
 }

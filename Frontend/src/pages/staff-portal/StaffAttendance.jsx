@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiChevronLeft, FiChevronRight, FiClock, FiEye, FiFileText, FiLogIn, FiLogOut, FiMapPin, FiRefreshCw } from 'react-icons/fi'
 import TablePagination, { PAGE_SIZE } from '../../components/TablePagination.jsx'
 import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
@@ -18,7 +18,13 @@ const statusKey = status => String(status || 'not-marked').toLowerCase().replace
 const EMPTY_RECORDS = []
 const attendanceUrl = `${API_BASE_URL}/api/v1/faculty-attendance/self`
 
-export default function StaffAttendance() {
+const durationMinutes = value => {
+  const match = String(value || '').match(/(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?/i)
+  return match && (match[1] || match[2]) ? Number(match[1] || 0) * 60 + Number(match[2] || 0) : 0
+}
+const durationLabel = value => `${Math.floor(value / 60)}h ${String(value % 60).padStart(2, '0')}m`
+
+export default function StaffAttendance({ embedded = false, onSummary }) {
   const [selectedMonthKey, setSelectedMonthKey] = useState(() => monthKeyOf())
   const [snapshot, setSnapshot] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -30,6 +36,8 @@ export default function StaffAttendance() {
   const [actionError, setActionError] = useState('')
   const [actionBusy, setActionBusy] = useState('')
   const [toast, setToast] = useState('')
+  const [now, setNow] = useState(() => new Date())
+  const punchLock = useRef(false)
   const refresh = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {
     const controller = new AbortController()
@@ -62,6 +70,10 @@ export default function StaffAttendance() {
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [selectedMonthKey, revision])
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const syncing = loading && Boolean(snapshot)
   const identity = snapshot?.identity
   const shiftDisplay = 'College local time'
@@ -78,6 +90,17 @@ export default function StaffAttendance() {
   const selectedMonthLabel = attendanceMonth?.monthLabel || monthLabelOf(selectedMonthKey)
   const isCurrentMonth = selectedMonthKey === currentMonthKey
   const todayAttendance = snapshot?.todayAttendance
+  useEffect(() => {
+    if (!onSummary) return
+    if (!attendanceMonth || attendanceUnavailable) { onSummary(null); return }
+    const completedRecords = attendanceMonth.records.filter(record => record.checkIn !== '—' && record.checkOut !== '—')
+    const workedMinutes = completedRecords.reduce((total, record) => total + durationMinutes(record.hours), 0)
+    onSummary({
+      presentDays: summary.presentDays,
+      completedDays: completedRecords.length,
+      hoursRecorded: durationLabel(workedMinutes),
+    })
+  }, [attendanceMonth, attendanceUnavailable, onSummary, summary.presentDays])
 
   const filteredRecords = useMemo(() => monthRecords
     .filter(record => statusFilter === 'ALL' || statusKey(record.status) === statusKey(statusFilter))
@@ -113,6 +136,8 @@ export default function StaffAttendance() {
   }
 
   const runPunchAction = async (kind) => {
+    if (punchLock.current) return
+    punchLock.current = true
     setActionError('')
     setActionBusy(kind)
     try {
@@ -125,6 +150,7 @@ export default function StaffAttendance() {
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : 'The attendance action could not be completed.')
     } finally {
+      punchLock.current = false
       setActionBusy('')
     }
   }
@@ -133,10 +159,23 @@ export default function StaffAttendance() {
   const checkInComplete = Boolean(todayAttendance?.checkedIn)
   const checkOutComplete = Boolean(todayAttendance?.checkedOut)
   const recordCount = filteredRecords.length
+  const PageWrapper = embedded ? 'div' : 'main'
+  const summaryCards = <section className="sa-summary" aria-label={`${selectedMonthLabel} attendance summary`}>
+    {[
+      ['Present days', summary.presentDays, 'Includes late and half-day credit', 'present'],
+      ['Absent days', summary.absentDays, 'Absent and loss-of-pay', 'absent'],
+      ['Leave days', summary.leaveDays, 'Approved leave', 'leave'],
+      ['Total working days', summary.totalWorkingDays, 'Elapsed scheduled workdays', 'working'],
+      ['Attendance rate', attendanceMonth?.workingTotal ? attendanceMonth.percentage : 'â€”', 'For recorded workdays', 'rate'],
+    ].map(([label, value, note, tone]) => <article className={`sa-stat sa-stat--${tone}`} key={label}>
+      <span>{label}</span><strong>{monthLoading || attendanceUnavailable ? 'â€”' : value}</strong><small>{note}</small>
+    </article>)}
+  </section>
 
   return (
-    <main className="sa-page">
-      <header className="sa-heading">
+    <PageWrapper className="sa-page">
+      {embedded && summaryCards}
+      <header className={`sa-heading${embedded ? ' sa-heading--embedded' : ''}`}>
         <div>
           <p className="sa-eyebrow">DIGITAL CAMPUS / NON-TEACHING STAFF</p>
           <h1>My Attendance</h1>
@@ -160,6 +199,7 @@ export default function StaffAttendance() {
         <div className="sa-punch-status">
           <span>Attendance status</span>
           <strong>{loading && !snapshot ? 'Loading…' : !todayAttendance?.available && identity?.facultyId ? 'Status unavailable' : checkOutComplete ? `Checked out · ${todayAttendance?.checkOutTime}` : checkInComplete ? `Checked in · ${todayAttendance?.checkInTime}` : 'Not checked in'}</strong>
+          <small>Current time · {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }).format(now)}</small>
           {todayAttendance?.workedHours && <small>Worked {todayAttendance.workedHours}</small>}
         </div>
         <div className="sa-punch-actions">
@@ -172,7 +212,7 @@ export default function StaffAttendance() {
         </div>
       </section>
 
-      <section className="sa-summary" aria-label={`${selectedMonthLabel} attendance summary`}>
+      {!embedded && <section className="sa-summary" aria-label={`${selectedMonthLabel} attendance summary`}>
         {[
           ['Present days', summary.presentDays, 'Includes late and half-day credit', 'present'],
           ['Absent days', summary.absentDays, 'Absent and loss-of-pay', 'absent'],
@@ -184,7 +224,7 @@ export default function StaffAttendance() {
             <span>{label}</span><strong>{monthLoading || attendanceUnavailable ? '—' : value}</strong><small>{note}</small>
           </article>
         ))}
-      </section>
+      </section>}
 
       <section className="sa-calendar-card" aria-labelledby="sa-calendar-title">
         <div className="sa-calendar-header">
@@ -250,6 +290,6 @@ export default function StaffAttendance() {
       </div>}
 
       {toast && <div className="sa-toast" role="status"><FiCheckCircle aria-hidden="true" />{toast}</div>}
-    </main>
+    </PageWrapper>
   )
 }

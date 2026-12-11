@@ -13,6 +13,7 @@ public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionF
         await using var db = tenantConnections.CreateConnection();
         await db.OpenAsync(ct);
         var rooms = await AssignedRooms(db, new { college, actor });
+        Console.WriteLine($"LAB DEBUG: College={college}, Actor={actor}, Rooms={string.Join(",", rooms)}");
         return await action(db, new LabAssistantScope(college, actor, rooms.ToArray()));
     }
 

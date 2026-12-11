@@ -44,3 +44,29 @@ test('assignments use the faculty scope and send only the assignment write contr
   expect(request.method).toBe('POST')
   expect(JSON.parse(request.body)).toEqual({ title: 'Lab', allocationId: 8, studentIds: [3], status: 'Draft' })
 })
+
+test('faculty events and elective decisions use the live faculty and approval APIs', async () => {
+  authenticatedRequest.mockImplementation(async (url, options) => {
+    if (url.includes('/events?')) return { data: [{ eventId: 12, eventName: 'Project Expo', startAt: '2026-12-15T09:00:00', venue: 'Main Hall', registrationStatus: null }] }
+    if (url.endsWith('/electives?collegeId=7&academicYearId=4')) return { data: [{ id: 25, selectionId: 25, subjectName: 'AI', status: 'PENDING' }] }
+    return { data: { success: true } }
+  })
+  const service = createLiveFacultyService({ collegeId: 7, academicYearId: 4 })
+  expect(await service.getEvents()).toEqual([expect.objectContaining({ id: '12', title: 'Project Expo', date: '2026-12-15T09:00:00', registered: false })])
+  expect(await service.getElectives()).toEqual([expect.objectContaining({ id: '25', status: 'Pending' })])
+  await service.updateElectiveApproval('25', 'Approved', 'Prerequisites verified')
+  const [url, request] = authenticatedRequest.mock.calls.at(-1)
+  expect(url).toBe('/api/v1/electives/selections/25/approval')
+  expect(request.method).toBe('PATCH')
+  expect(JSON.parse(request.body)).toEqual({ approvalStatus: 'APPROVED', remarks: 'Prerequisites verified' })
+})
+
+test('meeting response writes through the faculty self-service endpoint', async () => {
+  authenticatedRequest.mockResolvedValue({ data: { success: true } })
+  const service = createLiveFacultyService({ collegeId: 7, academicYearId: 4 })
+  await service.respondToMeeting('31', 'DECLINED')
+  const [url, request] = authenticatedRequest.mock.calls[0]
+  expect(url).toBe('/api/v1/teaching-faculty/me/meetings/31/response?collegeId=7&academicYearId=4')
+  expect(request.method).toBe('PATCH')
+  expect(JSON.parse(request.body)).toEqual({ status: 'DECLINED' })
+})

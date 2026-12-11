@@ -16,7 +16,7 @@ export default function FacultyRestoredScreen({ screen }) {
   if (screen === 'attendance') return <FacultyAttendancePage />
   if (screen === 'my-attendance') return <FacultySelfAttendancePage />
   if (screen === 'library') return <FacultyLibraryPage />
-  if (['events', 'meetings', 'placements'].includes(screen)) return <FacultyCampusPage key={screen === 'meetings' ? 'events' : screen} screen={screen === 'meetings' ? 'events' : screen} />
+  if (screen === 'placements') return <FacultyCampusPage key={screen} screen={screen} />
   const isLeave = screen === 'leave', title = isLeave ? 'Leave Management' : 'Marks Entry'
   return <PortalLayout title={title}><main className={`portal-page tf-page restored-faculty-page${isLeave ? ' tl-page' : ''}`}><header className="tf-heading"><div><p className="portal-eyebrow">DIGITAL CAMPUS / TEACHING FACULTY</p><h1>{title}</h1><p>{isLeave ? 'Review your balance, apply for leave and track requests.' : 'Select your subject and assessment, enter marks and review your class roster.'}</p></div>{isLeave && <div className="tl-summary-anchor" ref={setSummaryTarget} />}</header>{isLeave ? <TeachingLeave summaryTarget={summaryTarget} /> : <RestoredMarks />}</main></PortalLayout>
 }

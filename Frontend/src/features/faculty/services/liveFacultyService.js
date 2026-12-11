@@ -19,16 +19,16 @@ export function useLiveFacultyService() {
 }
 
 export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
-  const urlFor = path => {
+  const urlFor = (path, { includeCampus = true } = {}) => {
     const query = new URLSearchParams()
     if (collegeId) query.set('collegeId', collegeId)
     if (academicYearId) query.set('academicYearId', academicYearId)
-    const campusId = getCampusSelection(collegeId)
+    const campusId = includeCampus ? getCampusSelection(collegeId) : null
     if (campusId) query.set('campusId', campusId)
     return `${API_BASE_URL}/api/v1/teaching-faculty/me/${path}?${query}`
   }
-  const read = async (path, method = 'GET', options) => {
-    const response = await authenticatedRequest(urlFor(path), { method, ...options })
+  const read = async (path, method = 'GET', options, scope) => {
+    const response = await authenticatedRequest(urlFor(path, scope), { method, ...options })
     return response?.data
   }
   const writeAssignment = (path, method, body) => read(path, method, body === undefined ? undefined : {
@@ -42,7 +42,6 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
     const students = list(await read('students')).map(row => ({
       ...row, id: asId(row.studentId), name: row.fullName, sectionId: asId(row.sectionId),
       courseId: asId(row.courseId), branchId: asId(row.branchId), branch: row.branchName,
-      subjectAttendance: {}, marks: {}, monthlyAttendance: [], electives: [], documents: [],
     }))
     const sections = byId(students.map(row => ({
       id: row.sectionId, name: row.sectionName, courseId: row.courseId, courseName: row.courseName,
@@ -105,9 +104,66 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
         schedule: list(schedule).map(row => ({ ...row, time: [row.startTime, row.endTime].filter(Boolean).join(' – ') })),
       }
     },
+    async getElectives() {
+      return list(await read('electives')).map(row => ({
+        ...row,
+        id: asId(row.id ?? row.selectionId),
+        approvalId: asId(row.approvalId),
+        status: String(row.status ?? row.approvalStatus ?? 'Pending').toLowerCase() === 'approved' ? 'Approved'
+          : String(row.status ?? row.approvalStatus ?? '').toLowerCase() === 'rejected' ? 'Rejected' : 'Pending',
+      }))
+    },
+    async getEvents() {
+      // College events are intentionally not campus-filtered by the self-service procedure.
+      return list(await read('events', 'GET', undefined, { includeCampus: false })).map(row => ({
+        ...row,
+        id: asId(row.id ?? row.eventId),
+        title: row.title || row.eventName || 'Campus event',
+        date: row.startAt || row.date,
+        endAt: row.endAt || row.endDate,
+        location: row.location || row.venue,
+        registered: ['REGISTERED', 'APPROVED', 'CONFIRMED', 'PAID'].includes(String(row.registrationStatus || '').toUpperCase()),
+      }))
+    },
+    updateElectiveApproval(id, status, remarks = '') {
+      if (!/^\d+$/.test(String(id)) || !['Approved', 'Rejected'].includes(status)) throw new Error('Choose a valid elective selection and decision.')
+      return authenticatedRequest(`${API_BASE_URL}/api/v1/electives/selections/${encodeURIComponent(id)}/approval`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalStatus: status.toUpperCase(), remarks: String(remarks).trim() || null }),
+      })
+    },
+    async getMeetingsAndEvents() {
+      const [meetings, events] = await Promise.all([read('meetings'), read('events')])
+      return {
+        meetings: list(meetings).map(row => ({
+          ...row,
+          id: asId(row.id ?? row.meetingId),
+          title: row.title || row.meetingTitle || 'Meeting',
+          time: [row.startTime, row.endTime].filter(Boolean).join(' – '),
+          myAttendance: row.invitationStatus || row.myAttendance || 'Awaiting response',
+        })),
+        events: list(events).map(row => ({
+          ...row,
+          id: asId(row.id ?? row.eventId),
+          date: row.date || row.startAt,
+          location: row.location || row.venue,
+          registered: ['REGISTERED', 'APPROVED', 'CONFIRMED', 'PAID'].includes(String(row.registrationStatus || '').toUpperCase()),
+          registrationsCount: Number(row.registrationsCount) || 0,
+          schedule: Array.isArray(row.schedule) ? row.schedule : [],
+          participants: Array.isArray(row.participants) ? row.participants : [],
+          gallery: Array.isArray(row.gallery) ? row.gallery : [],
+        })),
+      }
+    },
+    respondToMeeting(id, status) {
+      return writeAssignment(`meetings/${encodeURIComponent(id)}/response`, 'PATCH', { status })
+    },
     async getDashboardSnapshot() {
       const [summary, faculty, timetable] = await Promise.all([
-        read('dashboard'), profileApi.getProfile(),
+        read('dashboard'), profileApi.getProfile().catch(error => {
+          if (error.status === 403) return null
+          throw error
+        }),
         getTimetable().catch(error => {
           if (error.status === 403) return { today: [] }
           throw error

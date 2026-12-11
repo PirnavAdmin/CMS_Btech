@@ -44,13 +44,10 @@ function calculateWorkedDuration(checkInTime, checkOutTime) {
 async function loadScreen(screen, liveService) {
   switch (screen) {
     case 'students': {
-      const [roster, teaching] = await Promise.all([liveService.getStudents(), liveService.getSubjects()])
-      const sections = [...new Map(teaching.allocations.map(row => {
-        const id = safeText(row.sectionId)
-        return [id, { id, name: row.sectionName, shortName: row.sectionName, courseId: safeText(row.courseId), courseName: row.courseName, branchId: safeText(row.branchId), branchName: row.branchName, semesterId: safeText(row.semesterId), semesterName: row.semesterName }]
-      }).filter(([id]) => id)).values()]
-      const assignedSectionIds = new Set(sections.map(row => row.id))
-      return { ...roster, sections, students: roster.students.filter(row => assignedSectionIds.has(safeText(row.sectionId))) }
+      // The self-service roster is already restricted to this faculty member's
+      // assigned sections. Loading subject allocation data here would make a
+      // student_profiles grant depend on a separate subjects grant.
+      return liveService.getStudents()
     }
     case 'subjects': {
       const [subjectData, students] = await Promise.all([
@@ -83,17 +80,21 @@ async function loadScreen(screen, liveService) {
       return { assessments, students: students.items }
     }
     case 'exams': return liveService.getExams()
-    case 'electives': return facultyService.getElectives()
+    case 'events': return liveService.getEvents()
+    case 'electives': return liveService.getElectives()
     case 'materials': {
       const [materials, allocations] = await Promise.all([
         liveService.getStudyMaterials(),
-        liveService.getSubjects(),
+        liveService.getSubjects().catch(error => {
+          if (error.status === 403) return { allocations: [] }
+          throw error
+        }),
       ])
       return { materials, allocations: allocations.allocations }
     }
     case 'leave': return facultyService.getLeaveData()
     case 'documents': return liveService.getDocuments()
-    case 'meetings': return facultyService.getMeetingsAndEvents()
+    case 'meetings': return liveService.getMeetingsAndEvents()
     case 'notifications': return liveService.getNotifications()
     default: return null
   }
@@ -228,8 +229,8 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
         {[
           ['Students found', filtered.length, 'Matching current filters', 'is-primary'],
           ['Active enrollment', activeStudents, 'Currently active students', ''],
-          ['Attendance watch', attendanceWatch, 'Below 75% attendance', attendanceWatch ? 'is-warning' : ''],
-          ['Average CGPA', averageCgpa, 'Across matched students', ''],
+          ...(attendanceRows.length ? [['Attendance watch', attendanceWatch, 'Below 75% attendance', attendanceWatch ? 'is-warning' : '']] : []),
+          ...(cgpaValues.length ? [['Average CGPA', averageCgpa, 'Across matched students', '']] : []),
         ].map(([label, value, detail, tone]) => <article key={label} className={tone}><span>{label}</span><strong>{value}</strong><small>{detail}</small></article>)}
       </section>
     </div>
@@ -254,22 +255,16 @@ function StudentsScreen({ data, searchParams, setSearchParams }) {
     </section>
     {student && <div className="fw-drawer-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setStudent(null) }}><aside className="fw-drawer" role="dialog" aria-modal="true" aria-label={`Student details for ${student.name}`}>
       <header><div><small>{student.rollNumber}</small><h2>{student.name}</h2></div><button className="fw-icon-button" onClick={() => setStudent(null)} aria-label="Close student details"><FiX /></button></header>
-      <Tabs items={['Overview', 'Academic', 'Attendance', 'Marks', 'Credits', 'Electives', 'Documents']} value={tab} onChange={setTab} />
+      <Tabs items={['Overview', 'Academic']} value={tab} onChange={setTab} />
       <StudentDetails student={student} tab={tab} />
     </aside></div>}
   </>
 }
 
 function StudentDetails({ student, tab }) {
-  if (tab === 'Attendance') return <div className="fw-detail-list"><h3>Subject-wise attendance</h3>{Object.entries(student.subjectAttendance).map(([code, value]) => <div key={code}><span>{code}</span><strong className={value < 75 ? 'fw-risk-text' : ''}>{value}%</strong><progress max="100" value={value} /></div>)}<h3>Monthly attendance</h3><div className="fw-monthly-chart" role="img" aria-label="Monthly attendance percentage from May to October">{student.monthlyAttendance.map(row => <div key={row.month}><span>{row.percentage}%</span><i style={{ '--month-height': `${row.percentage}%` }} /><small>{row.month}</small></div>)}</div></div>
-  if (tab === 'Marks') return <div className="fw-detail-list"><h3>Assessment marks</h3>{Object.entries(student.marks).map(([assessment, value]) => <div key={assessment}><span>{assessment.replace('_', ' ')}</span><strong>{value}</strong></div>)}</div>
-  if (tab === 'Credits') return <DetailPairs rows={[['Credits earned', student.creditsEarned], ['Credits required', student.totalCreditsRequired], ['CGPA', student.cgpa]]} />
-  if (tab === 'Electives') return <div className="fw-detail-list"><h3>Selected electives</h3>{student.electives.map(item => <p key={item}>{item}</p>)}</div>
-  if (tab === 'Documents') return <FeatureTable columns={[{ key: 'name', label: 'Document' }, { key: 'type', label: 'Type' }, { key: 'verified', label: 'Review', render: row => row.verified ? 'Verified' : 'Pending' }]} rows={student.documents} empty="No documents available" />
-  if (tab === 'Academic') return <DetailPairs rows={[['Course', student.courseName], ['Branch', student.branch], ['Semester', student.semesterName], ['Section', student.sectionName], ['Academic year', student.academicYear], ['Admission type', student.category]]} />
-  return <DetailPairs rows={[['Email', student.email], ['Phone', student.phone], ['Guardian', student.guardianName], ['Blood group', student.bloodGroup], ['Enrollment status', student.status]]} />
+  if (tab === 'Academic') return <DetailPairs rows={[["Course", student.courseName], ["Branch", student.branchName], ["Semester", student.semesterName], ["Section", student.sectionName], ["Academic year ID", student.academicYearId]]} />
+  return <DetailPairs rows={[["Email", student.email], ["Phone", student.phone], ["Enrollment status", student.status]]} />
 }
-
 function SubjectsScreen({ data }) {
   const [view, setView] = useState('Cards')
   const [selected, setSelected] = useState(null)
@@ -292,12 +287,10 @@ function SubjectsScreen({ data }) {
     <section className="fw-card"><div className="fw-card-heading"><div><h2>Allocated subjects</h2><p>{data.subjects.length} subjects · {data.allocations.length} class allocations</p></div><Tabs items={['Cards', 'Table']} value={view} onChange={setView} /></div>
       {view === 'Table' ? <FeatureTable columns={columns} rows={data.allocations} empty="No teaching allocations" /> : <div className="fw-subject-grid">{data.subjects.map(subjectRow => <button className="fw-subject-card" key={subjectRow.id} onClick={() => { setSelected(subjectRow.id); setTab('Overview') }}><span className="fw-subject-code">{subjectRow.code}</span><h3>{subjectRow.name}</h3><p>{subjectRow.type}</p><div><span>{subjectRow.credits} credits</span><span>{subjectRow.totalHoursPerWeek} hours / week</span></div><small>{subjectRow.sections.length} assigned sections <FiArrowRight /></small></button>)}</div>}
     </section>
-    {subject && <PortalDialog title={subject.name} onClose={() => setSelected(null)}><Tabs items={['Overview', 'Sections', 'Students', 'Attendance summary', 'Marks report']} value={tab} onChange={setTab} />
+    {subject && <PortalDialog title={subject.name} onClose={() => setSelected(null)}><Tabs items={['Overview', 'Sections', 'Students']} value={tab} onChange={setTab} />
       {tab === 'Overview' && <DetailPairs rows={[['Course code', subject.code], ['Credits', subject.credits], ['Course type', subject.type], ['Semester', subject.semesterName], ['Description', subject.description]]} />}
-      {tab === 'Sections' && <FeatureTable columns={[{ key: 'sectionName', label: 'Section' }, { key: 'classroomName', label: 'Room' }, { key: 'studentCount', label: 'Students' }, { key: 'periodsPerWeek', label: 'Periods/week' }]} rows={allocations} />}
+      {tab === 'Sections' && <FeatureTable columns={[{ key: 'sectionName', label: 'Section' }, { key: 'classroomName', label: 'Room' }, { key: 'studentCount', label: 'Students' }, { key: 'periodsPerWeek', label: 'Periods/week' }, { key: 'actions', label: 'Teaching tools', render: row => <div className="fw-inline-actions"><Link className="fw-button fw-button-small" to={`/faculty-portal/attendance?assignment=${row.id}`}>Attendance</Link><Link className="fw-button fw-button-small" to={`/faculty-portal/marks?assignment=${row.id}`}>Marks</Link></div> }]} rows={allocations} />}
       {tab === 'Students' && <FeatureTable columns={[{ key: 'rollNumber', label: 'Roll number' }, { key: 'name', label: 'Student' }, { key: 'sectionName', label: 'Section' }]} rows={data.students.filter(student => subject.sections.includes(student.sectionId))} empty="No students are assigned to this subject's sections." />}
-      {tab === 'Attendance summary' && <><div className="fw-detail-list"><h3>Section attendance</h3>{allocations.map(allocation => { const sectionStudents = data.students.filter(student => student.sectionId === allocation.sectionId); const average = sectionStudents.length ? Math.round(sectionStudents.reduce((sum, student) => sum + Number(student.subjectAttendance[subject.code] || 0), 0) / sectionStudents.length) : 0; return <div key={allocation.id}><span>{allocation.sectionName} · {sectionStudents.length} students</span><strong>{average || '—'}%</strong></div> })}</div><FeatureTable columns={[{ key: 'rollNumber', label: 'Roll number' }, { key: 'name', label: 'Student' }, { key: 'attendance', label: 'Attendance', render: student => `${student.subjectAttendance[subject.code] ?? '—'}%` }]} rows={data.students.filter(student => subject.sections.includes(student.sectionId))} empty="No subject attendance records" /></>}
-      {tab === 'Marks report' && <FeatureTable columns={[{ key: 'rollNumber', label: 'Roll number' }, { key: 'name', label: 'Student' }, { key: 'score', label: 'Mid-term marks', render: student => student.marks[`${subject.code}_Mid1`] ?? '—' }]} rows={data.students.filter(student => subject.sections.includes(student.sectionId)).sort((a, b) => Number(b.marks[`${subject.code}_Mid1`] || 0) - Number(a.marks[`${subject.code}_Mid1`] || 0))} empty="No subject marks entered" />}
     </PortalDialog>}
   </>
 }
@@ -737,35 +730,28 @@ function ExamsScreen({ data }) {
   </>
 }
 
-function ElectivesScreen({ data, action }) {
+function ElectivesScreen({ data, action, service }) {
   const [remarks, setRemarks] = useState({})
-  const [selected, setSelected] = useState([])
-  const [rows, setRows] = useState(data)
-  const pending = rows.filter(row => row.status === 'Pending')
-  const decide = async (id, status) => {
-    const previous = rows
-    setRows(current => current.map(row => row.id === id ? { ...row, status } : row))
-    const ok = await action(() => facultyService.updateElectiveApproval(id, status, remarks[id] || ''), `${status} selection updated.`)
-    if (!ok) setRows(previous)
-  }
-  const decideSelected = async status => {
-    const previous = rows
-    const selectedRows = rows.filter(row => selected.includes(row.id) && row.status === 'Pending')
-    setRows(current => current.map(row => selected.includes(row.id) ? { ...row, status } : row))
-    const ok = await action(() => facultyService.updateElectiveApprovals(selectedRows.map(row => ({
-      id: row.id,
-      status,
-      remarks: remarks[row.id] || row.remarks || (status === 'Approved' ? 'Approved in bulk' : 'Rejected in bulk'),
-    }))), `Selected requests ${status.toLowerCase()}.`)
-    if (!ok) setRows(previous)
-    else setSelected([])
-  }
-  return <><FeatureHeading eyebrow="STUDENT CHOICES" title="Elective Approvals" subtitle="Review requests and record an approval decision with a remark." /><section className="fw-card">
-    <div className="fw-footer-actions"><span>{pending.length} pending requests</span><div className="fw-inline-actions"><button className="fw-button" disabled={!selected.length} onClick={() => decideSelected('Approved')}>Approve selected</button><button className="fw-button" disabled={!selected.length} onClick={() => decideSelected('Rejected')}>Reject selected</button></div></div>
-    <FeatureTable columns={[{ key: 'select', label: '', render: row => row.status === 'Pending' && <input type="checkbox" aria-label={`Select ${row.studentName}`} checked={selected.includes(row.id)} onChange={() => setSelected(current => current.includes(row.id) ? current.filter(id => id !== row.id) : [...current, row.id])} /> }, { key: 'studentName', label: 'Student' }, { key: 'rollNumber', label: 'Roll number' }, { key: 'electiveName', label: 'Elective' }, { key: 'cgpa', label: 'CGPA' }, { key: 'prerequisiteStatus', label: 'Prerequisite' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }, { key: 'remarks', label: 'Remark', render: row => <input aria-label={`Remark for ${row.studentName}`} value={remarks[row.id] ?? row.remarks} disabled={row.status !== 'Pending'} onChange={event => setRemarks(current => ({ ...current, [row.id]: event.target.value }))} /> }, { key: 'actions', label: 'Decision', render: row => row.status === 'Pending' ? <div className="fw-inline-actions"><button className="fw-button fw-button-small" onClick={() => decide(row.id, 'Approved')}>Approve</button><button className="fw-button fw-button-small" onClick={() => decide(row.id, 'Rejected')}>Reject</button></div> : '—' }]} rows={rows} empty="No elective approval requests" />
+  const pending = data.filter(row => row.status === 'Pending').length
+  const decide = (row, status) => action(() => service.updateElectiveApproval(row.id, status, remarks[row.id] ?? row.remarks), `Elective selection ${status.toLowerCase()}.`)
+  return <><FeatureHeading eyebrow="STUDENT CHOICES" title="Elective Approvals" subtitle="Review requests for your assigned sections and send your decision to the academic office." /><section className="fw-card">
+    <div className="fw-footer-actions"><span>{pending} pending requests</span></div>
+    <FeatureTable columns={[{ key: 'studentName', label: 'Student' }, { key: 'rollNumber', label: 'Roll number' }, { key: 'subjectName', label: 'Elective' }, { key: 'subjectCode', label: 'Code' }, { key: 'sectionName', label: 'Section' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }, { key: 'remarks', label: 'Remark', render: row => <input aria-label={`Remark for ${row.studentName}`} maxLength={500} disabled={row.status !== 'Pending'} value={remarks[row.id] ?? row.remarks ?? ''} onChange={event => setRemarks(current => ({ ...current, [row.id]: event.target.value }))} /> }, { key: 'decision', label: 'Decision', render: row => row.status === 'Pending' ? <div className="fw-inline-actions"><button className="fw-button fw-button-small" onClick={() => decide(row, 'Approved')}>Approve</button><button className="fw-button fw-button-small" onClick={() => decide(row, 'Rejected')}>Reject</button></div> : '—' }]} rows={data} empty="No elective requests for your assigned sections" />
   </section></>
 }
 
+function EventsScreen({ data }) {
+  const [selected, setSelected] = useState(null)
+  return <><FeatureHeading eyebrow="CAMPUS CALENDAR" title="Campus Events" subtitle="View published college events relevant to your academic year." />
+    <section className="fw-card"><FeatureTable columns={[
+      { key: 'title', label: 'Event' }, { key: 'date', label: 'Starts' }, { key: 'endAt', label: 'Ends' },
+      { key: 'location', label: 'Venue' }, { key: 'status', label: 'Status' },
+      { key: 'registrationStatus', label: 'Registration', render: row => row.registered ? 'Registered' : 'See event administration' },
+      { key: 'details', label: 'Details', render: row => <button type="button" className="fw-button fw-button-small" onClick={() => setSelected(row)}>View</button> },
+    ]} rows={data} empty="No campus events are published for your scope" /></section>
+    {selected && <PortalDialog title={selected.title} onClose={() => setSelected(null)}><DetailPairs rows={[["Type", selected.type], ["Starts", selected.date], ["Ends", selected.endAt], ["Venue", selected.location], ["Status", selected.status], ["Registration", selected.registered ? 'Registered' : 'Managed by event administration']]} /><p>{selected.description || 'No event description provided.'}</p></PortalDialog>}
+  </>
+}
 function MaterialsScreen({ data, action, service }) {
   const downloadMaterial = row => action(async () => {
     const { blob } = await service.downloadStudyMaterial(row.id)
@@ -907,7 +893,7 @@ function MaterialsScreen({ data, action, service }) {
         <div className="fw-material-library-actions">
           <button type="button" className="fw-button fw-material-filter-button" aria-expanded={filtersOpen} aria-controls="study-material-filters" onClick={() => setFiltersOpen(open => !open)}><FiFilter /> Filters{activeFilterCount > 0 && <span className="fw-material-filter-count">{activeFilterCount}</span>}</button>
           <button type="button" className="fw-button fw-material-export-button" onClick={exportMaterials} disabled={!filtered.length}><FiDownload /> Export CSV</button>
-          <button type="button" className="fw-button fw-button-primary fw-material-upload-button" onClick={() => setUploadOpen(true)}><FiUpload /> Upload material</button>
+          <button type="button" className="fw-button fw-button-primary fw-material-upload-button" onClick={() => setUploadOpen(true)} disabled={!data.allocations.length} title={!data.allocations.length ? 'Subject access is required to upload materials.' : undefined}><FiUpload /> Upload material</button>
         </div>
       </header>
       <div className="fw-toolbar fw-material-toolbar">
@@ -1088,29 +1074,14 @@ function DocumentsScreen({ data: rows }) {
   </>
 }
 
-function MeetingsScreen({ data, action }) {
+function MeetingsScreen({ data, action, service }) {
   const [tab, setTab] = useState('Meetings')
   const [selected, setSelected] = useState(null)
-  const [minutes, setMinutes] = useState('')
+  const [response, setResponse] = useState('ACCEPTED')
   const [meetings, setMeetings] = useState(data.meetings)
-  const [events, setEvents] = useState(data.events)
+  const [events] = useState(data.events)
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [eventTab, setEventTab] = useState('Overview')
-  const saveMinutes = async () => {
-    const saved = await action(() => facultyService.updateMeetingMinutes(selected.id, minutes), 'Meeting minutes saved locally.')
-    if (saved) {
-      setMeetings(current => current.map(row => row.id === selected.id ? { ...row, minutes } : row))
-      setSelected(current => ({ ...current, minutes }))
-    }
-  }
-  const register = async event => {
-    const ok = await action(() => facultyService.registerForEvent(event.id), 'Registered for event.')
-    if (ok) {
-      const updated = { ...event, registered: true, registrationsCount: event.registrationsCount + 1 }
-      setEvents(current => current.map(item => item.id === event.id ? updated : item))
-      setSelectedEvent(current => current?.id === event.id ? updated : current)
-    }
-  }
   return <>
     <FeatureHeading eyebrow="CAMPUS CALENDAR" title="Meetings & Events" subtitle="Review invitations, event schedules and meeting documents." />
     <Tabs items={['Meetings', 'Events']} value={tab} onChange={setTab} />
@@ -1119,21 +1090,16 @@ function MeetingsScreen({ data, action }) {
         { key: 'date', label: 'Date' }, { key: 'title', label: 'Meeting' }, { key: 'organizer', label: 'Organizer' },
         { key: 'time', label: 'Time' }, { key: 'venue', label: 'Venue' },
         { key: 'myAttendance', label: 'My response', render: row => <Status>{row.myAttendance}</Status> },
-        { key: 'action', label: 'Details', render: row => <button className="fw-button fw-button-small" onClick={() => { setSelected(row); setMinutes(row.minutes || '') }}>View details</button> },
+        { key: 'action', label: 'Details', render: row => <button className="fw-button fw-button-small" onClick={() => { setSelected(row); setResponse('ACCEPTED') }}>View details</button> },
       ]} rows={meetings} empty="No meetings scheduled" />
     </section>}
     {tab === 'Events' && <>
-      <section className="fw-leave-balance-grid">
-        <article><span>Upcoming events</span><strong>{events.filter(row => row.status !== 'Completed').length}</strong></article>
-        <article><span>Open registrations</span><strong>{events.filter(row => !row.registered).length}</strong></article>
-        <article><span>Registrations</span><strong>{events.reduce((total, row) => total + row.registrationsCount, 0)}</strong></article>
-      </section>
       <section className="fw-card"><FeatureTable columns={[
         { key: 'title', label: 'Event' }, { key: 'date', label: 'Date' }, { key: 'location', label: 'Location' },
         { key: 'role', label: 'Faculty role' }, { key: 'registrationsCount', label: 'Registrations' },
         { key: 'status', label: 'Status' },
         { key: 'details', label: 'Details', render: row => <button className="fw-button fw-button-small" onClick={() => { setSelectedEvent(row); setEventTab('Overview') }}>View</button> },
-        { key: 'action', label: 'Registration', render: row => <button disabled={row.registered} className="fw-button fw-button-small" onClick={() => register(row)}>{row.registered ? 'Registered' : 'Register'}</button> },
+        { key: 'action', label: 'Registration', render: row => row.registered ? 'Registered' : 'Managed by event administration' },
       ]} rows={events} empty="No upcoming events" /></section>
     </>}
     {selected && <PortalDialog title={selected.title} onClose={() => setSelected(null)}>
@@ -1143,18 +1109,17 @@ function MeetingsScreen({ data, action }) {
       ]} />
       <h3>Participants ({selected.participantsCount})</h3>
       <FeatureTable columns={[{ key: 'name', label: 'Participant' }]} rows={(selected.participants || []).map((name, index) => ({ id: `${selected.id}-participant-${index}`, name }))} empty="Participant list unavailable" />
-      <label className="fw-field"><span>Meeting minutes</span><textarea rows="4" value={minutes} onChange={event => setMinutes(event.target.value)} placeholder="Minutes are stored in this local session" /></label>
-      <div className="fw-dialog-actions"><button className="fw-button" onClick={async () => {
-        const ok = await action(() => facultyService.updateMeetingAttendance(selected.id, 'Confirmed'), 'Meeting attendance confirmed.')
+      <div className="fw-dialog-actions"><select aria-label="Meeting response" value={response} onChange={event => setResponse(event.target.value)}><option value="ACCEPTED">Accept invitation</option><option value="TENTATIVE">Tentative</option><option value="DECLINED">Decline invitation</option></select><button className="fw-button" onClick={async () => {
+        const ok = await action(() => service.respondToMeeting(selected.id, response), 'Meeting response saved.')
         if (ok) {
-          setMeetings(current => current.map(row => row.id === selected.id ? { ...row, myAttendance: 'Confirmed' } : row))
-          setSelected(current => ({ ...current, myAttendance: 'Confirmed' }))
+          setMeetings(current => current.map(row => row.id === selected.id ? { ...row, myAttendance: response } : row))
+          setSelected(current => ({ ...current, myAttendance: response }))
         }
-      }}>Confirm attendance</button><button className="fw-button fw-button-primary" onClick={saveMinutes}>Save minutes</button></div>
+      }}>Save response</button></div>
     </PortalDialog>}
     {selectedEvent && <PortalDialog title={selectedEvent.title} onClose={() => setSelectedEvent(null)}>
       <Tabs items={['Overview', 'Schedule', 'Participants', 'Gallery']} value={eventTab} onChange={setEventTab} />
-      {eventTab === 'Overview' && <><DetailPairs rows={[['Dates', selectedEvent.date], ['Location', selectedEvent.location], ['Faculty role', selectedEvent.role], ['Registrations', selectedEvent.registrationsCount], ['Status', selectedEvent.status]]} /><p>{selectedEvent.description}</p><button disabled={selectedEvent.registered} className="fw-button fw-button-primary" onClick={() => register(selectedEvent)}>{selectedEvent.registered ? 'Registered' : 'Register for event'}</button></>}
+      {eventTab === 'Overview' && <><DetailPairs rows={[['Dates', selectedEvent.date], ['Location', selectedEvent.location], ['Faculty role', selectedEvent.role], ['Registrations', selectedEvent.registrationsCount], ['Status', selectedEvent.status]]} /><p>{selectedEvent.description}</p></>}
       {eventTab === 'Schedule' && <FeatureTable columns={[{ key: 'time', label: 'Time' }, { key: 'activity', label: 'Activity' }, { key: 'venue', label: 'Venue' }]} rows={selectedEvent.schedule.map((row, index) => ({ ...row, id: `${selectedEvent.id}-slot-${index}` }))} empty="No event schedule published" />}
       {eventTab === 'Participants' && <FeatureTable columns={[{ key: 'name', label: 'Participant' }, { key: 'role', label: 'Registration' }]} rows={selectedEvent.participants.map((name, index) => ({ id: `${selectedEvent.id}-attendee-${index}`, name, role: 'Registered' }))} empty="No participants registered" />}
       {eventTab === 'Gallery' && <div className="fw-subject-grid">{selectedEvent.gallery.map((caption, index) => <article className="fw-subject-card" key={`${selectedEvent.id}-gallery-${index}`}><span className="fw-subject-code">Event gallery · {index + 1}</span><h3>{caption}</h3><p>Gallery preview item</p></article>)}</div>}
@@ -1253,11 +1218,12 @@ function FacultyCurrentWorkspacePage() {
       {screen === 'my-attendance' && <MyAttendanceScreen data={data} />}
       {screen === 'marks' && <MarksScreen data={data} action={runAction} />}
       {screen === 'exams' && <ExamsScreen data={data} />}
-      {screen === 'electives' && <ElectivesScreen data={data} action={runAction} />}
+      {screen === 'events' && <EventsScreen data={data} />}
+      {screen === 'electives' && <ElectivesScreen data={data} action={runAction} service={liveService} />}
       {screen === 'materials' && <MaterialsScreen data={data} action={runAction} service={liveService} />}
       {screen === 'leave' && <LeaveScreen data={data} action={runAction} />}
       {screen === 'documents' && <DocumentsScreen data={data} />}
-      {screen === 'meetings' && <MeetingsScreen data={data} action={runAction} />}
+      {screen === 'meetings' && <MeetingsScreen data={data} action={runAction} service={liveService} />}
       {screen === 'notifications' && <NotificationsScreen data={data} action={runAction} reload={reload} service={liveService} />}
     </>}
   </main></FacultyPortalLayout>
