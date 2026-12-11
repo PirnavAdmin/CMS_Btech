@@ -1,11 +1,13 @@
 using BTech.Data;
 using BTech.DTOs;
 using BTech.Models;
+using BTech.MultiTenancy;
 using BTech.Services;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 using System.Security.Cryptography;
 using System.Text;
@@ -18,13 +20,25 @@ namespace BTech.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly IEmailService _emailService;
+        private readonly ITenantContext _tenantContext;
+        private readonly ITenantCatalogService _tenantCatalog;
+        private readonly ITenantConnectionFactory _tenantConnections;
+        private readonly MultiTenancySettings _multiTenancy;
 
         public OtpController(
             ApplicationDbContext context,
-            IEmailService emailService)
+            IEmailService emailService,
+            ITenantContext tenantContext,
+            ITenantCatalogService tenantCatalog,
+            ITenantConnectionFactory tenantConnections,
+            IOptions<MultiTenancySettings> multiTenancy)
         {
             _context = context;
             _emailService = emailService;
+            _tenantContext = tenantContext;
+            _tenantCatalog = tenantCatalog;
+            _tenantConnections = tenantConnections;
+            _multiTenancy = multiTenancy.Value;
         }
 
 
@@ -321,6 +335,10 @@ namespace BTech.Controllers
 
 
             var isPasswordReset = otpType is "PASSWORD_RESET" or "FORGOT_PASSWORD";
+            if (isPasswordReset && !await ResolvePasswordResetTenantAsync(identifier))
+            {
+                return InvalidPasswordResetOtp();
+            }
 
             // =================================================
             // GET LATEST ACTIVE OTP
@@ -706,6 +724,11 @@ namespace BTech.Controllers
             string identifier =
                 request.Contact.Trim();
 
+            if (!await ResolvePasswordResetTenantAsync(identifier))
+            {
+                return InvalidPasswordResetOtp();
+            }
+
 
             // -------------------------------------------------
             // Find user
@@ -867,6 +890,32 @@ namespace BTech.Controllers
                     ));
         }
 
+
+        private async Task<bool> ResolvePasswordResetTenantAsync(string identifier)
+        {
+            if (!_multiTenancy.Enabled || _tenantContext.IsResolved)
+            {
+                return true;
+            }
+
+            var cancellationToken = HttpContext.RequestAborted;
+            var matches = await _tenantCatalog.LookupUserTenantsAsync(identifier, cancellationToken);
+            if (matches.Count != 1 || !matches[0].IsActive)
+            {
+                return false;
+            }
+
+            var tenant = await _tenantCatalog.GetTenantByCollegeIdAsync(
+                matches[0].CollegeId, cancellationToken);
+            if (tenant is not { IsActive: true })
+            {
+                return false;
+            }
+
+            _tenantContext.SetTenant(tenant);
+            _context.Database.SetConnectionString(_tenantConnections.GetConnectionString());
+            return true;
+        }
 
         private BadRequestObjectResult InvalidPasswordResetOtp() =>
             BadRequest(new { success = false, message = "The verification code is invalid or has expired." });
