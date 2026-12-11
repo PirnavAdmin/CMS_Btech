@@ -74,7 +74,10 @@ const accountantVisibleSidebarKeys = new Set([
 ])
 
 export const LAB_ASSISTANT_NAVIGATION = [
-  STAFF_NAVIGATION[0], STAFF_NAVIGATION[1], STAFF_NAVIGATION[2], STAFF_NAVIGATION[3], STAFF_NAVIGATION[4],
+  STAFF_NAVIGATION[0], STAFF_NAVIGATION[1],
+  { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
+    path: '/staff-portal/attendance-leave', desc: 'Review your attendance, balances and leave requests.' },
+  STAFF_NAVIGATION[4],
   { key: 'my-laboratories', label: 'My Laboratories', path: '/staff-portal/my-laboratories', icon: FiGrid, tone: 'teal', desc: 'Assigned laboratory rooms and availability.' },
   { key: 'lab-timetable', label: 'Lab Timetable', path: '/staff-portal/lab-timetable', icon: FiCalendar, tone: 'blue', desc: 'Practical schedule for assigned laboratories.' },
   { key: 'equipment-inventory', label: 'Equipment & Inventory', path: '/staff-portal/equipment-inventory', icon: FiTool, tone: 'orange', desc: 'Equipment register and availability.' },
