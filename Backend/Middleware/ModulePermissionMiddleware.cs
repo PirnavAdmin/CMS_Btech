@@ -311,6 +311,16 @@ public sealed class ModulePermissionMiddleware
                 new { userId, collegeId, module }, cancellationToken: context.RequestAborted));
             // User settings can narrow the live role ceiling, never elevate it.
             if (userOverride.HasValue && userOverride != 1) granted = 0;
+            _logger.LogWarning(
+    "PERMISSION DEBUG: UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Column={Column}, Granted={Granted}, UserOverride={UserOverride}, Roles={Roles}",
+    userId,
+    collegeId,
+    module,
+    action,
+    column,
+    granted,
+    userOverride,
+    string.Join(",", roleCodes));
             // A verified College Admin may read the assigned college's own
             // metadata even when no role_permissions(colleges, can_view) row
             // exists. Scope/ownership checks above run first. Other college
