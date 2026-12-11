@@ -185,8 +185,13 @@ builder.Services.AddScoped<BTech.Services.Interfaces.ISubscriptionService, BTech
 builder.Services.AddDbContext<ApplicationDbContext>(
     (sp, options) =>
     {
-        var connStr = sp.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>()
-            .GetMasterOrTenantConnectionString();
+        var httpContext = sp.GetService<IHttpContextAccessor>()?.HttpContext;
+        var isPlatformDataRequest = httpContext?.Request.Path.StartsWithSegments("/api/v1/demo-requests") == true
+            || httpContext?.Request.Path.StartsWithSegments("/api/v1/subscriptions") == true;
+        var connStr = isPlatformDataRequest
+            ? sp.GetRequiredService<BTech.MultiTenancy.IMasterConnectionFactory>().GetConnectionString()
+            : sp.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>()
+                .GetMasterOrTenantConnectionString();
         options.UseMySql(connStr, serverVersion);
     });
 
