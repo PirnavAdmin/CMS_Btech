@@ -21,22 +21,6 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     private IQueryable<OrganizationSubscription> ActiveRecords => db.OrganizationSubscriptions.AsNoTracking()
         .Where(subscription => subscription.DeletedAt == null);
 
-    private IQueryable<OrganizationUser> OrganizationUsers =>
-        db.Users.Where(user => user.Status == 1 && user.DeletedAt == null && user.college_id.HasValue)
-            .Select(user => new OrganizationUser { OrganizationId = user.college_id!.Value, UserId = user.user_id })
-            .Union(from mapping in db.CollegeUserMappings
-                   join setting in db.CollegeSettings on mapping.CollegeSettingId equals setting.Id
-                   join user in db.Users on mapping.UserId equals user.user_id
-                   where mapping.Status == 1 && mapping.RemovedAt == null && setting.Status == 1
-                     && user.Status == 1 && user.DeletedAt == null
-                   select new OrganizationUser { OrganizationId = setting.CollegeId, UserId = user.user_id });
-
-    private sealed class OrganizationUser
-    {
-        public long OrganizationId { get; init; }
-        public long UserId { get; init; }
-    }
-
     private IQueryable<SubscriptionDetails> SubscriptionDetailsQuery =>
         from subscription in ActiveRecords
         join organization in db.Colleges.AsNoTracking().Where(item => item.DeletedAt == null)
@@ -45,7 +29,9 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
         {
             Subscription = subscription,
             OrganizationName = organization.CollegeName,
-            AccessedUsersCount = OrganizationUsers.Count(user => user.OrganizationId == subscription.OrganizationId),
+            // User accounts live in tenant databases. Do not join tenant-only
+            // tables while reading platform subscriptions from the master DB.
+            AccessedUsersCount = 0,
         };
 
     private sealed class SubscriptionDetails
@@ -100,13 +86,12 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
             Status = request.Status,
             StartDate = request.StartDate!.Value,
             EndDate = request.EndDate!.Value,
+            UpdatedAt = DateTime.UtcNow,
         };
         db.OrganizationSubscriptions.Add(subscription);
         await db.SaveChangesAsync();
-        var accessedUsersCount = await OrganizationUsers.CountAsync(user => user.OrganizationId == subscription.OrganizationId);
-
         return CreatedAtAction(nameof(GetById), new { id = subscription.SubscriptionId },
-            new { success = true, data = ToRecord(subscription, organizationName, accessedUsersCount) });
+            new { success = true, data = ToRecord(subscription, organizationName, 0) });
     }
 
     [HttpPut("{id:long}")]
@@ -117,8 +102,7 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
                 return BadRequest(new { success = false, message = error });
 
             var updated = await subscriptions.UpdateAsync(id, request, actorId, HttpContext.TraceIdentifier, cancellationToken);
-            var accessedUsersCount = await OrganizationUsers.CountAsync(user => user.OrganizationId == updated.OrganizationId, cancellationToken);
-            return Ok(new { success = true, data = updated with { AccessedUsersCount = accessedUsersCount } });
+            return Ok(new { success = true, data = updated with { AccessedUsersCount = 0 } });
         });
 
     [HttpDelete("{id:long}")]

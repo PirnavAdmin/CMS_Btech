@@ -191,11 +191,7 @@ namespace BTech.Services.Implementations
         {
             ValidateId(admissionId, "admission");
             ValidateActor(actorUserId);
-            await using var connection = CreateConnection();
-            var result = await connection.QueryFirstOrDefaultAsync<AdmissionSubmissionDto>(
-                "sp_student_admission_submit",
-                new { p_admission_id = admissionId, p_submitted_by = actorUserId },
-                commandType: CommandType.StoredProcedure);
+            var result = await _feePlans.SubmitAsync(admissionId, actorUserId);
             _logger.LogInformation(
                 "Student admission submitted. AdmissionId={AdmissionId}, ActorUserId={ActorUserId}",
                 admissionId,

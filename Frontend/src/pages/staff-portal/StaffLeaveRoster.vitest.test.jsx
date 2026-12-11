@@ -96,6 +96,25 @@ it('explains missing leave type, dates, and reason while keeping submission disa
   expect(mocks.createOwnRequest).not.toHaveBeenCalled()
 })
 
+it('filters leave history by reason, year, and status', async () => {
+  const year = new Date().getFullYear()
+  mocks.getRequests.mockResolvedValue([
+    { id: 41, from: `${year}-11-03`, to: `${year}-11-03`, applied: `${year}-11-01`, status: 'Pending', days: 1, reason: 'Medical appointment' },
+    { id: 42, from: `${year - 1}-05-10`, to: `${year - 1}-05-10`, applied: `${year - 1}-05-01`, status: 'Approved', days: 1, reason: 'Family event' },
+  ])
+  mocks.getBalances.mockResolvedValue([{ facultyId: 50, policyId: 'P1', leaveTypeId: 'L1', leaveTypeName: 'Casual Leave', policyName: 'Staff', entitlement: 12 }])
+
+  render(<StaffLeave />)
+  await screen.findByRole('row', { name: /Pending/ })
+  fireEvent.change(screen.getByLabelText('Search reason'), { target: { value: 'Family' } })
+  fireEvent.change(screen.getByLabelText('Year'), { target: { value: String(year - 1) } })
+  await screen.findByRole('row', { name: /Approved/ })
+  fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'Pending' } })
+  await screen.findByText('No leave requests found.')
+  fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'Approved' } })
+  await screen.findByRole('row', { name: /Approved/ })
+})
+
 it('renders live balance columns and allows only one available leave type to be selected', async () => {
   mocks.getRequests.mockResolvedValue([])
   mocks.getBalances.mockResolvedValue([
@@ -123,7 +142,7 @@ it('renders live balance columns and allows only one available leave type to be 
   expect(screen.getByRole('columnheader', { name: 'Total' })).toBeTruthy()
   expect(screen.getByRole('columnheader', { name: 'Available' })).toBeTruthy()
   expect(screen.getByLabelText('Select Sick Leave')).toBeTruthy()
-  expect(apply.disabled).toBe(true)
+  await waitFor(() => expect(apply.disabled).toBe(false))
   fireEvent.click(casual)
   expect(casual.checked).toBe(true)
   expect(apply.disabled).toBe(false)

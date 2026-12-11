@@ -186,8 +186,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(
     (sp, options) =>
     {
         var httpContext = sp.GetService<IHttpContextAccessor>()?.HttpContext;
-        var isPlatformDemoRequest = httpContext?.Request.Path.StartsWithSegments("/api/v1/demo-requests") == true;
-        var connStr = isPlatformDemoRequest
+        var isPlatformDataRequest = httpContext?.Request.Path.StartsWithSegments("/api/v1/demo-requests") == true
+            || httpContext?.Request.Path.StartsWithSegments("/api/v1/subscriptions") == true;
+        var connStr = isPlatformDataRequest
             ? sp.GetRequiredService<BTech.MultiTenancy.IMasterConnectionFactory>().GetConnectionString()
             : sp.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>()
                 .GetMasterOrTenantConnectionString();

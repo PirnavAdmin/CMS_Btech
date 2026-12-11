@@ -30,6 +30,7 @@ import StatusBadge from '../../../components/StatusBadge'
 import { academicYearApi, facilityFeePlanApi, admissionFeePlanApi, feeReimbursementApi, branchApi, courseApi, departmentApi, lookupIndianPincode, studentAdmissionApi, studentAcademicDetailsApi, studentAdmissionStatusApi, studentDocumentApi, studentFeeApi, studentParentApi, studentPreviousEducationApi } from '../../../api/apiEndpoints'
 import { getDemoAdmissionById, mergeWithDemoAdmissions } from './demoAdmissions'
 import { getOperationalAcademicYearOptions } from '../../../utils/academicYearUtils'
+import { calculateCourseBatch, normalizedCourseDurationYears } from '../../../utils/courseDuration'
 import { admissionSemesterOptions, resolveAdmissionAcademicIds, currentAdmissionSemester, admissionSemesterError, resetAdmissionAcademicDependents } from '../../../utils/admissionAcademicMapping'
 import { getColleges, getSemesters } from '../../../auth/collegeApi'
 import eventBus, { ERP_EVENTS } from '../../../services/eventBus'
@@ -56,7 +57,7 @@ import {
   tenDigitMobile,
 } from '../../../utils/studentCanonicalModel'
 import { useAcademic } from '../../../context/AcademicContext'
-import { readFeeWorkspace, readStructures, readHostelStructures, readTransportStructures, matchingAdmissionFeeStructures, feeTotal, feeMoney, quotaMatches } from '../../../services/feeStructureService'
+import { readFeeWorkspace, readHostelStructures, readTransportStructures, matchingAdmissionFeeStructures, feeTotal, feeMoney, quotaMatches } from '../../../services/feeStructureService'
 import './StudentAdmission.css'
 
 
@@ -184,6 +185,18 @@ const read = (object, path) => path.split('.').reduce((value, key) => value?.[ke
 const setPath = (object, path, value) => { const clone = structuredClone(object); const keys = path.split('.'); let cursor = clone; keys.slice(0, -1).forEach(key => { if (!cursor[key]) cursor[key] = {}; cursor = cursor[key] }); cursor[keys.at(-1)] = value; return clone }
 const text = value => String(value ?? '').trim()
 const same = (left,right) => String(left ?? '') === String(right ?? '')
+const editableAdmission = status => ['DRAFT', 'REGISTERED', 'CORRECTION_REQUIRED'].includes(normalizeStatus(status))
+const admissionQuota = academic => text(academic.quota === 'Other' ? academic.quotaOther : academic.quota)
+const feeCategoryMatches = (planCategory, studentCategory) => {
+  const plan = text(planCategory).toLowerCase()
+  const student = text(studentCategory).toLowerCase()
+  const wildcards = ['all', 'all students', 'all categories', 'not specified', 'any']
+  return !plan || plan === student || Boolean(student && (wildcards.includes(plan) || wildcards.includes(student)))
+}
+const clearAdmissionFeeSelection = fees => ({
+  ...fees, feeStructureId: '', structureId: '', structureName: '', planName: '', configured: false,
+  components: [], installments: [], tuitionFee: 0, admissionFee: 0, totalFee: 0,
+})
 const studentName = student => studentFullName(student)
 const display = value => formatDisplay(value)
 const money = value => formatMoney(value)
@@ -1385,110 +1398,17 @@ function FeeSummary({ data }) {
   )
 }
 /* oxlint-disable-next-line react-hooks/exhaustive-deps -- update is intentionally triggered only when academic matching inputs change */
-function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
-  const {
-    selectedCollegeId,
-    selectedAcademicYearId,
-    selectedAcademicYear,
-    courses: contextCourses = [],
-    branches: contextBranches = [],
-    semesters: contextSemesters = [],
-  } = useAcademic()
-
+function ApplicantFeeStructure({ data, update, error, batchError, assignedPlan, feePlanReplacement, setStep }) {
   const fees = data.fees || {}
+  const collegeId = Number(data.admission.collegeId)
+  const academicYearId = Number(data.academic.academicYearId)
+  const courseId = Number(data.academic.courseId)
+  const branchId = Number(data.academic.branchId)
+  const semesterId = data.academic.semesterId ? Number(data.academic.semesterId) : null
+  const batch = data.admission.batch
 
-  // 1. Resolve College ID with fallbacks
-  const collegeId = Number(
-    data.admission?.collegeId ||
-    data.academic?.collegeId ||
-    selectedCollegeId ||
-    masters?.colleges?.find(c => {
-      const name = String(c.collegeName || c.name || c.institutionName || '').trim().toLowerCase()
-      return name && name === String(data.admission?.college || '').trim().toLowerCase()
-    })?.id ||
-    masters?.colleges?.[0]?.id ||
-    masters?.colleges?.[0]?.collegeId ||
-    1
-  )
-
-  // 2. Resolve Academic Year ID with fallbacks
-  const academicYearId = Number(
-    data.academic?.academicYearId ||
-    selectedAcademicYearId ||
-    masters?.years?.find(y => {
-      const name = String(y.name || y.academicYearName || '').trim().toLowerCase()
-      return name && name === String(data.academic?.academicYear || '').trim().toLowerCase()
-    })?.id ||
-    selectedAcademicYear?.id ||
-    0
-  )
-
-  // 3. Resolve Course ID with fallbacks
-  const allCourses = (masters?.courses && masters.courses.length ? masters.courses : contextCourses) || []
-  const courseId = Number(
-    data.academic?.courseId ||
-    allCourses.find(c => {
-      const name = String(c.courseName || c.name || '').trim().toLowerCase()
-      const code = String(c.code || c.courseCode || '').trim().toLowerCase()
-      const target = String(data.academic?.course || '').trim().toLowerCase()
-      return target && (name === target || code === target || target.includes(name) || name.includes(target))
-    })?.id ||
-    0
-  )
-
-  // 4. Resolve Branch ID with fallbacks
-  const allBranches = (masters?.branches && masters.branches.length ? masters.branches : contextBranches) || []
-  const branchId = Number(
-    data.academic?.branchId ||
-    allBranches.find(b => {
-      const name = String(b.branchName || b.name || '').trim().toLowerCase()
-      const code = String(b.code || b.branchCode || '').trim().toLowerCase()
-      const target = String(data.academic?.branch || '').trim().toLowerCase()
-      return target && (name === target || code === target || target.includes(name) || name.includes(target))
-    })?.id ||
-    0
-  )
-
-  // 5. Resolve Semester ID with fallbacks
-  const allSemesters = (masters?.semesters && masters.semesters.length ? masters.semesters : contextSemesters) || []
-  const matchedSemesterObj = allSemesters.find(s => {
-    const sCollege = s.collegeId ?? s.college?.collegeId ?? s.college?.id
-    const sYear = s.academicYearId ?? s.academicYear?.academicYearId ?? s.academicYear?.id
-    const sCourse = s.courseId ?? s.course?.courseId ?? s.course?.id
-    const sBranch = s.branchId ?? s.branch?.branchId ?? s.branch?.id
-    if (collegeId && sCollege != null && Number(sCollege) !== collegeId) return false
-    if (academicYearId && sYear != null && Number(sYear) !== academicYearId) return false
-    if (courseId && sCourse != null && Number(sCourse) !== courseId) return false
-    if (branchId && sBranch != null && Number(sBranch) !== branchId) return false
-    const name = String(s.semesterName || s.name || '').trim().toLowerCase()
-    const target = String(data.academic?.semester || '').trim().toLowerCase()
-    return target && (name === target || name.includes(target))
-  })
-  const semesterId = data.academic?.semesterId
-    ? Number(data.academic.semesterId)
-    : (matchedSemesterObj && Number(matchedSemesterObj.semesterId ?? matchedSemesterObj.id) > 0
-      ? Number(matchedSemesterObj.semesterId ?? matchedSemesterObj.id)
-      : null)
-
-  // 6. Resolve Batch with fallback to 4-year cycle
-  const fallbackStartYear = Number(String(data.academic?.academicYear || '').slice(0, 4)) || new Date().getFullYear()
-  const batch = String(
-    data.admission?.batch ||
-    data.academic?.batch ||
-    `${fallbackStartYear}-${fallbackStartYear + 4}`
-  ).trim()
-
-  const quota = String((data.academic?.quota === 'Other' ? data.academic.quotaOther : data.academic?.quota) || '').trim()
+  const quota = admissionQuota(data.academic)
   const studentCategory = String(data.academic?.studentCategory || '').trim()
-
-  // Auto-sync resolved IDs back to form data if missing
-  useEffect(() => {
-    if (collegeId > 0 && !data.admission?.collegeId) update('admission.collegeId', collegeId)
-    if (academicYearId > 0 && !data.academic?.academicYearId) update('academic.academicYearId', academicYearId)
-    if (courseId > 0 && !data.academic?.courseId) update('academic.courseId', courseId)
-    if (branchId > 0 && !data.academic?.branchId) update('academic.branchId', branchId)
-    if (batch && !data.admission?.batch) update('admission.batch', batch)
-  }, [collegeId, academicYearId, courseId, branchId, batch, data.admission?.collegeId, data.academic?.academicYearId, data.academic?.courseId, data.academic?.branchId, data.admission?.batch])
 
   const missingAcademicFields = []
   if (!courseId) missingAcademicFields.push('Program (Course)')
@@ -1500,7 +1420,7 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
   const lookupKey = JSON.stringify([collegeId, academicYearId, courseId, branchId, semesterId, batch, quota, studentCategory, lookupAttempt])
 
   const hasAcademicScope = [collegeId, academicYearId, courseId, branchId].every(value => Number.isSafeInteger(value) && value > 0) &&
-    (semesterId === null || (Number.isSafeInteger(semesterId) && semesterId > 0)) && Boolean(batch)
+    (semesterId === null || (Number.isSafeInteger(semesterId) && semesterId > 0)) && Boolean(batch) && !batchError
 
   useEffect(() => {
     let active = true
@@ -1508,21 +1428,8 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
     if (!hasAcademicScope) return undefined
     admissionFeePlanApi.getMatching(scope).then(rows => {
       if (!active) return
-      let rawRows = Array.isArray(rows) ? rows : []
-      if (!rawRows.length) {
-        try {
-          const localStructures = readStructures(collegeId) || []
-          const matchedLocal = localStructures.filter(s =>
-            (s.status === 'Published' || s.status === 'Active' || s.status === 'Approved') &&
-            (Number(s.courseId) === courseId || s.courseName === data.academic?.course) &&
-            (Number(s.branchId) === branchId || s.branchName === data.academic?.branch) &&
-            (!s.quota || quotaMatches(s.quota || s.category, quota))
-          )
-          if (matchedLocal.length) rawRows = matchedLocal
-        } catch { /* ignore */ }
-      }
-      const plans = rawRows.map(plan => {
-        const id = String(plan.feeStructureId ?? plan.id ?? '')
+      const plans = (Array.isArray(rows) ? rows : []).map(plan => {
+        const id = String(plan.feeStructureId ?? '')
         const mode = String(plan.paymentMode ?? plan.plan ?? '').toUpperCase()
         const paymentMode = /INSTALLMENT|TERM|SEMESTER/.test(mode) ? 'Term-wise Payment' : 'Full Payment'
         const components = (Array.isArray(plan.components) ? plan.components : plan.feeComponents || []).map(item => ({
@@ -1534,43 +1441,16 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
           ...plan,
           id,
           name: plan.name ?? plan.planName ?? plan.code ?? `Fee Plan ${id}`,
-          status: ['PUBLISHED', 'APPROVED'].includes(String(plan.status ?? '').toUpperCase()) ? 'Published' : plan.status,
           amount: Number(plan.totalAmount ?? plan.amount ?? 0),
           components,
           installments: Array.isArray(plan.installments) ? plan.installments : [],
           plan: paymentMode,
           paymentPlan: { mode: paymentMode, installments: Array.isArray(plan.installments) ? plan.installments : [] },
         }
-      }).filter(plan => {
-        if (!plan.id) return false
-        const s = String(plan.status ?? '').trim().toUpperCase()
-        return s === 'PUBLISHED' || s === 'ACTIVE' || s === 'APPROVED'
-      })
+      }).filter(plan => /^[1-9]\d*$/.test(plan.id) && String(plan.status).toUpperCase() === 'PUBLISHED')
       setLookup({ key: lookupKey, plans, error: '' })
     }).catch(fetchError => {
       if (!active) return
-      try {
-        const localStructures = readStructures(collegeId) || []
-        const matchedLocal = localStructures.filter(s =>
-          (s.status === 'Published' || s.status === 'Active' || s.status === 'Approved') &&
-          (Number(s.courseId) === courseId || s.courseName === data.academic?.course) &&
-          (Number(s.branchId) === branchId || s.branchName === data.academic?.branch) &&
-          (!s.quota || quotaMatches(s.quota || s.category, quota))
-        ).map(plan => ({
-          ...plan,
-          id: String(plan.id),
-          name: plan.name,
-          status: 'Published',
-          amount: Number(plan.totalAmount || 0),
-          components: (plan.feeComponents || []).map(c => ({ ...c, name: c.name || 'Fee Component', amount: Number(c.amount || 0) })),
-          installments: plan.paymentPlan?.installments || [],
-          plan: plan.paymentPlan?.mode || 'Full Payment',
-        }))
-        if (matchedLocal.length) {
-          setLookup({ key: lookupKey, plans: matchedLocal, error: '' })
-          return
-        }
-      } catch { /* ignore */ }
       setLookup({ key: lookupKey, plans: [], error: fetchError.message || 'Unable to fetch published fee plans.' })
     })
     return () => { active = false }
@@ -1579,14 +1459,10 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
   const lookupComplete = hasAcademicScope && lookup.key === lookupKey
   const serverPlanState = { loading: hasAcademicScope && !lookupComplete, error: lookupComplete ? lookup.error : '' }
   // The admission endpoint already applies the authoritative scope and effective-date rules.
-  const matchingPlans = lookupComplete ? [...new Map(lookup.plans.filter(plan => {
-    const s = String(plan.status ?? '').trim().toUpperCase()
-    return s === 'PUBLISHED' || s === 'ACTIVE' || s === 'APPROVED'
-  }).map(plan => [plan.id, plan])).values()] : []
+  const matchingPlans = lookupComplete ? lookup.plans : []
   const assignedComponents = Array.isArray(fees.components) ? fees.components : Array.isArray(fees.feeComponents) ? fees.feeComponents : []
-  const hasAssignedPlan = /^\d+$/.test(String(fees.structureId ?? '')) &&
-    (assignedComponents.length > 0 || Number(fees.tuitionFee || 0) > 0 || Number(fees.totalFee || 0) > 0)
-  const currentAssignedPlan = hasAssignedPlan ? {
+  const hasAssignedPlan = !batchError && assignedPlan && same(assignedPlan.feeStructureId, fees.structureId)
+  const currentAssignedPlan = hasAssignedPlan && !feePlanReplacement ? {
     id: String(fees.structureId),
     name: fees.structureName || fees.planName || 'Currently assigned fee plan',
     status: 'Assigned',
@@ -1605,16 +1481,18 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
     if (plan.semesterId != null && String(plan.semesterId)) return String(plan.semesterId) === String(semesterId)
     return String(plan.semesterName || '').trim().toLowerCase() === String(data.academic?.semester || '').trim().toLowerCase()
   }
-  const matchedPlan = selectedPlan || (availablePlans.length === 1 && planMatchesSelectedSemester(availablePlans[0]) ? availablePlans[0] : null)
+  const matchedPlan = selectedPlan || (!feePlanReplacement && availablePlans.length === 1 && planMatchesSelectedSemester(availablePlans[0]) ? availablePlans[0] : null)
   const planSelector = (
     <label className="sa-field">
       <span>Assign Fee Plan</span>
-      <ProjectSelect aria-label="Assign admission fee plan" value={matchedPlan?.id || ""} onChange={event => update("fees", { ...fees, configured: false, structureId: event.target.value })} disabled={!availablePlans.length}>
-        {availablePlans.length > 1 && !selectedPlan && <option value="">Select a fee plan</option>}
+      <ProjectSelect aria-label="Assign admission fee plan" value={matchedPlan?.id || ""} onChange={event => update("fees", { ...fees, configured: false, feeStructureId: event.target.value, structureId: event.target.value })} disabled={!availablePlans.length}>
+        {availablePlans.length > 0 && !matchedPlan && <option value="">Select a fee plan</option>}
         {!availablePlans.length && <option value="">{serverPlanState.loading ? 'Loading matching fee plans…' : 'No matching published fee plans'}</option>}
         {availablePlans.map(plan => <option key={plan.id} value={plan.id}>{plan.name || plan.planName} — {feeMoney(feeTotal(plan))}{plan.status === 'Assigned' ? ' (currently assigned)' : ''}</option>)}
       </ProjectSelect>
+      {batch && <small>Batch {batch}</small>}
       <small>{serverPlanState.error && !availablePlans.length ? `Could not fetch approved fee plans: ${serverPlanState.error}. ` : ''}{availablePlans.length > 1 && (!semesterId || availablePlans.some(plan => !planMatchesSelectedSemester(plan))) ? 'Choose the correct semester fee plan; select a valid semester in Academic Enrollment to narrow this list. ' : ''}{!serverPlanState.loading && !availablePlans.length ? 'Only published plans effective today and matching this admission are offered. ' : ''}Select a plan matching this admission's academic details. <Link to="/fees/structures" target="_blank" rel="noopener noreferrer">Manage fee plans</Link></small>
+      {batchError && <small role="alert">{batchError}</small>}
     </label>
   )
 
@@ -1638,6 +1516,7 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
       update('fees', {
         ...fees,
         configured: true,
+        feeStructureId: matchedPlan.id,
         structureId: matchedPlan.id,
         structureName: matchedPlan.name,
         planName: matchedPlan.name,
@@ -1659,7 +1538,7 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
   const [reimbRefreshTick, setReimbRefreshTick] = useState(0)
   const hallTicketNo = String(data.application?.hallTicketNo || '').trim()
   const entranceExam = String(data.application?.entranceExam || '').trim()
-  const lookupStructureId = matchedPlan?.id || ( /^\d+$/.test(String(fees.structureId ?? '')) ? fees.structureId : undefined )
+  const lookupStructureId = matchedPlan?.id
 
   useEffect(() => {
     if (!collegeId || !hallTicketNo) {
@@ -1691,7 +1570,8 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
 
   const components = Array.isArray(fees.components) ? fees.components : Array.isArray(fees.feeComponents) ? fees.feeComponents : []
   const componentName = item => item.name ?? item.feeHeadName ?? item.componentName ?? item.description ?? 'Fee Component'
-  const isConfigured = Boolean(matchedPlan || fees.configured || (components.length > 0 && Number(fees.tuitionFee || 0) > 0))
+  const isConfigured = Boolean(!batchError && (matchedPlan ||
+    (!feePlanReplacement && (fees.configured || (components.length > 0 && Number(fees.tuitionFee || 0) > 0)))))
 
   if (!isConfigured) {
     return (
@@ -1744,12 +1624,12 @@ function ApplicantFeeStructure({ data, update, error, masters = {}, setStep }) {
                 <div className="sa-fee-unconfigured-hint" style={{ margin: '8px 0 14px 0' }}>
                   <div style={{ fontWeight: 600, color: 'var(--text-primary, #0f172a)', marginBottom: '4px' }}>Active Search Criteria:</div>
                   <div>
-                    <strong>Program:</strong> {display(data.academic?.course || 'B.Tech')} &nbsp;·&nbsp;
-                    <strong>Branch:</strong> {display(data.academic?.branch || 'CSE')} &nbsp;·&nbsp;
+                    <strong>Program:</strong> {display(data.academic?.course)} &nbsp;·&nbsp;
+                    <strong>Branch:</strong> {display(data.academic?.branch)} &nbsp;·&nbsp;
                     <strong>Batch:</strong> {display(batch)} &nbsp;·&nbsp;
-                    <strong>Semester:</strong> {display(data.academic?.semester || semesterId || 'Semester 1')} &nbsp;·&nbsp;
+                    <strong>Semester:</strong> {display(data.academic?.semester || semesterId)} &nbsp;·&nbsp;
                     <strong>Quota:</strong> <span style={{ color: 'var(--brand, #125AA8)', fontWeight: 700 }}>{display(quota || 'None')}</span> &nbsp;·&nbsp;
-                    <strong>Category:</strong> {display(studentCategory || 'General')}
+                    <strong>Category:</strong> {display(studentCategory)}
                   </div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted, #64748b)', marginTop: '4px' }}>
                     Scope IDs: College #{collegeId || '—'} · Academic Year #{academicYearId || '—'} · Program #{courseId || '—'} · Branch #{branchId || '—'} · Semester #{semesterId ?? 'Any'}
@@ -2329,7 +2209,7 @@ function AdmissionForm() {
   const [saveError, setSaveError] = useState('')
   const [saveDiagnostic, setSaveDiagnostic] = useState(null)
   const { selectedCollegeId: globalCollegeId, selectedCollege: globalCollege, selectedAcademicYearId: globalAcademicYearId, selectedAcademicYear: globalAcademicYear } = useAcademic();
-  const [data, setData] = useState(() => {
+  const [formData, setData] = useState(() => {
     const init = empty();
     if (!validId) {
       init.previewEditedFields = {};
@@ -2357,6 +2237,45 @@ function AdmissionForm() {
   const [courseBranches, setCourseBranches] = useState([])
   const [branchLoading, setBranchLoading] = useState(false)
   const [branchLoadError, setBranchLoadError] = useState('')
+  const [assignedPlan, setAssignedPlan] = useState(null)
+  const [feePlanChangeReason, setFeePlanChangeReason] = useState('')
+  const [savedAcademicYear, setSavedAcademicYear] = useState(null)
+  const editableBatch = editableAdmission(formData.status)
+  const collegeId = formData.admission.collegeId
+  const scopedMaster = row => !row?.collegeId || same(row.collegeId, collegeId)
+  const durationCourse = masters.courses.find(row => scopedMaster(row) && same(row.courseId ?? row.id, formData.academic.courseId))
+  const batchYear = [...masters.years, savedAcademicYear].find(row => row && scopedMaster(row) && same(row.academicYearId ?? row.id, formData.academic.academicYearId))
+  const batch = editableBatch
+    ? calculateCourseBatch(batchYear?.startDate || batchYear?.academicYearName || batchYear?.name, durationCourse)
+    : formData.admission.batch
+  const batchError = editableBatch && formData.academic.courseId && !batch
+    ? !masters.loaded ? 'Wait for Course Configuration to load, or retry loading academic selections.'
+      : !durationCourse ? 'The selected programme is unavailable in this college. Select a configured programme.'
+        : !normalizedCourseDurationYears(durationCourse) ? 'Course duration is missing. Configure durationYears in Course Configuration.'
+          : formData.academic.academicYearId ? 'The academic year has no valid start year for the admission batch.' : ''
+    : ''
+  const requiredBatchError = editableBatch && !batch ? 'Select an academic year and programme to calculate the batch.' : ''
+  const selectedQuota = admissionQuota(formData.academic)
+  const assignedQuota = text(assignedPlan?.quota)
+  const feePlanReplacement = Boolean(editableBatch && batch && assignedPlan &&
+    (!same(String(assignedPlan.batch).trim().replace(/^(\d{2})(\d{2})-(\d{2})$/, '$1$2-$1$3'), batch) ||
+     (assignedPlan.collegeId && !same(collegeId, assignedPlan.collegeId)) ||
+     ['academicYearId', 'courseId', 'branchId'].some(key => !same(formData.academic[key], assignedPlan[key])) ||
+     (assignedPlan.semesterId && !same(formData.academic.semesterId, assignedPlan.semesterId)) ||
+     (assignedQuota && (!selectedQuota || !quotaMatches(assignedQuota, selectedQuota) && !quotaMatches(selectedQuota, assignedQuota))) ||
+     !feeCategoryMatches(assignedPlan.studentCategory, formData.academic.studentCategory)))
+  const replacementSelected = feePlanReplacement && /^\d+$/.test(String(formData.fees.structureId ?? '')) &&
+    !same(formData.fees.structureId, assignedPlan.feeStructureId)
+  const replacementError = feePlanReplacement && (!replacementSelected || !feePlanChangeReason.trim())
+    ? 'Select a matching published plan and enter a reason for replacing the assigned plan.'
+    : ''
+  const data = useMemo(() => ({
+    ...formData,
+    batch,
+    feeStructureId: formData.fees.structureId,
+    admission: { ...formData.admission, batch },
+    academic: { ...formData.academic, batch },
+  }), [formData, batch])
   const dataRef = useRef(data)
   useEffect(() => { dataRef.current = data }, [data])
   useEffect(() => { if (!data.application.date) setData(current => ({ ...current, application: { ...current.application, date: new Date().toISOString().slice(0, 10) } })) }, [data.application.date])
@@ -2372,10 +2291,12 @@ function AdmissionForm() {
         next = setPath(next, 'academic.academicYearId', globalAcademicYearId);
         next = setPath(next, 'academic.academicYear', globalAcademicYear?.name || globalAcademicYear?.academicYearName || next.academic?.academicYear || '');
       }
-      if (!same(next.admission?.collegeId,current.admission?.collegeId) || !same(next.academic?.academicYearId,current.academic?.academicYearId)) next = { ...next, academic: { ...next.academic, departmentId:'', department:'', courseId:'',course:'',courseCode:'',branchId:'',branch:'',branchCode:'',semesterId:'',semester:'',sectionId:'',section:'' }, fees: empty().fees };
+      for (const path of ['admission.collegeId', 'academic.academicYearId']) {
+        next = resetAdmissionAcademicDependents(next, current, path)
+      }
       return next;
     });
-  }, [validId, globalCollegeId, globalCollege, globalAcademicYearId, globalAcademicYear, data.admission.collegeId, data.academic.academicYearId]);
+  }, [validId, globalCollegeId, globalCollege, globalAcademicYearId, globalAcademicYear]);
   useEffect(() => {
     if (!masters.colleges.length) return;
     const college = masters.colleges.find(item =>
@@ -2395,7 +2316,7 @@ function AdmissionForm() {
     if (preference && data.admission.hostelPreference !== preference) setData(current => ({ ...current, admission: { ...current.admission, hostelPreference: preference } }))
   }, [data.admission.hostel, data.admission.hostelPreference, data.personal.gender])
   const notify = (message, tone = 'success') => setToast({ message, tone })
-  useEffect(()=>{let active=true;Promise.all([academicYearApi.getAll(),courseApi.getAll(),branchApi.getAll(),departmentApi.getAll(),getColleges(),getSemesters()]).then(([years,courses,branches,departments,collegeResponse,semesterResponse])=>{if(!active)return;const list=response=>{let value=response;for(let depth=0;depth<5&&value&&typeof value==='object';depth+=1){if(Array.isArray(value))return value;const rows=value.items??value.content??value.results??value.records;if(Array.isArray(rows))return rows;value=value.data}return[]};const operationalYears = getOperationalAcademicYearOptions(years);setMasters({loaded: true, years: operationalYears, courses, branches, departments:list(departments), colleges:list(collegeResponse), semesters:list(semesterResponse)})}).catch(error=>{ if(active) {setMasters(current=>({...current,loaded:false,error:error.message||'Unable to load admission selections.'}));notify(error.message||'Unable to load admission selections.','error')} });return()=>{active=false}},[masterAttempt, globalCollegeId])
+  useEffect(()=>{let active=true;Promise.all([academicYearApi.getAll(),courseApi.getAll(collegeId ? { collegeId } : undefined),branchApi.getAll(),departmentApi.getAll(),getColleges(),getSemesters()]).then(([years,courses,branches,departments,collegeResponse,semesterResponse])=>{if(!active)return;const list=response=>{let value=response;for(let depth=0;depth<5&&value&&typeof value==='object';depth+=1){if(Array.isArray(value))return value;const rows=value.items??value.content??value.results??value.records;if(Array.isArray(rows))return rows;value=value.data}return[]};const operationalYears = getOperationalAcademicYearOptions(years);setMasters({loaded: true, years: operationalYears.map(option => ({ ...years.find(year => same(year.academicYearId ?? year.id, option.id)), ...option })), courses, branches, departments:list(departments), colleges:list(collegeResponse), semesters:list(semesterResponse)})}).catch(error=>{ if(active) {setMasters(current=>({...current,loaded:false,error:error.message||'Unable to load admission selections.'}));notify(error.message||'Unable to load admission selections.','error')} });return()=>{active=false}},[masterAttempt, globalCollegeId, collegeId])
   useEffect(() => {
     const courseId = data.academic.courseId
     let active = true
@@ -2421,7 +2342,7 @@ function AdmissionForm() {
     return () => { active = false }
   }, [data.academic.courseId])
   useEffect(() => {
-    if (step !== 4) return
+    if (step !== 4 || editableBatch) return
     let active = true
     setFeeState({ loading: Boolean(recordIds.admissionId), loaded: false, error: '' })
     if (recordIds.admissionId) {
@@ -2452,10 +2373,18 @@ function AdmissionForm() {
       }).catch(() => {})
     }
     return () => { active = false }
-  }, [step, recordIds.admissionId])
-  useEffect(() => { const start=Number(String(data.academic.academicYear).slice(0,4)); const batch=start&&data.academic.course?`${start}-${start+4}`:''; if(data.admission.batch!==batch)queueMicrotask(()=>setData(current=>({...current,admission:{...current.admission,batch}}))) }, [data.academic.academicYear,data.academic.course,data.admission.batch])
+  }, [step, recordIds.admissionId, editableBatch])
   useEffect(() => { const n=Number(String(data.academic.semester).match(/\d+/)?.[0]||0), year=n?`${Math.ceil(n/2)}${['th','st','nd','rd'][Math.ceil(n/2)]||'th'} Year`:''; if(data.academic.yearOfStudy!==year)queueMicrotask(()=>setData(current=>({...current,academic:{...current.academic,yearOfStudy:year}}))) }, [data.academic.semester,data.academic.yearOfStudy])
   useEffect(() => { queueMicrotask(()=>setData(current => { let next=current; for(const key of ['tenth','intermediate']){const item=current.previousEducation[key],max=item.scoreType==='CGPA'?10:100;if(text(item.score)&&Number(item.score)>max)next=setPath(next,`previousEducation.${key}.score`,'')}return next })) }, [data.previousEducation.tenth.scoreType,data.previousEducation.intermediate.scoreType])
+  useEffect(() => {
+    const yearId = formData.academic.academicYearId
+    if (!editableBatch || !yearId || batchYear) return
+    let active = true
+    academicYearApi.getById(yearId, { collegeId }).then(row => {
+      if (active && row && same(row.collegeId, collegeId)) setSavedAcademicYear(row)
+    }).catch(() => { /* Batch validation reports an unavailable year. */ })
+    return () => { active = false }
+  }, [editableBatch, formData.academic.academicYearId, batchYear, collegeId])
   useEffect(() => {
     if (!validId || same(locallySavedAdmission.current, validId)) return
     let active = true
@@ -2480,12 +2409,21 @@ function AdmissionForm() {
         documents: sections[3].status === 'fulfilled' ? mergeDocumentStatuses(row.documents, documentsFromApi(sections[3].value)) : row.documents
       })
       const feeSummary = resolveFeeSummary(loaded, sections[4].status === 'fulfilled' ? sections[4].value : row.feeSummary, sections[5].status === 'fulfilled' ? sections[5].value : null)
-      const baseLoaded = feeSummary ? { ...loaded, fees: { ...loaded.fees, ...feeSummary } } : loaded
+      const savedFees = row.academicFeePlan?.plan ?? null
+      setAssignedPlan(savedFees)
+      const baseLoaded = {
+        ...loaded,
+        fees: {
+          ...loaded.fees, ...feeSummary,
+          ...(savedFees ? { structureId: savedFees.feeStructureId } :
+            editableAdmission(row.status) ? { structureId: '', feeStructureId: '', configured: false } : {}),
+        },
+      }
 
       let localDraft = null
       try {
         const stored = localStorage.getItem(`pirnav-draft-admission-${admissionId}`)
-        if (stored) localDraft = JSON.parse(stored)
+      if (stored && editableAdmission(row.status)) localDraft = JSON.parse(stored)
       } catch { /* ignore */ }
 
       const finalLoaded = localDraft
@@ -2508,9 +2446,10 @@ function AdmissionForm() {
       // year. Restore the server's academic mapping as one consistent unit.
       setData({
         ...finalLoaded,
+        status: baseLoaded.status,
         academic: baseLoaded.academic,
         fees: { ...baseLoaded.fees, paymentPlan: localDraft?.fees?.paymentPlan || baseLoaded.fees.paymentPlan },
-        admission: { ...finalLoaded.admission, collegeId: baseLoaded.admission.collegeId, college: baseLoaded.admission.college },
+        admission: { ...finalLoaded.admission, batch: baseLoaded.admission.batch, collegeId: baseLoaded.admission.collegeId, college: baseLoaded.admission.college },
         previewEditedFields: localDraft?.previewEditedFields ?? row.formData?.previewEditedFields,
       })
       setRecordIds(loadedIds)
@@ -2541,6 +2480,10 @@ function AdmissionForm() {
       if (path.startsWith('contact.currentAddress.') && next.contact.sameAddress) next.contact.permanentAddress = { ...next.contact.currentAddress };
       if (path === 'academic.course' || path === 'academic.courseId') Object.assign(next.academic, { branch: '', branchId: '', branchCode: '' });
       if (path === 'academic.quota' && value !== 'Other') next.academic.quotaOther = '';
+      if (editableBatch && ['academic.semesterId', 'academic.quota', 'academic.quotaOther', 'academic.studentCategory'].includes(path) &&
+        !same(read(current, path), value) && !same(current.fees.structureId, assignedPlan?.feeStructureId)) {
+        next.fees = clearAdmissionFeeSelection(next.fees)
+      }
       if (path === 'parents.guardian.relationship' && value !== 'Other') next.parents.guardian.relationshipOther = '';
       if (path === 'previousEducation.intermediate.stream' && value !== 'Other') next.previousEducation.intermediate.streamOther = '';
       if (path === 'admission.scholarship' && value === 'No') { next.admission.scholarshipType = ''; next.fees.scholarshipAmount = '' }
@@ -2677,6 +2620,9 @@ function AdmissionForm() {
   const allErrors = validate(data)
   const semesterError = masters.loaded ? admissionSemesterError(data.academic, semesterOptions) : ''
   if (semesterError) allErrors['academic.semester'] = semesterError
+  if (batchError) allErrors['academic.course'] = batchError
+  else if (requiredBatchError) allErrors['admission.batch'] = requiredBatchError
+  if (replacementError) allErrors['fees.structureId'] = replacementError
   const getFieldError = (path) => errors[path] || (touched[path] ? allErrors[path] : (read(data, path) && allErrors[path] ? allErrors[path] : ''))
   const field = (path,label,options,type,readOnly,placeholder,disabled) => <Field {...{ data,path,label,options,type,readOnly,placeholder,disabled,update,markTouched }} error={getFieldError(path)} />
   const effectiveAddressErrors = Object.fromEntries(
@@ -2721,7 +2667,10 @@ function AdmissionForm() {
   }
 
   const academicOption=(item,idKeys,nameKeys)=>({id:idKeys.map(key=>read(item,key)).find(value=>value!=null&&value!==''),name:nameKeys.map(key=>read(item,key)).find(Boolean)||''})
-  const yearOptions=masters.years.filter(isItemActive).map(item=>academicOption(item,['academicYearId','id'],['academicYearName','name'])).filter(item=>item.id)
+  const yearOptions = masters.years.filter(scopedMaster).map(item => academicOption(item, ['academicYearId', 'id'], ['academicYearName', 'name'])).filter(item => item.id)
+  if (data.academic.academicYearId && !yearOptions.some(item => same(item.id, data.academic.academicYearId))) {
+    yearOptions.push({ id: data.academic.academicYearId, name: data.academic.academicYear })
+  }
   const selectedCollegeId = data.admission.collegeId
   const departmentOptions = [...new Map(masters.departments.filter(isItemActive).map(item => ({
     id: item.departmentId ?? item.id,
@@ -2876,6 +2825,10 @@ function AdmissionForm() {
               }
             }
             resets.forEach(([resetId, resetName]) => { next = setPath(next, resetId, ''); next = setPath(next, resetName, '') })
+            if (editableBatch && ['academic.academicYearId', 'academic.courseId', 'academic.branchId'].includes(idPath) &&
+              !same(read(current, idPath), event.target.value) && !same(current.fees.structureId, assignedPlan?.feeStructureId)) {
+              next.fees = clearAdmissionFeeSelection(next.fees)
+            }
             return resetAdmissionAcademicDependents(next, current, idPath)
           })
           setErrors(current => ({ ...current, [namePath]: '' }))
@@ -2893,10 +2846,10 @@ function AdmissionForm() {
     <Section key="identity" title="Student Identity" icon={FiUser} hint="Essential candidate identity and personal details.">{field('personal.firstName','First Name')}{field('personal.middleName','Middle Name (Optional)')}{field('personal.lastName','Last Name')}{field('personal.gender','Gender',['Male','Female','Other'])}{field('personal.dob','Date of Birth',null,'date')}{field('personal.aadhaar','Aadhaar Number (Optional)')}</Section>,
     <><Section title="Contact Information" icon={FiPhone}>{field('contact.mobile','Student Mobile')}{field('contact.email','Student Email',null,'email')}</Section><Section title="Current Address" icon={FiHome}><AddressFields data={data} prefix="contact.currentAddress" update={update} errors={effectiveAddressErrors} markTouched={markTouched} />{pinStatus.current && <p className={`sa-pincode-status ${pinStatus.current.includes('filled') ? 'success' : ''}`}>{pinStatus.current}</p>}</Section><Section title="Permanent Address" icon={FiHome} action={<label className="sa-same-addr-check" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 650, color: 'var(--brand, #125AA8)' }}><input type="checkbox" checked={Boolean(data.contact.sameAddress)} onChange={event => update('contact.sameAddress', event.target.checked)} style={{ width: '15px', height: '15px', accentColor: 'var(--brand, #125AA8)', cursor: 'pointer' }} /><span>Same as current address</span></label>}>{!data.contact.sameAddress && <><AddressFields data={data} prefix="contact.permanentAddress" update={update} errors={effectiveAddressErrors} markTouched={markTouched} />{pinStatus.permanent && <p className={`sa-pincode-status ${pinStatus.permanent.includes('filled') ? 'success' : ''}`}>{pinStatus.permanent}</p>}</>}</Section></>,
     <Section title="Parent / Guardian Contact" icon={FiUsers} hint="Essential parent or guardian details for university records, emergency communication, and scholarship verification.">{field('parents.primaryContact','Primary Contact',['Father','Mother','Guardian'])}{field('parents.father.name', data.parents?.primaryContact === 'Mother' ? 'Mother Name' : data.parents?.primaryContact === 'Guardian' ? 'Guardian Name' : 'Father Name')}{data.parents?.primaryContact !== 'Mother' && field('parents.mother.name', 'Mother Name (Optional)')}{field('parents.father.mobile','Parent Mobile Number')}{field('parents.father.occupation','Parent Occupation (Optional)')}{field('parents.father.income','Annual Family Income',null,'number')}{field('parents.emergencyMobile','Emergency Contact Mobile')}</Section>,
-    <Section key="academic" title="Academic Enrollment" icon={FiBookOpen} hint="Select the academic program and branch placement for this student.">{field('academic.academicYear','Academic Year',null,'text',true)}{field('academic.admissionType','Admission Type',ADMISSION_TYPES)}{field('academic.quota','Admission Quota',ADMISSION_QUOTAS)}{data.academic.quota === 'Other' && field('academic.quotaOther','Specify Admission Quota')}{masterField('academic.course','academic.courseId','Program (Course)',courseOptions,!selectedCollegeId,[['academic.branchId','academic.branch']],true)}{masterField('academic.branch','academic.branchId','Branch / Specialization',branchOptions,!data.academic.courseId,[],true)}{departmentOptions.length > 0 && masterField('academic.department','academic.departmentId',data.academic.branchId ? 'Department (Auto-assigned from Branch)' : 'Department (Auto-assigned / Optional)',departmentOptions,!selectedCollegeId || Boolean(data.academic.branchId),[],false)}<label className={`sa-field ${getFieldError('academic.semester') ? 'invalid' : ''}`}><span>Semester{data.academic.requiresSemesterSelection && <b> *</b>}</span><ProjectSelect value={data.academic.semesterId || ''} disabled={!masters.loaded || !data.academic.courseId || !data.academic.branchId} onChange={event => update('academic.semesterId', event.target.value)}><option value="">Select Semester</option>{data.academic.semesterId && !semesterOptions.some(item => same(item.id, data.academic.semesterId)) && <option value={data.academic.semesterId} disabled>{data.academic.semester || 'Saved semester'} (unavailable)</option>}{semesterOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</ProjectSelect>{getFieldError('academic.semester') && <small role="alert">{getFieldError('academic.semester')}</small>}{masters.loaded && data.academic.branchId && !semesterOptions.length && <small>No matching semesters are configured. Ask an administrator to configure a semester for this program, branch and academic year.</small>}</label>{field('academic.studentCategory','Student Category',['General','SC','ST','BC','EWS','Other'])}</Section>,
+    <Section key="academic" title="Academic Enrollment" icon={FiBookOpen} hint="Select the academic program and branch placement for this student.">{editableBatch ? masterField('academic.academicYear','academic.academicYearId','Academic Year',yearOptions,!masters.loaded) : field('academic.academicYear','Academic Year',null,'text',true)}{field('academic.admissionType','Admission Type',ADMISSION_TYPES)}{field('academic.quota','Admission Quota',ADMISSION_QUOTAS)}{data.academic.quota === 'Other' && field('academic.quotaOther','Specify Admission Quota')}{masterField('academic.course','academic.courseId','Program (Course)',courseOptions,!selectedCollegeId,[['academic.branchId','academic.branch']],true)}{masterField('academic.branch','academic.branchId','Branch / Specialization',branchOptions,!data.academic.courseId,[],true)}{departmentOptions.length > 0 && masterField('academic.department','academic.departmentId',data.academic.branchId ? 'Department (Auto-assigned from Branch)' : 'Department (Auto-assigned / Optional)',departmentOptions,!selectedCollegeId || Boolean(data.academic.branchId),[],false)}<label className={`sa-field ${getFieldError('academic.semester') ? 'invalid' : ''}`}><span>Semester{data.academic.requiresSemesterSelection && <b> *</b>}</span><ProjectSelect value={data.academic.semesterId || ''} disabled={!masters.loaded || !data.academic.courseId || !data.academic.branchId} onChange={event => update('academic.semesterId', event.target.value)}><option value="">Select Semester</option>{data.academic.semesterId && !semesterOptions.some(item => same(item.id, data.academic.semesterId)) && <option value={data.academic.semesterId} disabled>{data.academic.semester || 'Saved semester'} (unavailable)</option>}{semesterOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</ProjectSelect>{getFieldError('academic.semester') && <small role="alert">{getFieldError('academic.semester')}</small>}{masters.loaded && data.academic.branchId && !semesterOptions.length && <small>No matching semesters are configured. Ask an administrator to configure a semester for this program, branch and academic year.</small>}</label>{field('academic.studentCategory','Student Category',['General','SC','ST','BC','EWS','Other'])}</Section>,
     <><Section title="10th / SSC (Optional Verification)" icon={FiBookOpen} hint="Secondary school verification details (can be entered during certificate verification).">{field('previousEducation.tenth.board','Board')}{field('previousEducation.tenth.institution','School Name')}{field('previousEducation.tenth.passingYear','Year of Passing')}{field('previousEducation.tenth.score','Percentage (0-100)',null,'number')}</Section><Section title="Intermediate / Diploma (Optional Verification)" icon={FiBookOpen} hint="Qualifying-education details for eligibility verification (can be entered during certificate verification).">{field('previousEducation.intermediate.board','Board / University')}{field('previousEducation.intermediate.institution','College Name')}{field('previousEducation.intermediate.passingYear','Year of Passing')}{field('previousEducation.intermediate.stream','Stream',['MPC','Other'])}{data.previousEducation.intermediate.stream === 'Other' && field('previousEducation.intermediate.streamOther','Specify Stream')}{field('previousEducation.intermediate.score','Percentage (0-100)',null,'number')}</Section></>,
     <><Section title="Application Information" icon={FiFileText} hint="Registration and entrance details (enter Hall Ticket / Application Number to auto-fetch uploaded fee reimbursement).">{field('application.number','Registration Number',null,'text',true)}{field('application.date','Registration Date',null,'date',false)}{field('application.hallTicketNo','Hall Ticket / Application Number (Optional)')}{field('application.entranceExam','Entrance Exam (Optional)',null,'text',false,'e.g. TG EAPCET, AP EAPCET, JEE Main, KCET, MHT CET')}{field('admission.batch','Batch')}</Section><Section title="Student Services" icon={FiHome}>{facilityPlans.error && <p role="alert">{facilityPlans.error}</p>}{field('admission.hostel','Hostel Required',['No','Yes'])}{data.admission.hostel === 'Yes' && field('admission.hostelPreference','Hostel Preference',data.personal.gender === 'Male' ? ['Boys Hostel'] : data.personal.gender === 'Female' ? ['Girls Hostel'] : ['Boys Hostel','Girls Hostel'],undefined,data.personal.gender === 'Male' || data.personal.gender === 'Female')}{field('admission.transport','Transportation Required',['No','Yes'])}{data.admission.transport === 'Yes' && field('admission.transportRoute','Transport Route',transportRouteOptions)}</Section></>,
-    <div key="fees"><ApplicantFeeStructure data={data} update={update} error={errors['fees.paymentPlan']} masters={masters} setStep={setStep} /></div>,
+    <div key="fees"><ApplicantFeeStructure data={data} update={update} error={errors['fees.paymentPlan']} batchError={batchError} assignedPlan={assignedPlan} feePlanReplacement={feePlanReplacement} setStep={setStep} />{feePlanReplacement && <label className="sa-field"><span>Reason for replacing the assigned fee plan</span><input value={feePlanChangeReason} maxLength={500} onChange={event => setFeePlanChangeReason(event.target.value)} /><small>{replacementError}</small></label>}</div>,
     <DocumentsUpload key="documents" data={data} update={update} errors={errors} notify={notify} />,
   ]
   const wizardScreens = [<>{screens[0]}{screens[1]}</>, <>{masters.error && <div role="alert"><p>{masters.error}</p><Button onClick={() => setMasterAttempt(current => current + 1)}>Retry academic selections</Button></div>}{!masters.loaded && !masters.error && <p role="status">Loading academic selections...</p>}{screens[3]}{screens[4]}{screens[5]}</>, screens[2], screens[7], <>{feeState.loading && <p role="status">Loading Student Integration fees...</p>}{feeState.error && <p role="alert">{feeState.error}</p>}{screens[6]}</>, <FullReview data={data} edit={setStep} studentId={recordIds.studentId} />]
@@ -2908,6 +2861,14 @@ function AdmissionForm() {
     dataRef.current = { ...current, documents }
     setData(dataRef.current)
   })
+  const updateAdmission = async (id, payload, options = {}) => {
+    const result = await studentAdmissionApi.update(id, payload, { ...options, feePlanChangeReason: feePlanChangeReason.trim() || undefined })
+    if (result?.academicFeePlan?.plan) {
+      setAssignedPlan(result.academicFeePlan.plan)
+      setFeePlanChangeReason('')
+    }
+    return result
+  }
   const focusFirst = () => window.setTimeout(() => document.querySelector('.student-admission .sa-field.invalid :is(input,select)')?.focus({ preventScroll: false }), 0)
   const nextStep = async () => {
     if (savingStep || submitting || savingDraft) return
@@ -2928,11 +2889,17 @@ function AdmissionForm() {
     })
     setErrors(relevant)
     if (Object.keys(relevant).length) { notify('Correct the highlighted fields before continuing.', 'error'); focusFirst(); return }
-    if (step === 0 && !academicMappingReady) {
+    if (step === 0 && (!academicMappingReady || batchError)) {
       setSaveDiagnostic(null)
       setStep(1)
       setFurthestStep(current => Math.max(current, 1))
       notify('Complete Academic Details to save your admission. Your entries are retained.', 'info')
+      return
+    }
+    if (batchError) { setSaveError(batchError); return }
+    if (recordIds.admissionId && feePlanReplacement && step < 4) {
+      setStep(step + 1)
+      setFurthestStep(current => Math.max(current, step + 1))
       return
     }
     setSavingStep(true)
@@ -2947,18 +2914,22 @@ function AdmissionForm() {
         ids = idsFromApi(result)
         if (!ids.admissionId) { creationUncertain.current = true; throw new Error('The admission was created but no admission ID was returned.') }
         setRecordIds(ids)
-      } else if ([0, 1].includes(step)) result = await studentAdmissionApi.update(ids.admissionId, data, { preserveAcademicMapping: step !== 1 })
+      } else if ([0, 1].includes(step)) result = await updateAdmission(ids.admissionId, data, { preserveAcademicMapping: step !== 1 })
       if (step === 1) {
         await studentAcademicDetailsApi.update(ids.admissionId, data)
         await studentPreviousEducationApi.update(ids.admissionId, data)
       } else if (step === 2) {
         if (ids.studentId) await studentParentApi.update(ids.studentId, data)
-        else await studentAdmissionApi.update(ids.admissionId, data, { preserveAcademicMapping: true })
+        else await updateAdmission(ids.admissionId, data, { preserveAcademicMapping: true })
       } else if (step === 3) {
         if (ids.studentId) await uploadDocuments(ids.studentId)
-        await studentAdmissionApi.update(ids.admissionId, dataRef.current)
+        await updateAdmission(ids.admissionId, dataRef.current)
       } else if (step === 4) {
-        await studentAdmissionApi.update(ids.admissionId, data)
+        await updateAdmission(ids.admissionId, data)
+        if (feePlanReplacement) {
+          await studentPreviousEducationApi.update(ids.admissionId, data)
+          if (ids.studentId) await studentParentApi.update(ids.studentId, data)
+        }
       }
       if (data.personal?.photo) {
         saveAdmissionPhoto(ids.admissionId, data.personal.photo)
@@ -3024,6 +2995,7 @@ function AdmissionForm() {
   }
   const submit = async () => {
     if (submitting || !canAction('/student-management/admissions', recordIds.admissionId ? 'edit' : 'create')) return;
+    if (batchError || requiredBatchError || replacementError) { setSaveError(batchError || requiredBatchError || replacementError); return }
     setSubmitting(true);
     try {
       let ids = recordIds;
@@ -3037,12 +3009,16 @@ function AdmissionForm() {
         if (!ids.admissionId) { creationUncertain.current = true; throw new Error('The admission was created but no admission ID was returned.') };
         setRecordIds(ids);
       } else if (!submittedRecord.current) {
-        await studentAdmissionApi.update(ids.admissionId, data);
+        await updateAdmission(ids.admissionId, data);
       }
       const duplicate = duplicateAdmissionMessage(await studentAdmissionApi.getAll(), data, ids.admissionId);
       if (duplicate) throw new Error(duplicate);
-      const submitted = submittedRecord.current?.admissionId === ids.admissionId
-        ? submittedRecord.current : await studentAdmissionApi.submit(ids.admissionId);
+      let submitted = submittedRecord.current;
+      if (submitted?.admissionId !== ids.admissionId) {
+        submitted = normalizeStatus(data.status) === 'CORRECTION_REQUIRED'
+          ? await studentAdmissionStatusApi.update(ids.admissionId, { status: 'SUBMITTED' })
+          : await studentAdmissionApi.submit(ids.admissionId);
+      }
       submittedRecord.current = { ...submitted, admissionId: ids.admissionId };
       setRecordIds(current => ({ ...current, ...idsFromApi(submitted, ids.admissionId) }));
       const submittedIds = idsFromApi(submitted, ids.admissionId);
@@ -3081,6 +3057,8 @@ function AdmissionForm() {
         } catch { /* storage fallback */ }
       }
 
+      if (batchError || replacementError) throw new Error(batchError || replacementError);
+
       // Sanitize semesterId: If semester is inactive, do not pass an invalid semesterId that causes DB failure
       const isSemesterActive = Boolean(data.academic?.semesterId && semesterOptions.some(item => same(item.id, data.academic.semesterId)));
       const draftPayload = isSemesterActive
@@ -3113,7 +3091,7 @@ function AdmissionForm() {
         if (!ids.admissionId) { creationUncertain.current = true; throw new Error('The admission was created but no admission ID was returned.') };
         setRecordIds(ids);
       } else {
-        await studentAdmissionApi.update(ids.admissionId, draftPayload);
+        await updateAdmission(ids.admissionId, draftPayload);
       }
 
       if (ids.admissionId && (data.academic?.course || data.academic?.courseId)) {
@@ -3234,7 +3212,7 @@ function AdmissionForm() {
             {step === 2 && <Button disabled={submitting} onClick={skipCurrentStep}>Skip</Button>}
             {step < STEPS.length - 1 ? (
               <Button primary onClick={nextStep} disabled={savingStep || savingDraft || submitting}>
-                {savingStep ? 'Saving...' : step === 0 && !academicMappingReady ? 'Continue' : 'Save & Continue'} <FiArrowRight />
+                {savingStep ? 'Saving...' : (step === 0 && (!academicMappingReady || batchError)) || (feePlanReplacement && step < 4) ? 'Continue' : 'Save & Continue'} <FiArrowRight />
               </Button>
             ) : (
               <Button primary disabled={!declared || submitting || savingDraft} onClick={requestSubmit}>

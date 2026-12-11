@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS `organizations` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted_at` DATETIME NULL,
+  `deleted_at` DATETIME NULL,
   PRIMARY KEY (`organization_id`),
   UNIQUE KEY `uq_master_org_code` (`organization_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS `colleges` (
   `organization_id` BIGINT NULL,
   `college_name` VARCHAR(200) NOT NULL,
   `college_code` VARCHAR(50) NULL,
+  `contact_person` VARCHAR(200) NULL,
   `email` VARCHAR(150) NULL,
   `phone` VARCHAR(30) NULL,
   `address` TEXT NULL,

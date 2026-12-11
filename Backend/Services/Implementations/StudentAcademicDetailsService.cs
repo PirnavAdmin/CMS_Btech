@@ -73,7 +73,7 @@ namespace BTech.Services.Implementations
             };
 
             await using var transaction = await _db.Database.BeginTransactionAsync();
-            await _fees.AuthorizeExistingAsync(admissionId, "edit");
+            await _fees.PrepareAcademicDetailsAsync(entity, userId);
             var result = await _repository.UpdateAsync(entity);
             await _fees.ValidateExistingScopeAsync(admissionId);
             await transaction.CommitAsync();
