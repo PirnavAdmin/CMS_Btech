@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FiBell, FiCheckCircle, FiClock, FiFileText, FiPaperclip, FiRefreshCw, FiSearch } from 'react-icons/fi'
 import { announcementsApi } from '../../api/apiEndpoints.js'
 import { getAccessToken } from '../../auth/auth.js'
+import { TableActionButton, TableActionsGroup } from '../../components/TableActionButton.jsx'
 import { PortalDialog } from '../../components/portals/PortalUI.jsx'
 import './faculty-announcements.css'
 
@@ -172,7 +173,7 @@ export default function FacultyAnnouncementsPage() {
               <p className="fw-announcement-preview">{message || 'No message was provided.'}</p>
               <footer><span>{announcementSender(row)}</span><time dateTime={dateValue(row) || undefined}>{formatDate(dateValue(row))}</time>{attachments.length > 0 && <span><FiPaperclip aria-hidden="true" />{attachments.length} attachment{attachments.length === 1 ? '' : 's'}</span>}</footer>
             </div>
-            <button type="button" className="fw-button fw-button-small" onClick={() => openAnnouncement(row)}>View details</button>
+            <TableActionsGroup><TableActionButton type="view" ariaLabel={`View ${announcementTitle(row)}`} onClick={() => openAnnouncement(row)} /></TableActionsGroup>
           </article>
         })}
       </div> : <div className="fw-announcements-state"><FiBell aria-hidden="true" /><strong>{rows.length ? 'No announcements match these filters.' : 'No announcements available.'}</strong><span>{rows.length ? 'Adjust your search or filters to see more results.' : 'Announcements published for Teaching Faculty will appear here.'}</span></div>}

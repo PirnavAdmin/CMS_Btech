@@ -115,6 +115,10 @@ public sealed class RoomManagementRepository : IRoomManagementRepository
         await using var connection = CreateConnection();
         try
         {
+            // Older tenant databases may have the lock table but not its seed
+            // row. Seed it idempotently before invoking the guarded procedure.
+            await connection.ExecuteAsync("CREATE TABLE IF NOT EXISTS cms_tt_generation_lock (id INT NOT NULL PRIMARY KEY)");
+            await connection.ExecuteAsync("INSERT INTO cms_tt_generation_lock (id) VALUES (1) ON DUPLICATE KEY UPDATE id = 1");
             await connection.ExecuteAsync("sp_tt_lab_sections_save", new { p_college = collegeId, p_campus = CampusId,
                 p_room = classroomId, p_sections = JsonSerializer.Serialize(sectionIds), p_actor = actorUserId }, commandType: CommandType.StoredProcedure);
         }

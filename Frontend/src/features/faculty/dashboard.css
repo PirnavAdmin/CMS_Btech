@@ -810,10 +810,13 @@
 
 #root .faculty-portal-shell .faculty-dashboard-welcome-art {
   display: block;
-  flex: 0 1 clamp(190px, 19vw, 330px);
-  width: clamp(190px, 19vw, 330px);
-  max-height: 230px;
-  object-fit: contain;
+  flex: 0 1 clamp(240px, 24vw, 360px);
+  width: clamp(240px, 24vw, 360px);
+  height: 190px;
+  border: 1px solid color-mix(in srgb, var(--brand) 18%, transparent);
+  border-radius: 12px;
+  object-fit: cover;
+  box-shadow: 0 10px 24px rgb(24 50 72 / 12%);
   pointer-events: none;
 }
 
@@ -837,7 +840,8 @@
     right: 18px;
     bottom: 12px;
     width: 190px;
-    opacity: .16;
+    height: 130px;
+    opacity: .24;
   }
 
   #root .faculty-portal-shell .faculty-dashboard-welcome-copy {
@@ -986,7 +990,10 @@
 #root .faculty-portal-shell .faculty-dashboard-welcome::before { position: absolute; inset: 0 auto 0 0; width: 4px; background: #c28a2c; content: ''; }
 #root .faculty-portal-shell .faculty-dashboard-welcome-copy { position: relative; z-index: 1; max-width: 760px; }
 #root .faculty-portal-shell .faculty-dashboard-welcome h1 { font-size: clamp(23px, 2.3vw, 30px); letter-spacing: -.55px; }
-#root .faculty-portal-shell .faculty-dashboard-welcome-art { width: clamp(130px, 17vw, 220px); opacity: .88; }
+#root .faculty-portal-shell .faculty-dashboard-welcome-art { width: clamp(240px, 24vw, 360px); height: 190px; opacity: .96; }
+@media (max-width: 1100px) {
+  #root .faculty-portal-shell .faculty-dashboard-welcome-art { width: 190px; height: 130px; opacity: .24; }
+}
 #root .faculty-portal-shell .faculty-dashboard-schedule,
 #root .faculty-portal-shell .faculty-dashboard-panel,
 #root .faculty-portal-shell .faculty-dashboard-empty-card { border-color: color-mix(in srgb, var(--border) 84%, #9aafbf 16%); border-radius: 10px; box-shadow: 0 2px 7px rgb(24 50 72 / 4%), 0 10px 28px rgb(24 50 72 / 3%); }
@@ -998,6 +1005,6 @@
 #root .faculty-portal-shell .faculty-dashboard-secondary { display: inline-flex; min-height: 38px; align-items: center; gap: 8px; padding-inline: 12px; border: 1px solid var(--border); border-radius: 7px; color: var(--brand); background: var(--surface); font-size: 12px; font-weight: 650; text-decoration: none; }
 @media (max-width: 700px) {
   #root .faculty-portal-shell .faculty-dashboard-welcome { min-height: 0; padding: 21px; }
-  #root .faculty-portal-shell .faculty-dashboard-welcome-art { width: 100px; }
+  #root .faculty-portal-shell .faculty-dashboard-welcome-art { width: 100px; height: 100px; }
   #root .faculty-portal-shell .faculty-dashboard-lower { grid-template-columns: minmax(0, 1fr); }
 }

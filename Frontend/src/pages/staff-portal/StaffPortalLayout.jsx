@@ -74,19 +74,22 @@ const accountantVisibleSidebarKeys = new Set([
 ])
 
 export const LAB_ASSISTANT_NAVIGATION = [
-  STAFF_NAVIGATION[0], STAFF_NAVIGATION[1], STAFF_NAVIGATION[2], STAFF_NAVIGATION[3], STAFF_NAVIGATION[4],
-  { key: 'my-laboratories', label: 'My Laboratories', path: '/staff-portal/my-laboratories', icon: FiGrid, tone: 'teal', desc: 'Assigned laboratory rooms and availability.' },
-  { key: 'lab-timetable', label: 'Lab Timetable', path: '/staff-portal/lab-timetable', icon: FiCalendar, tone: 'blue', desc: 'Practical schedule for assigned laboratories.' },
-  { key: 'equipment-inventory', label: 'Equipment & Inventory', path: '/staff-portal/equipment-inventory', icon: FiTool, tone: 'orange', desc: 'Equipment register and availability.' },
-  { key: 'maintenance-requests', label: 'Maintenance Requests', path: '/staff-portal/maintenance-requests', icon: FiTool, tone: 'pink', desc: 'Report and track equipment maintenance.' },
-  { key: 'stock-management', label: 'Stock Management', path: '/staff-portal/stock-management', icon: FiPackage, tone: 'gold', desc: 'Consumables, stock levels and requests.' },
-  { key: 'practical-support', label: 'Practical Session Support', path: '/staff-portal/practical-support', icon: FiClipboard, tone: 'cyan', desc: 'Session preparation and completion checklists.' },
-  { key: 'safety-inspection', label: 'Safety Inspection', path: '/staff-portal/safety-inspection', icon: FiShield, tone: 'green', desc: 'Laboratory safety inspection checklist.' },
-  STAFF_NAVIGATION.find(item => item.key === 'documents'),
-  { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts' },
+  { ...STAFF_NAVIGATION[0], group: 'Main menu', iconEmoji: '\u{1F4CA}' },
+  { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
+    path: '/staff-portal/attendance-leave', desc: 'Review your attendance, balances and leave requests.', iconEmoji: '\u2705', group: 'My workday' },
+  { ...STAFF_NAVIGATION[4], group: 'My workday', iconEmoji: '\u{1F559}' },
+  { key: 'my-laboratories', label: 'My Laboratories', path: '/staff-portal/my-laboratories', icon: FiGrid, iconEmoji: '\u{1F9EA}', tone: 'teal', desc: 'Assigned laboratory rooms and availability.', group: 'My Laboratories' },
+  { key: 'lab-timetable', label: 'Lab Timetable', path: '/staff-portal/lab-timetable', icon: FiCalendar, iconEmoji: '\u{1F5D3}\uFE0F', tone: 'blue', desc: 'Practical schedule for assigned laboratories.', group: 'My Laboratories', sidebarHidden: true },
+  { key: 'equipment-inventory', label: 'Equipment & Inventory', path: '/staff-portal/equipment-inventory', icon: FiTool, iconEmoji: '\u{1F6E0}\uFE0F', tone: 'orange', desc: 'Equipment register and availability.', group: 'Laboratory operations', dropdownGroup: 'Inventory' },
+  { key: 'maintenance-requests', label: 'Maintenance Requests', path: '/staff-portal/maintenance-requests', icon: FiTool, iconEmoji: '\u{1F527}', tone: 'pink', desc: 'Report and track equipment maintenance.', group: 'Laboratory operations', dropdownGroup: 'Inventory' },
+  { key: 'stock-management', label: 'Stock Management', path: '/staff-portal/stock-management', icon: FiPackage, iconEmoji: '\u{1F4E6}', tone: 'gold', desc: 'Consumables, stock levels and requests.', group: 'Laboratory operations', dropdownGroup: 'Inventory' },
+  { key: 'practical-support', label: 'Practical Session Support', path: '/staff-portal/practical-support', icon: FiClipboard, iconEmoji: '\u{1F9F0}', tone: 'cyan', desc: 'Session preparation and completion checklists.', group: 'Laboratory operations' },
+  { key: 'safety-inspection', label: 'Safety Inspection', path: '/staff-portal/safety-inspection', icon: FiShield, iconEmoji: '\u{1F6E1}\uFE0F', tone: 'green', desc: 'Laboratory safety inspection checklist.', group: 'Laboratory operations' },
+  { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts', iconEmoji: '\u{1F4E3}', group: 'Resources' },
 ]
 
 export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
+  const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
   const authStorage = getAuthStorage()
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
@@ -99,6 +102,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
   const [sidebarQuery, setSidebarQuery] = useState('')
+  const [sidebarDropdowns, setSidebarDropdowns] = useState({})
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const menuRef = useRef(null)
@@ -158,7 +162,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
-  const sidebarNavigation = accountantWorkspace
+  const sidebarNavigation = labAssistantWorkspace
+    ? navigation.filter(item => !item.sidebarHidden)
+    : accountantWorkspace
     ? navigation.filter(item => accountantVisibleSidebarKeys.has(item.key))
     : navigation
   const matchesSidebarQuery = item => `${item.label} ${item.desc || ''}`.toLowerCase().includes(sidebarQuery.trim().toLowerCase())
@@ -174,7 +180,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
 
   return (
     <StaffCollegeContext.Provider value={collegeInfo}>
-    <div className={`dashboard-layout portal-shell staff-portal-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`dashboard-layout portal-shell staff-portal-shell ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
         type="button"
@@ -196,7 +202,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </span>
           <div className="sidebar-brand__copy">
             <strong title={collegeName || 'Pirnav Engineering College'}>{collegeName || (accountantWorkspace ? 'Pirnav Engineering College' : '')}</strong>
-            <span className="sidebar-brand__subtitle">Staff Portal</span>
+            <span className="sidebar-brand__subtitle">{labAssistantWorkspace ? 'Laboratory Operations' : 'Staff Portal'}</span>
           </div>
           <button
             type="button"
@@ -217,9 +223,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </button>
         </div>
 
-        <nav className="sidebar-navigation">
+        <nav className={`sidebar-navigation${labAssistantWorkspace ? ' lab-assistant-navigation' : ''}`} aria-label={labAssistantWorkspace ? 'Laboratory operations navigation' : 'Staff workspace navigation'}>
           {!accountantWorkspace && !filteredSidebarNavigation.some(item => item.group) && <p className="sidebar-section-label">MY WORKSPACE</p>}
-          {!accountantWorkspace && <label className="staff-sidebar-search">
+          {!accountantWorkspace && !labAssistantWorkspace && <label className="staff-sidebar-search">
             <FiSearch aria-hidden="true" />
             <input
               type="search"
@@ -232,6 +238,27 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </label>}
           {filteredSidebarNavigation.map((item, index) => {
             const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
+            if (labAssistantWorkspace && item.dropdownGroup) {
+              const dropdownItems = filteredSidebarNavigation.filter(entry => entry.dropdownGroup === item.dropdownGroup)
+              if (item.key !== dropdownItems[0]?.key) return null
+              const currentGroupScreen = dropdownItems.some(entry => currentScreen === entry.key)
+              const expanded = Boolean(sidebarQuery.trim()) || (sidebarDropdowns[item.dropdownGroup] ?? currentGroupScreen)
+              const groupId = `lab-sidebar-${item.dropdownGroup.toLowerCase()}`
+              const GroupIcon = item.dropdownGroup === 'Inventory' ? FiLayers : FiGrid
+              return <div className="lab-sidebar-dropdown" key={groupId}>
+                <button type="button" className={`lab-sidebar-dropdown__toggle${currentGroupScreen ? ' is-current' : ''}`} aria-expanded={expanded} aria-controls={`${groupId}-links`} onClick={() => setSidebarDropdowns(value => ({ ...value, [item.dropdownGroup]: !(value[item.dropdownGroup] ?? currentGroupScreen) }))}>
+                  <span className="staff-sidebar-icon staff-sidebar-icon--blue"><GroupIcon aria-hidden="true" /></span><span>{item.dropdownGroup}</span><FiChevronDown className="lab-sidebar-dropdown__chevron" aria-hidden="true" />
+                </button>
+                <div className="lab-sidebar-dropdown__links" id={`${groupId}-links`} hidden={!expanded}>
+                  {dropdownItems.map(entry => {
+                    const EntryIcon = entry.icon
+                    return <NavLink key={entry.key} to={entry.path} onClick={() => { setOpen(false); setQuery(''); setSidebarQuery('') }} title={collapsed ? entry.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${entry.tone} ${isActive || currentScreen === entry.key ? 'active' : ''}`}>
+                      <span className={`staff-sidebar-icon staff-sidebar-icon--${entry.tone}`} aria-hidden="true"><EntryIcon /></span><span>{entry.label}</span>
+                    </NavLink>
+                  })}
+                </div>
+              </div>
+            }
             return <Fragment key={item.key}>
               {!accountantWorkspace && item.group && (index === 0 || item.group !== filteredSidebarNavigation[index - 1]?.group) && <p className="sidebar-section-label staff-sidebar-group-label">{item.group}</p>}
               <NavLink
@@ -247,15 +274,18 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                   return `sidebar-link sidebar-link--${item.tone} ${isMatch ? 'active' : ''}`
                 }}
               >
-                <Icon aria-hidden="true" />
+                {labAssistantWorkspace ? <span className={`staff-sidebar-icon staff-sidebar-icon--${item.tone || 'blue'}`} aria-hidden="true"><Icon /></span> : item.iconEmoji ? <span className="reference-nav-icon staff-sidebar-emoji" aria-hidden="true">{item.iconEmoji}</span> : <Icon aria-hidden="true" />}
                 <span>{item.label}</span>
               </NavLink>
             </Fragment>
           })}
           {sidebarQuery.trim() && !filteredSidebarNavigation.length && <p className="staff-sidebar-search-empty">No matching workspace</p>}
         </nav>
-        <div className="staff-sidebar-user">
-          {hasProfileRoute ? <Link className="staff-sidebar-user__profile" to="/staff-portal/my-profile" onClick={() => setOpen(false)} title={collapsed ? `${sidebarName} · ${sidebarDesignation}` : undefined}>
+        <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
+          {labAssistantWorkspace ? <div className="staff-sidebar-lab-card" title={collapsed ? 'Laboratory Operations' : undefined}>
+            <span className="staff-sidebar-lab-card__icon" aria-hidden="true">{'\u{1F9EA}'}</span>
+            <span><strong>Laboratory Operations</strong><small>Ready for practicals</small></span>
+          </div> : hasProfileRoute ? <Link className="staff-sidebar-user__profile" to="/staff-portal/my-profile" onClick={() => setOpen(false)} title={collapsed ? `${sidebarName} · ${sidebarDesignation}` : undefined}>
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
             <FiChevronRight className="staff-sidebar-user__arrow" aria-hidden="true" />

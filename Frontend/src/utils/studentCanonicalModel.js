@@ -488,7 +488,7 @@ export const createEmptyCanonicalStudent = () => {
     admission: {
       collegeId: '',
       college: '',
-      batch: `${new Date().getFullYear()}-${new Date().getFullYear() + 4}`,
+      batch: '',
       scholarship: 'No',
       scholarshipType: '',
       hostel: 'No',
@@ -920,7 +920,7 @@ export const normalizeCanonicalStudent = (source = {}) => {
     admission: {
       collegeId: firstFilled(admissionRaw.collegeId, admissionRaw.college?.collegeId, admissionRaw.college?.id, raw.AdmissionCollegeId, raw.AcademicCollegeId, raw.admissionCollegeId, raw.academicCollegeId, raw.collegeId, raw.college?.collegeId, raw.college?.id, ''),
       college: referenceLabel(admissionRaw.college, admissionRaw.collegeName, admissionRaw.institutionName, raw.college, raw.collegeName, raw.institutionName, raw.AdmissionCollegeName, raw.admissionCollegeName, raw.collegeDetails, raw.institution),
-      batch: firstFilled(admissionRaw.batch, raw.batch, base.admission.batch) ?? base.admission.batch,
+      batch: firstFilled(raw.batch, academicRaw.batch, admissionRaw.batch) ?? '',
       scholarship: scholarshipVal || 'No',
       scholarshipType: firstFilled(admissionRaw.scholarshipType, raw.scholarshipType, '') ?? '',
       hostel: hostelVal || 'No',
