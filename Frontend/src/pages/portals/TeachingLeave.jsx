@@ -533,10 +533,10 @@ export default function TeachingLeave({ summaryTarget }) {
                             type="button"
                             className="tl-btn-icon"
                             onClick={() => setSelectedDetail(row)}
+                            aria-label={`View leave application ${row.id}`}
                             title="View Application Details & Approval Flow"
                           >
                             <FiEye aria-hidden="true" />
-                            <span>Details</span>
                           </button>
 
                           {isPending && (

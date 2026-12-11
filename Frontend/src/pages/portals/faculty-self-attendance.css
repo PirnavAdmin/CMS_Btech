@@ -135,10 +135,27 @@
 }
 
 .fsa-daily-attendance-actions .erp-btn {
-  min-width: 108px;
-  min-height: 46px;
-  padding: 10px 18px;
-  font-size: 14px;
+  min-width: 120px;
+  min-height: 48px;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.fsa-daily-attendance-actions .fsa-punch-button:not(:disabled):hover {
+  box-shadow: var(--shadow-md);
+}
+
+.fsa-daily-attendance-actions .fsa-punch-button--complete:disabled {
+  border-color: var(--success-border);
+  color: var(--success);
+  background: var(--success-soft);
+  box-shadow: none;
+  cursor: default;
+  opacity: 1;
 }
 
 .fsa-page > .erp-page-header {
@@ -282,7 +299,15 @@
   }
 
   .fsa-daily-attendance-actions {
-    justify-content: flex-end;
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fsa-daily-attendance-actions .erp-btn {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
   }
 }
 

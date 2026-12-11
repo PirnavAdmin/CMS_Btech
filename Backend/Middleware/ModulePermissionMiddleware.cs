@@ -29,7 +29,7 @@ public sealed class ModulePermissionMiddleware
 
     private static readonly HashSet<string> StudentModules = new(StringComparer.OrdinalIgnoreCase)
     {
-        "dashboard", "my_profile", "notifications", "subjects", "student_attendance",
+        "dashboard", "my_profile", "notifications", "subjects", "syllabus_management", "student_attendance",
         "results", "timetable", "materials", "fees", "examinations"
     };
 
@@ -420,7 +420,7 @@ public sealed class ModulePermissionMiddleware
             "campuses" or "campus-workspace" => "colleges",
             "results" or "grades" or "grade-policies" => "results",
             "marks" => "marks",
-            "syllabi" when p == "/api/v1/syllabi/published" => "subjects",
+            "syllabi" when p == "/api/v1/syllabi/published" => "syllabus_management",
             "syllabi" or "syllabus-documents" => "syllabus_management",
             "exams" or "exam-types" or "exam-schedules" => "examinations",
             "electives" or "elective-approvals" or "elective-allocations" or "student-electives" => "electives",
