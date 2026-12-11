@@ -1,7 +1,10 @@
-﻿import { useEffect, useRef, useState } from 'react'
+﻿import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { Archive, BookOpenCheck, CheckCircle2, Circle, Clock3, Download, Eye, FileSpreadsheet, FileText, Info, MoreVertical, Pencil, Plus, Replace, Upload, X } from 'lucide-react'
-import { formatFileSize, SYLLABUS_ACCEPT, SYLLABUS_MAX_FILE_SIZE, validateSyllabusFile } from './syllabusFiles.js'
+import { formatFileSize, SYLLABUS_MAX_FILE_SIZE } from './syllabusFiles.js'
+import SyllabusDialog from './SyllabusDialog.jsx'
+import SyllabusFileDropzone from './SyllabusFileDropzone.jsx'
 
 export default function SubjectSyllabusTable({ rows, hasMappings, loading, error, heading, tabs, bulkRequest = 0, onBulkSelection, onRetry, canCreate, canEdit, canUpload, canDownload, canPublish, canArchive, onCreate, onUpload, onView, onEdit, onDownload, onDocument, onReplace, onPublish, onArchive, onHistory, onBatch, onBatchComplete }) {
   const [selected, setSelected] = useState(new Set())
@@ -39,15 +42,14 @@ export default function SubjectSyllabusTable({ rows, hasMappings, loading, error
             <button type="button" disabled={row.unavailable || !(row.target ? canEdit : canCreate)} onClick={() => row.content ? onEdit(row) : onCreate(row)}><Pencil size={14} />Create/Edit Syllabus</button>
             <button type="button" disabled={row.unavailable || !canUpload} onClick={() => onUpload(row)}><Upload size={14} />Upload Syllabus</button>
             <button type="button" aria-label={'View syllabus for ' + row.name} disabled={!row.content && !row.documents.length} onClick={() => onView(row)}><Eye size={15} /></button>
-            <details className="syllabus-subject-actions"><summary aria-label={'More actions for ' + row.name}><MoreVertical size={15} /></summary><div className="syllabus-subject-actions__menu" onClick={event => { if (event.target.closest('button')) event.currentTarget.parentElement.open = false }}>
-              <div className="syllabus-subject-actions__context"><span>{row.type || 'Syllabus'}</span><span>{row.updated}</span></div>
-              {(row.content || row.documents.length > 0) && <button type="button" onClick={() => onView(row)}><Eye size={15} />Preview Syllabus</button>}
-              {canDownload && row.documents.length > 0 && <button type="button" onClick={() => onDownload(row.documents[0], true)}><Download size={15} />Download Document</button>}
-              {canEdit && row.target && (row.target.documents || row.target.Documents || []).length > 0 && <button type="button" onClick={() => onReplace(row)}><Replace size={15} />Replace Document</button>}
-              {canPublish && row.publishable && <button type="button" onClick={() => onPublish(row)}><Upload size={15} />Publish Syllabus</button>}
-              {(row.target || row.archive) && <button type="button" onClick={() => onHistory(row)}><Clock3 size={15} />Version History</button>}
-              {canArchive && row.target && <button type="button" className="is-danger" onClick={() => onArchive(row)}><Archive size={15} />Archive Syllabus</button>}
-            </div></details>
+            <SubjectActions name={row.name} options={[
+              (row.content || row.documents.length > 0) && ['Preview Syllabus', Eye, () => onView(row)],
+              canDownload && row.documents.length > 0 && ['Download Document', Download, () => onDownload(row.documents[0], true)],
+              canEdit && row.target && (row.target.documents || row.target.Documents || []).length > 0 && ['Replace Document', Replace, () => onReplace(row)],
+              canPublish && row.publishable && ['Publish Syllabus', Upload, () => onPublish(row)],
+              (row.target || row.archive) && ['Version History', Clock3, () => onHistory(row)],
+              canArchive && row.target && ['Archive Syllabus', Archive, () => onArchive(row), 'is-danger'],
+            ].filter(Boolean)} />
           </div></td>
         </tr>)}</tbody>
       </table>
@@ -70,6 +72,80 @@ export default function SubjectSyllabusTable({ rows, hasMappings, loading, error
   </section>
 }
 
+function SubjectActions({ name, options }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef(null)
+  const menu = useRef(null)
+  const id = useId()
+  const visible = open && options.length > 0
+  const close = () => { setOpen(false); trigger.current?.focus() }
+
+  useLayoutEffect(() => {
+    if (!visible) return
+    const button = trigger.current
+    const panel = menu.current
+    const bounds = button.getBoundingClientRect()
+    const spaceBelow = window.innerHeight - bounds.bottom - 16
+    const spaceAbove = bounds.top - 16
+    const above = panel.offsetHeight > spaceBelow && spaceAbove > spaceBelow
+    panel.style.maxHeight = Math.min(390, Math.max(0, above ? spaceAbove : spaceBelow)) + 'px'
+    panel.style.left = Math.max(8, Math.min(bounds.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - 8)) + 'px'
+    panel.style.top = (above ? bounds.top - panel.offsetHeight - 8 : bounds.bottom + 8) + 'px'
+    panel.querySelector('[role="menuitem"]')?.focus({ preventScroll: true })
+
+    const dismissOutside = event => {
+      if (!button.contains(event.target) && !panel.contains(event.target)) setOpen(false)
+    }
+    const dismissOnScroll = event => {
+      if (event.target instanceof Node && panel.contains(event.target)) return
+      if (panel.contains(document.activeElement)) button.focus({ preventScroll: true })
+      setOpen(false)
+    }
+    const dismissOnResize = () => setOpen(false)
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('focusin', dismissOutside)
+    window.addEventListener('scroll', dismissOnScroll, true)
+    window.addEventListener('resize', dismissOnResize)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('focusin', dismissOutside)
+      window.removeEventListener('scroll', dismissOnScroll, true)
+      window.removeEventListener('resize', dismissOnResize)
+    }
+  }, [visible])
+
+  const onMenuKey = event => {
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+      close()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const items = Array.from(menu.current.querySelectorAll('[role="menuitem"]'))
+    const index = items.indexOf(document.activeElement)
+    const next = { Home: 0, End: items.length - 1, ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length }
+    items[next[event.key]]?.focus()
+  }
+
+  return <>
+    <button ref={trigger} type="button" aria-label={'More actions for ' + name} aria-haspopup="menu" aria-expanded={visible}
+      aria-controls={visible ? id : undefined} disabled={!options.length} onClick={() => setOpen(current => !current)}
+      onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true) } }}>
+      <MoreVertical size={15} aria-hidden="true" />
+    </button>
+    {visible && createPortal(
+      <div ref={menu} id={id} className="syllabus-subject-actions__menu" role="menu" aria-label={'Syllabus actions for ' + name} onKeyDown={onMenuKey}>
+        <div className="syllabus-subject-actions__context" aria-hidden="true">{name}</div>
+        {options.map(([label, Icon, action, className]) => <button key={label} type="button" role="menuitem" tabIndex={-1} className={className}
+          onClick={() => { close(); action() }}><Icon size={15} aria-hidden="true" />{label}</button>)}
+      </div>, document.body)}
+  </>
+}
+
 function SubjectDocument({ file, extra, canOpen, onOpen, onMore }) {
   const name = file.fileName || file.FileName || file.name || 'Document'
   const size = file.fileSize ?? file.FileSize
@@ -80,6 +156,14 @@ function SubjectDocument({ file, extra, canOpen, onOpen, onMore }) {
 }
 
 const operationLabels = { create: 'Create Syllabus (Batch)', upload: 'Upload Syllabus (Batch)', download: 'Download All', publish: 'Publish Selected' }
+const operationIcons = { create: Plus, upload: Upload, download: Download, publish: BookOpenCheck }
+const operationHelp = {
+  create: 'Enter the syllabus details for each selected subject.',
+  upload: 'Add documents under the subject they belong to.',
+  download: 'Review the syllabus documents included in this download.',
+  publish: 'Review the drafts that will become visible to eligible faculty and students.',
+}
+const countLabel = (count, label) => count + ' ' + label + (count === 1 ? '' : 's')
 
 function BatchDialog({ mode, rows, onClose, onBatch, onBatchComplete }) {
   const [entries, setEntries] = useState({})
@@ -88,19 +172,28 @@ function BatchDialog({ mode, rows, onClose, onBatch, onBatchComplete }) {
   const inProgress = useRef(false)
   const [results, setResults] = useState({})
   const title = operationLabels[mode]
+  const Icon = operationIcons[mode]
+  const isUpload = mode === 'upload'
+  const fileCount = rows.reduce((total, row) => total + (isUpload ? entries[row.id]?.uploads?.length || 0 : row.documents.length), 0)
+  const completed = rows.filter(row => results[row.id]?.ok).length
+  const attempted = Object.values(results).some(Boolean)
+  const failed = Object.values(results).some(result => result?.ok === false)
+  const invalid = rows.some(row => !results[row.id]?.ok && validation(row))
+
   const update = (id, change) => {
     setEntries(current => ({ ...current, [id]: { ...current[id], ...change } }))
+    setResults(current => ({ ...current, [id]: undefined }))
     setConfirmed(false)
   }
-  const validation = row => {
+  function validation(row) {
     const entry = entries[row.id]
-    if (mode === 'upload') return entry?.files?.length ? entry.files.map(file => validateSyllabusFile(file, SYLLABUS_MAX_FILE_SIZE)).filter(Boolean).join(' ') : 'Choose at least one file'
+    if (isUpload) return entry?.uploads?.length ? '' : 'Awaiting files'
     if (mode === 'create') return entry?.title?.trim() ? '' : 'Enter a title'
     return ''
   }
   const submit = async event => {
     event.preventDefault()
-    if (!confirmed || inProgress.current || rows.some(row => validation(row))) return
+    if (!confirmed || inProgress.current || invalid || completed === rows.length) return
     inProgress.current = true
     setRunning(true)
     try {
@@ -108,29 +201,71 @@ function BatchDialog({ mode, rows, onClose, onBatch, onBatchComplete }) {
         if (results[row.id]?.ok) continue
         setResults(current => ({ ...current, [row.id]: { message: 'Processing…' } }))
         try {
-          await onBatch(mode, row, entries[row.id], (file, position, percent) => setResults(current => ({ ...current, [row.id]: { message: file + ' (' + position + '/' + entries[row.id].files.length + '): ' + Math.round(percent) + '%' } })))
+          const entry = entries[row.id]
+          const files = entry?.uploads?.map(upload => upload.file) || []
+          await onBatch(mode, row, { ...entry, files }, (file, position, percent) => setResults(current => ({
+            ...current, [row.id]: { message: file + ' (' + position + '/' + files.length + '): ' + Math.round(percent) + '%', percent },
+          })))
           setResults(current => ({ ...current, [row.id]: { ok: true, message: 'Completed' } }))
         } catch (error) {
           setResults(current => ({ ...current, [row.id]: { ok: false, message: error.message || 'Failed' } }))
         }
       }
     } finally {
-      if (mode !== 'download') await onBatchComplete()
-      inProgress.current = false
-      setRunning(false)
+      try {
+        if (mode !== 'download') await onBatchComplete()
+      } finally {
+        inProgress.current = false
+        setRunning(false)
+      }
     }
   }
-  return <div className="syllabus-modal-backdrop"><section className="syllabus-modal" role="dialog" aria-modal="true" aria-label={title}>
-    <header className="syllabus-modal__header"><div><h2>{title}</h2></div><button type="button" className="syllabus-icon-button" disabled={running} aria-label="Close batch dialog" onClick={onClose}><X size={18} /></button></header>
-    <form className="syllabus-form" onSubmit={submit}>
-      <ul className="syllabus-batch-list">{rows.map(row => <li key={row.id}>
-        <div><strong>{row.name}</strong><small>{row.code}</small></div>
-        {mode === 'create' && <div><label className="syllabus-field"><span>Syllabus title</span><input required maxLength={160} value={entries[row.id]?.title || ''} disabled={running || results[row.id]?.ok} onChange={event => update(row.id, { title: event.target.value })} /></label><label className="syllabus-field"><span>Description</span><textarea maxLength={2000} value={entries[row.id]?.description || ''} disabled={running || results[row.id]?.ok} onChange={event => update(row.id, { description: event.target.value })} /></label></div>}
-        {mode === 'upload' && <label className="syllabus-field"><span>Document for {row.code}</span><input type="file" multiple accept={SYLLABUS_ACCEPT} disabled={running || results[row.id]?.ok} onChange={event => update(row.id, { files: Array.from(event.target.files || []) })} />{entries[row.id]?.file && <small>{entries[row.id].file.name} • {formatFileSize(entries[row.id].file.size)} • Mapped to {row.code}</small>}</label>}
-        <span role="status">{results[row.id]?.message || validation(row) || 'Ready'}</span>
-      </li>)}</ul>
-      <label><input type="checkbox" checked={confirmed} disabled={running} onChange={event => setConfirmed(event.target.checked)} /> {mode === 'upload' ? 'I confirm each file is mapped to the correct subject.' : 'I confirm the listed subjects.'}</label>
-      <footer className="syllabus-modal__footer"><button type="button" className="syllabus-btn syllabus-btn--quiet" disabled={running} onClick={onClose}>{Object.keys(results).length ? 'Close' : 'Cancel'}</button><button type="submit" className="syllabus-btn syllabus-btn--primary" disabled={!confirmed || running || rows.every(row => results[row.id]?.ok) || rows.some(row => validation(row))}><FileText size={15} />{running ? 'Processing…' : title}</button></footer>
+  return <SyllabusDialog className="syllabus-modal syllabus-batch-dialog" aria-label={title} busy={running} onClose={onClose}>
+    <header className="syllabus-modal__header">
+      <span className="syllabus-modal__mark" aria-hidden="true"><Icon size={21} /></span>
+      <div><h2>{title}</h2><p>{operationHelp[mode]}</p></div>
+      <button type="button" className="syllabus-icon-button" disabled={running} aria-label="Close batch dialog" onClick={onClose}><X size={18} /></button>
+    </header>
+    <form className="syllabus-batch-form" onSubmit={submit}>
+      <div className="syllabus-batch-body">
+        <div className="syllabus-batch-summary">
+          <strong>{countLabel(rows.length, 'subject')}{(isUpload || mode === 'download') && ' · ' + countLabel(fileCount, 'document')}</strong>
+          {(running || completed > 0) && <span role="status">{completed} of {rows.length} completed</span>}
+        </div>
+        <ul className="syllabus-batch-list">{rows.map(row => {
+          const entry = entries[row.id]
+          const result = results[row.id]
+          const pending = validation(row)
+          const status = result?.ok ? 'success' : result?.ok === false ? 'error' : result ? 'working' : pending ? 'pending' : 'ready'
+          const statusLabel = { success: 'Completed', error: 'Failed', working: result?.percent == null ? 'Processing…' : 'Uploading', pending, ready: 'Ready' }
+          return <li key={row.id} className="syllabus-batch-subject">
+            <div className="syllabus-batch-subject__header">
+              <div className="syllabus-batch-subject__name"><span>{row.code}</span><strong>{row.name}</strong></div>
+              <span className="syllabus-batch-status" data-status={status} role="status">{result?.ok && <CheckCircle2 size={14} aria-hidden="true" />}{statusLabel[status]}</span>
+            </div>
+            {mode === 'create' && <div>
+              <label className="syllabus-field"><span>Syllabus title</span><input required maxLength={160} value={entry?.title || ''} disabled={running || result?.ok} onChange={event => update(row.id, { title: event.target.value })} /></label>
+              <label className="syllabus-field"><span>Description</span><textarea maxLength={2000} value={entry?.description || ''} disabled={running || result?.ok} onChange={event => update(row.id, { description: event.target.value })} /></label>
+            </div>}
+            {isUpload && !result?.ok && <SyllabusFileDropzone files={entry?.uploads || []} inputLabel={'Document for ' + row.code}
+              maxFileSize={SYLLABUS_MAX_FILE_SIZE} disabled={running} onChange={(uploads, errors) => update(row.id, { uploads, errors })} />}
+            {isUpload && !result?.ok && entry?.errors?.length > 0 && <p className="syllabus-batch-error" role="alert">{entry.errors.join(' ')}</p>}
+            {mode === 'download' && <ul className="syllabus-batch-documents">{row.documents.map((file, index) => {
+              const size = file.fileSize ?? file.FileSize
+              return <li key={file.documentId ?? file.DocumentId ?? index}><FileText size={16} aria-hidden="true" /><span>{file.fileName || file.FileName || file.name || 'Document'}</span>{size != null && <small>{formatFileSize(size)}</small>}</li>
+            })}</ul>}
+            {result?.percent != null && <div className="syllabus-batch-progress"><progress value={result.percent} max={100} aria-label={'Upload progress for ' + row.name} /><small>{result.message}</small></div>}
+            {result?.ok === false && <p className="syllabus-batch-error" role="alert">{result.message}</p>}
+          </li>
+        })}</ul>
+      </div>
+      <footer className="syllabus-modal__footer syllabus-batch-footer">
+        {completed !== rows.length && <label className="syllabus-batch-confirm"><input type="checkbox" checked={confirmed} disabled={running} onChange={event => setConfirmed(event.target.checked)} /><span>{isUpload ? 'I confirm each file is mapped to the correct subject.' : 'I confirm the listed subjects.'}</span></label>}
+        <div className="syllabus-batch-buttons">
+          <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled={running} onClick={onClose}>{attempted ? 'Close' : 'Cancel'}</button>
+          {completed !== rows.length && <button type="submit" className="syllabus-btn syllabus-btn--primary" disabled={!confirmed || running || invalid}><Icon size={16} />{running ? 'Processing…' : failed ? 'Retry failed subjects' : title}</button>}
+        </div>
+      </footer>
     </form>
-  </section></div>
+  </SyllabusDialog>
 }

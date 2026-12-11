@@ -3,7 +3,7 @@ import { classifySyllabusFile, formatFileSize, SYLLABUS_ACCEPT, validateSyllabus
 
 const iconFor = type => type === 'Image' ? ImageIcon : type === 'Spreadsheet' ? FileSpreadsheet : type === 'Presentation' ? Presentation : FileText
 
-export default function SyllabusFileDropzone({ files, onChange, disabled = false, onRetry, onCancel, maxFileSize, onPreview, editableTitles = false }) {
+export default function SyllabusFileDropzone({ files, onChange, disabled = false, onRetry, onCancel, maxFileSize, onPreview, editableTitles = false, inputLabel = 'Choose syllabus documents' }) {
   const addFiles = incoming => {
     const next = [...files]
     const errors = []
@@ -30,7 +30,7 @@ export default function SyllabusFileDropzone({ files, onChange, disabled = false
         multiple
         accept={SYLLABUS_ACCEPT}
         disabled={disabled}
-        aria-label="Choose syllabus documents"
+        aria-label={inputLabel}
         onChange={event => { addFiles(Array.from(event.target.files || [])); event.target.value = '' }}
       />
       <span className="syllabus-dropzone__icon" aria-hidden="true"><Upload size={20} /></span>
