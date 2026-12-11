@@ -6,9 +6,26 @@ import { normalizeCanonicalStudent } from '../utils/studentCanonicalModel.js'
 const source = (await readFile(new URL('./apiEndpoints.js', import.meta.url), 'utf8'))
   .replace(/^\uFEFF/, '').replace(/^import .*$/gm, '')
   .replaceAll('import.meta.env', '({ DEV: false, VITE_API_BASE_URL: "https://example.test" })')
-const { studentAdmissionApi, studentAcademicDetailsApi } = await import(`data:text/javascript;base64,${Buffer.from(
+const { studentAdmissionApi, studentAcademicDetailsApi, admissionFeePlanApi } = await import(`data:text/javascript;base64,${Buffer.from(
   `const getSessionRevision = () => 0; const getAccessToken = () => 'test'; const collegeRequest = (url, options) => ({ url, options });\n${source}`
 ).toString('base64')}`)
+
+test('published fee plan lookup sends the complete scope with the calculated batch', async () => {
+  const originalFetch = globalThis.fetch
+  const scope = { collegeId: 9, academicYearId: 11, courseId: 21, branchId: 31, semesterId: 41,
+    batch: '2026-2029', quota: 'Management', studentCategory: 'General' }
+  try {
+    globalThis.fetch = async url => {
+      const request = new URL(url)
+      assert.equal(request.pathname, '/api/v1/student-admissions/fee-plans')
+      assert.deepEqual(Object.fromEntries(request.searchParams), Object.fromEntries(
+        Object.entries(scope).map(([key, value]) => [key, String(value)])
+      ))
+      return Response.json({ data: [{ feeStructureId: 61, batch: scope.batch, status: 'PUBLISHED' }] })
+    }
+    assert.deepEqual(await admissionFeePlanApi.getMatching(scope), [{ feeStructureId: 61, batch: scope.batch, status: 'PUBLISHED' }])
+  } finally { globalThis.fetch = originalFetch }
+})
 
 for (const method of ['create', 'update']) {
   test(`${method} preserves uploaded photo without sending base64 to legacy photo columns`, async () => {
@@ -127,7 +144,7 @@ test('basic information saves preserve enrollment from the server while saving t
   try {
     globalThis.fetch = async (url, options) => {
       methods.push(options.method || 'GET')
-      if (!options.method) return Response.json({ data: {
+      if (!options.method || options.method === 'GET') return Response.json({ data: {
         admissionId: 56, collegeId: 9, academicYearId: 3, courseId: 1, branchId: 2, semesterId: 4, sectionId: null,
         formData: { academic: { academicYearId: 90, courseId: 90, branchId: 90, semesterId: 90 } },
       } })
@@ -145,7 +162,7 @@ test('basic information saves preserve enrollment from the server while saving t
       firstName: 'Old', personal: { firstName: 'Updated' },
       academic: { academicYearId: 99, courseId: 99, branchId: 99, semesterId: 99, sectionId: 99 },
     }, { preserveAcademicMapping: true })
-    assert.deepEqual(methods, ['GET', 'PUT'])
+    assert.deepEqual(methods, ['GET', 'GET', 'PUT'])
   } finally { globalThis.fetch = originalFetch }
 })
 
@@ -158,7 +175,7 @@ test('a failed enrollment read prevents a basic-information PUT with unverified 
       return Response.json({ message: 'Admission not found' }, { status: 404 })
     }
     await assert.rejects(studentAdmissionApi.update(56, {}, { preserveAcademicMapping: true }), /Admission not found/)
-    assert.deepEqual(methods, ['GET'])
+    assert.deepEqual(methods, ['GET', 'GET'])
   } finally { globalThis.fetch = originalFetch }
 })
 
