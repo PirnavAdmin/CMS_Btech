@@ -44,13 +44,10 @@ function calculateWorkedDuration(checkInTime, checkOutTime) {
 async function loadScreen(screen, liveService) {
   switch (screen) {
     case 'students': {
-      const [roster, teaching] = await Promise.all([liveService.getStudents(), liveService.getSubjects()])
-      const sections = [...new Map(teaching.allocations.map(row => {
-        const id = safeText(row.sectionId)
-        return [id, { id, name: row.sectionName, shortName: row.sectionName, courseId: safeText(row.courseId), courseName: row.courseName, branchId: safeText(row.branchId), branchName: row.branchName, semesterId: safeText(row.semesterId), semesterName: row.semesterName }]
-      }).filter(([id]) => id)).values()]
-      const assignedSectionIds = new Set(sections.map(row => row.id))
-      return { ...roster, sections, students: roster.students.filter(row => assignedSectionIds.has(safeText(row.sectionId))) }
+      // The self-service roster is already restricted to this faculty member's
+      // assigned sections. Loading subject allocation data here would make a
+      // student_profiles grant depend on a separate subjects grant.
+      return liveService.getStudents()
     }
     case 'subjects': {
       const [subjectData, students] = await Promise.all([
@@ -88,7 +85,10 @@ async function loadScreen(screen, liveService) {
     case 'materials': {
       const [materials, allocations] = await Promise.all([
         liveService.getStudyMaterials(),
-        liveService.getSubjects(),
+        liveService.getSubjects().catch(error => {
+          if (error.status === 403) return { allocations: [] }
+          throw error
+        }),
       ])
       return { materials, allocations: allocations.allocations }
     }
@@ -893,7 +893,7 @@ function MaterialsScreen({ data, action, service }) {
         <div className="fw-material-library-actions">
           <button type="button" className="fw-button fw-material-filter-button" aria-expanded={filtersOpen} aria-controls="study-material-filters" onClick={() => setFiltersOpen(open => !open)}><FiFilter /> Filters{activeFilterCount > 0 && <span className="fw-material-filter-count">{activeFilterCount}</span>}</button>
           <button type="button" className="fw-button fw-material-export-button" onClick={exportMaterials} disabled={!filtered.length}><FiDownload /> Export CSV</button>
-          <button type="button" className="fw-button fw-button-primary fw-material-upload-button" onClick={() => setUploadOpen(true)}><FiUpload /> Upload material</button>
+          <button type="button" className="fw-button fw-button-primary fw-material-upload-button" onClick={() => setUploadOpen(true)} disabled={!data.allocations.length} title={!data.allocations.length ? 'Subject access is required to upload materials.' : undefined}><FiUpload /> Upload material</button>
         </div>
       </header>
       <div className="fw-toolbar fw-material-toolbar">

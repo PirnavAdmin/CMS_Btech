@@ -3,8 +3,8 @@ import { hasModuleAction } from './collegeAuthorization.js'
 const key = value => String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 const granted = value => value === true || value === 1 || value === 'true' || value === '1'
 
-// Personal workspaces for faculty/staff remain accessible as employee shells, while
-// student portal screens follow the assigned STUDENT / CR permission matrix.
+// Staff keep their employee shell. Faculty and student portal screens follow
+// their assigned module permissions.
 const workspaceScreens = {
   faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'events', 'meetings', 'placements', 'notifications', 'profile'],
   student: ['dashboard', 'profile', 'subjects', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings'],
@@ -72,7 +72,12 @@ const portalModules = {
   materials: 'materials',
   assignments: 'materials',
   exams: 'examinations',
+  electives: 'electives',
   library: 'library',
+  events: 'meetings_events',
+  meetings: 'meetings_events',
+  placements: 'placement',
+  documents: 'my_profile',
   leave: 'faculty_leaves',
   fees: 'fees',
   settings: 'academic_settings',
@@ -96,7 +101,7 @@ export function canViewScreen(path, role, permissions = {}, access = {}) {
   if (pathname === '/superadmin/dashboard' || pathname === '/superadmin/settings') return role === 'super_admin' && access.isSuperAdmin === true
   if (/^\/college-institution-management\/add\/?$/.test(pathname) && access.isSuperAdmin !== true) return false
   if (pathname.startsWith('/client-onboarding') && access.isSuperAdmin !== true) return false
-  if (isPersonalWorkspace(path, role)) return true
+  if (role === 'staff' && isPersonalWorkspace(path, role)) return true
   // Own-profile access is necessary for the existing first-login completion flow.
   if (path === '/my-profile') return true
   if (role === 'admin' && /^\/(?:settings(?:\/.*)?|global-settings)\/?$/.test(path)) {
