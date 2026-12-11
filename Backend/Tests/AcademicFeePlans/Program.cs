@@ -86,12 +86,14 @@ var builder=new MySqlConnectionStringBuilder(cs);
 if(!builder.Database.Contains("test",StringComparison.OrdinalIgnoreCase))throw new Exception("Test safety check: database name must contain 'test'.");
 await using var c=new MySqlConnection(cs);await c.OpenAsync();
 var prefix="AFPTEST"+Guid.NewGuid().ToString("N")[..8];
+var admissionStart = DateTime.UtcNow.Date.AddDays(-30);
+const int configuredDuration = 3;
 async Task<long> Insert(string sql,object? args=null)=>await c.ExecuteScalarAsync<long>(sql+"; SELECT LAST_INSERT_ID();",args);
 async Task<(long college,long year,long course,long branch,long semester,long semester2)> Setup(string suffix)
 {
     var college=await Insert("INSERT INTO colleges(college_code,college_name) VALUES(@code,@name)",new{code=prefix+suffix,name="Fee integration test "+suffix});
-    var year=await Insert("INSERT INTO academicyears(college_id,academic_year_name,start_date,end_date) VALUES(@college,'Fee test year',@start,@end)",new{college,start=DateTime.UtcNow.Date.AddDays(-30),end=DateTime.UtcNow.Date.AddDays(365)});
-    var course=await Insert("INSERT INTO courses(college_id,course_code,course_name,duration_years,total_semesters) VALUES(@college,@code,'BTech',4,8)",new{college,code=prefix+suffix});
+    var year=await Insert("INSERT INTO academicyears(college_id,academic_year_name,start_date,end_date) VALUES(@college,'Fee test year',@start,@end)",new{college,start=admissionStart,end=DateTime.UtcNow.Date.AddDays(365)});
+    var course=await Insert("INSERT INTO courses(college_id,course_code,course_name,duration_years,total_semesters) VALUES(@college,@code,'Test programme',@years,@semesters)",new{college,code=prefix+suffix,years=configuredDuration,semesters=configuredDuration*2});
     var branch=await Insert("INSERT INTO branches(course_id,branch_code,branch_name) VALUES(@course,@code,'CSE')",new{course,code=prefix+suffix});
     async Task<long> Semester(int number)=>await Insert("INSERT INTO semesters(course_id,branch_id,semester_number,year_number,semester_name,academic_year_id) VALUES(@course,@branch,@number,1,@name,@year)",new{course,branch,number,name="Semester "+number,year});
     return(college,year,course,branch,await Semester(1),await Semester(2));
@@ -120,7 +122,9 @@ var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<strin
 var access=new FeePlanAccess(contextAccessor);var service=new AcademicFeePlanService(config,access,NullLogger<AcademicFeePlanService>.Instance);
 AcademicFeePlanRequest Scoped(string code)
 {
-    var p=Valid();p.CollegeId=aScope.college;p.AcademicYearId=aScope.year;p.CourseId=aScope.course;p.BranchId=aScope.branch;p.SemesterId=aScope.semester;p.FeeCategoryId=category;p.Code=prefix+code;return p;
+    var p=Valid();p.CollegeId=aScope.college;p.AcademicYearId=aScope.year;p.CourseId=aScope.course;p.BranchId=aScope.branch;p.SemesterId=aScope.semester;p.FeeCategoryId=category;p.Code=prefix+code;
+    p.Batch=$"{admissionStart.Year}-{admissionStart.Year+configuredDuration}";
+    return p;
 }
 var request=Scoped("PLAN");var plan=await service.SaveAsync(request);
 Check(plan.FeeStructureId>0&&plan.Status=="DRAFT"&&plan.Revision==1,"Draft persisted with server fee_structure_id");
@@ -157,18 +161,30 @@ var legacySaved=await admissions.CreateAsync(legacyDto,admin.user);
 Check(legacySaved.AdmissionId>0&&legacySaved.FeeStructureId==null,"Screen placeholder admission saves without creating a fabricated fee snapshot");
 Check(await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM admission_fee_plan_snapshots WHERE admission_id=@id",new{id=legacySaved.AdmissionId})==0,"Placeholder save creates no shared-plan snapshot");
 var before=await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM studentadmissions");
-var bad=Admission("BAD");bad.Batch="wrong";
+var bad=Admission("BAD");bad.AdmissionQuota="Wrong quota";
 await RejectAsync(()=>admissions.CreateAsync(bad,admin.user),400,"Mismatching selected plan rejects admission save");
 Check(before==await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM studentadmissions"),"Rejected fee assignment rolls back admission row");
 Check(await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM student_admission_form_data f LEFT JOIN studentadmissions a ON a.AdmissionId=f.admission_id WHERE a.AdmissionId IS NULL")==0,"Rejected save leaves no orphan form data");
-var dto=Admission("OK");dto.FormData=JsonSerializer.SerializeToElement(new{fees=new{feeStructureId=plan.FeeStructureId,totalFee=9999,components=new[]{new{code="FAKE",amount=9999}}}});
+var dto=Admission("OK");dto.Batch="stale";dto.FormData=JsonSerializer.SerializeToElement(new{academic=new{batch="stale"},admission=new{batch="stale"},fees=new{feeStructureId=plan.FeeStructureId,totalFee=9999,components=new[]{new{code="FAKE",amount=9999}}}});
 var saved=await admissions.CreateAsync(dto,admin.user);
 Check(saved.FeeStructureId==plan.FeeStructureId&&saved.AcademicFeePlan!.Plan.TotalAmount==0.30m,"Admission atomically stores selected server ID and authoritative decimal snapshot");
 Check(saved.FormData!.Value.GetProperty("fees").GetProperty("totalFee").GetDecimal()==0.30m,"Client fee totals overwritten with server snapshot");
+Check(saved.Batch==plan.Batch && saved.FormData.Value.GetProperty("academic").GetProperty("batch").GetString()==plan.Batch &&
+    saved.FormData.Value.GetProperty("admission").GetProperty("batch").GetString()==plan.Batch,
+    "Configured duration overrides a stale submitted batch in the row and both form sections");
 await RejectAsync(()=>FeePlanLegacyGuard.EnsureNoSnapshotAsync(c,saved.AdmissionId),409,"Manual fee resolver cannot overwrite snapshot-backed admission");
 var academicService=new StudentAcademicDetailsService(new StudentAcademicDetailsRepository(db),db,coordinator);
-await RejectAsync(()=>academicService.UpdateAsync(saved.AdmissionId,new UpdateStudentAcademicDetailsDto{Batch="changed"},admin.user),409,"Separate academic endpoint cannot invalidate assigned snapshot");
-Check(await c.ExecuteScalarAsync<string>("SELECT Batch FROM studentadmissions WHERE AdmissionId=@id",new{id=saved.AdmissionId})==plan.Batch,"Conflicting academic update rolls back");
+var academicUpdate=await academicService.UpdateAsync(saved.AdmissionId,new UpdateStudentAcademicDetailsDto{Batch="changed"},admin.user);
+Check(academicUpdate?.Batch==plan.Batch,"Separate academic endpoint stores the same canonical batch");
+await RejectAsync(()=>academicService.UpdateAsync(saved.AdmissionId,new UpdateStudentAcademicDetailsDto{SemesterId=aScope.semester2},admin.user),409,"Separate academic endpoint cannot invalidate assigned snapshot");
+var staleDraft=Admission("DRAFT");staleDraft.FeeStructureId=null;
+var draft=await admissions.CreateAsync(staleDraft,admin.user);
+await c.ExecuteAsync("UPDATE studentadmissions SET Batch='stale' WHERE AdmissionId=@id",new{id=draft.AdmissionId});
+await RejectAsync(()=>coordinator.SubmitAsync(draft.AdmissionId,admin.user),409,"A stale batch cannot be submitted before saving the correction");
+var draftUpdate=new UpdateStudentAdmissionDto{FirstName="Fee updated",Gender="Other",DateOfBirth=new DateTime(2005,1,1),Batch="stale"};
+Check((await admissions.UpdateAsync(draft.AdmissionId,draftUpdate,admin.user))?.Batch==plan.Batch,"Updating a legacy draft repairs its stored batch");
+await c.ExecuteAsync("UPDATE studentadmissions SET Batch='historical', AdmissionStatus='Approved', IsApproved=1 WHERE AdmissionId=@id",new{id=draft.AdmissionId});
+Check((await admissions.UpdateAsync(draft.AdmissionId,draftUpdate,admin.user))?.Batch=="historical","An approved admission retains its historical batch during an edit");
 var next=Scoped("PLAN");next.PreviousFeeStructureId=plan.FeeStructureId;next.TotalAmount=0.40m;next.Components[1].Amount=0.30m;
 var version2=await service.SaveAsync(next);Check(version2.Version==2&&version2.FeeStructureId!=plan.FeeStructureId,"New version gets distinct server ID");
 version2=await service.TransitionAsync(version2.FeeStructureId,version2.CollegeId,"SUBMITTED",new(){ExpectedRevision=version2.Revision});

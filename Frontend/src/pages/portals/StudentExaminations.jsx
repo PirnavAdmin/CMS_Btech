@@ -37,7 +37,7 @@ function SummaryCard({ icon: Icon, title, value, tone, caption }) {
 }
 
 export default function StudentExaminations() {
-  const [state, setState] = useState({ loading: true, profile: null, rows: [], exams: [], results: [], error: '', resultError: '' })
+  const [state, setState] = useState({ loading: true, profile: null, rows: [], results: [], loadingResults: true, error: '', scheduleError: '', resultError: '' })
   const [retry, setRetry] = useState(0)
   const [tab, setTab] = useState('upcoming')
   const [query, setQuery] = useState('')
@@ -50,24 +50,50 @@ export default function StudentExaminations() {
 
   useEffect(() => {
     let active = true
-    setState(current => ({ ...current, loading: true, error: '', resultError: '' }))
-    Promise.all([profileApi.getProfile(), studentExaminationApi.getSchedule(), studentExaminationApi.getExams()]).then(async ([profile, scheduleRows, exams]) => {
-      const section = norm(profile.section)
-      if (!section) throw new Error('Your student profile is not linked to an examination section.')
-      const scoped = unwrapRows(scheduleRows).filter(row => Number(row.statusValue ?? row.status) === 1 && norm(row.sectionName) === section || Number(row.statusValue ?? row.status) === 1 && norm(row.sectionCode) === section)
-      const activeExams = unwrapRows(exams)
-      const byExam = new Map(activeExams.map(exam => [String(exam.examId ?? exam.id), exam]))
-      const rows = scoped.map(row => {
-        const exam = byExam.get(String(row.examId)) || {}
-        return { ...row, examTypeName: exam.examTypeName, examTypeCode: exam.examTypeCode, semesterName: exam.semesterName, academicYearName: exam.academicYearName, examDescription: exam.description }
-      })
-      let results = [], resultError = ''
+    const update = changes => {
+      if (active) setState(current => ({ ...current, ...changes }))
+    }
+    update({ loading: true, loadingResults: true, profile: null, rows: [], results: [], error: '', scheduleError: '', resultError: '' })
+
+    async function loadResults(studentId) {
       try {
-        if (!profile.studentId || !/^\d+$/.test(String(profile.studentId))) throw new Error('Your student record is not linked to this account.')
-        results = unwrapRows(await studentExaminationApi.getPublishedResults(profile.studentId))
-      } catch (error) { resultError = error.message || 'Published results could not be loaded.' }
-      if (active) setState({ loading: false, profile, rows, exams: activeExams, results, error: '', resultError })
-    }).catch(error => { if (active) setState(current => ({ ...current, loading: false, error: error.message || 'Unable to load examination information.' })) })
+        if (!studentId || !/^\d+$/.test(String(studentId))) throw new Error('Your student record is not linked to this account.')
+        const results = unwrapRows(await studentExaminationApi.getPublishedResults(studentId))
+        update({ results, loadingResults: false })
+      } catch (error) {
+        update({ resultError: error.message || 'Published results could not be loaded.', loadingResults: false })
+      }
+    }
+
+    profileApi.getProfile().then(async profile => {
+      if (!active) return
+      const section = norm(profile.section)
+      update({ profile })
+      void loadResults(profile.studentId)
+      if (!section) {
+        update({ loading: false })
+        return
+      }
+
+      try {
+        const [scheduleRows, exams] = await Promise.all([
+          studentExaminationApi.getSchedule(),
+          studentExaminationApi.getExams(),
+        ])
+        const scoped = unwrapRows(scheduleRows).filter(row =>
+          Number(row.statusValue ?? row.status) === 1 &&
+          (norm(row.sectionName) === section || norm(row.sectionCode) === section)
+        )
+        const byExam = new Map(unwrapRows(exams).map(exam => [String(exam.examId ?? exam.id), exam]))
+        const rows = scoped.map(row => {
+          const exam = byExam.get(String(row.examId)) || {}
+          return { ...row, examTypeName: exam.examTypeName, examTypeCode: exam.examTypeCode, semesterName: exam.semesterName, academicYearName: exam.academicYearName, examDescription: exam.description }
+        })
+        update({ rows, loading: false })
+      } catch (error) {
+        update({ scheduleError: error.message || 'Unable to load your examination schedule.', loading: false })
+      }
+    }).catch(error => update({ loading: false, loadingResults: false, error: error.message || 'Unable to load your student profile.' }))
     return () => { active = false }
   }, [retry])
 
@@ -82,7 +108,9 @@ export default function StudentExaminations() {
   const today = new Date().toISOString().slice(0, 10)
   const future = rows.filter(row => row.examDate >= today && row.computedStatus !== 'Cancelled')
   const completed = rows.filter(row => row.computedStatus === 'Completed')
-  const publishedResultsCount = state.results.length
+  const hasSection = Boolean(norm(state.profile?.section))
+  const scheduleUnavailable = state.loading || Boolean(state.scheduleError)
+  const retryLoad = () => setRetry(value => value + 1)
   const clearFilters = () => { setQuery(''); setSubmittedQuery(''); setSemester(''); setExamType(''); setStatus(''); setAcademicYear('') }
   const showRows = tab === 'upcoming' ? filtered.filter(row => ['Upcoming', 'Scheduled'].includes(row.computedStatus)) : filtered
 
@@ -97,20 +125,30 @@ export default function StudentExaminations() {
       <button className="se-search-button" type="button" onClick={() => setSubmittedQuery(query)}><FiSearch aria-hidden="true" /> Search</button><button className="se-clear-button" type="button" onClick={clearFilters}>Clear</button>
     </div>
 
-    {state.loading ? <div className="se-state" role="status"><span className="se-spinner" /> Loading your examination information…</div> : state.error ? <div className="se-error" role="alert"><span>{state.error}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : <>
-      <section className="se-summary" aria-label="Examination summary">
-        <SummaryCard icon={FiCalendar} title="Total Exams" value={rows.length} tone="blue" caption="Your current schedule" />
-        <SummaryCard icon={FiClock} title="Upcoming Exams" value={future.length} tone="purple" caption="Scheduled ahead" />
-        <SummaryCard icon={FiCheckCircle} title="Completed Exams" value={completed.length} tone="green" caption="This academic year" />
-        <SummaryCard icon={FiBarChart2} title="Results Published" value={publishedResultsCount} tone="orange" caption={state.resultError ? 'Results unavailable' : 'Officially released'} />
-      </section>
-      <nav className="se-tabs" role="tablist" aria-label="Examination sections">{TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{id === 'hall-ticket' ? <FiFileText /> : id === 'results' ? <FiBarChart2 /> : <FiCalendar />}{label}</button>)}</nav>
+    <nav className="se-tabs" role="tablist" aria-label="Examination sections">{TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{id === 'hall-ticket' ? <FiFileText /> : id === 'results' ? <FiBarChart2 /> : <FiCalendar />}{label}</button>)}</nav>
 
-      {tab === 'hall-ticket' ? <HallTicket profile={state.profile} /> : tab === 'results' ? <Results rows={state.results} error={state.resultError} /> : <section className="se-panel">
+    {state.error ? <div className="se-error" role="alert"><span>{state.error}</span><button type="button" onClick={retryLoad}>Retry</button></div> : !state.profile ? <div className="se-state" role="status"><span className="se-spinner" /> Loading your student profile…</div> : <>
+      <section className="se-summary" aria-label="Examination summary">
+        <SummaryCard icon={FiCalendar} title="Total Exams" value={scheduleUnavailable ? '—' : rows.length} tone="blue" caption="Your current schedule" />
+        <SummaryCard icon={FiClock} title="Upcoming Exams" value={scheduleUnavailable ? '—' : future.length} tone="purple" caption="Scheduled ahead" />
+        <SummaryCard icon={FiCheckCircle} title="Completed Exams" value={scheduleUnavailable ? '—' : completed.length} tone="green" caption="This academic year" />
+        <SummaryCard icon={FiBarChart2} title="Results Published" value={state.loadingResults || state.resultError ? '—' : state.results.length} tone="orange" caption={state.resultError ? 'Results unavailable' : 'Officially released'} />
+      </section>
+
+
+      {tab === 'hall-ticket' && <HallTicket profile={state.profile} />}
+      {tab === 'results' && (state.loadingResults
+        ? <div className="se-state" role="status"><span className="se-spinner" /> Loading your published results…</div>
+        : <Results rows={state.results} error={state.resultError} />)}
+      {(tab === 'upcoming' || tab === 'timetable') && (
+        state.loading ? <div className="se-state" role="status"><span className="se-spinner" /> Loading your examination schedule…</div>
+        : state.scheduleError ? <div className="se-error" role="alert"><span>{state.scheduleError}</span><button type="button" onClick={retryLoad}>Retry</button></div>
+        : <section className="se-panel">
         <header className="se-panel-heading"><div><h2>{tab === 'upcoming' ? 'Upcoming Examinations' : 'Examination Timetable'}</h2><p>{showRows.length} examination{showRows.length === 1 ? '' : 's'}</p></div><div className="se-panel-actions"><button type="button" onClick={() => window.print()}><FiDownload aria-hidden="true" /> Save as PDF</button><button type="button" onClick={() => window.print()}><FiPrinter aria-hidden="true" /> Print</button></div></header>
-        <div className="se-table-scroll"><table className="se-table"><thead><tr>{(tab === 'upcoming' ? ['#', 'Subject', 'Subject Code', 'Exam Name', 'Exam Date', 'Day', 'Time', 'Duration', 'Type', 'Centre', 'Status', 'Action'] : ['#', 'Subject', 'Subject Code', 'Exam Date', 'Day', 'Start Time', 'End Time', 'Duration', 'Type', 'Room', 'Status', 'Action']).map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{showRows.map((row, index) => <tr key={row.examScheduleId}><td>{index + 1}</td><td>{text(row.subjectName)}</td><td>{text(row.subjectCode)}</td>{tab === 'upcoming' && <td>{text(row.examName)}</td>}<td>{date(row.examDate)}</td><td>{day(row.examDate)}</td>{tab === 'upcoming' ? <td>{clock(row.startTime)} – {clock(row.endTime)}</td> : <><td>{clock(row.startTime)}</td><td>{clock(row.endTime)}</td></>}<td>{durationLabel(row.durationMinutes)}</td><td>{text(row.examTypeName)}</td><td>{text(row.classroomName || row.classroomCode)}</td><td><Status value={row.computedStatus} /></td><td><button type="button" className="se-view" onClick={() => setSelected(row)}><FiEye aria-hidden="true" /> View</button></td></tr>)}{showRows.length === 0 && <tr><td colSpan={12}><div className="se-empty"><FiCalendar aria-hidden="true" /><strong>No examination records found</strong><span>{rows.length ? 'Try changing or clearing your search and filters.' : 'No examination schedule has been published for your section.'}</span></div></td></tr>}</tbody></table></div>
+        <div className="se-table-scroll"><table className="se-table"><thead><tr>{(tab === 'upcoming' ? ['#', 'Subject', 'Subject Code', 'Exam Name', 'Exam Date', 'Day', 'Time', 'Duration', 'Type', 'Centre', 'Status', 'Action'] : ['#', 'Subject', 'Subject Code', 'Exam Date', 'Day', 'Start Time', 'End Time', 'Duration', 'Type', 'Room', 'Status', 'Action']).map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{showRows.map((row, index) => <tr key={row.examScheduleId}><td>{index + 1}</td><td>{text(row.subjectName)}</td><td>{text(row.subjectCode)}</td>{tab === 'upcoming' && <td>{text(row.examName)}</td>}<td>{date(row.examDate)}</td><td>{day(row.examDate)}</td>{tab === 'upcoming' ? <td>{clock(row.startTime)} – {clock(row.endTime)}</td> : <><td>{clock(row.startTime)}</td><td>{clock(row.endTime)}</td></>}<td>{durationLabel(row.durationMinutes)}</td><td>{text(row.examTypeName)}</td><td>{text(row.classroomName || row.classroomCode)}</td><td><Status value={row.computedStatus} /></td><td><button type="button" className="se-view" onClick={() => setSelected(row)}><FiEye aria-hidden="true" /> View</button></td></tr>)}{showRows.length === 0 && <tr><td colSpan={12}><div className="se-empty"><FiCalendar aria-hidden="true" /><strong>{hasSection ? 'No examination records found' : 'Your section has not been assigned yet'}</strong><span>{!hasSection ? 'Your exam schedule will appear once your section is assigned and a schedule is published.' : rows.length ? 'Try changing or clearing your search and filters.' : 'No examination schedule has been published for your section.'}</span></div></td></tr>}</tbody></table></div>
         <footer className="se-table-footer"><span>Showing {showRows.length} examination{showRows.length === 1 ? '' : 's'}</span></footer>
-      </section>}
+        </section>
+      )}
       <Instructions rows={rows} />
     </>}
     {selected && <Details row={selected} onClose={() => setSelected(null)} />}

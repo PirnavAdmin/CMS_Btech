@@ -100,8 +100,6 @@ export default function FeeTypesConfiguration() {
         title="Fee Types"
         subtitle="Manage fee types, unique codes, and availability for fee structures."
       />
-      {notice && <p role="status" className="fm-success-banner">{notice}</p>}
-
       <div className="fm-fee-types-directory">
         <FilterPanel
           className="fm-fee-types-filters"
@@ -157,6 +155,8 @@ export default function FeeTypesConfiguration() {
           </label>
         </FilterPanel>
 
+        {notice && <p role="status" className="fm-fee-types-notice">{notice}</p>}
+
         <div className="fm-table-wrap">
           <table className="fm-table" aria-label="Fee types">
             <thead>
@@ -188,9 +188,9 @@ export default function FeeTypesConfiguration() {
               ) : (
                 filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map(row => (
                   <tr key={row.id}>
-                    <td><strong>{row.code}</strong></td>
-                    <td>{row.name}</td>
-                    <td>{row.description || '—'}</td>
+                    <td><strong className="fm-fee-type-code">{row.code}</strong></td>
+                    <td><span className="fm-fee-type-name">{row.name}</span></td>
+                    <td><span className="fm-fee-type-description">{row.description || '—'}</span></td>
                     <td>
                       <div className="fm-fee-type-actions">
                         <button
@@ -232,7 +232,7 @@ export default function FeeTypesConfiguration() {
           </table>
         </div>
 
-        {!loading && !error && filtered.length > 0 && (
+        {!loading && !error && pages > 1 && (
           <TablePagination page={current} totalPages={pages} onPageChange={setPage} />
         )}
       </div>
