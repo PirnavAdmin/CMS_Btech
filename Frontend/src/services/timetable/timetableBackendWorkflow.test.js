@@ -7,6 +7,7 @@ import { planningErrors, subjectRequirements, entryPlanningErrors, roomOptions, 
 import { academicLevel, scopeSections } from './timetableDomain.js'
 import { scopeTimetableData } from './timetableCollegeScope.js'
 import { periodSessions } from '../../utils/timetablePeriods.js'
+import { expandSubjectMappings } from '../../utils/subjectApiData.js'
 const code = readFileSync(new URL('./timetableBackendWorkflow.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replaceAll('export ', '')
 const timetableServiceCode = readFileSync(new URL('../timetableService.js', import.meta.url), 'utf8')
 const normalizer = timetableServiceCode.slice(timetableServiceCode.indexOf('export const normalizeTimetableMasterRows'), timetableServiceCode.indexOf('export const timetableCapabilities')).replace('export const ', 'const ')
@@ -17,7 +18,7 @@ function fixture(fail = false, multi = false) {
   const fixtureSources = multi ? { ...sources, sections: [...sources.sections, { ...sources.sections[0], id: '7', sectionId: '7', name: 'B' }] } : sources
   const calls = [], tables = [{ ...scope, id: '10', publicationStatus: 'published', revision: 1, planning: config, entries: [] }]
   const service = { getSources: async () => fixtureSources, list: async () => tables, detail: async id => tables.find(row => same(row.id, id)), setup: async (scope, name, planning, { tableId } = {}) => { if (tableId) { calls.push('resume'); const draft = tables.find(row => same(row.id, tableId)); draft.planning = planning; return draft }; calls.push('create'); const table = { ...scope, id: String(10 + tables.length), name, planning, publicationStatus: 'draft', revision: 1, entries: [] }; tables.push(table); return table }, generateBatch: async (drafts) => { if (fail) throw new Error('Actual backend 500'); calls.push('generate'); return drafts }, validate: async () => ({ valid: true, warnings: [] }), publish: async id => { calls.push(`publish:${id}`); tables.find(row => same(row.id, id)).publicationStatus = 'published' } }
-  const context = vm.createContext({ selectedCollegeId: () => 1, scopeTimetableData, service, departmentApi: { getAll: async () => sources.departments }, subjectApi: { list: async () => [] }, backendEntries: () => [], academicLevel, scopeSections, matchesScope, same, planningErrors, subjectRequirements, entryPlanningErrors, roomOptions, suitableRoom, periodSessions, getUserRole: () => 'admin' })
+  const context = vm.createContext({ selectedCollegeId: () => 1, scopeTimetableData, service, departmentApi: { getAll: async () => sources.departments }, subjectApi: { list: async () => [] }, backendEntries: () => [], academicLevel, scopeSections, matchesScope, same, planningErrors, subjectRequirements, entryPlanningErrors, roomOptions, suitableRoom, periodSessions, expandSubjectMappings, getUserRole: () => 'admin' })
   vm.runInContext(`${normalizer}\n${code}\nthis.workflow = backendWorkflow`, context)
   return { ...context, calls, tables }
 }
@@ -66,6 +67,23 @@ test('publication resumes remaining drafts without modifying already published b
   assert.equal(JSON.stringify(tables[0]), published)
   assert.equal(tables[1].publicationStatus,'published')
   await assert.rejects(workflow.publish(tables), /No draft/)
+})
+
+test('publication can retry the same draft after the backend lock row is repaired', async () => {
+  const { workflow, tables, service, calls } = fixture()
+  const draft = { ...tables[0], id: '12', publicationStatus: 'draft', entries: [] }
+  tables.push(draft)
+  const publish = service.publish
+  service.publish = async () => { throw new Error('Timetable generation lock is missing.') }
+
+  await assert.rejects(workflow.publish([draft]), /Timetable generation lock is missing/)
+  assert.equal(draft.publicationStatus, 'draft')
+  assert.deepEqual(calls, [])
+
+  service.publish = publish
+  await workflow.publish([draft])
+  assert.equal(draft.publicationStatus, 'published')
+  assert.deepEqual(calls, ['publish:12'])
 })
 
 test('two selected sections are prepared before one batch generation call', async () => {
