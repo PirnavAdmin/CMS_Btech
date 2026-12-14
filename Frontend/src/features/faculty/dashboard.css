@@ -809,13 +809,16 @@
 }
 
 #root .faculty-portal-shell .faculty-dashboard-welcome-art {
+  position: relative;
   display: block;
-  flex: 0 1 clamp(240px, 24vw, 360px);
-  width: clamp(240px, 24vw, 360px);
-  height: 190px;
+  flex: 0 1 clamp(300px, 30vw, 430px);
+  width: clamp(300px, 30vw, 430px);
+  height: 235px;
   border: 1px solid color-mix(in srgb, var(--brand) 18%, transparent);
   border-radius: 12px;
-  object-fit: cover;
+  overflow: hidden;
+  perspective: 900px;
+  isolation: isolate;
   box-shadow: 0 10px 24px rgb(24 50 72 / 12%);
   pointer-events: none;
 }
@@ -1011,4 +1014,200 @@
   #root .faculty-portal-shell .faculty-dashboard-welcome { min-height: 0; padding: 21px; }
   #root .faculty-portal-shell .faculty-dashboard-welcome-art { width: 100px; height: 100px; }
   #root .faculty-portal-shell .faculty-dashboard-lower { grid-template-columns: minmax(0, 1fr); }
+}
+
+@keyframes faculty-dashboard-welcome-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes faculty-dashboard-art-enter {
+  from {
+    filter: blur(2px);
+    transform: translateX(12px) scale(1);
+  }
+  to {
+    filter: blur(0);
+    transform: translateX(0) scale(1.06);
+  }
+}
+
+#root .faculty-portal-shell .faculty-dashboard-welcome {
+  border-color: color-mix(in srgb, var(--brand) 20%, var(--border));
+  background:
+    radial-gradient(ellipse at 2% 0%, color-mix(in srgb, var(--brand) 10%, transparent), transparent 34%),
+    linear-gradient(118deg, var(--surface-soft), var(--surface) 72%);
+  box-shadow: 0 8px 24px rgb(24 50 72 / 7%);
+  animation: faculty-dashboard-welcome-enter .55s cubic-bezier(.2, .7, .2, 1) backwards;
+  transform-style: preserve-3d;
+  transition: transform .35s cubic-bezier(.2, .7, .2, 1), border-color .25s ease, box-shadow .25s ease;
+}
+
+#root .faculty-portal-shell .faculty-dashboard-welcome::before {
+  background: linear-gradient(180deg, var(--brand), color-mix(in srgb, var(--brand) 45%, var(--surface)));
+}
+
+#root .faculty-portal-shell .faculty-dashboard-welcome-copy {
+  animation: faculty-dashboard-welcome-enter .6s .06s cubic-bezier(.2, .7, .2, 1) backwards;
+  transform: translateZ(0);
+  transition: transform .35s cubic-bezier(.2, .7, .2, 1);
+}
+
+#root .faculty-portal-shell .faculty-dashboard-welcome-art {
+  border-color: color-mix(in srgb, var(--brand) 18%, var(--border));
+  box-shadow: 0 12px 28px rgb(24 50 72 / 15%);
+  width: clamp(300px, 30vw, 430px);
+  height: 235px;
+  transform: scale(1.06);
+  transform-origin: center;
+  animation: faculty-dashboard-art-enter .7s .1s cubic-bezier(.2, .7, .2, 1) backwards;
+  transition: box-shadow .35s ease, transform .45s ease;
+}
+
+@media (max-width: 1100px) {
+  #root .faculty-portal-shell .faculty-dashboard-welcome-art {
+    width: 190px;
+    height: 130px;
+  }
+}
+
+@media (max-width: 700px) {
+  #root .faculty-portal-shell .faculty-dashboard-welcome-art {
+    width: 100px;
+    height: 100px;
+  }
+}
+
+#root .faculty-portal-shell .faculty-dashboard-welcome-photo {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.02);
+  transition: filter .4s ease, transform .6s cubic-bezier(.2, .7, .2, 1);
+}
+
+@keyframes faculty-dashboard-campus-glass-sheen {
+  0%,
+  48% {
+    opacity: 0;
+    transform: translateX(0) skewX(-16deg);
+  }
+  53% {
+    opacity: .62;
+  }
+  74% {
+    opacity: 0;
+    transform: translateX(400%) skewX(-16deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(400%) skewX(-16deg);
+  }
+}
+
+#root .faculty-portal-shell .faculty-dashboard-welcome-art::before {
+  position: absolute;
+  z-index: 1;
+  top: -12%;
+  bottom: -12%;
+  left: -36%;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 8%) 28%, rgb(255 255 255 / 42%) 50%, rgb(255 255 255 / 8%) 72%, transparent);
+  content: '';
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: faculty-dashboard-campus-glass-sheen 8.5s .6s ease-in-out infinite;
+}
+
+#root .faculty-portal-shell .faculty-dashboard-role,
+#root .faculty-portal-shell .faculty-dashboard-tags span {
+  transition: transform .2s ease, border-color .2s ease, background-color .2s ease;
+}
+
+#root .faculty-portal-shell .faculty-dashboard-quick-actions a {
+  transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease;
+  animation: faculty-dashboard-welcome-enter .45s .2s cubic-bezier(.2, .7, .2, 1) both;
+}
+
+#root .faculty-portal-shell .faculty-dashboard-quick-actions a:nth-child(2) {
+  animation-delay: .27s;
+}
+
+#root .faculty-portal-shell .faculty-dashboard-quick-actions a:nth-child(3) {
+  animation-delay: .34s;
+}
+
+#root .faculty-portal-shell .faculty-dashboard-quick-actions .faculty-dashboard-text-link svg {
+  transition: transform .2s ease;
+}
+
+#root .faculty-portal-shell .faculty-dashboard-quick-actions .faculty-dashboard-text-link:hover svg {
+  transform: translateX(3px);
+}
+
+#root .faculty-portal-shell .faculty-dashboard-quick-actions a:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand) 45%, transparent);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  #root .faculty-portal-shell .faculty-dashboard-welcome:hover {
+    transform: perspective(1200px) translateY(-3px) rotateX(.9deg) rotateY(-.35deg);
+    border-color: color-mix(in srgb, var(--brand) 34%, var(--border));
+    box-shadow: 0 20px 44px rgb(24 50 72 / 13%), inset 0 1px 0 rgb(255 255 255 / 62%);
+  }
+
+  #root .faculty-portal-shell .faculty-dashboard-welcome:hover .faculty-dashboard-welcome-art {
+    transform: perspective(900px) translateZ(10px) rotateY(-1deg) scale(1.06);
+    box-shadow: 0 16px 32px rgb(24 50 72 / 19%);
+  }
+
+  #root .faculty-portal-shell .faculty-dashboard-welcome:hover .faculty-dashboard-welcome-copy {
+    transform: translateZ(12px);
+  }
+
+  #root .faculty-portal-shell .faculty-dashboard-welcome:hover .faculty-dashboard-welcome-photo {
+    filter: saturate(1.1) contrast(1.03);
+  }
+
+  #root .faculty-portal-shell .faculty-dashboard-role:hover,
+  #root .faculty-portal-shell .faculty-dashboard-tags span:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--brand) 38%, var(--border));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root .faculty-portal-shell .faculty-dashboard-welcome,
+  #root .faculty-portal-shell .faculty-dashboard-welcome-copy,
+  #root .faculty-portal-shell .faculty-dashboard-welcome-art,
+  #root .faculty-portal-shell .faculty-dashboard-welcome-photo,
+  #root .faculty-portal-shell .faculty-dashboard-role,
+  #root .faculty-portal-shell .faculty-dashboard-tags span,
+  #root .faculty-portal-shell .faculty-dashboard-quick-actions a,
+  #root .faculty-portal-shell .faculty-dashboard-quick-actions .faculty-dashboard-text-link svg {
+    animation: none;
+    transition: none;
+  }
+
+  #root .faculty-portal-shell .faculty-dashboard-welcome-art::before {
+    display: none;
+  }
+
+  #root .faculty-portal-shell .faculty-dashboard-welcome:hover,
+  #root .faculty-portal-shell .faculty-dashboard-welcome:hover .faculty-dashboard-welcome-art,
+  #root .faculty-portal-shell .faculty-dashboard-welcome:hover .faculty-dashboard-welcome-copy {
+    transform: none;
+  }
 }
