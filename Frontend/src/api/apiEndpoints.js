@@ -18,7 +18,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://converted-lands-tariff-nose.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://taste-thermal-thus-leasing.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -1262,6 +1262,17 @@ export const facultySubjectAllocationApi = {
   create: async (payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultySubjectAllocations.create, 'POST', payload)),
   update: async (allocationId, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultySubjectAllocations.detail(requiredId(allocationId, 'Allocation ID')), 'PUT', payload)),
   remove: async (allocationId) => request(API_ENDPOINTS.facultySubjectAllocations.detail(requiredId(allocationId, 'Allocation ID')), { method: 'DELETE' }),
+}
+
+export const labAssistantAllocationApi = {
+  get: async (employeeProfileId, collegeId) => {
+    const query = new URLSearchParams({ employeeProfileId: String(employeeProfileId), collegeId: String(collegeId) })
+    return (await request(endpoint(`/api/v1/lab-assistant-allocations?${query}`)))?.data || []
+  },
+  save: async (employeeProfileId, classroomIds, collegeId) => {
+    const query = new URLSearchParams({ collegeId: String(collegeId) })
+    return (await jsonRequest(endpoint(`/api/v1/lab-assistant-allocations?${query}`), 'PUT', { employeeProfileId, classroomIds }))?.data || []
+  },
 }
 
 export const facultyAttendanceApi = {

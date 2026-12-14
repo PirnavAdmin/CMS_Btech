@@ -1,6 +1,7 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiAlertCircle, FiArrowRight, FiCalendar, FiCheckCircle, FiGrid, FiPackage, FiPlus, FiSearch, FiShield, FiTool } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
+import labOperationsBanner from '../../assets/lab-operations-dashboard.png'
 import { labAssistantApi } from './labAssistantApi.js'
 import './lab-assistant-portal.css'
 import './lab-assistant-workflows.css'
@@ -36,6 +37,7 @@ const weekStart = value => {
 const photoTypes = 'image/jpeg,image/png'
 const initialIssue = { equipmentId: '', priority: 'Medium', description: '', photo: null }
 const initialStock = { id: '', quantity: '1', reason: '' }
+const initialEquipment = { classroomId: '', assetCode: '', name: '', brand: '', model: '', serial: '', quantity: '1', condition: 'Good', availability: 'Available' }
 
 function Status({ value }) {
   return <span className={`la-status ${String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{value}</span>
@@ -138,7 +140,8 @@ export default function LabAssistantOperations({ screen, employee }) {
   const [revision, setRevision] = useState(0)
   const [issue, setIssue] = useState(null)
   const [issueContext, setIssueContext] = useState('')
-  const [showEquipmentAddInfo, setShowEquipmentAddInfo] = useState(false)
+  const [equipmentFormOpen, setEquipmentFormOpen] = useState(false)
+  const [equipmentDraft, setEquipmentDraft] = useState(initialEquipment)
   const [stockRequest, setStockRequest] = useState(null)
   const [selectedLab, setSelectedLab] = useState(null)
   const [laboratoriesView, setLaboratoriesView] = useState('laboratories')
@@ -248,16 +251,22 @@ export default function LabAssistantOperations({ screen, employee }) {
   const statusOptions = [...new Set(filterRows.map(row => row.status || row.availability || row.condition).filter(Boolean))]
   const equipmentRows = workspace ? displayRows(workspace.equipment) : []
   const dashboard = screen === 'dashboard'
-  const [title, description] = panels[screen] || [`Good day, ${employee?.name || 'Staff member'}`, 'Review your laboratory assignments, practical schedule, equipment, and safety activity.']
+  const [title, description] = panels[screen] || [`Good day, ${employee?.name || 'Staff member'}`, 'Prepare equipment for today’s practicals and keep every laboratory safe and ready for students.']
   const controlsDisabled = busy || loading || Boolean(loadError)
 
   return <div className="la-page">
-    <header className="la-heading">
-      <div><p className="la-eyebrow">{employee?.department || 'Laboratory'}</p><h1>{title}</h1><p>{description}</p></div>
-      {dashboard && <Link className="la-button" to="/staff-portal/my-laboratories">My laboratories <FiArrowRight /></Link>}
+    <header className={`la-heading${dashboard ? ' la-heading--dashboard' : ''}`}>
+      {!dashboard && <div><p className="la-eyebrow">{employee?.department || 'Laboratory'}</p><h1>{title}</h1><p>{description}</p></div>}
+      {dashboard && <figure className="la-dashboard-hero">
+        <img src={labOperationsBanner} alt="Lab assistant organizing equipment in a modern engineering laboratory" />
+        <figcaption className="la-dashboard-greeting"><p className="la-eyebrow">{employee?.department || 'Laboratory'}</p><h1>{title}</h1><p>{description}</p></figcaption>
+      </figure>}
       {screen === 'practical-support' && <Link className="la-button" to="/staff-portal/lab-timetable"><FiCalendar /> View Lab Timetable</Link>}
       {screen === 'equipment-inventory' && <div className="la-heading-actions">
-        <button className="la-button la-button-secondary" type="button" onClick={() => setShowEquipmentAddInfo(value => !value)}><FiPlus /> Add equipment</button>
+        <button className="la-button la-button-secondary" type="button" onClick={() => {
+          setEquipmentDraft({ ...initialEquipment, classroomId: String(workspace?.laboratories?.[0]?.id || '') })
+          setEquipmentFormOpen(true)
+        }}><FiPlus /> Add equipment</button>
       </div>}
       {screen === 'maintenance-requests' && <button className="la-button" type="button" disabled={controlsDisabled} onClick={() => setIssue(initialIssue)}><FiPlus /> Report issue</button>}
       {screen === 'stock-management' && <button className="la-button" type="button" disabled={controlsDisabled} onClick={() => setStockRequest(initialStock)}><FiPlus /> Request stock</button>}
@@ -267,7 +276,38 @@ export default function LabAssistantOperations({ screen, employee }) {
     {loading && <p role="status">Loading laboratory records…</p>}
     {actionError && <p className="la-timetable-error" role="alert">{actionError}</p>}
     {message && <p className="la-success" role="status">{message}</p>}
-      {showEquipmentAddInfo && screen === 'equipment-inventory' && <div className="la-info-note la-equipment-add-info" role="status"><span>The current equipment API does not support adding inventory records. Ask your college administrator to add equipment for your assigned laboratories.</span><button type="button" onClick={() => setShowEquipmentAddInfo(false)} aria-label="Dismiss equipment information">×</button></div>}
+    {equipmentFormOpen && screen === 'equipment-inventory' && <dialog className="la-dialog la-equipment-dialog" open aria-labelledby="la-add-equipment-title">
+      <header><div><h2 id="la-add-equipment-title">Add equipment</h2><p>Register equipment in one of your assigned laboratories.</p></div>
+        <button className="la-icon-button" type="button" onClick={() => setEquipmentFormOpen(false)} aria-label="Close add equipment form">×</button>
+      </header>
+      <form className="la-form" onSubmit={event => {
+        event.preventDefault()
+        runAction(() => labAssistantApi.addEquipment({
+          ...equipmentDraft,
+          classroomId: Number(equipmentDraft.classroomId),
+          quantity: Number(equipmentDraft.quantity),
+        }), 'Equipment added to inventory.', () => setEquipmentFormOpen(false))
+      }}>
+        {!workspace?.laboratories?.length && <p className="la-prerequisite-note" role="status">No laboratories are assigned to your account. Ask your administrator to assign a laboratory before adding equipment.</p>}
+        <div className="la-form-grid">
+          <label>Laboratory<select required value={equipmentDraft.classroomId} onChange={event => setEquipmentDraft({ ...equipmentDraft, classroomId: event.target.value })}>
+            <option value="">Select laboratory</option>{(workspace?.laboratories || []).map(lab => <option key={lab.id} value={lab.id}>{lab.name} · {lab.room}</option>)}
+          </select></label>
+          <label>Asset ID<input required maxLength={60} value={equipmentDraft.assetCode} onChange={event => setEquipmentDraft({ ...equipmentDraft, assetCode: event.target.value })} placeholder="e.g. LAB-PC-001" /></label>
+          <label>Equipment name<input required maxLength={160} value={equipmentDraft.name} onChange={event => setEquipmentDraft({ ...equipmentDraft, name: event.target.value })} placeholder="e.g. Desktop computer" /></label>
+          <label>Quantity<input required type="number" min="1" max="100000" value={equipmentDraft.quantity} onChange={event => setEquipmentDraft({ ...equipmentDraft, quantity: event.target.value })} /></label>
+          <label>Brand<input maxLength={100} value={equipmentDraft.brand} onChange={event => setEquipmentDraft({ ...equipmentDraft, brand: event.target.value })} /></label>
+          <label>Model<input maxLength={100} value={equipmentDraft.model} onChange={event => setEquipmentDraft({ ...equipmentDraft, model: event.target.value })} /></label>
+          <label>Serial number<input maxLength={100} value={equipmentDraft.serial} onChange={event => setEquipmentDraft({ ...equipmentDraft, serial: event.target.value })} /></label>
+          <label>Condition<select value={equipmentDraft.condition} onChange={event => setEquipmentDraft({ ...equipmentDraft, condition: event.target.value })}><option>Good</option><option>Fair</option><option>Needs Repair</option></select></label>
+          <label>Availability<select value={equipmentDraft.availability} onChange={event => setEquipmentDraft({ ...equipmentDraft, availability: event.target.value })}><option>Available</option><option>In Use</option><option>Unavailable</option></select></label>
+        </div>
+        <div className="la-form-actions">
+          <button className="la-button la-button-secondary" type="button" onClick={() => setEquipmentFormOpen(false)}>Cancel</button>
+          <button className="la-button" type="submit" disabled={busy || loading || !workspace?.laboratories?.length}>{busy ? 'Saving…' : 'Save equipment'}</button>
+        </div>
+      </form>
+    </dialog>}
 
     {timetable && <div className="la-toolbar la-timetable-filters">
       <label>Date <input type="date" value={selectedDate} onChange={event => { if (event.target.value) setSelectedDate(event.target.value) }} /></label>
@@ -347,7 +387,7 @@ export default function LabAssistantOperations({ screen, employee }) {
           ['Under Maintenance', workspace.equipment.filter(item => /maintenance|repair/i.test(item.condition || '')).reduce((sum, item) => sum + Number(item.quantity || 0), 0), 'amber'],
           ['Available Equipment', workspace.equipment.filter(item => /available/i.test(item.availability || '')).reduce((sum, item) => sum + Number(item.quantity || 0), 0), 'teal'],
         ]} />
-        <p className="la-info-note" role="note">The current equipment API does not provide category data or equipment create, edit, or delete actions.</p>
+        <p className="la-info-note" role="note">Equipment categories and edit or delete actions are not available from this workspace.</p>
         <Records title={title} rows={equipmentRows}
         columns={[[ 'Asset ID', 'assetCode' ], [ 'Equipment', 'name' ], [ 'Brand / model', row => [row.brand, row.model].filter(Boolean).join(' ') || '—' ],
           [ 'Serial no.', 'serial' ], [ 'Qty', 'quantity' ], [ 'Laboratory', 'location' ], [ 'Condition', row => <Status value={row.condition} /> ], [ 'Availability', row => <Status value={row.availability} /> ]]}

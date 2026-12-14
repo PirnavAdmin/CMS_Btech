@@ -1332,7 +1332,7 @@ const { useAcademic } = pageDependency17
 const useCollegeState = pageDependency7.default
 const { useCallback, useEffect, useMemo, useRef, useState } = pageDependency1
 const { Link, Navigate, useLocation, useNavigate } = pageDependency18
-const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheckCircle, FiChevronDown, FiChevronUp, FiEdit2, FiFilter, FiPlus, FiSearch, FiUser, FiUsers, FiClock, FiBookOpen, FiMapPin, FiX, FiTrash2, FiFileText, FiCalendar, FiBarChart2, FiTrendingUp } = pageDependency4
+const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheckCircle, FiChevronDown, FiChevronUp, FiEdit2, FiFilter, FiPlus, FiSearch, FiUser, FiUsers, FiClock, FiBookOpen, FiMapPin, FiX, FiTrash2, FiFileText, FiCalendar, FiBarChart2, FiTrendingUp, FiGrid } = pageDependency4
 const DashboardLayout = pageDependency8.default
 const ExportMenu = pageDependency9.default
 const FilterPanel = pageDependency19.default
@@ -2872,6 +2872,31 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const [selectedCategory, setSelectedCategory] = useState(
     categoryParam === 'Non-Teaching' ? 'Non-Teaching' : 'Teaching'
   )
+  const [labAllocation, setLabAllocation] = useState(null)
+  const [labRooms, setLabRooms] = useState([])
+  const [labAllocationBusy, setLabAllocationBusy] = useState(false)
+  const [labAllocationError, setLabAllocationError] = useState('')
+
+  const openLabAllocation = async (item) => {
+    const profileId = item.employeeProfileId || item.employee_profile_id || item.id
+    setLabAllocation({ item, profileId, selected: new Set() })
+    setLabAllocationBusy(true); setLabAllocationError('')
+    try {
+      const rows = await pageDependency3.labAssistantAllocationApi.get(profileId, selectedCollegeId)
+      setLabRooms(rows.map(row => ({ ...row, assigned: Boolean(row.assigned), selected: Boolean(row.assigned) })))
+    } catch (error) { setLabAllocationError(error.message || 'Unable to load laboratories.') }
+    finally { setLabAllocationBusy(false) }
+  }
+
+  const saveLabAllocation = async () => {
+    if (!labAllocation) return
+    setLabAllocationBusy(true); setLabAllocationError('')
+    try {
+      await pageDependency3.labAssistantAllocationApi.save(labAllocation.profileId, labRooms.filter(row => row.selected).map(row => row.classroomId), selectedCollegeId)
+      setLabAllocation(null)
+    } catch (error) { setLabAllocationError(error.message || 'Unable to save laboratory allocation.') }
+    finally { setLabAllocationBusy(false) }
+  }
 
   useEffect(() => {
     const cat = new URLSearchParams(location.search).get('category')
@@ -3402,6 +3427,11 @@ function FacultyManagementWorkspace({ staffType = null }) {
                                 <FiBriefcase aria-hidden="true" />
                               </button>
                             )}
+                            {selectedCategory === 'Non-Teaching' && /lab|laboratory|workshop/i.test(`${item.designation || ''} ${item.department || ''}`) && (
+                              <button type="button" className="table-action-btn action-assign" title="Manage Laboratory Allocation" aria-label={'Manage laboratory allocation: ' + item.fullName} onClick={() => openLabAllocation(item)}>
+                                <FiGrid aria-hidden="true" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               hidden={!canEdit}
@@ -3452,6 +3482,23 @@ function FacultyManagementWorkspace({ staffType = null }) {
         {loadingFaculty ? <section className="fm-panel">Loading faculty records...</section> : content}
         {assignedFaculty && (
 <ApiAssignmentDialog faculty={assignedFaculty} onClose={() => setAssignmentId(null)} onChanged={refreshAssignments} />
+        )}
+        {labAllocation && (
+          <ReferenceViewDialog title={`Laboratory Allocation · ${labAllocation.item.fullName}`} onClose={() => { if (!labAllocationBusy) setLabAllocation(null) }} showExport={false} hideFooter maxWidth="680px">
+            <div className="fm-lab-allocation-modal">
+              <p>Select laboratories assigned to this lab staff member. Only laboratory rooms are listed.</p>
+              {labAllocationError && <p className="fm-error" role="alert">{labAllocationError}</p>}
+              {labAllocationBusy && <p role="status">Loading laboratories...</p>}
+              {!labAllocationBusy && !labRooms.length && <p>No laboratory rooms are available.</p>}
+              <div className="fm-lab-room-list">
+                {labRooms.map(room => <label key={room.classroomId} className="fm-lab-room-option">
+                  <input type="checkbox" checked={room.selected} disabled={labAllocationBusy} onChange={event => setLabRooms(rows => rows.map(row => row.classroomId === room.classroomId ? { ...row, selected: event.target.checked } : row))} />
+                  <span><strong>{room.roomNumber} · {room.roomName}</strong><small>{room.roomType} · {room.buildingBlock} · Capacity {room.capacity}</small></span>
+                </label>)}
+              </div>
+              <div className="fm-dialog-actions"><button type="button" disabled={labAllocationBusy} onClick={() => setLabAllocation(null)}>Cancel</button><button type="button" className="fm-primary-action" disabled={labAllocationBusy} onClick={saveLabAllocation}>Save Allocation</button></div>
+            </div>
+          </ReferenceViewDialog>
         )}
         <div className={'fm-toast ' + (toast ? 'visible' : '')} role="status" aria-live="polite">{toast && <><FiCheckCircle />{toast}</>}</div>
       </main>

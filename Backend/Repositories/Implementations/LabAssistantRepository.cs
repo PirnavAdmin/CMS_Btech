@@ -2,7 +2,6 @@ using BTech.DTOs.LabAssistant;
 using System.Data.Common;
 using BTech.Repositories.Interfaces;
 using Dapper;
-using MySqlConnector;
 
 namespace BTech.Repositories.Implementations;
 
@@ -39,15 +38,23 @@ public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionF
 
     public Task<IEnumerable<LabEquipmentDto>> Equipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.QueryAsync<LabEquipmentDto>(new CommandDefinition("CALL sp_lab_equipment(@CollegeId, @RoomIdsJson)", parameters, tx));
-    public Task<long> InsertEquipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
-    db.ExecuteScalarAsync<long>(new CommandDefinition(
-        "INSERT INTO lab_equipment (college_id, classroom_id, asset_code, name, brand, model, serial, quantity) " +
-        "VALUES (@CollegeId, @ClassroomId, @AssetCode, @Name, @Brand, @Model, @Serial, @Quantity); SELECT LAST_INSERT_ID();",
-        parameters, tx));
+    public async Task<long> InsertEquipment(DbConnection db, object parameters, DbTransaction? tx = null)
+    {
+        var inserted = await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO lab_equipment
+                (college_id, classroom_id, asset_code, name, brand, model, serial, quantity, condition_label, availability)
+            SELECT @CollegeId, c.classroom_id, @AssetCode, @Name, @Brand, @Model, @Serial, @Quantity, @Condition, @Availability
+            FROM classrooms c
+            WHERE c.classroom_id = @ClassroomId AND c.college_id = @CollegeId AND c.deleted_at IS NULL
+              AND JSON_CONTAINS(@RoomIdsJson, CAST(c.classroom_id AS CHAR))
+            """, parameters, tx));
+        if (inserted == 0) return 0;
+        return await db.ExecuteScalarAsync<long>(new CommandDefinition("SELECT LAST_INSERT_ID()", transaction: tx));
+    }
 
     public Task<int> UpdateEquipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.ExecuteAsync(new CommandDefinition(
-            "UPDATE lab_equipment SET asset_code=@AssetCode, name=@Name, brand=@Brand, model=@Model, serial=@Serial, quantity=@Quantity " +
+            "UPDATE lab_equipment SET asset_code=@AssetCode, name=@Name, brand=@Brand, model=@Model, serial=@Serial, quantity=@Quantity, condition_label=@Condition, availability=@Availability " +
             "WHERE id=@Id AND college_id=@CollegeId AND classroom_id=@ClassroomId",
             parameters, tx));
 

@@ -444,7 +444,7 @@ public sealed class ModulePermissionMiddleware
             "faculty-attendance" => "faculty_attendance",
             "faculty-leave" => "faculty_leaves",
             "faculty-payroll" => "faculty_payroll",
-            "faculty" or "faculty-profile" or "faculty-documents" or "faculty-subject-allocations" => "faculty_directory",
+            "faculty" or "faculty-profile" or "faculty-documents" or "faculty-subject-allocations" or "lab-assistant-allocations" => "faculty_directory",
             "student-attendance" => "student_attendance",
             "student-admissions" or "admissions" => "student_admissions",
             "promotions" => "student_promotions",

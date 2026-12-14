@@ -20,7 +20,9 @@ public sealed record EquipmentInput(
     [StringLength(100)] string? Brand,
     [StringLength(100)] string? Model,
     [StringLength(100)] string? Serial,
-    [Range(1, 100000)] int Quantity
+    [Range(1, 100000)] int Quantity,
+    [StringLength(40)] string Condition = "Good",
+    [StringLength(40)] string Availability = "Available"
 );
 public sealed record PracticalInput(DateTime Date, [Required, MaxLength(100)] string[] Checked,
     [StringLength(1000)] string? Remarks = null, bool? Completed = null);

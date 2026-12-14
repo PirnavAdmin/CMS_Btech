@@ -4,6 +4,7 @@ import { roomApi } from '../api/apiEndpoints'
 import { selectedCollegeId } from '../utils/collegeScope.js'
 
 export default function LabSubjectMappings({ room }) {
+  const isSeminarHall = /seminar\s*hall/i.test(room?.roomType || '')
   const dialog = useRef(null)
   const titleId = useId()
   const [college, setCollege] = useState(null)
@@ -63,8 +64,8 @@ export default function LabSubjectMappings({ room }) {
       <div className="rooms-modal-header">
         <div className="rooms-modal-header-icon"><FiBookOpen aria-hidden="true" /></div>
         <div>
-          <h3 className="rooms-modal-title" id={titleId}>Manage Lab Subjects</h3>
-          <p className="rooms-modal-subtitle">Choose the practical subjects this lab supports for each allocated section.</p>
+          <h3 className="rooms-modal-title" id={titleId}>{isSeminarHall ? 'Manage Seminar Hall Subjects' : 'Manage Lab Subjects'}</h3>
+          <p className="rooms-modal-subtitle">{isSeminarHall ? 'Choose theory or practical subjects this seminar hall supports for each allocated section.' : 'Choose the practical subjects this lab supports for each allocated section.'}</p>
         </div>
         <button type="button" className="rooms-modal-close" aria-label="Close lab subjects dialog" disabled={busy} onClick={close}><FiX /></button>
       </div>
@@ -83,10 +84,10 @@ export default function LabSubjectMappings({ room }) {
           {busy && <p role="status">{rows ? 'Saving subjects…' : 'Loading subjects…'}</p>}
           {error && <p role="alert">{error}</p>}
           {message && <p role="status">{message}</p>}
-          {rows?.length === 0 && <p>No eligible practical subjects. Assign sections and configure curriculum first.</p>}
+          {rows?.length === 0 && <p>No eligible {isSeminarHall ? 'theory or practical' : 'practical'} subjects. Assign sections and configure curriculum first.</p>}
           {rows?.length > 0 && (
             <fieldset className="rooms-subject-options" disabled={busy}>
-              <legend>Section-wise lab subjects ({rows.filter(row => row.selected).length} selected)</legend>
+              <legend>Section-wise {isSeminarHall ? 'seminar hall subjects' : 'lab subjects'} ({rows.filter(row => row.selected).length} selected)</legend>
               {rows.map(row => (
                 <label key={`${row.sectionId}:${row.subjectId}`}>
                   <input type="checkbox" checked={!!row.selected} onChange={event => {

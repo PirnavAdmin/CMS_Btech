@@ -3152,3 +3152,63 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
     transition-duration: .01ms;
   }
 }
+
+/* Give the lab workspace navigation a clear start and breathing room. */
+#root .staff-portal-shell.lab-assistant-shell {
+  --sidebar-width: 252px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation {
+  padding: 22px 10px 18px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation > .sidebar-link {
+  min-height: 46px;
+  margin: 0 0 7px;
+  padding: 8px 12px;
+  gap: 12px;
+  font-size: 13px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation .reference-nav-icon {
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown {
+  margin: 1px 0 8px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__toggle {
+  min-height: 46px;
+  padding: 7px 12px;
+  gap: 12px;
+  font-size: 13px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links {
+  gap: 5px;
+  margin: 5px 0 4px 12px;
+  padding-left: 8px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links .sidebar-link {
+  min-height: 42px;
+  margin-bottom: 0;
+  padding: 7px 9px;
+  gap: 10px;
+  font-size: 12px;
+}
+
+@media (min-width: 992px) {
+  #root .staff-portal-shell.lab-assistant-shell .sidebar.is-collapsed .lab-assistant-navigation {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+
+  #root .staff-portal-shell.lab-assistant-shell .sidebar.is-collapsed .lab-assistant-navigation > .sidebar-link {
+    justify-content: center;
+    padding: 8px 0;
+  }
+}
