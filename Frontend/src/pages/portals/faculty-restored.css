@@ -90,3 +90,9 @@
   line-height: 1;
   filter: drop-shadow(0 2px 2px rgb(29 45 53 / 16%));
 }
+
+#root .portal-shell--faculty table :is(th, td) { text-align: center; }
+#root .portal-shell--faculty table :is(input:not([type=checkbox]), select, textarea) { text-align: center; }
+#root .portal-shell--faculty :is(.fa-student, .tm-student-cell) { justify-content: center; }
+#root .portal-shell--faculty .tm-marks-input-group { justify-content: center; }
+#root .portal-shell--faculty table td::before { text-align: left; }
