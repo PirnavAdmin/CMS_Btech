@@ -13,7 +13,7 @@ import { subjectApi } from '../../api/apiEndpoints.js'
 import { syllabusApi } from '../../services/syllabusApi.js'
 import { showError, showSuccess } from '../../utils/toast.js'
 import SyllabusFileDropzone from './SyllabusFileDropzone.jsx'
-import { SYLLABUS_MAX_FILE_SIZE, classifySyllabusFile, fileIdentity, formatFileSize, validateSyllabusFile } from './syllabusFiles.js'
+import { SYLLABUS_MAX_FILE_SIZE, classifySyllabusFile, fileIdentity, formatFileSize, syllabusPreviewType, validateSyllabusFile } from './syllabusFiles.js'
 import SubjectContentEditor from './SubjectContentEditor.jsx'
 import SubjectSyllabusTable from './SubjectSyllabusTable.jsx'
 import SyllabusDialog from './SyllabusDialog.jsx'
@@ -178,6 +178,11 @@ function Field({ label, children, required = false, hint, className = '' }) {
 
 function SyllabusModal({ open, mode, locked, subjectOnly, subjectLocked, onClose, form, setForm, academic, courses, branches, subjects, subjectsError, files, setFiles, errors, setErrors, onSave, saving, canPublish, canUpload, uploadTargets, onRetryFile, onCancelFile, onPreviewFile, onChooseSubject }) {
   const [showPreview, setShowPreview] = useState(false)
+  const uploadAlert = useRef(null)
+  useEffect(() => {
+    if (open && errors.length) uploadAlert.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, errors])
+
   if (!open) return null
   const years = academic.academicYears || academic.activeAcademicYears || []
   const sem = (academic.activeSemesters || []).find(item => same(displayId(item), form.semesterId))
@@ -205,61 +210,106 @@ function SyllabusModal({ open, mode, locked, subjectOnly, subjectLocked, onClose
     const selected = branchOptions.find(item => same(displayId(item), branchId))
     setForm(current => ({ ...current, branchId, departmentId: String(value(selected, 'departmentId') || value(course, 'departmentId') || ''), semesterId: keepSemester ? current.semesterId : '', subjectId: '' }))
   }
+  const semesterName = value(sem, 'semesterName', 'name') || (semNumber(sem) ? 'Semester ' + semNumber(sem) : 'Semester')
+  const context = [
+    ['Academic Year', value(years.find(item => same(displayId(item), form.academicYearId)), 'name', 'academicYearName')],
+    ['Program', programForCourse(course)],
+    ['Course', value(course, 'name', 'courseName')],
+    ['Department', value(department, 'name', 'departmentName')],
+    ['Branch / Group', value(branch, 'name', 'branchName')],
+  ]
+  const subjectDetails = mappedSubject ? [
+    ['Subject Code', value(mappedSubject, 'subjectCode', 'code')],
+    ['Subject Name', value(mappedSubject, 'subjectName', 'name')],
+    ['Subject Type', value(mappedSubject, 'subjectType', 'category')],
+    ['Credits', value(mappedSubject, 'credits', 'creditPoints')],
+  ] : []
+  const uploadContext = context.filter(([label, detail]) => detail !== '' && (label !== 'Program' || detail !== value(course, 'name', 'courseName')))
+  const subjectSummary = mappedSubject && <dl className="syllabus-upload-subject syllabus-upload-span" aria-label="Mapped subject details">
+    {subjectDetails.filter(([, detail]) => detail !== '').map(([label, detail]) => <div key={label}><dt>{label}</dt><dd>{detail}</dd></div>)}
+  </dl>
+  const busy = saving || files.some(file => file.status === 'uploading')
+  const submitting = uploading ? busy : saving
+  const Fields = uploading ? 'fieldset' : 'div'
+  const dialogContent = <>
+    <header className="syllabus-modal__header">
+      <span className="syllabus-modal__mark" aria-hidden="true"><Upload size={22} /></span>
+      <div>
+        <h2 id="syllabus-modal-title">{uploading ? 'Upload Syllabus' : form.id ? 'Edit syllabus details' : 'Add Syllabus'}</h2>
+        <p id="syllabus-modal-context">{semesterName} · {academic.selectedCollege?.name || 'Current college'}</p>
+      </div>
+      <button type="button" className="syllabus-icon-button" onClick={onClose} disabled={busy} aria-label="Close syllabus dialog" autoFocus={uploading && Boolean(form.id)}><X size={19} /></button>
+    </header>
+    <form className="syllabus-form" onSubmit={event => { event.preventDefault(); onSave(false) }}>
+      <div className="syllabus-form-body">
+        {uploading
+          ? uploadContext.length > 0 && <dl className="syllabus-upload-context" aria-label="Academic context">
+            {uploadContext.map(([label, detail]) => <div key={label}><dt>{label}</dt><dd>{detail}</dd></div>)}
+          </dl>
+          : <div className="syllabus-form-context">
+            {[...context, ['Semester', sem ? semesterName : '']].map(([label, detail]) => <span key={label}><small>{label}</small><strong>{detail || '—'}</strong></span>)}
+          </div>}
+        {errors.length > 0 && <div className="syllabus-form-alert" role="alert" ref={uploading ? uploadAlert : undefined}>
+          {uploading && <CircleAlert size={18} aria-hidden="true" />}
+          <div>{errors.map(error => <p key={error}>{error}</p>)}</div>
+        </div>}
+        <div className="syllabus-form-columns">
+          <Fields className="syllabus-form-grid" disabled={uploading ? busy : undefined}>
+            {uploading && <legend>Syllabus details</legend>}
+            {uploading && subjectLocked && subjectSummary}
+            {!locked && <><Field label="Course" required>
+              <select required value={form.courseId} onChange={setCourse}><option value="">Choose a course</option>{courses.map(item => <option key={displayId(item)} value={displayId(item)}>{value(item, 'name', 'courseName')}</option>)}</select>
+            </Field>
+            <Field label="Branch / specialization" required>
+              <select required value={form.branchId} onChange={setBranch}><option value="">Choose a branch</option>{branchOptions.map(item => <option key={displayId(item)} value={displayId(item)}>{value(item, 'name', 'branchName', 'code')}</option>)}</select>
+            </Field>
+            <Field label="Semester" required>
+              <select required value={form.semesterId} onChange={event => setForm(current => ({ ...current, semesterId: event.target.value, subjectId: '' }))}><option value="">Choose a semester</option>{semesterOptions.map(item => <option key={displayId(item)} value={displayId(item)}>{value(item, 'semesterName', 'name') || 'Semester ' + semNumber(item)}</option>)}</select>
+            </Field>
+            </>}
+            {(!uploading || !form.id) && <Field className={uploading ? 'syllabus-upload-span' : ''} label={uploading ? 'Syllabus record title' : 'Syllabus title'} required><input autoFocus required maxLength="160" value={form.title} onChange={set('title')} placeholder="e.g. Data Structures and Algorithms" /></Field>}
+            {!subjectOnly && (!uploading || !form.id) && <Field label="Syllabus category" required>
+              <select value={form.category} onChange={set('category')}>{categories.map(category => <option key={category}>{category}</option>)}</select>
+            </Field>}
+            {!uploading && <Field label="Regulation"><input maxLength="100" value={form.regulationId} onChange={set('regulationId')} /></Field>}
+            {(!uploading || (subjectOnly && (!subjectLocked || !mappedSubject))) && <Field className={uploading ? 'syllabus-upload-span' : ''} label="Subject Mapping" required={subjectOnly || form.category === 'Subject-wise Syllabus'} hint={subjectsError || undefined}>
+              <select required={subjectOnly || form.category === 'Subject-wise Syllabus'} disabled={subjectLocked || saving || files.some(file => ['uploading', 'uploaded'].includes(file.status))} value={form.subjectId} onChange={event => onChooseSubject(event.target.value)}><option value="">Choose a subject</option>{subjectOptions.map(subject => <option key={subjectIdOf(subject)} value={subjectIdOf(subject)}>{value(subject, 'subjectCode', 'code')} · {value(subject, 'subjectName', 'name')}</option>)}</select>
+            </Field>}
+            {uploading ? !subjectLocked && subjectSummary : subjectDetails.map(([label, data]) => <Field key={label} label={label}><input readOnly value={data} /></Field>)}
+            {uploading && !form.id && <Field label="Regulation"><input maxLength="100" value={form.regulationId} onChange={set('regulationId')} /></Field>}
+            {(!uploading || !form.id) && <><Field label="Version" required><input required maxLength="30" value={form.version} onChange={set('version')} placeholder="1.0" /></Field>
+            <Field label="Effective academic year" required>
+              <select required value={form.effectiveAcademicYearId} onChange={set('effectiveAcademicYearId')}><option value="">Select year</option>{years.map(year => <option key={displayId(year)} value={displayId(year)}>{value(year, 'name', 'academicYearName')}</option>)}</select>
+            </Field>
+            <Field label="Effective date"><input type="date" value={form.effectiveDate} onChange={set('effectiveDate')} /></Field>
+            {!structured && <Field label={uploading ? 'Document description' : 'Description'}><textarea rows="2" maxLength="1000" value={form.description} onChange={set('description')} placeholder="Short description for students and faculty" /></Field>}
+            <Field label="Revision notes"><textarea rows="2" maxLength="1000" value={form.revisionNotes} onChange={set('revisionNotes')} placeholder="What changed in this version?" /></Field></>}
+            {uploading && form.id && (uploadTargets.length > 1
+              ? <Field className="syllabus-upload-span" label="Syllabus record"><select value={form.id} disabled={busy || files.some(file => file.status === 'uploaded')} onChange={event => { const target = uploadTargets.find(record => same(recordId(record), event.target.value)); if (target) setForm(recordForm(target)) }}>{uploadTargets.map(record => <option key={recordId(record)} value={recordId(record)}>{value(record, 'title')} ({statusText(record)})</option>)}</select></Field>
+              : <dl className="syllabus-upload-subject syllabus-upload-span"><div><dt>Syllabus record</dt><dd>{form.title}</dd></div></dl>)}
+          </Fields>
+          {structured && <SubjectContentEditor content={form.content} disabled={saving} onChange={content => setForm(current => ({ ...current, content }))} />}
+          {structured && showPreview && <section className="syllabus-content-preview" aria-label="Syllabus preview"><h3>{form.title || "Syllabus Preview"}</h3><pre>{serializeSubjectContent(form.content)}</pre></section>}
+          {canUpload && (uploading || canPublish) && <SyllabusFileDropzone files={files} onChange={(next, rejected) => { setFiles(next); setErrors(rejected) }} disabled={uploading ? busy : saving} maxFileSize={SYLLABUS_MAX_FILE_SIZE} onRetry={onRetryFile} onCancel={onCancelFile} onPreview={onPreviewFile} editableTitles={uploading} />}
+        </div>
+      </div>
+      <footer className="syllabus-modal__footer">
+        <button className={'syllabus-btn syllabus-btn--' + (uploading ? 'secondary' : 'quiet')} type="button" onClick={onClose} disabled={busy}>Cancel</button>
+        <span className="syllabus-modal__footer-fill" />
+        <button className={'syllabus-btn syllabus-btn--' + (uploading ? 'primary' : 'secondary')} type="submit" disabled={busy}>
+          {submitting ? <LoaderCircle size={16} className="syllabus-spin" aria-hidden="true" /> : uploading && <Upload size={16} aria-hidden="true" />}
+          {uploading ? submitting ? 'Uploading…' : 'Upload Syllabus' : form.id ? 'Save Changes' : 'Save as Draft'}
+        </button>
+        {structured && <button type="button" className="syllabus-btn syllabus-btn--secondary" aria-expanded={showPreview} onClick={() => setShowPreview(current => !current)}>{showPreview ? 'Hide Preview' : 'Preview Syllabus'}</button>}
+        {!uploading && canPublish && <button className="syllabus-btn syllabus-btn--primary" type="button" disabled={saving} onClick={() => onSave(true)}>{saving ? <LoaderCircle size={16} className="syllabus-spin" /> : <Upload size={16} />} Publish Syllabus</button>}
+      </footer>
+    </form>
+  </>
+  if (uploading) return <SyllabusDialog className="syllabus-modal syllabus-upload-dialog" aria-labelledby="syllabus-modal-title"
+    aria-describedby="syllabus-modal-context" busy={busy} onClose={onClose} closeOnBackdrop>{dialogContent}</SyllabusDialog>
+
   return <div className="syllabus-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !saving) onClose() }}>
-    <section className={'syllabus-modal' + (structured ? ' syllabus-modal--drawer' : '')} role="dialog" aria-modal="true" aria-labelledby="syllabus-modal-title">
-      <header className="syllabus-modal__header">
-        <span className="syllabus-modal__mark"><Upload size={20} /></span>
-        <div><h2 id="syllabus-modal-title">{uploading ? 'Upload Syllabus' : form.id ? 'Edit syllabus details' : 'Add Syllabus'}</h2><p>{sem?.semesterName || sem?.name || 'Semester'} · {academic.selectedCollege?.name || 'Current college'}</p></div>
-        <button type="button" className="syllabus-icon-button" onClick={onClose} disabled={saving} aria-label="Close syllabus dialog"><X size={19} /></button>
-      </header>
-      <form className="syllabus-form" onSubmit={event => { event.preventDefault(); onSave(false) }}>
-        <div className="syllabus-form-context">
-          {[[ 'Academic Year', value(years.find(item => same(displayId(item), form.academicYearId)), 'name', 'academicYearName') ], ['Program', programForCourse(course)], ['Course', value(course, 'name', 'courseName')], ['Department', value(department, 'name', 'departmentName')], ['Branch / Group', value(branch, 'name', 'branchName')], ['Semester', value(sem, 'semesterName', 'name') || (sem && 'Semester ' + semNumber(sem))]].map(([label, text]) => <span key={label}><small>{label}</small><strong>{text || '—'}</strong></span>)}
-        </div>
-        {errors.length > 0 && <div className="syllabus-form-alert" role="alert">{errors.map(error => <p key={error}>{error}</p>)}</div>}
-        <div className="syllabus-form-grid">
-          {!locked && <><Field label="Course" required>
-            <select required value={form.courseId} onChange={setCourse}><option value="">Choose a course</option>{courses.map(item => <option key={displayId(item)} value={displayId(item)}>{value(item, 'name', 'courseName')}</option>)}</select>
-          </Field>
-          <Field label="Branch / specialization" required>
-            <select required value={form.branchId} onChange={setBranch}><option value="">Choose a branch</option>{branchOptions.map(item => <option key={displayId(item)} value={displayId(item)}>{value(item, 'name', 'branchName', 'code')}</option>)}</select>
-          </Field>
-          <Field label="Semester" required>
-            <select required value={form.semesterId} onChange={event => setForm(current => ({ ...current, semesterId: event.target.value, subjectId: '' }))}><option value="">Choose a semester</option>{semesterOptions.map(item => <option key={displayId(item)} value={displayId(item)}>{value(item, 'semesterName', 'name') || 'Semester ' + semNumber(item)}</option>)}</select>
-          </Field>
-          </>}
-          {(!uploading || !form.id) && <Field label={uploading ? 'Syllabus record title' : 'Syllabus title'} required><input autoFocus required maxLength="160" value={form.title} onChange={set('title')} placeholder="e.g. Data Structures and Algorithms" /></Field>}
-          {!subjectOnly && (!uploading || !form.id) && <Field label="Syllabus category" required>
-            <select value={form.category} onChange={set('category')}>{categories.map(category => <option key={category}>{category}</option>)}</select>
-          </Field>}
-          {(!uploading || !form.id) && <Field label="Regulation"><input maxLength="100" value={form.regulationId} onChange={set('regulationId')} /></Field>}
-          {(!uploading || subjectOnly) && <Field label="Subject Mapping" required={subjectOnly || form.category === 'Subject-wise Syllabus'} hint={subjectsError || undefined}>
-            <select required={subjectOnly || form.category === 'Subject-wise Syllabus'} disabled={subjectLocked || saving || files.some(file => ['uploading', 'uploaded'].includes(file.status))} value={form.subjectId} onChange={event => onChooseSubject(event.target.value)}><option value="">Choose a subject</option>{subjectOptions.map(subject => <option key={subjectIdOf(subject)} value={subjectIdOf(subject)}>{value(subject, 'subjectCode', 'code')} · {value(subject, 'subjectName', 'name')}</option>)}</select>
-          </Field>}
-          {mappedSubject && <>
-            {[[ 'Subject Code', value(mappedSubject, 'subjectCode', 'code') ], ['Subject Name', value(mappedSubject, 'subjectName', 'name')], ['Subject Type', value(mappedSubject, 'subjectType', 'category')], ['Credits', value(mappedSubject, 'credits', 'creditPoints')]].map(([label, data]) => <Field key={label} label={label}><input readOnly value={data} /></Field>)}
-          </>}
-          {(!uploading || !form.id) && <><Field label="Version" required><input required maxLength="30" value={form.version} onChange={set('version')} placeholder="1.0" /></Field>
-          <Field label="Effective academic year" required>
-            <select required value={form.effectiveAcademicYearId} onChange={set('effectiveAcademicYearId')}><option value="">Select year</option>{years.map(year => <option key={displayId(year)} value={displayId(year)}>{value(year, 'name', 'academicYearName')}</option>)}</select>
-          </Field>
-          <Field label="Effective date"><input type="date" value={form.effectiveDate} onChange={set('effectiveDate')} /></Field>
-          {!structured && <Field label={uploading ? 'Document Description' : 'Description'}><textarea rows="2" maxLength="1000" value={form.description} onChange={set('description')} placeholder="Short description for students and faculty" /></Field>}
-          <Field label="Revision notes"><textarea rows="2" maxLength="1000" value={form.revisionNotes} onChange={set('revisionNotes')} placeholder="What changed in this version?" /></Field></>}
-        </div>
-        {structured && <SubjectContentEditor content={form.content} disabled={saving} onChange={content => setForm(current => ({ ...current, content }))} />}
-        {structured && showPreview && <section className="syllabus-content-preview" aria-label="Syllabus preview"><h3>{form.title || "Syllabus Preview"}</h3><pre>{serializeSubjectContent(form.content)}</pre></section>}
-        {uploading && form.id && (uploadTargets.length > 1 ? <Field label="Syllabus record"><select value={form.id} disabled={saving || files.some(file => ['uploading', 'uploaded'].includes(file.status))} onChange={event => { const target = uploadTargets.find(record => same(recordId(record), event.target.value)); if (target) setForm(recordForm(target)) }}>{uploadTargets.map(record => <option key={recordId(record)} value={recordId(record)}>{value(record, 'title')} ({statusText(record)})</option>)}</select></Field> : <p><strong>Syllabus:</strong> {form.title}</p>)}
-        {canUpload && (uploading || canPublish) && <SyllabusFileDropzone files={files} onChange={(next, rejected) => { setFiles(next); setErrors(rejected) }} disabled={saving} maxFileSize={SYLLABUS_MAX_FILE_SIZE} onRetry={onRetryFile} onCancel={onCancelFile} onPreview={onPreviewFile} editableTitles={uploading} />}
-        <footer className="syllabus-modal__footer">
-          <button className="syllabus-btn syllabus-btn--quiet" type="button" onClick={onClose} disabled={saving}>Cancel</button>
-          <span className="syllabus-modal__footer-fill" />
-          <button className="syllabus-btn syllabus-btn--secondary" type="submit" disabled={saving}>{saving && <LoaderCircle size={16} className="syllabus-spin" />} {uploading ? 'Upload Syllabus' : form.id ? 'Save Changes' : 'Save as Draft'}</button>
-          {structured && <button type="button" className="syllabus-btn syllabus-btn--secondary" aria-expanded={showPreview} onClick={() => setShowPreview(current => !current)}>{showPreview ? 'Hide Preview' : 'Preview Syllabus'}</button>}
-          {!uploading && canPublish && <button className="syllabus-btn syllabus-btn--primary" type="button" disabled={saving} onClick={() => onSave(true)}>{saving ? <LoaderCircle size={16} className="syllabus-spin" /> : <Upload size={16} />} Publish Syllabus</button>}
-        </footer>
-      </form>
-    </section>
+    <section className={'syllabus-modal' + (structured ? ' syllabus-modal--drawer' : '')} role="dialog" aria-modal="true" aria-labelledby="syllabus-modal-title">{dialogContent}</section>
   </div>
 }
 
@@ -555,16 +605,15 @@ export default function SyllabusManagement() {
   const historySelection = useRef(null)
   const currentCollege = String(academic.selectedCollegeId || '')
   useEffect(() => {
-    if (!modalOpen && !preview && !readingSubject) return undefined
+    if ((!modalOpen || modalMode === 'upload') && !readingSubject) return undefined
     const onKeyDown = event => {
       if (event.key !== 'Escape') return
-      if (preview) setPreview(null)
-      else if (readingSubject) setReadingSubject(null)
+      if (readingSubject) setReadingSubject(null)
       else if (!saving && !fileOperations.current.size) { setModalOpen(false); setFormErrors([]) }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [modalOpen, preview, readingSubject, saving])
+  }, [modalOpen, modalMode, readingSubject, saving])
 
 
   const years = academic.academicYears || academic.activeAcademicYears || []
@@ -911,6 +960,10 @@ export default function SyllabusManagement() {
     } catch (error) { showError(readableError(error)); return false }
   }
   useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url) }, [preview])
+  const previewLocalDocument = file => {
+    const type = syllabusPreviewType(file)
+    if (type) setPreview({ url: URL.createObjectURL(file.slice(0, file.size, type)), name: file.name, type })
+  }
   const onReplace = async (record, document) => {
     if (!canEdit) { showError('Your role cannot replace syllabus documents.'); return }
     const input = window.document.createElement('input')
@@ -1268,11 +1321,16 @@ export default function SyllabusManagement() {
         : <>{renderOverview()}{renderFilters()}{activeScope ? renderFocusedSemester() : <div className="syllabus-empty syllabus-empty--compact"><BookOpenCheck size={25} /><strong>{currentCollege ? 'Select an academic context and apply filters.' : 'Select an authorized college to manage syllabi.'}</strong></div>}</>}
       {replaceProgress && <div className="syllabus-toast-status" role="status"><LoaderCircle size={16} className="syllabus-spin" />{replaceProgress}</div>}
     </main>
-    <SyllabusModal key={modalRevision} subjectOnly={subjectOnly} subjectLocked={subjectLocked} open={modalOpen && same(modalCollege.current, currentCollege)} mode={modalMode} locked={lockedContext} canUpload={canUpload} uploadTargets={uploadTargets} onClose={closeModal} form={form} setForm={setForm} academic={academic} courses={lockedContext || !program ? courses : courses.filter(course => programForCourse(course) === program)} branches={branches} subjects={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.rows : EMPTY_ROWS} subjectsError={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.error : ''} files={files} setFiles={setFiles} errors={formErrors} setErrors={setFormErrors} onSave={saveSyllabus} saving={saving} canPublish={canPublish} onRetryFile={retryFile} onCancelFile={cancelFile} onChooseSubject={chooseModalSubject} onPreviewFile={file => setPreview({ url: URL.createObjectURL(file), name: file.name, type: file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : /\.(txt|csv)$/i.test(file.name) ? 'text/plain' : '') })} />
+    <SyllabusModal key={modalRevision} subjectOnly={subjectOnly} subjectLocked={subjectLocked} open={modalOpen && same(modalCollege.current, currentCollege)} mode={modalMode} locked={lockedContext} canUpload={canUpload} uploadTargets={uploadTargets} onClose={closeModal} form={form} setForm={setForm} academic={academic} courses={lockedContext || !program ? courses : courses.filter(course => programForCourse(course) === program)} branches={branches} subjects={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.rows : EMPTY_ROWS} subjectsError={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.error : ''} files={files} setFiles={setFiles} errors={formErrors} setErrors={setFormErrors} onSave={saveSyllabus} saving={saving} canPublish={canPublish} onRetryFile={retryFile} onCancelFile={cancelFile} onChooseSubject={chooseModalSubject} onPreviewFile={previewLocalDocument} />
     {!detailMode && showCommon && renderCommon()}
     {subjectView?.college === currentCollege && <SyllabusSubjectPreview view={subjectView} canDownload={canDownload} onDownload={file => documentBlob(file, true)} onRetry={() => viewSubjectSyllabus(subjectView)} onClose={() => setSubjectView(null)} />}
     {readingSubject && <SubjectReader subject={readingSubject} semester={detailMode ? selectedSemester : activeScope?.semester} branch={detailMode ? selectedBranch : activeScope?.branch} onClose={() => setReadingSubject(null)} />}
-    {preview && <div className="syllabus-preview-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPreview(null) }}><section className="syllabus-preview" role="dialog" aria-modal="true" aria-label={'Preview ' + preview.name}><header><strong>{preview.name}</strong><button type="button" className="syllabus-icon-button" onClick={() => setPreview(null)} aria-label="Close preview"><X size={18} /></button></header>{preview.type.startsWith('image/') ? <img src={preview.url} alt={preview.name} /> : preview.type.includes('pdf') || preview.name.toLowerCase().endsWith('.pdf') || preview.type.startsWith('text/') ? <iframe src={preview.url} title={preview.name} /> : <div className="syllabus-empty"><FileText size={25} /><h3>Preview unavailable</h3><p>This format must be downloaded to open.</p></div>}</section></div>}
+    {preview && <SyllabusDialog className="syllabus-modal syllabus-preview" aria-label={'Preview ' + preview.name} onClose={() => setPreview(null)} closeOnBackdrop>
+      <header><strong>{preview.name}</strong><button type="button" className="syllabus-icon-button" onClick={() => setPreview(null)} aria-label="Close preview" autoFocus><X size={18} /></button></header>
+      {preview.type.startsWith('image/') ? <img src={preview.url} alt={preview.name} />
+        : preview.type.includes('pdf') || /\.pdf$/i.test(preview.name) || preview.type.startsWith('text/') ? <iframe src={preview.url} title={preview.name} />
+          : <div className="syllabus-empty"><FileText size={25} /><h3>Preview unavailable</h3><p>Download this file to open it.</p></div>}
+    </SyllabusDialog>}
     {confirmation?.college === currentCollege && <SyllabusActionConfirmation action={confirmation} onClose={() => setConfirmation(null)} onConfirm={confirmAction} />}
   </DashboardLayout>
 }
