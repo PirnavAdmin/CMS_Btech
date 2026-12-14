@@ -7,6 +7,8 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
 import { Activity, BookOpen, BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, FileSearch, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
 import pirnavLogo from '../../assets/pirnav.png'
+import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
+import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
@@ -86,12 +88,14 @@ const labNavigationIconModules = {
   'attendance-leave': 'workspace_attendance',
   'duty-roster': 'timetable',
   'my-laboratories': 'workspace_academic_structure',
-  'equipment-inventory': 'workspace_campus',
   'maintenance-requests': 'settings',
   'stock-management': 'administration',
   'practical-support': 'examinations',
-  'safety-inspection': 'workspace_campus',
   notices: 'workspace_administration',
+}
+const labSidebarImageIcons = {
+  'equipment-inventory': labEquipmentInventoryIcon,
+  'safety-inspection': labSafetyInspectionIcon,
 }
 const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
 export const LAB_ASSISTANT_NAVIGATION = [
@@ -308,7 +312,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                   return `sidebar-link sidebar-link--${item.tone} ${accountantWorkspace ? `sidebar-link--accountant-${item.key}` : ''} ${isMatch ? 'active' : ''}`
                 }}
               >
-                {labAssistantWorkspace ? <NavigationIcon moduleId={labNavigationIconModules[item.key]} /> : item.iconEmoji ? <span className="reference-nav-icon staff-sidebar-emoji" aria-hidden="true">{item.iconEmoji}</span> : <Icon aria-hidden="true" />}
+                {labAssistantWorkspace && labSidebarImageIcons[item.key] ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${item.key}`} src={labSidebarImageIcons[item.key]} alt="" /> : labAssistantWorkspace ? <NavigationIcon moduleId={labNavigationIconModules[item.key]} /> : item.iconEmoji ? <span className="reference-nav-icon staff-sidebar-emoji" aria-hidden="true">{item.iconEmoji}</span> : <Icon aria-hidden="true" />}
                 <span>{item.label}</span>
               </NavLink>
             </Fragment>

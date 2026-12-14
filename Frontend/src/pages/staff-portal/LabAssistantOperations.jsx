@@ -1,7 +1,10 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiAlertCircle, FiArrowRight, FiCalendar, FiCheckCircle, FiGrid, FiPackage, FiPlus, FiSearch, FiShield, FiTool } from 'react-icons/fi'
+import { FiAlertCircle, FiArrowRight, FiCalendar, FiCheckCircle, FiGrid, FiPackage, FiPlus, FiSearch, FiTool } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import labOperationsBanner from '../../assets/lab-operations-dashboard.png'
+import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
+import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
+import NavigationIcon from '../../config/NavigationIcon.jsx'
 import { labAssistantApi } from './labAssistantApi.js'
 import './lab-assistant-portal.css'
 import './lab-assistant-workflows.css'
@@ -15,14 +18,12 @@ const panels = {
   'practical-support': ['Practical Support', 'Prepare equipment and record session readiness.'],
   'safety-inspection': ['Safety Inspection', 'Review safety controls and record inspection observations.'],
 }
-const quickActionIcons = {
-  'my-laboratories': FiGrid,
-  'lab-timetable': FiCalendar,
-  'equipment-inventory': FiTool,
-  'maintenance-requests': FiAlertCircle,
-  'stock-management': FiPackage,
-  'practical-support': FiCheckCircle,
-  'safety-inspection': FiShield,
+const quickActionIconModules = {
+  'my-laboratories': 'workspace_academic_structure',
+  'lab-timetable': 'timetable',
+  'maintenance-requests': 'settings',
+  'stock-management': 'administration',
+  'practical-support': 'examinations',
 }
 
 const labDate = () => new Intl.DateTimeFormat('en-CA', {
@@ -111,9 +112,12 @@ function Dashboard({ data, employee }) {
       <header className="la-quick-actions-heading"><div><h2 id="la-quick-actions-title">Quick Actions</h2><p>Jump to your laboratory workspaces.</p></div></header>
       <div className="la-quick-actions-grid">
         {Object.entries(panels).map(([key, [label]]) => {
-          const Icon = quickActionIcons[key]
           return <Link className={`la-quick-action la-quick-action--${key}`} key={key} to={`/staff-portal/${key}`}>
-            <span className="la-quick-action__icon"><Icon aria-hidden="true" /></span>
+            <span className="la-quick-action__icon">{key === 'safety-inspection'
+              ? <img className="la-safety-inspection-icon" src={labSafetyInspectionIcon} alt="" />
+              : key === 'equipment-inventory'
+                ? <img className="la-equipment-inventory-icon" src={labEquipmentInventoryIcon} alt="" />
+                : <NavigationIcon moduleId={quickActionIconModules[key]} />}</span>
             <strong>{label}</strong><FiArrowRight className="la-quick-action__arrow" aria-hidden="true" />
           </Link>
         })}
