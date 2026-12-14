@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FiAlertTriangle, FiBell, FiCalendar, FiCheck, FiClock, FiMail, FiPaperclip, FiSearch, FiShield, FiStar, FiTool, FiUser, FiX } from 'react-icons/fi'
 import { announcementsApi } from '../../api/apiEndpoints'
+import AnnouncementPdfDownload from '../../components/AnnouncementPdfDownload'
 import { getAccessToken } from '../../auth/auth'
 import './staff-notices.css'
 
@@ -38,6 +39,8 @@ const mapNotice = row => {
     holidaySpan,
     referenceNo: row.referenceNo || '',
     attachment: row.referenceNo ? `Circular ${row.referenceNo}` : '',
+    pdfAttachment: row.pdfAttachment,
+    collegeId: row.collegeId,
     summary: String(row.description || '').slice(0, 180),
     body: row.description || '',
     pinned: Boolean(row.isImportant),
@@ -197,6 +200,7 @@ export default function StaffNotices() {
             <div className="nt-meta"><span><FiUser /> {open.author}</span><span><FiCalendar /> Published {open.date}</span><span>{open.audience}</span>{open.holidaySpan && <span>{open.holidaySpan}</span>}</div>
             <p className="nt-body">{open.body}</p>
             {open.attachment && <p className="nt-file-info"><FiPaperclip /> {open.attachment}</p>}
+            <AnnouncementPdfDownload id={open.id} collegeId={open.collegeId} file={open.pdfAttachment} />
             <div className="nt-actions"><button type="button" onClick={() => setOpen(null)}>Close</button></div>
           </div>
         </div>

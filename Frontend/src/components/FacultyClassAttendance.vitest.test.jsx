@@ -1,5 +1,5 @@
 import {beforeEach,afterEach,test,expect,vi} from 'vitest'
-import {render,screen,fireEvent,cleanup} from '@testing-library/react'
+import {render,screen,fireEvent,cleanup,within} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
 import FacultyAttendance from '../pages/portals/FacultyAttendance'
 import {teachingService} from '../services/portals/teachingService'
@@ -28,6 +28,18 @@ test('class register loads live assigned students, requires review and retains m
  const assignment={id:'20',collegeId:7,academicYearId:4,branchId:3,semesterId:2,sectionId:5,subjectId:8,subjectName:'Programming'}
  teachingService.getSessions.mockResolvedValue([]);teachingService.getSessionHistory.mockResolvedValue([]);teachingService.getClassRoster.mockResolvedValue([{studentId:10,name:'Live student'}]);teachingService.saveAttendance.mockRejectedValueOnce(Error('Mark offline')).mockResolvedValue({})
  render(<MemoryRouter initialEntries={['/?assignment=20&date=2026-01-10']}><FacultyAttendance data={{assignments:[assignment]}}/></MemoryRouter>);await screen.findByText('Live student');fireEvent.click(screen.getByRole('button',{name:'Mark All Present'}));fireEvent.click(screen.getByRole('button',{name:'Review & Submit Attendance'}));expect(teachingService.saveAttendance).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Confirm & Submit'}));await screen.findByText('Mark offline');fireEvent.click(screen.getByRole('button',{name:'Confirm & Submit'}));await screen.findByText(/submitted successfully/);expect(teachingService.saveAttendance).toHaveBeenLastCalledWith(expect.objectContaining({records:[{studentId:10,attendanceStatus:'PRESENT',remarks:null}]}))
+})
+
+test('student status controls omit On leave and center the Late option',async()=>{
+ const assignment={id:'20',collegeId:7,academicYearId:4,branchId:3,semesterId:2,sectionId:5,subjectId:8,subjectName:'Programming'}
+ teachingService.getSessions.mockResolvedValue([]);teachingService.getSessionHistory.mockResolvedValue([]);teachingService.getClassRoster.mockResolvedValue([{studentId:10,name:'Live student'}])
+ render(<MemoryRouter initialEntries={['/?assignment=20&date=2026-01-10']}><FacultyAttendance data={{assignments:[assignment]}}/></MemoryRouter>)
+ await screen.findByText('Live student')
+ const group=screen.getByRole('group',{name:'Attendance for Live student'})
+ const buttons=within(group).getAllByRole('button')
+ expect(buttons.map(button=>button.textContent.trim())).toEqual(['Present','Absent','Late'])
+ expect(within(group).getByRole('button',{name:'Late'}).className).toContain('fa-toggle-btn--centered')
+ expect(Array.from(screen.getByRole('combobox',{name:'Bulk attendance status'}).options).map(option=>option.textContent)).not.toContain('On leave')
 })
 
 test('readonly faculty can inspect live history but cannot reopen a completed register',async()=>{

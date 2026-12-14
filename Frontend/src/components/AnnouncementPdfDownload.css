@@ -1,0 +1,17 @@
+.announcement-pdf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-block: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  font-size: 13px;
+}
+.announcement-pdf__file { display: flex; align-items: center; gap: 8px; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.announcement-pdf__file svg { flex: none; color: var(--brand); }
+.announcement-pdf button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-primary); font: inherit; cursor: pointer; }
+.announcement-pdf button:disabled { opacity: .65; cursor: wait; }
+.announcement-pdf p { width: 100%; margin: 0; color: var(--danger); }

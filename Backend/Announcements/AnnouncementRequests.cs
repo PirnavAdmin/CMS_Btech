@@ -23,6 +23,7 @@ public sealed class SaveAnnouncementRequest
     public DateTime? PublishedOn { get; set; }
     public DateTime? ValidTill { get; set; }
     public string? Status { get; set; }
+    public bool RemovePdf { get; set; }
 }
 
 public sealed class AnnouncementStatusRequest
