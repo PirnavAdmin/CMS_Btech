@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FiPlus, FiX, FiSearch } from 'react-icons/fi';
 import { facultyLeaveApi } from '../../api/apiEndpoints.js';
 import './staff-leave.css';
@@ -62,7 +62,7 @@ function validateLeaveForm(form, entitlements, today = todayIso(), requests = []
   return { selected, errors };
 }
 
-export default function StaffLeave() {
+export default function StaffLeave({ embedded = false, onSummary }) {
   const [requests, setRequests] = useState([]);
   const [balances, setBalances] = useState([]);
   const [entitlements, setEntitlements] = useState([]);
@@ -106,9 +106,12 @@ export default function StaffLeave() {
   }, [revision]);
 
   useEffect(() => {
-    if (selectedBalanceKey && !balances.some(row => entitlementKey(row) === selectedBalanceKey && row.left > 0)) {
-      setSelectedBalanceKey('');
-    }
+    const selectedIsAvailable = balances.some(row => entitlementKey(row) === selectedBalanceKey && row.left > 0);
+    if (selectedIsAvailable) return;
+    // Start with the first available leave type so Apply Leave is ready after
+    // balances load; staff can still choose another type from the table.
+    const firstAvailable = balances.find(row => row.left > 0);
+    setSelectedBalanceKey(firstAvailable ? entitlementKey(firstAvailable) : '');
   }, [balances, selectedBalanceKey]);
 
   useEffect(() => {
@@ -135,6 +138,16 @@ export default function StaffLeave() {
   const visible = requests.filter(row => (fStatus === "All" || row.status === fStatus)
     && row.from.startsWith(fYear) && row.reason.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => b.applied.localeCompare(a.applied));
+  const leaveSummary = useMemo(() => balances.reduce((summary, row) => ({
+    total: summary.total + row.total,
+    used: summary.used + row.used,
+    pending: summary.pending + row.pending,
+    available: summary.available + row.left,
+  }), { total: 0, used: 0, pending: 0, available: 0 }), [balances]);
+  useEffect(() => {
+    if (!onSummary) return;
+    onSummary(loading || loadError ? null : { ...leaveSummary, requests: requests.length });
+  }, [leaveSummary, loadError, loading, onSummary, requests.length]);
 
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }));
   const selectedBalance = balances.find(row => entitlementKey(row) === selectedBalanceKey && row.left > 0) || null;
@@ -197,9 +210,9 @@ export default function StaffLeave() {
   };
 
   return (
-    <div className="sl-root">
-      <div className="sl-head">
-        <div>
+    <div className={`sl-root${embedded ? ' sl-root--embedded' : ''}`}>
+      {!embedded && <div className="sl-head">
+        <div className="sl-heading-copy">
           <p className="sl-eyebrow">DIGITAL CAMPUS / NON-TEACHING STAFF</p>
           <h1>Leave Management</h1>
           <p className="sl-sub">View leave balances and apply for leave.</p>
@@ -208,12 +221,19 @@ export default function StaffLeave() {
           {selectedBalance && <span className="sl-selected-leave" aria-live="polite">Selected: {selectedBalance.type}</span>}
           <button className="sl-primary sl-apply-button" type="button" disabled={loading || Boolean(loadError) || !selectedBalance} onClick={openApplication}><FiPlus aria-hidden="true" /> Apply Leave</button>
         </div>
-      </div>
+      </div>}
 
       {loadError && <div className="sl-alert" role="alert"><span>{loadError}</span><button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></div>}
       {loading && <p className="sl-loading" role="status">Loading leave records…</p>}
       <section className="sl-balance-container" aria-labelledby="sl-balance-title">
-        <div className="sl-section-heading"><div><h2 id="sl-balance-title">Leave balance</h2><p>Available days reflect approved and pending requests.</p></div><span>{balances.length} leave types</span></div>
+        <div className="sl-section-heading"><div><h2 id="sl-balance-title">Leave Balance</h2><p>Available days reflect approved and pending requests.</p></div><span>{balances.length} leave types</span></div>
+        {!embedded && <div className="sl-summary-grid" aria-label="Leave balance summary">
+          {[['Total leave', leaveSummary.total, 'total'], ['Used leave', leaveSummary.used, 'used'],
+            ['Pending leave', leaveSummary.pending, 'pending'], ['Available leave', leaveSummary.available, 'available']]
+            .map(([label, value, tone]) => <article className={`sl-summary-card sl-summary-card--${tone}`} key={label}>
+              <span>{label}</span><strong>{loading || loadError ? '—' : value}</strong>
+            </article>)}
+        </div>}
         <div className="sl-balance-table-wrap">
           <table className="sl-balance-table">
             <thead><tr><th scope="col">Select</th><th scope="col">Leave Type</th><th scope="col">Used</th><th scope="col">Pending</th><th scope="col">Total</th><th scope="col">Available</th></tr></thead>
@@ -236,7 +256,14 @@ export default function StaffLeave() {
           <div className="sl-card sl-history-card">
             <div className="sl-toolbar">
               <div className="sl-history-heading">
-                <h2>Leave history</h2>
+                <div className="sl-history-title">
+                  <h2>Leave History</h2>
+                  <span className="sl-request-count">Showing {visible.length} of {requests.length} requests</span>
+                </div>
+                {embedded && <div className="sl-history-actions">
+                  {selectedBalance && <span className="sl-selected-leave" aria-live="polite">Selected: {selectedBalance.type}</span>}
+                  <button className="sl-primary sl-apply-button" type="button" disabled={loading || Boolean(loadError) || !selectedBalance} onClick={openApplication}><FiPlus aria-hidden="true" /> Apply Leave</button>
+                </div>}
               </div>
               <div className="sl-filters">
                 <label className="sl-search"><FiSearch aria-hidden="true" />

@@ -21,7 +21,9 @@ const extraModules = {
 }
 const icons = STAFF_NAVIGATION
 const accountantDemoKeys = new Set(['student-accounts', 'expenses', 'procurement', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'])
-const labOperationKeys = new Set(['dashboard', 'duty-roster', ...LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key)
+const labAttendanceLeave = { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
+  path: '/staff-portal/attendance-leave', desc: 'Review your attendance, balances and leave requests.' }
+const labOperationKeys = new Set(['dashboard', ...LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key)
   .filter(key => key !== 'documents' && key !== 'notices')])
 
 export const isLabStaff = identity => isLabAssistantIdentity(identity.designation, identity.assignedRole)
@@ -60,12 +62,25 @@ export function getStaffEmployeeIdentity() {
 
 export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) {
   const labStaff = isLabStaff(identity)
+  if (labStaff) {
+    const permissions = identity.permissions
+    if (!Array.isArray(permissions) || !permissions.length) return LAB_ASSISTANT_NAVIGATION
+    const allowed = new Set(permissions
+      .filter(item => item?.view !== false && item?.canView !== false)
+      .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
+    return LAB_ASSISTANT_NAVIGATION.filter(item => item.key === 'dashboard'
+      || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+      || item.key === 'attendance-leave' && (allowed.has('my-attendance') || allowed.has('leave') || allowed.has('faculty_attendance') || allowed.has('faculty_leaves'))
+      || allowed.has('lab_operations') && labOperationKeys.has(item.key))
+  }
   const group = labStaff
-    ? { keys: LAB_ASSISTANT_NAVIGATION.slice(5).map(item => item.key) }
+    ? { keys: LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key) }
     : isAccountantStaff(identity)
       ? designationGroups.find(item => item.match.test('Accountant'))
       : designationGroups.find(item => item.match.test(`${identity.designation || ''} ${identity.assignedRole || ''}`))
-  const common = isAccountantStaff(identity) ? STAFF_NAVIGATION.slice(0, 2) : group?.keys?.includes('attendance-leave') ? STAFF_NAVIGATION.slice(0, 2) : STAFF_NAVIGATION.slice(0, 4)
+  const common = labStaff ? [STAFF_NAVIGATION[0], STAFF_NAVIGATION[1], labAttendanceLeave]
+    : isAccountantStaff(identity) ? STAFF_NAVIGATION.slice(0, 2)
+      : group?.keys?.includes('attendance-leave') ? STAFF_NAVIGATION.slice(0, 2) : STAFF_NAVIGATION.slice(0, 4)
   const keys = new Set(group?.keys || ['tasks', 'notices', 'meetings-events', 'documents'])
   let items = [...common, ...STAFF_NAVIGATION.filter(item => item.key === 'duty-roster' && labStaff), ...Array.from(keys, key => STAFF_NAVIGATION.find(item => item.key === key)).filter(Boolean)]
   for (const key of keys) {
@@ -74,6 +89,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
     const base = icons.find(item => item.key === (key.includes('maintenance') ? 'tasks' : key.includes('inventory') || key.includes('assets') ? 'documents' : 'tasks'))
     items.push({ ...base, key, label, desc, path: `/staff-portal/${key}` })
   }
+  items = [...new Map(items.map(item => [item.key, item])).values()]
   const permissions = identity.permissions
   if (Array.isArray(permissions) && permissions.length) {
     const allowed = new Set(permissions
@@ -84,6 +100,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
       || (item.key === 'my-attendance' && allowed.has('faculty_attendance'))
       || (item.key === 'leave' && allowed.has('faculty_leaves'))
       || (item.key === 'attendance-leave' && (allowed.has('faculty_attendance') || allowed.has('faculty_leaves') || allowed.has('my-attendance') || allowed.has('leave')))
+      || (item.key === 'attendance-leave' && labStaff && (allowed.has('my-attendance') || allowed.has('leave')))
       || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key)))
   }
   if (isAccountantStaff(identity)) {

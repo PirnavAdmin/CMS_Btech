@@ -15,7 +15,7 @@ vi.mock('../../components/SearchableSelect',()=>({default:({label,value,options,
 const masters={years:[{id:'1',name:'2026-27'}],courses:[{id:'2',name:'B.Tech',durationYears:4},{id:'3',name:'M.Tech'}],branches:[{id:'4',courseId:'2',name:'CSE'},{id:'5',courseId:'3',name:'ECE'},{id:'7',courseId:'2',name:'IT'}],semesters:[{id:'6',courseId:'2',branchId:'4',academicYearId:'1',name:'Semester 3'}],batchScopes:[{courseId:'2',branchId:'4',academicYearId:'1',batch:'2025-2029'}]}
 const types=[{id:8,code:'TUITION',name:'Tuition Fee'},{id:9,code:'LIBRARY',name:'Library Fee'}]
 const students=[{collegeId:9,academicYearId:1,courseId:2,branchId:4,batch:'2025-2029',admissionQuota:'Management',studentCategory:'General'}]
-const semester = (overrides = {}) => ({collegeId:9,academicYearId:1,courseId:2,branchId:4,semesterId:310,semesterName:'Semester 1',status:1,isArchived:0,...overrides})
+const semester = (overrides = {}) => ({collegeId:9,academicYearId:1,courseId:2,branchId:4,semesterId:310,semesterName:'Semester 1',status:1,isArchived:0,startDate:'2026-06-01T00:00:00',endDate:'2027-05-31T00:00:00',...overrides})
 beforeEach(()=>{vi.clearAllMocks();getSemesters.mockResolvedValue({data:{success:true,data:[semester(),semester({semesterId:311,semesterName:'Inactive semester',status:0}),semester({semesterId:312,semesterName:'Archived semester',isArchived:1})]}});access.write=true;feeConfigurationApi.categories.mockResolvedValue(types);academicFeePlanApi.list.mockResolvedValue([]);academicFeePlanApi.create.mockImplementation(async body=>({...body,feeStructureId:101,revision:1,status:'DRAFT'}));academicFeePlanApi.submit.mockImplementation(async id=>({feeStructureId:id,revision:2,status:'SUBMITTED'}))})
 afterEach(cleanup)
 const choose=(label,value)=>fireEvent.change(screen.getByLabelText(label),{target:{value}})
@@ -23,7 +23,78 @@ function mount(props={}){return render(<MemoryRouter><FeeStructureWizard value={
 async function scope(){await waitFor(()=>expect(screen.getByLabelText('Course *').disabled).toBe(false));choose('Course *','2');await waitFor(()=>expect(screen.getByLabelText('Branch *').disabled).toBe(false));choose('Branch *','4');await waitFor(()=>expect(screen.getByLabelText('Admission Batch *').disabled).toBe(false));await waitFor(()=>expect(screen.getByLabelText('Admission Batch *').value).toBe('2026-2030'));choose('Admission Batch *','2025-2029');await waitFor(()=>expect(screen.getByLabelText('Fee Plan Name *').value).toContain('2026-27'))}
 async function breakdown({annual=false}={}){await scope();if(annual) choose('Fee Applicability Period *','Yearly');else {await screen.findByRole('option',{name:'Semester 1'});choose('Applicable Semester *','310')} fireEvent.click(screen.getByRole('button',{name:/Continue/}));await waitFor(()=>expect(screen.getByLabelText('Fee Type').closest('section').hidden).toBe(false));choose('Admission Quota','Management');choose('Student Category','General');}
 function component(id,name,amount){choose('Fee Type',String(id));fireEvent.click(screen.getByRole('button',{name:'Add Component'}));choose(name+' amount',amount)}
-async function schedule(){fireEvent.click(screen.getByRole('button',{name:/Continue/}));await waitFor(()=>expect(screen.getByLabelText('Effective From *').closest('section').hidden).toBe(false));choose('Due Date *','2026-07-01');choose('Effective From *','2026-06-01');choose('Effective To *','2027-05-31')}
+async function schedule() {
+  fireEvent.click(screen.getByRole('button', { name: /Continue/ }))
+  await waitFor(() => expect(screen.getByLabelText('Effective From *').closest('section').hidden).toBe(false))
+  choose('Due Date *', '2026-07-01')
+  if (!screen.getByLabelText('Effective From *').readOnly) {
+    choose('Effective From *', '2026-06-01')
+    choose('Effective To *', '2027-05-31')
+  }
+}
+
+test('missing or reversed annual validity dates direct the user to the field and block saving', async () => {
+  mount()
+  await breakdown({ annual: true })
+  component(8, 'Tuition Fee', '5000')
+  fireEvent.click(screen.getByRole('button', { name: /Continue/ }))
+  choose('Due Date *', '2026-07-01')
+  const validity = screen.getByRole('group', { name: 'Plan Validity' })
+  const from = within(validity).getByLabelText('Effective From *')
+  const to = within(validity).getByLabelText('Effective To *')
+  fireEvent.click(screen.getByRole('button', { name: /Continue/ }))
+  expect(screen.getByRole('alert').textContent).toContain('Effective From')
+  expect(document.activeElement).toBe(from)
+  choose('Effective From *', '2026-06-01')
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  expect(screen.getByRole('alert').textContent).toContain('Effective To')
+  expect(document.activeElement).toBe(to)
+  choose('Effective To *', '2026-05-31')
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  expect(screen.getByRole('alert').textContent).toContain('Effective To cannot precede Effective From.')
+  expect(academicFeePlanApi.create).not.toHaveBeenCalled()
+  choose('Effective To *', '2027-05-31')
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  await waitFor(() => expect(academicFeePlanApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    effectiveFrom: '2026-06-01', effectiveTo: '2027-05-31', dueDate: '2026-07-01'
+  })))
+}, 10000)
+
+test('semester validity follows the selection and is used to validate and save payment dates', async () => {
+  getSemesters.mockResolvedValueOnce({ data: { data: [
+    semester(), semester({ semesterId: 320, semesterName: 'Semester 2', startDate: '2027-01-01', endDate: '2027-06-30' }),
+  ] } })
+  mount()
+  await breakdown()
+  component(8, 'Tuition Fee', '5000')
+  await schedule()
+  expect(screen.getByLabelText('Effective From *').value).toBe('2026-06-01')
+  expect(screen.getByLabelText('Effective To *').readOnly).toBe(true)
+  fireEvent.click(screen.getByRole('tab', { name: 'Academic Configuration' }))
+  choose('Applicable Semester *', '320')
+  fireEvent.click(screen.getByRole('tab', { name: 'Payment Schedule' }))
+  expect(screen.getByLabelText('Effective From *').value).toBe('2027-01-01')
+  expect(screen.getByLabelText('Effective To *').value).toBe('2027-06-30')
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  expect(screen.getByRole('alert').textContent).toContain('within the effective period')
+  expect(academicFeePlanApi.create).not.toHaveBeenCalled()
+  choose('Due Date *', '2027-01-15')
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  await waitFor(() => expect(academicFeePlanApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    semesterId: 320, effectiveFrom: '2027-01-01', effectiveTo: '2027-06-30', dueDate: '2027-01-15',
+  })))
+})
+
+test('a semester without configured dates requires correction in Semester Management', async () => {
+  getSemesters.mockResolvedValueOnce({ data: { data: [semester({ endDate: null })] } })
+  mount()
+  await scope()
+  await screen.findByRole('option', { name: 'Semester 1' })
+  choose('Applicable Semester *', '310')
+  fireEvent.click(screen.getByRole('button', { name: /Continue/ }))
+  expect(screen.getByRole('alert').textContent).toContain('Semester Management')
+  expect(academicFeePlanApi.create).not.toHaveBeenCalled()
+})
 
 
 test('four-step workflow uses eligible semester IDs and has no copy-default controls',async()=>{mount();await breakdown();expect(screen.getAllByRole('tab')).toHaveLength(4);expect(screen.getByLabelText('Applicable Semester *').value).toBe('310');expect(screen.queryByText('Inactive semester')).toBeNull();expect(screen.queryByText('Archived semester')).toBeNull();expect(getSemesters).toHaveBeenCalledWith({collegeId:9,academicYearId:1,courseId:2,branchId:4,status:1});expect(screen.queryByText('Copy Default')).toBeNull();expect(screen.getByLabelText('Admission Quota').textContent).not.toContain('All quotas')});

@@ -31,8 +31,13 @@ public sealed class AdminUsersController : ControllerBase
         if (collegeId is <= 0 || pageNumber < 1 || pageSize < 1 || pageSize > 200)
             return BadRequest(new { success = false, message = "Use a positive collegeId/pageNumber and pageSize between 1 and 200." });
 
-        await using var connection = new MySqlConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        // Super Admin can select any organization. Resolve the tenant database
+        // from the requested collegeId instead of relying on the current request
+        // tenant context, which may still point to the previously selected college.
+        var tenantConnections = HttpContext.RequestServices
+            .GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>();
+        await using var connection = await tenantConnections
+            .OpenConnectionForCollegeAsync(collegeId!.Value, cancellationToken);
         var parameters = new
         {
             collegeId, search = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%",

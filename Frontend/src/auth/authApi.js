@@ -22,7 +22,7 @@ export class AuthRequestError extends Error {
   }
 }
 
-const DEFAULT_API_BASE_URL ='https://volumes-victor-exceptional-continuity.trycloudflare.com'
+const DEFAULT_API_BASE_URL ='https://converted-lands-tariff-nose.trycloudflare.com'
 const registrationBaseUrl = String(import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL)).replace(/\/+$/, '')
 const registrationEndpoint = import.meta.env.VITE_REGISTRATION_API_URL || (registrationBaseUrl ? `${registrationBaseUrl}/api/v1/access-requests` : import.meta.env.DEV ? '/api/v1/access-requests' : '')
 const otpApiBaseUrl = (import.meta.env.DEV ? '' : (import.meta.env.VITE_OTP_API_URL || import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL)).replace(/\/+$/, '')

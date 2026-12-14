@@ -125,12 +125,12 @@
   flex-wrap: wrap;
   gap: 8px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .faculty-breadcrumb-brand {
-  color: var(--brand);
-  font-weight: 750;
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 .faculty-breadcrumbs a {
@@ -138,9 +138,13 @@
   text-decoration: none;
 }
 
-.faculty-breadcrumbs a:hover,
+.faculty-breadcrumbs a:hover {
+  color: var(--brand);
+}
+
 .faculty-breadcrumb-current {
   color: var(--brand);
+  font-weight: 750;
 }
 
 .faculty-breadcrumb-sep {

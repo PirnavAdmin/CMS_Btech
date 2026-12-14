@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiAlertCircle, FiArrowRight, FiCalendar, FiCheckCircle, FiGrid, FiPackage, FiPlus, FiSearch, FiTool } from 'react-icons/fi'
+import { FiAlertCircle, FiArrowRight, FiCalendar, FiCheckCircle, FiGrid, FiPackage, FiPlus, FiSearch, FiShield, FiTool } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { labAssistantApi } from './labAssistantApi.js'
 import './lab-assistant-portal.css'
@@ -14,6 +14,15 @@ const panels = {
   'practical-support': ['Practical Support', 'Prepare equipment and record session readiness.'],
   'safety-inspection': ['Safety Inspection', 'Review safety controls and record inspection observations.'],
 }
+const quickActionIcons = {
+  'my-laboratories': FiGrid,
+  'lab-timetable': FiCalendar,
+  'equipment-inventory': FiTool,
+  'maintenance-requests': FiAlertCircle,
+  'stock-management': FiPackage,
+  'practical-support': FiCheckCircle,
+  'safety-inspection': FiShield,
+}
 
 const labDate = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -27,7 +36,6 @@ const weekStart = value => {
 const photoTypes = 'image/jpeg,image/png'
 const initialIssue = { equipmentId: '', priority: 'Medium', description: '', photo: null }
 const initialStock = { id: '', quantity: '1', reason: '' }
-const emptyEquipment = { name: '', assetCode: '', brand: '', model: '', serial: '', quantity: '1', classroomId: '', condition: 'Good', availability: 'Available', purchaseDate: '', description: '' }
 
 function Status({ value }) {
   return <span className={`la-status ${String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{value}</span>
@@ -43,7 +51,7 @@ function Records({ title, rows, columns, rowKey = row => row.id, action, empty =
     <header className="la-records-header"><h2>{title}</h2><span className="la-record-count">{rows.length} records</span></header>
     <div className="la-table-wrap"><table className="la-table">
       <thead><tr>{columns.map(([label]) => <th key={label}>{label}</th>)}{action && <th>Actions</th>}</tr></thead>
-      <tbody>{visibleRows.map(row => <tr key={rowKey(row)}>
+      <tbody>{visibleRows.map(row => <tr key={rowKey(row)} className={row.date === labDate() ? 'la-row-today' : undefined}>
         {columns.map(([label, value]) => <td key={label}>{typeof value === 'function' ? value(row) : row[value] ?? '—'}</td>)}
         {action && <td>{action(row)}</td>}
       </tr>)}</tbody>
@@ -58,6 +66,13 @@ function Records({ title, rows, columns, rowKey = row => row.id, action, empty =
 }
 
 const statusCell = row => <Status value={row.status} />
+function SummaryCards({ items }) {
+  return <section className="la-section-metrics" aria-label="Section summary">
+    {items.map(([label, value, tone]) => <article className={`la-section-metric la-section-metric--${tone}`} key={label}>
+      <span>{label}</span><strong>{value}</strong>
+    </article>)}
+  </section>
+}
 const timetableColumns = [
   ['Day', 'day'], ['Session', 'time'], ['Subject', 'subject'], ['Batch', 'batch'],
   ['Faculty', 'faculty'], ['Laboratory', 'lab'], ['Students', 'students'], ['Status', statusCell],
@@ -90,9 +105,17 @@ function Dashboard({ data, employee }) {
       <Records title="Low-stock alerts" rows={lowStock}
         columns={[[ 'Consumable', 'item' ], [ 'Available', 'available' ], [ 'Minimum', 'minimum' ]]} />
     </div>
-    <section className="la-shortcuts la-card" aria-label={`${employee?.department || 'Laboratory'} workspace`}>
-      <h2>Workspace</h2>
-      {Object.entries(panels).map(([key, [label]]) => <Link key={key} to={`/staff-portal/${key}`}><span>{label}</span><FiArrowRight /></Link>)}
+    <section className="la-shortcuts la-card" aria-labelledby="la-quick-actions-title">
+      <header className="la-quick-actions-heading"><div><h2 id="la-quick-actions-title">Quick Actions</h2><p>Jump to your laboratory workspaces.</p></div></header>
+      <div className="la-quick-actions-grid">
+        {Object.entries(panels).map(([key, [label]]) => {
+          const Icon = quickActionIcons[key]
+          return <Link className={`la-quick-action la-quick-action--${key}`} key={key} to={`/staff-portal/${key}`}>
+            <span className="la-quick-action__icon"><Icon aria-hidden="true" /></span>
+            <strong>{label}</strong><FiArrowRight className="la-quick-action__arrow" aria-hidden="true" />
+          </Link>
+        })}
+      </div>
     </section>
   </>
 }
@@ -114,11 +137,11 @@ export default function LabAssistantOperations({ screen, employee }) {
   const writing = useRef(false)
   const [revision, setRevision] = useState(0)
   const [issue, setIssue] = useState(null)
-  const [equipmentDraft, setEquipmentDraft] = useState(null)
-  const [equipmentErrors, setEquipmentErrors] = useState({})
   const [issueContext, setIssueContext] = useState('')
+  const [showEquipmentAddInfo, setShowEquipmentAddInfo] = useState(false)
   const [stockRequest, setStockRequest] = useState(null)
   const [selectedLab, setSelectedLab] = useState(null)
+  const [laboratoriesView, setLaboratoriesView] = useState('laboratories')
   const [inspectionLab, setInspectionLab] = useState('')
   const [inspectionPeriod, setInspectionPeriod] = useState('Daily')
   const [inspectionDraft, setInspectionDraft] = useState({})
@@ -126,15 +149,13 @@ export default function LabAssistantOperations({ screen, employee }) {
   const [inspectionPhotoRevision, setInspectionPhotoRevision] = useState(0)
   const [inspectionDetails, setInspectionDetails] = useState(null)
   const [remarks, setRemarks] = useState({})
-  const [timetableInfo, setTimetableInfo] = useState(false)
 
-  const timetable = screen === 'lab-timetable'
+  const timetable = screen === 'lab-timetable' || (screen === 'my-laboratories' && laboratoriesView === 'timetable')
   const date = timetable ? weekly ? weekStart(selectedDate) : selectedDate : today
   const days = timetable && weekly ? 5 : 1
   const workspaceKey = `${employee?.userId || ''}:${date}:${days}`
   const [loadedKey, setLoadedKey] = useState('')
   const workspace = loadedKey === workspaceKey ? data : null
-  console.log('LAB WORKSPACE:', data)
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
@@ -150,6 +171,13 @@ export default function LabAssistantOperations({ screen, employee }) {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [date, days, workspaceKey, revision])
+  useEffect(() => {
+    if (!['dashboard', 'lab-timetable', 'practical-support'].includes(screen)) return undefined
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') setRevision(value => value + 1)
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [screen])
 
   const rooms = useMemo(() => new Map((workspace?.laboratories || []).map(room => [String(room.id), room])), [workspace])
   const roomName = id => rooms.get(String(id))?.name || '—'
@@ -209,7 +237,16 @@ export default function LabAssistantOperations({ screen, employee }) {
   }
 
   const displayRows = rows => rows.filter(row => Object.values(row).join(' ').toLowerCase().includes(query.trim().toLowerCase())
-    && (!status || (row.status || row.availability) === status))
+    && (!status || [row.status, row.availability, row.condition].includes(status)))
+  const filterRows = {
+    'my-laboratories': workspace?.laboratories || [],
+    'equipment-inventory': workspace?.equipment || [],
+    'maintenance-requests': workspace?.maintenance || [],
+    'stock-management': [...(workspace?.stock || []), ...(workspace?.stockRequests || [])],
+    'safety-inspection': workspace?.safetyHistory || [],
+  }[screen] || []
+  const statusOptions = [...new Set(filterRows.map(row => row.status || row.availability || row.condition).filter(Boolean))]
+  const equipmentRows = workspace ? displayRows(workspace.equipment) : []
   const dashboard = screen === 'dashboard'
   const [title, description] = panels[screen] || [`Good day, ${employee?.name || 'Staff member'}`, 'Review your laboratory assignments, practical schedule, equipment, and safety activity.']
   const controlsDisabled = busy || loading || Boolean(loadError)
@@ -219,22 +256,18 @@ export default function LabAssistantOperations({ screen, employee }) {
       <div><p className="la-eyebrow">{employee?.department || 'Laboratory'}</p><h1>{title}</h1><p>{description}</p></div>
       {dashboard && <Link className="la-button" to="/staff-portal/my-laboratories">My laboratories <FiArrowRight /></Link>}
       {screen === 'practical-support' && <Link className="la-button" to="/staff-portal/lab-timetable"><FiCalendar /> View Lab Timetable</Link>}
-      {timetable && <button className="la-button" type="button" disabled={controlsDisabled} onClick={() => setTimetableInfo(true)}><FiPlus /> Add Timetable</button>}
-      {screen === 'equipment-inventory' && <div className="la-heading-actions"><button className="la-button la-button-secondary" type="button" disabled={controlsDisabled || !workspace?.equipment.length} onClick={() => setIssue(initialIssue)}><FiPlus /> Report issue</button><button className="la-button" type="button" disabled={controlsDisabled || !workspace?.laboratories.length} onClick={() => { setEquipmentErrors({}); setEquipmentDraft({ ...emptyEquipment, classroomId: String(workspace?.laboratories[0]?.id || '') }) }}><FiPlus /> Add Equipment</button></div>}
-      {screen === 'maintenance-requests' && <button className="la-button" type="button" disabled={controlsDisabled || !workspace?.equipment.length} onClick={() => setIssue(initialIssue)}><FiPlus /> Report issue</button>}
-      {screen === 'stock-management' && <button className="la-button" type="button" disabled={controlsDisabled || !workspace?.stock.length} onClick={() => setStockRequest(initialStock)}><FiPlus /> Request stock</button>}
+      {screen === 'equipment-inventory' && <div className="la-heading-actions">
+        <button className="la-button la-button-secondary" type="button" onClick={() => setShowEquipmentAddInfo(value => !value)}><FiPlus /> Add equipment</button>
+      </div>}
+      {screen === 'maintenance-requests' && <button className="la-button" type="button" disabled={controlsDisabled} onClick={() => setIssue(initialIssue)}><FiPlus /> Report issue</button>}
+      {screen === 'stock-management' && <button className="la-button" type="button" disabled={controlsDisabled} onClick={() => setStockRequest(initialStock)}><FiPlus /> Request stock</button>}
     </header>
 
     {loadError && <div className="la-timetable-error" role="alert"><p>{loadError}</p><button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></div>}
     {loading && <p role="status">Loading laboratory records…</p>}
     {actionError && <p className="la-timetable-error" role="alert">{actionError}</p>}
     {message && <p className="la-success" role="status">{message}</p>}
-
-    {timetableInfo && <dialog className="la-dialog la-timetable-dialog" open aria-labelledby="timetable-dialog-title">
-      <header><div><h2 id="timetable-dialog-title">Manual timetable entry</h2><p>Timetable management is not enabled for the Lab Incharge role.</p></div><button className="la-icon-button" type="button" aria-label="Close timetable information" onClick={() => setTimetableInfo(false)}>×</button></header>
-      <div className="la-timetable-api-note" role="status"><strong>Backend support is required to save this session.</strong><p>The current Lab Assistant API provides read-only dated occurrences. The available timetable entry create, update, and delete routes are restricted to administrator and HOD roles and accept recurring weekday and period-slot data. They cannot save the date, free-form times, status, student count, or remarks required here.</p><p>No session has been saved. The backend needs Lab Incharge authorized session CRUD routes with date-based payloads and conflict/capacity validation.</p></div>
-      <div className="la-form-actions"><button type="button" className="la-button" onClick={() => setTimetableInfo(false)}>Close</button></div>
-    </dialog>}
+      {showEquipmentAddInfo && screen === 'equipment-inventory' && <div className="la-info-note la-equipment-add-info" role="status"><span>The current equipment API does not support adding inventory records. Ask your college administrator to add equipment for your assigned laboratories.</span><button type="button" onClick={() => setShowEquipmentAddInfo(false)} aria-label="Dismiss equipment information">×</button></div>}
 
     {timetable && <div className="la-toolbar la-timetable-filters">
       <label>Date <input type="date" value={selectedDate} onChange={event => { if (event.target.value) setSelectedDate(event.target.value) }} /></label>
@@ -245,12 +278,10 @@ export default function LabAssistantOperations({ screen, employee }) {
 
     {workspace && <>
       {dashboard && <Dashboard data={workspace} employee={employee} />}
-      {['my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management'].includes(screen) && <div className="la-toolbar">
+      {['my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection'].includes(screen) && <div className="la-toolbar">
         <label className="la-search"><FiSearch /><input type="search" aria-label="Search records" placeholder="Search records…" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        {!timetable && <label className="la-filter">Status <select value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>
-          {[...new Set(({ 'my-laboratories': workspace.laboratories, 'equipment-inventory': workspace.equipment,
-            'maintenance-requests': workspace.maintenance, 'stock-management': workspace.stock }[screen] || []).map(row => row.status || row.availability).filter(Boolean))]
-            .map(value => <option key={value}>{value}</option>)}</select></label>}
+        {!timetable && statusOptions.length > 0 && <label className="la-filter">Status <select value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>
+          {statusOptions.map(value => <option key={value}>{value}</option>)}</select></label>}
       </div>}
 
       {issue && <form className="la-card la-form" onSubmit={event => {
@@ -259,47 +290,18 @@ export default function LabAssistantOperations({ screen, employee }) {
         runAction(() => labAssistantApi.maintenance(request), 'Maintenance request submitted.', () => { setIssue(null); setIssueContext('') })
       }}>
         <h2>Report equipment issue</h2>
+        {!workspace.equipment.length && <p className="la-prerequisite-note" role="status">No equipment is assigned to this laboratory yet. Ask your laboratory administrator to add equipment before submitting an issue report.</p>}
         {issueContext && <p className="la-form-note">{issueContext} will be included in the maintenance request description.</p>}
-        <div className="la-form-grid">
+        {workspace.equipment.length > 0 && <div className="la-form-grid">
           <label>Equipment <select required value={issue.equipmentId} onChange={event => setIssue({ ...issue, equipmentId: event.target.value })}>
             <option value="">Select equipment</option>{workspace.equipment.map(item => <option key={item.id} value={item.id}>{item.assetCode} · {item.name} · {item.location}</option>)}
           </select></label>
           <label>Priority <select value={issue.priority} onChange={event => setIssue({ ...issue, priority: event.target.value })}>{['Low', 'Medium', 'High', 'Critical'].map(value => <option key={value}>{value}</option>)}</select></label>
           <label>Issue photo <input type="file" accept={photoTypes} onChange={event => setIssue({ ...issue, photo: event.target.files?.[0] })} /></label>
           <label className="la-form-wide">Description <textarea required minLength={8} maxLength={2000} value={issue.description} onChange={event => setIssue({ ...issue, description: event.target.value })} /></label>
-        </div>
-        <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => { setIssue(null); setIssueContext('') }}>Cancel</button><button className="la-button" disabled={controlsDisabled}>Submit request</button></div>
+        </div>}
+        <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => { setIssue(null); setIssueContext('') }}>{workspace.equipment.length ? 'Cancel' : 'Close'}</button>{workspace.equipment.length > 0 && <button className="la-button" disabled={controlsDisabled || !issue.equipmentId || issue.description.trim().length < 8}>Submit request</button>}</div>
       </form>}
-
-      {equipmentDraft && <dialog className="la-dialog la-equipment-dialog" open aria-labelledby="equipment-dialog-title">
-        <header><div><h2 id="equipment-dialog-title">{equipmentDraft.id ? 'Edit equipment' : 'Add equipment'}</h2><p>Register equipment in one of your assigned laboratories.</p></div><button className="la-icon-button" type="button" aria-label="Close equipment form" onClick={() => setEquipmentDraft(null)}>×</button></header>
-        <form className="la-form" noValidate onSubmit={event => {
-          event.preventDefault()
-          const draft = equipmentDraft
-          const errors = {}
-          for (const [key, label] of [['name', 'Equipment Name'], ['assetCode', 'Asset ID'], ['classroomId', 'Laboratory'], ['condition', 'Equipment Condition'], ['availability', 'Availability']]) if (!String(draft[key] || '').trim()) errors[key] = `${label} is required.`
-          const quantity = Number(draft.quantity)
-          if (!Number.isInteger(quantity) || quantity < 1) errors.quantity = 'Quantity must be a positive whole number.'
-          const duplicate = workspace.equipment.some(row => String(row.assetCode || '').trim().toLowerCase() === draft.assetCode.trim().toLowerCase() && String(row.id) !== String(draft.id || ''))
-          if (duplicate) errors.assetCode = 'This Asset ID is already in use.'
-          setEquipmentErrors(errors)
-          if (Object.keys(errors).length) return
-          const payload = { name: draft.name.trim(), assetCode: draft.assetCode.trim(), brand: draft.brand.trim(), model: draft.model.trim(), serial: draft.serial.trim(), quantity, classroomId: Number(draft.classroomId), condition: draft.condition, availability: draft.availability, purchaseDate: draft.purchaseDate || null, description: draft.description.trim() || null }
-          runAction(() => draft.id ? labAssistantApi.updateEquipment(draft.id, payload) : labAssistantApi.createEquipment(payload), draft.id ? 'Equipment updated.' : 'Equipment saved.', () => { setEquipmentDraft(null); setEquipmentErrors({}) })
-        }}>
-          <div className="la-form-grid">
-            {[
-              ['name', 'Equipment Name', 'text'], ['assetCode', 'Asset ID', 'text'], ['brand', 'Brand', 'text'], ['model', 'Model', 'text'], ['serial', 'Serial Number', 'text'], ['quantity', 'Quantity', 'number'],
-            ].map(([key, label, type]) => <label key={key}>{label}{['name', 'assetCode', 'quantity'].includes(key) && <span aria-hidden="true"> *</span>}<input aria-label={label} type={type} min={type === 'number' ? '1' : undefined} step={type === 'number' ? '1' : undefined} value={equipmentDraft[key]} onChange={event => { setEquipmentDraft({ ...equipmentDraft, [key]: event.target.value }); setEquipmentErrors({ ...equipmentErrors, [key]: '' }) }} aria-invalid={Boolean(equipmentErrors[key])} />{equipmentErrors[key] && <small className="la-field-error">{equipmentErrors[key]}</small>}</label>)}
-            <label>Laboratory <span aria-hidden="true">*</span><select aria-label="Laboratory" value={equipmentDraft.classroomId} onChange={event => { setEquipmentDraft({ ...equipmentDraft, classroomId: event.target.value }); setEquipmentErrors({ ...equipmentErrors, classroomId: '' }) }}><option value="">Select laboratory</option>{workspace.laboratories.map(lab => <option key={lab.id} value={lab.id}>{lab.name}{lab.room ? ` · ${lab.room}` : ''}</option>)}</select>{equipmentErrors.classroomId && <small className="la-field-error">{equipmentErrors.classroomId}</small>}</label>
-            <label>Equipment Condition <span aria-hidden="true">*</span><select value={equipmentDraft.condition} onChange={event => setEquipmentDraft({ ...equipmentDraft, condition: event.target.value })}>{['Good', 'Needs Repair', 'Damaged', 'Under Maintenance'].map(value => <option key={value}>{value}</option>)}</select></label>
-            <label>Availability <span aria-hidden="true">*</span><select value={equipmentDraft.availability} onChange={event => setEquipmentDraft({ ...equipmentDraft, availability: event.target.value })}>{['Available', 'In Use', 'Unavailable'].map(value => <option key={value}>{value}</option>)}</select></label>
-            <label>Purchase Date<input type="date" value={equipmentDraft.purchaseDate} onChange={event => setEquipmentDraft({ ...equipmentDraft, purchaseDate: event.target.value })} /></label>
-            <label className="la-form-wide">Description<textarea maxLength={2000} value={equipmentDraft.description} onChange={event => setEquipmentDraft({ ...equipmentDraft, description: event.target.value })} /></label>
-          </div>
-          <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => setEquipmentDraft(null)}>Cancel</button><button className="la-button" disabled={busy}>{equipmentDraft.id ? 'Save Changes' : 'Save Equipment'}</button></div>
-        </form>
-      </dialog>}
 
       {stockRequest && <form className="la-card la-form" onSubmit={event => {
         event.preventDefault()
@@ -307,49 +309,84 @@ export default function LabAssistantOperations({ screen, employee }) {
           'Stock request submitted.', () => setStockRequest(null))
       }}>
         <h2>Request consumables</h2>
-        <div className="la-form-grid">
+        {!workspace.stock.length && <p className="la-stock-request-empty" role="status">No consumable items are configured for this laboratory yet. Ask your laboratory administrator to add an item to inventory; you can submit a replenishment request once it appears here.</p>}
+        {workspace.stock.length > 0 && <div className="la-form-grid">
           <label>Stock item <select required value={stockRequest.id} onChange={event => setStockRequest({ ...stockRequest, id: event.target.value })}><option value="">Select an item</option>
             {workspace.stock.map(item => <option key={item.id} value={item.id}>{item.item} · {roomName(item.classroomId)}</option>)}</select></label>
           <label>Quantity <input required type="number" min="1" max="100000" step="1" value={stockRequest.quantity} onChange={event => setStockRequest({ ...stockRequest, quantity: event.target.value })} /></label>
           <label className="la-form-wide">Reason <textarea required minLength={5} maxLength={1000} value={stockRequest.reason} onChange={event => setStockRequest({ ...stockRequest, reason: event.target.value })} /></label>
-        </div>
-        <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => setStockRequest(null)}>Cancel</button><button className="la-button" disabled={controlsDisabled}>Submit request</button></div>
+        </div>}
+        <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => setStockRequest(null)}>{workspace.stock.length ? 'Cancel' : 'Close'}</button>{workspace.stock.length > 0 && <button className="la-button" disabled={controlsDisabled || !stockRequest.id || !Number.isInteger(Number(stockRequest.quantity)) || Number(stockRequest.quantity) < 1 || Number(stockRequest.quantity) > 100000 || stockRequest.reason.trim().length < 5}>Submit request</button>}</div>
       </form>}
 
-      {screen === 'my-laboratories' && <Records title={title} rows={displayRows(workspace.laboratories)}
-        columns={[[ 'Laboratory', 'name' ], [ 'Block', 'block' ], [ 'Floor', 'floor' ], [ 'Room', 'room' ], [ 'Capacity', 'capacity' ], [ 'Availability', row => <Status value={row.availability} /> ]]}
-        empty="No assigned laboratories match this view."
-        action={row => <button type="button" className="la-text-button" onClick={() => setSelectedLab(row)}>View details</button>} />}
+      {screen === 'my-laboratories' && <>
+        <div className="la-laboratories-tabs" role="tablist" aria-label="Laboratories page views">
+          <button type="button" role="tab" aria-selected={laboratoriesView === 'laboratories'} className={laboratoriesView === 'laboratories' ? 'is-active' : ''} onClick={() => setLaboratoriesView('laboratories')}><FiGrid aria-hidden="true" /> My Laboratories</button>
+          <button type="button" role="tab" aria-selected={laboratoriesView === 'timetable'} className={laboratoriesView === 'timetable' ? 'is-active' : ''} onClick={() => setLaboratoriesView('timetable')}><FiCalendar aria-hidden="true" /> Timetable</button>
+        </div>
+        {laboratoriesView === 'laboratories' && <Records title={title} rows={displayRows(workspace.laboratories)}
+          columns={[[ 'Laboratory', 'name' ], [ 'Block', 'block' ], [ 'Floor', 'floor' ], [ 'Room', 'room' ], [ 'Capacity', 'capacity' ], [ 'Availability', row => <Status value={row.availability} /> ]]}
+          empty="No assigned laboratories match this view."
+          action={row => <button type="button" className="la-text-button" onClick={() => setSelectedLab(row)}>View details</button>} />}
+      </>}
       {timetable && (() => {
         const sessions = orderedSessions(displayRows(workspace.timetable).filter(row => (!labFilter || String(row.classroomId) === labFilter) && (!facultyFilter || row.faculty === facultyFilter)))
         const columns = [['Day', 'day'], ['Date', row => displayDate(row.date)], ['Session Time', 'time'], ['Subject', 'subject'], ['Batch', 'batch'], ['Faculty', 'faculty'], ['Laboratory', 'lab'], ['Students', 'students'], ['Status', row => <Status value={row.status || 'Scheduled'} />]]
-        const actions = () => <><button type="button" className="la-text-button" disabled title="Editing requires a Lab Incharge timetable API">Edit</button><button type="button" className="la-text-button la-danger-button" disabled title="Deleting requires a Lab Incharge timetable API">Delete</button></>
         return weekly
           ? <div className="la-weekly-sessions">{weekdayNames.map(day => {
             const rows = sessions.filter(row => row.day === day)
-            return <Records key={day} title={`${day}${rows[0]?.date ? ` · ${displayDate(rows[0].date)}` : ''}`} rows={rows} columns={columns} rowKey={sessionKey} action={actions} empty="No sessions scheduled for this day." />
+            return <Records key={day} title={`${day}${rows[0]?.date ? ` · ${displayDate(rows[0].date)}` : ''}`} rows={rows} columns={columns} rowKey={sessionKey} empty="No sessions scheduled for this day." />
           })}</div>
-          : <Records title={title} columns={columns} rowKey={sessionKey} rows={sessions} action={actions} />
+          : <Records title={title} columns={columns} rowKey={sessionKey} rows={sessions} />
       })()}
-      {screen === 'equipment-inventory' && <Records title={title} rows={displayRows(workspace.equipment)}
+      {screen === 'equipment-inventory' && <>
+        <SummaryCards items={[
+          ['Total Equipment', workspace.equipment.reduce((sum, item) => sum + Number(item.quantity || 0), 0), 'blue'],
+          ['Working Equipment', workspace.equipment.filter(item => /good|working/i.test(item.condition || '')).reduce((sum, item) => sum + Number(item.quantity || 0), 0), 'green'],
+          ['Damaged Equipment', workspace.equipment.filter(item => /damaged/i.test(item.condition || '')).reduce((sum, item) => sum + Number(item.quantity || 0), 0), 'red'],
+          ['Under Maintenance', workspace.equipment.filter(item => /maintenance|repair/i.test(item.condition || '')).reduce((sum, item) => sum + Number(item.quantity || 0), 0), 'amber'],
+          ['Available Equipment', workspace.equipment.filter(item => /available/i.test(item.availability || '')).reduce((sum, item) => sum + Number(item.quantity || 0), 0), 'teal'],
+        ]} />
+        <p className="la-info-note" role="note">The current equipment API does not provide category data or equipment create, edit, or delete actions.</p>
+        <Records title={title} rows={equipmentRows}
         columns={[[ 'Asset ID', 'assetCode' ], [ 'Equipment', 'name' ], [ 'Brand / model', row => [row.brand, row.model].filter(Boolean).join(' ') || '—' ],
-          [ 'Serial no.', 'serial' ], [ 'Qty', 'quantity' ], [ 'Laboratory', 'location' ], [ 'Condition', row => <Status value={row.condition} /> ], [ 'Availability', row => <Status value={row.availability} /> ], ['Purchase Date', row => displayDate(row.purchaseDate)], ['Description', 'description']]}
-        empty={query || status ? 'No equipment records match your search or status filter.' : <div className="la-equipment-empty"><strong>No equipment has been added yet.</strong><span>Start building your laboratory inventory by adding your first equipment record.</span><button className="la-button" type="button" disabled={controlsDisabled || !workspace.laboratories.length} onClick={() => { setEquipmentErrors({}); setEquipmentDraft({ ...emptyEquipment, classroomId: String(workspace.laboratories[0]?.id || '') }) }}><FiPlus /> Add Equipment</button></div>}
-        action={row => <><button type="button" className="la-text-button" disabled={controlsDisabled} onClick={() => { setEquipmentErrors({}); setEquipmentDraft({ ...emptyEquipment, ...row, classroomId: String(workspace.laboratories.find(lab => lab.name === row.location)?.id || ''), quantity: String(row.quantity || 1), purchaseDate: row.purchaseDate?.slice(0, 10) || '', description: row.description || '' }) }}>Edit</button><button type="button" className="la-text-button" disabled={controlsDisabled} onClick={() => setIssue({ ...initialIssue, equipmentId: String(row.id) })}>Report damage</button><button type="button" className="la-text-button la-danger-button" disabled={controlsDisabled} onClick={() => { if (window.confirm(`Delete ${row.name} (${row.assetCode})?`)) runAction(() => labAssistantApi.deleteEquipment(row.id), 'Equipment deleted.') }}>Delete</button></>} />}
+          [ 'Serial no.', 'serial' ], [ 'Qty', 'quantity' ], [ 'Laboratory', 'location' ], [ 'Condition', row => <Status value={row.condition} /> ], [ 'Availability', row => <Status value={row.availability} /> ]]}
+        empty={query || status ? 'No equipment records match your search or filters.' : 'No equipment records are available for your assigned laboratories.'} />
+      </>}
+      {screen === 'maintenance-requests' && <SummaryCards items={[
+        ['Total requests', workspace.maintenance.length, 'blue'],
+        ['Pending requests', workspace.maintenance.filter(row => /pending|submitted/i.test(row.status || '')).length, 'amber'],
+        ['In progress', workspace.maintenance.filter(row => /progress|assigned|repair/i.test(row.status || '')).length, 'purple'],
+        ['Completed', workspace.maintenance.filter(row => /resolved|completed/i.test(row.status || '')).length, 'green'],
+      ]} />}
       {screen === 'maintenance-requests' && <Records title="Maintenance history" rows={displayRows(workspace.maintenance)}
         columns={[[ 'Request', 'id' ], [ 'Equipment', 'item' ], [ 'Laboratory', 'lab' ], [ 'Priority', row => <Status value={row.priority} /> ], [ 'Reported', row => displayDate(row.reported) ],
           [ 'Technician', 'technician' ], [ 'Status', statusCell ], [ 'Issue', 'description' ], [ 'Resolution', 'resolution' ]]}
         action={row => row.hasImage && <button type="button" className="la-text-button" disabled={busy} onClick={() => download('maintenance', row.id)}>Download photo</button>} />}
       {screen === 'stock-management' && <>
+        <SummaryCards items={[
+          ['Stock items', workspace.stock.length, 'blue'],
+          ['Available stock', workspace.stock.reduce((sum, item) => sum + Number(item.available || 0), 0), 'green'],
+          ['Low stock', workspace.stock.filter(item => Number(item.available) <= Number(item.minimum)).length, 'amber'],
+          ['Pending requests', workspace.stockRequests.filter(row => /pending/i.test(row.status || '')).length, 'purple'],
+        ]} />
         <Records title={title} rows={displayRows(workspace.stock)}
           columns={[[ 'Consumable', 'item' ], [ 'Laboratory', row => roomName(row.classroomId) ], [ 'Category', 'category' ], [ 'Available', 'available' ], [ 'Used', 'used' ], [ 'Minimum', 'minimum' ], [ 'Stock status', statusCell ]]}
           action={row => <button type="button" className="la-text-button" disabled={controlsDisabled || row.available < 1} onClick={() => runAction(() => labAssistantApi.stockUsage(row.id), `Recorded one unit of ${row.item} used.`)}>Record use</button>} />
-        <Records title="Stock request history" rows={workspace.stockRequests}
+        <p className="la-info-note" role="note">Usage is recorded through the stock API. The current backend provides aggregate used quantities but no transaction-history endpoint.</p>
+        <Records title="Stock request history" rows={displayRows(workspace.stockRequests)}
           columns={[[ 'Request ID', 'id' ], [ 'Item', 'item' ], [ 'Quantity', 'quantity' ], [ 'Reason', 'reason' ], [ 'Requested', row => displayDate(row.requested) ], [ 'Status', statusCell ]]} />
+        <p className="la-info-note" role="note">Stock request approval is not available in the current Lab Assistant API.</p>
       </>}
 
       {screen === 'practical-support' && <section className="la-practical-list">
-        {workspace.timetable.length ? workspace.timetable.map(session => {
+        <SummaryCards items={[
+          ['Scheduled sessions', workspace.timetable.length, 'blue'],
+          ['Preparation templates', workspace.practicals.length, 'purple'],
+          ['Ready', workspace.practicals.filter(row => row.status === 'Ready').length, 'green'],
+          ['Completed', workspace.practicals.filter(row => row.status === 'Completed').length, 'teal'],
+        ]} />
+        {displayRows(workspace.timetable).length ? displayRows(workspace.timetable).map(session => {
           const key = sessionKey(session)
           const preparation = workspace.practicals.find(row => String(row.id) === String(session.id) && row.date === session.date)
           const checked = preparation?.checked || []
@@ -388,13 +425,20 @@ export default function LabAssistantOperations({ screen, employee }) {
       </section>}
 
       {screen === 'safety-inspection' && <>
+        <SummaryCards items={[
+          ['Inspections', recentInspections.length, 'blue'],
+          ['Submitted for review', recentInspections.filter(row => /review/i.test(row.status || '')).length, 'purple'],
+          ['Critical issues', recentInspections.filter(row => /critical/i.test(row.status || '')).length, 'red'],
+          ['Assigned laboratories', workspace.laboratories.length, 'teal'],
+        ]} />
+        <p className="la-info-note" role="note">Inspections can be submitted and viewed for your assigned laboratories. The backend does not currently expose supervisor review or corrective-action update endpoints.</p>
         <form className="la-card la-records" onSubmit={submitInspection}>
           <header className="la-records-header"><div><h2>Laboratory safety checklist</h2><p>{displayDate(today)} · Inspector: {employee?.name || 'Signed-in staff member'}</p></div>
             <label className="la-filter">Laboratory <select required value={inspectionLab} onChange={event => { setInspectionLab(event.target.value); setInspectionDraft({}) }}>
               <option value="">Select laboratory</option>{workspace.laboratories.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
             </select></label>
             <label className="la-filter">Inspection <select value={inspectionPeriod} onChange={event => setInspectionPeriod(event.target.value)}><option>Daily</option><option>Monthly</option></select></label>
-            <button className="la-button" disabled={controlsDisabled || !checklist.length}>Submit inspection</button>
+            <button className="la-button" disabled={controlsDisabled || !checklist.length || checklist.some(item => !inspectionDraft[item.id]?.status)}>Submit inspection</button>
           </header>
           <div className="la-table-wrap"><table className="la-table"><thead><tr><th>Safety item</th><th>Area</th><th>Result</th><th>Observation</th><th>Last inspection</th></tr></thead>
             <tbody>{checklist.map(item => <tr key={item.id}><td>{item.item}</td><td>{item.area}</td><td>
@@ -406,7 +450,7 @@ export default function LabAssistantOperations({ screen, employee }) {
           {!checklist.length && <p className="la-inline-empty">{inspectionLab ? 'No safety checklist is configured for this laboratory.' : 'Select a laboratory to load its checklist.'}</p>}</div>
           <div className="la-evidence"><label>Photo evidence (optional) <input key={inspectionPhotoRevision} type="file" accept={photoTypes} onChange={event => setInspectionPhoto(event.target.files?.[0] || null)} /></label></div>
         </form>
-        <Records title="Inspection history" rows={recentInspections}
+        <Records title="Inspection history" rows={displayRows(recentInspections)}
           columns={[[ 'Inspection', 'id' ], [ 'Laboratory', row => roomName(row.classroomId) ], [ 'Date', row => displayDate(row.date) ], [ 'Type', 'period' ], [ 'Status', statusCell ], [ 'Items', 'items' ]]}
           action={row => <><button type="button" className="la-text-button" disabled={busy} onClick={() => runAction(() => labAssistantApi.inspectionDetails(row.id), '', setInspectionDetails)}>View results</button>
             {row.hasEvidence && <button type="button" className="la-text-button" disabled={busy} onClick={() => download('safety/inspections', row.id)}>Download evidence</button>}</>} />

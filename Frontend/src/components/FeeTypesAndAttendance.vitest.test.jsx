@@ -51,9 +51,21 @@ test('fee types are visible before a fee structure is saved', async () => {
   ])
   renderFeeTypes()
   await screen.findByText('Admission Fee')
+  expect(screen.queryByRole('navigation', { name: 'Table pagination' })).toBeNull()
   expect(academicFeePlanApi.list).not.toHaveBeenCalled()
   expect(screen.getByText('Admission Fee')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Add Fee Type' }).disabled).toBe(false)
+})
+
+test('fee type pagination appears when results span multiple pages', async () => {
+  feeConfigurationApi.manageCategories.mockResolvedValueOnce(
+    Array.from({ length: 6 }, (_, index) => ({ id: index + 1, code: `F${index + 1}`, name: `Fee ${index + 1}` }))
+  )
+  renderFeeTypes()
+  const pagination = within(await screen.findByRole('navigation', { name: 'Table pagination' }))
+  expect(pagination.getByText('Page 1 of 2')).toBeTruthy()
+  fireEvent.click(pagination.getByRole('button', { name: 'Next' }))
+  expect(screen.getByRole('cell', { name: 'Fee 6' })).toBeTruthy()
 })
 
 test('Add Fee Type automatically generates code from dropdown selection and saves', async () => {

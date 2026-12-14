@@ -160,7 +160,10 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
     },
     async getDashboardSnapshot() {
       const [summary, faculty, timetable] = await Promise.all([
-        read('dashboard'), profileApi.getProfile(),
+        read('dashboard'), profileApi.getProfile().catch(error => {
+          if (error.status === 403) return null
+          throw error
+        }),
         getTimetable().catch(error => {
           if (error.status === 403) return { today: [] }
           throw error

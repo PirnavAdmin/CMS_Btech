@@ -2723,6 +2723,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const [departmentLoadError, setDepartmentLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [allocationLoadError, setAllocationLoadError] = useState('')
   const [detail, setDetail] = useState(null)
   const saveLock = useRef(false)
   const [toast, setToast] = useState('')
@@ -2730,13 +2731,15 @@ function FacultyManagementWorkspace({ staffType = null }) {
   useEffect(() => () => clearTimeout(toastTimer.current), [])
   useEffect(() => {
     let active = true
-    setLoadingFaculty(true); setLoadError('')
+    setLoadingFaculty(true); setLoadError(''); setAllocationLoadError('')
     Promise.all([
       facultyService.list(),
-      facultyService.getSubjectAllocations().catch(() => [])
+      facultyService.getSubjectAllocations().then(allocations => ({ allocations }), error => ({ allocationError: error }))
     ])
-      .then(([members, allocations]) => {
+      .then(([members, allocationResult]) => {
         if (!active) return
+        const allocations = allocationResult.allocations || []
+        setAllocationLoadError(allocationResult.allocationError?.message || '')
         const allocationMap = new Map()
         allocations.forEach(item => {
           const facultyId = String(item.facultyId ?? item.employeeProfileId ?? '')
@@ -2809,11 +2812,12 @@ function FacultyManagementWorkspace({ staffType = null }) {
   useEffect(() => {
     setDetail(null); if (!targetId) return
     let active = true
+    setLoadError('')
     Promise.all([
       facultyService.getById(targetId).catch(() => null),
       facultyService.getProfile(targetId).catch(() => null),
       facultyService.getWorkload(targetId).catch(() => null),
-      facultyService.getSubjectAllocations({ FacultyId: targetId }).catch(() => [])
+      facultyService.getSubjectAllocations({ FacultyId: targetId })
     ])
       .then(([member, profile, work, allocations]) => {
         if (active) {
@@ -2834,7 +2838,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
           }))
         }
       })
-      .catch(() => {})
+      .catch(error => { if (active) setLoadError(error.message || 'Unable to load teaching allocations for this faculty member.') })
     return () => { active = false }
   }, [targetId, faculty, scopeRecords, staffType])
   const queryParams = new URLSearchParams(location.search)
@@ -2935,8 +2939,14 @@ function FacultyManagementWorkspace({ staffType = null }) {
     } finally { saveLock.current = false; setSaving(false) }
   }
   const refreshAssignments = async () => {
-    const assignments = await facultyService.getSubjectAllocations({ FacultyId: assignmentId })
-    setFaculty(rows => rows.map(row => String(row.id) === String(assignmentId) ? { ...row, assignments } : row))
+    try {
+      const assignments = await facultyService.getSubjectAllocations({ FacultyId: assignmentId })
+      setAllocationLoadError('')
+      setFaculty(rows => rows.map(row => String(row.id) === String(assignmentId) ? { ...row, assignments } : row))
+    } catch (error) {
+      setAllocationLoadError(error.message || 'Unable to refresh teaching allocations.')
+      throw error
+    }
   }
   const removeAssignment = async id => {
     try {
@@ -3412,6 +3422,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
       )}
       <main className={`faculty-management${path === '/faculty' && !(categoryParam === 'Teaching' || categoryParam === 'Non-Teaching') ? ' faculty-management--overview' : ''}${path === '/faculty' && (categoryParam === 'Teaching' || categoryParam === 'Non-Teaching') ? ' faculty-management--directory' : ''}${staffType === 'Teaching' ? ' faculty-management--teaching' : staffType === 'Non-Teaching' ? ' faculty-management--non-teaching' : ''}`} data-staff-type={staffType || undefined}>
         {loadError && path !== '/faculty/new' && !editId && <p className="fm-error" role="alert">{loadError} <button type="button" onClick={() => setReloadDirectory(value => value + 1)}>Retry</button></p>}
+        {allocationLoadError && path === '/faculty' && <p className="fm-error" role="alert">Teaching allocations could not be loaded: {allocationLoadError} <button type="button" onClick={() => setReloadDirectory(value => value + 1)}>Retry allocations</button></p>}
         {loadingFaculty ? <section className="fm-panel">Loading faculty records...</section> : content}
         {assignedFaculty && (
 <ApiAssignmentDialog faculty={assignedFaculty} onClose={() => setAssignmentId(null)} onChanged={refreshAssignments} />

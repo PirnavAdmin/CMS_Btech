@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { FiAlertTriangle, FiArrowRight, FiBookOpen, FiCalendar, FiCheckCircle, FiClock, FiLayers, FiUsers } from 'react-icons/fi'
 import FacultyPortalLayout from '../../components/FacultyPortalLayout.jsx'
 import { getAuthStorage } from '../../../../auth/auth.js'
+import campusHero from '../../../../assets/college-campus-hero.png'
 import FacultyCardSkeleton from '../../components/FacultyCardSkeleton.jsx'
 import FacultyEmptyState from '../../components/FacultyEmptyState.jsx'
 import { useLiveFacultyService } from '../../services/liveFacultyService.js'
@@ -45,7 +46,7 @@ function DashboardContent({ snapshot, facultyName }) {
           </Link>
         </nav>
       </div>
-      <img className="faculty-dashboard-welcome-art" src="/university-campus.svg" alt="" aria-hidden="true" />
+      <img className="faculty-dashboard-welcome-art" src={campusHero} alt="" aria-hidden="true" />
     </section>
 
     {!hasRecords && <section className="faculty-dashboard-empty-card">

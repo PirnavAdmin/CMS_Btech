@@ -200,6 +200,16 @@ public sealed class AccessGovernanceController : ControllerBase
 
     private long ResolveCollegeId(long? requested)
     {
+        // Super Admins may switch the organization/college being managed. A
+        // stale collegeId claim from a previous session must not block that
+        // selection. Ordinary users remain locked to their server-side claim.
+        var actor = GetActorContextAsync().GetAwaiter().GetResult();
+        if (actor.IsSuperAdmin)
+        {
+            if (requested is > 0) return requested.Value;
+            throw new ArgumentException("collegeId is required for SUPER_ADMIN operations.");
+        }
+
         var claim = User.FindFirstValue("collegeId");
         if (long.TryParse(claim, out var collegeId) && collegeId > 0)
         {
@@ -207,16 +217,25 @@ public sealed class AccessGovernanceController : ControllerBase
                 throw new UnauthorizedAccessException("Cross-college access is not permitted.");
             return collegeId;
         }
-        var actor = GetActorContextAsync().GetAwaiter().GetResult();
-        if (!actor.IsSuperAdmin) throw new UnauthorizedAccessException("A valid server-derived college scope is required.");
-        if (requested.HasValue && requested.Value > 0) return requested.Value;
-        throw new ArgumentException("collegeId is required for SUPER_ADMIN operations.");
+        throw new UnauthorizedAccessException("A valid server-derived college scope is required.");
     }
 
     private async Task<ActorContext> GetActorContextAsync()
     {
         var userId = GetUserId();
         if (!userId.HasValue) throw new UnauthorizedAccessException("A valid user identity is required.");
+
+        // Super Admin accounts live in the master database (super_admins), not in
+        // a tenant users/user_roles table. The authenticated role claim is issued
+        // by the server, so do not try to resolve a Super Admin as a tenant user.
+        var tokenRoles = User.Claims
+            .Where(c => c.Type == ClaimTypes.Role || c.Type.Equals("role", StringComparison.OrdinalIgnoreCase))
+            .Select(c => CanonicalRoleCode.Normalize(c.Value))
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (tokenRoles.Contains("SUPER_ADMIN"))
+            return new ActorContext(null, tokenRoles, new Dictionary<string, PermissionActionsDto>(StringComparer.OrdinalIgnoreCase));
+
         await using var connection = new MySqlConnection(_connectionString);
         var account = await connection.QuerySingleOrDefaultAsync<AccountRow>("SELECT college_id AS CollegeId FROM users WHERE user_id=@userId AND status=1 AND deleted_at IS NULL LIMIT 1;", new { userId = userId.Value });
         if (account is null) throw new UnauthorizedAccessException("The account is inactive or unavailable.");
