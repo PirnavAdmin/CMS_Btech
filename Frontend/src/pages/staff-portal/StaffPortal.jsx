@@ -92,7 +92,7 @@ export default function StaffPortal() {
     'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts',
     scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'expenses', budgets: 'expenses',
     'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', payroll: 'expenses',
-    vendors: 'procurement', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
+    vendors: 'expenses', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
     'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements',
     'audit-findings': 'fee-reports', documents: 'fee-reports',
   }
@@ -129,7 +129,7 @@ export default function StaffPortal() {
       navigation={navigation}
     >
       {currentNav.key === 'dashboard' && !isLabRole && !isAccountant && <StaffDashboard />}
-      {isAccountant && ['dashboard', 'my-profile', 'student-accounts', 'expenses', 'procurement', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports'].includes(currentNav.key) && <AccountantWorkspace screen={screen} employee={identity} />}
+      {isAccountant && ['dashboard', 'my-profile', 'student-accounts', 'staff-accounts', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports'].includes(currentNav.key) && <AccountantWorkspace screen={screen} employee={identity} />}
       {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub employee={identity} />}
       {currentNav.key === 'my-profile' && !isAccountant && <StaffProfile />}
       {currentNav.key === 'my-attendance' && <StaffAttendance />}

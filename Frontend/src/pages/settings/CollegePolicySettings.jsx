@@ -153,6 +153,11 @@ export default function CollegePolicySettings() {
         <PageHeader
           title="Attendance Policy"
           subtitle="Configure institution-wide attendance eligibility thresholds used across Student Attendance & Shortage Monitoring."
+          secondaryActions={
+            <Link className="erp-btn erp-btn--secondary" to="/settings">
+              <ArrowLeft size={15} aria-hidden="true" /> Back to Global Settings
+            </Link>
+          }
         />
 
         <p className="ns-context">
@@ -231,10 +236,6 @@ export default function CollegePolicySettings() {
             </form>
           </section>
         )}
-
-        <Link className="erp-btn erp-btn--secondary ns-back-link" to="/settings">
-          <ArrowLeft aria-hidden="true" /> Back to Global Settings
-        </Link>
       </main>
     </DashboardLayout>
   )

@@ -40,6 +40,10 @@ public sealed class FacultySubjectAllocationRepository
             throw new ArgumentException(
                 "SemesterId must be greater than zero.");
 
+        if (request.PeriodsPerWeek < 0)
+            throw new ArgumentException(
+                "PeriodsPerWeek cannot be negative.");
+
         if (string.IsNullOrWhiteSpace(request.AllocationType))
         {
             request.AllocationType = "TEACHING";
@@ -222,6 +226,7 @@ public sealed class FacultySubjectAllocationRepository
                     academic_year_id,
                     allocation_type,
                     is_primary_faculty,
+                    periods_per_week,
                     status,
                     remarks,
                     created_by
@@ -237,6 +242,7 @@ public sealed class FacultySubjectAllocationRepository
                     @AcademicYearId,
                     @AllocationType,
                     @IsPrimaryFaculty,
+                    @PeriodsPerWeek,
                     1,
                     @Remarks,
                     @CreatedBy
@@ -260,6 +266,7 @@ public sealed class FacultySubjectAllocationRepository
                             request.AcademicYearId,
                             request.AllocationType,
                             request.IsPrimaryFaculty,
+                            request.PeriodsPerWeek,
                             request.Remarks,
                             request.CreatedBy
                         },

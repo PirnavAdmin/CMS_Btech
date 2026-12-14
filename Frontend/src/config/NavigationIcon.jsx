@@ -6,12 +6,14 @@ import attendance from '../assets/inter-reference/mark-attendance.png'
 import fees from '../assets/inter-reference/fee-management.png'
 import subjects from '../assets/inter-reference/subjects.png'
 import timetable from '../assets/inter-reference/timetable.png'
+import academicYearConfiguration from '../assets/inter-reference/academic-year-configuration.png'
 import examinations from '../assets/inter-reference/create-exam.png'
 import certificates from '../assets/inter-reference/certificates.png'
+import announcements from '../assets/inter-reference/announcements.svg'
 import sprite from '../assets/inter-reference/management-icons-sprite.png'
 
 // These are the actual active CMS Inter sidebar illustrations, not generated substitutes.
-const pictures = { workspace_dashboard: dashboard, dashboard, workspace_students: students, student_profiles: students, workspace_faculty: faculty, faculty_directory: faculty, workspace_attendance: attendance, student_attendance: attendance, workspace_fees: fees, fee_management: fees, fee_structures: fees, workspace_subjects: subjects, subjects, timetable, workspace_exams: examinations, examinations, workspace_certificates: certificates }
+const pictures = { workspace_dashboard: dashboard, dashboard, students, workspace_students: students, student_profiles: students, workspace_faculty: faculty, faculty_directory: faculty, workspace_attendance: attendance, student_attendance: attendance, workspace_fees: fees, fee_management: fees, fee_structures: fees, workspace_subjects: subjects, subjects, timetable, academic_year_configuration: academicYearConfiguration, workspace_exams: examinations, examinations, certificates, workspace_certificates: certificates, announcements }
 const positions = {
   workspace_academic_structure: '100% 100%', academic_structure: '100% 100%',
   workspace_academic: '0% 0%', departments: '0% 0%',

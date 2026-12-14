@@ -1,52 +1,16 @@
-using System.Text.Json;
+using Dapper;
 using BTech.DTOs.LabAssistant;
 using BTech.DTOs.TimetableManagement;
 using BTech.Repositories.Interfaces;
 using BTech.Services.Interfaces;
 using System.Data.Common;
 using MySqlConnector;
+using System.Text.Json;
 
 namespace BTech.Services.Implementations;
 
 public sealed class LabAssistantService(ILabAssistantRepository repository, ITimetableService timetable) : ILabAssistantService
 {
-    public Task<LabSavedDto> AddEquipmentAsync(long collegeId, long userId, LabEquipmentInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
-    {
-        var assetCode = input.AssetCode.Trim().ToUpperInvariant();
-        var name = input.Name.Trim();
-        var condition = input.Condition.Trim();
-        var availability = input.Availability.Trim();
-        Require(scope.RoomIds.Contains(input.ClassroomId) && assetCode.Length is >= 2 and <= 60 && name.Length is >= 2 and <= 160
-            && input.Quantity is >= 1 and <= 100000
-            && condition is "Good" or "Fair" or "Needs Repair"
-            && availability is "Available" or "In Use" or "Unavailable",
-            "Enter valid equipment details and choose one of your assigned laboratories.");
-
-        try
-        {
-            var id = await repository.InsertEquipment(db, new
-            {
-                scope.CollegeId,
-                input.ClassroomId,
-                scope.RoomIdsJson,
-                AssetCode = assetCode,
-                Name = name,
-                Brand = input.Brand?.Trim() ?? string.Empty,
-                Model = input.Model?.Trim() ?? string.Empty,
-                Serial = input.Serial?.Trim() ?? string.Empty,
-                input.Quantity,
-                Condition = condition,
-                Availability = availability,
-            });
-            Found(id.HasValue);
-            return new LabSavedDto(id!.Value, "Created");
-        }
-        catch (MySqlException ex) when (ex.Number == 1062)
-        {
-            throw new ContractException(409, "DUPLICATE_ASSET_CODE", "That asset ID is already in use. Enter a unique asset ID.");
-        }
-    }, ct);
-
     public Task<LabWorkspaceDto> WorkspaceAsync(long collegeId, long userId, DateTime date, int days, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
     {
         Require(date.Year is >= 2000 and <= 9998, "Choose a valid timetable date.");
@@ -84,7 +48,80 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         }
         return new LabWorkspaceDto(laboratories, sessions, equipment, stock, stockRequests, maintenance, practicals, safety, safetyHistory);
     }, ct);
+    public Task<LabSavedDto> CreateEquipmentAsync(long collegeId, long userId, EquipmentInput input, CancellationToken ct) =>
+    repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        Found(scope.RoomIds.Contains(input.ClassroomId));
+        var assetCode = input.AssetCode.Trim().ToUpperInvariant();
+        var name = input.Name.Trim();
+        var condition = input.Condition.Trim();
+        var availability = input.Availability.Trim();
+        Require(assetCode.Length is >= 2 and <= 60 && name.Length is >= 2 and <= 160
+            && input.Quantity is >= 1 and <= 100000
+            && condition is "Good" or "Fair" or "Needs Repair"
+            && availability is "Available" or "In Use" or "Unavailable",
+            "Enter valid equipment details and choose one of your assigned laboratories.");
 
+        try
+        {
+            var id = await repository.InsertEquipment(db, new
+            {
+                scope.CollegeId,
+                input.ClassroomId,
+                scope.RoomIdsJson,
+                AssetCode = assetCode,
+                Name = name,
+                Brand = input.Brand?.Trim() ?? string.Empty,
+                Model = input.Model?.Trim() ?? string.Empty,
+                Serial = input.Serial?.Trim() ?? string.Empty,
+                input.Quantity,
+                Condition = condition,
+                Availability = availability,
+            });
+            Found(id > 0);
+            return new LabSavedDto(id, "Created");
+        }
+        catch (MySqlException ex) when (ex.Number == 1062)
+        {
+            throw new ContractException(409, "DUPLICATE_ASSET_CODE", "That asset ID is already in use. Enter a unique asset ID.");
+        }
+    }, ct);
+
+    public Task<LabSavedDto> UpdateEquipmentAsync(long collegeId, long userId, long id, EquipmentInput input, CancellationToken ct) =>
+        repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+        {
+            Found(scope.RoomIds.Contains(input.ClassroomId));
+            var assetCode = input.AssetCode.Trim();
+            var name = input.Name.Trim();
+            Require(assetCode.Length > 0 && name.Length > 0, "Asset code and equipment name are required.");
+
+            var updated = await repository.UpdateEquipment(db, new
+            {
+                Id = id,
+                scope.CollegeId,
+                input.ClassroomId,
+                AssetCode = assetCode,
+                Name = name,
+                Brand = input.Brand?.Trim() ?? "",
+                Model = input.Model?.Trim() ?? "",
+                Serial = input.Serial?.Trim() ?? "",
+                input.Quantity,
+                Condition = input.Condition.Trim(),
+                Availability = input.Availability.Trim()
+            });
+            Found(updated > 0);
+            return new LabSavedDto(id, "Updated");
+        }, ct);
+
+    public Task<LabSavedDto> DeleteEquipmentAsync(long collegeId, long userId, long id, CancellationToken ct) =>
+        repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+        {
+            var deleted = await db.ExecuteAsync(
+                "DELETE FROM lab_equipment WHERE id=@Id AND college_id=@CollegeId AND classroom_id IN @RoomIds",
+                new { Id = id, scope.CollegeId, RoomIds = scope.RoomIds });
+            Found(deleted > 0);
+            return new LabSavedDto(id, "Deleted");
+        }, ct);
     public Task<LabUsageDto> StockUseAsync(long collegeId, long userId, long id, QuantityInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
     {
         await using var tx = await db.BeginTransactionAsync(ct);

@@ -6,6 +6,16 @@ export const SYLLABUS_ALLOWED_EXTENSIONS = Object.freeze([
 export const SYLLABUS_ACCEPT = SYLLABUS_ALLOWED_EXTENSIONS.map(extension => '.' + extension).join(',')
 
 const extensionOf = name => String(name || '').split('.').pop()?.toLowerCase() || ''
+const previewTypes = new Map([
+  ['pdf', 'application/pdf'],
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['txt', 'text/plain'],
+  ['csv', 'text/plain'],
+])
+export const syllabusPreviewType = file => previewTypes.get(extensionOf(file?.name))
+
 export const formatFileSize = bytes => {
   const size = Number(bytes) || 0
   if (size < 1024) return size + ' B'

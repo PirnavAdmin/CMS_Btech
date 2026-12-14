@@ -719,9 +719,22 @@ export const authAccessApi = {
 export async function completeAccountSetup({ loginId, token, newPassword, confirmNewPassword }) {
   // Public one-time-link operation: never attach an old account's session or
   // refresh/sign out another session when an invitation is rejected.
+  const collegeId = new URLSearchParams(globalThis.location?.search).get('collegeId')
+  const headers = { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' }
+  if (collegeId !== null) {
+    if (!/^[1-9]\d*$/.test(collegeId)) {
+      throw new AuthRequestError('This invitation has invalid college information. Ask your administrator to resend it.')
+    }
+    headers['X-College-Id'] = collegeId
+  }
+
   let response
   try {
-    response = await fetch(API_ENDPOINTS.auth.completeAccountSetup, { method: 'POST', headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' }, body: JSON.stringify({ loginId, token, newPassword, confirmNewPassword }) })
+    response = await fetch(API_ENDPOINTS.auth.completeAccountSetup, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ loginId, token, newPassword, confirmNewPassword }),
+    })
   } catch { throw new AuthRequestError('Account setup could not be reached. Check your connection and try again.') }
   const body = await readBody(response)
   const unconfirmed = 'Account activation was not confirmed. Open the latest invitation email or ask your administrator to resend it.'
