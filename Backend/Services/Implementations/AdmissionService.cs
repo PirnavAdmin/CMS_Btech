@@ -1,5 +1,6 @@
 using BTech.DTOs;
 using BTech.Models;
+using BTech.MultiTenancy;
 using BTech.Services;
 using BTech.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -17,20 +18,17 @@ namespace BTech.Services.Implementations
         private readonly ILogger<AdmissionService> _logger;
         private readonly IAccountSetupService _accountSetupService;
         private readonly IHttpContextAccessor? _httpContext;
-        private readonly BTech.Settings.CollegeGlobalSettingsStore? _numberSeriesStore;
 
         public AdmissionService(
             AppDbContext context,
             ILogger<AdmissionService> logger,
             IAccountSetupService accountSetupService,
-            IHttpContextAccessor? httpContext = null,
-            BTech.Settings.CollegeGlobalSettingsStore? numberSeriesStore = null)
+            IHttpContextAccessor? httpContext = null)
         {
             _context = context;
             _logger = logger;
             _accountSetupService = accountSetupService;
             _httpContext = httpContext;
-            _numberSeriesStore = numberSeriesStore;
         }
 
 
@@ -123,20 +121,7 @@ namespace BTech.Services.Implementations
                 admission.UpdatedAt = now;
                 admission.Remarks = request?.Remarks;
                 if (string.IsNullOrWhiteSpace(admission.AdmissionNo))
-                {
-                    var seriesCollegeId = _numberSeriesStore != null
-                        ? await _context.Database.GetDbConnection().ExecuteScalarAsync<long?>(
-                            "SELECT AcademicCollegeId FROM studentadmissions WHERE AdmissionId=@admissionId",
-                            new { admissionId },
-                            transaction.GetDbTransaction())
-                        : null;
-                    var generatedAdmissionNo = _numberSeriesStore != null && seriesCollegeId.HasValue
-                        ? await _numberSeriesStore.TryGenerateNextNumberAsync(seriesCollegeId.Value, "student-admission", CancellationToken.None)
-                        : null;
-                    admission.AdmissionNo = !string.IsNullOrWhiteSpace(generatedAdmissionNo)
-                        ? generatedAdmissionNo
-                        : BuildAdmissionNumber(admission.AdmissionId, now);
-                }
+                    admission.AdmissionNo = BuildAdmissionNumber(admission.AdmissionId, now);
                 admission.AdmissionDate ??= now.Date;
 
                 _context.AdmissionStatusHistories.Add(new AdmissionStatusHistory
@@ -222,6 +207,7 @@ namespace BTech.Services.Implementations
                 throw new InvalidOperationException("Active STUDENT role is missing; account provisioning was rolled back.");
 
             User? account = null;
+            var hasActiveStudentRole = false;
             if (student?.UserId is long linkedUserId)
             {
                 account = await _context.Users.SingleOrDefaultAsync(x => x.user_id == linkedUserId);
@@ -246,6 +232,7 @@ namespace BTech.Services.Implementations
 
                     var roleMapping = await _context.UserRoleMappings.SingleOrDefaultAsync(r =>
                         r.UserId == account.user_id && r.RoleId == studentRole.Role_id);
+                    hasActiveStudentRole = roleMapping == null || (roleMapping.Status == 1 && roleMapping.RemovedAt == null);
                     if (roleMapping == null)
                     {
                         _context.UserRoleMappings.Add(new UserRoleMapping
@@ -267,7 +254,7 @@ namespace BTech.Services.Implementations
                     {
                         provisioningStatus = "AlreadyProvisioned";
                     }
-                    if (account.MustChangePassword && !string.IsNullOrWhiteSpace(account.Email))
+                    if (hasActiveStudentRole && account.MustChangePassword && !string.IsNullOrWhiteSpace(account.Email))
                     {
                         credentialEmail = account.Email;
                         deliveryStatus = "PendingSetupLink";
@@ -368,6 +355,7 @@ namespace BTech.Services.Implementations
                 await _context.SaveChangesAsync();
 
                 credentialEmail = email;
+                hasActiveStudentRole = true;
                 provisioningStatus = "Provisioned";
                 deliveryStatus = string.IsNullOrWhiteSpace(credentialEmail) ? "FailedNoStudentEmail" : "Pending";
             }
@@ -391,6 +379,25 @@ namespace BTech.Services.Implementations
                     userId ?? account?.user_id ?? 0);
             }
             await transaction.CommitAsync();
+
+            if (hasActiveStudentRole && account is not null)
+            {
+                var httpContext = _httpContext?.HttpContext;
+                try
+                {
+                    await StudentLoginDirectory.RegisterAsync(
+                        httpContext?.RequestServices, collegeId.Value, account,
+                        httpContext?.RequestAborted ?? CancellationToken.None);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    provisioningStatus = "FailedDirectoryRegistration";
+                    deliveryStatus = "NotSentProvisioningFailed";
+                    _logger.LogWarning(ex,
+                        "Student account was saved but login directory registration failed. AdmissionId={AdmissionId}, UserId={UserId}",
+                        admissionId, account.user_id);
+                }
+            }
 
             // Setup links are delivered only after the account/admission transaction commits.
             // Existing accounts only receive a fresh link if they still require initial setup.

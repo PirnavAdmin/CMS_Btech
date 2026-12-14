@@ -3,6 +3,7 @@ using BTech.Data;
 using BTech.DTOs.AccessRequest;
 using BTech.Models;
 using BTech.Services;
+using BTech.Settings;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,13 +19,16 @@ namespace BTech.Controllers
     {
         private readonly ApplicationDbContext _db;
         private readonly IEmailService _emailService;
+        private readonly CollegeGlobalSettingsStore? _numberSeriesStore;
 
         public AccessRequestsController(
             ApplicationDbContext db,
-            IEmailService emailService)
+            IEmailService emailService,
+            CollegeGlobalSettingsStore? numberSeriesStore = null)
         {
             _db = db;
             _emailService = emailService;
+            _numberSeriesStore = numberSeriesStore;
         }
 
         // =========================================================
@@ -416,17 +420,36 @@ Regards,<br/>
             }
 
             // -----------------------------------------------------
-            // GENERATE EMPLOYEE USER ID
+            // GENERATE EMPLOYEE USER ID (FROM NUMBER SERIES / ROLE PREFIX)
             // -----------------------------------------------------
 
-            var lastUserId =
-                await _db.Users
-                .OrderByDescending(x => x.user_id)
-                .Select(x => (long?)x.user_id)
-                .FirstOrDefaultAsync() ?? 0;
+            var seriesId = role.RoleCode?.ToUpperInvariant() switch
+            {
+                "FACULTY" or "HOD" => "teaching-staff",
+                "STUDENT" => "student-admission",
+                _ => "non-teaching-staff"
+            };
 
-            var employeeUserId =
-                $"USR{(lastUserId + 1):D8}";
+            string? employeeUserId = _numberSeriesStore is not null
+                ? await _numberSeriesStore.TryGenerateNextNumberAsync(request.CollegeId, seriesId, HttpContext.RequestAborted)
+                : null;
+
+            if (string.IsNullOrWhiteSpace(employeeUserId))
+            {
+                var lastUserId =
+                    await _db.Users
+                    .OrderByDescending(x => x.user_id)
+                    .Select(x => (long?)x.user_id)
+                    .FirstOrDefaultAsync() ?? 0;
+
+                var fallbackPrefix = seriesId switch
+                {
+                    "teaching-staff" => "FAC",
+                    "student-admission" => "ADM",
+                    _ => "STF"
+                };
+                employeeUserId = $"{fallbackPrefix}-{DateTime.UtcNow.Year}-{(lastUserId + 1):D4}";
+            }
 
             // -----------------------------------------------------
             // CURRENT SUPER ADMIN

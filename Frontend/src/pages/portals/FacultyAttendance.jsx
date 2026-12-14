@@ -15,6 +15,7 @@ const statuses = [
   ['LATE', 'Late'],
   ['LEAVE', 'On leave']
 ]
+const markableStatuses = statuses.filter(([status]) => status !== 'LEAVE')
 const same = (a, b) => String(a) === String(b)
 const keyDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const statusLabel = value => statuses.find(([key]) => key === value)?.[1] || 'Unmarked'
@@ -623,7 +624,7 @@ function RegisterSheet({
                 value={bulk}
                 onChange={e => setBulk(e.target.value)}
               >
-                {statuses.map(([key, title]) => (
+                {markableStatuses.map(([key, title]) => (
                   <option key={key} value={key}>
                     {title}
                   </option>
@@ -774,15 +775,15 @@ function RegisterSheet({
                             role="group"
                             aria-label={`Attendance for ${row.name}`}
                           >
-                            {statuses.map(([status, title]) => {
+                            {markableStatuses.map(([status, title]) => {
                               const active = marks[row.id] === status
                               return (
                                 <button
                                   type="button"
                                   key={status}
                                   className={`fa-toggle-btn fa-btn-${status.toLowerCase()} ${
-                                    active ? 'is-active' : ''
-                                  }`}
+                                    status === 'LATE' ? 'fa-toggle-btn--centered ' : ''
+                                  }${active ? 'is-active' : ''}`}
                                   aria-pressed={active}
                                   disabled={blocked}
                                   onClick={() => changeMark(row.id, status)}
@@ -790,7 +791,6 @@ function RegisterSheet({
                                   {status === 'PRESENT' && <FiCheck className="toggle-icon" />}
                                   {status === 'ABSENT' && <FiUserX className="toggle-icon" />}
                                   {status === 'LATE' && <FiClock className="toggle-icon" />}
-                                  {status === 'LEAVE' && <FiCalendar className="toggle-icon" />}
                                   <span>{title}</span>
                                 </button>
                               )

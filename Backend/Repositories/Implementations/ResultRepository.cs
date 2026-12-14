@@ -1,6 +1,7 @@
 using System.Data;
 using BTech.Services;
 using BTech.DTOs.ResultManagement;
+using BTech.MultiTenancy;
 using BTech.Repositories.Interfaces;
 using Dapper;
 using MySqlConnector;
@@ -9,11 +10,14 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class ResultRepository : IResultRepository
 {
-    private readonly IConfiguration _configuration;
-
+    private readonly ITenantConnectionFactory _tenantConnections;
     private readonly IHttpContextAccessor _accessor;
-    public ResultRepository(IConfiguration configuration,IHttpContextAccessor accessor)
-    { _configuration=configuration;_accessor=accessor; }
+
+    public ResultRepository(ITenantConnectionFactory tenantConnections, IHttpContextAccessor accessor)
+    {
+        _tenantConnections = tenantConnections;
+        _accessor = accessor;
+    }
     private bool PublishedOnly => CollegeDataScope.HasRole(_accessor.HttpContext!,"STUDENT");
     private async Task CheckAccess(MySqlConnection c,long studentId)
     {
@@ -28,20 +32,7 @@ public sealed class ResultRepository : IResultRepository
     // EXISTING - DATABASE CONNECTION
     // ============================================================
 
-    private MySqlConnection CreateConnection()
-    {
-        var cs =
-            _configuration.GetConnectionString(
-                "DefaultConnection");
-
-        if (string.IsNullOrWhiteSpace(cs))
-        {
-            throw new InvalidOperationException(
-                "DefaultConnection is missing from appsettings.json.");
-        }
-
-        return new MySqlConnection(cs);
-    }
+    private MySqlConnection CreateConnection() => _tenantConnections.CreateConnection();
 
 
     // ============================================================
@@ -141,6 +132,19 @@ ORDER BY
         if (subjects.Count == 0)
             return null;
 
+        var exam = await c.QuerySingleOrDefaultAsync<ResultExamContextDto>("""
+            SELECT e.academic_year_id AS AcademicYearId, ay.academic_year_name AS AcademicYearName,
+                   e.semester_id AS SemesterId, sem.semester_number AS SemesterNumber,
+                   sem.semester_name AS SemesterName,
+                   et.type_code AS ExamTypeCode, et.type_name AS ExamTypeName,
+                   e.start_date AS StartDate, e.end_date AS EndDate
+            FROM exams e
+            LEFT JOIN academicyears ay ON ay.academic_year_id = e.academic_year_id
+            LEFT JOIN semesters sem ON sem.semester_id = e.semester_id
+            LEFT JOIN exam_types et ON et.exam_type_id = e.exam_type_id AND et.college_id = e.college_id
+            WHERE e.exam_id = @ExamId AND e.deleted_at IS NULL
+            """, new { ExamId = examId });
+
 
         var totalMaximum =
             subjects.Sum(
@@ -192,6 +196,8 @@ ORDER BY
 
             ExamId =
                 examId,
+
+            Exam = exam,
 
             TotalMaximumMarks =
                 totalMaximum,

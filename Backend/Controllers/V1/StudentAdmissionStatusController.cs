@@ -1,6 +1,7 @@
 using BTech.Data;
 using BTech.DTOs;
 using BTech.Models;
+using BTech.MultiTenancy;
 using BTech.Rules;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -463,6 +464,7 @@ namespace BTech.Controllers.V1
                 .FirstOrDefaultAsync(s => s.AdmissionId == admissionId && s.DeletedAt == null);
 
             long? userId = student?.UserId;
+            var alreadyLinked = userId is > 0;
             if (!userId.HasValue || userId.Value <= 0)
             {
                 if (student == null)
@@ -481,7 +483,7 @@ namespace BTech.Controllers.V1
                 }
             }
 
-            if (!userId.HasValue || userId.Value <= 0)
+            if (student == null || !userId.HasValue || userId.Value <= 0)
             {
                 return BadRequest(new
                 {
@@ -510,6 +512,33 @@ namespace BTech.Controllers.V1
                     message = "Student account does not have a registered email address.",
                     data = (object?)null
                 });
+            }
+
+            if (alreadyLinked && StudentLoginDirectory.IsEnabled(HttpContext.RequestServices))
+            {
+                try
+                {
+                    var hasStudentRole = await _context.UserRoles.AnyAsync(mapping =>
+                        mapping.UserId == user.user_id && mapping.Status == 1 && mapping.RemovedAt == null &&
+                        _context.Roles.Any(role => role.Role_id == mapping.RoleId &&
+                            role.RoleCode == "STUDENT" && role.Status == 1 && role.DeletedAt == null),
+                        HttpContext.RequestAborted);
+                    if (!hasStudentRole)
+                        return BadRequest(new { success = false, message = "The account needs an active Student role." });
+
+                    await StudentLoginDirectory.RegisterAsync(
+                        HttpContext.RequestServices, student.CollegeId, user, HttpContext.RequestAborted);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Student login directory registration failed. AdmissionId={AdmissionId}, UserId={UserId}",
+                        admissionId, user.user_id);
+                    return StatusCode(503, new
+                    {
+                        success = false,
+                        message = "Could not register the student for login. Try sending the setup link again."
+                    });
+                }
             }
 
             try
@@ -742,6 +771,9 @@ WHERE sa.AdmissionId = @admissionId
 
             await _context.SaveChangesAsync();
             await accountTransaction.CommitAsync();
+
+            await StudentLoginDirectory.RegisterAsync(
+                HttpContext.RequestServices, student.CollegeId, user, HttpContext.RequestAborted);
 
             var hasEmail = !string.IsNullOrWhiteSpace(user.Email);
             var needsSetup = user.MustChangePassword && hasEmail;

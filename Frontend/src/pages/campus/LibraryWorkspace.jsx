@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FiActivity, FiAlertCircle, FiArchive, FiBookOpen, FiCheckCircle, FiCopy, FiCornerDownLeft, FiDollarSign, FiEdit2, FiEye, FiGrid, FiHash, FiLayers, FiList, FiMoreVertical, FiPlus, FiRefreshCw, FiRotateCcw, FiSearch, FiTrash2, FiUsers, FiXCircle } from 'react-icons/fi'
+import { FiActivity, FiAlertCircle, FiArchive, FiBookOpen, FiCheckCircle, FiChevronDown, FiCopy, FiCornerDownLeft, FiDollarSign, FiEdit2, FiEye, FiFilter, FiGrid, FiHash, FiLayers, FiList, FiMoreVertical, FiPlus, FiRefreshCw, FiRotateCcw, FiSearch, FiTrash2, FiUsers, FiXCircle } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
 import FilterPanel from '../../components/FilterPanel'
@@ -14,6 +14,7 @@ import { useScreenAccess } from '../../auth/ScreenAccess'
 import { isPortalPreview } from '../../auth/portalPreview.js'
 import { studentApi } from '../../api/apiEndpoints'
 import useScopedModule from '../../services/useScopedModule'
+import { useLibrarianRefreshRegistration } from '../librarian/LibrarianRefreshContext.jsx'
 import { call, LIBRARY_DEFAULT_CATEGORIES, loadLibrary, requireId, saveBook } from '../../services/scopedModulesService'
 import { CampusServiceEmpty, CampusServiceHeader, CampusServiceViews } from './CampusServiceUI'
 import './LibraryWorkspace.css'
@@ -777,7 +778,7 @@ const librarianScreenTab = screen => {
   return 'Books'
 }
 
-function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScreen }) {
+function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScreen, basePath = '/faculty-portal' }) {
   const navigate = useNavigate()
   const { canAction } = useScreenAccess()
   const canCreate = canAction('/library', 'create')
@@ -792,10 +793,13 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
       : undefined,
   }
   const { data, state, reload, mutate } = useScopedModule(loadLibrary, scope, empty)
+  const refreshWorkspace = useCallback(() => reload().catch(() => {}), [reload])
+  useLibrarianRefreshRegistration(portalScreen === 'add-book' ? null : refreshWorkspace)
   const [tab, setTab] = useState(() => librarianScreenTab(portalScreen))
   const [mode, setMode] = useState(() => ['renew-books', 'return-books', 'issued-books'].includes(portalScreen) ? 'Issued Books' : 'Issue Book')
   const [report, setReport] = useState(() => portalScreen === 'overdue-report' ? 'Overdue Books' : ['paid-fines', 'pending-fines', 'fine-collection'].includes(portalScreen) ? 'Fine Collection' : ['member-activity', 'member-history'].includes(portalScreen) ? 'Borrower History' : portalScreen === 'most-borrowed' ? 'Most Borrowed Books' : 'Circulation')
   const [filters, setFilters] = useState({})
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(10)
   const [modal, setModal] = useState(() => portalScreen === 'add-book' ? { kind: 'edit' } : null)
@@ -877,6 +881,17 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const isFines = tab === 'Reports' && report === 'Fine Collection'
   const isFineManagement = tab === 'Reports' && ['pending-fines', 'paid-fines', 'fine-collection'].includes(portalScreen)
   const isBorrowers = tab === 'Borrowers'
+  const advancedFilterCount = [
+    isBooks || (tab === 'Reports' && (!isFineManagement || isFines)),
+    isBooks,
+    isBorrowers || (tab === 'Reports' && !isBooks && (!isFineManagement || isFines)),
+    isBorrowers,
+    tab === 'Reports' && !isBooks && !isFineManagement,
+    tab === 'Reports' && report === 'Borrower History',
+    tab !== 'Books',
+    tab === 'Reports' && !isBooks,
+  ].filter(Boolean).length
+  const showFilterDisclosure = advancedFilterCount > 2 || (isBooks && advancedFilterCount > 1)
   const resource = isBooks ? 'books' : isLostFineView ? 'issues' : isFines ? 'fines' : portalScreen === 'faculty-accounts' ? 'faculty' : isBorrowers ? 'students' : 'issues'
   const directoryReady = portalScreen === 'faculty-accounts' ? ready('faculty')
     : portalScreen === 'student-accounts' ? ready('students') : ready('students') || ready('faculty')
@@ -1159,8 +1174,9 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
     ['Library Members', ready('students') && ready('faculty') ? (studentCount + facultyCount).toLocaleString('en-IN') : '—', FiLayers],
     ['Pending Fines', ready('fines') ? money(pendingFine) : '—', FiAlertCircle],
   ]
-  const goIssue = () => { setTab('Issue & Return'); setMode('Issue Book'); open('issue') }
-  const goReturns = () => { setTab('Issue & Return'); setMode('Issued Books') }
+  const goToLibraryScreen = screen => navigate(`${basePath}/${screen}`)
+  const goIssue = () => { if (portalScreen) return goToLibraryScreen('issue-books'); setTab('Issue & Return'); setMode('Issue Book'); open('issue') }
+  const goReturns = () => { if (portalScreen) return goToLibraryScreen('return-books'); setTab('Issue & Return'); setMode('Issued Books') }
   const reportSelector = tab === 'Reports' && !isFineManagement && <label className="library-report-select">Report Type<select className="erp-select" value={report} onChange={event => choose(setReport, event.target.value)}>{reports.map(item => <option key={item}>{item}</option>)}</select></label>
   const searchLabel = isFineManagement ? 'Search fines' : 'Search'
   const search = <label className="library-search">{portalScreen && searchLabel}
@@ -1212,17 +1228,17 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
         <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Circulation activity</h3><p>Issues and returns over six months</p></div></header>
           {ready('issues') ? <LibraryActivityChart loans={loans} /> : <p className="library-dashboard__empty">Circulation data is unavailable.</p>}
         </section>
-        <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Recently added</h3><p>New titles in your catalog</p></div><button type="button" className="library-dashboard__link" onClick={() => setTab('Books')}>Browse books</button></header>
+        <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Recently added</h3><p>New titles in your catalog</p></div><button type="button" className="library-dashboard__link" onClick={() => portalScreen ? goToLibraryScreen('all-books') : setTab('Books')}>Browse books</button></header>
           {ready('books') && recentBooks.length ? <ul className="library-dashboard__books">{recentBooks.map(row => <li key={row.id}><span className="library-dashboard__book-icon"><FiBookOpen aria-hidden="true" /></span><span><strong>{row.title}</strong><small>{row.author} · {row.category}</small></span><b>{row.availableCopies} available</b></li>)}</ul> : <p className="library-dashboard__empty">{ready('books') ? 'No books in the catalog yet.' : 'Catalog data is unavailable.'}</p>}
         </section>
         <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><h3>Quick Actions</h3></header>
           <div className="library-dashboard__quick">
             <button type="button" onClick={goIssue} disabled={samplePreview ? !availableBooks.length || !eligibleBorrowers.length : !canIssue || !availableBooks.length}><span className="is-purple"><FiCopy aria-hidden="true" /></span>Issue Book</button>
             <button type="button" onClick={goReturns} disabled={!ready('issues')}><span className="is-green"><FiCheckCircle aria-hidden="true" /></span>Return Book</button>
-            <button type="button" onClick={() => { setTab('Books'); open('edit') }} disabled={!samplePreview && (!canCreate || !writable('books') || !ready('categories'))}><span className="is-blue"><FiBookOpen aria-hidden="true" /></span>Add New Book</button>
-            <button type="button" onClick={() => setTab('Borrowers')}><span className="is-orange"><FiLayers aria-hidden="true" /></span>Student Records</button>
-            <button type="button" onClick={() => { setTab('Reports'); setReport('Overdue Books') }}><span className="is-rose"><FiAlertCircle aria-hidden="true" /></span>View Overdue</button>
-            <button type="button" onClick={() => setTab('Reports')}><span className="is-teal"><FiHash aria-hidden="true" /></span>Generate Report</button>
+            <button type="button" onClick={() => portalScreen ? goToLibraryScreen('add-book') : (setTab('Books'), open('edit'))} disabled={!samplePreview && (!canCreate || !writable('books') || !ready('categories'))}><span className="is-blue"><FiBookOpen aria-hidden="true" /></span>Add New Book</button>
+            <button type="button" onClick={() => portalScreen ? goToLibraryScreen('student-accounts') : setTab('Borrowers')}><span className="is-orange"><FiLayers aria-hidden="true" /></span>Student Records</button>
+            <button type="button" onClick={() => portalScreen ? goToLibraryScreen('overdue-report') : (setTab('Reports'), setReport('Overdue Books'))}><span className="is-rose"><FiAlertCircle aria-hidden="true" /></span>View Overdue</button>
+            <button type="button" onClick={() => portalScreen ? goToLibraryScreen('reports') : setTab('Reports')}><span className="is-teal"><FiHash aria-hidden="true" /></span>Generate Report</button>
           </div>
         </section>
         <section className="library-panel library-dashboard__panel"><header className="library-dashboard__panel-heading"><div><h3>Recent Transactions</h3><p>Latest circulation activity</p></div><button type="button" className="library-dashboard__link" onClick={() => { setTab('Issue & Return'); setMode('Issued Books') }}>View all</button></header>
@@ -1243,8 +1259,42 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
           <button key={item} type="button" aria-pressed={mode === item} onClick={() => choose(setMode, item)}>{item}</button>)}</div>
         {mode === 'Issue Book' && (canCreate || samplePreview) && <button type="button" className={primary} disabled={samplePreview ? !availableBooks.length || !eligibleBorrowers.length : !canIssue || !availableBooks.length || !eligibleBorrowers.length} onClick={() => open('issue')}>Start Issue</button>}
       </div>}
-      {portalScreen ? <div className={`library-toolbar${isBooks ? ' library-toolbar--catalog' : ''}${isFineManagement ? ' library-toolbar--fines' : ''}`}>
-        {reportSelector}{search}{filterFields}{toolbarActions}
+      {portalScreen ? <div className={`library-toolbar${isBooks ? ' library-toolbar--catalog' : ''}${isFineManagement ? ' library-toolbar--fines' : ''}${tab === 'Issue & Return' ? ' library-toolbar--circulation' : ''}${showFilterDisclosure ? ' library-toolbar--has-filters' : ''}`}>
+        {tab === 'Reports' && !isFineManagement && <label>Report Type<select className="erp-select" value={report} onChange={event => choose(setReport, event.target.value)}>{reports.map(item => <option key={item}>{item}</option>)}</select></label>}
+        <label className="library-search">
+          <span className="library-search-control">
+            <FiSearch aria-hidden="true" />
+            <input type="search" className="erp-input" aria-label={isBooks ? 'Search books' : isFineManagement ? 'Search fines' : 'Search library records'} value={filters.query || ''} onChange={event => filter('query', event.target.value)}
+              placeholder={isBooks ? 'Search title, author, ISBN or accession' : isFineManagement ? 'Student, book, issue or fine ID' : 'Search borrower, book or reference'} />
+          </span>
+        </label>
+        {showFilterDisclosure && <button type="button" className="library-filters-trigger" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><FiFilter aria-hidden="true" />Filters<FiChevronDown className={filtersOpen ? 'is-open' : ''} aria-hidden="true" /></button>}
+        <div className={`library-advanced-filters${showFilterDisclosure ? ' is-disclosed' : ''}${filtersOpen ? ' is-open' : ''}`} hidden={showFilterDisclosure && !filtersOpen}>
+        {(isBooks || (tab === 'Reports' && (!isFineManagement || isFines))) && options('Category', 'category', records.map(row => row.category))}
+        {isBooks && <label>Availability<select className="erp-select" value={filters.availability || ''} onChange={event => filter('availability', event.target.value)}>
+          <option value="">All</option><option value="available">Available</option><option value="unavailable">Out of stock</option>
+        </select></label>}
+        {(isBorrowers || (tab === 'Reports' && !isBooks && (!isFineManagement || isFines))) && options('Department', 'department', records.map(row => row.department))}
+        {isBorrowers && options('Member type', 'type', records.map(row => row.type))}
+        {tab === 'Reports' && !isBooks && !isFineManagement && options('Borrower Type', 'type', records.map(row => row.borrowerType))}
+        {tab === 'Reports' && report === 'Borrower History' && <label>Borrower<select className="erp-select" value={filters.borrower || ''} onChange={event => filter('borrower', event.target.value)}>
+          <option value="">All borrowers</option>{borrowers.map(row => <option key={row.id} value={row.id}>{row.name} · {row.code}</option>)}
+        </select></label>}
+        {tab !== 'Books' && options('Status', 'status', records.map(row => row.displayStatus || row.accountStatus || row.status))}
+        {tab === 'Reports' && !isBooks && ['from', 'to'].map(key => <label key={key}>{isFineManagement ? (key === 'from' ? 'Assessed from' : 'Assessed to') : (key === 'from' ? 'From' : 'To')}
+          <input className="erp-input" type="date" value={filters[key] || ''} min={key === 'to' ? filters.from : undefined} max={key === 'from' ? filters.to : undefined} onChange={event => filter(key, event.target.value)} />
+        </label>)}
+        </div>
+        <div className="library-toolbar-actions">
+        {canExport && ready(resource) && (!isBorrowers || (ready('students') && ready('faculty'))) && <ExportMenu rows={filtered} columns={columns.map(([key, label]) => ({ key, label }))} title={tab === 'Reports' ? report : tab} filename={'library-' + (tab === 'Reports' ? report : tab).toLowerCase().replaceAll(' ', '-')} />}
+        {isBorrowers && portalScreen === 'student-accounts' && <button type="button" className={primary} disabled={!samplePreview && (!canCreate || !writable('students'))} onClick={() => open('student')}><FiPlus aria-hidden="true" />Add Student</button>}
+        {isBorrowers && portalScreen === 'faculty-accounts' && <button type="button" className={primary} onClick={() => samplePreview ? open('faculty') : navigate('/faculty/new', { state: { returnTo: window.location.pathname } })}><FiPlus aria-hidden="true" />Add Faculty</button>}
+        {tab === 'Books' && <div className="library-view-switcher" role="group" aria-label="Book view layout">
+          <button type="button" className={`erp-btn ${bookView === 'cards' ? 'erp-btn--primary' : 'erp-btn--secondary'}`} onClick={() => setBookView('cards')} aria-pressed={bookView === 'cards'}>Grid View</button>
+          <button type="button" className={`erp-btn ${bookView === 'table' ? 'erp-btn--primary' : 'erp-btn--secondary'}`} onClick={() => setBookView('table')} aria-pressed={bookView === 'table'}>Table View</button>
+        </div>}
+        {tab === 'Books' && (portalScreen ? true : canCreate) && <button className={`${primary} library-add-book-action`} disabled={!samplePreview && (!canCreate || !writable('books') || !ready('categories'))} title={!samplePreview && !canCreate ? 'Your account does not have book creation access.' : undefined} onClick={() => open('edit')}><FiPlus aria-hidden="true" />Add Book</button>}
+        </div>
       </div> : <FilterPanel key={tab} className="library-filter-panel" search={search} leadingActions={reportSelector}
         filters={filterFields} actions={toolbarActions} active={activeFilterCount > 0} activeCount={activeFilterCount} onClear={clearFilters} />}
       {(isBorrowers ? directoryReady : ready(resource)) && <>
@@ -1295,7 +1345,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   return portalScreen ? content : <DashboardLayout>{content}</DashboardLayout>
 }
 
-export default function LibraryWorkspace({ portalScreen }) {
+export default function LibraryWorkspace({ portalScreen, basePath = '/faculty-portal' }) {
   const { selectedCollegeId, selectedAcademicYearId, selectedAcademicYear } = useAcademic()
-  return <LibraryScreen key={`${selectedCollegeId || 'unselected'}:${portalScreen || 'admin'}`} collegeId={selectedCollegeId} academicYearId={selectedAcademicYearId} academicYearLabel={selectedAcademicYear?.name || selectedAcademicYear?.academicYearName || ''} portalScreen={portalScreen} />
+  return <LibraryScreen key={`${selectedCollegeId || 'unselected'}:${portalScreen || 'admin'}`} collegeId={selectedCollegeId} academicYearId={selectedAcademicYearId} academicYearLabel={selectedAcademicYear?.name || selectedAcademicYear?.academicYearName || ''} portalScreen={portalScreen} basePath={basePath} />
 }

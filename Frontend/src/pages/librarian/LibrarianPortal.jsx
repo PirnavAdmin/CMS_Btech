@@ -13,6 +13,6 @@ export default function LibrarianPortal({ basePath = '/faculty-portal' }) {
   if (!serviceScreens.has(screen) && !additionalScreens.has(screen)) return <Navigate to={`${basePath}/dashboard`} replace />
   const title = labels[screen]
   return <LibrarianPortalLayout title={title} basePath={basePath}>
-    {serviceScreens.has(screen) ? <LibraryWorkspace key={screen} portalScreen={screen} /> : screen === 'daily-attendance' ? <LibrarianDailyAttendance key={screen} /> : <LibrarianWorkspace key={screen} screen={screen} />}
+    {serviceScreens.has(screen) ? <LibraryWorkspace key={screen} portalScreen={screen} basePath={basePath} /> : screen === 'daily-attendance' ? <LibrarianDailyAttendance key={screen} /> : <LibrarianWorkspace key={screen} screen={screen} />}
   </LibrarianPortalLayout>
 }

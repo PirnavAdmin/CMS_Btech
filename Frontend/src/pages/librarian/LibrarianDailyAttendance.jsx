@@ -4,6 +4,7 @@ import { useAcademic } from '../../context/AcademicContext'
 import { call } from '../../services/scopedModulesService'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
+import { useLibrarianRefreshRegistration } from './LibrarianRefreshContext.jsx'
 import './LibrarianDailyAttendance.css'
 
 const dateKey = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(value)
@@ -202,6 +203,9 @@ export default function LibrarianDailyAttendance() {
 
     setLoading(false)
   }, [selectedCollegeId, historyRange, today])
+
+  const refreshWorkday = useCallback(() => loadWorkday(), [loadWorkday])
+  useLibrarianRefreshRegistration(refreshWorkday)
 
   useEffect(() => {
     const controller = new AbortController()
