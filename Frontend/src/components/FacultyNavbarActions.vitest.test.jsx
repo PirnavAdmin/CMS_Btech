@@ -74,6 +74,21 @@ describe('FacultyNavbarActions notifications', () => {
     expect(fixture.service.getPlacements).toHaveBeenCalled()
   })
 
+  it('keeps announcements visible when another notification source fails', async () => {
+    fixture.announcementsApi.list.mockResolvedValue([
+      { id: 21, title: 'Faculty announcement', description: 'Read this update', isRead: false },
+    ])
+    fixture.service.getMeetingsAndEvents.mockRejectedValue(
+      Object.assign(new Error('Meeting feed unavailable.'), { status: 403 }),
+    )
+
+    renderActions()
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
+
+    expect(await screen.findByRole('button', { name: /Faculty announcement/ })).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('Meetings and events (403)')
+  })
+
   it('loads full announcement details and persists its read state through the API', async () => {
     fixture.announcementsApi.list.mockResolvedValue([
       { id: 12, title: 'Faculty circular', description: 'Short preview', isRead: false },
@@ -91,7 +106,7 @@ describe('FacultyNavbarActions notifications', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Faculty circular' })).toBeTruthy()
     expect(await screen.findByText('The complete circular details are shown here.')).toBeTruthy()
-    await waitFor(() => expect(fixture.announcementsApi.markRead).toHaveBeenCalledWith('12'))
+    await waitFor(() => expect(fixture.announcementsApi.markRead).toHaveBeenCalledWith('12', { collegeId: '7' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy())
   })
 

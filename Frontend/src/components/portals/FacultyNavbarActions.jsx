@@ -5,7 +5,7 @@ import {
   FiBell, FiChevronDown, FiLogOut, FiLock, FiRefreshCw, FiUser, FiVolume2, FiVolumeX, FiX,
 } from 'react-icons/fi'
 import { announcementsApi } from '../../api/apiEndpoints.js'
-import { getAuthStorage } from '../../auth/auth.js'
+import { getAuthStorage, getUserCollegeId } from '../../auth/auth.js'
 import { useLiveFacultyService } from '../../features/faculty/services/liveFacultyService.js'
 import './FacultyNavbarActions.css'
 import FacultyChangePassword from './FacultyChangePassword.jsx'
@@ -148,7 +148,8 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
   const notificationId = useId()
   const liveService = useLiveFacultyService()
   const authStorage = getAuthStorage()
-  const localReadKey = `${LOCAL_READ_KEY}:${authStorage?.getItem('btech-user-college-id') || 'college'}:${authStorage?.getItem('btech-user-id') || 'user'}`
+  const notificationCollegeId = getUserCollegeId() || authStorage?.getItem('btech-user-college-id') || ''
+  const localReadKey = `${LOCAL_READ_KEY}:${notificationCollegeId || 'college'}:${authStorage?.getItem('btech-user-id') || 'user'}`
   const [notificationPanel, setNotificationPanel] = useState({ locationKey: '', open: false })
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [updatedName, setUpdatedName] = useState(null)
@@ -168,6 +169,12 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
   const knownIds = useRef(new Set())
   const hasLoadedFeed = useRef(false)
   const localReadIds = useRef(new Set())
+  const sourceData = useRef({
+    system: [],
+    announcements: [],
+    meetingsAndEvents: { meetings: [], events: [] },
+    placements: [],
+  })
   const reloadNotifications = useRef(null)
 
   useEffect(() => {
@@ -205,26 +212,45 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
     let requestInFlight = false
     knownIds.current = new Set()
     hasLoadedFeed.current = false
+    sourceData.current = {
+      system: [],
+      announcements: [],
+      meetingsAndEvents: { meetings: [], events: [] },
+      placements: [],
+    }
 
     const load = async () => {
       if (requestInFlight || document.visibilityState === 'hidden') return
       requestInFlight = true
       try {
-        const [system, announcements, meetingsAndEvents, placements] = await Promise.all([
+        const results = await Promise.allSettled([
           liveService.getNotifications(),
-          announcementsApi.list({ page: 1, pageSize: 50 }),
+          announcementsApi.list({ collegeId: notificationCollegeId, page: 1, pageSize: 50 }),
           liveService.getMeetingsAndEvents(),
           liveService.getPlacements(),
         ])
-        if (!Array.isArray(system) || !Array.isArray(announcements) || !meetingsAndEvents
-          || !Array.isArray(meetingsAndEvents.meetings) || !Array.isArray(meetingsAndEvents.events)
-          || !Array.isArray(placements)) {
-          throw new Error('The notification service returned an invalid response.')
+        const failures = []
+        let nextSourceData = sourceData.current
+        const accept = (index, label, isValid, apply) => {
+          const result = results[index]
+          if (result.status === 'fulfilled' && isValid(result.value)) {
+            nextSourceData = apply(nextSourceData, result.value)
+            return
+          }
+          const error = result.status === 'rejected' ? result.reason : null
+          const status = error?.status ? ` (${error.status})` : ''
+          failures.push(`${label}${status}: ${error?.message || 'The service returned an invalid response.'}`)
         }
+        accept(0, 'Faculty notifications', Array.isArray, (current, value) => ({ ...current, system: value }))
+        accept(1, 'Announcements', Array.isArray, (current, value) => ({ ...current, announcements: value }))
+        accept(2, 'Meetings and events', value => Array.isArray(value?.meetings) && Array.isArray(value?.events),
+          (current, value) => ({ ...current, meetingsAndEvents: value }))
+        accept(3, 'Placement coordination', Array.isArray, (current, value) => ({ ...current, placements: value }))
+        sourceData.current = nextSourceData
         const localState = readLocalState(localReadKey)
-        const nextFeed = buildFeed({ system, announcements, meetingsAndEvents, placements, localReadIds: localState.ids })
+        const nextFeed = buildFeed({ ...sourceData.current, localReadIds: localState.ids })
         if (active) {
-          setNotificationError('')
+          setNotificationError(failures.length ? `Some notification feeds could not be loaded: ${failures.join('; ')}` : '')
           const nextIds = new Set(nextFeed.map(item => item.key))
           const newUnread = nextFeed.some(item => !knownIds.current.has(item.key) && !item.read)
           if (hasLoadedFeed.current && newUnread) {
@@ -260,7 +286,7 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       reloadNotifications.current = null
     }
-  }, [liveService, localReadKey])
+  }, [liveService, localReadKey, notificationCollegeId])
 
   function enableNotificationSound() {
     setSoundError('')
@@ -288,12 +314,12 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
     try {
       let selected = item
       if (item.kind === 'announcement') {
-        const detail = await announcementsApi.get(item.id)
+        const detail = await announcementsApi.get(item.id, { collegeId: notificationCollegeId })
         selected = { ...item, data: { ...item.data, ...detail } }
         setSelectedNotification(selected)
       }
       if (!item.read) {
-        if (item.readSource === 'announcement') await announcementsApi.markRead(item.id)
+        if (item.readSource === 'announcement') await announcementsApi.markRead(item.id, { collegeId: notificationCollegeId })
         else if (item.readSource === 'system') await liveService.markNotificationRead(item.id)
         else {
           const nextIds = new Set(localReadIds.current)

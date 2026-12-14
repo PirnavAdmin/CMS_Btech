@@ -10,6 +10,8 @@ public static class CanonicalRoleCode
         {
             "ADMIN" or "ADMINISTRATOR" or "COLLEGEADMIN" or "COLLEGE_ADMINISTRATOR" => "COLLEGE_ADMIN",
             "SUPERADMIN" or "SUPER_ADMINISTRATOR" => "SUPER_ADMIN",
+            "TEACHING_FACULTY" or "PROFESSOR" or "ASSISTANT_PROFESSOR" or "ASST_PROF" or
+                "ASSOCIATE_PROFESSOR" or "ASSOC_PROF" or "LECTURER" or "LAB_FACULTY" => "FACULTY",
             _ => code
         };
     }
