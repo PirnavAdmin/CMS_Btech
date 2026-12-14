@@ -14,6 +14,7 @@ import ModulePageTransition from '../components/ModulePageTransition.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import AcademicContextSelect from '../components/AcademicContextSelect'
 import HeaderAcademicYear from '../components/HeaderAcademicYear'
+import HeaderNotifications from '../components/HeaderNotifications'
 import { feeBreadcrumbs } from '../utils/feeNavigation'
 import DeactivationBlockedDialog from '../components/DeactivationBlockedDialog'
 import { API_FAILURE_EVENT } from '../api/apiFailureNotice'
@@ -413,10 +414,13 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
 
           <div className="dashboard-header__actions">
           {showAdminHeaderContext && <div className="dashboard-header__academic-context" data-no-print>
-            <AcademicContextSelect kind="college" compact />
-            <AcademicContextSelect kind="campus" compact />
+            <div className="dashboard-header__context-selectors" role="group" aria-label="Institution and campus">
+              <AcademicContextSelect kind="college" compact />
+              <AcademicContextSelect kind="campus" compact />
+            </div>
             <HeaderAcademicYear />
           </div>}
+          <HeaderNotifications />
           <ThemeColorPicker />
 
           <details className="account-menu" ref={accountMenuRef}>

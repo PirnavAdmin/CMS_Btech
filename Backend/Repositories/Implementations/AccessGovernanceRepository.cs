@@ -435,6 +435,38 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         await using var connection = CreateConnection();
         var rows = (await connection.QueryAsync<StaffAssignmentRow>(sql, new { collegeId })).ToList();
 
+        var invStates = new Dictionary<long, BTech.Services.Invitations.InvitationMetadataRow>();
+        if (rows.Count > 0)
+        {
+            var userIds = rows.Select(x => x.UserId).Distinct().ToArray();
+            var metaRows = await connection.QueryAsync<BTech.Services.Invitations.InvitationMetadataRow>("""
+                SELECT u.user_id AS UserId,
+                       u.email AS Email,
+                       u.status AS UserStatus,
+                       u.deleted_at AS DeletedAt,
+                       u.must_change_password AS MustChangePassword,
+                       COALESCE(c.status=1 AND c.deleted_at IS NULL,0) AS CollegeActive,
+                       (EXISTS(SELECT 1 FROM college_user_mappings m JOIN college_settings cs ON cs.college_setting_id=m.college_setting_id
+                               WHERE m.user_id=u.user_id AND m.status=1 AND m.removed_at IS NULL AND cs.status=1 AND cs.college_id=u.college_id)
+                        OR EXISTS(SELECT 1 FROM faculty f JOIN college_settings cs ON cs.college_id=f.college_id
+                                  WHERE f.user_id=u.user_id AND f.college_id=u.college_id AND f.deleted_at IS NULL AND cs.status=1)) AS Mapped,
+                       i.purpose AS Purpose,
+                       i.delivery_status AS DeliveryStatus,
+                       i.created_at AS IssuedAt,
+                       i.last_attempt_at AS LastEmailAttempt,
+                       i.expires_at AS ExpiresAt,
+                       i.consumed_at AS ConsumedAt,
+                       i.smtp_accepted_at AS SmtpAcceptedAt,
+                       COALESCE(i.attempt_count,0) AS AttemptCount,
+                       EXISTS(SELECT 1 FROM user_access_audits a WHERE a.target_user_id=u.user_id AND a.action='password_setup_completed') AS SetupCompletedEvidence
+                FROM users u
+                LEFT JOIN colleges c ON c.college_id=u.college_id
+                LEFT JOIN user_access_invitations i ON i.user_id=u.user_id
+                WHERE u.user_id IN @userIds;
+                """, new { userIds });
+            invStates = metaRows.ToDictionary(x => x.UserId);
+        }
+
         var result = new List<StaffAccessAssignmentDto>(rows.Count);
         foreach (var r in rows)
         {
@@ -467,6 +499,9 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                     finalEmpId = $"EMP{r.EmployeeProfileId:D3}";
             }
 
+            invStates.TryGetValue(r.UserId, out var invRow);
+            var computed = invRow is not null ? BTech.Services.Invitations.UserInvitationStatusHelper.Compute(invRow) : null;
+
             result.Add(new StaffAccessAssignmentDto
             {
                 EmployeeProfileId = r.EmployeeProfileId,
@@ -483,7 +518,16 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                 Designation = r.Designation,
                 Scope = r.Scope,
                 IsExplicitlyAssigned = r.IsExplicitlyAssigned,
-                UpdatedAt = r.UpdatedAt
+                UpdatedAt = r.UpdatedAt,
+                MustChangePassword = invRow?.MustChangePassword ?? false,
+                AccountStatus = computed?.AccountStatus ?? "",
+                InvitationStatus = computed?.InvitationStatus ?? "",
+                EmailStatus = computed?.EmailStatus ?? "",
+                LastEmailAttempt = computed?.LastEmailAttempt,
+                ExpiresAt = computed?.ExpiresAt,
+                AttemptCount = computed?.AttemptCount ?? 0,
+                RetryAfterSeconds = computed?.RetryAfterSeconds ?? 0,
+                CanResendRegistrationEmail = computed?.CanResendRegistrationEmail ?? false
             });
         }
 

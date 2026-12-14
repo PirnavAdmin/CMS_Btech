@@ -458,7 +458,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     if (!silentStatuses.includes(response.status)) {
       console.error('API request failed', { url, method: options.method || 'GET', status: response.status })
     }
-    const deliveryFailure = /\/api\/v1\/admin\/users\/(?:onboard-college|[0-9]+\/resend-invitation)(?:[?#]|$)/.test(url) ? accountInvitationFailure(body) : null
+    const deliveryFailure = /\/api\/v1\/(?:admin\/users\/(?:onboard-college|super-admins(?:\/[0-9]+\/resend-(?:invitation|registration-email))?|[0-9]+\/resend-(?:invitation|registration-email))|faculty\/[0-9]+\/resend-(?:invitation|registration-email)|access-governance\/staff-assignments\/[0-9]+\/resend-(?:invitation|registration-email))(?:[?#]|$)/.test(url) ? accountInvitationFailure(body) : null
     if (deliveryFailure) {
       const error = new Error(invitationDeliveryMessage(deliveryFailure))
       error.status = response.status
@@ -508,6 +508,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     error.status = response.status
     error.validationErrors = body?.errors && typeof body.errors === 'object' ? body.errors : undefined
     error.code = typeof body?.code === 'string' ? body.code : undefined
+    error.retryAfterSeconds = Number(body?.retryAfterSeconds ?? body?.RetryAfterSeconds ?? response.headers?.get?.('Retry-After')) || 0
     error.correlationId = typeof body?.correlationId === 'string' ? body.correlationId : undefined
     if (import.meta.env.DEV && /\/student-admissions\//.test(url)) {
       let submitted = {}
@@ -649,6 +650,15 @@ export const userDirectoryApi = {
     return rows
   },
   resendInvitation: id => request(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/resend-invitation`), { method: 'POST' }),
+  resendRegistrationEmail: (id, collegeId) => request(withQuery(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/resend-registration-email`), collegeId ? { collegeId } : undefined), { method: 'POST' }),
+  getSuperAdmins: async (params = {}) => {
+    const response = await request(withQuery(endpoint('/api/v1/admin/users/super-admins'), params))
+    const rows = extractListResponse(response)
+    if (!rows) throw new Error('The Super Admin list returned an unexpected response.')
+    return rows
+  },
+  createSuperAdmin: payload => jsonRequest(endpoint('/api/v1/admin/users/super-admins'), 'POST', payload),
+  resendSuperAdminRegistrationEmail: id => request(endpoint(`/api/v1/admin/users/super-admins/${encodeURIComponent(id)}/resend-registration-email`), { method: 'POST' }),
   resetPassword: id => request(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/reset-password`), { method: 'POST' }),
   activity: async (id, params = {}) => (await request(withQuery(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/activity`), params)))?.data ?? [],
   exportCsv: params => screenExportsApi.download('users', { Format: 'csv', ...params }),
@@ -1232,7 +1242,11 @@ export const facultyApi = {
     return normalizeRecord(await multipartRequest(API_ENDPOINTS.faculty.profilePhoto(requiredId(facultyId, 'Faculty ID')), form))
   },
   updateStatus: async (facultyId, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.faculty.status(requiredId(facultyId, 'Faculty ID')), 'PATCH', typeof payload === 'object' ? payload : { status: payload })),
-  getStatusHistory: async (facultyId, params) => listData(await request(withQuery(API_ENDPOINTS.faculty.statusHistory(requiredId(facultyId, 'Faculty ID')), params))),
+  resendRegistrationEmail: (facultyId, collegeId) => request(withQuery(endpoint(`/api/v1/faculty/${encodeURIComponent(requiredId(facultyId, 'Faculty ID'))}/resend-registration-email`), collegeId ? { collegeId } : undefined), { method: 'POST' }),
+  getStatusHistory: async (facultyId, params) => {
+    const result = await request(withQuery(API_ENDPOINTS.faculty.statusHistory(requiredId(facultyId, 'Faculty ID')), params))
+    return listData(dataResponse(result)?.history ?? result)
+  },
   getSummary: async (params) => normalizeRecord(await request(withQuery(API_ENDPOINTS.faculty.summary, params))),
 }
 
@@ -1262,6 +1276,17 @@ export const facultySubjectAllocationApi = {
   create: async (payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultySubjectAllocations.create, 'POST', payload)),
   update: async (allocationId, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultySubjectAllocations.detail(requiredId(allocationId, 'Allocation ID')), 'PUT', payload)),
   remove: async (allocationId) => request(API_ENDPOINTS.facultySubjectAllocations.detail(requiredId(allocationId, 'Allocation ID')), { method: 'DELETE' }),
+}
+
+export const labAssistantAllocationApi = {
+  get: async (employeeProfileId, collegeId) => {
+    const query = new URLSearchParams({ employeeProfileId: String(employeeProfileId), collegeId: String(collegeId) })
+    return (await request(endpoint(`/api/v1/lab-assistant-allocations?${query}`)))?.data || []
+  },
+  save: async (employeeProfileId, classroomIds, collegeId) => {
+    const query = new URLSearchParams({ collegeId: String(collegeId) })
+    return (await jsonRequest(endpoint(`/api/v1/lab-assistant-allocations?${query}`), 'PUT', { employeeProfileId, classroomIds }))?.data || []
+  },
 }
 
 export const facultyAttendanceApi = {
