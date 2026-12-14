@@ -142,7 +142,15 @@ export function NumberSeriesManagement() {
 
   return <DashboardLayout><main className="configuration-workspace ns-workspace">
     <SettingsBreadcrumbs current="ID & Number Series" />
-    <PageHeader title="ID & Number Series" subtitle="Configure ID formats and sequences for institutional records." />
+    <PageHeader
+      title="ID & Number Series"
+      subtitle="Configure ID formats and sequences for institutional records."
+      secondaryActions={
+        <Link className="erp-btn erp-btn--secondary" to="/settings">
+          <ArrowLeft size={15} aria-hidden="true" /> Back to Global Settings
+        </Link>
+      }
+    />
     <WorkingContext />
     {!collegeId ? (
       <AsyncState status="empty" title="No college selected" message="Select a working college under Global Settings to manage ID & Number Series." />
@@ -176,7 +184,6 @@ export function NumberSeriesManagement() {
         })}</div> : <div className="ns-empty" role="status"><h2>No matching number series</h2><p>Try a different search, category, or status filter.</p><button className="erp-btn erp-btn--secondary" type="button" onClick={() => { setQuery(''); setCategory('all'); setStatus('all') }}>Clear filters</button></div>}
       </section>
     )}
-    <Link className="erp-btn erp-btn--secondary ns-back-link" to="/settings"><ArrowLeft aria-hidden="true" /> Back to Global Settings</Link>
     <SeriesDetails series={details} onClose={() => setDetails(null)} />
   </main></DashboardLayout>
 }

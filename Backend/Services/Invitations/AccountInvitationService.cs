@@ -31,6 +31,10 @@ public sealed class AccountInvitationService(
         var now=clock.GetUtcNow().UtcDateTime;
         var account=await store.ReserveAsync(userId,hash,reset?"reset":"setup",now,now.AddHours(24),actor,trace);
         var url=PasswordSetupUrl.BuildLink(origin,account.Email,token);
+        if (account.CollegeId is long collegeId && collegeId > 0)
+        {
+            url += "&collegeId=" + collegeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         try
         {
             await email.SendEmailAsync(account.Email,reset?"Pirnav Engineering College – Password Reset":AccountInvitationEmail.WelcomeSubject,

@@ -1,9 +1,10 @@
-using System.Text.Json;
+using Dapper;
 using BTech.DTOs.LabAssistant;
 using BTech.DTOs.TimetableManagement;
 using BTech.Repositories.Interfaces;
 using BTech.Services.Interfaces;
 using System.Data.Common;
+using System.Text.Json;
 
 namespace BTech.Services.Implementations;
 
@@ -46,7 +47,61 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         }
         return new LabWorkspaceDto(laboratories, sessions, equipment, stock, stockRequests, maintenance, practicals, safety, safetyHistory);
     }, ct);
+    public Task<LabSavedDto> CreateEquipmentAsync(long collegeId, long userId, EquipmentInput input, CancellationToken ct) =>
+    repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        Found(scope.RoomIds.Contains(input.ClassroomId));
+        var assetCode = input.AssetCode.Trim();
+        var name = input.Name.Trim();
+        Require(assetCode.Length > 0 && name.Length > 0, "Asset code and equipment name are required.");
 
+        var id = await repository.InsertEquipment(db, new
+        {
+            scope.CollegeId,
+            input.ClassroomId,
+            AssetCode = assetCode,
+            Name = name,
+            Brand = input.Brand?.Trim() ?? "",
+            Model = input.Model?.Trim() ?? "",
+            Serial = input.Serial?.Trim() ?? "",
+            input.Quantity
+        });
+        return new LabSavedDto(id, "Created");
+    }, ct);
+
+    public Task<LabSavedDto> UpdateEquipmentAsync(long collegeId, long userId, long id, EquipmentInput input, CancellationToken ct) =>
+        repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+        {
+            Found(scope.RoomIds.Contains(input.ClassroomId));
+            var assetCode = input.AssetCode.Trim();
+            var name = input.Name.Trim();
+            Require(assetCode.Length > 0 && name.Length > 0, "Asset code and equipment name are required.");
+
+            var updated = await repository.UpdateEquipment(db, new
+            {
+                Id = id,
+                scope.CollegeId,
+                input.ClassroomId,
+                AssetCode = assetCode,
+                Name = name,
+                Brand = input.Brand?.Trim() ?? "",
+                Model = input.Model?.Trim() ?? "",
+                Serial = input.Serial?.Trim() ?? "",
+                input.Quantity
+            });
+            Found(updated > 0);
+            return new LabSavedDto(id, "Updated");
+        }, ct);
+
+    public Task<LabSavedDto> DeleteEquipmentAsync(long collegeId, long userId, long id, CancellationToken ct) =>
+        repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+        {
+            var deleted = await db.ExecuteAsync(
+                "DELETE FROM lab_equipment WHERE id=@Id AND college_id=@CollegeId AND classroom_id IN @RoomIds",
+                new { Id = id, scope.CollegeId, RoomIds = scope.RoomIds });
+            Found(deleted > 0);
+            return new LabSavedDto(id, "Deleted");
+        }, ct);
     public Task<LabUsageDto> StockUseAsync(long collegeId, long userId, long id, QuantityInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
     {
         await using var tx = await db.BeginTransactionAsync(ct);
