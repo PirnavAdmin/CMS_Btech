@@ -17,6 +17,7 @@ import FacultySignOutDialog from '../components/portals/FacultySignOutDialog.jsx
 import ThemeColorPicker from '../components/ThemeColorPicker.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import FacultyBreadcrumbs from '../features/faculty/components/FacultyBreadcrumbs.jsx'
+import ModulePageTransition from '../components/ModulePageTransition.jsx'
 import './DashboardLayout.css'
 import './AccountMenu.css'
 import '../components/Sidebar.css'
@@ -163,12 +164,12 @@ export default function PortalLayout({ children, title, screen }) {
         {role === 'faculty' ? (
           <div className="faculty-page-container">
             <FacultyBreadcrumbs crumbs={breadcrumbTitle ? [{ label: breadcrumbTitle }] : []} />
-            <div className="faculty-page-container__content">{children}</div>
+            <div className="faculty-page-container__content"><ModulePageTransition routeKey={location.pathname}>{children}</ModulePageTransition></div>
           </div>
         ) : (
           <>
             <nav className="app-breadcrumb" aria-label={t('Breadcrumb')}><Link to={destination('dashboard')}>{t('Home')}</Link><span aria-hidden="true">/</span><span>{t(`${role} Portal`)}</span><span aria-hidden="true">/</span><strong>{t(title)}</strong></nav>
-            {children}
+            <ModulePageTransition routeKey={location.pathname}>{children}</ModulePageTransition>
           </>
         )}
       </div>

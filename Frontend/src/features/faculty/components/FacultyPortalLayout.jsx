@@ -11,6 +11,7 @@ import FacultyNavbarActions from '../../../components/portals/FacultyNavbarActio
 import FacultySignOutDialog from '../../../components/portals/FacultySignOutDialog.jsx'
 import ThemeColorPicker from '../../../components/ThemeColorPicker.jsx'
 import FacultyBreadcrumbs from './FacultyBreadcrumbs.jsx'
+import ModulePageTransition from '../../../components/ModulePageTransition.jsx'
 import './FacultyPortalLayout.css'
 
 const SIDEBAR_STORAGE_KEY = 'pirnav-faculty-sidebar-collapsed'
@@ -100,7 +101,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
       </header>
       <main className="faculty-shell-workspace">
         <FacultyBreadcrumbs crumbs={[{ label: title }]} />
-        {children}
+        <ModulePageTransition routeKey={location.pathname}>{children}</ModulePageTransition>
       </main>
     </div>
     {signedOut && <FacultySignOutDialog onClose={() => setSignedOut(false)} onConfirm={() => { signOut(); sessionStorage.setItem('btech-logout-message', 'You have been signed out successfully.'); navigate('/login', { replace: true }) }} />}
