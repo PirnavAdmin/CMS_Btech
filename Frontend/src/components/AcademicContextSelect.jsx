@@ -10,16 +10,21 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
   const [applying, setApplying] = useState(false)
   const [error, setError] = useState('')
   const isCollege = kind === 'college'
-  const label = isCollege ? 'College' : 'Academic year'
-  const sourceItems = isCollege ? (context.activeColleges || []) : (context.academicYears || [])
-  const rawItems = !isCollege && activeOnly
+  const isCampus = kind === 'campus'
+  const label = isCollege ? 'College' : isCampus ? 'Campus' : 'Academic year'
+  const sourceItems = isCollege
+    ? (context.activeColleges || [])
+    : isCampus
+      ? (context.activeCampuses || [])
+      : (context.academicYears || [])
+  const rawItems = !isCollege && !isCampus && activeOnly
     ? sourceItems.map(normalizeAcademicYear).filter(item => item.status === 'ACTIVE')
     : sourceItems
   const idOf = item => {
-    const id = item.id ?? (isCollege ? item.collegeId : item.academicYearId)
+    const id = item.id ?? (isCollege ? item.collegeId : isCampus ? item.campusId : item.academicYearId)
     return id == null ? '' : String(id)
   }
-  const nameOf = item => item.name || item.collegeName || item.academicYearName || label
+  const nameOf = item => item.name || item.campusName || item.collegeName || item.academicYearName || label
 
   const items = useMemo(() => {
     const seen = new Set()
@@ -29,12 +34,20 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
       seen.add(id)
       return true
     })
-  }, [rawItems, isCollege])
+  }, [rawItems, isCollege, isCampus])
 
-  const value = isCollege ? context.selectedCollegeId : context.selectedAcademicYearId
+  const value = isCollege ? context.selectedCollegeId : isCampus ? context.selectedCampusId : context.selectedAcademicYearId
   const selected = items.find(item => idOf(item) === String(value))
-  const disabled = context.loading || applying || !items.length
-  const selectedLabel = selected ? nameOf(selected) : context.loading ? 'Loading...' : context.error ? `${label} unavailable` : `Select ${label.toLowerCase()}`
+  const disabled = context.loading || applying || !items.length || (isCollege && Boolean(selected) && items.length <= 1)
+  const selectedLabel = selected
+    ? nameOf(selected)
+    : context.loading
+      ? 'Loading...'
+      : context.error
+        ? `${label} unavailable`
+        : isCampus && !context.selectedCollegeId
+          ? 'Select college first'
+          : `Select ${label.toLowerCase()}`
 
   const change = async event => {
     const next = event.target.value
@@ -42,16 +55,28 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
     setApplying(true)
     setError('')
     try {
-      await context.applyAcademicContext(
-        isCollege ? next : context.selectedCollegeId,
-        isCollege ? context.selectedAcademicYearId : next,
-      )
+      if (isCampus) {
+        await context.selectCampus?.(next)
+      } else {
+        await context.applyAcademicContext(
+          isCollege ? next : context.selectedCollegeId,
+          isCollege ? context.selectedAcademicYearId : next,
+        )
+      }
     } catch (cause) {
       setError(cause.message || `Unable to change ${label.toLowerCase()}.`)
     } finally {
       setApplying(false)
     }
   }
+
+  const searchPlaceholder = isCollege ? 'Search colleges...' : isCampus ? 'Search campuses...' : 'Search academic years...'
+  const unavailableTitle = isCollege ? 'College selection unavailable' : isCampus ? 'Campus selection unavailable' : 'Academic year unavailable'
+  const emptyText = isCampus
+    ? 'No active campuses available.'
+    : !isCollege && activeOnly
+      ? 'No active academic years available.'
+      : `No ${isCollege ? 'colleges' : 'academic years'} available.`
 
   return <div className={`workspace-context-select workspace-context-select--${kind}${compact ? ' workspace-context-select--compact' : ''}${disabled ? ' is-disabled' : ''}${error || context.error ? ' has-notice' : ''}`}>
     {compact ? <SearchableSelect
@@ -61,7 +86,7 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
       onChange={next => change({ target: { value: next } })}
       placeholder={selectedLabel}
       disabled={disabled}
-      searchPlaceholder={isCollege ? 'Search colleges...' : 'Search academic years...'}
+      searchPlaceholder={searchPlaceholder}
       menuClassName={`workspace-context-menu workspace-context-menu--${kind}`}
       triggerProps={{ title: selectedLabel }}
     /> : <label>
@@ -73,9 +98,9 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
     </label>}
     {(error || context.error) && <details className="workspace-context-select__notice">
       <summary aria-label={`${label} selection help`} title={error || context.error}>!</summary>
-      <div role="alert"><strong>{isCollege ? 'College selection unavailable' : 'Academic year unavailable'}</strong><p>{error || context.error}</p></div>
+      <div role="alert"><strong>{unavailableTitle}</strong><p>{error || context.error}</p></div>
     </details>}
-    {!context.loading && !context.error && !items.length && <small>{!isCollege && activeOnly ? 'No active academic years available.' : `No ${isCollege ? 'colleges' : 'academic years'} available.`}</small>}
+    {!context.loading && !context.error && !items.length && <small>{emptyText}</small>}
     {applying && <small role="status">Updating...</small>}
   </div>
 }

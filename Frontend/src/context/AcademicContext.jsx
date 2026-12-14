@@ -1,6 +1,8 @@
 import { requestEffectiveAccess } from '../auth/accessRequests.js'
 import { canSelectCollege } from '../auth/collegeAuthorization.js'
 import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
+import { campusApi } from '../api/apiEndpoints.js'
+import { getCampusSelection, saveCampusSelection } from '../utils/campusSelection.js'
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import academicService, { filterActiveOnly } from '../services/academicService'
 import eventBus, { ERP_EVENTS } from '../services/eventBus'
@@ -67,6 +69,7 @@ const saveStoredContext = (collegeId, academicYearId) => {
 
 export const AcademicProvider = ({ children }) => {
   const [colleges, setColleges] = useState([])
+  const [campuses, setCampuses] = useState([])
   const [academicYears, setAcademicYears] = useState([])
   const [departments, setDepartments] = useState([])
   const [courses, setCourses] = useState([])
@@ -82,6 +85,7 @@ export const AcademicProvider = ({ children }) => {
 
   // Stored working context IDs
   const [selectedCollegeId, setSelectedCollegeId] = useState(() => readStoredContext().collegeId)
+  const [selectedCampusId, setSelectedCampusId] = useState(() => getCampusSelection(readStoredContext().collegeId))
   const [selectedAcademicYearId, setSelectedAcademicYearId] = useState(() => readStoredContext().academicYearId)
 
   const loadHierarchy = useCallback(async () => {
@@ -266,6 +270,43 @@ export const AcademicProvider = ({ children }) => {
     return () => { hierarchyRequest.current++; contextChangeRequest.current++; unsubscribe(); window.removeEventListener('storage', syncStorage) }
   }, [loadHierarchy])
 
+  useEffect(() => {
+    if (!selectedCollegeId || !getAccessToken()) {
+      setCampuses([])
+      setSelectedCampusId('')
+      return undefined
+    }
+    let active = true
+    campusApi.list({
+      collegeId: selectedCollegeId,
+      isSuperAdmin: collegeAuthorization?.isSuperAdmin === true,
+      pageSize: 100,
+      isActive: true,
+    })
+      .then(result => {
+        if (!active) return
+        const rows = Array.isArray(result?.items) ? result.items : []
+        const activeRows = rows.filter(item => {
+          const st = item?.status ?? item?.isActive
+          if (st === undefined || st === null) return true
+          return st === 1 || st === '1' || st === true || String(st).toLowerCase() === 'active'
+        })
+        setCampuses(activeRows)
+        const stored = getCampusSelection(selectedCollegeId)
+        const matches = activeRows.some(c => String(c?.id ?? c?.campusId) === String(stored))
+        const nextId = matches ? stored : String(activeRows[0]?.id ?? activeRows[0]?.campusId ?? '')
+        setSelectedCampusId(nextId)
+        if (nextId && nextId !== stored) saveCampusSelection(selectedCollegeId, nextId)
+      })
+      .catch(() => {
+        if (active) {
+          setCampuses([])
+          setSelectedCampusId('')
+        }
+      })
+    return () => { active = false }
+  }, [selectedCollegeId, collegeAuthorization?.isSuperAdmin])
+
   const scopeRecords = useMemo(() => {
     const hierarchy = { departments, courses, branches, semesters, sections }
     const filter = createCollegeScope(selectedCollegeId, hierarchy)
@@ -276,6 +317,7 @@ export const AcademicProvider = ({ children }) => {
 
   // Active items helpers
   const activeColleges = filterActiveOnly(colleges)
+  const activeCampuses = campuses
   const activeAcademicYears = getActiveAcademicYears(academicYears)
   const activeDepartments = filterActiveOnly(scopeRecords(departments))
   const activeCourses = filterActiveOnly(scopeRecords(courses))
@@ -291,6 +333,18 @@ export const AcademicProvider = ({ children }) => {
     const availableColleges = filterActiveOnly(colleges)
     return availableColleges.find(c => String(c.id ?? c.collegeId) === String(selectedCollegeId)) || null
   }, [colleges, selectedCollegeId])
+
+  const selectedCampus = useMemo(() => {
+    return activeCampuses.find(c => String(c.id ?? c.campusId) === String(selectedCampusId)) || null
+  }, [activeCampuses, selectedCampusId])
+
+  const selectCampus = useCallback((campusOrId) => {
+    const nextId = typeof campusOrId === 'object'
+      ? String(campusOrId?.id ?? campusOrId?.campusId ?? '')
+      : String(campusOrId ?? '')
+    setSelectedCampusId(nextId)
+    if (selectedCollegeId && nextId) saveCampusSelection(selectedCollegeId, nextId)
+  }, [selectedCollegeId])
 
   const selectedAcademicYear = useMemo(() => {
     return academicYears.find(y => String(y.id ?? y.academicYearId) === String(selectedAcademicYearId)) || null
@@ -407,6 +461,14 @@ export const AcademicProvider = ({ children }) => {
     selectedCollege,
     college: selectedCollege,
     collegeId: selectedCollegeId,
+    // Campuses
+    campuses,
+    activeCampuses,
+    selectedCampusId,
+    selectedCampus,
+    campus: selectedCampus,
+    campusId: selectedCampusId,
+    selectCampus,
     // Academic Years
     academicYears,
     activeAcademicYears,

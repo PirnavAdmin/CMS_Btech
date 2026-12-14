@@ -179,6 +179,14 @@ public class FacultyCreateController : ControllerBase
                 return IdentityConflict("FACULTY_ROLE_MISMATCH", "The selected account must have only the role matching the employee category. Correct its role in account management before linking.");
             officialEmail = user.Email!;
             mobile = user.Mobile!;
+            if (user.InternalIdentifier
+                || string.IsNullOrWhiteSpace(user.EmployeeUserId)
+                || user.EmployeeUserId.StartsWith("USR", StringComparison.OrdinalIgnoreCase)
+                || user.EmployeeUserId.StartsWith("SYS_", StringComparison.OrdinalIgnoreCase))
+            {
+                user.EmployeeUserId = facultyCode;
+                user.InternalIdentifier = false;
+            }
         }
         else
         {
@@ -188,7 +196,8 @@ public class FacultyCreateController : ControllerBase
             user = new User
             {
                 college_id = request.CollegeId,
-                EmployeeUserId = $"USR{Guid.NewGuid():N}",
+                EmployeeUserId = facultyCode,
+                InternalIdentifier = false,
                 FullName = request.FacultyName.Trim(),
                 Email = officialEmail,
                 Mobile = mobile,
