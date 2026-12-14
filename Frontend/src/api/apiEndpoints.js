@@ -2,7 +2,6 @@ import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/ac
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
-import { getCampusSelection } from '../utils/campusSelection.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
 import { decodeAccessClaims, getAccessToken, getRefreshToken, getSessionRevision, saveRefreshedSession, signOut } from '../auth/auth'
@@ -418,9 +417,8 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
   const activeCollegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
-  const activeCampusId = activeCollegeId ? getCampusSelection(activeCollegeId) : ''
   if (method === 'GET' && !bypassDedupe && !options.signal) {
-    const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${options.headers?.['X-Campus-Id'] ?? activeCampusId ?? ''}`
+    const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${options.headers?.['X-Campus-Id'] ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
@@ -438,7 +436,6 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       headers: {
         'ngrok-skip-browser-warning': 'true',
         ...(activeCollegeId && !options.headers?.['X-College-Id'] ? { 'X-College-Id': String(activeCollegeId) } : {}),
-        ...(activeCampusId && !options.headers?.['X-Campus-Id'] ? { 'X-Campus-Id': String(activeCampusId) } : {}),
         ...options.headers,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
