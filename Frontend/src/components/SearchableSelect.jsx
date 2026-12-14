@@ -42,6 +42,7 @@ export default function SearchableSelect({
   menuClassName = '',
   menuPlacement = 'auto',
   triggerProps = {},
+  triggerIcon = null,
   noOptionsMessage = 'No matching options found.',
   getOptionLabel = (option) => typeof option === 'string' || typeof option === 'number' ? String(option) : option?.label || option?.name || option?.title || '',
   getOptionValue = (option) => typeof option === 'string' || typeof option === 'number' ? String(option) : option?.value ?? option?.id ?? option?.code ?? option?.name ?? option?.label ?? '',
@@ -257,6 +258,7 @@ export default function SearchableSelect({
         onClick={() => { if (!disabled) { setQuery(''); setOpen((current) => !current) } }}
         onKeyDown={handleKeyDown}
       >
+        {triggerIcon && <span className="searchable-select__icon" aria-hidden="true">{triggerIcon}</span>}
         <span className={`searchable-select__trigger-text${selectedOption ? '' : ' is-placeholder'}`}>{triggerLabel}</span>
         <span className="searchable-select__caret" aria-hidden="true">▾</span>
       </button>

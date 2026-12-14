@@ -1130,7 +1130,7 @@ const { useAcademic } = pageDependency17
 const useCollegeState = pageDependency7.default
 const { useCallback, useEffect, useMemo, useRef, useState } = pageDependency1
 const { Link, Navigate, useLocation, useNavigate } = pageDependency18
-const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheckCircle, FiChevronDown, FiChevronUp, FiEdit2, FiFilter, FiPlus, FiSearch, FiUser, FiUsers, FiClock, FiBookOpen, FiMapPin, FiX, FiTrash2, FiFileText, FiCalendar, FiBarChart2, FiTrendingUp } = pageDependency4
+const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheckCircle, FiChevronDown, FiChevronUp, FiEdit2, FiFilter, FiPlus, FiSearch, FiUser, FiUsers, FiClock, FiBookOpen, FiMapPin, FiX, FiTrash2, FiFileText, FiCalendar, FiBarChart2, FiTrendingUp, FiGrid } = pageDependency4
 const DashboardLayout = pageDependency8.default
 const ExportMenu = pageDependency9.default
 const FilterPanel = pageDependency19.default
@@ -2268,10 +2268,36 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
   const [photoBusy, setPhotoBusy] = useState(false)
   const readerRef = useRef(null)
   const formRef = useRef(null)
+  const seriesPreviewRef = useRef('')
   useEffect(() => () => readerRef.current?.abort(), [])
 
   useEffect(() => {
+    if (initial?.id) return undefined
+    const activeCollegeId = data.collegeId || selectedCollegeId || collegeOptions[0]?.value || ''
+    if (!activeCollegeId) return undefined
+    const isNT = data.employeeCategory === 'Non-Teaching'
+    const seriesId = isNT ? 'non-teaching-staff' : 'teaching-staff'
+    let active = true
+    pageDependency3.globalSettingsApi?.getNumberSeries?.(seriesId, activeCollegeId)
+      .then(series => {
+        if (!active) return
+        if (String(series?.status || 'Active').toLowerCase() === 'active' && series?.samplePreview) {
+          seriesPreviewRef.current = series.samplePreview
+          setData(old => {
+            if (!old.employeeId || old.employeeId === seriesPreviewRef.current || !touched.employeeId) {
+              return { ...old, employeeId: series.samplePreview }
+            }
+            return old
+          })
+        }
+      })
+      .catch(() => { /* fallback to local getNextFacultyCode below */ })
+    return () => { active = false }
+  }, [collegeOptions, data.collegeId, data.employeeCategory, initial?.id, selectedCollegeId, touched.employeeId])
+
+  useEffect(() => {
     if (!initial?.id) {
+      if (seriesPreviewRef.current && data.employeeId === seriesPreviewRef.current) return
       const activeCollegeId = selectedCollegeId || collegeOptions[0]?.value || data.collegeId || ''
       const isNT = data.employeeCategory === 'Non-Teaching'
       const newCode = getNextFacultyCode(faculty, activeCollegeId, collegeOptions, isNT)
@@ -2286,7 +2312,7 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
         }))
       }
     }
-  }, [collegeOptions, data.collegeId, data.employeeCategory, faculty, initial?.id, selectedCollegeId])
+  }, [collegeOptions, data.collegeId, data.employeeCategory, data.employeeId, faculty, initial?.id, selectedCollegeId])
 
   const update = (key, value) => {
     setData(old => {
@@ -2522,7 +2548,22 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const saveLock = useRef(false)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
+  const [resendingId, setResendingId] = useState(null)
+  const [resendCooldowns, setResendCooldowns] = useState({})
+  const [resendTick, setResendTick] = useState(0)
   useEffect(() => () => clearTimeout(toastTimer.current), [])
+  useEffect(() => {
+    const active = Object.values(resendCooldowns).some(until => until > Date.now())
+    if (!active) return undefined
+    const timer = setInterval(() => setResendTick(t => t + 1), 1000)
+    return () => clearInterval(timer)
+  }, [resendCooldowns, resendTick])
+  const cooldownSecondsFor = member => {
+    if (!member) return 0
+    const localUntil = Number(resendCooldowns[String(member.id)] || 0)
+    const localLeft = localUntil > Date.now() ? Math.ceil((localUntil - Date.now()) / 1000) : 0
+    return Math.max(localLeft, Number(member.retryAfterSeconds || 0))
+  }
   useEffect(() => {
     let active = true
     setLoadingFaculty(true); setLoadError(''); setAllocationLoadError('')
@@ -2599,6 +2640,32 @@ function FacultyManagementWorkspace({ staffType = null }) {
     setToast(message)
     toastTimer.current = setTimeout(() => setToast(''), 2800)
   }, [])
+  const resendRegistrationEmail = async member => {
+    if (!member?.id || !canEdit || resendingId === String(member.id)) return
+    setResendingId(String(member.id))
+    try {
+      const response = await facultyService.resendRegistrationEmail(member.id, member.collegeId || selectedCollegeId)
+      const waitSeconds = Number(response?.data?.retryAfterSeconds ?? response?.retryAfterSeconds) || 60
+      setResendCooldowns(prev => ({ ...prev, [String(member.id)]: Date.now() + waitSeconds * 1000 }))
+      const patch = row => String(row.id) === String(member.id)
+        ? { ...row, invitationStatus: 'Pending Invitation', emailStatus: 'Accepted', retryAfterSeconds: waitSeconds, canResendRegistrationEmail: true }
+        : row
+      setFaculty(rows => rows.map(patch))
+      setDetail(prev => prev && String(prev.id) === String(member.id) ? patch(prev) : prev)
+      const msg = response?.message || `Registration email sent to ${member.email || member.fullName}.`
+      notify(msg)
+      pageDependency15.showSuccess?.(msg)
+    } catch (error) {
+      if (error?.retryAfterSeconds > 0) {
+        setResendCooldowns(prev => ({ ...prev, [String(member.id)]: Date.now() + error.retryAfterSeconds * 1000 }))
+      }
+      const msg = error?.message || 'Unable to resend registration email.'
+      notify(msg)
+      pageDependency15.showError?.(msg)
+    } finally {
+      setResendingId(null)
+    }
+  }
   const path = location.pathname.replace(/\/$/, '')
   const editId = path.match(/^\/faculty\/([^/]+)\/edit$/)?.[1]
   const detailId = path !== '/faculty/new' ? path.match(/^\/faculty\/([^/]+)$/)?.[1] : null
@@ -2640,6 +2707,31 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const [selectedCategory, setSelectedCategory] = useState(
     categoryParam === 'Non-Teaching' ? 'Non-Teaching' : 'Teaching'
   )
+  const [labAllocation, setLabAllocation] = useState(null)
+  const [labRooms, setLabRooms] = useState([])
+  const [labAllocationBusy, setLabAllocationBusy] = useState(false)
+  const [labAllocationError, setLabAllocationError] = useState('')
+
+  const openLabAllocation = async (item) => {
+    const profileId = item.employeeProfileId || item.employee_profile_id || item.id
+    setLabAllocation({ item, profileId, selected: new Set() })
+    setLabAllocationBusy(true); setLabAllocationError('')
+    try {
+      const rows = await pageDependency3.labAssistantAllocationApi.get(profileId, selectedCollegeId)
+      setLabRooms(rows.map(row => ({ ...row, assigned: Boolean(row.assigned), selected: Boolean(row.assigned) })))
+    } catch (error) { setLabAllocationError(error.message || 'Unable to load laboratories.') }
+    finally { setLabAllocationBusy(false) }
+  }
+
+  const saveLabAllocation = async () => {
+    if (!labAllocation) return
+    setLabAllocationBusy(true); setLabAllocationError('')
+    try {
+      await pageDependency3.labAssistantAllocationApi.save(labAllocation.profileId, labRooms.filter(row => row.selected).map(row => row.classroomId), selectedCollegeId)
+      setLabAllocation(null)
+    } catch (error) { setLabAllocationError(error.message || 'Unable to save laboratory allocation.') }
+    finally { setLabAllocationBusy(false) }
+  }
 
   useEffect(() => {
     const cat = new URLSearchParams(location.search).get('category')
@@ -2895,6 +2987,21 @@ function FacultyManagementWorkspace({ staffType = null }) {
             </div>
             <div className="faculty-record__actions faculty-record__profile-actions">
               <ExportMenu mode="single" title={isStaff ? 'Staff Profile' : 'Faculty Profile'} filename={'faculty_' + (displayCode || selected.id)} recordSections={exportSections} />
+              {canEdit && (selected.canResendRegistrationEmail || selected.mustChangePassword) && (() => {
+                const cooldown = cooldownSecondsFor(selected)
+                const sending = resendingId === String(selected.id)
+                return (
+                  <button
+                    type="button"
+                    className="cm-button secondary erp-btn erp-btn--secondary"
+                    disabled={sending || cooldown > 0}
+                    onClick={() => resendRegistrationEmail(selected)}
+                    title={cooldown > 0 ? `Wait ${cooldown}s before resending` : 'Resend Registration Email'}
+                  >
+                    <pageDependency4.FiMail aria-hidden="true" /> {sending ? 'Sending...' : cooldown > 0 ? `Resend Registration Email (${cooldown}s)` : 'Resend Registration Email'}
+                  </button>
+                )
+              })()}
               {canEdit && <button type="button" className="erp-btn erp-btn--primary" onClick={editRecord}>
                 <FiEdit2 aria-hidden="true" />{isStaff ? 'Edit Staff' : 'Edit Faculty'}
               </button>}
@@ -3046,6 +3153,22 @@ function FacultyManagementWorkspace({ staffType = null }) {
                         <td><CompletionIndicator completion={item.completion} /></td>
                         <td className="table-center">
                           <div className="table-actions-cell table-actions-group">
+                            {canEdit && (item.canResendRegistrationEmail || item.mustChangePassword) && (() => {
+                              const cooldown = cooldownSecondsFor(item)
+                              const sending = resendingId === String(item.id)
+                              return (
+                                <button
+                                  type="button"
+                                  className="table-action-btn action-resend-email"
+                                  disabled={sending || cooldown > 0}
+                                  title={sending ? 'Sending registration email...' : cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend Registration Email'}
+                                  aria-label={'Resend Registration Email: ' + item.fullName}
+                                  onClick={() => resendRegistrationEmail(item)}
+                                >
+                                  <pageDependency4.FiMail aria-hidden="true" />
+                                </button>
+                              )
+                            })()}
                             {canEdit && <ResumeSetupAction completion={item.completion} name={item.fullName} onClick={() => navigate('/faculty/' + item.id + '/edit?category=' + activeCategory)} />}
                             {selectedCategory === 'Teaching' && (
                               <button
@@ -3057,6 +3180,11 @@ function FacultyManagementWorkspace({ staffType = null }) {
                                 onClick={() => setAssignmentId(item.id)}
                               >
                                 <FiBriefcase aria-hidden="true" />
+                              </button>
+                            )}
+                            {selectedCategory === 'Non-Teaching' && /lab|laboratory|workshop/i.test(`${item.designation || ''} ${item.department || ''}`) && (
+                              <button type="button" className="table-action-btn action-assign" title="Manage Laboratory Allocation" aria-label={'Manage laboratory allocation: ' + item.fullName} onClick={() => openLabAllocation(item)}>
+                                <FiGrid aria-hidden="true" />
                               </button>
                             )}
                             <button
@@ -3109,6 +3237,23 @@ function FacultyManagementWorkspace({ staffType = null }) {
         {loadingFaculty ? <section className="fm-panel">Loading faculty records...</section> : content}
         {assignedFaculty && (
 <ApiAssignmentDialog faculty={assignedFaculty} onClose={() => setAssignmentId(null)} onChanged={refreshAssignments} />
+        )}
+        {labAllocation && (
+          <ReferenceViewDialog title={`Laboratory Allocation · ${labAllocation.item.fullName}`} onClose={() => { if (!labAllocationBusy) setLabAllocation(null) }} showExport={false} hideFooter maxWidth="680px">
+            <div className="fm-lab-allocation-modal">
+              <p>Select laboratories assigned to this lab staff member. Only laboratory rooms are listed.</p>
+              {labAllocationError && <p className="fm-error" role="alert">{labAllocationError}</p>}
+              {labAllocationBusy && <p role="status">Loading laboratories...</p>}
+              {!labAllocationBusy && !labRooms.length && <p>No laboratory rooms are available.</p>}
+              <div className="fm-lab-room-list">
+                {labRooms.map(room => <label key={room.classroomId} className="fm-lab-room-option">
+                  <input type="checkbox" checked={room.selected} disabled={labAllocationBusy} onChange={event => setLabRooms(rows => rows.map(row => row.classroomId === room.classroomId ? { ...row, selected: event.target.checked } : row))} />
+                  <span><strong>{room.roomNumber} · {room.roomName}</strong><small>{room.roomType} · {room.buildingBlock} · Capacity {room.capacity}</small></span>
+                </label>)}
+              </div>
+              <div className="fm-dialog-actions"><button type="button" disabled={labAllocationBusy} onClick={() => setLabAllocation(null)}>Cancel</button><button type="button" className="fm-primary-action" disabled={labAllocationBusy} onClick={saveLabAllocation}>Save Allocation</button></div>
+            </div>
+          </ReferenceViewDialog>
         )}
         <div className={'fm-toast ' + (toast ? 'visible' : '')} role="status" aria-live="polite">{toast && <><FiCheckCircle />{toast}</>}</div>
       </main>

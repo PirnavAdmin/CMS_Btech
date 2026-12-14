@@ -161,7 +161,7 @@ public sealed class NotificationPolicyUpdateRequest
 /// College-scoped MySQL persistence for Global Settings: ID/Number Series and
 /// institutional Attendance, Examination, and Fee policies.
 /// </summary>
-internal sealed class CollegeGlobalSettingsStore
+public sealed class CollegeGlobalSettingsStore
 {
     private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private static readonly SemaphoreSlim SchemaGate = new(1, 1);
@@ -351,6 +351,73 @@ internal sealed class CollegeGlobalSettingsStore
             raw = string.IsNullOrWhiteSpace(raw) ? paddedSeq : $"{raw}-{paddedSeq}";
         }
         return raw;
+    }
+
+    public async Task<string?> TryGenerateNextNumberAsync(long collegeId, string seriesId, CancellationToken ct)
+    {
+        var normalizedId = (seriesId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedId) || collegeId <= 0) return null;
+
+        await using var db = await OpenAsync(ct);
+        await SeedSeriesForCollegeAsync(db, collegeId, ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+
+        var row = await db.QuerySingleOrDefaultAsync<NumberSeriesRecord>(new CommandDefinition("""
+            SELECT series_id AS Id, college_id AS CollegeId, status AS Status, prefix AS Prefix,
+                   format_pattern AS FormatPattern, number_length AS NumberLength,
+                   start_number AS StartNumber, next_number AS NextNumber
+            FROM college_number_series
+            WHERE college_id = @collegeId AND series_id = @seriesId
+            FOR UPDATE;
+            """, new { collegeId, seriesId = normalizedId }, transaction: tx, cancellationToken: ct));
+
+        if (row is null || !string.Equals(row.Status, "Active", StringComparison.OrdinalIgnoreCase))
+        {
+            await tx.RollbackAsync(ct);
+            return null;
+        }
+
+        var seq = Math.Max(row.StartNumber, row.NextNumber);
+        var generated = BuildSamplePreview(row.Prefix, row.FormatPattern, row.NumberLength, seq);
+
+        await db.ExecuteAsync(new CommandDefinition("""
+            UPDATE college_number_series
+            SET next_number = @nextSeq,
+                updated_at = UTC_TIMESTAMP()
+            WHERE college_id = @collegeId AND series_id = @seriesId;
+            """, new { collegeId, seriesId = normalizedId, nextSeq = seq + 1 }, transaction: tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+        return generated;
+    }
+
+    public async Task<string> ResolveOrGenerateNumberAsync(long collegeId, string seriesId, string? requestedCode, CancellationToken ct)
+    {
+        var trimmed = (requestedCode ?? string.Empty).Trim();
+        var normalizedId = (seriesId ?? string.Empty).Trim().ToLowerInvariant();
+
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return await TryGenerateNextNumberAsync(collegeId, normalizedId, ct) ?? string.Empty;
+        }
+
+        await using var db = await OpenAsync(ct);
+        await SeedSeriesForCollegeAsync(db, collegeId, ct);
+        var series = await db.QuerySingleOrDefaultAsync<NumberSeriesRecord>(new CommandDefinition("""
+            SELECT status AS Status, prefix AS Prefix
+            FROM college_number_series
+            WHERE college_id = @collegeId AND series_id = @seriesId;
+            """, new { collegeId, seriesId = normalizedId }, cancellationToken: ct));
+
+        if (series is not null
+            && string.Equals(series.Status, "Active", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(series.Prefix)
+            && trimmed.StartsWith(series.Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return await TryGenerateNextNumberAsync(collegeId, normalizedId, ct) ?? trimmed;
+        }
+
+        return trimmed;
     }
 
     public async Task<List<NumberSeriesRecord>> ListNumberSeriesAsync(long collegeId, CancellationToken ct)

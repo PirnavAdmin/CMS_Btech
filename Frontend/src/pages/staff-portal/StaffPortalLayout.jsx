@@ -7,6 +7,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
 import { Activity, BookOpen, BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, FileSearch, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
 import pirnavLogo from '../../assets/pirnav.png'
+import ModulePageTransition from '../../components/ModulePageTransition.jsx'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
 import '../../components/Sidebar.css'
@@ -15,6 +16,7 @@ import '../../styles/portalAdmin.css'
 import '../../components/portals/FacultyNavbarActions.css'
 import './staff-portal.css'
 import { useAcademic } from '../../context/AcademicContext.jsx'
+import NavigationIcon from '../../config/NavigationIcon.jsx'
 
 const StaffCollegeContext = createContext({ collegeName: '', collegeLogo: '' })
 export const useStaffCollegeInfo = () => useContext(StaffCollegeContext)
@@ -79,6 +81,18 @@ const accountantStudentScreens = new Set([
   'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
   'fee-structures', 'payment-plans', 'scholarships', 'refunds',
 ])
+const labNavigationIconModules = {
+  dashboard: 'workspace_dashboard',
+  'attendance-leave': 'workspace_attendance',
+  'duty-roster': 'timetable',
+  'my-laboratories': 'workspace_academic_structure',
+  'equipment-inventory': 'workspace_campus',
+  'maintenance-requests': 'settings',
+  'stock-management': 'administration',
+  'practical-support': 'examinations',
+  'safety-inspection': 'workspace_campus',
+  notices: 'workspace_administration',
+}
 const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
 export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION[0], group: 'Main menu', iconEmoji: '\u{1F4CA}' },
@@ -266,23 +280,21 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               const currentGroupScreen = dropdownItems.some(entry => currentScreen === entry.key)
               const expanded = Boolean(sidebarQuery.trim()) || (sidebarDropdowns[item.dropdownGroup] ?? currentGroupScreen)
               const groupId = `lab-sidebar-${item.dropdownGroup.toLowerCase()}`
-              const GroupIcon = item.dropdownGroup === 'Inventory' ? FiLayers : FiGrid
               return <div className="lab-sidebar-dropdown" key={groupId}>
                 <button type="button" className={`lab-sidebar-dropdown__toggle${currentGroupScreen ? ' is-current' : ''}`} aria-expanded={expanded} aria-controls={`${groupId}-links`} onClick={() => setSidebarDropdowns(value => ({ ...value, [item.dropdownGroup]: !(value[item.dropdownGroup] ?? currentGroupScreen) }))}>
-                  <span className="staff-sidebar-icon staff-sidebar-icon--blue"><GroupIcon aria-hidden="true" /></span><span>{item.dropdownGroup}</span><FiChevronDown className="lab-sidebar-dropdown__chevron" aria-hidden="true" />
+                  <NavigationIcon moduleId="workspace_campus" /><span>{item.dropdownGroup}</span><FiChevronDown className="lab-sidebar-dropdown__chevron" aria-hidden="true" />
                 </button>
                 <div className="lab-sidebar-dropdown__links" id={`${groupId}-links`} hidden={!expanded}>
                   {dropdownItems.map(entry => {
-                    const EntryIcon = entry.icon
                     return <NavLink key={entry.key} to={entry.path} onClick={() => { setOpen(false); setQuery(''); setSidebarQuery('') }} title={collapsed ? entry.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${entry.tone} ${isActive || currentScreen === entry.key ? 'active' : ''}`}>
-                      <span className={`staff-sidebar-icon staff-sidebar-icon--${entry.tone}`} aria-hidden="true"><EntryIcon /></span><span>{entry.label}</span>
+                      <NavigationIcon moduleId={labNavigationIconModules[entry.key]} /><span>{entry.label}</span>
                     </NavLink>
                   })}
                 </div>
               </div>
             }
             return <Fragment key={item.key}>
-              {!accountantWorkspace && item.group && (index === 0 || item.group !== filteredSidebarNavigation[index - 1]?.group) && <p className="sidebar-section-label staff-sidebar-group-label">{item.group}</p>}
+              {!accountantWorkspace && !labAssistantWorkspace && item.group && (index === 0 || item.group !== filteredSidebarNavigation[index - 1]?.group) && <p className="sidebar-section-label staff-sidebar-group-label">{item.group}</p>}
               <NavLink
                 to={item.path}
                 onClick={() => {
@@ -296,7 +308,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                   return `sidebar-link sidebar-link--${item.tone} ${accountantWorkspace ? `sidebar-link--accountant-${item.key}` : ''} ${isMatch ? 'active' : ''}`
                 }}
               >
-                {labAssistantWorkspace ? <span className={`staff-sidebar-icon staff-sidebar-icon--${item.tone || 'blue'}`} aria-hidden="true"><Icon /></span> : item.iconEmoji ? <span className="reference-nav-icon staff-sidebar-emoji" aria-hidden="true">{item.iconEmoji}</span> : <Icon aria-hidden="true" />}
+                {labAssistantWorkspace ? <NavigationIcon moduleId={labNavigationIconModules[item.key]} /> : item.iconEmoji ? <span className="reference-nav-icon staff-sidebar-emoji" aria-hidden="true">{item.iconEmoji}</span> : <Icon aria-hidden="true" />}
                 <span>{item.label}</span>
               </NavLink>
             </Fragment>
@@ -304,9 +316,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           {sidebarQuery.trim() && !filteredSidebarNavigation.length && <p className="staff-sidebar-search-empty">No matching workspace</p>}
         </nav>
         <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
-          {labAssistantWorkspace ? <div className="staff-sidebar-lab-card" title={collapsed ? 'Laboratory Operations' : undefined}>
-            <span className="staff-sidebar-lab-card__icon" aria-hidden="true">{'\u{1F9EA}'}</span>
-            <span><strong>Laboratory Operations</strong><small>Ready for practicals</small></span>
+          {labAssistantWorkspace ? <div className="staff-sidebar-user__profile staff-sidebar-lab-card" title={collapsed ? `${sidebarName} · ${sidebarDesignation || 'Staff'}` : undefined}>
+            <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
+            <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
           </div> : hasProfileRoute ? <Link className="staff-sidebar-user__profile" to="/staff-portal/my-profile" onClick={() => setOpen(false)} title={collapsed ? `${sidebarName} · ${sidebarDesignation}` : undefined}>
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
@@ -434,7 +446,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <strong>{title}</strong>
           </nav>
 
-          {children}
+          <ModulePageTransition routeKey={location.pathname}>{children}</ModulePageTransition>
         </div>
       </div>
 

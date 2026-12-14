@@ -42,10 +42,18 @@ public sealed partial class UserAccessService
         _accountSetup = accountSetup;
         _invitations = invitations;
     }
-    public async Task<MySqlConnection> OpenAsync(string trace="unavailable")
+    public async Task<MySqlConnection> OpenAsync(string trace="unavailable", long? collegeId = null)
     {
-        var c = _tenantConnections.CreateConnection();
-        try { await c.OpenAsync(); await UserAccessSchema.RequireAsync(c,_logger,trace); return c; } catch { await c.DisposeAsync(); throw; }
+        var c = collegeId.HasValue
+            ? await _tenantConnections.OpenConnectionForCollegeAsync(collegeId.Value)
+            : _tenantConnections.CreateConnection();
+        try
+        {
+            if (c.State != System.Data.ConnectionState.Open) await c.OpenAsync();
+            await UserAccessSchema.RequireAsync(c,_logger,trace);
+            return c;
+        }
+        catch { await c.DisposeAsync(); throw; }
     }
     private static Task Audit(MySqlConnection c, MySqlTransaction tx, long? actor, long? target, long? college, string action, string trace) =>
         c.ExecuteAsync("INSERT INTO user_access_audits(actor_user_id,target_user_id,college_id,action,correlation_id) VALUES(@actor,@target,@college,@action,@trace)", new { actor, target, college, action, trace }, tx);
@@ -275,23 +283,39 @@ public sealed partial class UserAccessService
         }
         return new {userId,accountSaved=true,emailStatus="SENT",setupRequired=true,invitationStatus="sent",smtpAccepted=true,smtpAcceptanceStatus="Confirmed",inboxDelivery="Unverified",profileCompleted=false};
     }
-    public async Task<object> Resend(long userId,long actor,string trace,bool reset,long? expectedCollegeId=null)
+    public async Task<object> Resend(long userId,long actor,string trace,bool reset,long? expectedCollegeId=null,bool actorIsSuperAdmin=true,bool actorIsCollegeAdmin=false)
     {
         if(userId<=0 || expectedCollegeId is <=0)
             throw new UserAccountRequestException(400,"INVALID_USER_ID_OR_COLLEGE_ID",
                 "Use a positive users.user_id and optional positive collegeId.",userId,expectedCollegeId);
         bool setupRequired;
         long? targetCollege;
-        await using(var c=await OpenAsync(trace))
+        string targetEmail;
+        string targetUserType;
+        if (_multiTenancy.Enabled && expectedCollegeId.HasValue && _tenantContext.CurrentTenant?.CollegeId != expectedCollegeId.Value)
+        {
+            var resolvedTenant = await _catalogService.GetTenantByCollegeIdAsync(expectedCollegeId.Value);
+            if (resolvedTenant is not null && resolvedTenant.IsActive)
+                _tenantContext.SetTenant(resolvedTenant);
+        }
+        await using(var c=await OpenAsync(trace, expectedCollegeId))
         {
             await using var tx=await c.BeginTransactionAsync();
             // Target always queries users.user_id, never employee_profiles or an
-            // employee login identifier. This operation is Super Admin-only.
+            // employee login identifier.
             var row=await Target(c,tx,userId,actor);
             targetCollege=row.CollegeId;
+            targetEmail=row.Email ?? "";
             if(expectedCollegeId.HasValue && targetCollege!=expectedCollegeId)
                 throw new UserAccountRequestException(403,"USER_COLLEGE_SCOPE_MISMATCH",
                     "This account does not belong to the requested college scope.",userId,expectedCollegeId);
+            var targetRoles = (await c.QueryAsync<string>(
+                "SELECT r.role_code FROM roles r JOIN user_roles ur ON ur.role_id=r.role_id WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL AND r.status=1 AND r.deleted_at IS NULL",
+                new{userId},tx)).Select(CanonicalRoleCode.Normalize).ToArray();
+            if (!actorIsSuperAdmin && !actorIsCollegeAdmin && targetRoles.Contains("COLLEGE_ADMIN", StringComparer.OrdinalIgnoreCase))
+                throw new UserAccountRequestException(403,"ADMIN_TARGET_FORBIDDEN",
+                    "Only Super Admin or College Admin can resend registration emails for College Admin accounts.",userId,targetCollege);
+            targetUserType = ResolveUserType(targetRoles);
             if(row.Status!=1 || string.IsNullOrWhiteSpace(row.Email))
                 throw new UserAccountRequestException(409,"USER_NOT_ELIGIBLE_FOR_SETUP_EMAIL",
                     "The account must be active, non-deleted and have a current email address.",userId,targetCollege);
@@ -312,10 +336,101 @@ public sealed partial class UserAccessService
             trace,userId,targetCollege,setupRequired);
         // An existing password hash and Active status do not imply setup is complete.
         // The live must_change_password flag determines the correct invitation type.
-        if(setupRequired) await _accountSetup.SendSetupLinkAsync(userId,"College user");
-        else await _accountSetup.SendPasswordResetLinkAsync(userId,"College user");
-        return new{userId,accountSaved=true,emailStatus="SENT",invitationStatus="sent",smtpAccepted=true,smtpAcceptanceStatus="Confirmed",inboxDelivery="Unverified",
-            linkPurpose=setupRequired?"setup":"reset",setupRequired};
+        if(setupRequired) await _accountSetup.SendSetupLinkAsync(userId,targetUserType);
+        else await _accountSetup.SendPasswordResetLinkAsync(userId,targetUserType);
+        return new{userId,collegeId=targetCollege,email=targetEmail,userType=targetUserType,accountSaved=true,emailStatus="SENT",invitationStatus="sent",smtpAccepted=true,smtpAcceptanceStatus="Confirmed",inboxDelivery="Unverified",
+            linkPurpose=setupRequired?"setup":"reset",setupRequired,retryAfterSeconds=InvitationPolicy.CooldownSeconds};
+    }
+
+    public async Task EnsureStaffSetupMappingAsync(long userId, long collegeId, string? designation, long actorId, CancellationToken ct = default)
+    {
+        if (userId <= 0 || collegeId <= 0) return;
+        await using var c = await OpenAsync("staff-setup-sync", collegeId);
+        await using var tx = await c.BeginTransactionAsync(ct);
+
+        var userRow = await c.QuerySingleOrDefaultAsync<Account>(new CommandDefinition(
+            "SELECT user_id AS UserId,college_id AS CollegeId,email AS Email,status AS Status,must_change_password AS MustChangePassword FROM users WHERE user_id=@userId AND deleted_at IS NULL FOR UPDATE",
+            new { userId }, tx, cancellationToken: ct));
+        if (userRow is null || userRow.Status != 1 || userRow.CollegeId != collegeId || !userRow.MustChangePassword)
+        {
+            await tx.CommitAsync(ct);
+            return;
+        }
+
+        var isStaffMember = await c.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM faculty WHERE user_id=@userId AND college_id=@collegeId AND deleted_at IS NULL",
+            new { userId, collegeId }, tx, cancellationToken: ct)) > 0
+            || await c.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM employee_profiles WHERE user_id=@userId AND deleted_at IS NULL",
+            new { userId }, tx, cancellationToken: ct)) > 0;
+        if (!isStaffMember)
+        {
+            await tx.CommitAsync(ct);
+            return;
+        }
+
+        var hasMapping = await c.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*) FROM college_user_mappings m
+            JOIN college_settings cs ON cs.college_setting_id=m.college_setting_id
+            WHERE m.user_id=@userId AND m.status=1 AND m.removed_at IS NULL AND cs.status=1 AND cs.college_id=@collegeId
+            """, new { userId, collegeId }, tx, cancellationToken: ct)) > 0;
+        if (!hasMapping)
+        {
+            var settingId = await c.ExecuteScalarAsync<long?>(new CommandDefinition("""
+                SELECT cs.college_setting_id
+                FROM college_settings cs
+                JOIN colleges col ON col.college_id=cs.college_id
+                WHERE cs.college_id=@collegeId AND cs.status=1 AND col.status=1 AND col.deleted_at IS NULL
+                LIMIT 1
+                """, new { collegeId }, tx, cancellationToken: ct));
+            if (settingId.HasValue)
+            {
+                await c.ExecuteAsync(new CommandDefinition(
+                    "INSERT INTO college_user_mappings(user_id,college_setting_id,status,assigned_by) VALUES(@userId,@settingId,1,@actorId)",
+                    new { userId, settingId, actorId }, tx, cancellationToken: ct));
+            }
+        }
+
+        var hasRole = await c.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*) FROM user_roles ur
+            JOIN roles r ON r.role_id=ur.role_id
+            WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL AND r.status=1 AND r.deleted_at IS NULL
+            """, new { userId }, tx, cancellationToken: ct)) > 0;
+        if (!hasRole)
+        {
+            var des = (designation ?? "").Trim().ToLowerInvariant();
+            var isNonTeaching = des.Contains("librar") || des.Contains("lab") || des.Contains("clerk")
+                || des.Contains("assist") || des.Contains("account") || des.Contains("non") || des.Contains("support")
+                || await c.ExecuteScalarAsync<int>(new CommandDefinition("""
+                    SELECT COUNT(*) FROM faculty f
+                    JOIN departments d ON d.department_id=f.department_id
+                    WHERE f.user_id=@userId AND f.college_id=@collegeId AND f.deleted_at IS NULL AND LOWER(COALESCE(d.department_type,'')) LIKE '%non%'
+                    """, new { userId, collegeId }, tx, cancellationToken: ct)) > 0;
+            var targetRoleCode = isNonTeaching ? "NON_TEACHING" : "FACULTY";
+            var roleId = await c.ExecuteScalarAsync<long?>(new CommandDefinition("""
+                SELECT role_id FROM roles
+                WHERE role_code=@targetRoleCode AND status=1 AND deleted_at IS NULL AND (college_id=@collegeId OR college_id IS NULL)
+                ORDER BY (college_id IS NOT NULL) DESC LIMIT 1
+                """, new { targetRoleCode, collegeId }, tx, cancellationToken: ct));
+            if (roleId.HasValue)
+            {
+                await c.ExecuteAsync(new CommandDefinition(
+                    "INSERT INTO user_roles(user_id,role_id,status,assigned_by) VALUES(@userId,@roleId,1,@actorId)",
+                    new { userId, roleId, actorId }, tx, cancellationToken: ct));
+            }
+        }
+
+        await tx.CommitAsync(ct);
+    }
+
+    public static string ResolveUserType(IEnumerable<string> roleCodes)
+    {
+        var normalized = roleCodes.Select(CanonicalRoleCode.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (normalized.Contains("SUPER_ADMIN")) return "SUPER_ADMIN";
+        if (normalized.Contains("COLLEGE_ADMIN")) return "ADMIN";
+        if (normalized.Contains("FACULTY") || normalized.Contains("TEACHING_FACULTY") || normalized.Contains("HOD")) return "TEACHING_STAFF";
+        if (normalized.Contains("STUDENT")) return "STUDENT";
+        return "NON_TEACHING_STAFF";
     }
     private static async Task<Account> Target(MySqlConnection c,MySqlTransaction tx,long userId,long actor)
     {

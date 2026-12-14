@@ -8,14 +8,21 @@ namespace BTech.UserAccess;
 public sealed class UserAccessController(UserAccessService service) : ControllerBase
 {
     private bool Allowed=>HttpContext.Items[ModulePermissionMiddleware.SuperAdminItem] is true;
+    private long? CurrentCollegeId=>HttpContext.Items[ModulePermissionMiddleware.CurrentCollegeItem] is long id && id>0 ? id : null;
+    private IReadOnlyCollection<string>? ActiveRoles=>HttpContext.Items[ModulePermissionMiddleware.ActiveRolesItem] as IReadOnlyCollection<string>;
+    private bool IsStudent=>(ActiveRoles is not null && ActiveRoles.Contains("STUDENT")) || User.Claims.Any(c=>c.Type is ClaimTypes.Role or "role" && c.Value.Trim().Equals("STUDENT",StringComparison.OrdinalIgnoreCase));
+    private bool IsCollegeAdminClaim=>!Allowed && ((ActiveRoles is not null && ActiveRoles.Contains("COLLEGE_ADMIN")) || User.Claims.Any(c=>c.Type is ClaimTypes.Role or "role" && BTech.Services.CanonicalRoleCode.Normalize(c.Value)=="COLLEGE_ADMIN"));
+    private bool CanAccessScopedInvitations=>Allowed || (!IsStudent && CurrentCollegeId.HasValue && ActiveRoles is { Count: > 0 });
     private long Actor=>long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)??User.FindFirstValue("sub")!);
     private string Trace=>HttpContext.TraceIdentifier;
     [HttpGet("invitations")]
-    public async Task<IActionResult> Invitations(int pageNumber=1,int pageSize=1000,string responseFormat="paged")
+    public async Task<IActionResult> Invitations(int pageNumber=1,int pageSize=1000,string responseFormat="paged",[FromQuery] long? collegeId=null,[FromQuery] bool includeAllUsers=false,[FromQuery] string? userType=null)
     {
-        if(!Allowed)return Forbid();
+        if(!CanAccessScopedInvitations)return Forbid();
+        if(!Allowed && collegeId.HasValue && collegeId.Value!=CurrentCollegeId)return Forbid();
         if(responseFormat is not ("paged" or "array"))return BadRequest(new{success=false,message="responseFormat must be paged or array."});
-        var result=await service.Invitations(Trace,pageNumber,pageSize);
+        var scopedCollegeId=Allowed?collegeId:CurrentCollegeId;
+        var result=await service.Invitations(Trace,pageNumber,pageSize,scopedCollegeId,includeAllUsers,userType);
         return Ok(new{success=true,data=responseFormat=="array"?result.Items:(object)result,correlationId=Trace});
     }
     [HttpPost("onboard-college")]
@@ -41,8 +48,45 @@ public sealed class UserAccessController(UserAccessService service) : Controller
     public async Task<IActionResult> Years(long userId,YearAccessRequest request)
     {if(!Allowed)return Forbid();await service.Years(userId,request,Actor,Trace);return Ok(new{success=true});}
     [HttpPost("{userId:long}/resend-invitation")]
-    public async Task<IActionResult> Resend(long userId)
-    {if(!Allowed)return Forbid();return Ok(new{success=true,message="Setup email accepted for delivery.",data=await service.Resend(userId,Actor,Trace,false),correlationId=Trace});}
+    [HttpPost("{userId:long}/resend-registration-email")]
+    public async Task<IActionResult> Resend(long userId,[FromQuery] long? collegeId=null)
+    {
+        if(!CanAccessScopedInvitations)return Forbid();
+        if(!Allowed && collegeId.HasValue && collegeId.Value!=CurrentCollegeId)return Forbid();
+        var scopedCollegeId=Allowed?collegeId:CurrentCollegeId;
+        var rateLimiter=HttpContext?.RequestServices?.GetService(typeof(BTech.Services.Invitations.ResendRateLimiter)) as BTech.Services.Invitations.ResendRateLimiter;
+        rateLimiter?.CheckActorLimit(Actor,Allowed,userId,scopedCollegeId);
+        return Ok(new{success=true,message="Registration email sent successfully.",data=await service.Resend(userId,Actor,Trace,false,scopedCollegeId,Allowed,IsCollegeAdminClaim),correlationId=Trace});
+    }
+
+    [HttpGet("super-admins")]
+    public async Task<IActionResult> SuperAdmins([FromQuery] string? search=null,[FromQuery] int pageNumber=1,[FromQuery] int pageSize=50,CancellationToken cancellationToken=default)
+    {
+        if(!Allowed)return Forbid();
+        var superAdmins=HttpContext?.RequestServices?.GetService(typeof(BTech.Services.Invitations.SuperAdminInvitationService)) as BTech.Services.Invitations.SuperAdminInvitationService;
+        if(superAdmins is null)return StatusCode(StatusCodes.Status503ServiceUnavailable,new{success=false,message="Super Admin service is unavailable.",correlationId=Trace});
+        var (items,totalCount)=await superAdmins.ListAsync(search,pageNumber,pageSize,cancellationToken);
+        return Ok(new{success=true,data=new{items,totalCount,pageNumber,pageSize},correlationId=Trace});
+    }
+
+    [HttpPost("super-admins")]
+    public async Task<IActionResult> CreateSuperAdmin([FromBody] BTech.Services.Invitations.InviteSuperAdminRequest request,CancellationToken cancellationToken)
+    {
+        if(!Allowed)return Forbid();
+        var superAdmins=HttpContext?.RequestServices?.GetService(typeof(BTech.Services.Invitations.SuperAdminInvitationService)) as BTech.Services.Invitations.SuperAdminInvitationService;
+        if(superAdmins is null)return StatusCode(StatusCodes.Status503ServiceUnavailable,new{success=false,message="Super Admin service is unavailable.",correlationId=Trace});
+        return Ok(new{success=true,message="Super Admin account created and registration email sent.",data=await superAdmins.CreateAndInviteAsync(request,Actor,Trace,cancellationToken),correlationId=Trace});
+    }
+
+    [HttpPost("super-admins/{superAdminId:long}/resend-registration-email")]
+    [HttpPost("super-admins/{superAdminId:long}/resend-invitation")]
+    public async Task<IActionResult> ResendSuperAdmin(long superAdminId,CancellationToken cancellationToken)
+    {
+        if(!Allowed)return Forbid();
+        var superAdmins=HttpContext?.RequestServices?.GetService(typeof(BTech.Services.Invitations.SuperAdminInvitationService)) as BTech.Services.Invitations.SuperAdminInvitationService;
+        if(superAdmins is null)return StatusCode(StatusCodes.Status503ServiceUnavailable,new{success=false,message="Super Admin service is unavailable.",correlationId=Trace});
+        return Ok(new{success=true,message="Registration email sent successfully.",data=await superAdmins.ResendAsync(superAdminId,Actor,Trace,false,cancellationToken),correlationId=Trace});
+    }
     [HttpPost("{userId}/reset-password")]
     [HttpPost("{userId:long}/password-reset")]
     public async Task<IActionResult> Reset([FromRoute] long userId,

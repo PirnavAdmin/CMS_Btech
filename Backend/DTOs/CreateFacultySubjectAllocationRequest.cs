@@ -19,6 +19,7 @@ public sealed class CreateFacultySubjectAllocationRequest
     public string AllocationType { get; set; } = "TEACHING";
 
     public bool IsPrimaryFaculty { get; set; } = true;
+
     public int PeriodsPerWeek { get; set; }
 
     public string? Remarks { get; set; }

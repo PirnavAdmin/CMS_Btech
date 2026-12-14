@@ -46,7 +46,9 @@ function DashboardContent({ snapshot, facultyName }) {
           </Link>
         </nav>
       </div>
-      <img className="faculty-dashboard-welcome-art" src={campusHero} alt="" aria-hidden="true" />
+      <div className="faculty-dashboard-welcome-art" aria-hidden="true">
+        <img className="faculty-dashboard-welcome-photo" src={campusHero} alt="" />
+      </div>
     </section>
 
     {!hasRecords && <section className="faculty-dashboard-empty-card">
