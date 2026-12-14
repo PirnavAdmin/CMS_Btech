@@ -3,9 +3,9 @@ import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName } from '../../
 import { profileApi } from '../../api/apiEndpoints.js'
 import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi.js'
 import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
-import { Activity, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, RefreshCw, ShieldCheck, UserRound, Wallet } from 'lucide-react'
+import { Activity, BookOpen, BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, FileSearch, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
 import pirnavLogo from '../../assets/pirnav.png'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
@@ -18,6 +18,8 @@ import { useAcademic } from '../../context/AcademicContext.jsx'
 
 const StaffCollegeContext = createContext({ collegeName: '', collegeLogo: '' })
 export const useStaffCollegeInfo = () => useContext(StaffCollegeContext)
+const StaffFinanceModeContext = createContext('student')
+export const useStaffFinanceMode = () => useContext(StaffFinanceModeContext)
 
 export const STAFF_NAVIGATION = [
   { key: 'dashboard', label: 'Dashboard', path: '/staff-portal/dashboard', icon: FiGrid, tone: 'blue', desc: 'Daily finance operations, collections and alerts.' },
@@ -30,7 +32,7 @@ export const STAFF_NAVIGATION = [
   { key: 'meetings-events', label: 'Campus Calendar', path: '/staff-portal/meetings-events', icon: FiUsers, tone: 'teal', desc: 'Staff meetings, safety workshops and campus activities.' },
   { key: 'documents', label: 'Documents', path: '/staff-portal/documents', icon: FiFileText, tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
   { key: 'student-accounts', label: 'Student Accounts', path: '/staff-portal/student-accounts', icon: FiUsers, tone: 'teal', desc: 'Review student fee balances, programs and account activity.' },
-  { key: 'procurement', label: 'Procurement', path: '/staff-portal/procurement', icon: FiBriefcase, tone: 'teal', desc: 'Track departmental requisitions, purchase approvals, receipt and invoice matching.' },
+  { key: 'staff-accounts', label: 'Staff Accounts', path: '/staff-portal/staff-accounts', icon: FiUsers, tone: 'teal', desc: 'Review staff salary, deductions, advances and reimbursements.' },
   { key: 'fee-collection', label: 'Fee Collection', path: '/staff-portal/fee-collection', icon: IndianRupee, tone: 'teal', desc: 'Record a demonstration payment and issue a local sample receipt.' },
   { key: 'pending-fees', label: 'Pending Fees', path: '/staff-portal/pending-fees', icon: Clock3, tone: 'teal', desc: 'Review outstanding and overdue student fee balances.' },
   { key: 'payment-receipts', label: 'Payment Receipts', path: '/staff-portal/payment-receipts', icon: ReceiptText, tone: 'teal', desc: 'Search, view and print local demonstration receipts.' },
@@ -59,20 +61,25 @@ const accountantSidebarIcons = {
   'my-profile': UserRound,
   'student-accounts': GraduationCap,
   expenses: Wallet,
-  procurement: BriefcaseBusiness,
   'funds-grants': Landmark,
-  cashbook: BookOpen,
-  reconciliation: RefreshCw,
+  cashbook: Landmark,
   'tax-compliance': ShieldCheck,
   'financial-statements': ChartNoAxesCombined,
-  'fee-reports': ClipboardCheck,
-  'attendance-leave': CalendarDays,
+  'fee-reports': FileSearch,
+  'attendance-leave': CalendarCheck,
+  'staff-accounts': Users,
+  payroll: IndianRupee,
+  'staff-claims': BriefcaseBusiness,
 }
-const accountantVisibleSidebarKeys = new Set([
-  'dashboard', 'student-accounts', 'expenses', 'procurement',
-  'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports',
+const accountantSidebarOrder = [
+  'dashboard', 'student-accounts', 'expenses', 'cashbook',
+  'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
+]
+const accountantStudentScreens = new Set([
+  'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
+  'fee-structures', 'payment-plans', 'scholarships', 'refunds',
 ])
-
+const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
 export const LAB_ASSISTANT_NAVIGATION = [
   STAFF_NAVIGATION[0], STAFF_NAVIGATION[1], STAFF_NAVIGATION[2], STAFF_NAVIGATION[3], STAFF_NAVIGATION[4],
   { key: 'my-laboratories', label: 'My Laboratories', path: '/staff-portal/my-laboratories', icon: FiGrid, tone: 'teal', desc: 'Assigned laboratory rooms and availability.' },
@@ -92,7 +99,16 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
   const roleDisplayName = getUserRoleDisplayName()
   const accountantWorkspace = /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
+  const location = useLocation()
   const navigate = useNavigate()
+  const routeScreen = location.pathname.split('/').filter(Boolean)[1] || 'dashboard'
+  const routeAccountantSection = accountantStaffScreens.has(routeScreen)
+    ? 'staff'
+    : accountantStudentScreens.has(routeScreen) ? 'student' : null
+  const [accountantSection, setAccountantSection] = useState(() => {
+    if (routeAccountantSection) return routeAccountantSection
+    try { return localStorage.getItem('pirnav-accountant-section') === 'staff' ? 'staff' : 'student' } catch { return 'student' }
+  })
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
   const sidebarName = userName
   const [open, setOpen] = useState(false)
@@ -102,6 +118,12 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const menuRef = useRef(null)
+
+  useEffect(() => {
+    if (!accountantWorkspace || !routeAccountantSection) return
+    setAccountantSection(routeAccountantSection)
+    try { localStorage.setItem('pirnav-accountant-section', routeAccountantSection) } catch { /* Keep navigation working when storage is unavailable. */ }
+  }, [accountantWorkspace, routeAccountantSection])
 
   useEffect(() => {
     if (accountantWorkspace) return undefined
@@ -151,16 +173,15 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
     })
   }
 
-  // Filter modules for global search
+  const sidebarNavigation = accountantWorkspace
+    ? accountantSidebarOrder.map(key => navigation.find(item => item.key === key)).filter(Boolean)
+    : navigation
   const filteredModules = query.trim()
-    ? navigation.filter(item =>
+    ? sidebarNavigation.filter(item =>
         item.label.toLowerCase().includes(query.trim().toLowerCase()) ||
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
-  const sidebarNavigation = accountantWorkspace
-    ? navigation.filter(item => accountantVisibleSidebarKeys.has(item.key))
-    : navigation
   const matchesSidebarQuery = item => `${item.label} ${item.desc || ''}`.toLowerCase().includes(sidebarQuery.trim().toLowerCase())
   const filteredSidebarNavigation = sidebarQuery.trim()
     ? sidebarNavigation.filter(matchesSidebarQuery)
@@ -174,6 +195,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
 
   return (
     <StaffCollegeContext.Provider value={collegeInfo}>
+    <StaffFinanceModeContext.Provider value={accountantSection}>
     <div className={`dashboard-layout portal-shell staff-portal-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
@@ -244,7 +266,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                 title={collapsed ? item.label : undefined}
                 className={({ isActive }) => {
                   const isMatch = isActive || currentScreen === (item.activeKey || item.key) || (item.key === 'my-profile' && currentScreen === 'profile') || (item.key === 'my-attendance' && currentScreen === 'attendance')
-                  return `sidebar-link sidebar-link--${item.tone} ${isMatch ? 'active' : ''}`
+                  return `sidebar-link sidebar-link--${item.tone} ${accountantWorkspace ? `sidebar-link--accountant-${item.key}` : ''} ${isMatch ? 'active' : ''}`
                 }}
               >
                 <Icon aria-hidden="true" />
@@ -463,6 +485,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         </dialog>
       )}
     </div>
+    </StaffFinanceModeContext.Provider>
     </StaffCollegeContext.Provider>
   )
 }
