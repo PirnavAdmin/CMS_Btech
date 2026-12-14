@@ -7,11 +7,11 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class SubjectManagementRepository
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly IHttpContextAccessor _accessor;
-    public SubjectManagementRepository(IConfiguration configuration, IHttpContextAccessor accessor)
+    public SubjectManagementRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, IHttpContextAccessor accessor)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Database connection is missing.");
+        _tenantConnections = tenantConnections;
         _accessor = accessor;
     }
     private long? Scope(long? requested = null) => CollegeDataScope.Resolve(_accessor.HttpContext!, requested);
@@ -28,7 +28,7 @@ public sealed class SubjectManagementRepository
         if (!owners.Contains(scope.Value)) throw new ContractException(404, "RECORD_NOT_FOUND", "Subject not found.");
         if (owners.Any(x => x != scope.Value)) throw new ContractException(403, "SHARED_SUBJECT_REQUIRES_SUPER_ADMIN", "Only Super Admin can change a subject shared by multiple colleges.");
     }
-    private MySqlConnection Connection() => new(_connectionString);
+    private MySqlConnection Connection() => _tenantConnections.CreateConnection();
     private static CommandDefinition Command(string name, object args, CancellationToken ct) =>
         new(name, args, commandType: CommandType.StoredProcedure, cancellationToken: ct);
     private static Dictionary<string, object?> Row(object value) =>

@@ -28,7 +28,7 @@ public partial class FacultyAttendanceController : ControllerBase
 
     private long? Scope()=>CollegeDataScope.Resolve(HttpContext);
     private long? OwnUser()=>new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x))?null:CollegeDataScope.Actor(HttpContext);
-    private MySqlConnection Connection() => new(_configuration.GetConnectionString("DefaultConnection"));
+    private MySqlConnection Connection() => new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
 
     // GET: api/v1/faculty-attendance
     [HttpGet]

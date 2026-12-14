@@ -18,7 +18,7 @@ public sealed class AcademicRemovalController(IConfiguration configuration) : Co
     {
         if(id<=0)return BadRequest(new{success=false,message="A positive record ID is required."});
         var scope=CollegeDataScope.Resolve(HttpContext);var actor=CollegeDataScope.Actor(HttpContext);var ct=HttpContext.RequestAborted;
-        await using var c=new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var c=new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         await c.OpenAsync(ct);await using var tx=await c.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct);
         var ownerSql=entity=="courses"
             ?"SELECT college_id FROM courses WHERE course_id=@id AND deleted_at IS NULL FOR UPDATE"

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiAlertCircle, FiBookOpen, FiCheckCircle, FiClock, FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi'
+import { FiAlertCircle, FiBookOpen, FiCheckCircle, FiClock, FiRefreshCw, FiSearch } from 'react-icons/fi'
 import PortalLayout from '../../layouts/PortalLayout.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import ViewDialog from '../../components/ViewDialog.jsx'
 import { getUserCollegeId } from '../../auth/auth.js'
 import { list, record } from '../../services/scopedModulesService.js'
 import { teachingService } from '../../services/portals/teachingService.js'
+import { TableActionButton, TableActionsGroup } from '../../components/TableActionButton.jsx'
 import './faculty-library.css'
 
 const cleanText = value => String(value ?? '').trim()
@@ -168,7 +169,7 @@ export function FacultyLibraryDashboard() {
                   <td><strong>{row.title}</strong>{row.accessionNo && <small>Accession {row.accessionNo}</small>}{filter === 'fines' && <small>Fine: {formatFine(row.fineAmount)}</small>}</td>
                   <td>{row.author}</td><td>{formatId(row.bookId)}</td><td>{formatDate(row.issueDate)}</td><td>{formatDate(row.dueDate)}</td><td>{formatDate(row.returnDate)}</td>
                   <td><span className={`faculty-library__status faculty-library__status--${row.displayStatus.toLowerCase()}`}>{row.displayStatus}</span></td>
-                  <td><button type="button" className="faculty-library__details-button" onClick={() => setSelected(row)}><FiEye aria-hidden="true" /> View details</button></td>
+                  <td><TableActionsGroup><TableActionButton type="view" ariaLabel={`View details for ${row.title}`} onClick={() => setSelected(row)} /></TableActionsGroup></td>
                 </tr>)}</tbody>
               </table></div>}
     </section>

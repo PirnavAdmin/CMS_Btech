@@ -6,26 +6,19 @@ namespace BTech.Task_FacultySubjectAllocation.Repositories;
 
 public sealed class FacultySubjectAllocationRepository
 {
-    private readonly IConfiguration _configuration;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
 
     public FacultySubjectAllocationRepository(
-        IConfiguration configuration)
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections)
     {
-        _configuration = configuration;
+        _tenantConnections = tenantConnections;
     }
 
     private MySqlConnection CreateConnection()
     {
-        var connectionString =
-            _configuration.GetConnectionString("DefaultConnection");
+        
 
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
-                "DefaultConnection is missing from appsettings.json.");
-        }
-
-        return new MySqlConnection(connectionString);
+        return _tenantConnections.CreateConnection();
     }
 
     // ============================================================
@@ -46,6 +39,9 @@ public sealed class FacultySubjectAllocationRepository
         if (request.SemesterId <= 0)
             throw new ArgumentException(
                 "SemesterId must be greater than zero.");
+
+        if (request.PeriodsPerWeek < 1)
+            throw new ArgumentException("Periods Per Week must be a positive whole number.");
 
         if (string.IsNullOrWhiteSpace(request.AllocationType))
         {
@@ -229,6 +225,7 @@ public sealed class FacultySubjectAllocationRepository
                     academic_year_id,
                     allocation_type,
                     is_primary_faculty,
+                    periods_per_week,
                     status,
                     remarks,
                     created_by
@@ -244,6 +241,7 @@ public sealed class FacultySubjectAllocationRepository
                     @AcademicYearId,
                     @AllocationType,
                     @IsPrimaryFaculty,
+                    @PeriodsPerWeek,
                     1,
                     @Remarks,
                     @CreatedBy
@@ -267,6 +265,7 @@ public sealed class FacultySubjectAllocationRepository
                             request.AcademicYearId,
                             request.AllocationType,
                             request.IsPrimaryFaculty,
+                            request.PeriodsPerWeek,
                             request.Remarks,
                             request.CreatedBy
                         },
@@ -419,9 +418,8 @@ public sealed class FacultySubjectAllocationRepository
             throw new ArgumentException(
                 "AllocationType cannot exceed 50 characters.");
 
-        if (request.PeriodsPerWeek < 0)
-            throw new ArgumentException(
-                "PeriodsPerWeek cannot be negative.");
+        if (request.PeriodsPerWeek < 1)
+            throw new ArgumentException("Periods Per Week must be a positive whole number.");
 
         if (request.Remarks?.Length > 500)
             throw new ArgumentException(

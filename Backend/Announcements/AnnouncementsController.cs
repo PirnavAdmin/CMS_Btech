@@ -13,7 +13,7 @@ public sealed class AnnouncementsController : ControllerBase
     private readonly AnnouncementStore _store;
     private readonly ILogger<AnnouncementsController> _logger;
 
-    public AnnouncementsController(IConfiguration configuration, ILogger<AnnouncementsController> logger)
+    public AnnouncementsController(BTech.MultiTenancy.ITenantConnectionFactory configuration, ILogger<AnnouncementsController> logger, IWebHostEnvironment env)
     {
         _store = new AnnouncementStore(configuration);
         _logger = logger;

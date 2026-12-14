@@ -269,7 +269,7 @@ export default function Subscriptions() {
       {notice && <section className="platform-management__notice platform-management__notice--success" role="status"><FiCheckCircle />{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss message"><FiX /></button></section>}
 
       {permitted && <>
-        {canCreate && <section className="platform-management__card platform-subscriptions__create" aria-label="Create subscription">
+        {canCreate && <section className="platform-management__card" aria-label="Create subscription">
           <div className="platform-management__toolbar platform-subscriptions__toolbar">
             <div className="platform-subscriptions__section-title">
               <span className="platform-subscriptions__icon"><FiCreditCard /></span>
@@ -294,10 +294,10 @@ export default function Subscriptions() {
           </div>}
         </section>}
 
-        <section className="platform-management__card platform-subscriptions__directory" aria-label="Subscription directory">
-          <div className="platform-management__toolbar platform-subscriptions__directory-heading">
+        <section className="platform-management__card" aria-label="Subscription directory">
+          <div className="platform-management__toolbar platform-subscriptions__toolbar platform-subscriptions__directory-heading">
             <div className="platform-subscriptions__section-title">
-              <span className="platform-subscriptions__icon platform-subscriptions__icon--directory"><FiUsers /></span>
+              <span className="platform-subscriptions__icon"><FiUsers /></span>
               <div><span className="platform-subscriptions__eyebrow">ORGANIZATION PLANS</span><h2>Subscription directory</h2><p>Review billing, capacity, and renewal dates across organizations.</p></div>
             </div>
             <span className="platform-management__count">{visibleSubscriptions.length} of {subscriptions.length} records</span>

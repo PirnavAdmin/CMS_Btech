@@ -14,7 +14,7 @@ public sealed class AdmissionFeeLedgerController(IConfiguration configuration) :
         if(!new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x)))
             throw new ContractException(403,"ADMISSION_ADMIN_REQUIRED","An authorized admission administrator must create fee installments.");
         var scope=CollegeDataScope.Resolve(HttpContext);
-        await using var c=new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));await c.OpenAsync();
+        await using var c=new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());await c.OpenAsync();
         await using var tx=await c.BeginTransactionAsync();
         var student=await c.ExecuteScalarAsync<long?>("SELECT student_id FROM students WHERE admission_id=@admissionId AND deleted_at IS NULL AND (@scope IS NULL OR college_id=@scope) FOR UPDATE",new{admissionId,scope},tx);
         if(student is null)return NotFound(new{success=false,message="Approved student not found."});

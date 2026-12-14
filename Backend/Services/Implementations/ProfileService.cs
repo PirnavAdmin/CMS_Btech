@@ -24,6 +24,9 @@ namespace BTech.Services
         private readonly IProfileChangeAuditService _profileChangeAuditService;
         private readonly ApplicationDbContext _context;
         private readonly ILogger<ProfileService> _logger;
+        private readonly BTech.MultiTenancy.IMasterConnectionFactory _masterFactory;
+        private readonly Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings> _multiTenancy;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
         public ProfileService(
             IUserRepository userRepository,
@@ -31,7 +34,10 @@ namespace BTech.Services
             IEmployeeProfileRepository employeeProfileRepository,
             IProfileChangeAuditService profileChangeAuditService,
             ApplicationDbContext context,
-            ILogger<ProfileService> logger)
+            ILogger<ProfileService> logger,
+            BTech.MultiTenancy.IMasterConnectionFactory masterFactory,
+            Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings> multiTenancy,
+            IHttpContextAccessor httpContextAccessor)
         {
             _userRepository = userRepository;
             _userRoleRepository = userRoleRepository;
@@ -39,6 +45,9 @@ namespace BTech.Services
             _profileChangeAuditService = profileChangeAuditService;
             _context = context;
             _logger = logger;
+            _masterFactory = masterFactory;
+            _multiTenancy = multiTenancy;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public async Task<ProfileResponseDto?> GetProfileAsync(long userId)
@@ -49,6 +58,49 @@ namespace BTech.Services
 
             try
             {
+                var isSuperAdminClaim = _httpContextAccessor.HttpContext?.User?.Claims.Any(c =>
+                    c.Type == System.Security.Claims.ClaimTypes.Role &&
+                    string.Equals(CanonicalRoleCode.Normalize(c.Value), "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase)) == true;
+
+                if (_multiTenancy.Value.Enabled && isSuperAdminClaim)
+                {
+                    await using var masterConn = await _masterFactory.OpenConnectionAsync();
+                    var sa = await masterConn.QueryFirstOrDefaultAsync<SuperAdminProfileRow>(
+                        """
+                        SELECT
+                            super_admin_id AS SuperAdminId,
+                            employee_user_id AS EmployeeUserId,
+                            full_name AS FullName,
+                            email AS Email,
+                            mobile AS Mobile,
+                            last_login_at AS LastLoginAt,
+                            updated_at AS UpdatedAt
+                        FROM super_admins
+                        WHERE super_admin_id = @UserId AND status = 1 AND deleted_at IS NULL
+                        LIMIT 1;
+                        """,
+                        new { UserId = userId });
+
+                    if (sa is null)
+                    {
+                        return null;
+                    }
+
+                    return new ProfileResponseDto
+                    {
+                        UserId = sa.SuperAdminId,
+                        CollegeId = null,
+                        ProfileCompleted = true,
+                        EmployeeUserId = sa.EmployeeUserId ?? string.Empty,
+                        FullName = sa.FullName,
+                        Email = sa.Email,
+                        Mobile = sa.Mobile ?? string.Empty,
+                        Roles = new List<string> { "SUPER_ADMIN" },
+                        Designation = "Platform Super Admin",
+                        LastLoginAt = sa.LastLoginAt,
+                        UpdatedAt = sa.UpdatedAt
+                    };
+                }
                 var user =
                     await _userRepository.GetProfileByIdAsync(userId);
 
@@ -1158,6 +1210,17 @@ namespace BTech.Services
             long studentId)
         {
             return Task.FromResult<FeeSummaryDto?>(null);
+        }
+
+        private sealed class SuperAdminProfileRow
+        {
+            public long SuperAdminId { get; set; }
+            public string? EmployeeUserId { get; set; }
+            public string FullName { get; set; } = string.Empty;
+            public string Email { get; set; } = string.Empty;
+            public string? Mobile { get; set; }
+            public DateTime? LastLoginAt { get; set; }
+            public DateTime? UpdatedAt { get; set; }
         }
     }
 }

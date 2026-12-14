@@ -3,7 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BTech.Data;
 using BTech.DTOs.Fees;
+using BTech.DTOs.Integration;
 using BTech.DTOs.StudentAdmission;
+using BTech.Models;
 using BTech.Repositories.Implementations;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +33,6 @@ public sealed class AdmissionFeePlanCoordinator(ApplicationDbContext db, FeePlan
             dto.CourseId ??= existing.CourseId;
             dto.BranchId ??= existing.BranchId;
             dto.SemesterId ??= existing.SemesterId;
-            dto.Batch = FeePlanRules.Clean(dto.Batch) ?? existing.Batch;
             dto.AdmissionQuota ??= existing.Quota;
             dto.StudentCategory ??= existing.StudentCategory;
             await access.AuthorizeAsync(Connection, existing.CollegeId, "student_admissions", "edit", transaction: Transaction);
@@ -40,6 +41,10 @@ public sealed class AdmissionFeePlanCoordinator(ApplicationDbContext db, FeePlan
         await access.AuthorizeAsync(Connection, dto.CollegeId!.Value, "student_admissions", admissionId.HasValue ? "edit" : "create", transaction: Transaction);
         // An update cannot move an admission between colleges, including for a Super Admin.
         FeePlanRules.Require(existing == null || existing.CollegeId == dto.CollegeId, "An existing admission cannot be moved to another college.", 403);
+        dto.Batch = await ResolveBatchAsync(dto.CollegeId.Value, dto.CourseId, dto.AcademicYearId, existing);
+        dto.FormData = WithBatch(dto.FormData, dto.Batch);
+        if (existing != null)
+            dto.AdmissionStatus = existing.AdmissionStatus;
         dto.FeeStructureId = ReadSelectedId(dto);
         if (dto.FeeStructureId.HasValue)
         {
@@ -48,6 +53,93 @@ public sealed class AdmissionFeePlanCoordinator(ApplicationDbContext db, FeePlan
             await AcademicFeePlanService.ValidateAcademicScopeAsync(Connection, Transaction!, q, null);
         }
         return existing?.AdmissionStatus;
+    }
+
+    public async Task PrepareAcademicDetailsAsync(StudentAcademicDetails details, long? actor)
+    {
+        await OpenAsync();
+        var existing = await RowAsync(details.AdmissionId, true)
+            ?? throw new FeePlanException(404, "Student admission not found.");
+        await access.AuthorizeAsync(Connection, existing.CollegeId, "student_admissions", "edit", transaction: Transaction);
+        FeePlanRules.Require(!details.CollegeId.HasValue || details.CollegeId == existing.CollegeId,
+            "An existing admission cannot be moved to another college.", 403);
+        details.Batch = await ResolveBatchAsync(existing.CollegeId, details.CourseId ?? existing.CourseId,
+            details.AcademicYearId ?? existing.AcademicYearId, existing);
+        if (details.Batch == existing.Batch) return;
+
+        var form = await Connection.ExecuteScalarAsync<string>("""
+            SELECT form_data FROM student_admission_form_data WHERE admission_id=@AdmissionId
+            """, new { details.AdmissionId }, Transaction);
+        if (form == null) return;
+        var updatedForm = WithBatch(JsonSerializer.Deserialize<JsonElement>(form), details.Batch);
+        await Connection.ExecuteAsync("""
+            UPDATE student_admission_form_data SET form_data=@form,updated_by=@actor,updated_at=UTC_TIMESTAMP()
+            WHERE admission_id=@AdmissionId
+            """, new { details.AdmissionId, form = updatedForm?.GetRawText(), actor }, Transaction);
+    }
+
+    public async Task<AdmissionSubmissionDto?> SubmitAsync(long admissionId, long actor)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var existing = await RowAsync(admissionId, true)
+            ?? throw new FeePlanException(404, "Student admission not found.");
+        await access.AuthorizeAsync(Connection, existing.CollegeId, "student_admissions", "edit", transaction: Transaction);
+        var batch = await ResolveBatchAsync(existing.CollegeId, existing.CourseId, existing.AcademicYearId, existing);
+        if (CanEditBatch(existing.AdmissionStatus))
+            FeePlanRules.Require(existing.CourseId > 0 && existing.AcademicYearId > 0 && !string.IsNullOrWhiteSpace(batch),
+                "Complete the academic year and programme before submitting the admission.");
+        FeePlanRules.Require(FeePlanRules.SameBatch(batch, existing.Batch),
+            "Save the admission with the configured batch before submitting it.", 409);
+        await ValidateExistingScopeAsync(admissionId);
+        var result = await Connection.QueryFirstOrDefaultAsync<AdmissionSubmissionDto>(
+            "sp_student_admission_submit", new { p_admission_id = admissionId, p_submitted_by = actor },
+            Transaction, commandType: CommandType.StoredProcedure);
+        await transaction.CommitAsync();
+        return result;
+    }
+
+    private async Task<string?> ResolveBatchAsync(long collegeId, long? courseId, long? academicYearId, AdmissionRow? existing)
+    {
+        if (existing != null && (existing.IsApproved || !CanEditBatch(existing.AdmissionStatus)))
+            return existing.Batch;
+        if (courseId is not > 0)
+            return existing?.Batch;
+
+        var duration = await db.Courses.Where(row => row.CourseId == courseId && row.CollegeId == collegeId && row.DeletedAt == null)
+            .Select(row => (int?)row.DurationYears).SingleOrDefaultAsync();
+        if (!duration.HasValue)
+            throw new ArgumentException("The selected programme does not belong to this college or has been deleted.");
+        if (duration <= 0)
+            throw new ArgumentException("Course duration is missing. Configure durationYears in Course Configuration.");
+        if (academicYearId is not > 0)
+            return existing?.Batch;
+
+        var startDate = await db.AcademicYears.Where(row => row.AcademicYearId == academicYearId && row.CollegeId == collegeId && row.DeletedAt == null)
+            .Select(row => (DateTime?)row.StartDate).SingleOrDefaultAsync();
+        if (!startDate.HasValue)
+            throw new ArgumentException("The selected academic year does not belong to this college or has been deleted.");
+        var startYear = startDate.Value.Year;
+        var endYear = (long)startYear + duration.Value;
+        if (startYear < 1000 || endYear > 9999)
+            throw new ArgumentException("The academic year and course duration must produce a valid admission batch.");
+        return FormattableString.Invariant($"{startYear}-{endYear}");
+    }
+
+    private static bool CanEditBatch(string? status) =>
+        FeePlanRules.Same(status, "Draft") || FeePlanRules.Same(status, "Registered") ||
+        FeePlanRules.Same(status, "Correction Required");
+
+    private static JsonElement? WithBatch(JsonElement? form, string? batch)
+    {
+        if (form is not { ValueKind: JsonValueKind.Object }) return form;
+        var root = JsonNode.Parse(form.Value.GetRawText())!.AsObject();
+        root["batch"] = batch;
+        foreach (var section in new[] { "academic", "admission" })
+        {
+            if (root[section] is not JsonObject) root[section] = new JsonObject();
+            root[section]!["batch"] = batch;
+        }
+        return JsonSerializer.SerializeToElement(root);
     }
 
     public async Task<AdmissionFeePlanSnapshot?> AssignAsync(long admissionId, CreateStudentAdmissionDto dto, long actor, string? previousStatus)
@@ -69,8 +161,8 @@ public sealed class AdmissionFeePlanCoordinator(ApplicationDbContext db, FeePlan
             await SetCanonicalFormAsync(admissionId, dto, old, actor);
             return old;
         }
-        FeePlanRules.Require(previousStatus == null || previousStatus is "Draft" or "Registered",
-            "A selected fee plan can only be replaced while the existing admission is Draft or Registered.", 409);
+        FeePlanRules.Require(previousStatus == null || !row.IsApproved && CanEditBatch(previousStatus),
+            "A selected fee plan can only be replaced in Draft, Registered or Correction Required status.", 409);
         FeePlanRules.Require(dto.FeePlanChangeReason?.Length is not > 500, "feePlanChangeReason must be at most 500 characters.");
         FeePlanRules.Require(old == null || FeePlanRules.Clean(dto.FeePlanChangeReason) != null,
             "feePlanChangeReason is required when replacing an assigned fee plan.");
@@ -143,10 +235,14 @@ public sealed class AdmissionFeePlanCoordinator(ApplicationDbContext db, FeePlan
     private Task<AdmissionRow?> RowAsync(long admissionId, bool locked = false) => Connection.QuerySingleOrDefaultAsync<AdmissionRow>("""
         SELECT AcademicCollegeId AS CollegeId,AcademicYearId AS AcademicYearId,AcademicCourseId AS CourseId,
           AcademicBranchId AS BranchId,AcademicSemesterId AS SemesterId,Batch,AdmissionQuota AS Quota,
-          AcademicStudentCategory AS StudentCategory,AdmissionStatus
+          AcademicStudentCategory AS StudentCategory,AdmissionStatus,IsApproved
         FROM studentadmissions WHERE AdmissionId=@admissionId AND IsDeleted=0
         """ + (locked ? " FOR UPDATE" : ""), new { admissionId }, Transaction);
-    private sealed class AdmissionRow : AdmissionFeePlanQuery { public string AdmissionStatus { get; set; } = ""; }
+    private sealed class AdmissionRow : AdmissionFeePlanQuery
+    {
+        public string AdmissionStatus { get; set; } = "";
+        public bool IsApproved { get; set; }
+    }
     private static AdmissionFeePlanQuery Scope(CreateStudentAdmissionDto dto) => new()
     { CollegeId = dto.CollegeId ?? 0, AcademicYearId = dto.AcademicYearId ?? 0, CourseId = dto.CourseId ?? 0,
       BranchId = dto.BranchId ?? 0, SemesterId = dto.SemesterId, Batch = dto.Batch ?? "", Quota = dto.AdmissionQuota,

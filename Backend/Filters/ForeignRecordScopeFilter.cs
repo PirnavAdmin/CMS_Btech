@@ -9,7 +9,9 @@ using System.Text.Json;
 namespace BTech.Filters;
 
 /// <summary>Checks tenant references after model binding and before legacy actions execute.</summary>
-public sealed class ForeignRecordScopeFilter(IConfiguration config) : IAsyncActionFilter
+public sealed class ForeignRecordScopeFilter(
+    BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+    BTech.MultiTenancy.ITenantContext tenantContext) : IAsyncActionFilter
 {
     private static readonly Dictionary<string, (string Table, string Key)> Entities = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -91,7 +93,12 @@ public sealed class ForeignRecordScopeFilter(IConfiguration config) : IAsyncActi
         }
         if(references.Count>0 && (scope.HasValue||CollegeDataScope.HasRole(http,"STUDENT")))
         {
-            await using var sql=new MySqlConnection(config.GetConnectionString("DefaultConnection"));
+            if (!tenantContext.IsResolved)
+        {
+            await next();
+            return;
+        }
+        await using var sql = tenantConnections.CreateConnection();
             await sql.OpenAsync(http.RequestAborted);
             foreach(var item in references)
             {
@@ -135,7 +142,7 @@ public sealed class ForeignRecordScopeFilter(IConfiguration config) : IAsyncActi
             else if(path.Contains("/policies/")){query="SELECT college_id,NULL user_id FROM faculty_leave_policies WHERE policy_id=@id";employee=false;}
             else if(path.Contains("/types/")){query="SELECT college_id,NULL user_id FROM faculty_leave_types WHERE leave_type_id=@id";employee=false;}
         }
-        await using var c=new MySqlConnection(config.GetConnectionString("DefaultConnection"));
+        await using var c = tenantConnections.CreateConnection();
         if(query is not null)
         {
             var row=await c.QuerySingleOrDefaultAsync(new CommandDefinition(query,new{id},cancellationToken:http.RequestAborted));

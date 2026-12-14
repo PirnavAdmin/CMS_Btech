@@ -1,4 +1,4 @@
-import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
+﻿import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
@@ -18,7 +18,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://shirts-particularly-reviewed-clone.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://rubber-designers-librarian-rabbit.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -62,6 +62,14 @@ export const API_ENDPOINTS = Object.freeze({
     list: endpoint('/api/v1/subscriptions'),
     create: endpoint('/api/v1/subscriptions'),
     detail: id => endpoint(`/api/v1/subscriptions/${id}`),
+  }),
+  tenants: Object.freeze({
+    list: endpoint('/api/v1/tenants'),
+    inspect: endpoint('/api/v1/tenants/inspect'),
+    provision: collegeId => endpoint(`/api/v1/tenants/${collegeId}/provision`),
+    suspend: collegeId => endpoint(`/api/v1/tenants/${collegeId}/suspend`),
+    activate: collegeId => endpoint(`/api/v1/tenants/${collegeId}/activate`),
+    syncSchemas: endpoint('/api/v1/tenants/sync-schemas'),
   }),
   exports: Object.freeze({
     list: endpoint('/api/v1/exports'),
@@ -408,8 +416,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   }
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
+  const activeCollegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
   if (method === 'GET' && !bypassDedupe && !options.signal) {
-    const key = `${getAccessToken()}:${method}:${url}:${options.headers?.['X-Campus-Id'] ?? ''}`
+    const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${options.headers?.['X-Campus-Id'] ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
@@ -424,7 +433,12 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   try {
     response = await fetch(url, {
       ...options,
-      headers: { 'ngrok-skip-browser-warning': 'true', ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: {
+        'ngrok-skip-browser-warning': 'true',
+        ...(activeCollegeId && !options.headers?.['X-College-Id'] ? { 'X-College-Id': String(activeCollegeId) } : {}),
+        ...options.headers,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
     })
   } catch (error) {
     if (error?.name === 'AbortError' || options.signal?.aborted) throw error
@@ -444,7 +458,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     if (!silentStatuses.includes(response.status)) {
       console.error('API request failed', { url, method: options.method || 'GET', status: response.status })
     }
-    const deliveryFailure = /\/api\/v1\/admin\/users\/(?:onboard-college|[0-9]+\/resend-invitation)(?:[?#]|$)/.test(url) ? accountInvitationFailure(body) : null
+    const deliveryFailure = /\/api\/v1\/(?:admin\/users\/(?:onboard-college|super-admins(?:\/[0-9]+\/resend-(?:invitation|registration-email))?|[0-9]+\/resend-(?:invitation|registration-email))|faculty\/[0-9]+\/resend-(?:invitation|registration-email)|access-governance\/staff-assignments\/[0-9]+\/resend-(?:invitation|registration-email))(?:[?#]|$)/.test(url) ? accountInvitationFailure(body) : null
     if (deliveryFailure) {
       const error = new Error(invitationDeliveryMessage(deliveryFailure))
       error.status = response.status
@@ -494,6 +508,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     error.status = response.status
     error.validationErrors = body?.errors && typeof body.errors === 'object' ? body.errors : undefined
     error.code = typeof body?.code === 'string' ? body.code : undefined
+    error.retryAfterSeconds = Number(body?.retryAfterSeconds ?? body?.RetryAfterSeconds ?? response.headers?.get?.('Retry-After')) || 0
     error.correlationId = typeof body?.correlationId === 'string' ? body.correlationId : undefined
     if (import.meta.env.DEV && /\/student-admissions\//.test(url)) {
       let submitted = {}
@@ -635,6 +650,15 @@ export const userDirectoryApi = {
     return rows
   },
   resendInvitation: id => request(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/resend-invitation`), { method: 'POST' }),
+  resendRegistrationEmail: (id, collegeId) => request(withQuery(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/resend-registration-email`), collegeId ? { collegeId } : undefined), { method: 'POST' }),
+  getSuperAdmins: async (params = {}) => {
+    const response = await request(withQuery(endpoint('/api/v1/admin/users/super-admins'), params))
+    const rows = extractListResponse(response)
+    if (!rows) throw new Error('The Super Admin list returned an unexpected response.')
+    return rows
+  },
+  createSuperAdmin: payload => jsonRequest(endpoint('/api/v1/admin/users/super-admins'), 'POST', payload),
+  resendSuperAdminRegistrationEmail: id => request(endpoint(`/api/v1/admin/users/super-admins/${encodeURIComponent(id)}/resend-registration-email`), { method: 'POST' }),
   resetPassword: id => request(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/reset-password`), { method: 'POST' }),
   activity: async (id, params = {}) => (await request(withQuery(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/activity`), params)))?.data ?? [],
   exportCsv: params => screenExportsApi.download('users', { Format: 'csv', ...params }),
@@ -705,9 +729,22 @@ export const authAccessApi = {
 export async function completeAccountSetup({ loginId, token, newPassword, confirmNewPassword }) {
   // Public one-time-link operation: never attach an old account's session or
   // refresh/sign out another session when an invitation is rejected.
+  const collegeId = new URLSearchParams(globalThis.location?.search).get('collegeId')
+  const headers = { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' }
+  if (collegeId !== null) {
+    if (!/^[1-9]\d*$/.test(collegeId)) {
+      throw new AuthRequestError('This invitation has invalid college information. Ask your administrator to resend it.')
+    }
+    headers['X-College-Id'] = collegeId
+  }
+
   let response
   try {
-    response = await fetch(API_ENDPOINTS.auth.completeAccountSetup, { method: 'POST', headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' }, body: JSON.stringify({ loginId, token, newPassword, confirmNewPassword }) })
+    response = await fetch(API_ENDPOINTS.auth.completeAccountSetup, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ loginId, token, newPassword, confirmNewPassword }),
+    })
   } catch { throw new AuthRequestError('Account setup could not be reached. Check your connection and try again.') }
   const body = await readBody(response)
   const unconfirmed = 'Account activation was not confirmed. Open the latest invitation email or ask your administrator to resend it.'
@@ -791,7 +828,7 @@ const normalizeProfile = (source) => {
   const application = data.application && typeof data.application === 'object' ? data.application : {}
   const lastLoginAt = data.lastLoginAt ?? data.last_login_at ?? data.LastLoginAt ?? data.lastLogin ?? data.last_login ?? ''
   return {
-    id: data.userId ?? data.studentId ?? '', studentId: data.studentId ?? '', facultyId: data.facultyId ?? '', identifier: data.employeeUserId ?? data.studentCode ?? data.studentId ?? '', fullName: data.fullName ?? data.studentName ?? '', collegeName: data.collegeName ?? data.CollegeName ?? data.institutionName ?? data.college?.collegeName ?? data.college?.name ?? '', collegeLogo: data.collegeLogo ?? data.collegeLogoUrl ?? data.logoUrl ?? data.logoPath ?? data.LogoPath ?? '', collegeType: data.collegeType ?? '', universityName: data.universityName ?? '', collegeEmail: data.collegeEmail ?? '', collegeMobile: data.collegeMobile ?? '', collegePhone: data.collegePhone ?? '', collegeAddressLine1: data.collegeAddressLine1 ?? '', collegeAddressLine2: data.collegeAddressLine2 ?? '', collegeCity: data.collegeCity ?? '', collegeDistrict: data.collegeDistrict ?? '', collegeState: data.collegeState ?? '', collegeCountry: data.collegeCountry ?? '', collegePincode: data.collegePincode ?? '', collegeWebsite: data.collegeWebsite ?? '', profileImagePath: data.profileImagePath ?? '',
+    id: data.userId ?? data.studentId ?? '', studentId: data.studentId ?? '', facultyId: data.facultyId ?? '', identifier: data.employeeUserId ?? data.studentCode ?? data.studentId ?? '', fullName: data.fullName ?? data.studentName ?? '', collegeName: data.collegeName ?? '', collegeLogo: data.collegeLogo ?? data.collegeLogoUrl ?? data.logoUrl ?? data.logoPath ?? data.LogoPath ?? '', collegeType: data.collegeType ?? '', universityName: data.universityName ?? '', collegeEmail: data.collegeEmail ?? '', collegeMobile: data.collegeMobile ?? '', collegePhone: data.collegePhone ?? '', collegeAddressLine1: data.collegeAddressLine1 ?? '', collegeAddressLine2: data.collegeAddressLine2 ?? '', collegeCity: data.collegeCity ?? '', collegeDistrict: data.collegeDistrict ?? '', collegeState: data.collegeState ?? '', collegeCountry: data.collegeCountry ?? '', collegePincode: data.collegePincode ?? '', collegeWebsite: data.collegeWebsite ?? '', profileImagePath: data.profileImagePath ?? '',
     email: data.email ?? '', mobile: data.mobile ?? '', role: Array.isArray(data.roles) ? data.roles.join(', ') : String(data.role ?? ''),
     dateOfBirth: data.dateOfBirth ?? '', gender: data.gender ?? '', department: data.department ?? data.departmentName ?? '', departmentId: data.departmentId ?? '',
     designation: data.designation ?? '', houseNumber: data.houseNumber ?? data.currentHouseNumber ?? '', address: data.address ?? data.currentAddress ?? '', permanentHouseNumber: data.permanentHouseNumber ?? '', permanentAddress: data.permanentAddress ?? '', postalCode: data.postalCode ?? '',
@@ -933,8 +970,8 @@ export const academicYearApi = {
     }
     return scopedYears
   },
-  getById: async (id) => {
-    const response = await request(API_ENDPOINTS.academicYears.detail(id))
+  getById: async (id, { collegeId } = {}) => {
+    const response = await request(withQuery(API_ENDPOINTS.academicYears.detail(id), { collegeId }))
     return response?.data
   },
   create: async (year) => {
@@ -1205,7 +1242,11 @@ export const facultyApi = {
     return normalizeRecord(await multipartRequest(API_ENDPOINTS.faculty.profilePhoto(requiredId(facultyId, 'Faculty ID')), form))
   },
   updateStatus: async (facultyId, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.faculty.status(requiredId(facultyId, 'Faculty ID')), 'PATCH', typeof payload === 'object' ? payload : { status: payload })),
-  getStatusHistory: async (facultyId, params) => listData(await request(withQuery(API_ENDPOINTS.faculty.statusHistory(requiredId(facultyId, 'Faculty ID')), params))),
+  resendRegistrationEmail: (facultyId, collegeId) => request(withQuery(endpoint(`/api/v1/faculty/${encodeURIComponent(requiredId(facultyId, 'Faculty ID'))}/resend-registration-email`), collegeId ? { collegeId } : undefined), { method: 'POST' }),
+  getStatusHistory: async (facultyId, params) => {
+    const result = await request(withQuery(API_ENDPOINTS.faculty.statusHistory(requiredId(facultyId, 'Faculty ID')), params))
+    return listData(dataResponse(result)?.history ?? result)
+  },
   getSummary: async (params) => normalizeRecord(await request(withQuery(API_ENDPOINTS.faculty.summary, params))),
 }
 
@@ -1235,6 +1276,17 @@ export const facultySubjectAllocationApi = {
   create: async (payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultySubjectAllocations.create, 'POST', payload)),
   update: async (allocationId, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultySubjectAllocations.detail(requiredId(allocationId, 'Allocation ID')), 'PUT', payload)),
   remove: async (allocationId) => request(API_ENDPOINTS.facultySubjectAllocations.detail(requiredId(allocationId, 'Allocation ID')), { method: 'DELETE' }),
+}
+
+export const labAssistantAllocationApi = {
+  get: async (employeeProfileId, collegeId) => {
+    const query = new URLSearchParams({ employeeProfileId: String(employeeProfileId), collegeId: String(collegeId) })
+    return (await request(endpoint(`/api/v1/lab-assistant-allocations?${query}`)))?.data || []
+  },
+  save: async (employeeProfileId, classroomIds, collegeId) => {
+    const query = new URLSearchParams({ collegeId: String(collegeId) })
+    return (await jsonRequest(endpoint(`/api/v1/lab-assistant-allocations?${query}`), 'PUT', { employeeProfileId, classroomIds }))?.data || []
+  },
 }
 
 export const facultyAttendanceApi = {
@@ -1369,7 +1421,7 @@ const studentAdmissionPayload = (form = {}, { feePlanChangeReason } = {}) => {
     studentCategory: form.studentCategory ?? academic.studentCategory,
     collegeId: nullableNumericId(admission.collegeId ?? form.collegeId),
     college: form.college ?? admission.college,
-    batch: form.batch ?? admission.batch,
+    batch: admission.batch ?? academic.batch ?? form.batch,
     fatherName: form.fatherName ?? parents.father?.name ?? form.father?.name,
     parentMobile: form.parentMobile ?? form.fatherMobile ?? parents.father?.mobile ?? form.father?.mobile,
     fatherMobile: form.fatherMobile ?? form.parentMobile ?? parents.father?.mobile ?? form.father?.mobile,
@@ -1433,7 +1485,7 @@ const academicDetailsPayload = (form = {}) => compact({
   entryType: form.entryType ?? form.academic?.entryType,
   regulation: form.regulation ?? form.academic?.regulation,
   studentCategory: form.studentCategory ?? form.academic?.studentCategory,
-  batch: form.batch ?? form.academic?.batch ?? form.admission?.batch,
+  batch: form.academic?.batch ?? form.admission?.batch ?? form.batch,
 })
 
 const educationRecordPayload = (record) => {
@@ -1501,9 +1553,12 @@ export const studentAdmissionApi = {
       const academic = { ...form.academic }
       const idKeys = ['academicYearId', 'departmentId', 'courseId', 'branchId', 'semesterId', 'sectionId']
       for (const key of [...idKeys, 'admissionType', 'entryType', 'regulation']) {
-        const candidates = [details[key], saved[key], snapshot?.academic?.[key], form.academic?.[key]]
+        const sectionMatchesSemester = key !== 'sectionId' ||
+          nullableNumericId(academic.semesterId) === nullableNumericId(form.academic?.semesterId)
+        const candidates = [details[key], saved[key], snapshot?.academic?.[key], sectionMatchesSemester ? form.academic?.[key] : undefined]
         const value = candidates.find(value => idKeys.includes(key) ? nullableNumericId(value) !== undefined : filled(value))
         if (value !== undefined) academic[key] = value
+        else if (!sectionMatchesSemester) academic.sectionId = ''
       }
       for (const [label, key] of [['academicYear', 'academicYearName'], ['course', 'courseName'], ['branch', 'branchName'], ['semester', 'semesterName'], ['section', 'sectionName']]) {
         const value = [details[key], saved[key], snapshot?.academic?.[label], form.academic?.[label]].find(filled)
@@ -2328,4 +2383,12 @@ export const globalSettingsApi = {
     dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), options)),
   saveAttendancePolicy: async (payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/attendance-policy'), { collegeId }), 'PUT', payload)),
+  getExamPolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/exam-policy'), { collegeId }), options)),
+  saveExamPolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/exam-policy'), { collegeId }), 'PUT', payload)),
+  getFeePolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), options)),
+  saveFeePolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), 'PUT', payload)),
 };

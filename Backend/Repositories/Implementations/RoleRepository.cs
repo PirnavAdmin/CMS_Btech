@@ -11,13 +11,12 @@ namespace BTech.Repositories.Implementations;
 public class RoleRepository : IRoleRepository
 {
     private readonly ApplicationDbContext _context;
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
 
-    public RoleRepository(ApplicationDbContext context, IConfiguration configuration)
+    public RoleRepository(ApplicationDbContext context, BTech.MultiTenancy.ITenantConnectionFactory tenantConnections)
     {
         _context = context;
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
+        _tenantConnections = tenantConnections;
     }
 
     public async Task<List<Role>> GetAllAsync()
@@ -75,7 +74,7 @@ public class RoleRepository : IRoleRepository
                    can_edit AS CanEdit, can_delete AS CanDelete, can_export AS CanExport
             FROM role_permissions WHERE role_id=@roleId AND college_id IS NULL ORDER BY module_key;
             """;
-        await using var connection = new MySqlConnection(_connectionString);
+        await using var connection = await _tenantConnections.OpenMasterOrTenantAsync();
         var rows = await connection.QueryAsync<PermissionRow>(sql, new { roleId });
         return rows.ToDictionary(x => x.ModuleKey, x => new PermissionActionsDto
         { View=x.CanView==1, Create=x.CanCreate==1, Edit=x.CanEdit==1, Delete=x.CanDelete==1, Export=x.CanExport==1 }, StringComparer.OrdinalIgnoreCase);
@@ -83,7 +82,7 @@ public class RoleRepository : IRoleRepository
 
     private async Task ReplacePermissionsAsync(long roleId, IReadOnlyDictionary<string, PermissionActionsDto> permissions, long? actorUserId)
     {
-        await using var connection = new MySqlConnection(_connectionString);
+        await using var connection = await _tenantConnections.OpenMasterOrTenantAsync();
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         try

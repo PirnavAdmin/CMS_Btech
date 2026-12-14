@@ -13,8 +13,8 @@ namespace BTech.Controllers.V1
     [CampusScoped]
     [Route("api/v1/sections")]
     [Authorize(
-        Roles =
-            "SUPER_ADMIN,COLLEGE_ADMIN,PRINCIPAL,HOD")]
+    Roles =
+        "SUPER_ADMIN,COLLEGE_ADMIN,PRINCIPAL,HOD,NON_TEACHING")]
     public class SectionsController : ControllerBase
     {
         private readonly ISectionService _service;

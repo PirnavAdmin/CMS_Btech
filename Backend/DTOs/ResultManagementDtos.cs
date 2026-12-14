@@ -28,6 +28,7 @@ public sealed class ResultSummaryDto
 {
     public long StudentId { get; set; }
     public long ExamId { get; set; }
+    public ResultExamContextDto? Exam { get; set; }
     public decimal TotalMaximumMarks { get; set; }
     public decimal TotalMarksObtained { get; set; }
     public decimal Percentage { get; set; }
@@ -37,6 +38,19 @@ public sealed class ResultSummaryDto
     public string ResultStatus { get; set; } = string.Empty;
     public int BacklogCount { get; set; }
     public List<ResultSubjectDto> Subjects { get; set; } = [];
+}
+
+public sealed class ResultExamContextDto
+{
+    public long AcademicYearId { get; set; }
+    public string? AcademicYearName { get; set; }
+    public long SemesterId { get; set; }
+    public int? SemesterNumber { get; set; }
+    public string? SemesterName { get; set; }
+    public string? ExamTypeCode { get; set; }
+    public string? ExamTypeName { get; set; }
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
 }
 
 public sealed class BacklogDto

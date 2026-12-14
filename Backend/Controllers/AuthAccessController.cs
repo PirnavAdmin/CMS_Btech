@@ -15,7 +15,7 @@ namespace BTech.Controllers;
 [Route("api/auth/me")]
 public sealed class AuthAccessController : ControllerBase
 {
-    private readonly string _connectionString;
+    private string _connectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetMasterOrTenantConnectionString();
     private readonly ILogger<AuthAccessController> _logger;
 
     private static readonly string[] ModuleKeys =
@@ -29,9 +29,7 @@ public sealed class AuthAccessController : ControllerBase
 
     public AuthAccessController(IConfiguration configuration, ILogger<AuthAccessController> logger)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
-        _logger = logger;
+_logger = logger;
     }
 
     [HttpGet("access")]
@@ -44,6 +42,57 @@ public sealed class AuthAccessController : ControllerBase
         var dependency = "access-snapshot/database-connection";
         try
         {
+            var isSuperAdminClaim = User.Claims.Any(c =>
+                c.Type == ClaimTypes.Role &&
+                string.Equals(CanonicalRoleCode.Normalize(c.Value), "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase));
+
+            if (isSuperAdminClaim)
+            {
+                var masterFactory = HttpContext.RequestServices.GetService<BTech.MultiTenancy.IMasterConnectionFactory>();
+                if (masterFactory is not null)
+                {
+                    await using var masterConn = await masterFactory.OpenConnectionAsync(cancellationToken);
+                    dependency = "access-snapshot/super_admins";
+                    var saExists = await masterConn.ExecuteScalarAsync<int>(new CommandDefinition(
+                        "SELECT COUNT(*) FROM super_admins WHERE super_admin_id=@userId AND status=1 AND deleted_at IS NULL;",
+                        new { userId }, cancellationToken: cancellationToken));
+                    if (saExists != 1)
+                        return Unauthorized(new { success = false, message = "The Super Admin account is inactive or no longer exists." });
+
+                    var saMatrix = ModuleKeys.ToDictionary(k => k, _ => new PermissionActionsDto
+                    { View = true, Create = true, Edit = true, Delete = true, Export = true }, StringComparer.OrdinalIgnoreCase);
+
+                    return Ok(new
+                    {
+                        success = true,
+                        data = new
+                        {
+                            userId,
+                            profileCompleted = true,
+                            academicYearRestricted = false,
+                            assignedAcademicYearIds = Array.Empty<long>(),
+                            roleCodes = new[] { "SUPER_ADMIN" },
+                            collegeId = collegeId,
+                            primaryCollegeId = (long?)null,
+                            mappedCollegeIds = Array.Empty<long>(),
+                            academicYearCollegeIds = collegeId.HasValue ? new[] { collegeId.Value } : Array.Empty<long>(),
+                            academicSetupCollegeIds = collegeId.HasValue ? new[] { collegeId.Value } : Array.Empty<long>(),
+                            academicYearScope = "all-selected-colleges",
+                            roleClaimTypes = User.Identities.Select(i => i.RoleClaimType).Distinct().ToArray(),
+                            tokenRoleCodes = User.Identities.SelectMany(i => i.FindAll(i.RoleClaimType)).Select(c => CanonicalRoleCode.Normalize(c.Value)).Distinct().ToArray(),
+                            tokenCollegeId = User.FindFirstValue("collegeId"),
+                            buildId = BackendBuild.Id,
+                            buildModuleId = typeof(AuthAccessController).Assembly.ManifestModule.ModuleVersionId.ToString(),
+                            permissions = saMatrix,
+                            canManageAccess = true,
+                            canDelegateAccess = true,
+                            isSuperAdmin = true,
+                            isCollegeAdmin = false
+                        }
+                    });
+                }
+            }
+
             await using var connection = new MySqlConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
             dependency = "access-snapshot/active-account/users";

@@ -203,6 +203,9 @@ namespace BTech.Controllers
                     CreatedAt =
                         DateTime.UtcNow,
 
+                    UpdatedAt =
+                        DateTime.UtcNow,
+
                     IsActive =
                         true,
 

@@ -44,7 +44,7 @@ public sealed class AcademicDependenciesController(IConfiguration configuration)
     {
         if(id<=0)return BadRequest(new{success=false,message="A positive record ID is required."});
         var normalized = NormalizeEntity(entity);
-        await using var db=new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var db=new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         var result=await db.QuerySingleOrDefaultAsync("sp_cms_dependency_impact",new{p_entity=normalized,p_id=id},commandType:CommandType.StoredProcedure);
         return result==null?NotFound(new{success=false,message="Record not found."}):Ok(new{success=true,message="Dependency impact retrieved successfully.",data=result});
     }
@@ -62,7 +62,7 @@ public sealed class AcademicDependenciesController(IConfiguration configuration)
     {
         if(id<=0)return BadRequest(new{success=false,message="A positive record ID is required."});
         if(!request.Status.HasValue)return BadRequest(new{success=false,message="status is required."});
-        await using var db=new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var db=new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         try
         {
             var affected=await db.QuerySingleAsync<int>("sp_cms_status_update",new{p_entity=entity,p_id=id,p_status=request.Status.Value?1:0,p_actor=long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var actor)?(long?)actor:null},commandType:CommandType.StoredProcedure);
@@ -97,14 +97,14 @@ public sealed class ActivityLogsController(IConfiguration configuration) : Contr
     public async Task<IActionResult> List([FromQuery] string? screen=null,[FromQuery] string? correlationId=null,[FromQuery] int limit=100)
     {
         if(limit<1||limit>1000)return BadRequest(new{success=false,message="Limit must be between 1 and 1000."});
-        await using var db=new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var db=new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         var data=await db.QueryAsync("sp_cms_activity_list",new{p_screen=screen,p_correlation=correlationId,p_limit=limit},commandType:CommandType.StoredProcedure);
         return Ok(new{success=true,data});
     }
     [HttpGet("status-history/{entity}/{id:long}")]
     public async Task<IActionResult> StatusHistory(string entity,long id)
     {
-        await using var db=new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+        await using var db=new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
         var data=await db.QueryAsync("sp_cms_status_history",new{p_entity=entity,p_id=id},commandType:CommandType.StoredProcedure);
         return Ok(new{success=true,data});
     }

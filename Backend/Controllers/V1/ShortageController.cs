@@ -1,4 +1,4 @@
-﻿using BTech.Data;
+using BTech.Data;
 using BTech.DTOs.FacultyManagement;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
@@ -24,7 +24,7 @@ public class ShortageController : ControllerBase
     }
 
     private MySqlConnection Connection()
-        => new(_configuration.GetConnectionString("DefaultConnection"));
+        => new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
 
     // =========================================================
     // 1. GET: api/v1/shortages/department/{departmentId}

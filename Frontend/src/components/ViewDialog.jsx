@@ -3,6 +3,9 @@ import { useEffect, useRef } from 'react'
 import { FiX } from 'react-icons/fi'
 import './ViewDialog.css'
 
+let openViewDialogs = 0
+let previousBodyOverflow = ''
+
 export default function ViewDialog({
   title,
   subtitle,
@@ -19,6 +22,9 @@ export default function ViewDialog({
   className = '',
   bodyRef,
   footerContent,
+  role,
+  descriptionId,
+  initialFocusRef,
 }) {
   const dialog = useRef(null)
   // Mutation dialogs share the compact College-form shell.  Individual screens
@@ -29,29 +35,42 @@ export default function ViewDialog({
     const element = dialog.current
     if (!element) return
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    if (openViewDialogs === 0) {
+      previousBodyOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+    }
+    openViewDialogs += 1
     if (!element.open) {
       element.showModal()
     }
+    initialFocusRef?.current?.focus({ preventScroll: true })
     return () => {
       element.close()
-      document.body.style.overflow = previousOverflow
+      openViewDialogs -= 1
+      if (openViewDialogs === 0) document.body.style.overflow = previousBodyOverflow
       previousFocus?.focus()
     }
-  }, [])
+  }, [initialFocusRef])
 
   return (
     <dialog
       ref={dialog}
       className={`shared-view-dialog${isFormDialog ? ' shared-view-dialog--form' : ''} ${className}`.trim()}
       data-export-record
+      role={role}
       aria-label={title}
+      aria-describedby={descriptionId}
       style={{ maxWidth, width: maxWidth ? `min(${maxWidth}, calc(100vw - 32px))` : undefined }}
       onCancel={(event) => {
         event.preventDefault()
         if (!busy) onClose?.()
       }}
+      onKeyDown={role === 'alertdialog' ? event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (!busy) onClose?.()
+      } : undefined}
       onClick={(event) => {
         if (!busy && event.target === dialog.current) onClose?.()
       }}

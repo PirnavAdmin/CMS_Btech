@@ -26,6 +26,32 @@ namespace BTech.Middleware
             {
                 await _next(context);
             }
+            catch (BTech.MultiTenancy.TenantSuspendedException ex)
+            {
+                _logger.LogWarning("Tenant suspended. Path={Path}, Message={Message}", context.Request.Path, ex.Message);
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    success = false,
+                    code = "TENANT_SUSPENDED",
+                    message = ex.Message,
+                    statusCode = StatusCodes.Status403Forbidden,
+                    correlationId = context.TraceIdentifier
+                });
+            }
+            catch (BTech.MultiTenancy.TenantNotResolvedException ex)
+            {
+                _logger.LogWarning("Tenant not resolved. Path={Path}, Message={Message}", context.Request.Path, ex.Message);
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    success = false,
+                    code = "TENANT_NOT_RESOLVED",
+                    message = ex.Message,
+                    statusCode = StatusCodes.Status400BadRequest,
+                    correlationId = context.TraceIdentifier
+                });
+            }
             catch (BTech.Services.ContractException ex)
             {
                 _logger.LogWarning("API contract rejected. Code={Code}, Status={Status}, Path={Path}, CorrelationId={CorrelationId}",

@@ -9,14 +9,14 @@ namespace BTech.Repositories.Implementations
 {
     public class StudentPromotionRepository : IStudentPromotionRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<StudentPromotionRepository> _logger;
 
         public StudentPromotionRepository(
-            IConfiguration configuration,
+            BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
             ILogger<StudentPromotionRepository> logger)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
         }
 
@@ -26,8 +26,7 @@ namespace BTech.Repositories.Implementations
 
         private MySqlConnection CreateConnection()
         {
-            return new MySqlConnection(
-                _configuration.GetConnectionString("DefaultConnection"));
+            return _tenantConnections.CreateConnection();
         }
 
 

@@ -27,4 +27,4 @@ export const facultyRouteByPath = Object.fromEntries(
 )
 
 // Keep the established teaching workflows active when the generic workspace evolves.
-export const restoredFacultyScreens = ['attendance', 'my-attendance', 'marks', 'leave', 'events', 'meetings', 'placements', 'library']
+export const restoredFacultyScreens = ['attendance', 'my-attendance', 'marks', 'leave', 'placements', 'library']

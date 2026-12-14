@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import SectionManagement from './SectionManagement'
 
 const data = vi.hoisted(() => ({
@@ -51,7 +51,7 @@ vi.mock('../../api/apiEndpoints', () => ({
 vi.mock('../../auth/collegeApi', () => ({ getSemesters: vi.fn(async () => ({ data: { data: data.semesters } })) }))
 vi.mock('../../services/facultyService', () => ({ default: { list: vi.fn(async () => []) }, normalizeFaculty: item => item }))
 vi.mock('../../services/studentService', () => ({ default: {} }))
-vi.mock('../../services/roomService', () => ({ default: { getRooms: vi.fn(async () => data.rooms), allocateRoom: vi.fn(async () => {}) } }))
+vi.mock('../../services/roomService', async (importOriginal) => ({ ...await importOriginal(), default: { getRooms: vi.fn(async () => data.rooms), allocateRoom: vi.fn(async () => {}) } }))
 afterEach(cleanup)
 beforeEach(() => {
   vi.clearAllMocks()
@@ -187,4 +187,18 @@ it('previews and executes intake batch section and roll number auto-allocation',
   fireEvent.click(within(dialog).getByRole('button', { name: /Allocate 2 Student\(s\)/i }))
   const { sectionAllocationApi } = await import('../../api/apiEndpoints')
   await waitFor(() => expect(sectionAllocationApi.autoAllocate).toHaveBeenCalledTimes(1))
+})
+
+it('keeps the saved room selected when another section has the same name', async () => {
+  const section = { sectionId: 29, sectionName: 'Section A', sectionCode: 'CSE-S1-A', collegeId: 1, courseId: 10, branchId: 7, semesterId: 266, academicYearId: 1, capacity: 30, status: 1 }
+  data.sections = [{ ...section, room: 'BLOCK-101' }, { ...section, sectionId: 30, room: 'BLOCK-102' }]
+  data.rooms = [{ id: 21, roomNumber: 'BLOCK-101', buildingBlock: 'Main Block', floor: 'Ground Floor', sectionId: 29, assignedSection: 'Section A', capacity: 60, status: 'Allocated' }]
+  render(<MemoryRouter initialEntries={['/section-management/29/edit']}>
+    <Routes><Route path="/section-management/:id/edit" element={<SectionManagement mode="edit" />} /></Routes>
+  </MemoryRouter>)
+  const semester = await screen.findByRole('textbox', { name: 'Semester' })
+  expect(semester.readOnly).toBe(true)
+  expect(semester.value).toContain('Semester ID 266')
+  expect(screen.getByRole('combobox', { name: 'Room / classroom' }).value).toBe('Main Block / Ground Floor / BLOCK-101')
+  expect(screen.queryByText(/already assigned to another section/)).toBeNull()
 })

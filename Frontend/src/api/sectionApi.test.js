@@ -107,14 +107,16 @@ test('backend failures propagate to the screen error handler', async () => {
 
 // Exercise the actual async save handler with API/storage/router boundaries mocked.
 const source = await readFile(new URL('../pages/student-management/StudentAdmission/StudentAdmission.jsx', import.meta.url), 'utf8')
-const handler = source.slice(source.indexOf('  const nextStep = async () => {'), source.indexOf('  const requestSubmit = () => {'))
+const handler = source.slice(source.indexOf('  const updateAdmission = async ('), source.indexOf('  const requestSubmit = () => {'))
 function setup({ result = { admissionId: 123 }, failure, recordIds = {}, allErrors = {} } = {}) {
   const events = []
   const context = {
     savingStep: false, submitting: false, savingDraft: false, canAction: () => true, creationUncertain: { current: false }, setFurthestStep: () => {}, step: 0, allErrors, recordIds, STEPS: Array(7),
+    academicMappingReady: true, batchError: '', feePlanReplacement: false, feePlanChangeReason: '',
     data: { personal: {} }, locallySavedAdmission: { current: null },
     setSaveError: value => events.push(['error', value]),
-    setTouched: () => {}, setErrors: () => {}, focusFirst: () => {},
+    setTouched: () => {}, setErrors: () => {}, setSaveDiagnostic: () => {},
+    setTimeout: () => {}, document: {},
     setSavingStep: value => events.push(['saving', value]),
     setRecordIds: () => {}, rememberCreated: () => {},
     duplicateAdmissionMessage: () => '',

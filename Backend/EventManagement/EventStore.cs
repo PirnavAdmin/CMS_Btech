@@ -7,21 +7,21 @@ namespace BTech.EventManagement;
 /// <summary>Standalone additive module; existing controllers, services and DI are untouched.</summary>
 public sealed class EventStore
 {
-    private readonly string _connection;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger? _logger;
-    public EventStore(IConfiguration configuration, ILogger? logger = null)
+    public EventStore(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, ILogger? logger = null)
     {
-        var configuredConnection = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is required.");
-        // Scope UUID handling to this module. CHAR(36) verification tokens are
-        // text in the API/PDF, even when the provider default detects them as Guid.
-        // Other modules retain their original connection configuration.
-        var connection = new MySqlConnectionStringBuilder(configuredConnection)
+        _tenantConnections = tenantConnections;
+        _logger = logger;
+    }
+
+    private MySqlConnection CreateConnection()
+    {
+        var connection = new MySqlConnectionStringBuilder(_tenantConnections.GetConnectionString())
         {
             GuidFormat = MySqlGuidFormat.None
         };
-        _connection = connection.ConnectionString;
-        _logger = logger;
+        return new MySqlConnection(connection.ConnectionString);
     }
 
     private sealed class Session
@@ -45,7 +45,7 @@ public sealed class EventStore
     private async Task<T> Run<T>(EventActor actor, long? selected, CancellationToken ct, Func<Session,Task<T>> work)
     {
         if (selected is <= 0) throw new EventApiException(400,"collegeId must be positive.");
-        await using var db = new MySqlConnection(_connection);
+        await using var db = CreateConnection();
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         var s = new Session(db,tx,ct) { ActorId=actor.UserId };

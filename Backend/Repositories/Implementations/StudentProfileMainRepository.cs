@@ -8,23 +8,20 @@ namespace BTech.Repositories
 {
     public class StudentProfileMainRepository : IStudentProfileMainRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<StudentProfileMainRepository> _logger;
 
         public StudentProfileMainRepository(
-            IConfiguration configuration,
+            BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
             ILogger<StudentProfileMainRepository> logger)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
         }
 
         private MySqlConnection CreateConnection()
         {
-            var connectionString =
-                _configuration.GetConnectionString("DefaultConnection");
-
-            return new MySqlConnection(connectionString);
+            return _tenantConnections.CreateConnection();
         }
 
         public async Task<IEnumerable<StudentProfileListDto>> GetAllAsync(

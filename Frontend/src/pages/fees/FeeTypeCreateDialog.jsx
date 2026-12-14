@@ -181,11 +181,11 @@ export default function FeeTypeCreateDialog({ rows = [], initialRecord, onClose,
         }}
       >
         {error && <p role="alert" className="fm-error-banner">{error}</p>}
-        <div className="fm-form-grid">
-          <label className="fs-field">
-            Fee Type Name <b className="required-mark" style={{ color: 'var(--cms-red, #dc2626)' }}>*</b>
+        <div className="fm-fee-type-fields">
+          <label className="fm-fee-type-field">
+            <span>Fee Type Name <span className="fm-fee-type-required" aria-hidden="true">*</span></span>
             <select
-              aria-label="Fee Type Name"
+              required
               value={selectedDropdown}
               onChange={handleDropdownChange}
               disabled={saving}
@@ -198,9 +198,21 @@ export default function FeeTypeCreateDialog({ rows = [], initialRecord, onClose,
             </select>
           </label>
 
+          <label className="fm-fee-type-field">
+            <span>Fee Type Code</span>
+            <input
+              type="text"
+              readOnly
+              maxLength={50}
+              placeholder="Auto-generated code"
+              value={code}
+              disabled={saving}
+            />
+          </label>
+
           {selectedDropdown === 'Other' && (
-            <label className="fs-field" style={{ gridColumn: '1 / -1' }}>
-              Custom Fee Type Name <b className="required-mark" style={{ color: 'var(--cms-red, #dc2626)' }}>*</b>
+            <label className="fm-fee-type-field fm-fee-type-field--wide">
+              <span>Custom Fee Type Name <span className="fm-fee-type-required" aria-hidden="true">*</span></span>
               <input
                 type="text"
                 required
@@ -213,21 +225,8 @@ export default function FeeTypeCreateDialog({ rows = [], initialRecord, onClose,
             </label>
           )}
 
-          <label className="fs-field">
-            Fee Type Code
-            <input
-              type="text"
-              readOnly
-              maxLength={50}
-              placeholder="Auto-generated code"
-              value={code}
-              disabled={saving}
-              style={{ backgroundColor: 'var(--cms-bg-disabled, #f1f5f9)', cursor: 'not-allowed' }}
-            />
-          </label>
-
-          <label className="fs-field" style={{ gridColumn: '1 / -1' }}>
-            Description (Optional)
+          <label className="fm-fee-type-field fm-fee-type-field--wide">
+            <span>Description <small>(Optional)</small></span>
             <textarea
               rows={3}
               maxLength={500}

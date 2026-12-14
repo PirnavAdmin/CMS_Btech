@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import StudentAdmission from '../pages/student-management/StudentAdmission/StudentAdmission'
 import StudentProfile from '../pages/student-management/StudentProfile/StudentProfile'
-import { studentAdmissionApi, studentProfilesApi, studentFeeApi, studentAdmissionStatusApi } from '../api/apiEndpoints'
+import { academicYearApi, courseApi, studentAdmissionApi, studentProfilesApi, studentFeeApi, studentAdmissionStatusApi } from '../api/apiEndpoints'
 import { createEmptyCanonicalStudent } from '../utils/studentCanonicalModel'
 import { uploadAdmissionDocuments, admissionDecisionAllowed } from '../utils/admissionDocumentWorkflow'
 import { studentIntegrationFees } from '../utils/studentIntegrationFees'
@@ -32,7 +32,8 @@ vi.mock('../api/apiEndpoints', async original => ({ ...await original(),
   studentAdmissionStatusApi: { get: vi.fn(async () => ({ status: 'SUBMITTED' })), update: vi.fn() },
   feeCollectionApi: { allPending: vi.fn(async () => []), allHistory: vi.fn(async () => []) },
   admissionFeePlanApi: { getMatching: vi.fn(async () => []) },
-  academicYearApi: { getAll: vi.fn(async () => []) }, courseApi: { getAll: vi.fn(async () => []) }, branchApi: { getAll: vi.fn(async () => []), getByCourse: vi.fn(async () => []) },
+  academicYearApi: { getAll: vi.fn(async () => []), getById: vi.fn(async () => null) }, courseApi: { getAll: vi.fn(async () => []) }, branchApi: { getAll: vi.fn(async () => []), getByCourse: vi.fn(async () => []) },
+  departmentApi: { getAll: vi.fn(async () => []) }, facilityFeePlanApi: { list: vi.fn(async () => []) },
 }))
 const record = (id = 1, status = 'DRAFT') => {
   const row = createEmptyCanonicalStudent()
@@ -47,12 +48,15 @@ beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear(); state.edit = true; state.rows = [record()]
   window.history.replaceState({}, '', '/')
   global.ResizeObserver = class { observe() {} disconnect() {} }
+  HTMLElement.prototype.scrollTo = vi.fn()
   studentAdmissionApi.getAll.mockImplementation(async () => state.rows)
   studentAdmissionApi.getById.mockImplementation(async id => state.rows.find(row => String(row.admissionId) === String(id)))
   studentProfilesApi.getAll.mockImplementation(async () => state.rows)
   studentProfilesApi.preview.mockImplementation(async () => state.rows[0])
   studentFeeApi.getSummary.mockResolvedValue({}); studentFeeApi.getStructure.mockResolvedValue({})
   studentAdmissionStatusApi.get.mockResolvedValue({ status: 'SUBMITTED' })
+  academicYearApi.getAll.mockResolvedValue([])
+  courseApi.getAll.mockResolvedValue([])
 })
 afterEach(cleanup)
 const mount = (path = '/student-management/admissions') => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/student-management/admissions/new" element={<StudentAdmission />} /><Route path="/student-management/admissions/*" element={<StudentAdmission />} /><Route path="/student-management/admissions/:id" element={<StudentAdmission />} /><Route path="/student-management/admissions/:id/edit" element={<StudentAdmission />} /><Route path="/student-management/admissions/:id/approval" element={<StudentAdmission />} /><Route path="/student-management/profiles" element={<StudentProfile />} /></Routes></MemoryRouter>)
@@ -217,9 +221,12 @@ test('fee API failure is shown explicitly on the student fee tab', async () => {
 })
 
 test('submission status-read failure retries the saved submission without creating or submitting again', async () => {
+  academicYearApi.getAll.mockResolvedValue([{ academicYearId: 2, academicYearName: '2026-2027', startDate: '2026-06-01', collegeId: 7, status: 'Active' }])
+  courseApi.getAll.mockResolvedValue([{ courseId: 3, courseName: 'B.Tech', durationYears: 4, collegeId: 7 }])
   studentAdmissionApi.submit.mockResolvedValue({ admissionId: 1, studentId: 11, status: 'SUBMITTED' })
   studentAdmissionStatusApi.get.mockRejectedValueOnce(new Error('Status temporarily unavailable')).mockResolvedValue({ status: 'SUBMITTED' })
   mount({ pathname: '/student-management/admissions/1/edit', state: { admissionWizard: { admissionId: 1, step: 6 } } })
+  await screen.findByText('2026-2030')
   fireEvent.click(await screen.findByRole('checkbox', { name: /Registration Declaration/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Submit Application' }))
   const confirmation = await screen.findByRole('dialog', { name: 'Confirm Registration Submission' })

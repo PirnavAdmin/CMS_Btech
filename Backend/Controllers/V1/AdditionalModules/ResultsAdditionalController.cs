@@ -14,7 +14,7 @@ public sealed class ResultsAdditionalController(IConfiguration config,IResultSer
  {
   if(page<1||pageSize<1||pageSize>100)return BadRequest(new{success=false,message="Use page >= 1 and pageSize between 1 and 100."});
   var scope=CollegeDataScope.Resolve(HttpContext);var own=CollegeDataScope.HasRole(HttpContext,"STUDENT")?CollegeDataScope.Actor(HttpContext):(long?)null;
-  await using var c=new MySqlConnection(config.GetConnectionString("DefaultConnection"));
+  await using var c=new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
   var groups=(await c.QueryAsync(new CommandDefinition("""
    SELECT er.student_id AS studentId,es.exam_id AS examId,e.college_id AS collegeId,e.academic_year_id AS academicYearId,
     e.exam_name AS examName,s.full_name AS studentName,s.student_code AS rollNumber,MAX(er.published_at) AS publishedAt

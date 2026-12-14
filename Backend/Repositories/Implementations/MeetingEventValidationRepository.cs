@@ -9,21 +9,19 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class MeetingEventValidationRepository : IMeetingEventValidationRepository
 {
-    private readonly IConfiguration _configuration;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger<MeetingEventValidationRepository> _logger;
 
-    public MeetingEventValidationRepository(IConfiguration configuration, ILogger<MeetingEventValidationRepository> logger)
+    public MeetingEventValidationRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, ILogger<MeetingEventValidationRepository> logger)
     {
-        _configuration = configuration;
+        _tenantConnections = tenantConnections;
         _logger = logger;
     }
 
     private MySqlConnection CreateConnection()
     {
-        var cs = _configuration.GetConnectionString("DefaultConnection");
-        if (string.IsNullOrWhiteSpace(cs))
-            throw new InvalidOperationException("DefaultConnection is missing from appsettings.json.");
-        return new MySqlConnection(cs);
+        
+        return _tenantConnections.CreateConnection();
     }
 
     public Task<MeetingEventValidationResultDto> ValidateEventAsync(long eventId, string action, IReadOnlyCollection<long> participantUserIds, long actorUserId, long? collegeId, bool isSuperAdmin)

@@ -25,24 +25,25 @@ public sealed class ModulePermissionMiddleware
     public const string SuperAdminItem = "AcademicYearAuthorization.IsSuperAdmin";
 
     private readonly RequestDelegate _next;
-    private readonly string _connectionString;
     private readonly ILogger<ModulePermissionMiddleware> _logger;
 
     private static readonly HashSet<string> StudentModules = new(StringComparer.OrdinalIgnoreCase)
     {
-        "dashboard", "my_profile", "notifications", "subjects", "student_attendance",
+        "dashboard", "my_profile", "notifications", "subjects", "syllabus_management", "student_attendance",
         "results", "timetable", "materials", "fees", "examinations"
     };
 
     public ModulePermissionMiddleware(RequestDelegate next, IConfiguration configuration, ILogger<ModulePermissionMiddleware> logger)
     {
         _next = next;
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
         _logger = logger;
     }
 
-    public async Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(
+        HttpContext context,
+        BTech.MultiTenancy.ITenantContext tenantContext,
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+        BTech.MultiTenancy.IMasterConnectionFactory masterConnections)
     {
         var endpoint = context.GetEndpoint();
         if (endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() != null)
@@ -91,7 +92,7 @@ public sealed class ModulePermissionMiddleware
 
 
         var action = portalDownload ? "view" : ResolveAction(context.Request.Method, path);
-        if (!await AuthorizeAsync(context, path, module, userId, selectedAcademicCollege, action))
+        if (!await AuthorizeAsync(context, path, module, userId, selectedAcademicCollege, action, tenantContext, tenantConnections, masterConnections))
             return;
 
         // Existing services read collegeId from the principal. Use the verified request
@@ -108,13 +109,47 @@ public sealed class ModulePermissionMiddleware
     }
 
     private async Task<bool> AuthorizeAsync(HttpContext context, string path, string? module,
-        long userId, long? selectedAcademicCollege, string action)
+        long userId, long? selectedAcademicCollege, string action,
+        BTech.MultiTenancy.ITenantContext tenantContext,
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+        BTech.MultiTenancy.IMasterConnectionFactory masterConnections)
     {
         var dependency = "database-connection";
+        string activeConnectionString = string.Empty;
         try
         {
-            await using var connection = new MySqlConnection(_connectionString);
-            await connection.OpenAsync(context.RequestAborted);
+            var claimIsSuperAdmin = context.User.Claims.Any(c =>
+                c.Type == ClaimTypes.Role &&
+                string.Equals(CanonicalRoleCode.Normalize(c.Value), "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase));
+
+            var multiTenancyEnabled = context.RequestServices?
+                .GetService<Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings>>()?
+                .Value.Enabled ?? false;
+
+            if (multiTenancyEnabled && claimIsSuperAdmin)
+            {
+                activeConnectionString = masterConnections.GetConnectionString();
+                await using var masterConn = await masterConnections.OpenConnectionAsync(context.RequestAborted);
+                dependency = "super-admin/super_admins";
+                var activeSuperAdmin = await masterConn.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT COUNT(*) FROM super_admins WHERE super_admin_id=@userId AND status=1 AND deleted_at IS NULL;",
+                    new { userId }, cancellationToken: context.RequestAborted));
+                if (activeSuperAdmin == 1)
+                {
+                    var saRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SUPER_ADMIN" };
+                    context.Items[ActiveRolesItem] = saRoles;
+                    context.Items[SuperAdminItem] = true;
+                    context.Items[CurrentCollegeItem] = tenantContext.CollegeId;
+                    context.Items[AssignedCollegeItem] = tenantContext.CollegeId;
+                    return true;
+                }
+
+                await Deny(context, StatusCodes.Status401Unauthorized, "The Super Admin account is inactive or no longer exists.");
+                return false;
+            }
+
+            activeConnectionString = tenantConnections.GetConnectionString();
+            await using var connection = await tenantConnections.OpenConnectionAsync(context.RequestAborted);
             dependency = "active-account/users";
             var collegeId = await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
                 "SELECT college_id FROM users WHERE user_id=@userId AND status=1 AND deleted_at IS NULL LIMIT 1;",
@@ -280,6 +315,16 @@ public sealed class ModulePermissionMiddleware
                 new { userId, collegeId, module }, cancellationToken: context.RequestAborted));
             // User settings can narrow the live role ceiling, never elevate it.
             if (userOverride.HasValue && userOverride != 1) granted = 0;
+            _logger.LogWarning(
+    "PERMISSION DEBUG: UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Column={Column}, Granted={Granted}, UserOverride={UserOverride}, Roles={Roles}",
+    userId,
+    collegeId,
+    module,
+    action,
+    column,
+    granted,
+    userOverride,
+    string.Join(",", roleCodes));
             // A verified College Admin may read the assigned college's own
             // metadata even when no role_permissions(colleges, can_view) row
             // exists. Scope/ownership checks above run first. Other college
@@ -321,7 +366,7 @@ public sealed class ModulePermissionMiddleware
         }
         catch (MySqlException ex)
         {
-            throw new AuthorizationDependencyException(ex, dependency, _connectionString);
+            throw new AuthorizationDependencyException(ex, dependency, activeConnectionString);
         }
     }
 
@@ -389,7 +434,7 @@ public sealed class ModulePermissionMiddleware
             "campuses" or "campus-workspace" => "colleges",
             "results" or "grades" or "grade-policies" => "results",
             "marks" => "marks",
-            "syllabi" when p == "/api/v1/syllabi/published" => "subjects",
+            "syllabi" when p == "/api/v1/syllabi/published" => "syllabus_management",
             "syllabi" or "syllabus-documents" => "syllabus_management",
             "exams" or "exam-types" or "exam-schedules" => "examinations",
             "electives" or "elective-approvals" or "elective-allocations" or "student-electives" => "electives",
@@ -403,7 +448,7 @@ public sealed class ModulePermissionMiddleware
             "faculty-attendance" => "faculty_attendance",
             "faculty-leave" => "faculty_leaves",
             "faculty-payroll" => "faculty_payroll",
-            "faculty" or "faculty-profile" or "faculty-documents" or "faculty-subject-allocations" => "faculty_directory",
+            "faculty" or "faculty-profile" or "faculty-documents" or "faculty-subject-allocations" or "lab-assistant-allocations" => "faculty_directory",
             "student-attendance" => "student_attendance",
             "student-admissions" or "admissions" => "student_admissions",
             "promotions" => "student_promotions",
@@ -412,6 +457,7 @@ public sealed class ModulePermissionMiddleware
         };
         if (mapped != null) return mapped;
         if (p.StartsWith("/api/v1/academic-fee-plans", StringComparison.Ordinal)) return "fees";
+        if (p == "/api/v1/admin/users" || p.StartsWith("/api/v1/admin/users/", StringComparison.Ordinal)) return "roles_permissions";
         if (p.Contains("access-governance") || p.StartsWith("/api/roles") || p.Contains("role-permission") || p.Contains("screen-exports/role")) return "roles_permissions";
         if (p.Contains("academic-year")) return "academic_years";
         if (p.Contains("dashboard")) return "dashboard";
@@ -491,6 +537,12 @@ public sealed class ModulePermissionMiddleware
             p.StartsWith("/api/v1/announcements", StringComparison.Ordinal) &&
             (p.EndsWith("/read", StringComparison.Ordinal) || p.EndsWith("/read-all", StringComparison.Ordinal)))
             return "view";
+        if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
+            (p.EndsWith("/resend-invitation", StringComparison.Ordinal) ||
+             p.EndsWith("/resend-registration-email", StringComparison.Ordinal) ||
+             p.EndsWith("/reset-password", StringComparison.Ordinal) ||
+             p.EndsWith("/password-reset", StringComparison.Ordinal)))
+            return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
             (p.Contains("/search") || p.Contains("/filter") || p.Contains("/summary") || p.Contains("/query") || p.Contains("/list") || p.Contains("/preview") || p.Contains("/validate")))
             return "view";

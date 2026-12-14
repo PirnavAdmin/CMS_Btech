@@ -1,4 +1,4 @@
-﻿using BTech.Task_FacultyStatusHistory.DTOs;
+using BTech.Task_FacultyStatusHistory.DTOs;
 using Dapper;
 using MySqlConnector;
 
@@ -6,25 +6,18 @@ namespace BTech.Task_FacultyStatusHistory.Repositories;
 
 public sealed class FacultyStatusRepository : IFacultyStatusRepository
 {
-    private readonly IConfiguration _configuration;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
 
-    public FacultyStatusRepository(IConfiguration configuration)
+    public FacultyStatusRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections)
     {
-        _configuration = configuration;
+        _tenantConnections = tenantConnections;
     }
 
     private MySqlConnection CreateConnection()
     {
-        var connectionString =
-            _configuration.GetConnectionString("DefaultConnection");
+        
 
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
-                "DefaultConnection is missing from appsettings.json.");
-        }
-
-        return new MySqlConnection(connectionString);
+        return _tenantConnections.CreateConnection();
     }
 
     public async Task<bool> UpdateStatusAsync(

@@ -14,14 +14,12 @@ namespace BTech.Controllers.V1;
 [Authorize]
 public sealed class StudentAttendanceSelfController : ControllerBase
 {
-    private readonly IConfiguration _configuration;
     private readonly CollegeGlobalSettingsStore _settings;
     private readonly ILogger<StudentAttendanceSelfController> _logger;
 
-    public StudentAttendanceSelfController(IConfiguration configuration, ILogger<StudentAttendanceSelfController> logger)
+    public StudentAttendanceSelfController(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, ILogger<StudentAttendanceSelfController> logger)
     {
-        _configuration = configuration;
-        _settings = new CollegeGlobalSettingsStore(configuration);
+        _settings = new CollegeGlobalSettingsStore(tenantConnections);
         _logger = logger;
     }
 
@@ -45,7 +43,7 @@ public sealed class StudentAttendanceSelfController : ControllerBase
 
         try
         {
-            await using var connection = new MySqlConnection(_configuration.GetConnectionString("DefaultConnection"));
+            await using var connection = new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
             await connection.OpenAsync(cancellationToken);
             var studentIds = (await connection.QueryAsync<long>(new CommandDefinition("""
                 SELECT student_id

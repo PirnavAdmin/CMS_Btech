@@ -1218,18 +1218,18 @@
 /* Apply Leave dialog only: keep the complete form compact and visible. */
 .portal-dialog:has(.tl-apply-form) {
   width: min(820px, calc(100vw - 32px));
-  max-height: calc(100dvh - 40px);
-  overflow-y: auto;
-  padding: 20px 22px;
+  max-height: calc(100dvh - 28px);
+  overflow: hidden;
+  padding: 14px 20px;
 }
 
 .portal-dialog:has(.tl-apply-form) > header {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .tl-apply-form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px 12px;
+  gap: 6px 12px;
   padding-top: 0;
 }
 
@@ -1259,6 +1259,29 @@
   min-width: 0;
   line-height: normal;
 }
+.tl-apply-form .tl-select-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.tl-apply-form .tl-select-wrap select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0 32px;
+  text-align: center;
+  text-align-last: center;
+  text-overflow: ellipsis;
+}
+.tl-apply-form .tl-select-wrap > svg {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--text-primary);
+}
 
 .tl-apply-form .tl-date-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1277,7 +1300,24 @@
   line-height: 1.35;
 }
 
-.tl-apply-form .tl-field-hint { line-height: 1.25; }
+.tl-apply-form .tl-field-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.tl-apply-form .tl-field-hint > svg { flex: 0 0 12px; width: 12px; height: 12px; margin-top: 1px; }
+.tl-apply-form .tl-working-days {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+}
 .tl-apply-form .tl-file-picker {
   box-sizing: border-box;
   width: 100%;
@@ -1297,6 +1337,7 @@
 @media (max-width: 640px) {
   .portal-dialog:has(.tl-apply-form) {
     max-height: calc(100dvh - 24px);
+    overflow-y: auto;
     padding: 16px;
   }
 

@@ -30,7 +30,7 @@ import InfoCardImports_default from '../../components/InfoCard'
 import { academicYearApi as apiEndpointsImports_academicYearApi, studentApi as apiEndpointsImports_studentApi, facultyApi as apiEndpointsImports_facultyApi, courseApi as apiEndpointsImports_courseApi, roleApi as apiEndpointsImports_roleApi, userDirectoryApi as apiEndpointsImports_userDirectoryApi, sectionApi as apiEndpointsImports_sectionApi, sectionAssignmentApi as apiEndpointsImports_sectionAssignmentApi } from '../../api/apiEndpoints'
 import eventBusImports_default, { ERP_EVENTS as eventBusImports_ERP_EVENTS } from '../../services/eventBus'
 import { showDeactivationBlocked as DeactivationBlockedDialogImports_showDeactivationBlocked } from '../../components/DeactivationBlockedDialog'
-import { FiEye, FiEdit2, FiToggleLeft, FiToggleRight, FiPlus, FiCalendar, FiClock, FiSearch, FiX, FiCheck, FiArrowLeft, FiAlertCircle, FiHome, FiFilter, FiTrash2, FiUserPlus, FiLayers, FiBookOpen, FiUser, FiUserCheck, FiShield, FiAward, FiUsers, FiKey, FiSliders, FiChevronLeft, FiChevronRight, FiInfo, FiRotateCcw, FiGrid, FiCheckCircle, FiBookmark, FiLink, FiUnlock, FiCpu, FiMonitor, FiMapPin, FiAlertTriangle, FiSlash, FiDownload, FiZap, FiUploadCloud } from 'react-icons/fi'
+import { FiEye, FiEdit2, FiToggleLeft, FiToggleRight, FiPlus, FiCalendar, FiClock, FiSearch, FiX, FiCheck, FiArrowLeft, FiAlertCircle, FiHome, FiFilter, FiTrash2, FiUserPlus, FiLayers, FiBookOpen, FiUser, FiUserCheck, FiShield, FiAward, FiUsers, FiKey, FiSliders, FiChevronLeft, FiChevronRight, FiInfo, FiRotateCcw, FiGrid, FiCheckCircle, FiBookmark, FiLink, FiUnlock, FiCpu, FiMonitor, FiMapPin, FiAlertTriangle, FiSlash, FiDownload, FiZap, FiUploadCloud, FiMail } from 'react-icons/fi'
 import SearchableSelectImports_default, { ProjectSelect as SearchableSelectImports_ProjectSelect } from '../../components/SearchableSelect'
 import { GENERIC_ERROR_MESSAGE as userErrorImports_GENERIC_ERROR_MESSAGE } from '../../utils/userError.js'
 import { collegeLogoValue as collegeLogoImports_collegeLogoValue } from '../../utils/collegeLogo'
@@ -1620,6 +1620,8 @@ const facultyApi = apiEndpointsImports_facultyApi
 const newestFirst = newestFirstImports_newestFirst
 const rememberCreated = newestFirstImports_rememberCreated
 const showSuccess = toastImports_showSuccess
+const showError = toastImports_showError
+const userDirectoryApi = apiEndpointsImports_userDirectoryApi
 const useToastState = useToastStateImports_default
 
 const ExportMenu = ExportMenuImports_default
@@ -2110,6 +2112,8 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
   const [collegeDeleteError, setCollegeDeleteError] = useState('')
   const [isCollegeDeleting, setIsCollegeDeleting] = useState(false)
   const collegeDeleteLock = useRef(false)
+  const [adminInvitationsByCollege, setAdminInvitationsByCollege] = useState({})
+  const [resendAdminModal, setResendAdminModal] = useState(null)
   const [collegeSummary, setCollegeSummary] = useState({ total: null, active: null, inactive: null, loading: true, error: '' })
 
   // Pagination state
@@ -2139,6 +2143,114 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
     } catch (error) {
       setCollegeSummary({ total: null, active: null, inactive: null, loading: false, error: getApiErrorMessage(error, 'Unable to load college summary.') })
       return []
+    }
+  }
+
+  const pickPreferredAdminRecord = (invitations = [], users = []) => {
+    const normalizeEmail = val => String(val || '').trim()
+    const inv = invitations.find(row => row.canResend || row.setupRequired) || invitations[0]
+    const usr = users.find(row => row.canResendRegistrationEmail || row.mustChangePassword) || users[0]
+    if (!inv && !usr) return null
+    const email = normalizeEmail(inv?.email || usr?.email)
+    const canResend = typeof inv?.canResend === 'boolean'
+      ? inv.canResend
+      : Boolean(usr?.canResendRegistrationEmail ?? usr?.mustChangePassword)
+    const setupRequired = typeof inv?.setupRequired === 'boolean'
+      ? inv.setupRequired
+      : Boolean(usr?.mustChangePassword)
+    return {
+      userId: inv?.userId ?? usr?.userId,
+      fullName: inv?.fullName || usr?.fullName || 'College Admin',
+      email,
+      invitationStatus: inv?.invitationStatus || usr?.invitationStatus || (setupRequired ? 'Pending Invitation' : 'Setup Complete'),
+      emailStatus: inv?.emailStatus || usr?.emailStatus || 'Not Sent',
+      accountStatus: usr?.accountStatus || (setupRequired ? 'Pending Invitation' : 'Active'),
+      retryAfterSeconds: Math.max(Number(inv?.retryAfterSeconds || 0), Number(usr?.retryAfterSeconds || 0)),
+      canResend,
+      setupRequired,
+      eligible: Boolean((inv?.userId ?? usr?.userId) && email && canResend && setupRequired),
+    }
+  }
+
+  const loadAdminInvitations = async (collegeId = null) => {
+    if (!isSuperAdmin || !userDirectoryApi?.invitations) return {}
+    try {
+      const params = { pageNumber: 1, pageSize: 1000, ...(collegeId ? { collegeId } : {}) }
+      const rows = await userDirectoryApi.invitations(params)
+      const list = Array.isArray(rows) ? rows : []
+      const mapped = {}
+      for (const row of list) {
+        const key = String(row.collegeId || '')
+        if (!key) continue
+        if (!mapped[key] || row.canResend || row.setupRequired) {
+          mapped[key] = row
+        }
+      }
+      setAdminInvitationsByCollege(prev => (collegeId ? { ...prev, ...mapped } : mapped))
+      return mapped
+    } catch {
+      return {}
+    }
+  }
+
+  const resolveOrganizationAdmin = async (collegeId) => {
+    const [invResult, usersResult] = await Promise.allSettled([
+      userDirectoryApi?.invitations ? userDirectoryApi.invitations({ pageNumber: 1, pageSize: 50, collegeId }) : Promise.resolve([]),
+      userDirectoryApi?.getAll ? userDirectoryApi.getAll({ collegeId, roleCode: 'COLLEGE_ADMIN', pageNumber: 1, pageSize: 50 }) : Promise.resolve([]),
+    ])
+    const invitations = invResult.status === 'fulfilled' && Array.isArray(invResult.value) ? invResult.value : []
+    const users = usersResult.status === 'fulfilled' && Array.isArray(usersResult.value) ? usersResult.value : []
+    return pickPreferredAdminRecord(invitations, users)
+  }
+
+  const openResendAdminModal = async (college) => {
+    if (!isSuperAdmin || !college?.id) return
+    const cached = adminInvitationsByCollege[String(college.id)]
+    const initialAdmin = cached ? pickPreferredAdminRecord([cached], []) : null
+    setResendAdminModal({
+      college,
+      admin: initialAdmin,
+      loading: true,
+      busy: false,
+      error: '',
+    })
+    try {
+      const resolved = await resolveOrganizationAdmin(college.id)
+      setResendAdminModal(current => current && String(current.college?.id) === String(college.id)
+        ? { ...current, admin: resolved || current.admin, loading: false }
+        : current)
+      if (resolved) {
+        setAdminInvitationsByCollege(prev => ({ ...prev, [String(college.id)]: resolved }))
+      }
+    } catch (error) {
+      setResendAdminModal(current => current && String(current.college?.id) === String(college.id)
+        ? { ...current, loading: false, error: getApiErrorMessage(error, 'Unable to verify College Admin account details.') }
+        : current)
+    }
+  }
+
+  const confirmResendAdminEmail = async () => {
+    if (!resendAdminModal || resendAdminModal.busy || !isSuperAdmin) return
+    const { college, admin } = resendAdminModal
+    if (!admin?.userId || !admin?.email) {
+      const msg = 'No registered College Admin email address is available for this organization.'
+      setResendAdminModal(curr => curr ? { ...curr, error: msg } : curr)
+      showError(msg)
+      return
+    }
+    setResendAdminModal(curr => curr ? { ...curr, busy: true, error: '' } : curr)
+    try {
+      const res = typeof userDirectoryApi.resendRegistrationEmail === 'function'
+        ? await userDirectoryApi.resendRegistrationEmail(admin.userId, college.id)
+        : await userDirectoryApi.resendInvitation(admin.userId)
+      const msg = res?.message || `Registration email sent successfully to ${admin.email}.`
+      setResendAdminModal(null)
+      showSuccess(msg)
+      await loadAdminInvitations(college.id)
+    } catch (error) {
+      const msg = getApiErrorMessage(error, 'Unable to resend registration email.')
+      setResendAdminModal(curr => curr ? { ...curr, busy: false, error: msg } : curr)
+      showError(msg)
     }
   }
 
@@ -2196,6 +2308,10 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
     const timer = window.setTimeout(() => loadColleges(searchTerm), searchTerm.trim() ? 300 : 0)
     return () => { window.clearTimeout(timer); listRequest.current++ }
   }, [searchTerm])
+
+  useEffect(() => {
+    if (isSuperAdmin) loadAdminInvitations()
+  }, [isSuperAdmin])
 
   useEffect(() => {
     const refreshDraft = () => setCollegeDraft(readNewCollegeDraft())
@@ -2283,6 +2399,11 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
       const detailRecord = unwrapCollegeRecord(response)
       const detail = mapCollege(Object.keys(detailRecord).length ? detailRecord : college)
       setColleges((current) => current.map((item) => (String(item.id) === String(detail.id) ? detail : item)))
+      if (isSuperAdmin) {
+        resolveOrganizationAdmin(college.id).then(resolved => {
+          if (resolved) setAdminInvitationsByCollege(prev => ({ ...prev, [String(college.id)]: resolved }))
+        }).catch(() => {})
+      }
     } catch (error) {
       if (request !== detailRequest.current) return
       setCollegeError(getApiErrorMessage(error, 'Unable to load college details. Please try again.'))
@@ -2603,6 +2724,17 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                       <button type="button" className="table-action-btn action-edit" title={`Edit ${college.name}`} aria-label={`Edit ${college.name}`} onClick={() => openEdit(college)}><EditIcon /></button>
                       <button type="button" className="table-action-btn" title={`${college.status === 'active' ? 'Deactivate' : 'Activate'} ${college.name}`} aria-label={`${college.status === 'active' ? 'Deactivate' : 'Activate'} ${college.name}`} onClick={() => toggleStatus(college)}>{college.status === 'active' ? <FiToggleRight data-status="active" /> : <FiToggleLeft data-status="inactive" />}</button>
                     </>}
+                    {isSuperAdmin && canEditCollege && adminInvitationsByCollege[String(college.id)] && (adminInvitationsByCollege[String(college.id)].canResend || adminInvitationsByCollege[String(college.id)].setupRequired) && (
+                      <button
+                        type="button"
+                        className="table-action-btn action-resend-email"
+                        title={`Resend Registration Email for ${college.name}`}
+                        aria-label={`Resend Registration Email for ${college.name}`}
+                        onClick={() => openResendAdminModal(college)}
+                      >
+                        <FiMail aria-hidden="true" />
+                      </button>
+                    )}
                     {canDeleteCollege && <button
                       type="button"
                       className="table-action-btn action-delete"
@@ -2741,7 +2873,14 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
         )}
 
         {collegeForm && <AddCollegeScreen.CollegeForm editId={collegeForm.editId} resumeDraft={collegeForm.resumeDraft} onDismiss={closeCollegeForm} onSaved={afterCollegeSave} />}
-        {viewMode === 'details' && activeCollege && <ViewDialog className="college-workspace-dialog" title="Organization Details" subtitle={activeCollege.name} onClose={backToList} maxWidth="920px" exportFilename={`organization_${activeCollege.code || activeCollege.id}`} footerActions={canEditCollege && canManageCollege(activeCollege) ? <button className="erp-btn erp-btn--primary" onClick={() => openEdit(activeCollege)}>Edit organization</button> : null}>
+        {viewMode === 'details' && activeCollege && <ViewDialog className="college-workspace-dialog" title="Organization Details" subtitle={activeCollege.name} onClose={backToList} maxWidth="920px" exportFilename={`organization_${activeCollege.code || activeCollege.id}`} footerActions={canEditCollege && canManageCollege(activeCollege) ? <>
+          {isSuperAdmin && (
+            <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openResendAdminModal(activeCollege)}>
+              <FiMail aria-hidden="true" /> Resend Registration Email
+            </button>
+          )}
+          <button className="erp-btn erp-btn--primary" onClick={() => openEdit(activeCollege)}>Edit organization</button>
+        </> : null}>
           {isCollegeDetailsLoading ? <AsyncState status="loading" title="Loading college details…" /> : collegeError ? <AsyncState status="error" message={collegeError} onRetry={() => openDetails(activeCollege)} /> : <><CompletionSummary completion={activeCollege.completion} name={activeCollege.name} onClick={canEditCollege && canManageCollege(activeCollege) ? () => openEdit(activeCollege) : undefined} /><div className="college-config-detail-identity"><CollegeLogoImage src={activeCollege.logo} fallbackSrc={getCollegeLogoEndpoint(activeCollege.id)} alt="" code={activeCollege.code} className="college-config-logo" /><div><h3>{activeCollege.name}</h3><p>{[activeCollege.code, activeCollege.university].filter(value => value && !/^(null|undefined)$/i.test(String(value).trim())).join(' · ')}</p></div><StatusBadge value={activeCollege.status === 'active' ? 'Active' : 'Inactive'} /></div><div className="college-config-detail-grid">
                 <InfoCard
                   title="Basic Organization Information"
@@ -2775,6 +2914,11 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                   items={[
                     { label: 'Principal Email', value: activeCollege.principalEmail },
                     { label: 'Principal Contact', value: activeCollege.principalContact },
+                    ...(isSuperAdmin && adminInvitationsByCollege[String(activeCollege.id)] ? [
+                      { label: 'College Admin Name', value: adminInvitationsByCollege[String(activeCollege.id)].fullName },
+                      { label: 'College Admin Email', value: adminInvitationsByCollege[String(activeCollege.id)].email },
+                      { label: 'Admin Registration Status', value: adminInvitationsByCollege[String(activeCollege.id)].invitationStatus },
+                    ] : []),
                   ]}
                 />
 
@@ -3006,6 +3150,50 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
         )}
       </div>
 
+      {resendAdminModal && <ViewDialog
+        title="Resend Registration Email"
+        subtitle={`${resendAdminModal.college.name} (${resendAdminModal.college.code})`}
+        icon={FiMail}
+        showExport={false}
+        busy={resendAdminModal.loading || resendAdminModal.busy}
+        maxWidth="480px"
+        onClose={() => !resendAdminModal.busy && setResendAdminModal(null)}
+        footerContent={<>
+          <button type="button" className="erp-btn erp-btn--secondary" disabled={resendAdminModal.busy} onClick={() => setResendAdminModal(null)}>Cancel</button>
+          <button
+            type="button"
+            className="erp-btn erp-btn--primary"
+            disabled={resendAdminModal.loading || resendAdminModal.busy || !resendAdminModal.admin?.eligible}
+            onClick={confirmResendAdminEmail}
+          >
+            {resendAdminModal.busy ? 'Sending…' : 'Confirm & Send Email'}
+          </button>
+        </>}
+      >
+        {resendAdminModal.loading ? (
+          <p role="status">Verifying College Admin registration details…</p>
+        ) : !resendAdminModal.admin ? (
+          <p role="alert">No College Admin user account was found for this organization.</p>
+        ) : (
+          <div style={{ display: 'grid', gap: '10px' }}>
+            <p>
+              {resendAdminModal.admin.eligible
+                ? <>Send a fresh registration email with a new secure account-activation link to <strong>{resendAdminModal.admin.email}</strong>?</>
+                : !resendAdminModal.admin.setupRequired
+                  ? <>College Admin <strong>{resendAdminModal.admin.fullName}</strong> ({resendAdminModal.admin.email}) has already completed account setup.</>
+                  : <>College Admin <strong>{resendAdminModal.admin.fullName}</strong> ({resendAdminModal.admin.email || 'No email'}) is currently <strong>{resendAdminModal.admin.invitationStatus}</strong> and not eligible for resending.</>}
+            </p>
+            <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', margin: 0 }}>
+              <dt><strong>Admin Name</strong></dt><dd style={{ margin: 0 }}>{resendAdminModal.admin.fullName}</dd>
+              <dt><strong>Admin Email</strong></dt><dd style={{ margin: 0 }}>{resendAdminModal.admin.email || 'Not registered'}</dd>
+              <dt><strong>Invitation Status</strong></dt><dd style={{ margin: 0 }}>{resendAdminModal.admin.invitationStatus}</dd>
+              <dt><strong>Email Delivery</strong></dt><dd style={{ margin: 0 }}>{resendAdminModal.admin.emailStatus}</dd>
+            </dl>
+          </div>
+        )}
+        {resendAdminModal.error && <p className="cm-field-error" role="alert" style={{ marginTop: '10px' }}>{resendAdminModal.error}</p>}
+      </ViewDialog>}
+
       {collegeToDelete && <ViewDialog
         title="Delete Organization"
         subtitle={collegeToDelete.name}
@@ -3055,6 +3243,8 @@ const GENERIC_ERROR_MESSAGE = userErrorImports_GENERIC_ERROR_MESSAGE
 const newestFirst = newestFirstImports_newestFirst
 const rememberCreated = newestFirstImports_rememberCreated
 const showSuccess = toastImports_showSuccess
+const showError = toastImports_showError
+const userDirectoryApi = apiEndpointsImports_userDirectoryApi
 const useToastState = useToastStateImports_default
 const useEffect = reactImports_useEffect
 const useMemo = reactImports_useMemo
@@ -5025,9 +5215,24 @@ function RolesAndDesignations() {
 function RolesAndDesignationsWorkspace() {
   const { canAction, access } = screenAccessImports_useScreenAccess()
   const isSuperAdmin = access?.isSuperAdmin === true
+  const isCollegeAdmin = !isSuperAdmin && (access?.isCollegeAdmin === true || (Array.isArray(access?.roleCodes) && access.roleCodes.includes('COLLEGE_ADMIN')))
   const canCreateAccess = canAction('/roles-designations', 'create')
   const canEditAccess = canAction('/roles-designations', 'edit')
   const canDeleteAccess = canAction('/roles-designations', 'delete')
+  const [resendingStaffId, setResendingStaffId] = reactImports_useState(null)
+  const [staffCooldowns, setStaffCooldowns] = reactImports_useState({})
+  const [staffCooldownTick, setStaffCooldownTick] = reactImports_useState(0)
+  reactImports_useEffect(() => {
+    const active = Object.values(staffCooldowns).some(until => until > Date.now())
+    if (!active) return undefined
+    const timer = setInterval(() => setStaffCooldownTick(t => t + 1), 1000)
+    return () => clearInterval(timer)
+  }, [staffCooldowns, staffCooldownTick])
+  const staffCooldownFor = staff => {
+    const localUntil = Number(staffCooldowns[String(staff?.id)] || 0)
+    const localLeft = localUntil > Date.now() ? Math.ceil((localUntil - Date.now()) / 1000) : 0
+    return Math.max(localLeft, Number(staff?.retryAfterSeconds || 0))
+  }
   const roleStarterPermissions = preset => {
     const permissions = getPermissionsByPresetKey(preset)
     if (isSuperAdmin) return permissions
@@ -5923,6 +6128,25 @@ function RolesAndDesignationsWorkspace() {
     } finally {governanceLock.current = false; setGovernanceBusy(false)}
   }
 
+  const handleResendStaffRegistrationEmail = async (staff) => {
+    if (!staff?.id || !canEditAccess || resendingStaffId === String(staff.id)) return
+    setResendingStaffId(String(staff.id))
+    try {
+      const response = await accessGovernance.resendStaffRegistrationEmail(staff.id, permissionCollegeId)
+      const waitSeconds = Number(response?.retryAfterSeconds ?? response?.data?.retryAfterSeconds) || 60
+      setStaffCooldowns(prev => ({ ...prev, [String(staff.id)]: Date.now() + waitSeconds * 1000 }))
+      showSuccess(response?.message || `Registration email sent to ${staff.email || staff.fullName}.`)
+      await loadRoles()
+    } catch (error) {
+      if (error?.retryAfterSeconds > 0) {
+        setStaffCooldowns(prev => ({ ...prev, [String(staff.id)]: Date.now() + error.retryAfterSeconds * 1000 }))
+      }
+      showError(error?.message || 'Unable to resend registration email.')
+    } finally {
+      setResendingStaffId(null)
+    }
+  }
+
   // ==========================================
   // FILTERED DATA & PAGINATION
   // ==========================================
@@ -6567,13 +6791,33 @@ function RolesAndDesignationsWorkspace() {
                         )}
                       </td>
                       <td className="rbac-col-center">
-                        <button
-                          type="button"
-                          className="rbac-action-assign-btn"
-                          disabled={!canEditAccess} onClick={() => handleOpenAssignStaff(staff)}
-                        >
-                          <FiUserCheck /> Assign Access
-                        </button>
+                        <div className="rbac-table-row-actions" style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="rbac-action-assign-btn"
+                            disabled={!canEditAccess} onClick={() => handleOpenAssignStaff(staff)}
+                          >
+                            <FiUserCheck /> Assign Access
+                          </button>
+                          {canEditAccess && (staff.canResendRegistrationEmail || staff.mustChangePassword) && (() => {
+                            const cooldown = staffCooldownFor(staff)
+                            const sending = resendingStaffId === String(staff.id)
+                            const normalizedRole = String(staff.roleCode || staff.currentRole?.code || '').toUpperCase().replace(/[^A-Z]/g, '')
+                            const targetForbidden = !isSuperAdmin && !isCollegeAdmin && normalizedRole === 'COLLEGEADMIN'
+                            return (
+                              <button
+                                type="button"
+                                className="rbac-icon-btn is-matrix is-resend"
+                                disabled={sending || cooldown > 0 || targetForbidden}
+                                onClick={() => handleResendStaffRegistrationEmail(staff)}
+                                aria-label={'Resend Registration Email: ' + staff.fullName}
+                                title={targetForbidden ? 'Only Super Admin or College Admin can resend for Admin accounts' : sending ? 'Sending registration email...' : cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend Registration Email'}
+                              >
+                                <FiMail aria-hidden="true" />
+                              </button>
+                            )
+                          })()}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -7827,13 +8071,11 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     if (Array.isArray(sections)) {
       sections.forEach((s) => {
         const id = String(s.id || s.sectionId || '')
-        const name = String(s.sectionName || s.name || '').trim()
         const count = Math.max(
           map.get(id) || 0,
           Number(s.currentStrength ?? s.assignedStudents ?? s.studentCount ?? 0)
         )
         if (id) map.set(id, count)
-        if (name) map.set(name, count)
       })
     }
     return map
@@ -7875,12 +8117,25 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
           fullTitle,
           capacity: s.capacity,
         }
-        if (name) map.set(name.toLowerCase(), info)
+        if (name) {
+          const key = name.toLowerCase()
+          map.set(key, map.has(key) ? null : info)
+        }
         if (id) map.set(id, info)
       })
     }
     return map
   }, [sections])
+
+  const getRoomSection = useCallback((room) => {
+    const key = room?.sectionId ?? room?.assignedSection?.trim().toLowerCase()
+    return key == null ? null : sectionMetaMap.get(String(key))
+  }, [sectionMetaMap])
+
+  const getRoomStudentCount = (room) => {
+    const sectionId = room?.sectionId ?? getRoomSection(room)?.id
+    return sectionStudentCountMap.get(String(sectionId)) ?? room?.assignedStudentCount ?? 0
+  }
 
   // Older section saves can contain a room label without a classroom allocation.
   const pendingSectionByRoom = useMemo(() => {
@@ -7908,7 +8163,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const filteredRooms = useMemo(() => {
     const q = query.trim().toLowerCase()
     return rooms.filter((r) => {
-      const secMeta = r.assignedSection ? sectionMetaMap.get(r.assignedSection.toLowerCase()) : null
+      const secMeta = getRoomSection(r)
       const secMetaText = secMeta ? `${secMeta.course} ${secMeta.branch} ${secMeta.sem}`.toLowerCase() : ''
 
       const matchesSearch =
@@ -7928,7 +8183,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
       return matchesSearch && matchesType && matchesBlock && matchesFloor && matchesStatus
     })
-  }, [rooms, query, typeFilter, blockFilter, floorFilter, statusFilter, sectionMetaMap])
+  }, [rooms, query, typeFilter, blockFilter, floorFilter, statusFilter, getRoomSection])
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredRooms.length / PAGE_SIZE))
@@ -8023,10 +8278,8 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     const otherAllocatedMap = new Map()
     rooms.forEach((r) => {
       if (r.id !== currentRoomId && !isLaboratoryRoom(r) && r.assignedSection) {
-        otherAllocatedMap.set(r.assignedSection.trim().toLowerCase(), r.roomNumber)
-        if (r.sectionId) {
-          otherAllocatedMap.set(String(r.sectionId), r.roomNumber)
-        }
+        const sectionId = r.sectionId ?? getRoomSection(r)?.id
+        if (sectionId) otherAllocatedMap.set(String(sectionId), r.roomNumber)
       }
     })
 
@@ -8039,7 +8292,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         const branch = s.branchName || s.branch || ''
         const course = s.courseName || s.course || ''
         const sem = s.semesterName || s.semester || (s.semesterNumber ? `Sem ${s.semesterNumber}` : '')
-        const count = sectionStudentCountMap.get(name) || sectionStudentCountMap.get(String(secId)) || 0
+        const count = sectionStudentCountMap.get(String(secId)) || 0
         const allocatedRoomNum = secId ? otherAllocatedMap.get(String(secId)) : otherAllocatedMap.get(name.trim().toLowerCase())
 
         const details = [course, branch, sem].filter(Boolean).join(' - ')
@@ -8083,19 +8336,13 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const initializeEdit = useCallback((room) => {
     setCustomBuildingBlock(Boolean(room.buildingBlock && !BUILDING_BLOCKS.includes(room.buildingBlock)))
     setCustomRoomType(Boolean(room.roomType && !ROOM_TYPES.includes(room.roomType)))
-    const foundSec = sections.find((s) => {
-      const sId = s.sectionId ?? s.id
-      if (room.sectionId) return String(sId) === String(room.sectionId)
-      const sName = String(s.sectionName || s.name || '').trim().toLowerCase()
-      const rName = String(room.assignedSection || '').trim().toLowerCase()
-      return sName && rName && sName === rName
-    })
+    const foundSec = getRoomSection(room)
     setEditingRoom({
       ...room,
       sectionId: foundSec ? (foundSec.sectionId ?? foundSec.id) : (room.sectionId || null),
       facilities: Array.isArray(room.facilities) ? [...room.facilities] : [],
     })
-  }, [sections])
+  }, [getRoomSection])
 
   useEffect(() => {
     if (!formMode || editingRoom) return
@@ -8142,9 +8389,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     // Rule 1: Prevent double allocation of the same section to multiple rooms
     if (editingRoom.assignedSection) {
       const conflictRoom = rooms.find(
-        (r) => r.id !== editingRoom.id && !isLaboratoryRoom(r) && (r.sectionId && editingRoom.sectionId
-          ? Number(r.sectionId) === Number(editingRoom.sectionId)
-          : r.assignedSection?.trim().toLowerCase() === editingRoom.assignedSection?.trim().toLowerCase())
+        (r) => r.id !== editingRoom.id && !isLaboratoryRoom(r) && (editingRoom.sectionId && String(r.sectionId ?? getRoomSection(r)?.id) === String(editingRoom.sectionId))
       )
       if (conflictRoom) {
         return showError(
@@ -8155,7 +8400,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
     // Rule 2: Cannot set room to Inactive/Maintenance if assigned section has active enrolled students
     if (editingRoom.assignedSection && (editingRoom.status === 'Inactive' || editingRoom.status === 'Maintenance')) {
-      const studentCount = sectionStudentCountMap.get(editingRoom.assignedSection) || 0
+      const studentCount = getRoomStudentCount(editingRoom)
       if (studentCount > 0) {
         return showError(
           `Cannot deactivate room: Section "${editingRoom.assignedSection}" currently has ${studentCount} enrolled student${studentCount === 1 ? '' : 's'}. Please reallocate or transfer the section first.`
@@ -8200,7 +8445,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     if (deletingRoom.labSections?.length) return showError('Clear laboratory section allocations before deleting.')
     if (pendingSectionByRoom.get(deletingRoom.id)) return showError('Remove the room from its section before deleting it.')
     if (deletingRoom.assignedSection && deletingRoom.assignedSection.trim()) {
-      const studentCount = sectionStudentCountMap.get(deletingRoom.assignedSection) || 0
+      const studentCount = getRoomStudentCount(deletingRoom)
       return showError(
         `Cannot delete room "${deletingRoom.roomNumber}": Section "${deletingRoom.assignedSection}" is currently allocated to this room${studentCount > 0 ? ` (${studentCount} students)` : ''}. Please deallocate or transfer the section first.`
       )
@@ -8227,7 +8472,16 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
       setAllocationBusy(true)
       try {
         const fresh = await roomService.getRoomPersisted(room.classroomId || room.id)
-        if (!isLaboratoryRoom(fresh)) throw new Error('The room is no longer listed as a laboratory. Refresh Rooms Management.')
+        if (!isLaboratoryRoom(fresh)) {
+          // The list/cache can contain an older room type. Use the persisted
+          // record so the modal cannot show a laboratory workflow for a
+          // normal classroom.
+          setAllocatingRoom(fresh)
+          const foundSec = getRoomSection(fresh)
+          const secIdVal = foundSec ? (foundSec.sectionId ?? foundSec.id) : (fresh.sectionId || '')
+          setSelectedSectionId(secIdVal ? String(secIdVal) : '')
+          return
+        }
         const candidates = await sectionApi.getAll()
         if (!Array.isArray(candidates)) throw new Error('Section details are unavailable. Reopen the room.')
         const selected = [...fresh.labSections.map(x => String(x.sectionId ?? x.SectionId)), ...(fresh.sectionId ? [String(fresh.sectionId)] : [])]
@@ -8242,17 +8496,11 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         }))
         setAllocatingRoom(fresh)
         setLabReady(true)
-      } catch (err) { setLabAllocationError(err.message || 'Unable to load laboratory allocations.') }
+      } catch (err) { setLabAllocationError(err.message || 'Unable to load shared-room allocations.') }
       finally { setAllocationBusy(false) }
       return
     }
-    const foundSec = sections.find((s) => {
-      const sId = s.sectionId ?? s.id
-      if (room.sectionId) return String(sId) === String(room.sectionId)
-      const sName = String(s.sectionName || s.name || '').trim().toLowerCase()
-      const rName = String(room.assignedSection || '').trim().toLowerCase()
-      return sName && rName && sName === rName
-    })
+    const foundSec = getRoomSection(room)
     const secIdVal = foundSec ? (foundSec.sectionId ?? foundSec.id) : (room.sectionId || '')
     setSelectedSectionId(secIdVal ? String(secIdVal) : '')
   }
@@ -8299,7 +8547,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
     // Rule: Prevent double allocation of the same section to multiple rooms
     const conflictRoom = rooms.find(
-      (r) => r.id !== allocatingRoom.id && !isLaboratoryRoom(r) && (r.sectionId ? Number(r.sectionId) === secId : r.assignedSection?.trim().toLowerCase() === secName.trim().toLowerCase())
+      (r) => r.id !== allocatingRoom.id && !isLaboratoryRoom(r) && Number(r.sectionId ?? getRoomSection(r)?.id) === secId
     )
     if (conflictRoom) {
       return showError(
@@ -8369,8 +8617,8 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
   if (isDetailsView) {
     const RoomIcon = getRoomIcon(targetRoom?.roomType)
-    const assignedStudentsCount = targetRoom?.assignedSection ? (sectionStudentCountMap.get(targetRoom.assignedSection) || 0) : 0
-    const sectionMeta = targetRoom?.assignedSection ? sectionMetaMap.get(targetRoom.assignedSection.toLowerCase()) : null
+    const assignedStudentsCount = getRoomStudentCount(targetRoom)
+    const sectionMeta = getRoomSection(targetRoom)
 
     return (
       <DashboardLayout>
@@ -8633,9 +8881,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <FiLink />
                   </div>
                   <div>
-                    <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Laboratory' : 'Allocate Section to Room'}</h3>
+                    <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Shared Facility' : 'Allocate Section to Room'}</h3>
                     <p className="rooms-modal-subtitle">
-                      {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this lab at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
+                      {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this facility at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
                     </p>
                   </div>
                   <button
@@ -8703,7 +8951,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
           {/* Delete confirmation modal */}
           {deletingRoom && (() => {
-            const studentCount = deletingRoom.assignedSection ? (sectionStudentCountMap.get(deletingRoom.assignedSection) || 0) : 0
+            const studentCount = getRoomStudentCount(deletingRoom)
             const hasAssignedSection = Boolean(deletingRoom.assignedSection && deletingRoom.assignedSection.trim())
             const isBlocked = hasAssignedSection
             return (
@@ -8818,7 +9066,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
 
           {/* Deallocate confirmation modal */}
           {deallocatingRoom && (() => {
-            const studentCount = deallocatingRoom.assignedSection ? (sectionStudentCountMap.get(deallocatingRoom.assignedSection) || 0) : 0
+            const studentCount = getRoomStudentCount(deallocatingRoom)
             return (
               <div className="rooms-modal-backdrop" onClick={() => setDeallocatingRoom(null)}>
                 <div className="rooms-modal-card rooms-confirm-modal" onClick={(e) => e.stopPropagation()}>
@@ -9148,8 +9396,8 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   paginatedRooms.map((room) => {
                     const RoomIcon = getRoomIcon(room.roomType)
                     const pendingSection = pendingSectionByRoom.get(room.id)
-                    const assignedStudentsCount = room.assignedSection ? (sectionStudentCountMap.get(room.assignedSection) || 0) : 0
-                    const sectionMeta = room.assignedSection ? sectionMetaMap.get(room.assignedSection.toLowerCase()) : null
+                    const assignedStudentsCount = getRoomStudentCount(room)
+                    const sectionMeta = getRoomSection(room)
 
                     return (
                       <tr key={room.id}>
@@ -9315,9 +9563,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   <FiLink />
                 </div>
                 <div>
-                  <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Laboratory' : 'Allocate Section to Room'}</h3>
+                <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Shared Facility' : 'Allocate Section to Room'}</h3>
                   <p className="rooms-modal-subtitle">
-                    {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this lab at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
+                    {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this facility at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
                   </p>
                 </div>
                 <button
@@ -9392,7 +9640,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         {/* DELETE CONFIRMATION MODAL POPUP */}
         {/* ============================================================== */}
         {deletingRoom && (() => {
-          const studentCount = deletingRoom.assignedSection ? (sectionStudentCountMap.get(deletingRoom.assignedSection) || 0) : 0
+          const studentCount = getRoomStudentCount(deletingRoom)
           const hasAssignedSection = Boolean(deletingRoom.assignedSection && deletingRoom.assignedSection.trim())
           const isBlocked = hasAssignedSection
           return (
@@ -9506,7 +9754,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         {/* DEALLOCATE / FREE CONFIRMATION MODAL POPUP */}
         {/* ============================================================== */}
         {deallocatingRoom && (() => {
-          const studentCount = deallocatingRoom.assignedSection ? (sectionStudentCountMap.get(deallocatingRoom.assignedSection) || 0) : 0
+          const studentCount = getRoomStudentCount(deallocatingRoom)
           return (
             <div className="rooms-modal-backdrop" onClick={() => setDeallocatingRoom(null)}>
               <div className="rooms-modal-card rooms-confirm-modal" onClick={(e) => e.stopPropagation()}>

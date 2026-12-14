@@ -17,16 +17,14 @@ namespace BTech.Controllers.V1;
 [Authorize(Roles = "SUPER_ADMIN,COLLEGE_ADMIN,PRINCIPAL,HOD")]
 public sealed class FeeConfigurationController : ControllerBase
 {
-    private readonly string _connectionString;
+    private string _connectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString();
     private readonly ILogger<FeeConfigurationController> _logger;
 
     public FeeConfigurationController(
         IConfiguration configuration,
         ILogger<FeeConfigurationController> logger)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
-        _logger = logger;
+_logger = logger;
     }
 
     // ModulePermissionMiddleware checks live fees can_view/can_create/can_edit

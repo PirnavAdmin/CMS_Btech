@@ -13,7 +13,7 @@ namespace BTech.LibraryManagement;
 [Route("api/v1/library/me")]
 public sealed class LibrarySelfWorkdayController : ControllerBase
 {
-    private readonly string _connectionString;
+    private string _connectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString();
     private readonly ILogger<LibrarySelfWorkdayController> _logger;
 
     private const string PolicyFacultyScopeSql = @"
@@ -34,9 +34,7 @@ public sealed class LibrarySelfWorkdayController : ControllerBase
 
     public LibrarySelfWorkdayController(IConfiguration configuration, ILogger<LibrarySelfWorkdayController> logger)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Database connection string 'DefaultConnection' is not configured.");
-        _logger = logger;
+_logger = logger;
     }
 
     private MySqlConnection Connection() => new(_connectionString);

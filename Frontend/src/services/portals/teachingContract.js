@@ -139,7 +139,7 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
       if (!positive(profile?.facultyId) || !positive(college) || !same(profile.collegeId, college)) {
         throw new Error('Your login profile is not linked to an active faculty record in this college.')
       }
-      return { facultyId: profile.facultyId, collegeId: profile.collegeId }
+      return { ...profile, facultyId: profile.facultyId, collegeId: profile.collegeId }
     },
     async getSnapshot({ studentAttendance = false, academicYearId } = {}) {
       workspace = null
@@ -282,18 +282,31 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
       const identity = await this.getSelfAttendanceIdentity()
       const currentCollege = collegeId(), accountIdentity = getIdentity()
       workspace = { me: identity, facultyId: identity.facultyId, collegeId: currentCollege, identity: accountIdentity, mode: 'live' }
-      const [requestResponse, balanceResponse, options] = await Promise.all([
+      const [requestResponse, balanceResponse, options, facultyResponse] = await Promise.all([
         get('/api/v1/faculty-leave/requests'),
         get('/api/v1/faculty-leave/balances', { facultyId: identity.facultyId }),
         this.leaveOptions(),
+        get(`/api/v1/faculty/${identity.facultyId}`).catch(() => null),
       ])
       if (!same(currentCollege, collegeId()) || !same(accountIdentity, getIdentity()) || !same(workspace?.facultyId, identity.facultyId)) throw new Error('Your faculty account changed. Reload Leave Management.')
-      return { me: identity, requests: rows(requestResponse), balances: rows(balanceResponse), ...options }
+      const faculty = unwrap(facultyResponse)
+      const departmentId = faculty?.departmentId ?? faculty?.DepartmentId ?? identity.departmentId ?? identity.DepartmentId
+      let departmentRecord = faculty?.department ?? faculty?.Department ?? faculty?.departmentDetails ?? identity.department ?? identity.Department
+      if ((!departmentRecord || typeof departmentRecord !== 'object') && departmentId) {
+        departmentRecord = await get(`/api/v1/departments/${departmentId}`).catch(() => null)
+        departmentRecord = unwrap(departmentRecord)
+      }
+      if (!same(currentCollege, collegeId()) || !same(accountIdentity, getIdentity()) || !same(workspace?.facultyId, identity.facultyId)) throw new Error('Your faculty account changed. Reload Leave Management.')
+      const me = { ...identity, ...(faculty && typeof faculty === 'object' ? faculty : {}),
+        departmentName: faculty?.departmentName ?? faculty?.DepartmentName ?? identity.departmentName ?? identity.DepartmentName ?? departmentRecord?.departmentName ?? departmentRecord?.name ?? departmentRecord?.Name ?? (typeof departmentRecord === 'string' ? departmentRecord : ''),
+        departmentCode: faculty?.departmentShortCode ?? faculty?.DepartmentShortCode ?? faculty?.departmentCode ?? faculty?.DepartmentCode ?? faculty?.deptCode ?? faculty?.DeptCode ?? faculty?.departmentAbbreviation ?? faculty?.DepartmentAbbreviation ?? identity.departmentShortCode ?? identity.DepartmentShortCode ?? identity.departmentCode ?? identity.DepartmentCode ?? identity.deptCode ?? identity.DeptCode ?? departmentRecord?.departmentShortCode ?? departmentRecord?.DepartmentShortCode ?? departmentRecord?.departmentCode ?? departmentRecord?.DepartmentCode ?? departmentRecord?.deptCode ?? departmentRecord?.DeptCode ?? departmentRecord?.departmentAbbreviation ?? departmentRecord?.DepartmentAbbreviation ?? departmentRecord?.shortCode ?? departmentRecord?.ShortCode ?? departmentRecord?.code ?? departmentRecord?.Code ?? '',
+      }
+      return { me, requests: rows(requestResponse), balances: rows(balanceResponse), ...options }
     },
     async requestLeave(form) {
       if (!workspace || !same(workspace.collegeId, collegeId()) || !same(workspace.identity, getIdentity())) throw new Error('Reload your faculty workspace.')
       const from = new Date(`${form.from}T00:00:00Z`), to = new Date(`${form.to}T00:00:00Z`)
-      if (!Number.isFinite(+from) || !Number.isFinite(+to) || to < from || String(form.reason || '').trim().length < 10) throw new Error('Choose a valid leave period and enter a reason of at least 10 characters.')
+      if (!Number.isFinite(+from) || !Number.isFinite(+to) || to < from || String(form.reason || '').trim().length < 8) throw new Error('Choose a valid leave period and enter a reason of at least 8 characters.')
       const options = await this.leaveOptions()
       if (!options.types.some(r => same(r.id ?? r.leaveTypeId, form.typeId)) || !options.policies.some(r => same(r.id ?? r.policyId, form.policyId) && String(r.from).slice(0, 10) <= form.from && String(r.to).slice(0, 10) >= form.to)) throw new Error('Choose an active leave type and a policy covering the requested dates.')
       const days = Number(form.days)

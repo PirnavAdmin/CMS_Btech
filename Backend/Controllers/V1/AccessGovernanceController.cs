@@ -16,14 +16,13 @@ public sealed class AccessGovernanceController : ControllerBase
 {
     private readonly IAccessGovernanceService _service;
     private readonly ILogger<AccessGovernanceController> _logger;
-    private readonly string _connectionString;
+    private string _connectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString();
 
     public AccessGovernanceController(IAccessGovernanceService service, ILogger<AccessGovernanceController> logger, IConfiguration configuration)
     {
         _service = service;
         _logger = logger;
-        _connectionString = configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("DefaultConnection is missing.");
-    }
+}
 
     [HttpGet("bootstrap")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -199,8 +198,67 @@ public sealed class AccessGovernanceController : ControllerBase
         return Ok(new { success = true, message = "Staff role and designation assigned successfully.", data });
     }
 
+    [HttpPost("staff-assignments/{employeeProfileId:long}/resend-registration-email")]
+    [HttpPost("staff-assignments/{employeeProfileId:long}/resend-invitation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ResendStaffRegistrationEmail(long employeeProfileId, [FromQuery] long? collegeId)
+    {
+        var actorContext = await GetActorContextAsync();
+        var effectiveCollegeId = ResolveCollegeId(collegeId);
+        var hasRolesPermission = actorContext.Permissions.TryGetValue("roles_permissions", out var rp) && rp.Edit;
+        if (!actorContext.IsSuperAdmin)
+        {
+            if (actorContext.RoleCodes.Contains("STUDENT") || actorContext.CollegeId != effectiveCollegeId || !hasRolesPermission)
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "You do not have permission to resend registration emails for this college." });
+        }
+
+        var assignments = await _service.GetStaffAssignmentsAsync(effectiveCollegeId, null);
+        var target = assignments.FirstOrDefault(x => x.EmployeeProfileId == employeeProfileId);
+        if (target is null)
+            return NotFound(new { success = false, message = "Staff assignment was not found.", correlationId = HttpContext.TraceIdentifier });
+
+        if (!actorContext.IsSuperAdmin && !actorContext.IsCollegeAdmin && CanonicalRoleCode.Normalize(target.RoleCode) == "COLLEGE_ADMIN")
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Only Super Admin or College Admin can resend registration emails for College Admin accounts." });
+
+        var actor = GetUserId();
+        if (!actor.HasValue || actor.Value <= 0)
+            return Forbid();
+
+        var rateLimiter = HttpContext.RequestServices.GetService<BTech.Services.Invitations.ResendRateLimiter>();
+        rateLimiter?.CheckActorLimit(actor.Value, actorContext.IsSuperAdmin, target.UserId, effectiveCollegeId);
+
+        var userAccess = HttpContext.RequestServices.GetRequiredService<BTech.UserAccess.UserAccessService>();
+        await userAccess.EnsureStaffSetupMappingAsync(target.UserId, effectiveCollegeId, target.Designation, actor.Value, HttpContext.RequestAborted);
+        var data = await userAccess.Resend(
+            target.UserId,
+            actor.Value,
+            HttpContext.TraceIdentifier,
+            reset: false,
+            expectedCollegeId: effectiveCollegeId,
+            actorIsSuperAdmin: actorContext.IsSuperAdmin,
+            actorIsCollegeAdmin: actorContext.IsCollegeAdmin);
+
+        return Ok(new
+        {
+            success = true,
+            message = "Registration email sent successfully.",
+            data,
+            correlationId = HttpContext.TraceIdentifier
+        });
+    }
+
     private long ResolveCollegeId(long? requested)
     {
+        // Super Admins may switch the organization/college being managed. A
+        // stale collegeId claim from a previous session must not block that
+        // selection. Ordinary users remain locked to their server-side claim.
+        var actor = GetActorContextAsync().GetAwaiter().GetResult();
+        if (actor.IsSuperAdmin)
+        {
+            if (requested is > 0) return requested.Value;
+            throw new ArgumentException("collegeId is required for SUPER_ADMIN operations.");
+        }
+
         var claim = User.FindFirstValue("collegeId");
         if (long.TryParse(claim, out var collegeId) && collegeId > 0)
         {
@@ -208,16 +266,25 @@ public sealed class AccessGovernanceController : ControllerBase
                 throw new UnauthorizedAccessException("Cross-college access is not permitted.");
             return collegeId;
         }
-        var actor = GetActorContextAsync().GetAwaiter().GetResult();
-        if (!actor.IsSuperAdmin) throw new UnauthorizedAccessException("A valid server-derived college scope is required.");
-        if (requested.HasValue && requested.Value > 0) return requested.Value;
-        throw new ArgumentException("collegeId is required for SUPER_ADMIN operations.");
+        throw new UnauthorizedAccessException("A valid server-derived college scope is required.");
     }
 
     private async Task<ActorContext> GetActorContextAsync()
     {
         var userId = GetUserId();
         if (!userId.HasValue) throw new UnauthorizedAccessException("A valid user identity is required.");
+
+        // Super Admin accounts live in the master database (super_admins), not in
+        // a tenant users/user_roles table. The authenticated role claim is issued
+        // by the server, so do not try to resolve a Super Admin as a tenant user.
+        var tokenRoles = User.Claims
+            .Where(c => c.Type == ClaimTypes.Role || c.Type.Equals("role", StringComparison.OrdinalIgnoreCase))
+            .Select(c => CanonicalRoleCode.Normalize(c.Value))
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (tokenRoles.Contains("SUPER_ADMIN"))
+            return new ActorContext(null, tokenRoles, new Dictionary<string, PermissionActionsDto>(StringComparer.OrdinalIgnoreCase));
+
         await using var connection = new MySqlConnection(_connectionString);
         var account = await connection.QuerySingleOrDefaultAsync<AccountRow>("SELECT college_id AS CollegeId FROM users WHERE user_id=@userId AND status=1 AND deleted_at IS NULL LIMIT 1;", new { userId = userId.Value });
         if (account is null) throw new UnauthorizedAccessException("The account is inactive or unavailable.");

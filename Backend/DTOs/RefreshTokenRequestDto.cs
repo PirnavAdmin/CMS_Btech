@@ -6,5 +6,7 @@ namespace BTech.DTOs
     {
         [Required]
         public string RefreshToken { get; set; } = string.Empty;
+
+        public long? CollegeId { get; set; }
     }
 }

@@ -4484,6 +4484,77 @@
 #root .fm-page .fm-academic-plan-editor .fm-review-combination { padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; }
 #root .fm-page .fm-academic-plan-editor .fm-review-combination :is(h4,p,ol) { margin: 0 0 6px; }
 @media(max-width:650px) { #root .fm-page .fm-academic-plan-editor .fm-plan-form-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); } #root .fm-page .fm-academic-plan-editor .fm-matrix-actions { flex-wrap: wrap; } #root .fm-page .fm-academic-plan-editor .fm-review-scope { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+#root .fm-page .fm-academic-plan-wizard > .shared-view-dialog__header {
+  min-height: 0;
+  padding: 8px 16px;
+}
+#root .fm-page .fm-academic-plan-wizard .shared-view-dialog__subtitle { white-space: normal; line-height: 1.35; }
+#root .fm-page .fm-academic-plan-wizard .fm-plan-form-tabs { gap: 4px; padding: 6px 10px; }
+#root .fm-page .fm-academic-plan-wizard .fm-plan-form-tabs .fm-tab-btn { min-height: 34px; padding: 4px 6px; }
+#root .fm-page .fm-academic-plan-wizard .fm-tab-btn.active .fm-form-tab-number { background: var(--brand-solid); color: var(--text-on-brand); }
+#root .fm-page .fm-academic-plan-wizard .fm-create-form-body { padding: 12px 16px; scrollbar-gutter: auto; }
+#root .fm-page .fm-academic-plan-wizard .fm-form-section { gap: 9px; }
+#root .fm-page .fm-academic-plan-wizard .fm-section-header { margin: 0; padding-bottom: 6px; }
+#root .fm-page .fm-academic-plan-wizard .fm-section-number { display: none; }
+#root .fm-page .fm-academic-plan-wizard .fm-applicability-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+#root .fm-page .fm-academic-plan-wizard .fm-applicability-grid .fs-field { gap: 4px; }
+#root .fm-page .fm-academic-plan-wizard .fm-plan-name-field { grid-column: 1 / -1; }
+#root .fm-page .fm-academic-plan-wizard .fs-field :is(input, select) { height: 36px; min-height: 36px; }
+#root .fm-page .fm-academic-plan-wizard .fm-component-toolbar { gap: 8px; }
+#root .fm-page .fm-academic-plan-wizard .fm-matrix-scroll table { table-layout: auto; }
+#root .fm-page .fm-academic-plan-wizard .fm-matrix-scroll :is(th, td) { padding: 6px 8px; }
+#root .fm-page .fm-academic-plan-wizard .fm-matrix-actions { gap: 5px; flex-wrap: wrap; }
+#root .fm-page .fm-academic-plan-wizard .fm-create-form-body { overflow-anchor: none; }
+#root .fm-page .fm-academic-quota-step .fm-component-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.fm-quota-toolbar-actions, .fm-quota-summary-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fm-quota-summary-heading { justify-content: space-between; }
+#root .fm-page .fm-academic-quota-step .fm-quota-summary-heading .fm-matrix-title { margin: 0; }
+#root .fm-page .fm-academic-quota-step .erp-btn { min-height: 32px; padding: 4px 8px; white-space: nowrap; }
+#root .fm-page .fm-academic-quota-step .fm-quota-toolbar-actions .erp-btn { min-height: 36px; }
+#root .fm-page .fm-academic-plan-wizard .fm-academic-quota-step .fm-table thead th { height: 31px !important; padding: 6px 8px !important; }
+#root .fm-page .fm-academic-plan-wizard .fm-academic-quota-step .fm-table tbody td { height: 36px; padding: 5px 8px !important; }
+#root .fm-page .fm-academic-quota-step .fm-quota-component-table :is(th, td):last-child:not([colspan]),
+#root .fm-page .fm-academic-quota-step .fm-quota-summary-table :is(th, td):last-child { width: 1%; white-space: nowrap; }
+#root .fm-page .fm-academic-quota-step .fm-quota-component-table input { width: 8.5rem; min-width: 0; height: 33px; min-height: 33px; }
+#root .fm-page .fm-academic-quota-step .fm-quota-component-table td.fm-quota-empty { color: var(--text-muted) !important; background: var(--surface) !important; }
+#root .fm-page .fm-academic-quota-step .fm-quota-component-table tfoot td { padding: 6px 8px !important; background: var(--surface-soft) !important; }
+.fm-quota-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--text-primary); font-weight: 650; }
+.fm-quota-total strong, .fm-quota-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#root .fm-page .fm-academic-quota-step .fm-quota-row-current td { background: var(--surface-soft) !important; }
+.fm-quota-status { display: inline-block; border-radius: 6px; padding: 2px 6px; background: var(--surface-soft); color: var(--text-secondary); font-size: 11px; font-weight: 650; }
+.fm-quota-status--ready { background: var(--success-soft); color: var(--success); }
+.fm-quota-status--duplicate { background: var(--danger-soft); color: var(--danger); }
+@media (max-width: 650px) {
+  #root .fm-page .fm-academic-quota-step .fm-component-toolbar { grid-template-columns: minmax(0, 1fr); }
+  #root .fm-page .fm-academic-quota-step .fm-quota-summary-table { min-width: 500px; }
+}
+#root .fm-page .fm-academic-plan-wizard .fm-config-schedule-select { margin-block: 0; gap: 5px; }
+.fm-plan-validity { min-width: 0; margin: 0; padding: 4px 10px 9px; border: 1px solid var(--border); border-radius: 8px; }
+.fm-plan-validity legend { padding: 0 4px; color: var(--text-primary); font-size: 12px; font-weight: 700; }
+.fm-plan-validity p { margin: 0 0 6px; color: var(--text-muted); font-size: 11px; }
+#root .fm-page .fm-plan-validity input[aria-invalid="true"] { border-color: var(--danger); }
+#root .fm-page .fm-plan-validity input[readonly] { background: var(--surface-soft); }
+#root .fm-page .fm-academic-plan-wizard .fm-advanced-section:not([hidden]) { margin-top: 10px; padding-top: 8px; }
+#root .fm-page .fm-academic-plan-wizard .fm-sticky-footer { gap: 7px; padding: 8px 16px; }
+#root .fm-page .fm-academic-plan-wizard .fm-sticky-footer .erp-btn { min-height: 34px; padding: 5px 10px; }
+@media (max-width: 750px) {
+  #root .fm-page .fm-academic-plan-wizard .fm-applicability-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  #root .fm-page .fm-academic-plan-wizard .fm-applicability-grid { grid-template-columns: minmax(0, 1fr); }
+  #root .fm-page .fm-academic-plan-wizard > .shared-view-dialog__header,
+  #root .fm-page .fm-academic-plan-wizard :is(.fm-create-form-body, .fm-sticky-footer) { padding-inline: 10px; }
+}
 @media (max-width: 1050px) {
   #root .fm-page .fm-student-fees-page:has(.fm-student-fee-summary-strip) { grid-template-columns: minmax(0,1fr); }
   #root .fm-page .fm-student-fees-page > .erp-page-header { grid-column: 1; grid-row: 1; }
@@ -4525,16 +4596,28 @@
   #root .fm-page .fm-overview-page > .erp-page-header .fm-header-year-select { align-items: flex-start; flex-direction: column; }
 }
 /* Fee type directory and its shared add/edit/details dialog. */
-.fm-fee-types-directory { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
-#root .fm-page .fm-fee-types-directory .filter-disclosure { margin: 0; border: 0; border-radius: 0; background: var(--surface); box-shadow: none; }
+.fm-fee-types-directory { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+#root .fm-page .fm-fee-types-directory .filter-disclosure { margin: 0; border: 0; border-radius: 10px 10px 0 0; background: var(--surface); box-shadow: none; }
+#root .fm-page .fm-fee-types-filters .filter-disclosure__bar { gap: 7px; padding: 8px 12px; }
+#root .fm-page .fm-fee-types-filters :is(.filter-disclosure__toggle, .export-button, .fm-btn-context-primary) { min-height: 34px; padding-inline: 10px; }
+#root .fm-page .fm-fee-types-filters .fm-list-toolbar-actions { gap: 7px; }
+.fm-fee-types-notice { margin: 0; padding: 6px 12px; border-top: 1px solid var(--border); background: var(--success-soft); color: var(--success); font-size: 12px; }
 #root .fm-page .fm-fee-types-directory .fm-table-wrap { border: 0; border-radius: 0; }
-#root .fm-page .fm-fee-types-directory .fm-table { table-layout: fixed; min-width: 650px; }
-#root .fm-page .fm-fee-types-directory .fm-table th:nth-child(1) { width: 20%; }
-#root .fm-page .fm-fee-types-directory .fm-table th:nth-child(2) { width: 25%; }
-#root .fm-page .fm-fee-types-directory .fm-table th:last-child { width: 110px; text-align: center !important; }
-#root .fm-page .fm-fee-types-directory .fm-table td { height: 44px; padding: 8px 14px !important; overflow-wrap: anywhere; background: var(--surface) !important; }
+#root .fm-page .fm-fee-types-directory .fm-table-wrap:last-child { border-radius: 0 0 9px 9px; }
+#root .fm-page .fm-fee-types-directory .fm-table {
+  --fee-type-cell-inset: clamp(10px, 1.8vw, 26px);
+  table-layout: auto;
+  width: 100%;
+  min-width: 0;
+}
+#root .fm-page .fm-fee-types-directory .fm-table thead th { height: 34px !important; padding: 6px var(--fee-type-cell-inset) !important; }
+#root .fm-page .fm-fee-types-directory .fm-table td { height: 38px; padding: 4px var(--fee-type-cell-inset) !important; overflow-wrap: anywhere; background: var(--surface) !important; }
 #root .fm-page .fm-fee-types-directory .fm-table td:nth-child(2) { font-weight: 600; }
-.fm-fee-type-actions { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 8px; }
+.fm-fee-type-code, .fm-fee-type-name, .fm-fee-type-description { display: block; }
+.fm-fee-type-code { max-inline-size: 9rem; }
+.fm-fee-type-name { max-inline-size: 15rem; }
+.fm-fee-type-description { max-inline-size: 22rem; }
+.fm-fee-type-actions { display: flex; align-items: center; gap: 4px; }
 #root .fm-page .fm-fee-type-actions button { width: 30px; height: 30px; min-height: 30px; padding: 0; flex-shrink: 0; border: 1px solid var(--border); background: var(--surface); border-radius: 6px; color: var(--text-secondary); }
 #root .fm-page .fm-fee-type-actions button:hover { background: var(--surface-soft); color: var(--brand); border-color: var(--brand); }
 .fm-fee-type-actions button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -4542,13 +4625,39 @@
 .fm-fee-type-details { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px 16px; margin: 0; font-size: 13px; }
 .fm-fee-type-details dt { color: var(--text-secondary); }
 .fm-fee-type-details dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
-.fm-fee-type-dialog .fm-form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-.fm-fee-type-dialog .fs-field { display: grid; gap: 5px; font-size: 12px; color: var(--text-secondary); }
-.fm-fee-type-dialog .fs-field:last-child { grid-column: 1 / -1; }
-.fm-fee-type-dialog .fs-field :is(input,textarea) { box-sizing: border-box; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); padding: 8px 10px; font: inherit; }
-.fm-fee-type-dialog .fs-field input { height: 36px; }
-.fm-fee-type-dialog .fs-field :is(input,textarea):focus { outline: 2px solid var(--brand); outline-offset: 1px; }
-@media(max-width: 520px) { .fm-fee-type-dialog .fm-form-grid { grid-template-columns: 1fr; } }
+.fm-fee-type-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fm-fee-type-field { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(--text-secondary); font-size: 12px; font-weight: 650; }
+.fm-fee-type-field--wide { grid-column: 1 / -1; }
+.fm-fee-type-field small { color: var(--text-muted); font: inherit; font-weight: 400; }
+.fm-fee-type-required { color: var(--danger); }
+.fm-fee-type-field :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 400;
+}
+.fm-fee-type-field :is(input, select) { height: 38px; min-height: 38px; }
+.fm-fee-type-field input[readonly] { background-color: var(--surface-soft); }
+.fm-fee-type-field textarea { height: auto; min-height: 76px; resize: vertical; }
+.fm-fee-type-field :is(input, select, textarea):focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.fm-fee-type-dialog .fm-error-banner { margin: 0 0 10px; }
+.fm-fee-type-dialog:has(.fm-fee-type-fields) > .shared-view-dialog__footer { justify-content: flex-end; gap: 8px; }
+.fm-fee-type-dialog > .shared-view-dialog__footer button[form="add-fee-type-form"] {
+  background: var(--brand-solid);
+  border-color: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+.fm-fee-type-dialog > .shared-view-dialog__footer button[form="add-fee-type-form"]:hover:not(:disabled) {
+  background: var(--brand-solid-hover);
+  border-color: var(--brand-solid-hover);
+}
+@media (max-width: 520px) { .fm-fee-type-fields { grid-template-columns: minmax(0, 1fr); } }
 
 /* Compact facility directories use the existing themed fee table. */
 #root .fm-page :is(.fm-category--hostel,.fm-category--transport) { padding: 12px; }

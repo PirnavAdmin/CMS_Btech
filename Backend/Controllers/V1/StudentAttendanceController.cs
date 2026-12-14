@@ -37,7 +37,7 @@ public sealed class StudentAttendanceController : ControllerBase
 
     private MySqlConnection Connection()
     {
-        var connectionString = _configuration.GetConnectionString("DefaultConnection");
+        var connectionString = HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString();
 
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("DefaultConnection is not configured.");

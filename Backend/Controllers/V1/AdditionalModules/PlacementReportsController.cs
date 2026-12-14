@@ -11,7 +11,7 @@ public sealed class PlacementReportsController(IConfiguration configuration) : C
  public async Task<IActionResult> Get(CancellationToken ct)
  {
   var scope=CollegeDataScope.Resolve(HttpContext);
-  await using var c=new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+  await using var c=new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
   var count=await c.ExecuteScalarAsync<long>(new CommandDefinition("SELECT COUNT(*) FROM companies WHERE deleted_at IS NULL AND (@scope IS NULL OR college_id=@scope)",new{scope},cancellationToken:ct));
   return Ok(new{success=true,data=new{registeredCompanies=count,collegeId=scope,generatedAt=DateTimeOffset.UtcNow}});
  }

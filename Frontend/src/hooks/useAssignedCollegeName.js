@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { getAccessToken, getUserCollegeId } from '../auth/auth.js'
+import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
+import { profileApi } from '../api/apiEndpoints.js'
 import { isPortalPreview } from '../auth/portalPreview.js'
 import { teachingService } from '../services/portals/teachingService.js'
-import { profileApi } from '../api/apiEndpoints.js'
-import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
 
 let collegeNameRequest
 
@@ -13,39 +13,45 @@ function field(record, ...names) {
   return match?.[1]
 }
 
+function collegeDisplayName(record) {
+  const name = field(record, 'collegeName', 'name', 'institutionName')
+  return String(name ?? '').trim()
+}
+
 function loadCollegeName(sessionKey) {
   if (collegeNameRequest?.sessionKey === sessionKey) return collegeNameRequest.promise
 
   // The layouts can remount as users navigate between portal modules.
   const entry = { sessionKey, name: '' }
-  entry.promise = Promise.resolve().then(async () => {
+  entry.promise = Promise.resolve().then(() => {
     const authenticatedCollegeId = getUserCollegeId()
-    if (!authenticatedCollegeId) return ''
-    try {
-      const identity = await teachingService.getAuthenticatedIdentity()
-      const collegeId = String(identity.collegeId ?? '')
-      if (collegeId === authenticatedCollegeId) entry.name = String(field(identity, 'collegeName') ?? '').trim()
-    } catch { /* Librarian and other staff profiles use the shared profile endpoint below. */ }
-    if (!entry.name) {
-      try {
-        const profile = await profileApi.getProfile()
-        const profileCollegeId = String(field(profile, 'collegeId') ?? '')
-        if (!profileCollegeId || profileCollegeId === authenticatedCollegeId) {
-          entry.name = String(field(profile, 'collegeName') || field(profile?.college, 'collegeName', 'name') || '').trim()
-        }
-      } catch { /* Keep the neutral fallback if the profile service is unavailable. */ }
-    }
-    if (!entry.name) {
-      try {
-        const response = await getCollegeById(authenticatedCollegeId)
-        const college = unwrapCollegeRecord(response?.data ?? response)
-        const collegeId = String(field(college, 'collegeId', 'id') ?? '')
-        if (collegeId === authenticatedCollegeId) entry.name = String(field(college, 'collegeName', 'name') ?? '').trim()
-      } catch { /* Some librarian roles can view only their assigned college metadata. */ }
-    }
-    if (/raghavendra/i.test(entry.name)) entry.name = 'Raghavendra Engineering College'
-    if (!entry.name && collegeNameRequest === entry) collegeNameRequest = undefined
-    return entry.name
+    return (async () => {
+      if (authenticatedCollegeId) {
+        try {
+          const identity = await teachingService.getAuthenticatedIdentity()
+          const identityCollegeId = String(field(identity, 'collegeId') ?? '')
+          if (identityCollegeId === authenticatedCollegeId) entry.name = collegeDisplayName(identity)
+        } catch { /* The authenticated profile and college record are fallback sources. */ }
+      }
+      if (!entry.name) {
+        try {
+          const profile = await profileApi.getProfile()
+          const profileCollegeId = String(field(profile, 'collegeId') ?? '')
+          if ((!authenticatedCollegeId || !profileCollegeId || profileCollegeId === authenticatedCollegeId) &&
+              collegeDisplayName(profile)) entry.name = collegeDisplayName(profile)
+        } catch { /* Continue to the assigned college record when available. */ }
+      }
+      if (!entry.name && authenticatedCollegeId) {
+        try {
+          const response = await getCollegeById(encodeURIComponent(authenticatedCollegeId))
+          const record = unwrapCollegeRecord(response?.data ?? response)
+          const recordId = String(field(record, 'collegeId', 'id') ?? '')
+          if (recordId === authenticatedCollegeId) entry.name = collegeDisplayName(record)
+        } catch { /* Keep the sidebar usable if college metadata is unavailable. */ }
+      }
+      if (!entry.name && collegeNameRequest === entry) collegeNameRequest = undefined
+      return entry.name
+    })()
   }).catch(() => {
       if (collegeNameRequest === entry) collegeNameRequest = undefined
       return ''

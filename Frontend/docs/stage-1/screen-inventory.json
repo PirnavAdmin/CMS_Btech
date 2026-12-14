@@ -203,50 +203,12 @@
       "kind": "screen-or-redirect"
     },
     {
-      "moduleId": "colleges",
-      "moduleName": "Organizations",
-      "route": "/college-institution-management/add",
-      "component": "AddCollege",
-      "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:212",
-      "permission": "colleges",
-      "roles": [
-        "admin"
-      ],
-      "guard": "PortalRoute",
-      "scope": "platform",
-      "dependencies": [],
-      "icon": "landmark",
-      "uiPattern": "Form",
-      "redirect": null,
-      "kind": "screen-or-redirect"
-    },
-    {
-      "moduleId": "colleges",
-      "moduleName": "Organizations",
-      "route": "/college-profile",
-      "component": "CollegeInstitutionManagement",
-      "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:213",
-      "permission": "colleges",
-      "roles": [
-        "admin"
-      ],
-      "guard": "PortalRoute",
-      "scope": "platform",
-      "dependencies": [],
-      "icon": "landmark",
-      "uiPattern": "List / Workspace",
-      "redirect": null,
-      "kind": "screen-or-redirect"
-    },
-    {
       "moduleId": "roles_permissions",
       "moduleName": "Permissions",
       "route": "/roles-designations",
       "component": "RolesAndDesignations",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:214",
+      "source": "src/App.jsx:212",
       "permission": "roles_permissions",
       "roles": [
         "admin"
@@ -265,7 +227,7 @@
       "route": "/roles-permissions",
       "component": "RolesAndDesignations",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:215",
+      "source": "src/App.jsx:213",
       "permission": "roles_permissions",
       "roles": [
         "admin"
@@ -279,16 +241,73 @@
       "kind": "screen-or-redirect"
     },
     {
+      "moduleId": "academic_settings",
+      "moduleName": "Settings",
+      "route": "/settings",
+      "component": "Settings",
+      "componentFile": "src/pages/profile/MyProfile.jsx",
+      "source": "src/App.jsx:214",
+      "permission": "academic_settings",
+      "roles": [
+        "admin"
+      ],
+      "guard": "PortalRoute",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "settings",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "academic_settings",
+      "moduleName": "Settings",
+      "route": "/global-settings",
+      "component": "Settings",
+      "componentFile": "src/pages/profile/MyProfile.jsx",
+      "source": "src/App.jsx:215",
+      "permission": "academic_settings",
+      "roles": [
+        "admin"
+      ],
+      "guard": "PortalRoute",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "settings",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
+      "moduleId": "colleges",
+      "moduleName": "Organizations",
+      "route": "/college-institution-management/add",
+      "component": "AddCollege",
+      "componentFile": "src/pages/admin-management/AdminManagement.jsx",
+      "source": "src/App.jsx:218",
+      "permission": "colleges",
+      "roles": [],
+      "guard": "PortalRoute",
+      "scope": "platform",
+      "dependencies": [],
+      "icon": "landmark",
+      "uiPattern": "Form",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
       "moduleId": "demo_requests",
       "moduleName": "Demo Requests",
       "route": "/demo-requests",
       "component": "DemoRequests",
       "componentFile": "src/pages/platform/DemoRequests.jsx",
-      "source": "src/App.jsx:216",
+      "source": "src/App.jsx:219",
       "permission": "colleges",
-      "roles": [
-        "admin"
-      ],
+      "roles": [],
       "guard": "PortalRoute",
       "scope": "platform",
       "dependencies": [],
@@ -303,11 +322,9 @@
       "route": "/subscriptions",
       "component": "Subscriptions",
       "componentFile": "src/pages/platform/Subscriptions.jsx",
-      "source": "src/App.jsx:217",
+      "source": "src/App.jsx:220",
       "permission": "colleges",
-      "roles": [
-        "admin"
-      ],
+      "roles": [],
       "guard": "PortalRoute",
       "scope": "platform",
       "dependencies": [],
@@ -322,11 +339,9 @@
       "route": "/accounts-billing",
       "component": "AccountsBilling",
       "componentFile": "src/pages/platform/AccountsBilling.jsx",
-      "source": "src/App.jsx:218",
+      "source": "src/App.jsx:221",
       "permission": "colleges",
-      "roles": [
-        "admin"
-      ],
+      "roles": [],
       "guard": "PortalRoute",
       "scope": "platform",
       "dependencies": [],
@@ -341,7 +356,7 @@
       "route": "/faculty-portal/session-expired",
       "component": "FacultySessionExpiredPage",
       "componentFile": "src/features/faculty/FacultySessionExpiredPage.jsx",
-      "source": "src/App.jsx:220",
+      "source": "src/App.jsx:223",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -358,7 +373,7 @@
       "route": "/faculty-portal",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:222",
+      "source": "src/App.jsx:225",
       "permission": null,
       "roles": [
         "faculty"
@@ -377,7 +392,7 @@
       "route": "/faculty-portal/dashboard",
       "component": "FacultyDashboardPage",
       "componentFile": "src/features/faculty/dashboard/pages/FacultyDashboardPage.jsx",
-      "source": "src/App.jsx:223",
+      "source": "src/App.jsx:226",
       "permission": null,
       "roles": [
         "faculty"
@@ -396,7 +411,7 @@
       "route": "/faculty-portal/:screen?",
       "component": "FacultyScreenBoundary",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:224",
+      "source": "src/App.jsx:227",
       "permission": null,
       "roles": [
         "faculty"
@@ -415,7 +430,7 @@
       "route": "/student-portal/:screen?",
       "component": "AcademicPortal",
       "componentFile": "src/pages/portals/AcademicPortal.jsx",
-      "source": "src/App.jsx:227",
+      "source": "src/App.jsx:230",
       "permission": null,
       "roles": [
         "student"
@@ -434,7 +449,7 @@
       "route": "/staff-portal/:screen?",
       "component": "StaffPortal",
       "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
-      "source": "src/App.jsx:230",
+      "source": "src/App.jsx:233",
       "permission": null,
       "roles": [
         "staff"
@@ -448,12 +463,31 @@
       "kind": "screen-or-redirect"
     },
     {
+      "moduleId": "colleges",
+      "moduleName": "Organizations",
+      "route": "/college-profile",
+      "component": "CollegeInstitutionManagement",
+      "componentFile": "src/pages/admin-management/AdminManagement.jsx",
+      "source": "src/App.jsx:237",
+      "permission": "colleges",
+      "roles": [
+        "admin"
+      ],
+      "guard": "PortalRoute",
+      "scope": "platform",
+      "dependencies": [],
+      "icon": "landmark",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
       "moduleId": "user_access",
       "moduleName": "User Access Management",
       "route": "/user-access",
       "component": "UserAccessManagement",
       "componentFile": "src/pages/admin-management/UserAccessManagement.jsx",
-      "source": "src/App.jsx:233",
+      "source": "src/App.jsx:238",
       "permission": "roles_permissions",
       "roles": [
         "admin"
@@ -472,7 +506,7 @@
       "route": "/client-onboarding",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:234",
+      "source": "src/App.jsx:239",
       "permission": "roles_permissions",
       "roles": [
         "admin"
@@ -491,7 +525,7 @@
       "route": "/library",
       "component": "LibraryWorkspace",
       "componentFile": "src/pages/campus/CampusWorkspace.jsx",
-      "source": "src/App.jsx:239",
+      "source": "src/App.jsx:243",
       "permission": "library",
       "roles": [
         "admin"
@@ -512,7 +546,7 @@
       "route": "/meetings-events",
       "component": "MeetingsEventsWorkspace",
       "componentFile": "src/pages/campus/CampusWorkspace.jsx",
-      "source": "src/App.jsx:240",
+      "source": "src/App.jsx:244",
       "permission": "meetings_events",
       "roles": [
         "admin"
@@ -533,7 +567,7 @@
       "route": "/placement",
       "component": "PlacementWorkspace",
       "componentFile": "src/pages/campus/CampusWorkspace.jsx",
-      "source": "src/App.jsx:241",
+      "source": "src/App.jsx:245",
       "permission": "placement",
       "roles": [
         "admin"
@@ -554,7 +588,7 @@
       "route": "/results",
       "component": "ResultGeneration",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:242",
+      "source": "src/App.jsx:246",
       "permission": "results",
       "roles": [
         "admin"
@@ -575,7 +609,7 @@
       "route": "/results/semester-result",
       "component": "SemesterResult",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:243",
+      "source": "src/App.jsx:247",
       "permission": "results",
       "roles": [
         "admin"
@@ -596,7 +630,7 @@
       "route": "/results/department-result",
       "component": "DepartmentResult",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:244",
+      "source": "src/App.jsx:248",
       "permission": "results",
       "roles": [
         "admin"
@@ -617,7 +651,7 @@
       "route": "/results/consolidated-marks-memo",
       "component": "ConsolidatedMarksMemo",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:245",
+      "source": "src/App.jsx:249",
       "permission": "results",
       "roles": [
         "admin"
@@ -638,7 +672,7 @@
       "route": "/results/backlog-report",
       "component": "BacklogReport",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:246",
+      "source": "src/App.jsx:250",
       "permission": "results",
       "roles": [
         "admin"
@@ -659,7 +693,7 @@
       "route": "/results/student-result",
       "component": "StudentResult",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:247",
+      "source": "src/App.jsx:251",
       "permission": "results",
       "roles": [
         "admin"
@@ -677,52 +711,10 @@
     {
       "moduleId": "academic_settings",
       "moduleName": "Settings",
-      "route": "/settings",
-      "component": "Settings",
-      "componentFile": "src/pages/profile/MyProfile.jsx",
-      "source": "src/App.jsx:248",
-      "permission": "academic_settings",
-      "roles": [
-        "admin"
-      ],
-      "guard": "PortalRoute → ProtectedRoute",
-      "scope": "college",
-      "dependencies": [
-        "college"
-      ],
-      "icon": "settings",
-      "uiPattern": "List / Workspace",
-      "redirect": null,
-      "kind": "screen-or-redirect"
-    },
-    {
-      "moduleId": "academic_settings",
-      "moduleName": "Settings",
-      "route": "/global-settings",
-      "component": "Settings",
-      "componentFile": "src/pages/profile/MyProfile.jsx",
-      "source": "src/App.jsx:249",
-      "permission": "academic_settings",
-      "roles": [
-        "admin"
-      ],
-      "guard": "PortalRoute → ProtectedRoute",
-      "scope": "college",
-      "dependencies": [
-        "college"
-      ],
-      "icon": "settings",
-      "uiPattern": "List / Workspace",
-      "redirect": null,
-      "kind": "screen-or-redirect"
-    },
-    {
-      "moduleId": "academic_settings",
-      "moduleName": "Settings",
       "route": "/settings/academic-context",
       "component": "Settings",
       "componentFile": "src/pages/profile/MyProfile.jsx",
-      "source": "src/App.jsx:250",
+      "source": "src/App.jsx:252",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -743,7 +735,7 @@
       "route": "/settings/configuration",
       "component": "SettingsConfiguration",
       "componentFile": "src/pages/settings/SettingsConfiguration.jsx",
-      "source": "src/App.jsx:251",
+      "source": "src/App.jsx:253",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -764,7 +756,7 @@
       "route": "/settings/number-series",
       "component": "NumberSeriesManagement",
       "componentFile": "src/pages/settings/NumberSeriesManagement.jsx",
-      "source": "src/App.jsx:252",
+      "source": "src/App.jsx:254",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -785,7 +777,7 @@
       "route": "/settings/number-series/:seriesId/edit",
       "component": "NumberSeriesEdit",
       "componentFile": "src/pages/settings/NumberSeriesManagement.jsx",
-      "source": "src/App.jsx:253",
+      "source": "src/App.jsx:255",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -806,7 +798,7 @@
       "route": "/settings/attendance-policy",
       "component": "CollegePolicySettings",
       "componentFile": "src/pages/settings/CollegePolicySettings.jsx",
-      "source": "src/App.jsx:254",
+      "source": "src/App.jsx:256",
       "permission": "academic_settings",
       "roles": [
         "admin"
@@ -827,7 +819,7 @@
       "route": "/faculty/*",
       "component": "FacultyManagement",
       "componentFile": "src/pages/faculty/FacultyManagement.jsx",
-      "source": "src/App.jsx:257",
+      "source": "src/App.jsx:259",
       "permission": "faculty_directory",
       "roles": [
         "admin"
@@ -848,7 +840,7 @@
       "route": "/faculty/leave-management",
       "component": "FacultyLeaveManagement",
       "componentFile": "src/pages/faculty/FacultyManagement.jsx",
-      "source": "src/App.jsx:258",
+      "source": "src/App.jsx:260",
       "permission": "faculty_leaves",
       "roles": [
         "admin"
@@ -869,7 +861,7 @@
       "route": "/faculty/payroll",
       "component": "Payroll",
       "componentFile": "src/pages/faculty/FacultyManagement.jsx",
-      "source": "src/App.jsx:259",
+      "source": "src/App.jsx:261",
       "permission": "faculty_payroll",
       "roles": [
         "admin"
@@ -890,7 +882,7 @@
       "route": "/attendance/*",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:263",
+      "source": "src/App.jsx:265",
       "permission": "student_attendance",
       "roles": [
         "admin"
@@ -916,7 +908,7 @@
       "route": "/exam/student-schedule",
       "component": "StudentExamSchedule",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:266",
+      "source": "src/App.jsx:268",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -937,7 +929,7 @@
       "route": "/exam/create",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:270",
+      "source": "src/App.jsx:272",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -958,7 +950,7 @@
       "route": "/exam/department-schedule",
       "component": "DepartmentExamSchedule",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:271",
+      "source": "src/App.jsx:273",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -979,7 +971,7 @@
       "route": "/exam/schedules",
       "component": "ExamScheduleList",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:272",
+      "source": "src/App.jsx:274",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1000,7 +992,7 @@
       "route": "/exam/timetable",
       "component": "ExamTimetable",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:273",
+      "source": "src/App.jsx:275",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1021,7 +1013,7 @@
       "route": "/exam/hall-allocation",
       "component": "HallAllocation",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:274",
+      "source": "src/App.jsx:276",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1042,7 +1034,7 @@
       "route": "/exam/configuration",
       "component": "ExamConfiguration",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:275",
+      "source": "src/App.jsx:277",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1063,7 +1055,7 @@
       "route": "/examination/completed-exams",
       "component": "ExaminationList",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:276",
+      "source": "src/App.jsx:278",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1084,7 +1076,7 @@
       "route": "/examination/completed-exams/:examId",
       "component": "CompletedExams",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:277",
+      "source": "src/App.jsx:279",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1105,7 +1097,7 @@
       "route": "/examination-setup",
       "component": "ExaminationList",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:278",
+      "source": "src/App.jsx:280",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1126,7 +1118,7 @@
       "route": "/examination-setup/*",
       "component": "ExaminationSetup",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:279",
+      "source": "src/App.jsx:281",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1147,7 +1139,7 @@
       "route": "/examination-setup/examination-list",
       "component": "ExaminationList",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:280",
+      "source": "src/App.jsx:282",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1168,7 +1160,7 @@
       "route": "/examination-setup/create-examination",
       "component": "CreateExamination",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:281",
+      "source": "src/App.jsx:283",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1189,7 +1181,7 @@
       "route": "/examination-setup/exam-type",
       "component": "ExamType",
       "componentFile": "src/pages/examinations/examination-setup/ExaminationSetup.jsx",
-      "source": "src/App.jsx:282",
+      "source": "src/App.jsx:284",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1210,7 +1202,7 @@
       "route": "/examination-setup/exam-schedule",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:283",
+      "source": "src/App.jsx:285",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1231,7 +1223,7 @@
       "route": "/examination-setup/exam-rules",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:284",
+      "source": "src/App.jsx:286",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1252,7 +1244,7 @@
       "route": "/exam-timetable/*",
       "component": "ExamTimetable",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:285",
+      "source": "src/App.jsx:287",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1273,7 +1265,7 @@
       "route": "/exam-timetable/create-exam-timetable",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:286",
+      "source": "src/App.jsx:288",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1294,7 +1286,7 @@
       "route": "/exam-timetable/exam-schedule-list",
       "component": "ExamScheduleList",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:287",
+      "source": "src/App.jsx:289",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1315,7 +1307,7 @@
       "route": "/exam-timetable/department-exam-schedule",
       "component": "DepartmentExamSchedule",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:288",
+      "source": "src/App.jsx:290",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1336,7 +1328,7 @@
       "route": "/exam-timetable/student-exam-schedule",
       "component": "StudentExamSchedule",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:289",
+      "source": "src/App.jsx:291",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1357,7 +1349,7 @@
       "route": "/exam-timetable/hall-allocation",
       "component": "HallAllocation",
       "componentFile": "src/pages/examinations/exam-timetable/ExamModule.jsx",
-      "source": "src/App.jsx:290",
+      "source": "src/App.jsx:292",
       "permission": "examinations",
       "roles": [
         "admin"
@@ -1378,7 +1370,7 @@
       "route": "/marks-management",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:291",
+      "source": "src/App.jsx:293",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1399,7 +1391,7 @@
       "route": "/marks-management/*",
       "component": "MarksManagement",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:292",
+      "source": "src/App.jsx:294",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1420,7 +1412,7 @@
       "route": "/marks-management/marks-entry",
       "component": "MarksEntry",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:293",
+      "source": "src/App.jsx:295",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1441,7 +1433,7 @@
       "route": "/marks-management/bulk-marks-upload",
       "component": "MarksEntry",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:294",
+      "source": "src/App.jsx:296",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1462,7 +1454,7 @@
       "route": "/marks-management/edit-marks",
       "component": "EditMarks",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:295",
+      "source": "src/App.jsx:297",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1483,7 +1475,7 @@
       "route": "/marks-management/student-marks",
       "component": "StudentMarks",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:296",
+      "source": "src/App.jsx:298",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1504,7 +1496,7 @@
       "route": "/marks-management/subject-marks-report",
       "component": "SubjectMarksReport",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:297",
+      "source": "src/App.jsx:299",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1525,7 +1517,7 @@
       "route": "/marks-management/marks-approval",
       "component": "MarksApproval",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:298",
+      "source": "src/App.jsx:300",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1546,7 +1538,7 @@
       "route": "/marks-management/submitted-marks",
       "component": "MarksApproval",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:299",
+      "source": "src/App.jsx:301",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1567,7 +1559,7 @@
       "route": "/marks-management/publish-results",
       "component": "MarksApproval",
       "componentFile": "src/pages/examinations/marks-management/MarksManagement.jsx",
-      "source": "src/App.jsx:300",
+      "source": "src/App.jsx:302",
       "permission": "marks",
       "roles": [
         "admin"
@@ -1588,7 +1580,7 @@
       "route": "/grade-result-management",
       "component": "GradeResultManagement",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:301",
+      "source": "src/App.jsx:303",
       "permission": "results",
       "roles": [
         "admin"
@@ -1609,7 +1601,7 @@
       "route": "/grade-result-management/grade-configuration",
       "component": "GradeConfiguration",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:302",
+      "source": "src/App.jsx:304",
       "permission": "results",
       "roles": [
         "admin"
@@ -1630,7 +1622,7 @@
       "route": "/grade-result-management/cgpa-calculator",
       "component": "CGPACalculatorPage",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:303",
+      "source": "src/App.jsx:305",
       "permission": "results",
       "roles": [
         "admin"
@@ -1651,7 +1643,7 @@
       "route": "/grade-result-management/result-generation",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:304",
+      "source": "src/App.jsx:306",
       "permission": "results",
       "roles": [
         "admin"
@@ -1672,7 +1664,7 @@
       "route": "/grade-result-management/semester-result",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:305",
+      "source": "src/App.jsx:307",
       "permission": "results",
       "roles": [
         "admin"
@@ -1693,7 +1685,7 @@
       "route": "/grade-result-management/department-result",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:306",
+      "source": "src/App.jsx:308",
       "permission": "results",
       "roles": [
         "admin"
@@ -1714,7 +1706,7 @@
       "route": "/grade-result-management/consolidated-marks-memo",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:307",
+      "source": "src/App.jsx:309",
       "permission": "results",
       "roles": [
         "admin"
@@ -1735,7 +1727,7 @@
       "route": "/grade-result-management/backlog-report",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:308",
+      "source": "src/App.jsx:310",
       "permission": "results",
       "roles": [
         "admin"
@@ -1756,7 +1748,7 @@
       "route": "/grade-result-management/student-result",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:309",
+      "source": "src/App.jsx:311",
       "permission": "results",
       "roles": [
         "admin"
@@ -1777,7 +1769,7 @@
       "route": "/grade-result-management/*",
       "component": "GradeResultManagement",
       "componentFile": "src/pages/examinations/grade-result-management/GradeResultManagement.jsx",
-      "source": "src/App.jsx:310",
+      "source": "src/App.jsx:312",
       "permission": "results",
       "roles": [
         "admin"
@@ -1798,7 +1790,7 @@
       "route": "/campus-management",
       "component": "CampusManagement",
       "componentFile": "src/pages/settings/CollegeProfile.jsx",
-      "source": "src/App.jsx:314",
+      "source": "src/App.jsx:316",
       "permission": "colleges",
       "roles": [
         "admin"
@@ -1817,7 +1809,7 @@
       "route": "/academic-year-management",
       "component": "AcademicYearManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:315",
+      "source": "src/App.jsx:317",
       "permission": "academic_years",
       "roles": [
         "admin"
@@ -1838,7 +1830,7 @@
       "route": "/academic-year-management/:id",
       "component": "AcademicYearManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:316",
+      "source": "src/App.jsx:318",
       "permission": "academic_years",
       "roles": [
         "admin"
@@ -1859,7 +1851,7 @@
       "route": "/academic-structure",
       "component": "AcademicStructure",
       "componentFile": "src/pages/academic-structure/AcademicStructure.jsx",
-      "source": "src/App.jsx:318",
+      "source": "src/App.jsx:320",
       "permission": "departments",
       "roles": [
         "admin"
@@ -1880,7 +1872,7 @@
       "route": "/department-management/*",
       "component": "AcademicStructureRedirect",
       "componentFile": "src/pages/academic-structure/AcademicStructureRedirect.jsx",
-      "source": "src/App.jsx:321",
+      "source": "src/App.jsx:323",
       "permission": "departments",
       "roles": [
         "admin"
@@ -1901,7 +1893,7 @@
       "route": "/courses/*",
       "component": "AcademicStructureRedirect",
       "componentFile": "src/pages/academic-structure/AcademicStructureRedirect.jsx",
-      "source": "src/App.jsx:322",
+      "source": "src/App.jsx:324",
       "permission": "departments",
       "roles": [
         "admin"
@@ -1922,7 +1914,7 @@
       "route": "/branches/*",
       "component": "AcademicStructureRedirect",
       "componentFile": "src/pages/academic-structure/AcademicStructureRedirect.jsx",
-      "source": "src/App.jsx:323",
+      "source": "src/App.jsx:325",
       "permission": "departments",
       "roles": [
         "admin"
@@ -1943,7 +1935,7 @@
       "route": "/semester-management/*",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:324",
+      "source": "src/App.jsx:326",
       "permission": "departments",
       "roles": [
         "admin"
@@ -1964,7 +1956,7 @@
       "route": "/semester-management",
       "component": "SemesterManagement",
       "componentFile": "src/pages/semester-management/SemesterManagement.jsx",
-      "source": "src/App.jsx:325",
+      "source": "src/App.jsx:327",
       "permission": "departments",
       "roles": [
         "admin"
@@ -1985,7 +1977,7 @@
       "route": "/semester-management/add",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:326",
+      "source": "src/App.jsx:328",
       "permission": "departments",
       "roles": [
         "admin"
@@ -2006,7 +1998,7 @@
       "route": "/semester-management/:id/edit",
       "component": "SemesterManagement",
       "componentFile": "src/pages/semester-management/SemesterManagement.jsx",
-      "source": "src/App.jsx:327",
+      "source": "src/App.jsx:329",
       "permission": "departments",
       "roles": [
         "admin"
@@ -2027,7 +2019,7 @@
       "route": "/semester-management/:id",
       "component": "SemesterManagement",
       "componentFile": "src/pages/semester-management/SemesterManagement.jsx",
-      "source": "src/App.jsx:328",
+      "source": "src/App.jsx:330",
       "permission": "departments",
       "roles": [
         "admin"
@@ -2048,7 +2040,7 @@
       "route": "/section-management",
       "component": "SectionManagement",
       "componentFile": "src/pages/section-management/SectionManagement.jsx",
-      "source": "src/App.jsx:329",
+      "source": "src/App.jsx:331",
       "permission": "sections",
       "roles": [
         "admin"
@@ -2073,7 +2065,7 @@
       "route": "/section-management/add",
       "component": "SectionManagement",
       "componentFile": "src/pages/section-management/SectionManagement.jsx",
-      "source": "src/App.jsx:330",
+      "source": "src/App.jsx:332",
       "permission": "sections",
       "roles": [
         "admin"
@@ -2098,7 +2090,7 @@
       "route": "/section-management/:id/edit",
       "component": "SectionManagement",
       "componentFile": "src/pages/section-management/SectionManagement.jsx",
-      "source": "src/App.jsx:331",
+      "source": "src/App.jsx:333",
       "permission": "sections",
       "roles": [
         "admin"
@@ -2123,7 +2115,7 @@
       "route": "/section-management/:id",
       "component": "SectionManagement",
       "componentFile": "src/pages/section-management/SectionManagement.jsx",
-      "source": "src/App.jsx:332",
+      "source": "src/App.jsx:334",
       "permission": "sections",
       "roles": [
         "admin"
@@ -2148,7 +2140,7 @@
       "route": "/rooms-management",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:333",
+      "source": "src/App.jsx:335",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2169,7 +2161,7 @@
       "route": "/rooms-management/add",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:334",
+      "source": "src/App.jsx:336",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2190,7 +2182,7 @@
       "route": "/rooms-management/:roomId/edit",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:335",
+      "source": "src/App.jsx:337",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2211,7 +2203,7 @@
       "route": "/rooms-management/:roomId",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:336",
+      "source": "src/App.jsx:338",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2232,7 +2224,7 @@
       "route": "/rooms",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:337",
+      "source": "src/App.jsx:339",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2253,7 +2245,7 @@
       "route": "/rooms/:roomId",
       "component": "RoomsManagement",
       "componentFile": "src/pages/admin-management/AdminManagement.jsx",
-      "source": "src/App.jsx:338",
+      "source": "src/App.jsx:340",
       "permission": "rooms",
       "roles": [
         "admin"
@@ -2274,7 +2266,7 @@
       "route": "/subject-management",
       "component": "SubjectManagement",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:339",
+      "source": "src/App.jsx:341",
       "permission": "subjects",
       "roles": [
         "admin"
@@ -2295,7 +2287,7 @@
       "route": "/subject-management/:id",
       "component": "SubjectDetailsPage",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:340",
+      "source": "src/App.jsx:342",
       "permission": "subjects",
       "roles": [
         "admin"
@@ -2316,7 +2308,7 @@
       "route": "/syllabus-management",
       "component": "ScreenPermissionBoundary",
       "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
-      "source": "src/App.jsx:341",
+      "source": "src/App.jsx:343",
       "permission": "syllabus_management",
       "roles": [
         "admin"
@@ -2341,7 +2333,7 @@
       "route": "/syllabus-management/:semesterId",
       "component": "ScreenPermissionBoundary",
       "componentFile": "src/auth/ScreenPermissionBoundary.jsx",
-      "source": "src/App.jsx:342",
+      "source": "src/App.jsx:344",
       "permission": "syllabus_management",
       "roles": [
         "admin"
@@ -2366,7 +2358,7 @@
       "route": "/credits-management",
       "component": "CreditsManagement",
       "componentFile": "src/pages/credits-management/CreditsManagement.jsx",
-      "source": "src/App.jsx:343",
+      "source": "src/App.jsx:345",
       "permission": "credits",
       "roles": [
         "admin"
@@ -2387,7 +2379,7 @@
       "route": "/timetable",
       "component": "TimetableManagement",
       "componentFile": "src/pages/timetable/TimetableManagement.jsx",
-      "source": "src/App.jsx:344",
+      "source": "src/App.jsx:346",
       "permission": "timetable",
       "roles": [
         "admin"
@@ -2413,7 +2405,7 @@
       "route": "/elective-management",
       "component": "ElectiveManagement",
       "componentFile": "src/pages/elective-management/ElectiveManagement.jsx",
-      "source": "src/App.jsx:345",
+      "source": "src/App.jsx:347",
       "permission": "electives",
       "roles": [
         "admin"
@@ -2434,7 +2426,7 @@
       "route": "/student-management/admissions",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:346",
+      "source": "src/App.jsx:348",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2459,7 +2451,7 @@
       "route": "/student-management/admissions/new",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:347",
+      "source": "src/App.jsx:349",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2484,7 +2476,7 @@
       "route": "/student-management/admissions/add",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:348",
+      "source": "src/App.jsx:350",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2509,7 +2501,7 @@
       "route": "/student-management/admissions/:id/edit",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:349",
+      "source": "src/App.jsx:351",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2534,7 +2526,7 @@
       "route": "/student-management/admissions/:id/approval",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:350",
+      "source": "src/App.jsx:352",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2559,7 +2551,7 @@
       "route": "/student-management/admissions/:id",
       "component": "StudentAdmission",
       "componentFile": "src/pages/student-management/StudentAdmission/StudentAdmission.jsx",
-      "source": "src/App.jsx:351",
+      "source": "src/App.jsx:353",
       "permission": "student_admissions",
       "roles": [
         "admin"
@@ -2584,7 +2576,7 @@
       "route": "/student-management/profiles",
       "component": "StudentProfile",
       "componentFile": "src/pages/student-management/StudentProfile/StudentProfile.jsx",
-      "source": "src/App.jsx:352",
+      "source": "src/App.jsx:354",
       "permission": "student_profiles",
       "roles": [
         "admin"
@@ -2605,7 +2597,7 @@
       "route": "/student-management/profiles/:id",
       "component": "StudentProfile",
       "componentFile": "src/pages/student-management/StudentProfile/StudentProfile.jsx",
-      "source": "src/App.jsx:353",
+      "source": "src/App.jsx:355",
       "permission": "student_profiles",
       "roles": [
         "admin"
@@ -2626,7 +2618,7 @@
       "route": "/student-management/attendance/sessions/:sessionId",
       "component": "AttendanceSessionDetails",
       "componentFile": "src/pages/attendance/Attendance.jsx",
-      "source": "src/App.jsx:354",
+      "source": "src/App.jsx:356",
       "permission": "student_attendance",
       "roles": [
         "admin"
@@ -2652,7 +2644,7 @@
       "route": "/student-management/attendance/*",
       "component": "Attendance",
       "componentFile": "src/pages/attendance/Attendance.jsx",
-      "source": "src/App.jsx:355",
+      "source": "src/App.jsx:357",
       "permission": "student_attendance",
       "roles": [
         "admin"
@@ -2678,7 +2670,7 @@
       "route": "/student-management/promotions",
       "component": "StudentPromotion",
       "componentFile": "src/pages/student-management/StudentPromotion/StudentPromotion.jsx",
-      "source": "src/App.jsx:356",
+      "source": "src/App.jsx:358",
       "permission": "student_promotions",
       "roles": [
         "admin"
@@ -2700,7 +2692,7 @@
       "route": "/fees/*",
       "component": "Fees",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/App.jsx:357",
+      "source": "src/App.jsx:359",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2721,7 +2713,7 @@
       "route": "/my-subjects",
       "component": "RoleAlias",
       "componentFile": "src/App.jsx",
-      "source": "src/App.jsx:362",
+      "source": "src/App.jsx:364",
       "permission": null,
       "roles": [
         "faculty",
@@ -2741,7 +2733,7 @@
       "route": "/unauthorized",
       "component": "Unauthorized",
       "componentFile": "src/pages/Pages.jsx",
-      "source": "src/App.jsx:366",
+      "source": "src/App.jsx:368",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -2758,7 +2750,7 @@
       "route": "*",
       "component": "Navigate",
       "componentFile": "react-router-dom",
-      "source": "src/App.jsx:369",
+      "source": "src/App.jsx:371",
       "permission": null,
       "roles": [],
       "guard": "No role guard declared here",
@@ -2775,7 +2767,7 @@
       "route": "/fees/types",
       "component": "FeeTypesConfiguration",
       "componentFile": "src/pages/fees/FeeTypesConfiguration.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6758",
+      "source": "src/pages/fees/FeeManagement.jsx:6763",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2796,7 +2788,7 @@
       "route": "/fees/reports",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6759",
+      "source": "src/pages/fees/FeeManagement.jsx:6764",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2817,7 +2809,7 @@
       "route": "/fees/payments",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6760",
+      "source": "src/pages/fees/FeeManagement.jsx:6765",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2838,7 +2830,7 @@
       "route": "/fees/receipts",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6761",
+      "source": "src/pages/fees/FeeManagement.jsx:6766",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2859,7 +2851,7 @@
       "route": "/fees/dues",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6762",
+      "source": "src/pages/fees/FeeManagement.jsx:6767",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2880,7 +2872,7 @@
       "route": "/fees",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6763",
+      "source": "src/pages/fees/FeeManagement.jsx:6768",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2901,7 +2893,7 @@
       "route": "/fees/overview",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6766",
+      "source": "src/pages/fees/FeeManagement.jsx:6771",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2922,7 +2914,7 @@
       "route": "/fees/structures",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6769",
+      "source": "src/pages/fees/FeeManagement.jsx:6774",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2948,7 +2940,7 @@
       "route": "/fees/components",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6808",
+      "source": "src/pages/fees/FeeManagement.jsx:6813",
       "permission": "fees",
       "roles": [
         "admin"
@@ -2974,7 +2966,7 @@
       "route": "/fees/structures/create",
       "component": "FeeRequestState",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6812",
+      "source": "src/pages/fees/FeeManagement.jsx:6817",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3000,7 +2992,7 @@
       "route": "/fees/structures/:structureId/edit",
       "component": "FeeRequestState",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6846",
+      "source": "src/pages/fees/FeeManagement.jsx:6851",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3026,7 +3018,7 @@
       "route": "/fees/structures/:structureId/view",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6858",
+      "source": "src/pages/fees/FeeManagement.jsx:6863",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3052,7 +3044,7 @@
       "route": "/fees/structures/hostel",
       "component": null,
       "componentFile": null,
-      "source": "src/pages/fees/FeeManagement.jsx:6860",
+      "source": "src/pages/fees/FeeManagement.jsx:6865",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3074,7 +3066,7 @@
       "route": "/fees/structures/transport",
       "component": null,
       "componentFile": null,
-      "source": "src/pages/fees/FeeManagement.jsx:6860",
+      "source": "src/pages/fees/FeeManagement.jsx:6865",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3096,7 +3088,7 @@
       "route": "/fees/structures/hostel/:facilityId/view",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6860",
+      "source": "src/pages/fees/FeeManagement.jsx:6865",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3118,7 +3110,7 @@
       "route": "/fees/structures/transport/:facilityId/view",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6860",
+      "source": "src/pages/fees/FeeManagement.jsx:6865",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3140,7 +3132,7 @@
       "route": "/fees/structures/hostel/create",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6861",
+      "source": "src/pages/fees/FeeManagement.jsx:6866",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3162,7 +3154,7 @@
       "route": "/fees/structures/transport/create",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6861",
+      "source": "src/pages/fees/FeeManagement.jsx:6866",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3184,7 +3176,7 @@
       "route": "/fees/structures/hostel/:facilityId/edit",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6865",
+      "source": "src/pages/fees/FeeManagement.jsx:6870",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3206,7 +3198,7 @@
       "route": "/fees/structures/transport/:facilityId/edit",
       "component": "FeeStructureConfiguration",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6865",
+      "source": "src/pages/fees/FeeManagement.jsx:6870",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3228,7 +3220,7 @@
       "route": "/fees/path",
       "component": "StudentFees",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6873",
+      "source": "src/pages/fees/FeeManagement.jsx:6878",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3249,7 +3241,7 @@
       "route": "/fees/accounts/:studentId",
       "component": "StudentFeeDetails",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6891",
+      "source": "src/pages/fees/FeeManagement.jsx:6896",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3270,7 +3262,7 @@
       "route": "/fees/ledger/:assignmentId",
       "component": "StudentFeeDetails",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6902",
+      "source": "src/pages/fees/FeeManagement.jsx:6907",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3291,7 +3283,7 @@
       "route": "/fees/assignments",
       "component": "FeeRequestState",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6913",
+      "source": "src/pages/fees/FeeManagement.jsx:6918",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3312,7 +3304,7 @@
       "route": "/fees/reimbursement",
       "component": "FeeWorkspaceTabs",
       "componentFile": "src/pages/fees/FeeWorkspaceTabs.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6924",
+      "source": "src/pages/fees/FeeManagement.jsx:6929",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3333,7 +3325,7 @@
       "route": "/fees/scholarships",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6939",
+      "source": "src/pages/fees/FeeManagement.jsx:6944",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3354,7 +3346,7 @@
       "route": "/fees/student-lookup",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6940",
+      "source": "src/pages/fees/FeeManagement.jsx:6945",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3375,7 +3367,7 @@
       "route": "/fees/concessions",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6941",
+      "source": "src/pages/fees/FeeManagement.jsx:6946",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3396,7 +3388,7 @@
       "route": "/fees/collection",
       "component": "ServerFeeCollection",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6943",
+      "source": "src/pages/fees/FeeManagement.jsx:6948",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3417,7 +3409,7 @@
       "route": "/fees/refunds",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6947",
+      "source": "src/pages/fees/FeeManagement.jsx:6952",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3438,7 +3430,7 @@
       "route": "/fees/*",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6949",
+      "source": "src/pages/fees/FeeManagement.jsx:6954",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3459,7 +3451,7 @@
       "route": "/fees/legacy",
       "component": "Navigate",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6960",
+      "source": "src/pages/fees/FeeManagement.jsx:6965",
       "permission": "fees",
       "roles": [
         "admin"
@@ -3485,7 +3477,7 @@
       "route": "/fees/*",
       "component": "FeeWorkspace",
       "componentFile": "src/pages/fees/FeeManagement.jsx",
-      "source": "src/pages/fees/FeeManagement.jsx:6961",
+      "source": "src/pages/fees/FeeManagement.jsx:6966",
       "permission": "fees",
       "roles": [
         "admin"
@@ -4353,7 +4345,273 @@
       "icon": "FiFileText",
       "uiPattern": "Workspace",
       "kind": "configured-screen",
-      "title": "My Documents"
+      "title": "Documents"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/student-accounts",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiUsers",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Student Accounts"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/student-ledger",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiBookOpen",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Student Ledger"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/fee-structures",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiLayers",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Fee Structures"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/scholarships",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiAward",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Scholarships & Concessions"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/expenses",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiCreditCard",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Expenses & Payables"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/budgets",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiDollarSign",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Budgets & Funds"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/reconciliation",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiRefreshCw",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Bank Reconciliation"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/vendors",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiBriefcase",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Vendor Register"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/staff-claims",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiCreditCard",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Staff Claims & Advances"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/general-ledger",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiBookOpen",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "General Ledger"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/tax-compliance",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiShield",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Tax & Compliance"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/asset-register",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiPackage",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Fixed Asset Register"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/fee-reports",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiPieChart",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Reports & Audit"
+    },
+    {
+      "moduleId": "staff_portal",
+      "moduleName": "Staff Portal",
+      "route": "/staff-portal/attendance-leave",
+      "component": "StaffPortal",
+      "componentFile": "src/pages/staff-portal/StaffPortal.jsx",
+      "source": "src/pages/staff-portal/StaffPortalLayout.jsx",
+      "permission": null,
+      "roles": [
+        "staff"
+      ],
+      "guard": "PortalRoute + existing personal-workspace rules",
+      "scope": "assigned-college",
+      "dependencies": [],
+      "icon": "FiCalendar",
+      "uiPattern": "Workspace",
+      "kind": "configured-screen",
+      "title": "Attendance & Leave"
     },
     {
       "moduleId": "staff_portal",

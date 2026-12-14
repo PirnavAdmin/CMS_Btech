@@ -9,17 +9,16 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class ExamManagementRepository
 {
-    private readonly string _connectionString;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger<ExamManagementRepository> _logger;
 
-    public ExamManagementRepository(IConfiguration configuration, ILogger<ExamManagementRepository> logger)
+    public ExamManagementRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, ILogger<ExamManagementRepository> logger)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Database connection is missing.");
+        _tenantConnections = tenantConnections;
         _logger = logger;
     }
 
-    private MySqlConnection Connection() => new(_connectionString);
+    private MySqlConnection Connection() => _tenantConnections.CreateConnection();
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static byte Status(bool? value, byte defaultValue = 1) => value.HasValue ? (byte)(value.Value ? 1 : 0) : defaultValue;
     private static Dictionary<string, object?> Row(object value) =>

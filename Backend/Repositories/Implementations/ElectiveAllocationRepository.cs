@@ -1,4 +1,4 @@
-﻿using BTech.DTOs.Electives;
+using BTech.DTOs.Electives;
 using BTech.Repositories.Interfaces;
 using Dapper;
 using MySqlConnector;
@@ -8,14 +8,14 @@ namespace BTech.Repositories.Implementations
 {
     public class ElectiveAllocationRepository : IElectiveAllocationRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<ElectiveAllocationRepository> _logger;
 
         public ElectiveAllocationRepository(
-            IConfiguration configuration,
+            BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
             ILogger<ElectiveAllocationRepository> logger)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
         }
 
@@ -24,16 +24,9 @@ namespace BTech.Repositories.Implementations
         // ============================================================
         private MySqlConnection CreateConnection()
         {
-            var connectionString =
-                _configuration.GetConnectionString("DefaultConnection");
+            
 
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                throw new InvalidOperationException(
-                    "DefaultConnection connection string is not configured.");
-            }
-
-            return new MySqlConnection(connectionString);
+            return _tenantConnections.CreateConnection();
         }
 
         // ============================================================

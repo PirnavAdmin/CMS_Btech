@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { FiEye, FiEdit2, FiUserPlus, FiToggleLeft, FiToggleRight, FiCheckCircle } from 'react-icons/fi'
+import { FiEye, FiEdit2, FiUserPlus, FiToggleLeft, FiToggleRight, FiCheckCircle, FiTrash2 } from 'react-icons/fi'
 
 const DEFAULT_ICONS = {
   view: FiEye,
@@ -9,6 +9,7 @@ const DEFAULT_ICONS = {
   activate: FiToggleLeft,
   deactivate: FiToggleRight,
   review: FiCheckCircle,
+  delete: FiTrash2,
 }
 
 const DEFAULT_TITLES = {
@@ -18,6 +19,7 @@ const DEFAULT_TITLES = {
   activate: 'Activate',
   deactivate: 'Deactivate',
   review: 'Review / Approve',
+  delete: 'Delete',
 }
 
 /**

@@ -3,8 +3,7 @@ import { getAuthStorage, getUserRoleDisplayName, isLibrarian } from '../../auth/
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import StaffPortalLayout, { LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
 import LabAssistantProfile from './LabAssistantProfile.jsx'
-import StaffAttendance from './StaffAttendance.jsx'
-import StaffLeave from './StaffLeave.jsx'
+import StaffAttendanceLeave from './StaffAttendanceLeave.jsx'
 import StaffDutyRoster from './StaffDutyRoster.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import StaffNotices from './StaffNotices.jsx'
@@ -21,16 +20,16 @@ export default function LabAssistantPortal() {
   if (isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
   if (!isLabAssistant()) return <Navigate to="/staff-portal/dashboard" replace />
 
-  const normalized = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
+  const normalized = screen === 'profile' ? 'my-profile'
+    : ['attendance', 'my-attendance', 'leave'].includes(screen) ? 'attendance-leave' : screen
   const nav = LAB_ASSISTANT_NAVIGATION.find(item => item.key === normalized)
   if (!nav) return <Navigate to="/staff-portal/dashboard" replace />
 
   const operationsScreens = ['dashboard', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection']
   let content = null
-  if (operationsScreens.includes(normalized)) content = <LabAssistantOperations screen={normalized} />
+  if (operationsScreens.includes(normalized)) content = <LabAssistantOperations key={normalized} screen={normalized} />
   else if (normalized === 'my-profile') content = <LabAssistantProfile />
-  else if (normalized === 'my-attendance') content = <StaffAttendance />
-  else if (normalized === 'leave') content = <StaffLeave />
+  else if (normalized === 'attendance-leave') content = <StaffAttendanceLeave />
   else if (normalized === 'duty-roster') content = <StaffDutyRoster employee={getStaffEmployeeIdentity()} />
   else if (normalized === 'documents') content = <StaffDocuments />
   else if (normalized === 'notices') content = <StaffNotices />

@@ -22,7 +22,7 @@ public sealed class AttendanceCompatibilityController : ControllerBase
         _logger = logger;
     }
 
-    private MySqlConnection Connection() => new(_configuration.GetConnectionString("DefaultConnection")
+    private MySqlConnection Connection() => new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString()
         ?? throw new InvalidOperationException("DefaultConnection is not configured."));
 
     private long? CurrentUserId()

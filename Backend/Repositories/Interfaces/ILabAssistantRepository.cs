@@ -9,6 +9,9 @@ public interface ILabAssistantRepository
     Task<T> WithScopeAsync<T>(long college, long actor, Func<DbConnection, LabAssistantScope, Task<T>> action, CancellationToken ct);
     public Task<IEnumerable<LaboratoryDto>> Laboratories(DbConnection db, object parameters, DbTransaction? tx = null);
     public Task<IEnumerable<LabEquipmentDto>> Equipment(DbConnection db, object parameters, DbTransaction? tx = null);
+    public Task<long> InsertEquipment(DbConnection db, object parameters, DbTransaction? tx = null);
+    public Task<int> UpdateEquipment(DbConnection db, object parameters, DbTransaction? tx = null);
+    public Task<int> DeleteEquipment(DbConnection db, object parameters, DbTransaction? tx = null);
     public Task<IEnumerable<LabStockDto>> Stock(DbConnection db, object parameters, DbTransaction? tx = null);
     public Task<IEnumerable<LabStockRequestDto>> StockRequests(DbConnection db, object parameters, DbTransaction? tx = null);
     public Task<IEnumerable<LabMaintenanceDto>> MaintenanceRequests(DbConnection db, object parameters, DbTransaction? tx = null);
@@ -32,7 +35,7 @@ public interface ILabAssistantRepository
 
 public sealed record LabAssistantScope(long CollegeId, long UserId, long[] RoomIds)
 {
-    public string RoomIdsJson { get; } = JsonSerializer.Serialize(RoomIds);
+    public string RoomIdsJson => System.Text.Json.JsonSerializer.Serialize(RoomIds);
 }
 
 public sealed class PracticalTemplate

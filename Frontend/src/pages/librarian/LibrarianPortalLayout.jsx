@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+﻿import { useLayoutEffect, useRef, useState } from 'react'
 import useAssignedCollegeName from '../../hooks/useAssignedCollegeName.js'
 import { useAcademic } from '../../context/AcademicContext.jsx'
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiDollarSign, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiRepeat, FiSearch, FiSettings, FiSliders, FiTag, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../auth/auth.js'
 import ThemeColorPicker from '../../components/ThemeColorPicker.jsx'
+import ModulePageTransition from '../../components/ModulePageTransition.jsx'
 import NavigationIcon from '../../config/NavigationIcon.jsx'
 import FacultyChangePassword from '../../components/portals/FacultyChangePassword.jsx'
 import { LibrarianPageRefreshButton, LibrarianRefreshProvider } from './LibrarianRefreshContext.jsx'
@@ -38,6 +39,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
   const { selectedCollege } = useAcademic()
   const collegeDisplayName = collegeName || selectedCollege?.name || selectedCollege?.collegeName || 'College Library'
   const { screen = 'dashboard' } = useParams()
+  const location = useLocation()
   const navigate = useNavigate()
   const groupAliases = { 'return-books': 'issue-books', 'renew-books': 'issue-books', 'issued-books': 'issue-books', 'damaged-books': 'inventory', 'lost-books': 'inventory', 'overdue-report': 'reports', 'member-activity': 'reports', 'most-borrowed': 'reports' }
   const currentGroup = groups.find(group => group.items.some(([key]) => key === (groupAliases[screen] || screen)) || (group.label === 'Book management' && screen === 'add-book'))?.label
@@ -104,9 +106,12 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
         </details>
       </div>
     </header>
-      <div className="page-content portal-workspace"><nav className="app-breadcrumb" aria-label="Breadcrumb"><Link to={href('dashboard')}>Home</Link><span aria-hidden="true">/</span><span>Library Management</span><span aria-hidden="true">/</span><strong>{title}</strong><LibrarianPageRefreshButton /></nav>{children}</div>
+      <div className="page-content portal-workspace"><nav className="app-breadcrumb" aria-label="Breadcrumb"><Link to={href('dashboard')}>Home</Link><span aria-hidden="true">/</span><span>Library Management</span><span aria-hidden="true">/</span><strong>{title}</strong><LibrarianPageRefreshButton /></nav><ModulePageTransition routeKey={location.pathname}>{children}</ModulePageTransition></div>
     </div>
     {changePasswordOpen && <FacultyChangePassword onClose={() => { setChangePasswordOpen(false); accountTriggerRef.current?.focus() }} />}
     {confirmLogout && <div className="librarian-confirm-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setConfirmLogout(false) }}><section className="librarian-confirm" role="alertdialog" aria-modal="true" aria-labelledby="librarian-logout-title"><h2 id="librarian-logout-title">Sign out of the library portal?</h2><p>You can sign in again to continue managing library operations.</p><div><button type="button" onClick={() => setConfirmLogout(false)}>Cancel</button><button type="button" className="is-primary" onClick={finishLogout}>Sign out</button></div></section></div>}
   </div></LibrarianRefreshProvider>
 }
+
+
+

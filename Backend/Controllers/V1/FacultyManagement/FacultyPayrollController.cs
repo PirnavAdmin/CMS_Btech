@@ -14,7 +14,7 @@ public sealed class FacultyPayrollController : ControllerBase
     private readonly IConfiguration _config;
     private readonly ILogger<FacultyPayrollController> _log;
     public FacultyPayrollController(IConfiguration config,ILogger<FacultyPayrollController> log){_config=config;_log=log;}
-    private MySqlConnection Db()=>new(_config.GetConnectionString("DefaultConnection"));
+    private MySqlConnection Db()=>new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
     private bool Admin()=>new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x));
     private long? College(long? id=null)=>CollegeDataScope.Resolve(HttpContext,id);
     private long? Own()=>Admin()?null:CollegeDataScope.Actor(HttpContext);

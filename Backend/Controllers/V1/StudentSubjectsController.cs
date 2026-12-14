@@ -121,7 +121,7 @@ public sealed class StudentSubjectsController(
 
         try
         {
-            await using var connection = new MySqlConnection(configuration.GetConnectionString("DefaultConnection"));
+            await using var connection = new MySqlConnection(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
             await connection.OpenAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
 

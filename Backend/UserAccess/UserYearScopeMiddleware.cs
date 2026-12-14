@@ -8,9 +8,9 @@ namespace BTech.UserAccess;
 // Restrictive accounts must not reach legacy queries that ignore year filters.
 // Only routes with a verified year boundary are admitted; adding a query string
 // is not treated as proof that a legacy endpoint actually filters its records.
-public sealed class UserYearScopeMiddleware(RequestDelegate next,IConfiguration config,ILogger<UserYearScopeMiddleware> logger)
+public sealed class UserYearScopeMiddleware(RequestDelegate next, ILogger<UserYearScopeMiddleware> logger)
 {
-    public async Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(HttpContext context, BTech.MultiTenancy.ITenantConnectionFactory tenantConnections)
     {
         var path=(context.Request.Path.Value??"").TrimEnd('/');
         if(context.User.Identity?.IsAuthenticated!=true || !path.StartsWith("/api/",StringComparison.OrdinalIgnoreCase) ||
@@ -21,7 +21,7 @@ public sealed class UserYearScopeMiddleware(RequestDelegate next,IConfiguration 
            (path.Equals("/api/v1/profile",StringComparison.OrdinalIgnoreCase) &&
             (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method)))) {await next(context);return;}
         if(!long.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)??context.User.FindFirstValue("sub"),out var userId))return;
-        var restricted=await QueryAsync(c => c.ExecuteScalarAsync<bool>("SELECT academic_year_restricted FROM users WHERE user_id=@userId",new{userId}), "user-year-restriction/users", context.RequestAborted);
+        var restricted=await QueryAsync(tenantConnections, c => c.ExecuteScalarAsync<bool>("SELECT academic_year_restricted FROM users WHERE user_id=@userId",new{userId}), "user-year-restriction/users", context.RequestAborted);
         if(!restricted){await next(context);return;}
         // College identity has no academic-year rows. The module middleware has
         // already checked the live role, assignment, permissions and ownership;
@@ -36,7 +36,7 @@ public sealed class UserYearScopeMiddleware(RequestDelegate next,IConfiguration 
         if(context.Request.Method=="GET" && path.Equals(prefix,StringComparison.OrdinalIgnoreCase))
         {
             var collegeId=context.Items[ModulePermissionMiddleware.CurrentCollegeItem] as long?;
-            var rows=await QueryAsync(c => c.QueryAsync(new CommandDefinition(
+            var rows=await QueryAsync(tenantConnections, c => c.QueryAsync(new CommandDefinition(
                 "sp_cms_user_assigned_years",new{p_user_id=userId,p_college_id=collegeId},
                 commandType:CommandType.StoredProcedure,cancellationToken:context.RequestAborted)),
                 "assigned-year-reads/sp_cms_user_assigned_years",context.RequestAborted);
@@ -45,7 +45,7 @@ public sealed class UserYearScopeMiddleware(RequestDelegate next,IConfiguration 
         if(context.Request.Method=="GET" && path.StartsWith(prefix+"/",StringComparison.OrdinalIgnoreCase) && long.TryParse(path[(prefix.Length+1)..],out var id))
         {
             var collegeId=context.Items[ModulePermissionMiddleware.CurrentCollegeItem] as long?;
-            var granted=await QueryAsync(c => c.ExecuteScalarAsync<int>(new CommandDefinition(
+            var granted=await QueryAsync(tenantConnections, c => c.ExecuteScalarAsync<int>(new CommandDefinition(
                 "sp_cms_user_assigned_year_read",new{p_user_id=userId,p_college_id=collegeId,p_academic_year_id=id},
                 commandType:CommandType.StoredProcedure,cancellationToken:context.RequestAborted)),
                 "assigned-year-check/sp_cms_user_assigned_year_read",context.RequestAborted);
@@ -75,10 +75,9 @@ public sealed class UserYearScopeMiddleware(RequestDelegate next,IConfiguration 
                long.TryParse(path[(collection.Length+1)..],out var requestedId) && requestedId==collegeId;
     }
 
-    private async Task<T> QueryAsync<T>(Func<MySqlConnection, Task<T>> operation, string dependency, CancellationToken cancellationToken)
+    private async Task<T> QueryAsync<T>(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections, Func<MySqlConnection, Task<T>> operation, string dependency, CancellationToken cancellationToken)
     {
-        var connectionString = config.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is missing.");
+        var connectionString = tenantConnections.GetConnectionString();
         var phase = dependency + "/connection";
         try
         {

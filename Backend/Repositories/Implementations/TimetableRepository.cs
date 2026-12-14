@@ -12,23 +12,23 @@ namespace BTech.Repositories.Implementations;
 public sealed class TimetableRepository : ITimetableRepository
 {
     private readonly IConfiguration _configuration;
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger<TimetableRepository> _logger;
     private readonly IHttpContextAccessor? _http;
 
-    public TimetableRepository(IConfiguration configuration, ILogger<TimetableRepository> logger, IHttpContextAccessor? http = null)
+    public TimetableRepository(
+        IConfiguration configuration,
+        BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
+        ILogger<TimetableRepository> logger,
+        IHttpContextAccessor? http = null)
     {
         _configuration = configuration;
+        _tenantConnections = tenantConnections;
         _logger = logger;
         _http = http;
     }
 
-    private MySqlConnection CreateConnection()
-    {
-        var cs = _configuration.GetConnectionString("DefaultConnection");
-        if (string.IsNullOrWhiteSpace(cs))
-            throw new InvalidOperationException("DefaultConnection is missing from appsettings.json.");
-        return new MySqlConnection(cs);
-    }
+    private MySqlConnection CreateConnection() => _tenantConnections.CreateConnection();
 
     private static CommandDefinition Cmd(string name, object? args = null)
         => new(name, args, commandType: CommandType.StoredProcedure);

@@ -5,23 +5,24 @@ using BTech.DTOs.Sections;
 using BTech.Models;
 using BTech.Repositories.Interfaces;
 using Dapper;
+using BTech.MultiTenancy;
 using MySqlConnector;
 
 namespace BTech.Repositories.Implementations
 {
     public class SectionRepository : ISectionRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<SectionRepository> _logger;
         private readonly IHttpContextAccessor _http;
         private CampusWorkspaceScope? Campus => CampusWorkspaceScope.From(_http.HttpContext);
 
         public SectionRepository(
-            IConfiguration configuration,
+            ITenantConnectionFactory tenantConnections,
             ILogger<SectionRepository> logger,
             IHttpContextAccessor http)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
             _http = http;
         }
@@ -35,13 +36,6 @@ namespace BTech.Repositories.Implementations
                 parameters.Add("p_campus_id", scope.CampusId);
             }
             return parameters;
-        }
-
-        private MySqlConnection CreateConnection()
-        {
-            return new MySqlConnection(
-                _configuration.GetConnectionString(
-                    "DefaultConnection"));
         }
 
 
@@ -58,7 +52,7 @@ namespace BTech.Repositories.Implementations
                     "Getting all sections");
 
                 await using var connection =
-                    CreateConnection();
+                    _tenantConnections.CreateConnection();
 
                 await connection.OpenAsync();
 
@@ -107,7 +101,7 @@ namespace BTech.Repositories.Implementations
                     sectionId);
 
                 await using var connection =
-                    CreateConnection();
+                    _tenantConnections.CreateConnection();
 
                 await connection.OpenAsync();
 
@@ -183,7 +177,7 @@ namespace BTech.Repositories.Implementations
                     status);
 
                 await using var connection =
-                    CreateConnection();
+                    _tenantConnections.CreateConnection();
 
                 await connection.OpenAsync();
 
@@ -243,7 +237,7 @@ namespace BTech.Repositories.Implementations
                     section.SectionCode, section.CollegeId, section.AcademicYearId, section.SemesterId);
 
                 await using var connection =
-                    CreateConnection();
+                    _tenantConnections.CreateConnection();
 
                 await connection.OpenAsync();
 
@@ -326,7 +320,7 @@ namespace BTech.Repositories.Implementations
                     section.SectionId);
 
                 await using var connection =
-                    CreateConnection();
+                    _tenantConnections.CreateConnection();
 
                 await connection.OpenAsync();
 
@@ -443,7 +437,7 @@ namespace BTech.Repositories.Implementations
                     deletedBy);
 
                 await using var connection =
-                    CreateConnection();
+                    _tenantConnections.CreateConnection();
 
                 await connection.OpenAsync();
 
@@ -514,7 +508,7 @@ namespace BTech.Repositories.Implementations
                     status);
 
                 await using var connection =
-                    CreateConnection();
+                    _tenantConnections.CreateConnection();
 
                 await connection.OpenAsync();
 
@@ -588,7 +582,7 @@ namespace BTech.Repositories.Implementations
                     capacity);
 
                 await using var connection =
-                    CreateConnection();
+                    _tenantConnections.CreateConnection();
 
                 await connection.OpenAsync();
 
@@ -640,7 +634,7 @@ namespace BTech.Repositories.Implementations
                 _logger.LogInformation(
                     "Fetching section management summary.");
 
-                using var connection = CreateConnection();
+                using var connection = _tenantConnections.CreateConnection();
 
                 var result = await connection.QuerySingleAsync<SectionSummaryResponseDto>(
                     Campus is null ? "sp_section_get_summary" : "sp_campus_section_get_summary",

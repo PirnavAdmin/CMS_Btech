@@ -10,13 +10,12 @@ using MySqlConnector;
 namespace BTech.Services.Fees;
 
 public sealed class FeeReimbursementService(
-    IConfiguration configuration,
+    BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
     FeePlanAccess access,
     IHttpContextAccessor httpAccessor,
     ILogger<FeeReimbursementService> logger)
 {
-    private readonly string _connectionString = configuration.GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException("DefaultConnection is missing.");
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections = tenantConnections;
 
     public static readonly string[] TemplateHeaders =
     {
@@ -45,7 +44,7 @@ public sealed class FeeReimbursementService(
 
     private async Task<MySqlConnection> OpenAsync()
     {
-        var conn = new MySqlConnection(_connectionString);
+        var conn = _tenantConnections.CreateConnection();
         try { await conn.OpenAsync(); return conn; }
         catch { await conn.DisposeAsync(); throw; }
     }

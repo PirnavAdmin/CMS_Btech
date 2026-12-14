@@ -7,10 +7,10 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class MeetingManagementRepository : IMeetingManagementRepository
 {
-    private readonly string _connectionString;
-    public MeetingManagementRepository(IConfiguration configuration) =>
-        _connectionString = configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("DefaultConnection is missing.");
-    private MySqlConnection CreateConnection() => new(_connectionString);
+    private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
+    public MeetingManagementRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) =>
+        _tenantConnections = tenantConnections;
+    private MySqlConnection CreateConnection() => _tenantConnections.CreateConnection();
 
     public async Task<List<MeetingDto>> GetMeetingsAsync(long collegeId, DateTime? fromDate, DateTime? toDate, string? status, string? search)
     {

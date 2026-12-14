@@ -1,0 +1,87 @@
+import { Award } from 'lucide-react'
+import { globalSettingsApi } from '../../api/apiEndpoints.js'
+import PolicySettingsShell from './PolicySettingsShell.jsx'
+
+const DEFAULTS = {
+  internalPassPercent: 40,
+  externalPassPercent: 35,
+  overallPassPercent: 40,
+  gradingScale: '10-Point CGPA',
+  maxGraceMarks: 5,
+  allowSupplementaryWithBacklogs: true,
+}
+
+const normalize = (data) => ({
+  internalPassPercent: Number(data?.internalPassPercent ?? DEFAULTS.internalPassPercent),
+  externalPassPercent: Number(data?.externalPassPercent ?? DEFAULTS.externalPassPercent),
+  overallPassPercent: Number(data?.overallPassPercent ?? DEFAULTS.overallPassPercent),
+  gradingScale: String(data?.gradingScale || DEFAULTS.gradingScale),
+  maxGraceMarks: Number(data?.maxGraceMarks ?? DEFAULTS.maxGraceMarks),
+  allowSupplementaryWithBacklogs: Boolean(data?.allowSupplementaryWithBacklogs ?? DEFAULTS.allowSupplementaryWithBacklogs),
+})
+
+export default function CollegeExamPolicySettings() {
+  return (
+    <PolicySettingsShell
+      title="Examination & Grading Policy"
+      subtitle="Configure institutional pass thresholds, grading scale, grace marks, and supplementary backlog rules."
+      cardTitle="Exam & Grading Rules"
+      cardDescription="Applied across internal assessments, semester-end examinations, moderation, and grade memo generation."
+      icon={Award}
+      defaults={DEFAULTS}
+      normalize={normalize}
+      loadPolicy={globalSettingsApi.getExamPolicy}
+      savePolicy={globalSettingsApi.saveExamPolicy}
+      saveLabel="Save Exam Policy"
+      entityName="Examination & Grading Policy"
+      renderFields={({ values, setValues }) => (
+        <>
+          <label htmlFor="exam-internal-pass">
+            <span>Internal Minimum Pass (%) *</span>
+            <input id="exam-internal-pass" type="number" min={0} max={100} value={values.internalPassPercent}
+              onChange={e => setValues(prev => ({ ...prev, internalPassPercent: Number(e.target.value) }))} />
+            <small className="ns-muted">Minimum mid-term / internal marks % required.</small>
+          </label>
+
+          <label htmlFor="exam-external-pass">
+            <span>External Minimum Pass (%) *</span>
+            <input id="exam-external-pass" type="number" min={0} max={100} value={values.externalPassPercent}
+              onChange={e => setValues(prev => ({ ...prev, externalPassPercent: Number(e.target.value) }))} />
+            <small className="ns-muted">Minimum semester-end external exam % required.</small>
+          </label>
+
+          <label htmlFor="exam-overall-pass">
+            <span>Overall Subject Pass (%) *</span>
+            <input id="exam-overall-pass" type="number" min={1} max={100} value={values.overallPassPercent}
+              onChange={e => setValues(prev => ({ ...prev, overallPassPercent: Number(e.target.value) }))} />
+            <small className="ns-muted">Combined internal + external minimum pass percentage.</small>
+          </label>
+
+          <label htmlFor="exam-grading-scale">
+            <span>Grading Scale *</span>
+            <select id="exam-grading-scale" value={values.gradingScale}
+              onChange={e => setValues(prev => ({ ...prev, gradingScale: e.target.value }))}>
+              <option value="10-Point CGPA">10-Point CGPA</option>
+              <option value="Percentage">Percentage</option>
+              <option value="4-Point GPA">4-Point GPA</option>
+            </select>
+            <small className="ns-muted">Institutional GPA / percentage scale for memos and transcripts.</small>
+          </label>
+
+          <label htmlFor="exam-grace-marks">
+            <span>Maximum Grace Marks</span>
+            <input id="exam-grace-marks" type="number" min={0} max={25} value={values.maxGraceMarks}
+              onChange={e => setValues(prev => ({ ...prev, maxGraceMarks: Number(e.target.value) }))} />
+            <small className="ns-muted">Maximum moderation / grace marks permitted per subject or semester.</small>
+          </label>
+
+          <label className="ns-checkbox-field" htmlFor="exam-supplementary-backlogs">
+            <input id="exam-supplementary-backlogs" type="checkbox" checked={Boolean(values.allowSupplementaryWithBacklogs)}
+              onChange={e => setValues(prev => ({ ...prev, allowSupplementaryWithBacklogs: e.target.checked }))} />
+            <span>Allow supplementary exam registration for active backlogs</span>
+          </label>
+        </>
+      )}
+    />
+  )
+}

@@ -51,7 +51,9 @@ export const ROOM_FACILITIES = [
 
 const DEFAULT_ROOMS = []
 
-export const isLaboratoryRoom = room => /lab|workshop|drawing/i.test(room?.roomType || '')
+// These rooms can be shared by multiple sections, so they use the
+// multi-section allocation flow instead of the one-section classroom flow.
+export const isLaboratoryRoom = room => /lab|workshop|drawing|seminar\s*hall/i.test(room?.roomType || '')
 
 
 export const normalizeRoom = (r) => {
@@ -88,6 +90,7 @@ export const normalizeRoom = (r) => {
     id: String(classroomId || roomNumber),
     classroomId: classroomId || roomNumber,
     sectionId: sectionId ? Number(sectionId) : null,
+    assignedStudentCount: Number(r.assignedStudentCount ?? r.AssignedStudentCount ?? 0),
     roomNumber,
     roomName,
     buildingBlock,

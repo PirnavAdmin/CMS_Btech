@@ -20,7 +20,7 @@ test('employees can open only their own known workspace screens without admin pe
     assert.equal(canViewScreen(`/faculty-portal/${screen}`, 'faculty', {}), true)
     assert.equal(canViewScreen(`/faculty-portal/${screen}`, 'staff', {}), false)
   }
-  for (const screen of ['dashboard', 'my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'payroll']) {
+  for (const screen of ['dashboard', 'my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'payroll', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave']) {
     assert.equal(canViewScreen(`/staff-portal/${screen}`, 'staff', {}), true)
     assert.equal(canViewScreen(`/staff-portal/${screen}`, 'faculty', {}), false)
   }
