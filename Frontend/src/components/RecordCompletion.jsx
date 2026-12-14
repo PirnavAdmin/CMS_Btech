@@ -66,7 +66,7 @@ export function ResumeSetupAction({ completion, name, onClick, to, inDetails = f
   return to ? <Link {...props} to={to}>{content}</Link> : <button {...props} type="button" onClick={onClick}>{content}</button>
 }
 
-export function CompletionSummary({ completion, name, onClick, to }) {
+export function CompletionSummary({ completion, name, onClick, to, completeMessage = 'All required admission profile sections are completed.' }) {
   if (completion?.percent == null) return null
   const percent = completion.percent
   const isComplete = percent >= 100
@@ -83,7 +83,7 @@ export function CompletionSummary({ completion, name, onClick, to }) {
               </span>
             </div>
             <p className="sa-summary-subtitle">
-              {isComplete ? 'All required admission profile sections are completed.' : 'Review section details below to complete pending fields.'}
+              {isComplete ? completeMessage : 'Review section details below to complete pending fields.'}
             </p>
           </div>
         </div>

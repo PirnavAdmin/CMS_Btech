@@ -8,7 +8,15 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../api/apiEndpoints', async original => ({ ...await original(), ...api }))
 beforeEach(() => { vi.resetAllMocks(); localStorage.clear(); Object.values(api).forEach(group => Object.values(group).forEach(method => method.mockRejectedValue(new Error('API unavailable')))) })
-const allocation = { facultyId: 1, academicYearId: 2, courseId: 3, branchId: 4, semesterId: 5, subjectId: 6, assignmentType: 'Subject Faculty' }
+const allocation = { facultyId: 1, academicYearId: 2, courseId: 3, branchId: 4, semesterId: 5, subjectId: 6, assignmentType: 'Subject Faculty', weeklyHours: 4 }
+test('includes periods per week in both allocation writes', async () => {
+  api.facultySubjectAllocationApi.create.mockResolvedValue({ allocationId: 9 })
+  api.facultySubjectAllocationApi.update.mockResolvedValue({ allocationId: 9 })
+  await service.createSubjectAllocation(allocation)
+  await service.updateSubjectAllocation(9, { ...allocation, weeklyHours: 6 })
+  expect(api.facultySubjectAllocationApi.create).toHaveBeenCalledWith(expect.objectContaining({ periodsPerWeek: 4 }))
+  expect(api.facultySubjectAllocationApi.update).toHaveBeenCalledWith(9, expect.objectContaining({ periodsPerWeek: 6 }))
+})
 for (const [name, call] of [
   ['directory', () => service.list()], ['employee update', () => service.update(1, { fullName: 'Faculty', departmentId:2, collegeId:7 })],
   ['photo upload', () => service.uploadProfilePhoto(1, new File(['photo'], 'photo.png'))],

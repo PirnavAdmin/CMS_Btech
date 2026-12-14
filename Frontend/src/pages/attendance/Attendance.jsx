@@ -11,7 +11,7 @@ import { newestFirst as newestFirstImports_newestFirst } from '../../utils/newes
 import useToastStateImports_default from '../../hooks/useToastState'
 import reactImports_default, { useState as reactImports_useState, useEffect as reactImports_useEffect, useMemo as reactImports_useMemo, useCallback as reactImports_useCallback } from 'react'
 import { useLocation as react_router_domImports_useLocation, useNavigate as react_router_domImports_useNavigate, Link as react_router_domImports_Link, useParams as react_router_domImports_useParams } from 'react-router-dom'
-import { FiCalendar, FiCheckCircle, FiClock, FiEye, FiLayers, FiPlus, FiSearch, FiUsers, FiUserCheck, FiUserX, FiAlertTriangle, FiBarChart2, FiSave, FiFilter, FiChevronDown, FiChevronUp, FiArrowLeft } from 'react-icons/fi'
+import { FiCalendar, FiCheckCircle, FiClock, FiEye, FiLayers, FiPlus, FiSearch, FiUsers, FiAlertTriangle, FiBarChart2, FiSave, FiFilter, FiChevronDown, FiChevronUp, FiArrowLeft } from 'react-icons/fi'
 import DashboardLayoutImports_default from '../../layouts/DashboardLayout'
 import PageHeaderImports_default from '../../components/PageHeader'
 import StatusBadgeImports_default from '../../components/StatusBadge'
@@ -26,6 +26,7 @@ import attendanceServiceImports_default from '../../services/attendanceService'
 import studentServiceImports_default from '../../services/studentService'
 import facultyServiceImports_default from '../../services/facultyService'
 import subjectServiceImports_default from '../../services/subjectService'
+import AttendanceRoster, { summarizeMarks } from './AttendanceRoster'
 import './Attendance.css'
 
 // Attendance screen and private helpers.
@@ -108,6 +109,10 @@ function Attendance() {
   const [loading, setLoading] = useState(false)
   const [saveError,setSaveError]=useState(''),[savedPending,setSavedPending]=useState(false)
   const [attendanceReviewOpen, setAttendanceReviewOpen] = useState(false)
+  const [discardRequest, setDiscardRequest] = useState(null)
+  const keepEditingButton = useRef(null)
+  const latestSessions = useRef(sessions)
+  useLayoutEffect(() => { latestSessions.current = sessions }, [sessions])
   const [loadError,setLoadError]=useState(''), [profileError,setProfileError]=useState(''),[masterError,setMasterError]=useState(''),[masterAttempt,setMasterAttempt]=useState(0),[rosterError,setRosterError]=useState('')
   const sessionRequest=useRef(0),profileRequest=useRef(0),rosterRequest=useRef(0),saveLock=useRef(false),saveAcknowledgement=useRef('')
   const currentScope=useRef('');const scopeKey=String(selectedCollegeId)+':'+String(selectedAcademicYearId);useLayoutEffect(()=>{currentScope.current=scopeKey},[scopeKey])
@@ -165,21 +170,61 @@ function Attendance() {
   const [loadedSession, setLoadedSession] = useState(null)
   const [selectedStudents, setSelectedStudents] = useState([])
   const originalRoster = useRef([])
-  const dirty = markingStudents.some((row, index) => row.status !== originalRoster.current[index]?.status)
-  const confirmDiscard = () => !dirty || savedPending || window.confirm('Discard unsaved attendance marks?')
-  const changeTakeScope = update => {
-    if (savingSession || !confirmDiscard()) return
+  const pendingDraftMarks = useRef(null)
+  const changedMarks = markingStudents.filter((row, index) => row.status !== originalRoster.current[index]?.status).length
+  const dirty = changedMarks > 0
+  const markSummary = summarizeMarks(markingStudents)
+  const resetMarks = () => {
+    pendingDraftMarks.current = null
     setMarkingStudents(originalRoster.current)
     setSelectedStudents([])
-    setTakeFieldErrors({})
-    setTakeScope(current => ({ ...update(current), timetableEntryId: '' }))
+    setSaveError('')
   }
+  const requestDiscard = (reason, action) => {
+    if (savingSession || saveLock.current || discardRequest) return
+    if (dirty && !savedPending) setDiscardRequest({ reason, action, scopeKey })
+    else action()
+  }
+  const confirmDiscard = () => {
+    if (!discardRequest || savingSession || saveLock.current) return
+    setDiscardRequest(null)
+    if (discardRequest.scopeKey === currentScope.current) discardRequest.action()
+  }
+  const changeTakeScope = patch => {
+    const completingManualSession = !takeScope.timetableEntryId && !patch.timetableEntryId &&
+      ((patch.subjectId && !takeScope.subjectId) || (patch.facultyId && !takeScope.facultyId))
+    const apply = () => {
+      rosterRequest.current += 1
+      if (completingManualSession && dirty) {
+        pendingDraftMarks.current = new Map(markingStudents
+          .filter((row, index) => row.status !== originalRoster.current[index]?.status)
+          .map(row => [String(row.studentId), row.status]))
+        setLoadingStudents(true)
+      } else {
+        pendingDraftMarks.current = null
+        setMarkingStudents([])
+      }
+      setLoadedSession(null)
+      setSelectedStudents([])
+      setTakeFieldErrors({})
+      setSaveError('')
+      setRosterError('')
+      setTakeScope(current => ({ ...current, timetableEntryId: '', ...patch }))
+    }
+    if (!completingManualSession) requestDiscard('scope', apply)
+    else if (!savingSession && !saveLock.current && !discardRequest) apply()
+  }
+  const closeTakeEditor = () => requestDiscard('close', () => {
+    resetMarks()
+    setTakeFieldErrors({})
+    setTakeEditorOpen(false)
+  })
   useEffect(() => {
-    if (!dirty || savedPending) return undefined
+    if (!takeEditorOpen || !dirty || savedPending) return undefined
     const warn = event => { event.preventDefault(); event.returnValue = true }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, savedPending])
+  }, [takeEditorOpen, dirty, savedPending])
   const [loadingStudents, setLoadingStudents] = useState(false)
   const [savingSession, setSavingSession] = useState(false)
   const [activeFaculty, setActiveFaculty] = useCollegeState([])
@@ -238,7 +283,7 @@ function Attendance() {
     catch(reason){if(version===profileRequest.current){setAllProfiles([]);setProfileError(reason.message || 'Unable to load student profiles.')}}
   },[selectedAcademicYearId,scopeRecords])
   const invalidateRequests=useCallback(()=>{sessionRequest.current++;profileRequest.current++;rosterRequest.current++},[])
-  useEffect(()=>{setSessions([]);setAllProfiles([]);setMarkingStudents([]);setSelectedStudentReport(null);setReportStudent('');setTakeEditorOpen(pathname.endsWith('/take') && canRecord);setTakeScope(current=>({...current,timetableEntryId:'',academicYearId:String(selectedAcademicYearId || ''),courseId:'',branchId:'',semesterId:'',sectionId:'',subjectId:'',subject:'',subjectCode:'',facultyId:'',faculty:''}));saveAcknowledgement.current='';setSavedPending(false);loadSessions();loadProfiles();return invalidateRequests},[loadSessions,loadProfiles,invalidateRequests,canRecord,setSessions,setAllProfiles,selectedAcademicYearId,pathname])
+  useEffect(()=>{pendingDraftMarks.current=null;setSessions([]);setAllProfiles([]);setMarkingStudents([]);setSelectedStudentReport(null);setReportStudent('');setAttendanceReviewOpen(false);setDiscardRequest(null);setTakeEditorOpen(pathname.endsWith('/take') && canRecord);setTakeScope(current=>({...current,timetableEntryId:'',academicYearId:String(selectedAcademicYearId || ''),courseId:'',branchId:'',semesterId:'',sectionId:'',subjectId:'',subject:'',subjectCode:'',facultyId:'',faculty:''}));saveAcknowledgement.current='';setSavedPending(false);loadSessions();loadProfiles();return invalidateRequests},[loadSessions,loadProfiles,invalidateRequests,canRecord,setSessions,setAllProfiles,selectedAcademicYearId,pathname])
 
   useEffect(() => {
     let mounted = true
@@ -519,14 +564,10 @@ function Attendance() {
     branchFaculty.some(member => String(getFacultyId(member)) === String(row.facultyId))
   )
   const selectOccurrence = entryId => {
-    if (savingSession || !confirmDiscard()) return
     const session = availableOccurrences.find(row => String(row.timetableEntryId) === entryId)
     const subject = availableSubjects.find(row => String(getSubjectId(row)) === String(session?.subjectId))
     const member = branchFaculty.find(row => String(getFacultyId(row)) === String(session?.facultyId))
-    setMarkingStudents(originalRoster.current)
-    setSelectedStudents([])
-    setTakeFieldErrors({})
-    setTakeScope(current => ({ ...current, timetableEntryId: entryId, subjectId: session?.subjectId ?? '', subject: subject?.name || subject?.subjectName || '', subjectCode: subject?.subjectCode || '', facultyId: session?.facultyId ?? '', faculty: getFacultyName(member) }))
+    changeTakeScope({ timetableEntryId: entryId, subjectId: session?.subjectId ?? '', subject: subject?.name || subject?.subjectName || '', subjectCode: subject?.subjectCode || '', facultyId: session?.facultyId ?? '', faculty: getFacultyName(member) })
   }
 
   const filterBranches = useMemo(() => getBranchesForCourse(filterCourseId, true), [getBranchesForCourse, filterCourseId])
@@ -554,14 +595,16 @@ function Attendance() {
     }
 
     const request=++rosterRequest.current
-    setRosterError('');setMarkingStudents([]);setLoadedSession(null)
+    setRosterError('')
+    if (!pendingDraftMarks.current) setMarkingStudents([])
+    setLoadedSession(null)
     try {
       setLoadingStudents(true)
       const selectedBranch = takeBranches.find(b => String(b.id) === String(scope.branchId))
       const selectedSemester = takeSemesters.find(s => String(s.id) === String(scope.semesterId))
       const selectedSection = takeSections.find(sec => String(sec.id) === String(scope.sectionId))
 
-      const existing = scope.subjectId && scope.facultyId && sessions.find(row =>
+      const existing = scope.subjectId && scope.facultyId && latestSessions.current.find(row =>
         String(row.sectionId) === String(scope.sectionId) && row.date === scope.date &&
         (scope.timetableEntryId ? String(row.timetableEntryId) === String(scope.timetableEntryId) :
           !row.timetableEntryId && !row.timetableSlotId && String(row.subjectId) === String(scope.subjectId) && String(row.facultyId) === String(scope.facultyId)))
@@ -580,7 +623,13 @@ function Attendance() {
       setLoadedSession(existing || null)
       originalRoster.current = list || []
       setSelectedStudents([])
-      setMarkingStudents(originalRoster.current)
+      const draft = pendingDraftMarks.current
+      pendingDraftMarks.current = null
+      const canApplyDraft = draft && (!existing || String(existing.sessionStatus).toUpperCase() === 'OPEN')
+      setMarkingStudents(canApplyDraft ? originalRoster.current.map(row => {
+        const status = draft.get(String(row.studentId))
+        return status && !row.attendanceDetailId ? { ...row, status } : row
+      }) : originalRoster.current)
       if ((!list || list.length === 0) && !customScope) {
         notify('No students found for this section / academic scope. Please ensure students are enrolled or assigned in Section Management.', 'warning')
       }
@@ -602,21 +651,24 @@ function Attendance() {
   const rosterScope = useMemo(() => ({ academicYearId, courseId, branchId, semesterId, sectionId, date, subjectId, facultyId, timetableEntryId }),
     [academicYearId, courseId, branchId, semesterId, sectionId, date, subjectId, facultyId, timetableEntryId])
   const lockedSession = loadedSession && String(loadedSession.sessionStatus).toUpperCase() !== 'OPEN'
+  const missingSessionDetails = [!subjectId && 'a subject', !facultyId && 'a faculty in-charge'].filter(Boolean).join(' and ')
 
   useEffect(()=>{
     if(!takeEditorOpen || activeTab !== 'register'){rosterRequest.current++;return}
-    if(!rosterScope.courseId || !rosterScope.branchId || !rosterScope.semesterId || !rosterScope.sectionId){rosterRequest.current++;setMarkingStudents([]);return}
+    if(!rosterScope.courseId || !rosterScope.branchId || !rosterScope.semesterId || !rosterScope.sectionId){rosterRequest.current++;setMarkingStudents([]);setLoadingStudents(false);return}
     handleFetchStudentsForMarking(rosterScope)
   },[takeEditorOpen,activeTab,rosterScope,handleFetchStudentsForMarking])
 
   // Quick action: Mark All Present
   const handleMarkAll = (status, selectedOnly = false) => {
+    if (loadingStudents || rosterError || lockedSession || savingSession) return
     setMarkingStudents(prev => prev.map(row =>
       !row.attendanceDetailId && (!selectedOnly || selectedStudents.includes(row.studentId)) ? { ...row, status } : row))
   }
 
   // Toggle individual student status
   const handleStudentStatusChange = (studentId, status) => {
+    if (loadingStudents || rosterError || lockedSession || savingSession) return
     setMarkingStudents(prev => prev.map(row => row.studentId === studentId && !row.attendanceDetailId ? { ...row, status } : row))
   }
 
@@ -637,6 +689,7 @@ function Attendance() {
     if (Object.keys(requiredSelectionErrors).length) {
       setTakeFieldErrors(requiredSelectionErrors)
       if (confirmed) setAttendanceReviewOpen(false)
+      else document.getElementById(requiredSelectionErrors.subject ? 'attendance-subject' : 'attendance-faculty')?.focus()
       notify('Complete the highlighted attendance fields before saving.', 'warning')
       return
     }
@@ -660,13 +713,13 @@ function Attendance() {
       setSaveError('Choose today or a past attendance date.')
       return
     }
-    const statuses = ['Present', 'Absent', 'Late', 'Excused']
-    if (markingStudents.some(row => !statuses.includes(row.status))) {
+    if (markSummary.unmarked) {
       if (confirmed) setAttendanceReviewOpen(false)
       setSaveError('Mark every student before saving attendance.')
       return
     }
     if (!confirmed) {
+      setSaveError('')
       setAttendanceReviewOpen(true)
       return
     }
@@ -1029,21 +1082,21 @@ function Attendance() {
           <button
             type="button"
             className={`attendance-tab ${activeTab === 'register' ? 'active' : ''}`}
-            onClick={() => { if (!savingSession && confirmDiscard()) { setMarkingStudents(originalRoster.current); setCurrentPage(1); setFilterSubjectId(''); setActiveTab('register') } }}
+            onClick={() => requestDiscard('tab', () => { resetMarks(); setCurrentPage(1); setFilterSubjectId(''); setActiveTab('register') })}
           >
             <FiCalendar /> Daily Attendance
           </button>
           <button
             type="button"
             className={`attendance-tab ${activeTab === 'reports' ? 'active' : ''}`}
-            onClick={() => { if (!savingSession && confirmDiscard()) { setMarkingStudents(originalRoster.current); setCurrentPage(1); setActiveTab('reports') } }}
+            onClick={() => requestDiscard('tab', () => { resetMarks(); setCurrentPage(1); setActiveTab('reports') })}
           >
             <FiBarChart2 /> Attendance Reports
           </button>
           <button
             type="button"
             className={`attendance-tab ${activeTab === 'shortage' ? 'active' : ''}`}
-            onClick={() => { if (!savingSession && confirmDiscard()) { setMarkingStudents(originalRoster.current); setActiveTab('shortage') } }}
+            onClick={() => requestDiscard('tab', () => { resetMarks(); setActiveTab('shortage') })}
           >
             <FiAlertTriangle /> Shortage List (&lt;{minThreshold}%)
           </button>
@@ -1054,34 +1107,33 @@ function Attendance() {
             className="attendance-record-dialog"
             title="Record Student Attendance"
             subtitle={attendanceAcademicYearName}
+            icon={FiCalendar}
             maxWidth="1000px"
             busy={savingSession}
             showExport={false}
-            onClose={() => {
-              if (!savingSession && confirmDiscard()) {
-                setMarkingStudents(originalRoster.current)
-                setTakeFieldErrors({})
-                setTakeEditorOpen(false)
-              }
-            }}
-            footerActions={savedPending || !lockedSession ? (
-              <button type="button" className="erp-btn erp-btn--primary" onClick={handleSaveAttendance}
+            onClose={closeTakeEditor}
+            footerContent={<>
+              <button type="button" className="erp-btn erp-btn--secondary" onClick={closeTakeEditor} disabled={savingSession}>Close</button>
+              {dirty && !savedPending && <span className="attendance-record-draft" role="status">Unsaved changes</span>}
+              {(savedPending || !lockedSession) && <button type="button" className="erp-btn erp-btn--primary" onClick={() => handleSaveAttendance()}
                 disabled={savingSession || (!savedPending && (loadingStudents || loadingSubjects || loadingFaculty || Boolean(rosterError) || !markingStudents.length))}>
-                <FiSave /> {savingSession ? 'Saving…' : savedPending ? 'Retry saved attendance refresh' : 'Save Attendance'}
-              </button>
-            ) : null}
+                <FiSave aria-hidden="true" /> {savingSession ? 'Saving…' : savedPending ? 'Retry saved attendance refresh' : 'Save Attendance'}
+              </button>}
+            </>}
           >
             {facultyIdentityError && <p role="alert">{facultyIdentityError}</p>}{occurrenceError && <p role="status">Timetable sessions unavailable. {occurrenceError}</p>}{saveError && <p role="alert">{saveError}</p>}{rosterError && <p role="alert">{rosterError} <button type="button" onClick={()=>handleFetchStudentsForMarking(takeScope)}>Retry class roster</button></p>}
-            {savedPending ? <p role="status">Attendance was saved. Refresh the register to see the saved session.</p> : <><div className="attendance-record-body">
-              {/* Scope Selection Form */}
-              <div className="erp-form-grid">
+            {savedPending ? <p role="status">Attendance was saved. Refresh the register to see the saved session.</p> : <div className="attendance-record-body">
+              <section className="attendance-record-scope" aria-labelledby="attendance-record-scope">
+                <div className="attendance-record-section-title"><FiLayers aria-hidden="true" /><h3 id="attendance-record-scope">Session details</h3></div>
+                <div className="attendance-record-fields">
 {!onlyCourseId && <div className="erp-form-group"><label>Course <span className="attendance-required-mark">*</span></label>
                   <ProjectSelect
                     className="erp-select"
                     forceCustom
                     menuPlacement="bottom"
-                    aria-label="Attendance course" value={takeScope.courseId}
-                    onChange={(e) => changeTakeScope(prev => ({ ...prev, courseId: e.target.value, branchId: '', semesterId: '', sectionId: '', subjectId: '', subject: '', subjectCode: '', facultyId: '', faculty: '' }))}
+                    aria-label="Attendance course" required value={takeScope.courseId}
+                    disabled={savingSession}
+                    onChange={(e) => changeTakeScope({ courseId: e.target.value, branchId: '', semesterId: '', sectionId: '', subjectId: '', subject: '', subjectCode: '', facultyId: '', faculty: '' })}
                   >
                     <option value="">Select Course</option>
                     {attendanceCourses.map(c => (
@@ -1096,9 +1148,9 @@ function Attendance() {
                     className="erp-select"
                     forceCustom
                     menuPlacement="bottom"
-                    aria-label="Attendance branch" value={takeScope.branchId}
-                    disabled={!takeScope.courseId}
-                    onChange={(e) => changeTakeScope(prev => ({ ...prev, branchId: e.target.value, semesterId: '', sectionId: '', subjectId: '', subject: '', subjectCode: '', facultyId: '', faculty: '' }))}
+                    aria-label="Attendance branch" required value={takeScope.branchId}
+                    disabled={savingSession || !takeScope.courseId}
+                    onChange={(e) => changeTakeScope({ branchId: e.target.value, semesterId: '', sectionId: '', subjectId: '', subject: '', subjectCode: '', facultyId: '', faculty: '' })}
                   >
                     <option value="">Select Branch</option>
                     {takeBranches.map(b => (
@@ -1113,9 +1165,9 @@ function Attendance() {
                     className="erp-select"
                     forceCustom
                     menuPlacement="bottom"
-                    aria-label="Attendance semester" value={takeScope.semesterId}
+                    aria-label="Attendance semester" required value={takeScope.semesterId}
                     disabled={savingSession || !takeScope.branchId}
-                    onChange={(e) => changeTakeScope(prev => ({ ...prev, semesterId: e.target.value, sectionId: '', subjectId: '', subject: '', subjectCode: '' }))}
+                    onChange={(e) => changeTakeScope({ semesterId: e.target.value, sectionId: '', subjectId: '', subject: '', subjectCode: '', facultyId: '', faculty: '' })}
                   >
                     <option value="">Select Semester</option>
                     {takeSemesters.map(s => (
@@ -1130,8 +1182,8 @@ function Attendance() {
                     className="erp-select"
                     forceCustom
                     menuPlacement="bottom"
-                    aria-label="Attendance section" value={takeScope.sectionId} disabled={savingSession || !takeScope.semesterId}
-                    onChange={(e) => changeTakeScope(prev => ({ ...prev, sectionId: e.target.value, subjectId: '', subject: '', subjectCode: '', facultyId: '', faculty: '' }))}
+                    aria-label="Attendance section" required value={takeScope.sectionId} disabled={savingSession || !takeScope.semesterId}
+                    onChange={(e) => changeTakeScope({ sectionId: e.target.value, subjectId: '', subject: '', subjectCode: '', facultyId: '', faculty: '' })}
                   >
                     <option value="">Select Section</option>
                     {takeSections.map(sec => (
@@ -1140,19 +1192,20 @@ function Attendance() {
                   </ProjectSelect>
                 </div>
 
-                <div className="erp-form-group">
-                  <label>Session Date <span className="attendance-required-mark">*</span></label>
+                <label className="erp-form-group">
+                  <span>Session Date <span className="attendance-required-mark" aria-hidden="true">*</span></span>
                   <input
                     type="date" max={localDate(new Date())}
                     className="erp-input"
                     value={takeScope.date}
-                    onChange={(e) => changeTakeScope(prev => ({ ...prev, date: e.target.value }))}
+                    required disabled={savingSession}
+                    onChange={(e) => changeTakeScope({ date: e.target.value })}
                   />
-                </div>
+                </label>
 
                                 {availableOccurrences.length > 0 && <label className="erp-form-group">
                   <span>Timetable session</span>
-                  <select className="erp-select" value={takeScope.timetableEntryId} onChange={event => selectOccurrence(event.target.value)}>
+                  <select className="erp-select" value={takeScope.timetableEntryId} disabled={savingSession} onChange={event => selectOccurrence(event.target.value)}>
                     <option value="">Select a session or mark manually</option>
                     {availableOccurrences.map(row => <option key={row.timetableEntryId} value={row.timetableEntryId}>{row.subjectName} · {String(row.startTime || '').slice(0, 5)}–{String(row.endTime || '').slice(0, 5)}</option>)}
                   </select>
@@ -1164,7 +1217,7 @@ function Attendance() {
                     className="erp-select"
                     forceCustom
                     menuPlacement="bottom"
-                    aria-label="Attendance subject" value={takeScope.subjectId || ''}
+                    id="attendance-subject" aria-label="Attendance subject" required value={takeScope.subjectId || ''}
                     aria-invalid={Boolean(takeFieldErrors.subject)}
                     aria-describedby={takeFieldErrors.subject ? 'attendance-subject-error' : undefined}
                     disabled={savingSession || loadingSubjects || !takeScope.sectionId || Boolean(takeScope.timetableEntryId)}
@@ -1176,9 +1229,9 @@ function Attendance() {
                         const subCode = selectedSub.subjectCode || selectedSub.code || ''
                         const subId = String(getSubjectId(selectedSub) ?? '')
 
-                        changeTakeScope(prev=>({...prev,subjectId:subId,subject:subName,subjectCode:subCode,facultyId:isFaculty ? ownFacultyId : '',faculty:isFaculty ? getFacultyName(branchFaculty[0]) : ''}))
+                        changeTakeScope({ subjectId: subId, subject: subName, subjectCode: subCode, facultyId: isFaculty ? ownFacultyId : '', faculty: isFaculty ? getFacultyName(branchFaculty[0]) : '' })
                       } else {
-                        changeTakeScope(prev => ({ ...prev, subjectId: '', subject: '', subjectCode: '' }))
+                        changeTakeScope({ subjectId: '', subject: '', subjectCode: '', facultyId: '', faculty: '' })
                       }
                     }}
                   >
@@ -1214,13 +1267,13 @@ function Attendance() {
                     className="erp-select"
                     forceCustom
                     menuPlacement="bottom"
-                    aria-label="Attendance faculty" value={takeScope.facultyId || ''}
+                    id="attendance-faculty" aria-label="Attendance faculty" required value={takeScope.facultyId || ''}
                     aria-invalid={Boolean(takeFieldErrors.faculty)}
                     aria-describedby={takeFieldErrors.faculty ? 'attendance-faculty-error' : undefined}
                     disabled={savingSession || loadingFaculty || !takeScope.branchId || Boolean(takeScope.timetableEntryId)}
                     onChange={(e) => {
                       const selectedFaculty = activeFaculty.find(member => String(getFacultyId(member)) === String(e.target.value))
-                      changeTakeScope(prev => ({ ...prev, facultyId: e.target.value, faculty: getFacultyName(selectedFaculty) }))
+                      changeTakeScope({ facultyId: e.target.value, faculty: getFacultyName(selectedFaculty) })
                     }}
                   >
                     <option value="">{loadingFaculty ? 'Loading active faculty...' : !takeScope.branchId ? 'Select Branch first' : 'Select Faculty In-Charge'}</option>
@@ -1233,95 +1286,62 @@ function Attendance() {
                   {takeFieldErrors.faculty && <small id="attendance-faculty-error" className="attendance-field-error" role="alert">{takeFieldErrors.faculty}</small>}
                   {!loadingFaculty && takeScope.branchId && branchFaculty.length === 0 && <small className="attendance-field-help">No active faculty assignment is available for the selected branch.</small>}
                 </div>}
-              </div>
-
-
-
-              {/* Roster Marking Grid / Loading / Empty State */}
-              {loadingStudents && (
-                <div className="attendance-marking-section">
-                  <p>Loading Student Roster...</p>
                 </div>
-              )}
+              </section>
 
-              {!loadingStudents && !rosterError && takeScope.courseId && takeScope.branchId && takeScope.semesterId && takeScope.sectionId && markingStudents.length === 0 && (
-                <div className="attendance-marking-section">
-                  <p>No students found for the selected section/scope.</p>
-                  <small>You can assign students in Section Management or select another section.</small>
+
+
+              {loadingStudents && <div className="attendance-record-empty" role="status">
+                <FiClock aria-hidden="true" />
+                <p>Loading student roster?</p>
+              </div>}
+
+              {!loadingStudents && !rosterError && !markingStudents.length && <div className="attendance-record-empty">
+                <FiUsers aria-hidden="true" />
+                <div>
+                  <strong>{sectionId ? 'No students found' : 'Choose a class to load the roster'}</strong>
+                  <p>{sectionId ? 'Select another section or check student assignments in Section Management.' : 'Select the branch, semester and section for this session.'}</p>
                 </div>
-              )}
+              </div>}
 
-              {!loadingStudents && markingStudents.length > 0 && (
-                <div className="attendance-marking-section">
-                  <div className="attendance-marking-header">
-                    <h3>Student Roster ({markingStudents.length})</h3>
-                    {lockedSession && <p role="status">This session is {String(loadedSession.sessionStatus).toLowerCase()}. Saved attendance is shown below.</p>}
-                    {!lockedSession && <div className="attendance-bulk-buttons"><button type="button" className="erp-btn erp-btn--secondary" disabled={savingSession || !selectedStudents.length} onClick={() => handleMarkAll('Present', true)}>Selected Present</button><button type="button" className="erp-btn erp-btn--secondary" disabled={savingSession || !selectedStudents.length} onClick={() => handleMarkAll('Absent', true)}>Selected Absent</button><button type="button" className="erp-btn erp-btn--secondary" disabled={savingSession || !dirty} onClick={() => setMarkingStudents(originalRoster.current)}>Reset Changes</button>
-                      <button
-                        type="button"
-                        className="erp-btn erp-btn--secondary"
-                        onClick={() => handleMarkAll('Present')}
-                      >
-                        <FiUserCheck /> Mark All Present
-                      </button>
-                      <button
-                        type="button"
-                        className="erp-btn erp-btn--secondary"
-                        onClick={() => handleMarkAll('Absent')}
-                      >
-                        <FiUserX /> Mark All Absent
-                      </button>
-                    </div>}
-                  </div>
+              {!loadingStudents && !rosterError && markingStudents.length > 0 && <AttendanceRoster
+                students={markingStudents}
+                summary={markSummary}
+                selected={selectedStudents}
+                sessionStatus={lockedSession ? String(loadedSession.sessionStatus) : ''}
+                missingSessionDetails={missingSessionDetails}
+                busy={savingSession}
+                dirty={dirty}
+                onSelect={(id, checked) => setSelectedStudents(current => checked ? [...current, id] : current.filter(item => item !== id))}
+                onMark={handleStudentStatusChange}
+                onBulkMark={handleMarkAll}
+                onReset={() => requestDiscard('reset', resetMarks)}
+              />}
+            </div>}
+          </ViewDialog>
+        )}
 
-                  <div className="erp-table-responsive">
-                    <table className="erp-table attendance-marking-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Select</th>
-                          <th>Roll Number</th>
-                          <th>Student Name</th>
-                          <th>Admission Number</th>
-                          <th>Attendance Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {markingStudents.map((s, idx) => (
-                          <tr key={s.studentId || idx}>
-                            <td><input type="checkbox" aria-label={`Select ${s.name}`} disabled={savingSession || lockedSession || Boolean(s.attendanceDetailId)} checked={selectedStudents.includes(s.studentId)} onChange={event => setSelectedStudents(current => event.target.checked ? [...current, s.studentId] : current.filter(id => id !== s.studentId))} /></td>
-                            <td><strong>{s.rollNumber || s.id}</strong></td>
-                            <td>{s.name}</td>
-                            <td>{s.admissionNumber || '—'}</td>
-                            <td>
-                              <div className="attendance-status-radios">
-                                {['Present', 'Absent', 'Late', 'Excused'].map((statusOption) => (
-                                  <label
-                                    key={statusOption}
-                                    className={`attendance-radio-chip ${s.status === statusOption ? `active active--${statusOption.toLowerCase()}` : ''}`}
-                                  >
-                                    <input
-                                      type="radio"
-                                      disabled={savingSession || lockedSession || Boolean(s.attendanceDetailId)} name={`status-${s.studentId}`}
-                                      value={statusOption}
-                                      checked={s.status === statusOption}
-                                      onChange={() => handleStudentStatusChange(s.studentId, statusOption)}
-                                    />
-                                    {statusOption}
-                                  </label>
-                                ))}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-
-                </div>
-              )}
-            </div>
-           </>}</ViewDialog>
+        {discardRequest && (
+          <ViewDialog
+            className="attendance-discard-dialog"
+            role="alertdialog"
+            title="Discard unsaved attendance marks?"
+            descriptionId="attendance-discard-description"
+            initialFocusRef={keepEditingButton}
+            icon={FiAlertTriangle}
+            maxWidth="460px"
+            showExport={false}
+            onClose={() => setDiscardRequest(null)}
+            footerContent={<>
+              <button ref={keepEditingButton} type="button" className="erp-btn erp-btn--secondary" onClick={() => setDiscardRequest(null)}>Keep Editing</button>
+              <button type="button" className="erp-btn erp-btn--danger" onClick={confirmDiscard}>Discard Changes</button>
+            </>}
+          >
+            <p id="attendance-discard-description">
+              {changedMarks} unsaved {changedMarks === 1 ? 'mark will' : 'marks will'} be lost
+              {discardRequest.reason === 'scope' ? ' when you change the session details.' : discardRequest.reason === 'reset' ? ' when you reset the roster.' : ' if you leave the attendance editor.'}
+            </p>
+          </ViewDialog>
         )}
 
         {attendanceReviewOpen && (
@@ -1350,9 +1370,9 @@ function Attendance() {
               <div className="attendance-review-summary">
                 <div className="attendance-review-total"><strong>{markingStudents.length}</strong><span>students in this session</span></div>
                 <div className="attendance-review-statuses">
-                  {['Present', 'Absent', 'Late', 'Excused'].map(status => (
+                  {Object.entries(markSummary.counts).map(([status, count]) => (
                     <div key={status} className={`attendance-review-status is-${status.toLowerCase()}`}>
-                      <span>{status}</span><strong>{markingStudents.filter(student => student.status === status).length}</strong>
+                      <span>{status}</span><strong>{count}</strong>
                     </div>
                   ))}
                 </div>

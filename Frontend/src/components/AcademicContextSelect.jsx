@@ -1,5 +1,5 @@
 import { ProjectSelect } from './SearchableSelect'
-import { useState, useMemo } from 'react'
+import { useId, useState, useMemo } from 'react'
 import SearchableSelect from './SearchableSelect'
 import { useAcademic } from '../context/AcademicContext'
 import { normalizeAcademicYear } from '../utils/academicYearUtils'
@@ -9,6 +9,7 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
   const context = useAcademic()
   const [applying, setApplying] = useState(false)
   const [error, setError] = useState('')
+  const statusId = useId()
   const isCollege = kind === 'college'
   const isCampus = kind === 'campus'
   const label = isCollege ? 'College' : isCampus ? 'Campus' : 'Academic year'
@@ -77,18 +78,29 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
     : !isCollege && activeOnly
       ? 'No active academic years available.'
       : `No ${isCollege ? 'colleges' : 'academic years'} available.`
+  const inlineStatus = compact && (isCollege || isCampus)
+  const unavailable = !context.loading && !context.error && !items.length
+  const updating = inlineStatus && applying
+  const compactLabel = updating ? 'Updating…'
+    : inlineStatus && unavailable && (!isCampus || context.selectedCollegeId)
+      ? (isCampus ? 'No active campuses' : 'No colleges available')
+      : selectedLabel
 
   return <div className={`workspace-context-select workspace-context-select--${kind}${compact ? ' workspace-context-select--compact' : ''}${disabled ? ' is-disabled' : ''}${error || context.error ? ' has-notice' : ''}`}>
     {compact ? <SearchableSelect
       label={`Change ${label.toLowerCase()}`}
-      value={value || ''}
+      value={updating ? '' : value || ''}
       options={items.map(item => ({ value: idOf(item), label: nameOf(item) }))}
       onChange={next => change({ target: { value: next } })}
-      placeholder={selectedLabel}
+      placeholder={compactLabel}
       disabled={disabled}
       searchPlaceholder={searchPlaceholder}
       menuClassName={`workspace-context-menu workspace-context-menu--${kind}`}
-      triggerProps={{ title: selectedLabel }}
+      triggerProps={{
+        title: compactLabel,
+        'aria-describedby': inlineStatus ? statusId : undefined,
+        'aria-busy': updating || undefined,
+      }}
     /> : <label>
       <span>{label}</span>
       <ProjectSelect title={selectedLabel} aria-label={`Change ${label.toLowerCase()}`} value={value || ''} onChange={change} disabled={disabled}>
@@ -100,7 +112,9 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
       <summary aria-label={`${label} selection help`} title={error || context.error}>!</summary>
       <div role="alert"><strong>{unavailableTitle}</strong><p>{error || context.error}</p></div>
     </details>}
-    {!context.loading && !context.error && !items.length && <small>{emptyText}</small>}
-    {applying && <small role="status">Updating...</small>}
+    {inlineStatus ? <span className="sr-only" id={statusId} role="status">{compactLabel}</span> : <>
+      {unavailable && <small>{emptyText}</small>}
+      {applying && <small role="status">Updating...</small>}
+    </>}
   </div>
 }
