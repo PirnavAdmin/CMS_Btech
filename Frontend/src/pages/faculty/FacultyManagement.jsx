@@ -2470,10 +2470,36 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
   const [photoBusy, setPhotoBusy] = useState(false)
   const readerRef = useRef(null)
   const formRef = useRef(null)
+  const seriesPreviewRef = useRef('')
   useEffect(() => () => readerRef.current?.abort(), [])
 
   useEffect(() => {
+    if (initial?.id) return undefined
+    const activeCollegeId = data.collegeId || selectedCollegeId || collegeOptions[0]?.value || ''
+    if (!activeCollegeId) return undefined
+    const isNT = data.employeeCategory === 'Non-Teaching'
+    const seriesId = isNT ? 'non-teaching-staff' : 'teaching-staff'
+    let active = true
+    pageDependency3.globalSettingsApi?.getNumberSeries?.(seriesId, activeCollegeId)
+      .then(series => {
+        if (!active) return
+        if (String(series?.status || 'Active').toLowerCase() === 'active' && series?.samplePreview) {
+          seriesPreviewRef.current = series.samplePreview
+          setData(old => {
+            if (!old.employeeId || old.employeeId === seriesPreviewRef.current || !touched.employeeId) {
+              return { ...old, employeeId: series.samplePreview }
+            }
+            return old
+          })
+        }
+      })
+      .catch(() => { /* fallback to local getNextFacultyCode below */ })
+    return () => { active = false }
+  }, [collegeOptions, data.collegeId, data.employeeCategory, initial?.id, selectedCollegeId, touched.employeeId])
+
+  useEffect(() => {
     if (!initial?.id) {
+      if (seriesPreviewRef.current && data.employeeId === seriesPreviewRef.current) return
       const activeCollegeId = selectedCollegeId || collegeOptions[0]?.value || data.collegeId || ''
       const isNT = data.employeeCategory === 'Non-Teaching'
       const newCode = getNextFacultyCode(faculty, activeCollegeId, collegeOptions, isNT)
@@ -2488,7 +2514,7 @@ function FacultyForm({ staffType, initial, faculty, onSave, onCancel, collegeOpt
         }))
       }
     }
-  }, [collegeOptions, data.collegeId, data.employeeCategory, faculty, initial?.id, selectedCollegeId])
+  }, [collegeOptions, data.collegeId, data.employeeCategory, data.employeeId, faculty, initial?.id, selectedCollegeId])
 
   const update = (key, value) => {
     setData(old => {
