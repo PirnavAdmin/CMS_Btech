@@ -1251,6 +1251,17 @@ export const facultySubjectAllocationApi = {
   remove: async (allocationId) => request(API_ENDPOINTS.facultySubjectAllocations.detail(requiredId(allocationId, 'Allocation ID')), { method: 'DELETE' }),
 }
 
+export const labAssistantAllocationApi = {
+  get: async (employeeProfileId, collegeId) => {
+    const query = new URLSearchParams({ employeeProfileId: String(employeeProfileId), collegeId: String(collegeId) })
+    return (await request(endpoint(`/api/v1/lab-assistant-allocations?${query}`)))?.data || []
+  },
+  save: async (employeeProfileId, classroomIds, collegeId) => {
+    const query = new URLSearchParams({ collegeId: String(collegeId) })
+    return (await jsonRequest(endpoint(`/api/v1/lab-assistant-allocations?${query}`), 'PUT', { employeeProfileId, classroomIds }))?.data || []
+  },
+}
+
 export const facultyAttendanceApi = {
   getDaily: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyAttendance.daily, params), requestOptions)),
   bulk: async payload => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyAttendance.bulk, 'POST', payload)),

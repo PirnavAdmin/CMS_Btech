@@ -35019,7 +35019,7 @@ BEGIN
  SELECT classroom_id,campus_id,COALESCE(capacity,0),classroom_code,room_type,allocated_section_id,availability_status,status
  INTO v_room,v_campus,v_capacity,v_code,v_type,v_old,v_status,v_active
  FROM classrooms WHERE classroom_id=p_room AND college_id=p_college AND deleted_at IS NULL AND (p_campus IS NULL OR campus_id=p_campus) FOR UPDATE;
- IF v_room IS NULL OR NOT (LOWER(COALESCE(v_type,'')) REGEXP 'lab|workshop|drawing') THEN
+ IF v_room IS NULL OR NOT (LOWER(COALESCE(v_type,'')) REGEXP 'lab|workshop|drawing|seminar[[:space:]]*hall') THEN
    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Laboratory not found in the selected college or campus.';
  END IF;
  IF JSON_LENGTH(p_sections)>0 AND (v_active<>1 OR v_status NOT IN ('AVAILABLE','ALLOCATED')) THEN
@@ -36025,7 +36025,7 @@ BEGIN
  IF v_lock IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Timetable generation lock row is missing.'; END IF;
  SELECT classroom_id INTO v_room FROM classrooms WHERE classroom_id=p_room AND college_id=p_college
  AND (p_campus IS NULL OR campus_id=p_campus) AND deleted_at IS NULL
- AND LOWER(COALESCE(room_type,'')) REGEXP 'lab|workshop|drawing' FOR UPDATE;
+ AND LOWER(COALESCE(room_type,'')) REGEXP 'lab|workshop|drawing|seminar[[:space:]]*hall' FOR UPDATE;
  IF v_room IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Laboratory not found in selected college or campus.'; END IF;
  SELECT COUNT(DISTINCT j.sec,j.sub) INTO v_count
  FROM JSON_TABLE(p_mappings,'$[*]' COLUMNS(sec BIGINT PATH '$.sectionId' ERROR ON EMPTY ERROR ON ERROR,sub BIGINT PATH '$.subjectId' ERROR ON EMPTY ERROR ON ERROR)) j

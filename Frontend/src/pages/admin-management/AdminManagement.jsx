@@ -8228,7 +8228,16 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
       setAllocationBusy(true)
       try {
         const fresh = await roomService.getRoomPersisted(room.classroomId || room.id)
-        if (!isLaboratoryRoom(fresh)) throw new Error('The room is no longer listed as a laboratory. Refresh Rooms Management.')
+        if (!isLaboratoryRoom(fresh)) {
+          // The list/cache can contain an older room type. Use the persisted
+          // record so the modal cannot show a laboratory workflow for a
+          // normal classroom.
+          setAllocatingRoom(fresh)
+          const foundSec = getRoomSection(fresh)
+          const secIdVal = foundSec ? (foundSec.sectionId ?? foundSec.id) : (fresh.sectionId || '')
+          setSelectedSectionId(secIdVal ? String(secIdVal) : '')
+          return
+        }
         const candidates = await sectionApi.getAll()
         if (!Array.isArray(candidates)) throw new Error('Section details are unavailable. Reopen the room.')
         const selected = [...fresh.labSections.map(x => String(x.sectionId ?? x.SectionId)), ...(fresh.sectionId ? [String(fresh.sectionId)] : [])]
@@ -8243,7 +8252,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
         }))
         setAllocatingRoom(fresh)
         setLabReady(true)
-      } catch (err) { setLabAllocationError(err.message || 'Unable to load laboratory allocations.') }
+      } catch (err) { setLabAllocationError(err.message || 'Unable to load shared-room allocations.') }
       finally { setAllocationBusy(false) }
       return
     }
@@ -8628,9 +8637,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                     <FiLink />
                   </div>
                   <div>
-                    <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Laboratory' : 'Allocate Section to Room'}</h3>
+                    <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Shared Facility' : 'Allocate Section to Room'}</h3>
                     <p className="rooms-modal-subtitle">
-                      {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this lab at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
+                      {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this facility at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
                     </p>
                   </div>
                   <button
@@ -9310,9 +9319,9 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
                   <FiLink />
                 </div>
                 <div>
-                  <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Laboratory' : 'Allocate Section to Room'}</h3>
+                <h3 className="rooms-modal-title">{isLaboratoryRoom(allocatingRoom) ? 'Allocate Sections to Shared Facility' : 'Allocate Section to Room'}</h3>
                   <p className="rooms-modal-subtitle">
-                    {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this lab at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
+                    {isLaboratoryRoom(allocatingRoom) ? 'Select all sections eligible to use this facility at different periods.' : `Assign ${allocatingRoom.roomNumber} (${allocatingRoom.roomName}) to a B.Tech class section.`}
                   </p>
                 </div>
                 <button
