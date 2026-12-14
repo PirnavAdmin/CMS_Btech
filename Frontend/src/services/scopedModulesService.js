@@ -29,7 +29,7 @@ export async function call(path, { method = 'GET', body, query = {}, signal, sup
       signal,
       ...(suppressApiFailureNotice === undefined ? {} : { suppressApiFailureNotice }),
       ...(silentStatuses === undefined ? {} : { silentStatuses }),
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : body instanceof FormData ? { body } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
   } catch (error) {
     error.requestPath = `/api/v1/${path}`
@@ -315,6 +315,14 @@ export async function saveMeetingEvent(type, form, old, scope) {
       publishedOn: dateTime(form.publishedOn),
       validTill: form.validTill ? dateTime(form.validTill) : null,
       status: statusCode(form.status || 'Active'),
+      ...(form.removePdf ? { removePdf: true } : {}),
+    }
+    if (form.pdfFile) {
+      const multipart = new FormData()
+      multipart.append('payload', JSON.stringify(body))
+      multipart.append('pdf', form.pdfFile)
+      body = multipart
+      path += '/with-pdf'
     }
   } else throw new Error('This action is not supported by the matching API.')
   await call(path, { method, body, query })

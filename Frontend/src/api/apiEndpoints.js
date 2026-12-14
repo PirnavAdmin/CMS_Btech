@@ -1966,6 +1966,7 @@ export const studentExaminationApi = {
 // isolation and role/academic audience targeting from the authenticated user.
 export const announcementsApi = {
   list: async params => listData(await request(withQuery(endpoint('/api/v1/announcements'), params))),
+  downloadPdf: (id, collegeId) => blobRequest(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/pdf`), { collegeId })),
   get: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}`), params))),
   markRead: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/read`), params), { method: 'PATCH' })),
   markAllRead: async params => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/read-all'), params), { method: 'PATCH' })),

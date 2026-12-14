@@ -29,6 +29,36 @@ test('resuming a partially marked open session submits only unmarked students', 
   await f.write({ ...session, records: [...session.records, { studentId: 12, status: 'Absent' }] })
   assert.deepEqual(f.calls[0][2].students, [{ studentId: 12, attendanceStatus: 'ABSENT', remarks: null }])
 })
+test('completing missing marks reopens the same session and retries a failed write without reopening again', async () => {
+  const f = studentFixture()
+  const saved = { ...session, attendanceDate: session.date, sessionStatus: 'COMPLETED', attendanceSessionId: 41 }
+  f.api.list = async () => [saved]
+  f.api.getStudents = async () => ({ sessionStatus: saved.sessionStatus, students: [
+    { studentId: 11, attendanceDetailId: 50, attendanceStatus: 'PRESENT' },
+    { studentId: 12, attendanceStatus: 'UNMARKED' },
+  ] })
+  f.api.updateStatus = async (id, payload) => { f.calls.push(['status', id, payload]); saved.sessionStatus = payload.sessionStatus }
+  const mark = f.api.mark
+  let fail = true
+  f.api.mark = async (...args) => {
+    if (fail) { fail = false; throw Error('Mark offline') }
+    return mark(...args)
+  }
+  const draft = { ...session, resumeSessionId: 41, records: [...session.records, { studentId: 12, status: 'Absent' }] }
+  await assert.rejects(f.write({ ...draft, records: [{ studentId: 11, status: 'Absent' }, draft.records[1]] }), /cannot be overwritten/)
+  assert.deepEqual(f.calls, [])
+  await assert.rejects(f.write(draft), /Mark offline/)
+  await f.write(draft)
+  assert.deepEqual(f.calls, [
+    ['status', 41, { sessionStatus: 'OPEN' }],
+    ['mark', 41, { students: [{ studentId: 12, attendanceStatus: 'ABSENT', remarks: null }], markUnlistedAsAbsent: false, completeSession: true }],
+  ])
+})
+test('completing missing marks never creates a replacement if the session disappeared', async () => {
+  const f = studentFixture()
+  await assert.rejects(f.write({ ...session, resumeSessionId: 41 }), /session changed/)
+  assert.deepEqual(f.calls, [])
+})
 test('student missing create identity blocks blind retry',async()=>{const f=studentFixture();let count=0;f.api.create=async()=>{count++;return {}};await assert.rejects(f.write(session),/did not include/);await assert.rejects(f.write(session),/Verify the previous/);assert.equal(count,1)})
 test('student backend validation rejection allows corrected retry',async()=>{const f=studentFixture();let count=0;f.api.create=async()=>{if(++count===1)throw Object.assign(Error('Invalid faculty'),{status:400});return {id:41}};await assert.rejects(f.write(session),/Invalid faculty/);await f.write({...session,facultyId:10});assert.equal(count,2)})
 function facultyFixture(){const calls=[];const api={createAttendance:async()=>{calls.push('create');return {id:51}},updateAttendance:async()=>calls.push('update'),checkIn:async()=>calls.push('in'),checkOut:async()=>calls.push('out')};return {api,calls,write:createFacultyAttendanceWriter(api)}}

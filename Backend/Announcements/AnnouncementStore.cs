@@ -1,10 +1,13 @@
 using System.Globalization;
+using System.Collections.Concurrent;
 using BTech.Middleware;
 using BTech.Services;
 using Dapper;
 using MySqlConnector;
 
 namespace BTech.Announcements;
+
+internal sealed record AnnouncementPdf(string FileName, byte[] Content);
 
 /// <summary>
 /// MySQL persistence for college-scoped announcements, holidays, and per-user read tracking.
@@ -14,7 +17,7 @@ internal sealed class AnnouncementStore
 {
     private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private static readonly SemaphoreSlim SchemaGate = new(1, 1);
-    private static volatile bool _schemaReady;
+    private static readonly ConcurrentDictionary<string, byte> ReadySchemas = new();
 
     private static readonly Dictionary<string, string> CategoryMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -75,18 +78,27 @@ internal sealed class AnnouncementStore
     private async Task<MySqlConnection> OpenAsync(CancellationToken ct)
     {
         var db = _tenantConnections.CreateConnection();
-        await db.OpenAsync(ct);
-        await EnsureSchemaAsync(db, ct);
-        return db;
+        try
+        {
+            await db.OpenAsync(ct);
+            await EnsureSchemaAsync(db, ct);
+            return db;
+        }
+        catch
+        {
+            await db.DisposeAsync();
+            throw;
+        }
     }
 
     private static async Task EnsureSchemaAsync(MySqlConnection db, CancellationToken ct)
     {
-        if (_schemaReady) return;
+        var schema = db.ConnectionString;
+        if (ReadySchemas.ContainsKey(schema)) return;
         await SchemaGate.WaitAsync(ct);
         try
         {
-            if (_schemaReady) return;
+            if (ReadySchemas.ContainsKey(schema)) return;
             await db.ExecuteAsync(new CommandDefinition("""
                 CREATE TABLE IF NOT EXISTS college_announcements (
                     announcement_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -139,6 +151,15 @@ internal sealed class AnnouncementStore
                     last_sequence BIGINT NOT NULL DEFAULT 0,
                     PRIMARY KEY (college_id, academic_year_id)
                 );
+
+                CREATE TABLE IF NOT EXISTS college_announcement_pdfs (
+                    college_id BIGINT NOT NULL,
+                    announcement_id BIGINT NOT NULL,
+                    file_name VARCHAR(255) NOT NULL,
+                    file_size_bytes INT NOT NULL,
+                    content MEDIUMBLOB NOT NULL,
+                    PRIMARY KEY (college_id, announcement_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
                 """, cancellationToken: ct));
 
             var hasExamScheduleColumn = await db.ExecuteScalarAsync<int>(new CommandDefinition("""
@@ -154,7 +175,7 @@ internal sealed class AnnouncementStore
                     "ALTER TABLE college_announcements ADD COLUMN exam_schedule_id BIGINT NULL, ADD INDEX idx_ca_exam_schedule (exam_schedule_id);",
                     cancellationToken: ct));
             }
-            _schemaReady = true;
+            ReadySchemas.TryAdd(schema, 0);
         }
         finally
         {
@@ -223,7 +244,17 @@ internal sealed class AnnouncementStore
         };
     }
 
-    public async Task<object> GetPortalAsync(HttpContext http, long collegeId, long userId, long id, CancellationToken ct)
+    public async Task<object> GetPortalAsync(HttpContext http, long collegeId, long userId, long id, CancellationToken ct) =>
+        ToDto(await GetVisibleAsync(http, collegeId, userId, id, false, ct), DateTime.Now);
+
+    public async Task<AnnouncementPdf> GetPdfAsync(HttpContext http, long collegeId, long userId, long id, CancellationToken ct)
+    {
+        var row = await GetVisibleAsync(http, collegeId, userId, id, true, ct);
+        Require(row.PdfContent is not null && row.PdfFileName is not null, "PDF attachment not found.", "ANNOUNCEMENT_PDF_NOT_FOUND", 404);
+        return new AnnouncementPdf(row.PdfFileName!, row.PdfContent!);
+    }
+
+    private async Task<AnnouncementRow> GetVisibleAsync(HttpContext http, long collegeId, long userId, long id, bool includePdf, CancellationToken ct)
     {
         Require(id > 0, "Announcement ID must be positive.");
         await using var db = await OpenAsync(ct);
@@ -231,7 +262,7 @@ internal sealed class AnnouncementStore
         var now = DateTime.Now;
 
         var row = await db.QuerySingleOrDefaultAsync<AnnouncementRow>(new CommandDefinition(
-            BaseSelect("WHERE a.announcement_id = @Id AND a.college_id = @CollegeId AND a.deleted_at IS NULL"),
+            BaseSelect("WHERE a.announcement_id = @Id AND a.college_id = @CollegeId AND a.deleted_at IS NULL", includePdf),
             new { Id = id, CollegeId = collegeId, UserId = userId }, cancellationToken: ct));
 
         Require(row is not null, "Announcement not found.", "ANNOUNCEMENT_NOT_FOUND", 404);
@@ -239,7 +270,7 @@ internal sealed class AnnouncementStore
             (row!.Status is "ACTIVE" or "SCHEDULED" && row.PublishedOn <= now && MatchesViewer(row, scope));
         Require(isVisibleToViewer, "Announcement not found.", "ANNOUNCEMENT_NOT_FOUND", 404);
 
-        return ToDto(row!, now);
+        return row!;
     }
 
     public async Task<object> ListManageAsync(
@@ -299,7 +330,7 @@ internal sealed class AnnouncementStore
         };
     }
 
-    public async Task<object> SaveAsync(long collegeId, long actorUserId, long? id, SaveAnnouncementRequest req, CancellationToken ct)
+    public async Task<object> SaveAsync(long collegeId, long actorUserId, long? id, SaveAnnouncementRequest req, CancellationToken ct, AnnouncementPdf? pdf = null)
     {
         var title = req.Title?.Trim() ?? string.Empty;
         Require(title.Length is >= 2 and <= 220, "Title must be between 2 and 220 characters.");
@@ -498,10 +529,25 @@ internal sealed class AnnouncementStore
             }, transaction, cancellationToken: ct));
         }
 
-        await transaction.CommitAsync(ct);
+        if (pdf is not null)
+        {
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO college_announcement_pdfs (college_id, announcement_id, file_name, file_size_bytes, content)
+                VALUES (@CollegeId, @Id, @Name, @Size, @Content)
+                ON DUPLICATE KEY UPDATE file_name = @Name, file_size_bytes = @Size, content = @Content;
+                """, new { CollegeId = collegeId, Id = targetId, Name = pdf.FileName, Size = pdf.Content.Length, pdf.Content }, transaction, cancellationToken: ct));
+        }
+        else if (id.HasValue && req.RemovePdf)
+        {
+            await db.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM college_announcement_pdfs WHERE college_id = @CollegeId AND announcement_id = @Id",
+                new { CollegeId = collegeId, Id = targetId }, transaction, cancellationToken: ct));
+        }
+
         var saved = await db.QuerySingleAsync<AnnouncementRow>(new CommandDefinition(
             BaseSelect("WHERE a.announcement_id = @Id AND a.college_id = @CollegeId AND a.deleted_at IS NULL"),
-            new { Id = targetId, CollegeId = collegeId, UserId = actorUserId }, cancellationToken: ct));
+            new { Id = targetId, CollegeId = collegeId, UserId = actorUserId }, transaction, cancellationToken: ct));
+        await transaction.CommitAsync(ct);
 
         return ToDto(saved, DateTime.Now);
     }
@@ -581,7 +627,7 @@ internal sealed class AnnouncementStore
         return ids.Count;
     }
 
-    private static string BaseSelect(string whereSql) => $"""
+    private static string BaseSelect(string whereSql, bool includePdf = false) => $"""
         SELECT a.announcement_id AS AnnouncementId,
                a.college_id AS CollegeId,
                college.college_name AS CollegeName,
@@ -629,8 +675,11 @@ internal sealed class AnnouncementStore
                a.created_at AS CreatedAt,
                a.updated_at AS UpdatedAt,
                CASE WHEN r.read_id IS NOT NULL THEN 1 ELSE 0 END AS IsRead,
-               (SELECT COUNT(*) FROM college_announcement_reads rc WHERE rc.announcement_id = a.announcement_id) AS ReadCount
+               (SELECT COUNT(*) FROM college_announcement_reads rc WHERE rc.announcement_id = a.announcement_id) AS ReadCount,
+               pdf.file_name AS PdfFileName, pdf.file_size_bytes AS PdfFileSize
+               {(includePdf ? ", pdf.content AS PdfContent" : "")}
         FROM college_announcements a
+        LEFT JOIN college_announcement_pdfs pdf ON pdf.college_id = a.college_id AND pdf.announcement_id = a.announcement_id
         LEFT JOIN colleges college ON college.college_id = a.college_id
         LEFT JOIN courses c ON c.course_id = a.course_id AND c.college_id = a.college_id AND c.deleted_at IS NULL
         LEFT JOIN branches b ON b.branch_id = a.branch_id AND b.deleted_at IS NULL
@@ -710,6 +759,7 @@ internal sealed class AnnouncementStore
             ["createdAt"] = row.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
             ["isRead"] = row.IsRead,
             ["readCount"] = row.ReadCount,
+            ["pdfAttachment"] = row.PdfFileName is null ? null : new { fileName = row.PdfFileName, sizeBytes = row.PdfFileSize },
         };
     }
 
@@ -977,5 +1027,8 @@ internal sealed class AnnouncementStore
         public DateTime UpdatedAt { get; set; }
         public bool IsRead { get; set; }
         public int ReadCount { get; set; }
+        public string? PdfFileName { get; set; }
+        public int? PdfFileSize { get; set; }
+        public byte[]? PdfContent { get; set; }
     }
 }
