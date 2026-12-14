@@ -10,6 +10,7 @@ import { getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth'
 import { changePassword, profileApi } from '../api/apiEndpoints'
 import Sidebar from '../components/Sidebar'
 import ThemeColorPicker from '../components/ThemeColorPicker'
+import ModulePageTransition from '../components/ModulePageTransition.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import AcademicContextSelect from '../components/AcademicContextSelect'
 import HeaderAcademicYear from '../components/HeaderAcademicYear'
@@ -465,7 +466,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
           </div>
         </header>
 
-        <section className="page-content" key={`${pathname}:${campusGeneration}`}><PageErrorNotices pathname={pathname} />{!hideBreadcrumb && !(pathname === '/faculty' || pathname.startsWith('/faculty/')) && <nav className="app-breadcrumb" aria-label={t('Breadcrumb')}><Link to="/dashboard">{t('Home')}</Link>{financeBreadcrumbs ? financeBreadcrumbs.map((crumb, index) => <span className="app-breadcrumb__item" key={`${crumb.label}:${index}`}><span aria-hidden="true">/</span>{index === financeBreadcrumbs.length - 1 ? <strong>{t(crumb.label)}</strong> : crumb.to ? <Link to={crumb.to}>{t(crumb.label)}</Link> : <span>{t(crumb.label)}</span>}</span>) : <><span aria-hidden="true">/</span><span>{t(breadcrumbSection)}</span>{pageName !== breadcrumbSection && <><span aria-hidden="true">/</span><strong>{t(pageName)}</strong></>}</>}</nav>}{children}</section>
+        <section className="page-content" key={`${pathname}:${campusGeneration}`}><PageErrorNotices pathname={pathname} />{!hideBreadcrumb && !(pathname === '/faculty' || pathname.startsWith('/faculty/')) && <nav className="app-breadcrumb" aria-label={t('Breadcrumb')}><Link to="/dashboard">{t('Home')}</Link>{financeBreadcrumbs ? financeBreadcrumbs.map((crumb, index) => <span className="app-breadcrumb__item" key={`${crumb.label}:${index}`}><span aria-hidden="true">/</span>{index === financeBreadcrumbs.length - 1 ? <strong>{t(crumb.label)}</strong> : crumb.to ? <Link to={crumb.to}>{t(crumb.label)}</Link> : <span>{t(crumb.label)}</span>}</span>) : <><span aria-hidden="true">/</span><span>{t(breadcrumbSection)}</span>{pageName !== breadcrumbSection && <><span aria-hidden="true">/</span><strong>{t(pageName)}</strong></>}</>}</nav>}<ModulePageTransition routeKey={pathname}>{children}</ModulePageTransition></section>
         <DeactivationBlockedDialog />
 
         {/* Logout Confirmation Modal */}

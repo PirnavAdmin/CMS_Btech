@@ -17,17 +17,20 @@ namespace BTech.Services.Implementations
         private readonly ILogger<AdmissionService> _logger;
         private readonly IAccountSetupService _accountSetupService;
         private readonly IHttpContextAccessor? _httpContext;
+        private readonly BTech.Settings.CollegeGlobalSettingsStore? _numberSeriesStore;
 
         public AdmissionService(
             AppDbContext context,
             ILogger<AdmissionService> logger,
             IAccountSetupService accountSetupService,
-            IHttpContextAccessor? httpContext = null)
+            IHttpContextAccessor? httpContext = null,
+            BTech.Settings.CollegeGlobalSettingsStore? numberSeriesStore = null)
         {
             _context = context;
             _logger = logger;
             _accountSetupService = accountSetupService;
             _httpContext = httpContext;
+            _numberSeriesStore = numberSeriesStore;
         }
 
 
@@ -120,7 +123,20 @@ namespace BTech.Services.Implementations
                 admission.UpdatedAt = now;
                 admission.Remarks = request?.Remarks;
                 if (string.IsNullOrWhiteSpace(admission.AdmissionNo))
-                    admission.AdmissionNo = BuildAdmissionNumber(admission.AdmissionId, now);
+                {
+                    var seriesCollegeId = _numberSeriesStore != null
+                        ? await _context.Database.GetDbConnection().ExecuteScalarAsync<long?>(
+                            "SELECT AcademicCollegeId FROM studentadmissions WHERE AdmissionId=@admissionId",
+                            new { admissionId },
+                            transaction.GetDbTransaction())
+                        : null;
+                    var generatedAdmissionNo = _numberSeriesStore != null && seriesCollegeId.HasValue
+                        ? await _numberSeriesStore.TryGenerateNextNumberAsync(seriesCollegeId.Value, "student-admission", CancellationToken.None)
+                        : null;
+                    admission.AdmissionNo = !string.IsNullOrWhiteSpace(generatedAdmissionNo)
+                        ? generatedAdmissionNo
+                        : BuildAdmissionNumber(admission.AdmissionId, now);
+                }
                 admission.AdmissionDate ??= now.Date;
 
                 _context.AdmissionStatusHistories.Add(new AdmissionStatusHistory
