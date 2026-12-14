@@ -120,4 +120,55 @@ public sealed class CollegeGlobalSettingsController : ControllerBase
         Run("Update fee policy", collegeId, async (resolvedCollege, actorId, ct) =>
             await _store.SaveFeePolicyAsync(resolvedCollege, actorId, request, ct),
         cancellationToken);
+
+    [HttpGet("promotion-policy")]
+    public Task<IActionResult> GetPromotionPolicy([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get promotion policy", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetPromotionPolicyAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpPut("promotion-policy")]
+    public Task<IActionResult> SavePromotionPolicy(
+        [FromBody] PromotionPolicyUpdateRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update promotion policy", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SavePromotionPolicyAsync(resolvedCollege, actorId, request, ct),
+        cancellationToken);
+
+    [HttpGet("hall-ticket-policy")]
+    public Task<IActionResult> GetHallTicketPolicy([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get hall ticket policy", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetHallTicketPolicyAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpPut("hall-ticket-policy")]
+    public Task<IActionResult> SaveHallTicketPolicy(
+        [FromBody] HallTicketPolicyUpdateRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update hall ticket policy", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveHallTicketPolicyAsync(resolvedCollege, actorId, request, ct),
+        cancellationToken);
+
+    [HttpGet("notification-policy")]
+    public Task<IActionResult> GetNotificationPolicy([FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Get notification policy", collegeId, async (resolvedCollege, _, ct) =>
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await _store.GetNotificationPolicyAsync(resolvedCollege, ct);
+        }, cancellationToken);
+
+    [HttpPut("notification-policy")]
+    public Task<IActionResult> SaveNotificationPolicy(
+        [FromBody] NotificationPolicyUpdateRequest request,
+        [FromQuery] long? collegeId = null,
+        CancellationToken cancellationToken = default) =>
+        Run("Update notification policy", collegeId, async (resolvedCollege, actorId, ct) =>
+            await _store.SaveNotificationPolicyAsync(resolvedCollege, actorId, request, ct),
+        cancellationToken);
 }
