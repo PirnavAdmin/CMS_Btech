@@ -185,7 +185,16 @@
   .librarian-attendance__intro .librarian-attendance__summary article:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
 }
 
-/* Keep the title action at the far right and place the compact totals beneath it. */
-#root .librarian-shell .librarian-attendance__intro { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 8px; }
+/* Keep the page title and compact monthly totals aligned without forcing a full-width second row. */
+#root .librarian-shell .librarian-attendance__intro {
+  grid-template-columns: minmax(220px, .72fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 14px;
+}
 #root .librarian-shell .librarian-attendance__intro > .erp-page-header { grid-column: 1; width: 100%; align-items: flex-start; }
-#root .librarian-shell .librarian-attendance__intro > .librarian-attendance__summary { grid-column: 1; width: 100%; }
+#root .librarian-shell .librarian-attendance__intro > .librarian-attendance__summary { grid-column: 2; width: 100%; }
+@media (max-width: 1100px) {
+  #root .librarian-shell .librarian-attendance__intro { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 8px; }
+  #root .librarian-shell .librarian-attendance__intro > .erp-page-header,
+  #root .librarian-shell .librarian-attendance__intro > .librarian-attendance__summary { grid-column: 1; }
+}

@@ -1472,6 +1472,128 @@
   #root .librarian-shell .librarian-stock-metrics article:nth-child(5n) { border-right: 0; }
   #root .librarian-shell .librarian-stock-metrics article:nth-child(n + 6) { border-top: 1px solid var(--border); }
 }
+/* Keep the portal header and category dropdowns on a shared, predictable grid. */
+#root .librarian-shell .sidebar-brand {
+  min-height: 64px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+}
+#root .librarian-shell .librarian-navigation .librarian-nav-toggle {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 12px);
+  min-height: 44px;
+  margin: 0 6px 3px;
+  padding: 5px 10px;
+  text-align: left;
+}
+#root .librarian-shell .librarian-nav-toggle__identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+#root .librarian-shell .librarian-nav-toggle__identity > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root .librarian-shell .librarian-nav-toggle .librarian-nav-icon--group {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+#root .librarian-shell .librarian-nav-toggle .librarian-nav-icon--group > .reference-nav-icon,
+#root .librarian-shell .librarian-nav-toggle .librarian-nav-icon--group > .reference-nav-icon--sprite {
+  width: 24px;
+  height: 24px;
+}
+#root .librarian-shell .librarian-nav-toggle > .librarian-nav-toggle__chevron {
+  display: block;
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  transition: transform .18s ease;
+}
+#root .librarian-shell .librarian-nav-toggle[aria-expanded="true"] > .librarian-nav-toggle__chevron { transform: rotate(180deg); }
+#root .librarian-shell .librarian-nav-toggle.is-current .librarian-nav-icon--group {
+  border-color: color-mix(in srgb, var(--text-on-brand) 30%, var(--brand-solid));
+  background: color-mix(in srgb, var(--surface) 18%, var(--brand-solid));
+}
+#root .librarian-shell .dashboard-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+}
+#root .librarian-shell .dashboard-header .global-search {
+  flex: 1 1 520px;
+  width: auto;
+  min-width: 180px;
+  max-width: 760px;
+  margin-right: auto;
+}
+#root .librarian-shell .dashboard-header__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+#root .librarian-shell .faculty-account-menu { flex: 0 0 auto; }
+#root .librarian-shell .portal-notification-link { position: relative; }
+#root .librarian-shell .librarian-notification-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  min-width: 17px;
+  height: 17px;
+  box-sizing: border-box;
+  place-items: center;
+  padding: 0 4px;
+  border: 2px solid var(--header-bg);
+  border-radius: 999px;
+  background: #c84343;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1181px) {
+  #root .librarian-shell .librarian-stock-metrics { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+}
+@media (min-width: 951px) and (max-width: 1180px) {
+  #root .librarian-shell .librarian-stock-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #root .librarian-shell .librarian-stock-metrics article:nth-child(5n) { border-right: 0; }
+  #root .librarian-shell .librarian-stock-metrics article:nth-child(n + 6) { border-top: 1px solid var(--border); }
+}
+#root .librarian-shell .sidebar.is-collapsed .librarian-navigation .librarian-nav-toggle {
+  justify-content: center;
+  width: 46px;
+  min-height: 42px;
+  margin-inline: auto;
+  padding: 5px;
+}
+#root .librarian-shell .sidebar.is-collapsed .librarian-nav-toggle__identity > span:last-child,
+#root .librarian-shell .sidebar.is-collapsed .librarian-nav-toggle__chevron { display: none; }
+#root .librarian-shell .sidebar.is-collapsed .librarian-nav-toggle .librarian-nav-icon--group { flex-basis: 30px; }
+@media (max-width: 700px) {
+  #root .librarian-shell .dashboard-header { gap: 8px; padding-inline: 10px; }
+  #root .librarian-shell .dashboard-header .global-search { flex-basis: 120px; min-width: 0; }
+  #root .librarian-shell .dashboard-header__actions { gap: 6px; }
+  #root .librarian-shell .librarian-nav-toggle { padding-inline: 8px; }
+}
 #root .librarian-shell .librarian-student-directory-table td:nth-child(8) > button,
 #root .librarian-shell .librarian-student-directory-table td:nth-child(8) > select {
   box-sizing: border-box; width: 100%; min-width: 88px; height: 32px; min-height: 32px;

@@ -8,6 +8,7 @@ import { SettingsConfiguration } from './pages/settings/SettingsConfiguration.js
 import { PlatformSettings } from './pages/settings/GlobalSettings.jsx'
 import { NumberSeriesManagement, NumberSeriesEdit } from './pages/settings/NumberSeriesManagement.jsx'
 import CollegePolicySettings from './pages/settings/CollegePolicySettings.jsx'
+import CollegeBrandingSettings from './pages/settings/CollegeBrandingSettings.jsx'
 import CollegeExamPolicySettings from './pages/settings/CollegeExamPolicySettings.jsx'
 import CollegeFeePolicySettings from './pages/settings/CollegeFeePolicySettings.jsx'
 import CollegePromotionPolicySettings from './pages/settings/CollegePromotionPolicySettings.jsx'
@@ -264,6 +265,7 @@ export default function App() {
               <Route path="/settings/promotion-policy" element={<CollegePromotionPolicySettings />} />
               <Route path="/settings/hall-ticket-policy" element={<CollegeHallTicketPolicySettings />} />
               <Route path="/settings/notification-policy" element={<CollegeNotificationPolicySettings />} />
+              <Route path="/settings/branding" element={<CollegeBrandingSettings />} />
 
               {/* Faculty demo module */}
               <Route path="/faculty/*" element={<FacultyManagement />} />
