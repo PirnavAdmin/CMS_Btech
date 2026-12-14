@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="card" x1="17" y1="9" x2="79" y2="87" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF"/><stop offset="1" stop-color="#DDE8FF"/></linearGradient>
+    <linearGradient id="person" x1="31" y1="25" x2="61" y2="69" gradientUnits="userSpaceOnUse"><stop stop-color="#FBD16F"/><stop offset="1" stop-color="#EB8D32"/></linearGradient>
+    <linearGradient id="base" x1="24" y1="72" x2="69" y2="91" gradientUnits="userSpaceOnUse"><stop stop-color="#7963E7"/><stop offset="1" stop-color="#4534A6"/></linearGradient>
+    <filter id="shadow" x="8" y="4" width="84" height="96" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#23235D" flood-opacity=".25"/></filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <path d="M21 12h54a8 8 0 0 1 8 8v55a8 8 0 0 1-8 8H21a8 8 0 0 1-8-8V20a8 8 0 0 1 8-8Z" fill="url(#card)" stroke="#5B54BA" stroke-width="3"/>
+    <path d="M13 24h70" stroke="#8171E8" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="48" cy="42" r="13" fill="url(#person)" stroke="#C66B30" stroke-width="2"/>
+    <path d="M26 75c1-13 10-21 22-21s21 8 22 21" fill="url(#person)" stroke="#C66B30" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M30 83h36a8 8 0 0 1 8 8H22a8 8 0 0 1 8-8Z" fill="url(#base)" stroke="#3F3297" stroke-width="3"/>
+    <path d="M34 42c2-2 4-3 7-3m14 0c3 0 5 1 7 3" stroke="#FFF1CC" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+  </g>
+</svg>

@@ -3,7 +3,7 @@ import GlobalSettings from '../settings/GlobalSettings.jsx'
 import { showWarning as toastImports_showWarning } from '../../utils/toast'
 import useToastStateImports_default from '../../hooks/useToastState'
 import { useEffect as reactImports_useEffect, useRef as reactImports_useRef, useState as reactImports_useState } from 'react'
-import { FiEdit2, FiMail, FiMapPin, FiPhone, FiShield, FiUser, FiX } from 'react-icons/fi'
+import { FiEdit2, FiLogOut, FiMail, FiMapPin, FiPhone, FiShield, FiUser, FiX } from 'react-icons/fi'
 import DashboardLayoutImports_default from '../../layouts/DashboardLayout'
 import { API_BASE_URL as apiEndpointsImports_API_BASE_URL, lookupIndianPincode as apiEndpointsImports_lookupIndianPincode, profileApi as apiEndpointsImports_profileApi } from '../../api/apiEndpoints'
 import { getDepartments as collegeApiImports_getDepartments } from '../../auth/collegeApi'
@@ -97,7 +97,7 @@ function DetailSection({ icon: Icon, title, children, className = '' }) { return
 function Detail({ label, value, wide = false }) { const email = label === 'Email Address'; return <div className={`${wide ? 'profile-detail wide' : 'profile-detail'}${email ? ' profile-detail-email' : ''}`}><span>{label}</span><strong title={display(value)}>{display(value)}</strong></div> }
 function AddressCard({ title, houseNumber, address, city, district, state, pincode }) { return <article className="profile-address-card"><header><FiMapPin/><h3>{title}</h3></header><dl className="profile-address-primary"><div><dt>House No</dt><dd>{display(houseNumber)}</dd></div><div><dt>Address</dt><dd>{display(address)}</dd></div></dl><dl><div><dt>City / Block</dt><dd>{display(city)}</dd></div><div><dt>District</dt><dd>{display(district)}</dd></div><div><dt>State</dt><dd>{display(state)}</dd></div><div><dt>PIN Code</dt><dd>{display(pincode)}</dd></div></dl></article> }
 
-function MyProfile({ layout: Layout = DashboardLayout } = {}) {
+function MyProfile({ layout: Layout = DashboardLayout, showLogout = false } = {}) {
   const [queryParams] = useSearchParams()
   const navigate = useNavigate()
   const forceProfileSetup = queryParams.get('setup') === '1' || queryParams.get('profileSetup') === '1'
@@ -222,7 +222,7 @@ function MyProfile({ layout: Layout = DashboardLayout } = {}) {
   if (!profile) return <Layout title="My Profile"><main className="profile-page" data-export-record><div className="profile-state error"><section className="profile-error-card" role="alert"><h2>Profile unavailable</h2><p>{feedback?.message || 'Unable to load profile information.'}</p><button type="button" className="profile-button" onClick={loadProfile}>Try Again</button></section></div></main></Layout>
 
   return <Layout title="My Profile"><main className="profile-page" data-export-record>
-    <header className="profile-heading"><div><p className="profile-eyebrow">{isStudent ? 'Student dashboard' : 'Account'}</p><h1>My Profile</h1><p>{isStudent ? 'View your personal details and current academic information.' : 'Review your saved identity and account information.'}</p></div>{mandatorySetup ? <button type="button" className="profile-button profile-setup-logout" onClick={logout}>Log out</button> : <button type="button" className="profile-button" onClick={openEdit}><FiEdit2 className="module-action-icon module-action-icon--edit" /> Edit Profile</button>}</header>
+    <header className="profile-heading"><div><p className="profile-eyebrow">{isStudent ? 'Student dashboard' : 'Account'}</p><h1>My Profile</h1><p>{isStudent ? 'View your personal details and current academic information.' : 'Review your saved identity and account information.'}</p></div>{mandatorySetup ? <button type="button" className="profile-button profile-setup-logout" onClick={logout}>Log out</button> : <div className="profile-heading__actions">{showLogout && <button type="button" className="profile-button secondary profile-signout" onClick={logout}><FiLogOut aria-hidden="true" /> Sign out</button>}<button type="button" className="profile-button" onClick={openEdit}><FiEdit2 className="module-action-icon module-action-icon--edit" /> Edit Profile</button></div>}</header>
     {mandatorySetup && <div className="profile-feedback" role="status">Complete your profile setup to continue. Your college, department, role, and permissions remain managed by your administrator.</div>}
     {feedback && <div className={`profile-feedback ${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>{feedback.message}</div>}
     <section className="profile-overview">
