@@ -1176,7 +1176,7 @@
   .librarian-page-intro--with-summary > .librarian-faculty-summary { grid-column: 1; }
 }
 
-/* Stock verification has nine totals, arranged compactly in a three-by-three grid. */
+/* Stock verification keeps its nine compact totals together in one desktop strip. */
 .librarian-shell .librarian-records-page:has(.librarian-stock-overview) {
   grid-template-columns: minmax(230px, .8fr) minmax(0, 2fr);
   align-items: center;
@@ -1190,14 +1190,350 @@
 .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-page-intro > .librarian-inventory-summary article span { gap: 6px; font-size: 10.5px; line-height: 1.2; }
 .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-page-intro > .librarian-inventory-summary article span svg { width: 14px; height: 14px; flex: 0 0 14px; }
 .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-page-intro > .librarian-inventory-summary article strong { font-size: 18px; line-height: 1.1; }
-.librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-card > .librarian-inventory-summary { grid-column: 1 / -1; grid-row: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-card > .librarian-inventory-summary { grid-column: 1 / -1; grid-row: auto; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 0; margin: 0; }
 .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-card > .librarian-inventory-summary article { min-height: 56px; gap: 3px; padding: 8px 10px; }
 .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-card > .librarian-inventory-summary article span { gap: 6px; font-size: 10px; line-height: 1.15; }
 .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-card > .librarian-inventory-summary article strong { font-size: 17px; line-height: 1.05; }
 .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-card > :not(.librarian-inventory-summary) { grid-column: 1 / -1; }
+
+/* Compact admin-inspired workspace rhythm and filter disclosure. */
+#root .librarian-shell .portal-workspace { gap: 12px; padding: 16px 22px 24px; }
+#root .librarian-shell .librarian-records-page { gap: 10px; }
+#root .librarian-shell .librarian-card { border-radius: 10px; box-shadow: var(--shadow-sm); }
+#root .librarian-shell .librarian-toolbar { display: grid; gap: 0; justify-content: stretch; padding: 10px 12px; }
+.librarian-toolbar__search-row { display: flex; align-items: center; gap: 8px; }
+.librarian-toolbar__search-row .librarian-search-field { flex: 1 1 360px; min-width: 0; }
+.librarian-filters-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.librarian-filters-trigger:hover, .librarian-filters-trigger[aria-expanded="true"] { border-color: var(--brand-solid); color: var(--brand); background: var(--surface-hover); }
+.librarian-filters-trigger > svg { width: 14px; height: 14px; }
+.librarian-filters-trigger > svg:last-child { transition: transform .18s ease; }
+.librarian-filters-trigger > svg:last-child.is-open { transform: rotate(180deg); }
+.librarian-filters-panel { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding-top: 10px; }
+.librarian-filters-panel[hidden] { display: none; }
+.librarian-filters-panel .librarian-filter-field { flex: 0 1 220px; min-width: min(100%, 190px); }
+.librarian-filters-panel select { min-width: 0; }
+@media (max-width: 640px) {
+  #root .librarian-shell .portal-workspace { padding: 12px 12px 20px; }
+  .librarian-toolbar__search-row { align-items: stretch; }
+  .librarian-filters-panel { align-items: stretch; }
+  .librarian-filters-panel .librarian-filter-field { flex: 1 1 100%; }
+}
+
+/* Final compact directory rhythm; keep single filters and record actions visible. */
+#root .librarian-shell .portal-workspace { gap: 9px; padding: 10px 16px 20px; }
+#root .librarian-shell .librarian-records-page { gap: 8px; }
+#root .librarian-shell .librarian-page-intro--with-summary { column-gap: 12px; row-gap: 7px; }
+#root .librarian-shell .librarian-card { border-radius: 9px; }
+#root .librarian-shell .librarian-toolbar { padding: 8px 10px; }
+.librarian-toolbar__search-row { flex-wrap: wrap; justify-content: flex-start; }
+.librarian-toolbar__search-row .librarian-search-field { flex: 1 1 320px; }
+.librarian-toolbar__single-filter { flex: 0 1 210px; }
+.librarian-toolbar__single-filter .librarian-filter-field { min-width: 0; width: 100%; }
+.librarian-toolbar-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 7px; margin-left: auto; }
+.librarian-toolbar-actions .librarian-primary-button,
+.librarian-toolbar-actions .librarian-secondary-button { white-space: nowrap; }
+.librarian-local-table table { table-layout: auto !important; }
+.librarian-local-table th { white-space: normal; }
+.librarian-local-table td { overflow-wrap: anywhere; }
+.librarian-borrow-limit-input { box-sizing: border-box; width: 64px; min-width: 56px; height: 32px; padding: 4px 6px; font-variant-numeric: tabular-nums; }
+.librarian-faculty-directory-table table { min-width: 760px; }
+.librarian-faculty-directory-table th:nth-child(1) { width: 28%; }
+.librarian-faculty-directory-table th:nth-child(2) { width: 22%; }
+.librarian-faculty-directory-table th:nth-child(3) { width: 20%; }
+.librarian-faculty-directory-table th:nth-child(4) { width: 12%; }
+.librarian-faculty-directory-table th:nth-child(5) { width: 18%; }
+.librarian-faculty-directory-table .librarian-faculty-actions { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  #root .librarian-shell .portal-workspace { padding: 10px 10px 16px; }
+  .librarian-toolbar__search-row { align-items: stretch; }
+  .librarian-toolbar__single-filter { flex: 1 1 100%; }
+  .librarian-toolbar-actions { margin-left: 0; }
+}
+
+/* Match the admin navigation: quiet links, one clear active row, themed icons. */
+#root .librarian-shell .librarian-navigation .sidebar-link {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+#root .librarian-shell .librarian-navigation .sidebar-link:hover {
+  border-color: transparent;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+#root .librarian-shell .librarian-navigation .sidebar-link.active {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+#root .librarian-shell .librarian-navigation .librarian-nav-toggle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 10px;
+  letter-spacing: .07em;
+}
+#root .librarian-shell .librarian-navigation .librarian-nav-toggle:hover { background: var(--surface-hover); color: var(--text-primary); }
+#root .librarian-shell .librarian-navigation .librarian-nav-toggle.is-current {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+#root .librarian-shell .librarian-navigation .librarian-nav-icon {
+  border-color: color-mix(in srgb,var(--brand) 22%, var(--border));
+  background: linear-gradient(145deg,color-mix(in srgb,var(--brand) 12%,var(--surface)),color-mix(in srgb,var(--brand) 23%,var(--surface)));
+  color: var(--brand);
+  box-shadow: 0 3px 7px color-mix(in srgb,var(--brand) 14%,transparent), inset 0 1px 0 rgba(255,255,255,.5);
+  animation: librarian-screen-icon-float 4.2s ease-in-out infinite;
+}
+#root .librarian-shell .librarian-navigation .librarian-nav-items > .sidebar-link:nth-child(2) .librarian-nav-icon { animation-delay: .35s; }
+#root .librarian-shell .librarian-navigation .librarian-nav-items > .sidebar-link:nth-child(3) .librarian-nav-icon { animation-delay: .7s; }
+#root .librarian-shell .librarian-navigation .librarian-nav-items > .sidebar-link:nth-child(4) .librarian-nav-icon { animation-delay: 1.05s; }
+#root .librarian-shell .librarian-navigation .librarian-nav-items > .sidebar-link:nth-child(5) .librarian-nav-icon { animation-delay: 1.4s; }
+#root .librarian-shell .librarian-navigation .librarian-nav-icon svg { color: currentColor; }
+#root .librarian-shell .librarian-navigation .sidebar-link.active .librarian-nav-icon {
+  border-color: rgba(255,255,255,.25);
+  background: color-mix(in srgb,var(--text-on-brand) 17%,var(--brand-solid));
+  color: var(--text-on-brand);
+}
+#root .librarian-shell .librarian-navigation .librarian-nav-group--main .librarian-nav-icon { background: var(--brand-solid); color: var(--text-on-brand); }
+
+/* Align totals as quiet, even cards like the admin summary strip. */
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-inventory-summary,
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary { align-self: stretch; }
+#root .librarian-shell .librarian-inventory-summary article {
+  min-width: 0;
+  min-height: 62px;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  box-shadow: none;
+}
+#root .librarian-shell .librarian-inventory-summary article > span { min-width: 0; gap: 7px; line-height: 1.2; }
+#root .librarian-shell .librarian-inventory-summary article > span > svg {
+  box-sizing: border-box;
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  filter: none;
+  transform: none;
+}
+#root .librarian-shell .librarian-inventory-summary article strong { font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#root .librarian-shell .librarian-inventory-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  width: fit-content;
+  max-width: 100%;
+  justify-self: end;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+#root .librarian-shell .librarian-inventory-summary article {
+  display: flex;
+  min-height: 50px;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+}
+#root .librarian-shell .librarian-inventory-summary article:last-child { border-right: 0; }
+#root .librarian-shell .librarian-inventory-summary article > span { justify-content: center; color: var(--text-secondary); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+#root .librarian-shell .librarian-inventory-summary article > span > svg { display: none; }
+#root .librarian-shell .librarian-inventory-summary article strong { color: var(--text-primary); font-size: 17px; }
+#root .librarian-shell .librarian-navigation .librarian-nav-icon {
+  box-sizing: border-box;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: librarian-screen-icon-float 3.4s ease-in-out infinite;
+}
+#root .librarian-shell .librarian-navigation .librarian-nav-icon > .reference-nav-icon { width: 20px; height: 20px; }
+#root .librarian-shell .librarian-navigation .sidebar-link.active .librarian-nav-icon,
+#root .librarian-shell .librarian-navigation .librarian-nav-group--main .librarian-nav-icon { border: 0; background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  #root .librarian-shell .librarian-navigation .librarian-nav-icon { animation: none; }
+}
 @media (max-width: 1000px) {
   .librarian-shell .librarian-records-page:has(.librarian-stock-overview) { grid-template-columns: minmax(0, 1fr); }
   .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-page-intro > .librarian-inventory-summary,
   .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-card > .librarian-inventory-summary { grid-column: 1; grid-row: auto; }
   .librarian-shell .librarian-records-page:has(.librarian-stock-overview) > .librarian-page-intro { grid-column: 1; grid-row: auto; }
 }
+
+/* Keep summary strips compact and action controls level across librarian pages. */
+#root .librarian-shell .librarian-refresh-button { min-height: 32px; gap: 6px; padding: 6px 9px; border-radius: 8px; font-size: 11px; }
+#root .librarian-shell .librarian-refresh-button svg { width: 14px; height: 14px; }
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-inventory-summary article { min-height: 46px; padding: 6px 8px; gap: 3px; }
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-inventory-summary article strong { font-size: 16px; }
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 0;
+  overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
+}
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary .librarian-faculty-stat {
+  min-width: 0; min-height: 46px; height: 46px; gap: 7px; padding: 5px 8px;
+  border: 0; border-right: 1px solid var(--border); border-radius: 0; background: transparent;
+}
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary .librarian-faculty-stat:last-child { border-right: 0; }
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary .librarian-faculty-stat__icon { width: 25px; height: 25px; flex-basis: 25px; border-radius: 6px; }
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary .librarian-faculty-stat__icon svg { width: 14px; height: 14px; }
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary .librarian-faculty-stat__copy { gap: 4px; }
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary .librarian-faculty-stat__label { font-size: 9px; }
+#root .librarian-shell .librarian-page-intro--with-summary > .librarian-faculty-summary .librarian-faculty-stat__value { font-size: 16px; }
+#root .librarian-shell .librarian-faculty-actions { flex-wrap: nowrap !important; align-items: center; gap: 5px; }
+#root .librarian-shell .librarian-faculty-actions .librarian-primary-button,
+#root .librarian-shell .librarian-faculty-actions .librarian-secondary-button,
+#root .librarian-shell .librarian-faculty-actions .librarian-membership-select,
+#root .librarian-shell .librarian-faculty-actions .librarian-icon-button {
+  box-sizing: border-box; min-height: 32px; height: 32px; align-self: center; border-radius: 7px;
+}
+#root .librarian-shell .librarian-faculty-actions .librarian-primary-button,
+#root .librarian-shell .librarian-faculty-actions .librarian-secondary-button { padding: 4px 8px; font-size: 11px; }
+#root .librarian-shell .librarian-faculty-actions .librarian-membership-select { min-width: 104px; padding: 4px 7px; font-size: 11px; }
+#root .librarian-shell .librarian-faculty-actions .librarian-icon-button { width: 32px; padding: 0; }
+
+/* Stock verification now follows the same predictable vertical flow as other pages. */
+#root .librarian-shell .librarian-records-page:has(.librarian-stock-overview) {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 10px;
+}
+#root .librarian-shell .librarian-records-page:has(.librarian-stock-overview) .librarian-card {
+  display: block; min-width: 0;
+}
+#root .librarian-shell .librarian-stock-overview {
+  min-height: 56px; gap: 12px; margin: 0; padding: 9px 12px;
+  border-color: var(--border); border-radius: 9px; background: var(--surface); box-shadow: none;
+}
+#root .librarian-shell .librarian-stock-overview > div { display: flex; align-items: center; gap: 10px; }
+#root .librarian-shell .librarian-stock-overview > div > span { color: var(--text-secondary); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+#root .librarian-shell .librarian-stock-overview strong { color: var(--text-primary); font-size: 17px; line-height: 1.2; }
+#root .librarian-shell .librarian-stock-overview .librarian-primary-button { min-height: 34px; padding: 6px 10px; font-size: 11px; }
+#root .librarian-shell .librarian-stock-metrics {
+  display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); width: 100%; max-width: none;
+  justify-self: stretch; gap: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
+}
+#root .librarian-shell .librarian-stock-metrics article {
+  display: flex; min-width: 0; min-height: 54px; flex-direction: column-reverse; align-items: center; justify-content: center;
+  gap: 3px; padding: 5px 4px; border: 0; border-right: 1px solid var(--border); border-radius: 0;
+  background: transparent; text-align: center;
+}
+#root .librarian-shell .librarian-stock-metrics article:last-child { border-right: 0; }
+#root .librarian-shell .librarian-stock-metrics article > span { justify-content: center; color: var(--text-secondary); font-size: 9px; line-height: 1.15; text-transform: uppercase; text-wrap: balance; }
+#root .librarian-shell .librarian-stock-metrics article > span > svg { display: none; }
+#root .librarian-shell .librarian-stock-metrics article > strong { align-self: center; font-size: 16px; }
+#root .librarian-shell .librarian-inventory-catalog { min-width: 0; margin-top: 0; padding: 0; overflow: hidden; border-radius: 9px; }
+#root .librarian-shell .librarian-inventory-catalog > h2 { margin: 0; padding: 11px 13px; border-bottom: 1px solid var(--border); font-size: 14px; }
+
+/* Animated, distinct icons stay visible in every sidebar state. */
+#root .librarian-shell .librarian-navigation .librarian-nav-icon {
+  border: 1px solid color-mix(in srgb, var(--brand) 20%, var(--border));
+  border-radius: 7px; background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--brand) 15%, transparent);
+  animation: librarian-sidebar-icon-3d 3.4s ease-in-out infinite;
+}
+#root .librarian-shell .librarian-navigation .sidebar-link:nth-of-type(3n) .librarian-nav-icon { animation-delay: .4s; }
+#root .librarian-shell .librarian-navigation .sidebar-link:nth-of-type(3n + 1) .librarian-nav-icon { animation-delay: .8s; }
+#root .librarian-shell .librarian-navigation .librarian-nav-icon > .reference-nav-icon { width: 26px; height: 26px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(42,35,20,.18)); }
+#root .librarian-shell .librarian-navigation .librarian-nav-icon > .reference-nav-icon--sprite { width: 26px; height: 26px; background-size: 300% 200%; }
+#root .librarian-shell .librarian-navigation .librarian-nav-icon > svg { display: none; }
+#root .librarian-shell .librarian-navigation .sidebar-link.active .librarian-nav-icon,
+#root .librarian-shell .librarian-navigation .librarian-nav-group--main .librarian-nav-icon {
+  border-color: color-mix(in srgb, var(--text-on-brand) 28%, var(--brand-solid));
+  background: color-mix(in srgb, var(--brand-solid) 15%, var(--surface));
+}
+@keyframes librarian-sidebar-icon-3d {
+  0%, 100% { transform: perspective(100px) translateY(0) rotateX(5deg) rotateY(-8deg); }
+  50% { transform: perspective(100px) translateY(-3px) rotateX(-5deg) rotateY(8deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .librarian-shell .librarian-navigation .librarian-nav-icon { animation: none; }
+}
+@media (max-width: 700px) {
+  #root .librarian-shell .librarian-stock-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #root .librarian-shell .librarian-stock-metrics article:nth-child(3n) { border-right: 0; }
+  #root .librarian-shell .librarian-stock-metrics article:nth-child(n + 4) { border-top: 1px solid var(--border); }
+}
+@media (min-width: 701px) and (max-width: 950px) {
+  #root .librarian-shell .librarian-stock-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #root .librarian-shell .librarian-stock-metrics article:nth-child(5n) { border-right: 0; }
+  #root .librarian-shell .librarian-stock-metrics article:nth-child(n + 6) { border-top: 1px solid var(--border); }
+}
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > button,
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > select {
+  box-sizing: border-box; width: 100%; min-width: 88px; height: 32px; min-height: 32px;
+  margin: 0; padding: 4px 7px; vertical-align: middle; border-radius: 7px; font-size: 10px;
+}
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > button { justify-content: center; white-space: nowrap; }
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > select { text-align: center; }
+
+/* Shared page actions sit in the same top-right position on every record screen. */
+#root .librarian-shell .librarian-content-heading { width: 100%; min-width: 0; }
+#root .librarian-shell .librarian-content-heading__actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; margin-left: auto; }
+#root .librarian-shell .erp-page-header__right { justify-content: flex-end; }
+#root .librarian-shell .erp-page-header__actions { justify-content: flex-end; }
+#root .librarian-shell .librarian-refresh-button { white-space: nowrap; }
+/* Keep the college identity legible in the sidebar at both expanded and compact widths. */
+#root .librarian-shell .sidebar-brand { gap: 10px; padding-inline: 12px; }
+#root .librarian-shell .sidebar-brand__copy { flex: 1 1 auto; min-width: 0; }
+#root .librarian-shell .sidebar-brand__copy strong { display: -webkit-box; overflow: hidden; max-width: 100%; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: 10px; line-height: 1.2; font-weight: 760; }
+#root .librarian-shell .sidebar-brand__copy .sidebar-brand__subtitle { display: block; margin-top: 3px; font-size: 9px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+#root .librarian-shell .sidebar-brand__copy .sidebar-brand__subtitle { letter-spacing: .04em; }
+#root .librarian-shell .sidebar-brand__mark { flex: 0 0 42px; width: 42px; height: 42px; border-radius: 12px; }
+#root .librarian-shell .sidebar-brand__mark svg { width: 23px; height: 23px; }
+
+/* A single, centered action group prevents faculty controls from drifting by row. */
+#root .librarian-shell .librarian-faculty-directory-table table { width: 100%; min-width: 980px; table-layout: fixed; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(1),
+#root .librarian-shell .librarian-faculty-directory-table td:nth-child(1) { width: 22% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(2),
+#root .librarian-shell .librarian-faculty-directory-table td:nth-child(2) { width: 20% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(3),
+#root .librarian-shell .librarian-faculty-directory-table td:nth-child(3) { width: 22% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(4),
+#root .librarian-shell .librarian-faculty-directory-table td:nth-child(4) { width: 14% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(5),
+#root .librarian-shell .librarian-faculty-directory-table td:nth-child(5) { width: 22% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(5),
+#root .librarian-shell .librarian-faculty-directory-table td:nth-child(5) { text-align: center !important; }
+#root .librarian-shell .librarian-faculty-actions { display: flex; width: 100%; flex-wrap: nowrap !important; align-items: center; justify-content: center; gap: 6px; }
+#root .librarian-shell .librarian-faculty-actions > .librarian-primary-button,
+#root .librarian-shell .librarian-faculty-actions > .librarian-secondary-button { min-width: 112px; height: 32px; justify-content: center; }
+#root .librarian-shell .librarian-faculty-actions > .librarian-primary-button { min-width: 112px; height: 32px; justify-content: center; }
+#root .librarian-shell .librarian-faculty-actions > .librarian-membership-select { box-sizing: border-box; width: 112px; min-width: 112px; height: 32px; }
+#root .librarian-shell .librarian-faculty-actions > .librarian-icon-button { flex: 0 0 32px; width: 32px; height: 32px; }
+
+/* Treat the profile as an account workspace, with clear identity and safe account actions. */
+#root .librarian-shell .librarian-profile-workspace { min-width: 0; }
+#root .librarian-shell .librarian-profile-workspace .profile-page { max-width: 1180px; margin-inline: auto; padding: 0; }
+#root .librarian-shell .librarian-profile-workspace .profile-heading { align-items: center; gap: 16px; margin: 0 0 14px; }
+#root .librarian-shell .librarian-profile-workspace .profile-heading__actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+#root .librarian-shell .librarian-profile-workspace .profile-signout { display: inline-flex; align-items: center; gap: 7px; }
+#root .librarian-shell .librarian-profile-workspace .profile-overview,
+#root .librarian-shell .librarian-profile-workspace .profile-details-card { border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); }
+#root .librarian-shell .librarian-profile-workspace .profile-overview { gap: 18px; padding: 18px; background: var(--surface); }
+#root .librarian-shell .librarian-profile-workspace .profile-facts { align-self: stretch; }
+#root .librarian-shell .librarian-profile-workspace .profile-details-card { margin-top: 12px; padding: 16px; background: var(--surface); }
+#root .librarian-shell .faculty-account-panel .faculty-account-signout { border-top: 1px solid var(--border); color: var(--danger, #b42332); }
+#root .librarian-shell .faculty-account-panel .faculty-account-signout svg { color: inherit; }
+
+/* Keep the refresh action with the current screen breadcrumb, away from global controls. */
+#root .librarian-shell .portal-workspace > .app-breadcrumb { display: flex; width: 100%; align-items: center; }
+#root .librarian-shell .portal-workspace > .app-breadcrumb > .librarian-refresh-button { flex: 0 0 auto; margin-left: auto; }
+@media (max-width: 640px) {
+  #root .librarian-shell .portal-workspace > .app-breadcrumb { flex-wrap: wrap; }
+}
+

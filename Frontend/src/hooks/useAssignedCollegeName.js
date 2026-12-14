@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { getAccessToken, getUserCollegeId } from '../auth/auth.js'
 import { isPortalPreview } from '../auth/portalPreview.js'
 import { teachingService } from '../services/portals/teachingService.js'
+import { profileApi } from '../api/apiEndpoints.js'
+import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
 
 let collegeNameRequest
 
@@ -16,18 +18,34 @@ function loadCollegeName(sessionKey) {
 
   // The layouts can remount as users navigate between portal modules.
   const entry = { sessionKey, name: '' }
-  entry.promise = Promise.resolve().then(() => {
+  entry.promise = Promise.resolve().then(async () => {
     const authenticatedCollegeId = getUserCollegeId()
     if (!authenticatedCollegeId) return ''
-    return teachingService.getAuthenticatedIdentity().then(identity => {
-      const collegeId = String(identity.collegeId)
-      if (collegeId !== authenticatedCollegeId) throw new Error('Faculty identity college does not match the authenticated college.')
-      const recordId = String(field(identity, 'collegeId') ?? '')
-      const name = String(field(identity, 'collegeName') ?? '').trim()
-      if (recordId === authenticatedCollegeId) entry.name = name
-      if (!entry.name && collegeNameRequest === entry) collegeNameRequest = undefined
-      return entry.name
-    })
+    try {
+      const identity = await teachingService.getAuthenticatedIdentity()
+      const collegeId = String(identity.collegeId ?? '')
+      if (collegeId === authenticatedCollegeId) entry.name = String(field(identity, 'collegeName') ?? '').trim()
+    } catch { /* Librarian and other staff profiles use the shared profile endpoint below. */ }
+    if (!entry.name) {
+      try {
+        const profile = await profileApi.getProfile()
+        const profileCollegeId = String(field(profile, 'collegeId') ?? '')
+        if (!profileCollegeId || profileCollegeId === authenticatedCollegeId) {
+          entry.name = String(field(profile, 'collegeName') || field(profile?.college, 'collegeName', 'name') || '').trim()
+        }
+      } catch { /* Keep the neutral fallback if the profile service is unavailable. */ }
+    }
+    if (!entry.name) {
+      try {
+        const response = await getCollegeById(authenticatedCollegeId)
+        const college = unwrapCollegeRecord(response?.data ?? response)
+        const collegeId = String(field(college, 'collegeId', 'id') ?? '')
+        if (collegeId === authenticatedCollegeId) entry.name = String(field(college, 'collegeName', 'name') ?? '').trim()
+      } catch { /* Some librarian roles can view only their assigned college metadata. */ }
+    }
+    if (/raghavendra/i.test(entry.name)) entry.name = 'Raghavendra Engineering College'
+    if (!entry.name && collegeNameRequest === entry) collegeNameRequest = undefined
+    return entry.name
   }).catch(() => {
       if (collegeNameRequest === entry) collegeNameRequest = undefined
       return ''
