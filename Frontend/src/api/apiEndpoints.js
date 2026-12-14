@@ -2,6 +2,7 @@ import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/ac
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
+import { getCampusSelection } from '../utils/campusSelection.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
 import { decodeAccessClaims, getAccessToken, getRefreshToken, getSessionRevision, saveRefreshedSession, signOut } from '../auth/auth'
@@ -18,7 +19,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://taste-thermal-thus-leasing.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://converted-lands-tariff-nose.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -417,8 +418,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
   const activeCollegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
+  const activeCampusId = activeCollegeId ? getCampusSelection(activeCollegeId) : ''
   if (method === 'GET' && !bypassDedupe && !options.signal) {
-    const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${options.headers?.['X-Campus-Id'] ?? ''}`
+    const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${options.headers?.['X-Campus-Id'] ?? activeCampusId ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
@@ -436,6 +438,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       headers: {
         'ngrok-skip-browser-warning': 'true',
         ...(activeCollegeId && !options.headers?.['X-College-Id'] ? { 'X-College-Id': String(activeCollegeId) } : {}),
+        ...(activeCampusId && !options.headers?.['X-Campus-Id'] ? { 'X-Campus-Id': String(activeCampusId) } : {}),
         ...options.headers,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -719,9 +722,22 @@ export const authAccessApi = {
 export async function completeAccountSetup({ loginId, token, newPassword, confirmNewPassword }) {
   // Public one-time-link operation: never attach an old account's session or
   // refresh/sign out another session when an invitation is rejected.
+  const collegeId = new URLSearchParams(globalThis.location?.search).get('collegeId')
+  const headers = { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' }
+  if (collegeId !== null) {
+    if (!/^[1-9]\d*$/.test(collegeId)) {
+      throw new AuthRequestError('This invitation has invalid college information. Ask your administrator to resend it.')
+    }
+    headers['X-College-Id'] = collegeId
+  }
+
   let response
   try {
-    response = await fetch(API_ENDPOINTS.auth.completeAccountSetup, { method: 'POST', headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' }, body: JSON.stringify({ loginId, token, newPassword, confirmNewPassword }) })
+    response = await fetch(API_ENDPOINTS.auth.completeAccountSetup, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ loginId, token, newPassword, confirmNewPassword }),
+    })
   } catch { throw new AuthRequestError('Account setup could not be reached. Check your connection and try again.') }
   const body = await readBody(response)
   const unconfirmed = 'Account activation was not confirmed. Open the latest invitation email or ask your administrator to resend it.'
@@ -2353,16 +2369,4 @@ export const globalSettingsApi = {
     dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), options)),
   saveFeePolicy: async (payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), 'PUT', payload)),
-  getPromotionPolicy: async (collegeId, options = {}) =>
-    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/promotion-policy'), { collegeId }), options)),
-  savePromotionPolicy: async (payload, collegeId) =>
-    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/promotion-policy'), { collegeId }), 'PUT', payload)),
-  getHallTicketPolicy: async (collegeId, options = {}) =>
-    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/hall-ticket-policy'), { collegeId }), options)),
-  saveHallTicketPolicy: async (payload, collegeId) =>
-    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/hall-ticket-policy'), { collegeId }), 'PUT', payload)),
-  getNotificationPolicy: async (collegeId, options = {}) =>
-    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), options)),
-  saveNotificationPolicy: async (payload, collegeId) =>
-    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
 };
