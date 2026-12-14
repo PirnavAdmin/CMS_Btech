@@ -129,6 +129,8 @@ export const allocationPayload = (row, updating = false) => {
   const courseId = requiredNumber(row.courseId, 'Course')
   const branchId = requiredNumber(row.branchId, 'Branch')
   const semesterId = requiredNumber(row.semesterId, 'Semester')
+  const periodsPerWeek = Number(row.weeklyHours ?? row.periodsPerWeek)
+  if (!Number.isSafeInteger(periodsPerWeek) || periodsPerWeek < 1) throw new Error('Periods Per Week must be a positive whole number.')
   return {
     facultyId,
     courseId,
@@ -139,8 +141,8 @@ export const allocationPayload = (row, updating = false) => {
     academicYearId: optionalNumber(row.academicYearId),
     allocationType: row.assignmentType || row.allocationType || 'Subject Faculty',
     isPrimaryFaculty: Boolean(row.isPrimaryFaculty),
+    periodsPerWeek,
     remarks: row.remarks || null,
-    periodsPerWeek: Number(row.weeklyHours) || 0,
     ...(updating ? { status: row.status !== false } : {}),
   }
 }

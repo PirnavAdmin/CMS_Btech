@@ -122,7 +122,11 @@ public sealed class ModulePermissionMiddleware
                 c.Type == ClaimTypes.Role &&
                 string.Equals(CanonicalRoleCode.Normalize(c.Value), "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase));
 
-            if (claimIsSuperAdmin)
+            var multiTenancyEnabled = context.RequestServices?
+                .GetService<Microsoft.Extensions.Options.IOptions<BTech.MultiTenancy.MultiTenancySettings>>()?
+                .Value.Enabled ?? false;
+
+            if (multiTenancyEnabled && claimIsSuperAdmin)
             {
                 activeConnectionString = masterConnections.GetConnectionString();
                 await using var masterConn = await masterConnections.OpenConnectionAsync(context.RequestAborted);
@@ -453,6 +457,7 @@ public sealed class ModulePermissionMiddleware
         };
         if (mapped != null) return mapped;
         if (p.StartsWith("/api/v1/academic-fee-plans", StringComparison.Ordinal)) return "fees";
+        if (p == "/api/v1/admin/users" || p.StartsWith("/api/v1/admin/users/", StringComparison.Ordinal)) return "roles_permissions";
         if (p.Contains("access-governance") || p.StartsWith("/api/roles") || p.Contains("role-permission") || p.Contains("screen-exports/role")) return "roles_permissions";
         if (p.Contains("academic-year")) return "academic_years";
         if (p.Contains("dashboard")) return "dashboard";
@@ -532,6 +537,12 @@ public sealed class ModulePermissionMiddleware
             p.StartsWith("/api/v1/announcements", StringComparison.Ordinal) &&
             (p.EndsWith("/read", StringComparison.Ordinal) || p.EndsWith("/read-all", StringComparison.Ordinal)))
             return "view";
+        if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
+            (p.EndsWith("/resend-invitation", StringComparison.Ordinal) ||
+             p.EndsWith("/resend-registration-email", StringComparison.Ordinal) ||
+             p.EndsWith("/reset-password", StringComparison.Ordinal) ||
+             p.EndsWith("/password-reset", StringComparison.Ordinal)))
+            return "edit";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
             (p.Contains("/search") || p.Contains("/filter") || p.Contains("/summary") || p.Contains("/query") || p.Contains("/list") || p.Contains("/preview") || p.Contains("/validate")))
             return "view";

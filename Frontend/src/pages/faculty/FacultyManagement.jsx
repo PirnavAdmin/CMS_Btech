@@ -6,6 +6,7 @@ import { saveFacultyRecord } from '../../services/facultySaveWorkflow'
 import { useAcademic as useWorkingAcademic } from '../../context/AcademicContext'
 import ReferencePageHeader from '../../components/PageHeader'
 import ReferenceViewDialog from '../../components/ViewDialog'
+import { FacultyDocuments, FacultyRecordDetails, FacultyStatus } from './FacultyRecordDetails'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import * as pageDependency0 from '../../components/SearchableSelect'
 import { facultyDateErrors, joiningDateMinimum } from '../../utils/facultyDates.js'
@@ -41,215 +42,10 @@ import './FacultyManagement.css'
 // FacultyApiPanels screen and private helpers.
 const FacultyApiPanelsScreen = (() => {
 const { ProjectSelect } = pageDependency0
-const { useCallback, useEffect, useRef, useState } = pageDependency1
+const { useEffect, useRef, useState } = pageDependency1
 const facultyService = pageDependency2.default
 const { academicYearApi, branchApi, courseApi, sectionApi, facultyMasterApi } = pageDependency3
-const { FiFileText, FiUploadCloud, FiTrash2, FiClock, FiActivity, FiBriefcase, FiCheck, FiPlus } = pageDependency4
-
-function FacultyDocuments({ facultyId, canEdit = false }) {
-  const [documents, setDocuments] = useState([])
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [file, setFile] = useState(null)
-  const [name, setName] = useState('')
-  const [type, setType] = useState('Certificate')
-  const [pending, setPending] = useState(null)
-
-  const load = useCallback(async () => {
-    setLoading(true); setError('')
-    try {
-      const data = await facultyService.getDocuments(facultyId)
-      setDocuments(Array.isArray(data) ? data : [])
-    } catch (reason) {
-      setError(reason.message)
-    } finally { setLoading(false) }
-  }, [facultyId])
-
-  useEffect(() => { load() }, [load])
-
-  const upload = async event => {
-    event.preventDefault()
-    if (!canEdit || busy || !file) return
-    setBusy(true)
-    setError('')
-    try {
-      await facultyService.uploadDocument(facultyId, file, { DocumentName: name || file.name, DocumentType: type })
-      setFile(null)
-      setName('')
-      await load()
-      event.target.reset()
-    } catch (reason) {
-      setError(reason.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const remove = async id => {
-    if (!canEdit || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await facultyService.deleteDocument(id)
-      setPending(null)
-      await load()
-    } catch (reason) {
-      setError(reason.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="fm-panel fm-docs-panel">
-      <div className="fm-section-bar">
-        <h2><FiFileText /> Uploaded Documents <span className="fm-muted">({documents.length})</span></h2>
-      </div>
-      {error && <p role="alert" className="fm-error">{error} <button type="button" onClick={load}>Retry documents</button></p>}{loading && <p role="status">Loading documents...</p>}
-      <form hidden={!canEdit} className="fm-form-grid fm-doc-upload-grid" onSubmit={upload}>
-        <label>
-          <span>Document Title</span>
-          <input required placeholder="e.g. Master's Degree Certificate" value={name} onChange={e => setName(e.target.value)} />
-        </label>
-        <label>
-          <span>Document Type</span>
-          <ProjectSelect value={type} onChange={e => setType(e.target.value)}>
-            {['Certificate', 'Degree', 'Experience', 'ID Proof', 'Resume', 'Joining Letter', 'Other'].map(opt => (
-              <option key={opt} value={opt}>{opt}</option>
-            ))}
-          </ProjectSelect>
-        </label>
-        <label className="fm-file-label">
-          <span>Select File</span>
-          <input required type="file" onChange={e => setFile(e.target.files?.[0] || null)} />
-        </label>
-        <div className="fm-upload-action">
-          <button type="submit" className="fm-button" disabled={busy || !file}>
-            <FiUploadCloud /> {busy ? 'Uploading...' : 'Upload Document'}
-          </button>
-        </div>
-      </form>
-
-      {documents.length ? (
-        <div className="fm-uploaded-docs-list">
-          {documents.map(row => {
-            const id = row.facultyDocumentId ?? row.documentId ?? row.id
-            const docName = row.documentName ?? row.name ?? 'Faculty Document'
-            const docType = row.documentType ?? row.type ?? 'Document'
-            return (
-              <article className="fm-uploaded-doc-item" key={id}>
-                <div className="fm-doc-leading">
-                  <div className="fm-doc-icon-badge"><FiFileText /></div>
-                  <div>
-                    <strong>{docName}</strong>
-                    <p className="fm-muted">{docType} {row.uploadedOn ? `| ${new Date(row.uploadedOn).toLocaleDateString()}` : ''}</p>
-                  </div>
-                </div>
-                <div className="fm-doc-trailing">{(row.fileUrl || row.documentUrl) && <a href={pageDependency2.resolveFacultyPhoto(row.fileUrl || row.documentUrl)} target="_blank" rel="noreferrer">Preview</a>}
-                  {pending === id ? (
-                    <div className="fm-confirm" role="group">
-                      <span>Remove document?</span>
-                      <button type="button" className="fm-button danger" disabled={busy} onClick={() => remove(id)}>Delete</button>
-                      <button type="button" className="fm-button secondary" onClick={() => setPending(null)}>Cancel</button>
-                    </div>
-                  ) : (
-                    <button type="button" className="fm-icon-button" hidden={!canEdit} title="Delete document" onClick={() => setPending(id)}>
-                      <FiTrash2 />
-                    </button>
-                  )}
-                </div>
-              </article>
-            )
-          })}
-        </div>
-      ) : (
-        <p className="fm-muted" style={{ margin: '14px 0 0' }}>No uploaded documents available for this faculty.</p>
-      )}
-    </section>
-  )
-}
-
-function FacultyStatus({ faculty, onChanged, canEdit = false }) {
-  const [loading, setLoading] = useState(true)
-  const [history, setHistory] = useState([])
-  const [status, setStatus] = useState(faculty.employmentStatus)
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    setLoading(true); setError('')
-    try {
-      const data = await facultyService.getStatusHistory(faculty.id)
-      setHistory(Array.isArray(data) ? data : [])
-    } catch (e) {
-      setError(e.message)
-    } finally { setLoading(false) }
-  }, [faculty.id])
-
-  useEffect(() => { load() }, [load])
-
-  const save = async event => {
-    event.preventDefault()
-    if (!canEdit || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await facultyService.updateStatus(faculty.id, { status, reason })
-      await onChanged(status)
-      await load()
-      setReason('')
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="fm-panel fm-status-panel">
-      <div className="fm-section-bar">
-        <h2><FiActivity /> Employment Status Management</h2>
-      </div>
-      {error && <p className="fm-error" role="alert">{error} <button type="button" onClick={load}>Retry history</button></p>}{loading && <p role="status">Loading status history...</p>}
-      <form hidden={!canEdit} className="fm-form-grid fm-status-form-grid" onSubmit={save}>
-        <label>
-          <span>Change Status</span>
-          <ProjectSelect value={status} onChange={e => setStatus(e.target.value)}>
-            {['Working', 'On Leave', 'Resigned', 'Retired', 'Inactive'].map(value => (
-              <option key={value} value={value}>{value}</option>
-            ))}
-          </ProjectSelect>
-        </label>
-        <label className="fm-wide">
-          <span>Reason for Status Change</span>
-          <input required placeholder="Provide reason or remarks for audit trail" value={reason} onChange={e => setReason(e.target.value)} />
-        </label>
-        <div className="fm-status-action">
-          <button type="submit" className="fm-button" disabled={busy || status === faculty.employmentStatus}>
-            <FiCheck /> {busy ? 'Updating...' : 'Update Status'}
-          </button>
-        </div>
-      </form>
-
-      {history.length ? (
-        <div className="fm-status-history-wrap">
-          <h3 style={{ fontSize: '13px', margin: '14px 0 8px', color: 'var(--text-secondary)' }}>Status History Timeline</h3>
-          <ul className="fm-status-history-list">
-            {history.map((row, index) => (
-              <li className="fm-status-history-item" key={row.statusHistoryId ?? row.id ?? index}>
-                <span className={`fm-status-pill ${String(row.status ?? row.newStatus).toLowerCase()}`}>{row.status ?? row.newStatus}</span>
-                <span className="fm-history-reason">{row.reason || 'No remarks recorded'}</span>
-                <small className="fm-history-date"><FiClock /> {row.changedAt ?? row.createdAt ? new Date(row.changedAt ?? row.createdAt).toLocaleString('en-GB') : '-'}</small>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </section>
-  )
-}
+const { FiTrash2, FiBriefcase, FiPlus } = pageDependency4
 
 function ApiAssignmentDialog({ faculty, onClose, onChanged }) {
   const { canAction } = useScreenAccess()
@@ -262,7 +58,7 @@ function ApiAssignmentDialog({ faculty, onClose, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(null)
   const [uncertain, setUncertain] = useState(false)
-  const blank = { academicYearId: selectedAcademicYearId || '', courseId: '', branchId: '', semesterId: '', sectionId: '', subjectId: '', assignmentType: 'Subject Faculty', weeklyHours: 0, isPrimaryFaculty: false, remarks: '' }
+  const blank = { academicYearId: selectedAcademicYearId || '', courseId: '', branchId: '', semesterId: '', sectionId: '', subjectId: '', assignmentType: 'Subject Faculty', weeklyHours: '', isPrimaryFaculty: false, remarks: '' }
   const [form, setForm] = useState(blank)
   const [pending, setPending] = useState(null)
 
@@ -324,9 +120,11 @@ function ApiAssignmentDialog({ faculty, onClose, onChanged }) {
       }
       if (!form.academicYearId || !form.courseId || !form.branchId || !form.semesterId) throw new Error('Academic year, course, branch and semester are required.')
       if (['Subject Faculty','Lab Faculty'].includes(form.assignmentType) && !form.subjectId) throw new Error('Select a subject for this assignment type.')
+      const weeklyHours = Number(form.weeklyHours)
+      if (!Number.isInteger(weeklyHours) || weeklyHours < 1 || weeklyHours > 60) throw new Error('Enter a whole number from 1 to 60 for Periods Per Week.')
       const duplicate = (faculty.assignments || []).some(row => String(row.id) !== String(editing) && ['academicYearId','courseId','branchId','semesterId','sectionId','subjectId','assignmentType'].every(key => String(row[key] ?? '') === String(form[key] ?? '')))
       if (!editing && !savedWrite.current && duplicate) throw new Error('This faculty allocation already exists. Edit the existing allocation.')
-      const payload = { ...form, facultyId: faculty.id }
+      const payload = { ...form, weeklyHours, facultyId: faculty.id }
       const signature = JSON.stringify(payload)
       if (savedWrite.current?.signature !== signature) {
       if (editing) await facultyService.updateSubjectAllocation(editing, payload)
@@ -416,8 +214,8 @@ function ApiAssignmentDialog({ faculty, onClose, onChanged }) {
                 </ProjectSelect>
               </label>
               <label className="fm-field fm-allocation-field">
-                <span>Periods Per Week</span>
-                <input type="number" min="0" max="60" value={form.weeklyHours} onChange={e => setForm({ ...form, weeklyHours: e.target.value })} />
+                <span>Periods Per Week <b className="required-mark" aria-hidden="true">*</b></span>
+                <input type="number" required min="1" max="60" step="1" value={form.weeklyHours} onChange={e => setForm({ ...form, weeklyHours: e.target.value })} />
               </label>
               <label className="fm-field fm-wide fm-allocation-field">
                 <span>Remarks</span>
@@ -452,7 +250,7 @@ function ApiAssignmentDialog({ faculty, onClose, onChanged }) {
                     <p className="fm-muted">{row.assignmentType}</p>
                   </div>
                   <div className="fm-assignment-end">
-                    <strong>{row.weeklyHours || row.periodsPerWeek || 0} Hrs / Wk</strong>
+                    <strong>{row.weeklyHours ?? row.periodsPerWeek ?? 0} periods / wk</strong>
                     {pending === row.id ? (
                       <div className="fm-confirm" role="group">
                         <span>Remove?</span>
@@ -461,7 +259,7 @@ function ApiAssignmentDialog({ faculty, onClose, onChanged }) {
                       </div>
                     ) : (
                       <div className="fm-actions">
-                        <button hidden={!canManage} type="button" className="fm-icon-button" title="Edit allocation" onClick={() => { savedWrite.current = null; setEditing(row.id); setForm({ ...blank, ...row }) }}>
+                        <button hidden={!canManage} type="button" className="fm-icon-button" title="Edit allocation" onClick={() => { savedWrite.current = null; setEditing(row.id); setForm({ ...blank, ...row, weeklyHours: row.weeklyHours ?? row.periodsPerWeek ?? '' }) }}>
                           <FiBriefcase />
                         </button>
                         <button hidden={!canManage} type="button" className="fm-icon-button" title="Remove allocation" onClick={() => setPending(row.id)}>
@@ -482,7 +280,7 @@ function ApiAssignmentDialog({ faculty, onClose, onChanged }) {
   )
 }
 
-return { FacultyDocuments, FacultyStatus, ApiAssignmentDialog }
+return { ApiAssignmentDialog }
 })()
 
 // FacultyLeaveManagement screen and private helpers.
@@ -2700,10 +2498,6 @@ function AssignmentList({ faculty, onRemove }) {
     </div>
   )
 }
-function ProfileCard({ title, icon: Icon, rows = [] }) {
-  return <InfoCard title={title} icon={Icon} rows={rows} />
-}
-
 function FacultyManagementWorkspace({ staffType = null }) {
   const [sort, setSort] = useState('name')
   const { canAction } = useScreenAccess()
@@ -2754,7 +2548,22 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const saveLock = useRef(false)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
+  const [resendingId, setResendingId] = useState(null)
+  const [resendCooldowns, setResendCooldowns] = useState({})
+  const [resendTick, setResendTick] = useState(0)
   useEffect(() => () => clearTimeout(toastTimer.current), [])
+  useEffect(() => {
+    const active = Object.values(resendCooldowns).some(until => until > Date.now())
+    if (!active) return undefined
+    const timer = setInterval(() => setResendTick(t => t + 1), 1000)
+    return () => clearInterval(timer)
+  }, [resendCooldowns, resendTick])
+  const cooldownSecondsFor = member => {
+    if (!member) return 0
+    const localUntil = Number(resendCooldowns[String(member.id)] || 0)
+    const localLeft = localUntil > Date.now() ? Math.ceil((localUntil - Date.now()) / 1000) : 0
+    return Math.max(localLeft, Number(member.retryAfterSeconds || 0))
+  }
   useEffect(() => {
     let active = true
     setLoadingFaculty(true); setLoadError(''); setAllocationLoadError('')
@@ -2831,6 +2640,32 @@ function FacultyManagementWorkspace({ staffType = null }) {
     setToast(message)
     toastTimer.current = setTimeout(() => setToast(''), 2800)
   }, [])
+  const resendRegistrationEmail = async member => {
+    if (!member?.id || !canEdit || resendingId === String(member.id)) return
+    setResendingId(String(member.id))
+    try {
+      const response = await facultyService.resendRegistrationEmail(member.id, member.collegeId || selectedCollegeId)
+      const waitSeconds = Number(response?.data?.retryAfterSeconds ?? response?.retryAfterSeconds) || 60
+      setResendCooldowns(prev => ({ ...prev, [String(member.id)]: Date.now() + waitSeconds * 1000 }))
+      const patch = row => String(row.id) === String(member.id)
+        ? { ...row, invitationStatus: 'Pending Invitation', emailStatus: 'Accepted', retryAfterSeconds: waitSeconds, canResendRegistrationEmail: true }
+        : row
+      setFaculty(rows => rows.map(patch))
+      setDetail(prev => prev && String(prev.id) === String(member.id) ? patch(prev) : prev)
+      const msg = response?.message || `Registration email sent to ${member.email || member.fullName}.`
+      notify(msg)
+      pageDependency15.showSuccess?.(msg)
+    } catch (error) {
+      if (error?.retryAfterSeconds > 0) {
+        setResendCooldowns(prev => ({ ...prev, [String(member.id)]: Date.now() + error.retryAfterSeconds * 1000 }))
+      }
+      const msg = error?.message || 'Unable to resend registration email.'
+      notify(msg)
+      pageDependency15.showError?.(msg)
+    } finally {
+      setResendingId(null)
+    }
+  }
   const path = location.pathname.replace(/\/$/, '')
   const editId = path.match(/^\/faculty\/([^/]+)\/edit$/)?.[1]
   const detailId = path !== '/faculty/new' ? path.match(/^\/faculty\/([^/]+)$/)?.[1] : null
@@ -2916,7 +2751,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const listed = faculty.find(item => (String(item.id) === String(targetId) || String(item.facultyId) === String(targetId) || String(item.employeeId) === String(targetId)) && (!staffType || employeeCategoryOf(item) === staffType))
   // The directory route must never render an old detail record. This can occur
   // while navigation is settling after a profile or edit screen is closed.
-  const selectedCandidate = targetId ? (detail && String(detail.id) === String(targetId) ? { ...listed, ...detail, assignments: (detail?.assignments && detail.assignments.length) ? detail.assignments : (listed?.assignments || []) } : (listed ? { ...listed, ...detail } : detail)) : null
+  const selectedCandidate = targetId ? (detail && String(detail.id) === String(targetId) ? { ...listed, ...detail, assignments: (detail?.assignments && detail.assignments.length) ? detail.assignments : (listed?.assignments || []) } : listed) : null
   const selected = selectedCandidate && (!staffType || employeeCategoryOf(selectedCandidate) === staffType) ? selectedCandidate : null
   const assignedFaculty = faculty.find(item => String(item.id) === String(assignmentId) || String(item.facultyId) === String(assignmentId))
   const departments = [...new Set(departmentOptions.map(item => item.label).filter(Boolean))]
@@ -3083,229 +2918,133 @@ function FacultyManagementWorkspace({ staffType = null }) {
       </ReferenceViewDialog>
     )
   } else if (selected) {
-    const load = workload(selected)
-    const departmentName = departmentOptions.find(d => String(d.value) === String(selected.departmentId || selected.department))?.label || selected.department || '—'
+    const isStaff = selected.employeeCategory === 'Non-Teaching'
+    const departmentName = departmentOptions.find(d => String(d.value) === String(selected.departmentId || selected.department))?.label || selected.department
     const displayCode = formatFacultyDisplayCode(selected, collegeOptions, faculty)
-    const collegeName = collegeOptions.find(c => String(c.value) === String(selected.collegeId))?.label || selected.collegeName || ''
+    const collegeName = collegeOptions.find(c => String(c.value) === String(selected.collegeId))?.label || selected.collegeName
+    const employmentStatus = selected.employmentStatus || 'Working'
+    const employeeCategory = ['Other', 'Others'].includes(selected.employeeCategory)
+      ? selected.employeeCategoryOther ? 'Other (' + selected.employeeCategoryOther + ')' : 'Other'
+      : selected.employeeCategory || 'Teaching'
+    const editRecord = () => navigate('/faculty/' + selected.id + '/edit?category=' + encodeURIComponent(selected.employeeCategory || activeCategory))
+    const updateStatus = status => {
+      const update = record => ({
+        ...record,
+        status: status === 'ACTIVE' ? 1 : 0,
+        employmentStatus: status === 'ACTIVE' ? 'Working' : 'Inactive',
+      })
+      const matches = record => String(record?.id) === String(selected.id)
+      setDetail(current => matches(current) ? update(current) : current)
+      setFaculty(rows => rows.some(matches) ? rows.map(row => matches(row) ? update(row) : row) : rows)
+    }
 
-    const exportSections = [
-      {
-        title: 'Personal Information',
-        rows: [
-          [selected.employeeCategory === 'Non-Teaching' ? 'Staff Full Name' : 'Faculty Full Name', selected.fullName],
-          ['Gender', selected.gender],
-          ['Date of Birth', selected.dob],
-          ['Blood Group', selected.bloodGroup],
-          ['Aadhaar Number', selected.aadhaarNumber],
-        ]
-      },
-      {
-        title: 'Employment Details',
-        rows: [
-          [selected.employeeCategory === 'Non-Teaching' ? 'Staff ID' : 'Faculty ID', displayCode],
-          ['Employee Category', selected.employeeCategory === 'Other' || selected.employeeCategory === 'Others' ? (selected.employeeCategoryOther ? `Other (${selected.employeeCategoryOther})` : 'Other') : (selected.employeeCategory || 'Teaching')],
-          ['Designation', selected.designation],
-          ['Department', departmentName],
-          ['Employment Type', selected.employmentType],
-          ['Date of Joining', selected.joiningDate],
-          ['Total Experience', years(selected.experience)],
-          ['Employment Status', selected.employmentStatus || 'Working'],
-        ]
-      },
-      {
-        title: 'Academic Details',
-        rows: [
-          ['Highest Qualification', selected.qualification === 'Other' && selected.qualificationOther ? `Other (${selected.qualificationOther})` : selected.qualification],
-          ['Specialization', selected.specialization],
-          ['University / Institution', selected.university],
-          ['Year of Passing', selected.passingYear],
-          ['Teaching Experience', selected.employeeCategory !== 'Non-Teaching' && selected.teachingExperience ? `${selected.teachingExperience} Years` : '—'],
-          ['Industry Experience', selected.industryExperience ? `${selected.industryExperience} Years` : '—'],
-        ]
-      },
-      {
-        title: 'Contact Details',
-        rows: [
-          ['Mobile Number', selected.mobile],
-          ['Alternate Mobile', selected.alternateMobile],
-          ['Official Email', selected.email],
-          ['Personal Email', selected.personalEmail],
-          ['Address', selected.address],
-          ['City', selected.city],
-          ['State', selected.state],
-          ['Pincode', selected.pincode],
-          ['Emergency Contact Name', selected.emergencyName],
-          ['Relationship', selected.relationship],
-          ['Emergency Contact Number', selected.emergencyMobile],
-        ]
-      }
+    const personal = [
+      [isStaff ? 'Staff Full Name' : 'Faculty Full Name', selected.fullName],
+      ['Gender', selected.gender], ['Date of Birth', selected.dob],
+      ['Blood Group', selected.bloodGroup], ['Aadhaar Number', selected.aadhaarNumber],
     ]
+    const employment = [
+      [isStaff ? 'Staff ID' : 'Faculty ID', displayCode],
+      ['Employee Category', employeeCategory], ['Designation', selected.designation],
+      ['Department', departmentName], ['Employment Type', selected.employmentType],
+      ['Date of Joining', selected.joiningDate], ['Total Experience', selected.experience !== '' ? years(selected.experience) : ''],
+      ['Employment Status', employmentStatus],
+    ]
+    const academic = [
+      ['Highest Qualification', selected.qualification === 'Other' && selected.qualificationOther ? 'Other (' + selected.qualificationOther + ')' : selected.qualification],
+      ['Specialization', selected.specialization], ['University / Institution', selected.university],
+      ['Year of Passing', selected.passingYear],
+      ...(!isStaff && selected.teachingExperience ? [['Teaching Experience', years(selected.teachingExperience)]] : []),
+      ...(selected.industryExperience ? [['Industry Experience', years(selected.industryExperience)]] : []),
+    ]
+    const contact = [
+      ['Mobile Number', selected.mobile], ['Alternate Mobile', selected.alternateMobile],
+      ['Official Email', selected.email], ['Personal Email', selected.personalEmail],
+    ]
+    const address = [['Address', selected.address], ['City', selected.city], ['State', selected.state], ['Pincode', selected.pincode]]
+    const emergency = [['Emergency Contact Name', selected.emergencyName], ['Relationship', selected.relationship], ['Emergency Contact Number', selected.emergencyMobile]]
+    const exportSections = [
+      { title: 'Personal Information', rows: personal },
+      { title: 'Employment Details', rows: employment },
+      { title: 'Academic Details', rows: academic },
+      { title: 'Contact Details', rows: [...contact, ...address, ...emergency] },
+    ]
+    const load = workload(selected)
 
     content = (
-      <ReferenceViewDialog title={selected.employeeCategory === 'Non-Teaching' ? 'Staff Details' : 'Faculty Details'} onClose={() => back()} showExport={false} maxWidth="1080px"><div className={`cm-profile-view faculty-profile-view--${activeCategory === 'Non-Teaching' ? 'non-teaching' : 'teaching'}`} data-staff-type={activeCategory} data-export-record>
-        <div className="cm-profile-top-bar">
-          <button type="button" className="cm-button secondary erp-btn erp-btn--secondary" onClick={() => back()}>
-            <FiArrowLeft aria-hidden="true" /> Back
-          </button>
-          <div className="sp-profile-top-actions">
-            <ExportMenu
-              mode="single"
-              title={selected.employeeCategory === 'Non-Teaching' ? 'Staff Profile' : 'Faculty Profile'}
-              filename={`faculty_${displayCode || selected.id}`}
-              recordSections={exportSections}
-            />
-            <button
-              type="button"
-              className="cm-button erp-btn erp-btn--primary"
-              hidden={!canEdit}
-              onClick={() => navigate('/faculty/' + selected.id + '/edit?category=' + (selected.employeeCategory || activeCategory))}
-              title={`Edit ${selected.employeeCategory === 'Non-Teaching' ? 'Staff' : 'Faculty'}`}
-            >
-              <FiEdit2 className="sp-profile-edit-icon" aria-hidden="true" /> {selected.employeeCategory === 'Non-Teaching' ? 'Edit Staff' : 'Edit Faculty'}
-            </button>
-          </div>
-        </div>
-
-        <CompletionSummary completion={selected.completion} name={selected.fullName} onClick={canEdit ? () => navigate('/faculty/' + selected.id + '/edit?category=' + activeCategory) : undefined} />
-        <div className="cm-profile-card">
-          <div className="fm-reference-identity"><Avatar faculty={selected} /><div><h3>{selected.fullName}</h3><p>{[displayCode,selected.designation,departmentName,collegeName].filter(Boolean).join(' · ')}</p></div><StatusBadge value={selected.employmentStatus || 'Working'} /></div>
-          <div className="sp-profile-cards-container">
-            {(
-              <>
-                <ProfileCard
-                  title="Personal Information"
-                  icon={FiUser}
-                  rows={[
-                    ['Faculty Full Name', selected.fullName],
-                    ['Gender', selected.gender],
-                    ['Date of Birth', selected.dob],
-                    ['Blood Group', selected.bloodGroup],
-                    ['Aadhaar Number', selected.aadhaarNumber],
-                  ]}
-                />
-                <ProfileCard
-                  title="Contact & Communication"
-                  icon={FiUser}
-                  rows={[
-                    ['Mobile Number', selected.mobile],
-                    ['Alternate Mobile', selected.alternateMobile],
-                    ['Official Email', selected.email],
-                    ['Personal Email', selected.personalEmail],
-                  ]}
-                />
-                <ProfileCard
-                  title="Address Details"
-                  icon={FiMapPin}
-                  rows={[
-                    ['Address', selected.address],
-                    ['City', selected.city],
-                    ['State', selected.state],
-                    ['Pincode', selected.pincode],
-                  ]}
-                />
-                <ProfileCard
-                  title="Emergency Contact"
-                  icon={FiUsers}
-                  rows={[
-                    ['Emergency Contact Name', selected.emergencyName],
-                    ['Relationship', selected.relationship],
-                    ['Emergency Contact Number', selected.emergencyMobile],
-                  ]}
-                />
-              </>
-            )}
-
-            {(
-              <>
-                <ProfileCard
-                  title="Employment Details"
-                  icon={FiBriefcase}
-                  rows={[
-                    ['Faculty ID', displayCode],
-                    ['Employee Category', selected.employeeCategory === 'Other' || selected.employeeCategory === 'Others' ? (selected.employeeCategoryOther ? `Other (${selected.employeeCategoryOther})` : 'Other') : (selected.employeeCategory || 'Teaching')],
-                    ['Designation', selected.designation],
-                    ['Department', departmentName],
-                    ['Employment Type', selected.employmentType],
-                    ['Date of Joining', selected.joiningDate],
-                    ['Total Experience', years(selected.experience)],
-                    ['Employment Status', selected.employmentStatus || 'Working'],
-                  ]}
-                />
-              </>
-            )}
-
-            {(
-              <>
-                <ProfileCard
-                  title="Academic Qualifications"
-                  icon={FiBookOpen}
-                  rows={[
-                    ['Highest Qualification', selected.qualification === 'Other' && selected.qualificationOther ? `Other (${selected.qualificationOther})` : selected.qualification],
-                    ['Specialization', selected.specialization],
-                    ['University / Institution', selected.university],
-                    ['Year of Passing', selected.passingYear],
-                    ['Teaching Experience', selected.teachingExperience ? `${selected.teachingExperience} Years` : '—'],
-                    ['Industry Experience', selected.industryExperience ? `${selected.industryExperience} Years` : '—'],
-                  ]}
-                />
-              </>
-            )}
-
-            {selected.employeeCategory !== 'Non-Teaching' && (
-              <>
-                <ProfileCard
-                  title="Workload Summary"
-                  icon={FiCheckCircle}
-                  rows={[
-                    ['Total Subjects Assigned', `${load.subjects} Subject${load.subjects === 1 ? '' : 's'}`],
-                    ['Total Weekly Hours', `${load.hours || 0} Hours`],
-                    ['Workload Status', load.status],
-                  ]}
-                />
-                <section className="sp-profile-panel">
-                  <header className="sp-panel-header">
-                    <FiBriefcase aria-hidden="true" />
-                    <h2>Assigned Subjects & Workload</h2>
-                  </header>
-                  <div style={{ padding: '14px 18px' }}>
-                    {selected.assignments?.length ? (
-                      <AssignmentList faculty={selected} onRemove={removeAssignment} />
-                    ) : (
-                      <p className="fm-muted" style={{ margin: '8px 0' }}>No academic responsibilities assigned yet.</p>
-                    )}
+      <ReferenceViewDialog key={selected.id} title={isStaff ? 'Staff Details' : 'Faculty Details'} icon={FiUser}
+        onClose={() => back()} showExport={false} hideFooter maxWidth="1080px" className="faculty-record-dialog">
+        <FacultyRecordDetails
+          identity={<div className="faculty-record__identity">
+            <Avatar faculty={selected} large />
+            <div className="faculty-record__name">
+              <h3>{selected.fullName}</h3>
+              <p>{[selected.designation, departmentName, collegeName].filter(Boolean).join(' · ')}</p>
+              <div className="faculty-record__metadata">
+                {displayCode && <span className="faculty-record__code">{displayCode}</span>}
+                <StatusBadge value={employmentStatus} />
+              </div>
+            </div>
+            <div className="faculty-record__actions faculty-record__profile-actions">
+              <ExportMenu mode="single" title={isStaff ? 'Staff Profile' : 'Faculty Profile'} filename={'faculty_' + (displayCode || selected.id)} recordSections={exportSections} />
+              {canEdit && (selected.canResendRegistrationEmail || selected.mustChangePassword) && (() => {
+                const cooldown = cooldownSecondsFor(selected)
+                const sending = resendingId === String(selected.id)
+                return (
+                  <button
+                    type="button"
+                    className="cm-button secondary erp-btn erp-btn--secondary"
+                    disabled={sending || cooldown > 0}
+                    onClick={() => resendRegistrationEmail(selected)}
+                    title={cooldown > 0 ? `Wait ${cooldown}s before resending` : 'Resend Registration Email'}
+                  >
+                    <pageDependency4.FiMail aria-hidden="true" /> {sending ? 'Sending...' : cooldown > 0 ? `Resend Registration Email (${cooldown}s)` : 'Resend Registration Email'}
+                  </button>
+                )
+              })()}
+              {canEdit && <button type="button" className="erp-btn erp-btn--primary" onClick={editRecord}>
+                <FiEdit2 aria-hidden="true" />{isStaff ? 'Edit Staff' : 'Edit Faculty'}
+              </button>}
+            </div>
+          </div>}
+          documents={<div className="faculty-record__section">
+            <FacultyDocuments facultyId={selected.id} canEdit={canEdit} />
+            <InfoCard title="Supporting documents & verification" icon={FiFileText} rows={FACULTY_DOCUMENTS.map(([key, label]) => {
+              const doc = selected.documents?.[key]
+              return [label, <StatusBadge value={typeof doc === 'string' ? doc : doc?.status || (doc?.uploaded ? 'Submitted' : 'Not Submitted')} />]
+            })} />
+          </div>}
+          employment={<FacultyStatus faculty={selected} canEdit={canEdit} onChanged={updateStatus} />}
+        >
+          <CompletionSummary completion={selected.completion} name={selected.fullName} onClick={canEdit ? editRecord : undefined}
+            completeMessage="All required profile information is complete." />
+          <div className="faculty-record__overview">
+            <div>
+              <InfoCard title="Personal information" icon={FiUser} rows={personal} />
+              <InfoCard title="Contact & communication" icon={FiUser} rows={contact} />
+              <InfoCard title="Address details" icon={FiMapPin} rows={address} />
+              <InfoCard title="Emergency contact" icon={FiUsers} rows={emergency} />
+            </div>
+            <div>
+              <InfoCard title="Employment details" icon={FiBriefcase} rows={employment} />
+              <InfoCard title="Academic qualifications" icon={FiBookOpen} rows={academic} />
+              {!isStaff && <>
+                <InfoCard title="Workload summary" icon={FiCheckCircle} rows={[
+                  ['Subjects assigned', load.subjects],
+                  ['Weekly hours', load.hours || 0],
+                  ['Workload Status', load.status],
+                ]} />
+                <InfoCard title="Assigned subjects" icon={FiBriefcase}>
+                  <div className="faculty-record__assignments">
+                    {selected.assignments?.length ? <AssignmentList faculty={selected} onRemove={canEdit ? removeAssignment : undefined} />
+                      : <p>No academic responsibilities assigned yet.</p>}
                   </div>
-                </section>
-              </>
-            )}
-
-            {(
-              <section className="sp-profile-panel">
-                <header className="sp-panel-header">
-                  <FiFileText aria-hidden="true" />
-                  <h2>Supporting Documents & Verification</h2>
-                </header>
-                <dl className="sp-panel-grid">
-                  {FACULTY_DOCUMENTS.map(([key, label]) => {
-                    const doc = selected.documents?.[key]
-                    const statusVal = typeof doc === 'string' ? doc : (doc?.status || (doc?.uploaded ? 'Submitted' : 'Not Submitted'))
-                    return (
-                      <div className="sp-panel-item" key={key}>
-                        <dt className="sp-panel-label">{label}</dt>
-                        <dd className="sp-panel-val" style={{ color: statusVal === 'Submitted' ? '#16a34a' : 'inherit' }}>
-                          {statusVal}
-                        </dd>
-                      </div>
-                    )
-                  })}
-                </dl>
-              </section>
-            )}
+                </InfoCard>
+              </>}
+            </div>
           </div>
-        </div>
-      </div>
-<FacultyDocuments facultyId={selected.id} canEdit={canEdit} />
-<FacultyStatus faculty={selected} canEdit={canEdit} onChanged={status => { setDetail(current => ({ ...current, employmentStatus: status })); setFaculty(rows => rows.map(row => String(row.id) === String(selected.id) ? { ...row, employmentStatus: status } : row)) }} />
-</ReferenceViewDialog>
+        </FacultyRecordDetails>
+      </ReferenceViewDialog>
     )
   } else {
     // Directory View for the selected category (Teaching or Non-Teaching)
@@ -3414,6 +3153,22 @@ function FacultyManagementWorkspace({ staffType = null }) {
                         <td><CompletionIndicator completion={item.completion} /></td>
                         <td className="table-center">
                           <div className="table-actions-cell table-actions-group">
+                            {canEdit && (item.canResendRegistrationEmail || item.mustChangePassword) && (() => {
+                              const cooldown = cooldownSecondsFor(item)
+                              const sending = resendingId === String(item.id)
+                              return (
+                                <button
+                                  type="button"
+                                  className="table-action-btn action-resend-email"
+                                  disabled={sending || cooldown > 0}
+                                  title={sending ? 'Sending registration email...' : cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend Registration Email'}
+                                  aria-label={'Resend Registration Email: ' + item.fullName}
+                                  onClick={() => resendRegistrationEmail(item)}
+                                >
+                                  <pageDependency4.FiMail aria-hidden="true" />
+                                </button>
+                              )
+                            })()}
                             {canEdit && <ResumeSetupAction completion={item.completion} name={item.fullName} onClick={() => navigate('/faculty/' + item.id + '/edit?category=' + activeCategory)} />}
                             {selectedCategory === 'Teaching' && (
                               <button
@@ -3530,8 +3285,7 @@ const PayrollScreen = { default: PayrollWorkspace }
 
 export const FacultyDailyAttendance = FacultyManagementScreen.FacultyAttendanceScreen
 export const FacultyAttendanceEditor = FacultyManagementScreen.AttendanceEditor
-export const FacultyDocuments = FacultyApiPanelsScreen.FacultyDocuments
-export const FacultyStatus = FacultyApiPanelsScreen.FacultyStatus
+export { FacultyDocuments, FacultyStatus }
 export const ApiAssignmentDialog = FacultyApiPanelsScreen.ApiAssignmentDialog
 export const FacultyLeaveManagement = FacultyLeaveManagementScreen.default
 export const FacultyManagement = FacultyManagementScreen.default

@@ -48,5 +48,23 @@ namespace BTech.DTOs.Faculty
         public string? DepartmentCode { get; set; }
 
         public string? DepartmentName { get; set; }
+
+        public bool MustChangePassword { get; set; }
+
+        public string AccountStatus { get; set; } = string.Empty;
+
+        public string InvitationStatus { get; set; } = string.Empty;
+
+        public string EmailStatus { get; set; } = string.Empty;
+
+        public DateTime? LastEmailAttempt { get; set; }
+
+        public DateTime? ExpiresAt { get; set; }
+
+        public int AttemptCount { get; set; }
+
+        public int RetryAfterSeconds { get; set; }
+
+        public bool CanResendRegistrationEmail { get; set; }
     }
 }

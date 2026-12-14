@@ -10,7 +10,7 @@ vi.mock('../context/AcademicContext', () => ({ useAcademic: () => ({ selectedCol
 vi.mock('../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: () => fixture.edit }) }))
 vi.mock('../hooks/useCollegeState', async () => { const { useState } = await import('react'); return { default: useState } })
 vi.mock('../components/ExportMenu', () => ({ default: () => <button>Export</button> }))
-vi.mock('../services/facultyService', async original => ({ ...await original(), default: { list: vi.fn(), getSubjectAllocations: vi.fn(async () => []), getById: vi.fn(), getProfile: vi.fn(async () => null), getWorkload: vi.fn(async () => null), create: vi.fn(), update: vi.fn(), createProfile: vi.fn(), updateProfile: vi.fn(), uploadProfilePhoto: vi.fn() } }))
+vi.mock('../services/facultyService', async original => ({ ...await original(), default: { list: vi.fn(), getSubjectAllocations: vi.fn(async () => []), getById: vi.fn(), getProfile: vi.fn(async () => null), getWorkload: vi.fn(async () => null), getDocuments: vi.fn(async () => []), getStatusHistory: vi.fn(async () => []), create: vi.fn(), update: vi.fn(), createProfile: vi.fn(), updateProfile: vi.fn(), uploadProfilePhoto: vi.fn() } }))
 vi.mock('../api/apiEndpoints', async original => ({ ...await original(),
   academicYearApi: { getAll: vi.fn(async () => [{ academicYearId: 2, collegeId: 7, academicYearName: '2026-2027' }]) },
   courseApi: { getAll: vi.fn(async () => [{ courseId: 3, collegeId: 7, courseName: 'Engineering' }]) },
@@ -76,6 +76,21 @@ test('faculty details use a cancellable native dialog with the original route', 
   fireEvent(dialog, new Event('cancel', { cancelable: true }))
   expect(screen.queryByRole('dialog')).toBeNull()
   await screen.findByRole('button', { name: 'View details for Teaching Member' })
+})
+test('faculty detail tabs support keyboard navigation and retain an upload draft', async () => {
+  mount('/faculty/1?category=Teaching')
+  const dialog = within(await screen.findByRole('dialog', { name: 'Faculty Details' }))
+  const profile = dialog.getByRole('tab', { name: 'Profile' })
+  fireEvent.keyDown(profile, { key: 'ArrowRight' })
+  const documents = dialog.getByRole('tab', { name: 'Documents', selected: true })
+  expect(document.activeElement).toBe(documents)
+  expect(facultyService.getDocuments).toHaveBeenCalledWith('1')
+  fireEvent.change(dialog.getByLabelText('Document Title'), { target: { value: 'Degree certificate' } })
+  fireEvent.keyDown(documents, { key: 'End' })
+  await dialog.findByText('No status changes recorded.')
+  expect(dialog.getByRole('tab', { name: 'Employment', selected: true })).toBe(document.activeElement)
+  fireEvent.click(documents)
+  expect(dialog.getByLabelText('Document Title').value).toBe('Degree certificate')
 })
 test('a staff record cannot be opened through the teaching screen route', async () => {
   mount('/faculty/2?category=Teaching')
