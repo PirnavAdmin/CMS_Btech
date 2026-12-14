@@ -10,6 +10,7 @@ import ViewDialog from '../../components/ViewDialog'
 import { Link, useLocation } from 'react-router-dom'
 import DataTable from '../../components/DataTable'
 import AsyncState from '../../components/AsyncState'
+import DepartmentDetailsDialog from './DepartmentDetailsDialog'
 import FormLayout, { FormField, FormGroup } from '../../components/FormLayout'
 import DirectoryEmptyStateImports_default from '../../components/DirectoryEmptyState'
 import { facultyForCollege } from '../../utils/departmentFaculty.js'
@@ -3257,7 +3258,6 @@ const PageHeader = PageHeaderImports_default
 const StatusBadge = StatusBadgeImports_default
 const FilterPanel = FilterPanelImports_default
 const StatusConfirmDialog = StatusConfirmDialogImports_default
-const InfoCard = InfoCardImports_default
 const createDepartment = collegeApiImports_createDepartment
 const getColleges = collegeApiImports_getColleges
 const getDepartmentById = collegeApiImports_getDepartmentById
@@ -4123,34 +4123,19 @@ function DepartmentManagement({ inlineCreate = false, courseOnly = false, onCrea
           </>}
         </FormLayout></ViewDialog>}
 
-        {screen === 'details' && selected && <ViewDialog title="Department Details" onClose={closeToList} exportFilename={`department_${selected.id}`}><h3 className="department-detail-name">{selected.name}</h3>{isDetailsLoading ? <AsyncState status="loading" title="Loading department details…" /> : error ? <AsyncState status="error" message={error} onRetry={() => loadDetail(selected, 'details')} /> : <div className="department-detail-grid"><CompletionSummary completion={selected.completion} name={selected.name} onClick={canEditDepartment ? () => loadDetail(selected, 'form') : undefined} />
-                <InfoCard
-                  title="Department Information"
-                  icon={FiLayers}
-                  items={[
-                    { label: 'Department Name', value: selected.name },
-                    { label: 'Department Code', value: selected.code },
-                    { label: 'Department Type', value: departmentTypeLabels[selected.departmentType] },
-                    ...(selected.departmentType === NON_COURSE_DEPARTMENT ? [{ label: 'Unit Type', value: unitTypeLabels[selected.unitType] || 'Unclassified' }] : []),
-                    { label: 'College', value: selected.collegeName || selected.collegeId },
-                    { label: 'Start Date', value: selected.startDate },
-                    { label: 'End Date', value: selected.endDate },
-                    { label: 'Status', value: selected.status },
-                    { label: 'Description', value: selected.description },
-                  ]}
-                />
-
-                <InfoCard
-                  title="Leadership & Faculty In-Charge"
-                  icon={FiUser}
-                  items={[
-                    { label: 'Head / In-Charge Name', value: selected.hodName || selected.hod },
-                    { label: 'Faculty ID', value: selected.hodUserId },
-                  ]}
-                />
-                {selected.departmentType === COURSE_DEPARTMENT && <InfoCard title="Linked Branches" items={[{ label: 'Branches', value: linkedBranches(selected.id)?.map(branch => branch.branchName ?? branch.name).join(', ') || (linkedBranches(selected.id) ? 'None' : 'Unavailable') }]} />}
-                <InfoCard title={selected.departmentType === NON_COURSE_DEPARTMENT ? "Assigned Members" : "Associated Faculty"} items={linkedFaculty(selected.id).map(member => ({ label: member.fullName, value: member.designation || member.employeeId || 'Faculty' }))} />
-                </div>}</ViewDialog>}
+        {screen === 'details' && selected && <DepartmentDetailsDialog
+          department={selected}
+          typeLabel={departmentTypeLabels[selected.departmentType]}
+          unitLabel={selected.departmentType === NON_COURSE_DEPARTMENT ? unitTypeLabels[selected.unitType] || 'Unclassified' : undefined}
+          branches={selected.departmentType === COURSE_DEPARTMENT ? linkedBranches(selected.id) : undefined}
+          members={linkedFaculty(selected.id)}
+          membersLoaded={membersLoaded}
+          loading={isDetailsLoading}
+          error={error}
+          onRetry={() => loadDetail(selected, 'details')}
+          onEdit={canEditDepartment ? () => loadDetail(selected, 'form') : undefined}
+          onClose={closeToList}
+        />}
 
         {pendingDelete && <ViewDialog title="Delete Department" subtitle={pendingDelete.name} busy={isDeleting} showExport={false}
           onClose={() => { setPendingDelete(null); setError(''); }}

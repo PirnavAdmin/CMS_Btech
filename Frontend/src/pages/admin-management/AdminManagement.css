@@ -9,8 +9,6 @@
 .department-management .erp-table code { display:inline-block; padding:3px 7px; background:var(--brand-soft); color:var(--brand); border-radius:6px; font-size:11px; }
 .department-management .dept-name-link { padding:0; border:0; color:var(--text-primary); background:transparent; font:600 12px var(--font-family); text-align:left; cursor:pointer; }
 .department-management .dept-name-link:hover { color:var(--brand); text-decoration:underline; }
-.department-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
-.department-detail-name { margin:0 0 14px; font-size:16px; }
 .department-assignment-context { margin:0 0 14px; color:var(--text-muted); font-size:12px; line-height:1.6; }
 .department-assign-hod-dialog { width:min(500px, calc(100vw - 32px)); max-width:min(500px, calc(100vw - 32px)) !important; max-height:calc(100dvh - 32px); margin:auto; border-radius:14px; }
 .department-assign-hod-dialog > .shared-view-dialog__header { gap:12px; padding:16px 22px; }
@@ -51,7 +49,7 @@
   overflow: visible;
 }
 .department-management .erp-form-group { margin:0 0 12px; }
-@media(max-width:640px) { .department-detail-grid { grid-template-columns:1fr; }.department-management .erp-row-actions { flex-wrap:nowrap; } }
+@media(max-width:640px) { .department-management .erp-row-actions { flex-wrap:nowrap; } }
 
 /* AcademicYearPage / AdminCommon ListPage: one directory, compact session context, shared editors. */
 .ay { min-width:0; width:100%; color:var(--text-primary); }

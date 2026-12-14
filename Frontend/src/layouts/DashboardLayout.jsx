@@ -12,7 +12,7 @@ import Sidebar from '../components/Sidebar'
 import ThemeColorPicker from '../components/ThemeColorPicker'
 import ModulePageTransition from '../components/ModulePageTransition.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
-import AcademicContextSelect from '../components/AcademicContextSelect'
+import { HeaderInstitutionSelectors } from '../components/AcademicContextSelect'
 import HeaderAcademicYear from '../components/HeaderAcademicYear'
 import HeaderNotifications from '../components/HeaderNotifications'
 import { feeBreadcrumbs } from '../utils/feeNavigation'
@@ -414,10 +414,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
 
           <div className="dashboard-header__actions">
           {showAdminHeaderContext && <div className="dashboard-header__academic-context" data-no-print>
-            <div className="dashboard-header__context-selectors" role="group" aria-label="Institution and campus">
-              <AcademicContextSelect kind="college" compact />
-              <AcademicContextSelect kind="campus" compact />
-            </div>
+            <HeaderInstitutionSelectors />
             <HeaderAcademicYear />
           </div>}
           <HeaderNotifications />
