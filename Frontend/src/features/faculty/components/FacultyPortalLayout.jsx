@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import useAssignedCollegeName from '../../../hooks/useAssignedCollegeName.js'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FiBell, FiBook, FiBookOpen, FiBriefcase, FiCalendar, FiCheckSquare, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiEdit3, FiFileText, FiGrid, FiMessageSquare, FiMenu, FiSearch, FiSettings, FiShield, FiUser, FiUsers, FiX } from 'react-icons/fi'
+import { FiBookOpen, FiChevronLeft, FiChevronRight, FiMenu, FiSearch, FiX } from 'react-icons/fi'
 import { useScreenAccess } from '../../../auth/ScreenAccess.jsx'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../../auth/auth.js'
 import { facultyNavigation, facultySidebarKeys } from '../../../components/portals/portalNavigation.js'
@@ -15,13 +15,13 @@ import './FacultyPortalLayout.css'
 const SIDEBAR_STORAGE_KEY = 'pirnav-faculty-sidebar-collapsed'
 const SIDEBAR_SCROLL_STORAGE_KEY = 'pirnav-faculty-sidebar-scroll-top'
 const sidebarIcons = {
-  dashboard: FiGrid, students: FiUsers, subjects: FiBook, syllabus: FiBookOpen,
-  attendance: FiCheckSquare, 'my-attendance': FiClock, marks: FiEdit3,
-  timetable: FiCalendar, announcements: FiBell, materials: FiBookOpen, leave: FiCalendar,
-  meetings: FiCalendar, placements: FiBriefcase, exams: FiFileText,
-  electives: FiFileText, documents: FiFileText, notifications: FiBell,
-  profile: FiUser, fees: FiCreditCard, users: FiShield, assignments: FiFileText,
-  library: FiBookOpen, messages: FiMessageSquare, settings: FiSettings,
+  dashboard: '📊', students: '👥', subjects: '📚', syllabus: '📖',
+  attendance: '✅', 'my-attendance': '🕘', marks: '📈',
+  timetable: '🗓️', announcements: '📣', materials: '📂', leave: '📩',
+  meetings: '🤝', placements: '💼', exams: '📝',
+  electives: '🧩', documents: '📁', notifications: '🔔',
+  profile: '👤', fees: '💳', users: '👥', assignments: '📝',
+  library: '📚', messages: '💬', settings: '⚙️',
 }
 
 export default function FacultyPortalLayout({ children, title = 'Teaching Faculty' }) {
@@ -76,7 +76,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
     try { sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(event.currentTarget.scrollTop)) } catch { /* The sidebar remains usable without session storage. */ }
   }
 
-  const preserveNavigationScroll = event => {
+  const preserveNavigationScroll = () => {
     const navigation = navigationRef.current
     if (!navigation) return
     const position = navigation.scrollTop
@@ -95,10 +95,10 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
       <nav ref={navigationRef} onScroll={rememberNavigationScroll} className="faculty-shell-navigation">
         <p className="faculty-shell-section-label">My workspace</p>
         {sidebarNav.map(([key, label]) => {
-          const Icon = sidebarIcons[key] || FiGrid
+          const icon = sidebarIcons[key] || '📚'
           const path = key.startsWith('/') ? key : `/faculty-portal/${key}`
           const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')
-          return <NavLink key={key} to={path} end onClick={event => { preserveNavigationScroll(event); setMenuOpen(false); setQuery('') }} title={collapsed ? label : undefined} ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} className={({ isActive }) => `faculty-shell-link${isActive ? ' is-active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink>
+          return <NavLink key={key} to={path} end onClick={event => { preserveNavigationScroll(event); setMenuOpen(false); setQuery('') }} title={collapsed ? label : undefined} ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} className={({ isActive }) => `faculty-shell-link${isActive ? ' is-active' : ''}`}><span className="faculty-shell-link-emoji" aria-hidden="true">{icon}</span><span className="faculty-shell-link-label">{label}</span></NavLink>
         })}
       </nav>
     </aside>

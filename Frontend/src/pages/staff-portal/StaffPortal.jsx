@@ -1,13 +1,14 @@
 import { Navigate, useParams } from 'react-router-dom'
 import { FiInfo } from 'react-icons/fi'
 import { isLibrarian } from '../../auth/auth.js'
-import StaffPortalLayout from './StaffPortalLayout.jsx'
+import StaffPortalLayout, { STAFF_NAVIGATION } from './StaffPortalLayout.jsx'
 import AccountantWorkspace from './AccountantWorkspace.jsx'
 import AccountantAttendanceHub from './AccountantAttendanceHub.jsx'
 import StaffDashboard from './StaffDashboard.jsx'
 import StaffProfile from './StaffProfile.jsx'
 import StaffAttendance from './StaffAttendance.jsx'
 import StaffLeave from './StaffLeave.jsx'
+import StaffAttendanceLeave from './StaffAttendanceLeave.jsx'
 import StaffDutyRoster from './StaffDutyRoster.jsx'
 import StaffTasks from './StaffTasks.jsx'
 import StaffNotices from './StaffNotices.jsx'
@@ -83,8 +84,9 @@ export default function StaffPortal() {
   const identity = getStaffEmployeeIdentity()
   const navigation = getStaffPortalNavigation(identity)
   const isAccountant = isAccountantStaff(identity)
+  const isLabRole = isLabStaff(identity)
 
-  // Normalize aliases: 'profile' -> 'my-profile', 'attendance' -> 'my-attendance'
+  // Keep old staff URLs working while routing Lab Staff attendance and leave together.
   const accountantScreenAliases = {
     'fee-collection': 'student-accounts', 'pending-fees': 'student-accounts', 'payment-receipts': 'student-accounts',
     'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts',
@@ -94,7 +96,9 @@ export default function StaffPortal() {
     'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements',
     'audit-findings': 'fee-reports', documents: 'fee-reports',
   }
-  const normalizedKey = isAccountant && ['attendance', 'my-attendance', 'leave'].includes(screen)
+  const normalizedKey = isLabRole && ['attendance', 'my-attendance', 'leave'].includes(screen)
+      ? 'attendance-leave'
+      : isAccountant && ['attendance', 'my-attendance', 'leave'].includes(screen)
       ? 'attendance-leave'
       : isAccountant && accountantScreenAliases[screen]
       ? accountantScreenAliases[screen]
@@ -105,8 +109,8 @@ export default function StaffPortal() {
       : screen
 
   // Match the navigation item
-  const currentNav =
-    navigation.find(item => item.key === normalizedKey)
+  const currentNav = navigation.find(item => item.key === normalizedKey)
+    || (isLabRole && normalizedKey === 'my-profile' ? STAFF_NAVIGATION.find(item => item.key === 'my-profile') : null)
 
   const supportPlaceholder = SUPPORT_PLACEHOLDERS[normalizedKey]
   if (!currentNav && supportPlaceholder) return <StaffPortalLayout currentScreen={normalizedKey} title={supportPlaceholder.title} navigation={navigation}>
@@ -116,7 +120,6 @@ export default function StaffPortal() {
   if (!currentNav) return <Navigate to={navigation[0]?.path || '/staff-portal/dashboard'} replace />
 
   const labScreens = ['my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection']
-  const isLabRole = isLabStaff(identity)
 
   return (
     <StaffPortalLayout
@@ -131,6 +134,7 @@ export default function StaffPortal() {
       {currentNav.key === 'my-profile' && !isAccountant && <StaffProfile />}
       {currentNav.key === 'my-attendance' && <StaffAttendance />}
       {currentNav.key === 'leave' && <StaffLeave />}
+      {currentNav.key === 'attendance-leave' && isLabRole && <StaffAttendanceLeave />}
       {currentNav.key === 'duty-roster' && <StaffDutyRoster employee={identity} />}
       {currentNav.key === 'tasks' && <StaffTasks />}
       {currentNav.key === 'notices' && <StaffNotices />}

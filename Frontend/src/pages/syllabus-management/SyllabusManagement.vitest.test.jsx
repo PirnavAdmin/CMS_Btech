@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import SyllabusManagement from './SyllabusManagement.jsx'
+import { serializeSubjectContent } from './subjectSyllabusContent.js'
 
 const mocks = vi.hoisted(() => ({
   academic: {},
@@ -14,13 +15,14 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   upload: vi.fn(),
   publish: vi.fn(),
+  versions: vi.fn(),
 }))
 
 vi.mock('../../layouts/DashboardLayout.jsx', () => ({ default: ({ children }) => children }))
 vi.mock('../../context/AcademicContext.jsx', () => ({ useAcademic: () => mocks.academic }))
 vi.mock('../../auth/ScreenAccess.jsx', () => ({ useScreenAccess: () => ({ canAction: (_, action) => mocks.permissions.has(action) }) }))
 vi.mock('../../api/apiEndpoints.js', () => ({ subjectApi: { list: mocks.subjects } }))
-vi.mock('../../services/syllabusApi.js', () => ({ syllabusApi: { list: mocks.list, get: mocks.get, create: mocks.create, update: mocks.update, uploadDocument: mocks.upload, publish: mocks.publish } }))
+vi.mock('../../services/syllabusApi.js', () => ({ syllabusApi: { list: mocks.list, get: mocks.get, create: mocks.create, update: mocks.update, uploadDocument: mocks.upload, publish: mocks.publish, versions: mocks.versions } }))
 vi.mock('../../utils/toast.js', () => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 
 const combinations = [
@@ -197,19 +199,110 @@ describe('syllabus filters and subject workspace', () => {
       ...syllabus, status: 'Draft', description: 'Syllabus document notes',
       documents: [{ documentId: 900, fileName: 'syllabus.pdf' }],
     }])
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    try {
-      renderPage()
-      const table = await screen.findByRole('table')
-      expect(within(table).getByText('Draft')).toBeTruthy()
-      fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Algorithms' }))
-      expect(screen.getByRole('button', { name: 'Publish Selected' }).disabled).toBe(false)
-      fireEvent.click(within(table).getByLabelText('More actions for Algorithms'))
-      fireEvent.click(within(table).getByRole('button', { name: 'Publish Syllabus' }))
-      await waitFor(() => expect(mocks.publish).toHaveBeenCalledWith(800, { collegeId: '7' }))
-    } finally {
-      confirm.mockRestore()
+    renderPage()
+    const table = await screen.findByRole('table')
+    expect(within(table).getByText('Draft')).toBeTruthy()
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Algorithms' }))
+    expect(screen.getByRole('button', { name: 'Publish Selected' }).disabled).toBe(false)
+    const trigger = within(table).getByRole('button', { name: 'More actions for Algorithms' })
+    fireEvent.click(trigger)
+    const menu = screen.getByRole('menu', { name: 'Syllabus actions for Algorithms' })
+    expect(table.contains(menu)).toBe(false)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    fireEvent.click(trigger)
+    fireEvent.pointerDown(table)
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    const openPublish = () => {
+      fireEvent.click(trigger)
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Publish Syllabus' }))
+      return screen.getByRole('alertdialog', { name: 'Publish this syllabus?' })
     }
+    const confirmation = openPublish()
+    expect(within(confirmation).getByText('Existing syllabus')).toBeTruthy()
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }))
+    expect(mocks.publish).not.toHaveBeenCalled()
+    fireEvent.click(within(openPublish()).getByRole('button', { name: 'Publish syllabus' }))
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledWith(800, { collegeId: '7' }))
+  })
+
+  test('lists the included files in the batch download dialog', async () => {
+    mocks.list.mockResolvedValue([{ ...syllabus, documents: [{ documentId: 900, fileName: 'syllabus.pdf', fileSize: 2048 }] }])
+    renderPage()
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Algorithms' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Download All' }))
+    const dialog = screen.getByRole('dialog', { name: 'Download All' })
+    expect(within(dialog).getByText('1 subject · 1 document')).toBeTruthy()
+    expect(within(dialog).getByText('syllabus.pdf')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Download All' }).disabled).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Download All' })).toBeNull()
+  })
+
+  test('shows recorded revision actions, snapshot status, and revision notes in order', async () => {
+    const createdAt = '2026-12-11T10:00:00Z'
+    mocks.versions.mockResolvedValue([
+      { id: 9, version: '1.0', action: 'Created', createdAt, revision: { title: 'Algorithms syllabus', status: 'Draft' } },
+      { id: 10, version: '1.0', action: 'Published', createdAt, revisionNotes: 'Updated the sorting unit.', revision: { title: 'Algorithms syllabus', status: 'Published' } },
+    ])
+    renderPage()
+    await screen.findByRole('table')
+    fireEvent.click(screen.getByRole('button', { name: 'History & Versions' }))
+    const history = screen.getByRole('region', { name: 'Version history' })
+    await within(history).findByText('Updated the sorting unit.')
+    const [first, second] = within(history).getAllByRole('listitem')
+    expect(within(first).getByText('Published')).toBeTruthy()
+    expect(within(second).getByText('Draft')).toBeTruthy()
+    expect(within(second).getByText('Created')).toBeTruthy()
+    expect(within(history).queryByText('Pending')).toBeNull()
+    expect(mocks.versions).toHaveBeenCalledWith(800, { collegeId: '7' })
+  })
+
+  test('renders the selected syllabus as structured content with its downloadable files', async () => {
+    mocks.get.mockResolvedValue({
+      ...syllabus,
+      description: serializeSubjectContent({
+        description: 'Study fundamental algorithms.',
+        units: [{ title: 'Sorting', topics: 'Stable sorts' }],
+        outcomes: [{ code: 'CO1', description: 'Compare sorting methods' }],
+      }),
+      documents: [{ documentId: 900, fileName: 'algorithms.pdf', fileSize: 2048 }],
+    })
+    renderPage()
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: 'View syllabus for Algorithms' }))
+    const preview = screen.getByRole('dialog', { name: 'View Syllabus' })
+    expect(await within(preview).findByText('Study fundamental algorithms.')).toBeTruthy()
+    expect(within(preview).getByText('Sorting')).toBeTruthy()
+    expect(within(preview).getByText('Compare sorting methods')).toBeTruthy()
+    expect(within(preview).getByRole('button', { name: 'Download algorithms.pdf' })).toBeTruthy()
+    expect(within(preview).queryByText('Subject syllabus content')).toBeNull()
+  })
+
+  test('keeps the editor open when publish confirmation is cancelled', async () => {
+    const draft = { ...syllabus, status: 'Draft', documents: [{ documentId: 900, fileName: 'syllabus.pdf' }] }
+    mocks.list.mockResolvedValue([draft])
+    mocks.get.mockResolvedValue(draft)
+    renderPage()
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: 'Create/Edit Syllabus' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit syllabus details' })
+    const publish = within(editor).getByRole('button', { name: 'Publish Syllabus' })
+    fireEvent.click(publish)
+    const confirmation = screen.getByRole('alertdialog', { name: 'Publish this syllabus?' })
+    fireEvent.keyDown(confirmation, { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Edit syllabus details' })).toBe(editor)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.publish).not.toHaveBeenCalled()
+
+    fireEvent.click(publish)
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Publish syllabus' }))
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledWith('800', { collegeId: '7' }))
   })
 
   test('requires explicit mapping confirmation for multiple files in a batch', async () => {
@@ -221,6 +314,8 @@ describe('syllabus filters and subject workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bulk Upload', exact: true }))
     const batch = screen.getByRole('dialog', { name: 'Upload Syllabus (Batch)' })
     fireEvent.change(within(batch).getByLabelText('Document for ALG'), { target: { files: ['notes.pdf', 'examples.pdf'].map(name => new File(['test'], name, { type: 'application/pdf' })) } })
+    expect(within(batch).getByText('1 subject · 2 documents')).toBeTruthy()
+    expect(within(batch).getByText('notes.pdf')).toBeTruthy()
     const submit = within(batch).getByRole('button', { name: 'Upload Syllabus (Batch)' })
     expect(submit.disabled).toBe(true)
     fireEvent.click(within(batch).getByRole('checkbox', { name: /confirm each file/i }))
@@ -257,8 +352,23 @@ describe('syllabus filters and subject workspace', () => {
     expect(mocks.list).toHaveBeenCalledWith({ collegeId: '7', academicYearId: '50' })
     fireEvent.click(screen.getByRole('button', { name: 'Common Syllabus' }))
     const common = screen.getByRole('dialog', { name: 'Common Syllabus' })
+    expect(within(common).getByText('1 subject · 2 mappings')).toBeTruthy()
     expect(within(common).getByText(/Branch 102/)).toBeTruthy()
     expect(within(common).getAllByRole('button', { name: 'Open mapping' })).toHaveLength(2)
+    fireEvent.change(within(common).getByRole('searchbox'), { target: { value: 'unmatched' } })
+    expect(within(common).getByText('No matching subjects')).toBeTruthy()
+    fireEvent.change(within(common).getByRole('searchbox'), { target: { value: 'ALG' } })
+    expect(within(common).getAllByRole('button', { name: 'Open mapping' })).toHaveLength(2)
+  })
+
+  test('explains the common syllabus empty state for the selected academic year', async () => {
+    renderUnfilteredPage()
+    const button = await screen.findByRole('button', { name: 'Common Syllabus' })
+    await waitFor(() => expect(button.disabled).toBe(false))
+    fireEvent.click(button)
+    const common = screen.getByRole('dialog', { name: 'Common Syllabus' })
+    expect(await within(common).findByText('No common subject mappings')).toBeTruthy()
+    expect(within(common).getByText('Academic year 2026–27')).toBeTruthy()
   })
 
   test('marks failed overview counts unavailable while scoped syllabus rows remain usable', async () => {

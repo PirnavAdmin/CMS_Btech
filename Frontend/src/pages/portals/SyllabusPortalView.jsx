@@ -268,10 +268,31 @@ function PublishedSyllabusLibrary({ role }) {
   const [downloading, setDownloading] = useState('')
   const load = useCallback(async () => {
     setLoading(true); setError('')
-    try { setRecords((await syllabusApi.listPublished({ collegeId })).filter(row => String(value(row, 'status')).toLowerCase() === 'published')) }
+    try {
+      let published
+      if (role === 'faculty') {
+        const query = new URLSearchParams({ collegeId })
+        const allocationResponse = await authenticatedRequest(`${API_BASE_URL}/api/v1/teaching-faculty/me/allocations?${query}`)
+        const responseData = unwrap(allocationResponse)
+        const allocationData = responseData?.data ?? responseData
+        const allocations = Array.isArray(allocationData) ? allocationData : Array.isArray(allocationData?.items) ? allocationData.items : []
+        const scopes = [...new Map(allocations.map(row => {
+          const scope = {
+            academicYearId: value(row, 'academicYearId'), courseId: value(row, 'courseId'),
+            branchId: value(row, 'branchId'), semesterId: value(row, 'semesterId'),
+          }
+          return [[scope.academicYearId, scope.courseId, scope.branchId, scope.semesterId].join(':'), scope]
+        }).filter(([key, scope]) => key && Object.values(scope).every(Boolean)))].map(([, scope]) => scope)
+        const results = await Promise.all(scopes.map(scope => syllabusApi.listPublished({ collegeId, ...scope })))
+        published = results.flat()
+      } else published = await syllabusApi.listPublished({ collegeId })
+      const unique = [...new Map(published.filter(row => String(value(row, 'status')).toLowerCase() === 'published')
+        .map(row => [String(value(row, 'syllabusId', 'id')), row]).filter(([key]) => key)).values()]
+      setRecords(unique)
+    }
     catch (reason) { setRecords([]); setError(friendlyError(reason)) }
     finally { setLoading(false) }
-  }, [collegeId])
+  }, [collegeId, role])
   useEffect(() => { load() }, [load])
   const download = async document => {
     const id = value(document, 'documentId', 'id', 'fileId')
@@ -290,7 +311,7 @@ function PublishedSyllabusLibrary({ role }) {
     <header className="portal-section-heading"><div><h1 id="portal-syllabus-library-title">Published syllabus library</h1><p>Documents shared with your assigned courses and semesters.</p></div><button type="button" className="portal-syllabus-refresh" onClick={load} disabled={loading}><RefreshCw size={16} /> Refresh</button></header>
     <label className="portal-syllabus-search"><Search size={16} /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search published syllabus" aria-label="Search published syllabus" /></label>
     {error && <p className="portal-feedback error" role="alert">{error} <button type="button" onClick={load}>Retry</button></p>}
-    {loading ? <p role="status">Loading published syllabi…</p> : !error && !visible.length ? <div className="portal-syllabus-empty"><BookOpen size={25} /><strong>{records.length ? 'No syllabi match your search' : 'No published syllabus available'}</strong><span>{records.length ? 'Try another search.' : 'Published course documents will appear here when your college shares them.'}</span></div> : <div className="portal-syllabus-list">{visible.map((record, index) => {
+    {loading ? <p role="status">Loading published syllabus…</p> : !error && !visible.length ? <div className="portal-syllabus-empty"><BookOpen size={25} /><strong>{records.length ? 'No syllabi match your search' : 'No published syllabus available'}</strong><span>{records.length ? 'Try another search.' : 'Published course documents will appear here when your college shares them.'}</span></div> : <div className="portal-syllabus-list">{visible.map((record, index) => {
       const documents = value(record, 'documents', 'files', 'attachments') || []
       return <article className="portal-syllabus-record" key={value(record, 'syllabusId', 'id') || index}>
         <div className="portal-syllabus-record__heading"><span><FileText size={18} /></span><div><strong>{value(record, 'title', 'syllabusTitle', 'name') || 'Semester syllabus'}</strong><small>{value(record, 'courseName', 'programName')} {value(record, 'branchName') ? `· ${value(record, 'branchName')}` : ''} · {value(record, 'semesterName') || 'Semester'}</small></div><span className="portal-syllabus-published">Published</span></div>

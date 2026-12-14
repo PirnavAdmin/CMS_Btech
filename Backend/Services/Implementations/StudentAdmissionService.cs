@@ -36,6 +36,7 @@ namespace BTech.Services.Implementations
 
             await using var transaction = await _db.Database.BeginTransactionAsync();
             await _fees.PrepareAsync(dto, null);
+            await ValidateSemesterScopeAsync(dto);
             var entity = BuildEntity(dto);
             entity.CreatedBy = userId;
 
@@ -611,6 +612,7 @@ namespace BTech.Services.Implementations
                 "APPROVED" => "Approved",
                 "REJECTED" => "Rejected",
                 "CORRECTION_REQUIRED" => "Under Review",
+                "REGISTERED" => "Registered",
                 _ => "Draft"
             };
 

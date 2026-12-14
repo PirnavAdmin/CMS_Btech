@@ -1,4 +1,5 @@
 import { studentFeeAccounts, semesterFeeGroups, sumFeeRows, feePrincipalBalance } from '../../utils/studentFeeAccounts'
+import { calculateCourseBatch } from '../../utils/courseDuration'
 import { calculateCompletion, completionSchemas } from '../../utils/recordCompletion'
 import { CompletionIndicator, CompletionSummary, ResumeSetupAction } from '../../components/RecordCompletion'
 import { updateAcademicFeeDraft } from '../../services/academicFeeDraftUpdate'
@@ -103,16 +104,7 @@ const activeFeeYearOptions = (years) => academicYearUtilsModule
 
 function calculatedFeeBatch(year, course) {
   if (!year || !course) return "";
-  const startYear = Number(String(year.startDate || year.academicYearName || year.name || "").match(/\b(?:19|20)\d{2}\b/)?.[0]);
-  const rawDuration = course.durationYears ?? course.durationValue ?? course.duration;
-  const durationText = String(rawDuration ?? "").trim();
-  const duration = Number(durationText.match(/^\d+(?:\.\d+)?/)?.[0]);
-  const unit = String(course.durationUnit || durationText).toLowerCase();
-  const years = duration > 0
-    ? /month/.test(unit) ? duration / 12 : /semester/.test(unit) ? duration / 2 : duration
-    : Number(course.totalSemesters || course.semesters || 0) / 2;
-  if (!startYear || !Number.isFinite(years) || years <= 0 || years > 10) return "";
-  return `${startYear}-${startYear + Math.ceil(years)}`;
+  return calculateCourseBatch(year.startDate || year.academicYearName || year.name, course);
 }
 
 function FeePageHeading({ title, description, icon: Icon = external3.FiCreditCard, compactSummary, children }) {
@@ -770,6 +762,13 @@ export const FeeStructureWizardModule = (() => {
     const [previewFields, setPreviewFields] = useState({});
     const [advancedOpen, setAdvancedOpen] = useState(true);
     const [formTab, setFormTab] = useState("applicability");
+    const [validityFocus, setValidityFocus] = useState(null);
+    external0.useLayoutEffect(() => {
+      if (formBodyRef.current) formBodyRef.current.scrollTop = 0;
+    }, [formTab]);
+    external0.useLayoutEffect(() => {
+      if (validityFocus) formBodyRef.current?.querySelector(`[data-validity-date="${validityFocus.field}"]`)?.focus();
+    }, [validityFocus]);
     const [courseBranchLookup, setCourseBranchLookup] = useState({ courseId: "", rows: [], loading: false });
     const [semesterLookup, setSemesterLookup] = useState({ scope: "", rows: [], loading: false });
     const formTabId = useId();
@@ -857,6 +856,9 @@ export const FeeStructureWizardModule = (() => {
     const semesterError = semesterLookup.scope === semesterScope ? semesterLookup.error : "";
     const semesters = semesterRequired && semesterLookup.scope === semesterScope ? semesterLookup.rows : [];
     const selectedSemester = semesters.find(row => String(row.id) === String(s.semesterId));
+    const useSemesterValidity = semesterRequired && !legacyLocalEdit;
+    const effectiveFrom = useSemesterValidity ? selectedSemester?.startDate || "" : s.effectiveFrom;
+    const effectiveTo = useSemesterValidity ? selectedSemester?.endDate || "" : s.effectiveTo;
 
     useEffect(() => {
       if (!semesterRequired || !semesterScope || academicContext.loading) return undefined;
@@ -876,7 +878,11 @@ export const FeeStructureWizardModule = (() => {
             ![1, true, "1", "true"].includes(row.isArchived) &&
             Number(row.collegeId) === collegeId && Number(row.academicYearId) === academicYearId &&
             Number(row.courseId) === courseId && Number(row.branchId) === branchId && row.semesterName?.trim()
-          ).map(row => ({ id: String(row.semesterId), name: row.semesterName.trim() }));
+          ).map(row => ({
+            id: String(row.semesterId), name: row.semesterName.trim(),
+            startDate: String(row.startDate ?? "").slice(0, 10),
+            endDate: String(row.endDate ?? "").slice(0, 10),
+          }));
           setSemesterLookup({ scope: semesterScope, rows: scoped, loading: false });
         })
         .catch(() => {
@@ -960,14 +966,7 @@ export const FeeStructureWizardModule = (() => {
     const selectedYear = masters.years.find(row => String(row.id) === String(s.academicYearId));
     const selectedCourse = course;
     const selectedBranch = branches.find(row => String(row.id ?? row.branchId) === String(s.branchId));
-    const derivedBatch = calculatedFeeBatch(selectedYear, {
-      ...(selectedCourse || {}),
-      durationYears: selectedCourse?.durationYears ?? selectedCourse?.duration_years ?? selectedBranch?.durationYears ?? selectedBranch?.duration_years,
-      durationValue: selectedCourse?.durationValue ?? selectedBranch?.durationValue,
-      duration: selectedCourse?.duration ?? selectedCourse?.courseDuration ?? selectedBranch?.duration,
-      totalSemesters: selectedCourse?.totalSemesters ?? selectedCourse?.total_semesters ?? selectedBranch?.totalSemesters ?? selectedBranch?.total_semesters,
-      semesters: selectedCourse?.semesters ?? selectedBranch?.semesters,
-    });
+    const derivedBatch = calculatedFeeBatch(selectedYear, selectedCourse);
     const admittedBatches = (students || []).filter(student => {
       const studentCourseId = collegeScopeModule.collegeField(student, "course");
       const studentBranchId = collegeScopeModule.collegeField(student, "branch");
@@ -1049,6 +1048,23 @@ export const FeeStructureWizardModule = (() => {
       return code;
     };
 
+    const validityIssue = !validFeeDate(effectiveFrom) || effectiveFrom < "1000-01-01"
+      ? { field: "from", message: "Enter a valid Effective From date in Plan Validity." }
+      : !validFeeDate(effectiveTo) || effectiveTo < "1000-01-01"
+        ? { field: "to", message: "Enter a valid Effective To date in Plan Validity." }
+        : effectiveTo < effectiveFrom
+          ? { field: "to", message: "Effective To cannot precede Effective From." }
+          : null;
+    const semesterValidityMessage = useSemesterValidity && selectedSemester && validityIssue
+      ? "Set valid start and end dates for the selected semester in Semester Management, or choose another semester."
+      : "";
+
+    const showValidationError = (message, step) => {
+      setError(message);
+      setFormTab(step);
+      if (!legacyLocalEdit && step === "schedule" && message === validityIssue?.message) setValidityFocus(validityIssue);
+    };
+
     const validate = (targetStatus, step = "schedule") => {
       if (!Number.isSafeInteger(Number(collegeId)) || Number(collegeId) <= 0) return "Select an authorized college.";
       if (!s.academicYearId || !masters.years.some(year => String(year.id) === String(s.academicYearId))) return "Select an active academic year.";
@@ -1062,6 +1078,7 @@ export const FeeStructureWizardModule = (() => {
         return semesterPending ? "Wait for semesters to load." : semesterError ||
           (semesters.length ? "Select an applicable semester." : "No active semesters are available for this academic configuration.");
       }
+      if (semesterValidityMessage) return semesterValidityMessage;
       if (legacyLocalEdit) {
         if (s.applicableTo === "Selected Category" && !s.category) return "Select a student category / quota.";
         if (step === "applicability") return "";
@@ -1111,14 +1128,13 @@ export const FeeStructureWizardModule = (() => {
 
       if (step === "breakdown") return "";
       if ((s.grace && Number(s.grace) !== 0) || s.penaltyType !== "None" || (s.maximumPenalty !== "" && s.maximumPenalty != null)) return "Late fee and grace rules cannot be saved by the academic fee-plan API.";
-      if (!s.effectiveFrom || !s.effectiveTo) return "Set both effective dates. The fee-plan API requires a validity period.";
-      if (s.effectiveTo < s.effectiveFrom) return "Effective To cannot precede Effective From.";
+      if (validityIssue) return validityIssue.message;
       for (const config of configurations) {
         const amount = totalFor(config);
         const schedule = config.schedule || s;
         const installments = schedule.plan === "Full Payment" ? [{ amount, dueDate: schedule.dueDate }] : schedule.installments;
         if (schedule.plan === "Installment Plan" && installments.length < 2) return "Add at least two installments.";
-        if (installments.some((row, index) => !validFeeDate(row.dueDate) || row.dueDate < s.effectiveFrom || row.dueDate > s.effectiveTo || !validFeeHeadAmount(row.amount) || (index > 0 && row.dueDate < installments[index - 1].dueDate))) return "Payment dates must be chronological and within the effective period; amounts must be positive with at most two decimal places.";
+        if (installments.some((row, index) => !validFeeDate(row.dueDate) || row.dueDate < effectiveFrom || row.dueDate > effectiveTo || !validFeeHeadAmount(row.amount) || (index > 0 && row.dueDate < installments[index - 1].dueDate))) return "Payment dates must be chronological and within the effective period; amounts must be positive with at most two decimal places.";
         if (headsFor(config).some(component => !Number.isFinite(configAmount(config, component)) || configAmount(config, component) < 0 || Math.abs(configAmount(config, component) * 100 - cents(configAmount(config, component))) > 0.00001)) return "Fee overrides must be non-negative amounts with at most two decimal places.";
         if (schedule.plan === "Full Payment" && !schedule.dueDate) return `Choose a due date for ${config.quota} + ${config.studentCategory}.`;
         if (schedule.plan !== "Full Payment" && (!installments?.length || installments.some(row => !row.dueDate || !Number(row.amount)) || installments.reduce((sum, row) => sum + cents(row.amount), 0) !== cents(amount))) return `Installments for ${config.quota} + ${config.studentCategory} must total ${feeMoney(amount)}.`;
@@ -1132,20 +1148,18 @@ export const FeeStructureWizardModule = (() => {
       if (destination > current) {
         for (let index = 0; index < destination; index += 1) {
           const message = validate("Active", formTabs[index][0]);
-          if (message) { setError(message); setFormTab(formTabs[index][0]); return; }
+          if (message) { showValidationError(message, formTabs[index][0]); return; }
         }
       }
       setError("");
       setFormTab(nextTab);
-      if (formBodyRef.current) formBodyRef.current.scrollTop = 0;
     };
 
     const handleSubmit = async (targetStatus) => {
       if (saving || submissionLock.current || submissionComplete) return;
       const err = validate(targetStatus);
       if (err) {
-        setError(err);
-        setFormTab(validate(targetStatus, "applicability") ? "applicability" : validate(targetStatus, "breakdown") ? "breakdown" : "schedule");
+        showValidationError(err, validate(targetStatus, "applicability") ? "applicability" : validate(targetStatus, "breakdown") ? "breakdown" : "schedule");
         return;
       }
       // Populate names
@@ -1201,7 +1215,7 @@ export const FeeStructureWizardModule = (() => {
                 academicYearId: Number(s.academicYearId), courseId: Number(s.courseId), branchId: Number(s.branchId), semesterId: selectedSemester ? Number(selectedSemester.id) : null,
                 feeCategoryId: Number(headsFor(config)[0].masterId), batch: s.batch.trim(), quota: config.quota.trim(), studentCategory: config.studentCategory.trim(),
                 cycle: semesterRequired ? "SEMESTER" : "ANNUAL", paymentMode: schedule.plan === "Installment Plan" ? "INSTALLMENTS" : "FULL_PAYMENT", currencyCode: "INR",
-                effectiveFrom: s.effectiveFrom, effectiveTo: s.effectiveTo, dueDate: schedule.plan === "Full Payment" ? schedule.dueDate : installmentRows.at(-1)?.dueDate,
+                effectiveFrom, effectiveTo, dueDate: schedule.plan === "Full Payment" ? schedule.dueDate : installmentRows.at(-1)?.dueDate,
                 totalAmount: configTotal.toFixed(2),
                 components: headsFor(config).map((component, componentIndex) => ({
                   code: String(component.code || component.masterId || component.id || component.name || `COMPONENT-${componentIndex + 1}`).normalize("NFKD").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 50),
@@ -1267,6 +1281,19 @@ export const FeeStructureWizardModule = (() => {
 
     const savedSomeConfigurations = saveResults.some(row => row.success);
     const currentStepLabel = formTabs.find(([key]) => key === formTab)?.[1] || "Fee plan setup";
+    const invalidValidityField = validityIssue && error === validityIssue.message ? validityIssue.field : undefined;
+    const validationMessageId = formTabId + "-error";
+    const validityFields = <>
+      <FeeInput label="Effective From *" type="date" value={effectiveFrom || ""} readOnly={useSemesterValidity}
+        required={!legacyLocalEdit && !useSemesterValidity} data-validity-date="from" aria-invalid={!legacyLocalEdit && invalidValidityField === "from"}
+        aria-describedby={invalidValidityField === "from" ? validationMessageId : undefined}
+        onChange={effectiveFrom => patch({ effectiveFrom })} />
+      <FeeInput label="Effective To *" type="date" value={effectiveTo || ""} readOnly={useSemesterValidity}
+        required={!legacyLocalEdit && !useSemesterValidity} data-validity-date="to" aria-invalid={!legacyLocalEdit && invalidValidityField === "to"}
+        aria-describedby={invalidValidityField === "to" ? validationMessageId : undefined}
+        min={!legacyLocalEdit && !useSemesterValidity && validFeeDate(effectiveFrom) ? effectiveFrom : undefined}
+        onChange={effectiveTo => patch({ effectiveTo })} />
+    </>;
 
     return (<>
       <SharedFeeDialog
@@ -1276,13 +1303,13 @@ export const FeeStructureWizardModule = (() => {
         busy={saving}
         showExport={false}
         hideFooter
-        maxWidth="1200px"
-        className="fm-plan-editor-dialog fm-academic-plan-editor"
+        maxWidth="900px"
+        className="fm-plan-editor-dialog fm-academic-plan-editor fm-academic-plan-wizard"
       >
         <div className="fm-create-layout" data-without-live-preview="true">
         <div className="fm-create-form-panel">
         {error && (
-          <div className="fm-error-banner" role="alert">
+          <div id={validationMessageId} className="fm-error-banner" role="alert">
             <FiAlertTriangle />
             <span>{error}</span>
           </div>
@@ -1303,7 +1330,7 @@ export const FeeStructureWizardModule = (() => {
         <div className="fm-create-form-body" ref={formBodyRef}>
           {/* SECTION 1: Who should pay this fee? */}
           <section className="fm-form-section" hidden={formTab !== "applicability"} role="tabpanel" id={formTabId + "-panel-applicability"} aria-labelledby={formTabId + "-tab-applicability"} tabIndex={0}>
-            <FeeSectionHeading number="01" title="Academic Scope" description="Choose the program, branch and admission batch." />
+            <FeeSectionHeading number="01" title="Academic Scope" />
 
             <div className="fm-form-grid fm-applicability-grid">
               <FeeSelect
@@ -1342,13 +1369,12 @@ export const FeeStructureWizardModule = (() => {
                   onChange={semesterId => patch({ semesterId })} />
                 {semesterPending && <p role="status">Loading semesters?</p>}
                 {semesterError && <p role="alert">{semesterError}</p>}
+                {semesterValidityMessage && error !== semesterValidityMessage && <p className="fm-scope-status">{semesterValidityMessage}</p>}
                 {semesterScope && !semesterPending && !semesterError && !semesters.length &&
                   <p role="status">No active semesters are available for this course, branch, and academic year.</p>}
               </div>}
-              <FeeInput label="Fee Plan Name *" value={s.name || ""} maxLength={100} placeholder="Suggested from academic details" onChange={name => { setNameEdited(Boolean(name)); patch({ name }); }} />
-
+              <FeeInput className="fs-field fm-plan-name-field" label="Fee Plan Name *" value={s.name || ""} title={s.name || undefined} maxLength={100} placeholder="Suggested from academic details" onChange={name => { setNameEdited(Boolean(name)); patch({ name }); }} />
             </div>
-            <p className="fm-contract-note" role="note">The fee plan applies to the selected program, branch and admission batch. Configure payment installments in Step 3.</p>
             {academicContext.loading && <p role="status">Loading academic options…</p>}
             {academicContext.error && <p role="alert" className="fm-error-banner">{academicContext.error}</p>}
             {!academicContext.loading && <p className="fm-scope-status" role="status">{!masters.years.length ? "No active academic years for this college." : s.academicYearId && !masters.courses.length ? "No courses available." : s.courseId && !courseBranchLookup.loading && !branches.length ? "No branches found for this course in the selected college." : s.branchId && plansLoaded && !batches.length ? "No admission batch is available for this course and branch yet." : ""}</p>}
@@ -1356,8 +1382,8 @@ export const FeeStructureWizardModule = (() => {
           </section>
 
           {/* SECTION 2: What should they pay? */}
-          <section className="fm-form-section" hidden={formTab !== "breakdown"} role="tabpanel" id={formTabId + "-panel-breakdown"} aria-labelledby={formTabId + "-tab-breakdown"} tabIndex={0}>
-            <FeeSectionHeading number="02" title="Academic Fee Breakdown" description="Select an admission quota and category, then set its academic fees." />
+          <section className="fm-form-section fm-academic-quota-step" hidden={formTab !== "breakdown"} role="tabpanel" id={formTabId + "-panel-breakdown"} aria-labelledby={formTabId + "-tab-breakdown"} tabIndex={0}>
+            <FeeSectionHeading number="02" title="Academic Fee Breakdown" />
             {legacyLocalEdit ? <FeeBreakdownEditor academicSuggestionsOnly category="Academic" frequency={s.cycle} rows={s.components} onChange={components => patch({ components })} total={total} suggestions={components.filter(head => head.status === "Active" && academicFeeComponent(head))} /> : <>
               <div className="fm-form-grid">
                 <FeeSelect label="Admission Quota" value={editingConfig?.quota || ''} options={[{id:'',name:quotaValues.length ? 'Select admission quota' : 'No quotas configured'}, ...quotaValues.map(quota => ({id:quota,name:quota}))]} onChange={quota => configPatch(editingConfig.id,{quota})} />
@@ -1368,35 +1394,72 @@ export const FeeStructureWizardModule = (() => {
 
               <div className="fm-component-toolbar">
                 <FeeSelect label="Fee Type" value={selectedFeeType} options={[{ id: "", name: "Select configured fee type" }, ...selectableFeeCategories.map(row => ({ id: String(row.id), name: row.name }))]} onChange={setSelectedFeeType} disabled={!plansLoaded || !selectableFeeCategories.length} />
-                <button type="button" className="erp-btn erp-btn--secondary" disabled={!selectedFeeType} onClick={addFeeComponent}><FiPlus /> Add Component</button>
-                {canFeeAction('/fees/types', 'create') && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setAddingFeeType(true)}>Add Fee Type</button>}
+                <div className="fm-quota-toolbar-actions">
+                  <button type="button" className="erp-btn erp-btn--primary" disabled={!selectedFeeType} onClick={addFeeComponent}><FiPlus aria-hidden="true" /> Add Component</button>
+                  {canFeeAction('/fees/types', 'create') && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setAddingFeeType(true)}>Add Fee Type</button>}
+                </div>
               </div>
               {!selectableFeeCategories.length && plansLoaded && <p role="status">No selectable fee types are configured. Add a fee type before creating a plan.</p>}
-              <div className="fm-matrix-scroll"><table className="fm-table" aria-label="Fee components"><thead><tr><th>Fee Type</th><th>Fee Amount</th><th>Actions</th></tr></thead><tbody>
-                {defaultHeads.length ? defaultHeads.map((head, index) => <tr key={head.masterId || index}><td>{head.name}</td><td><input aria-label={head.name + ' amount'} type="number" min="0" step="0.01" value={head.amount} onChange={event => setDefaultHeads(defaultHeads.map((row, i) => i === index ? { ...row, amount: event.target.value } : row))} /></td><td><button type="button" className="erp-btn erp-btn--secondary" aria-label={'Remove ' + head.name} onClick={() => setDefaultHeads(defaultHeads.filter((_, i) => i !== index))}>Remove</button></td></tr>) : <tr><td colSpan={3}>Add configured fee types to build the breakdown.</td></tr>}
-              </tbody><tfoot><tr><th scope="row">Academic Fee Total</th><td colSpan={2}><strong>{feeMoney(totalFor(editingConfig))}</strong></td></tr></tfoot></table></div>
-              <h3 className="fm-matrix-title">Quota Fee Summary</h3>
-              <div className="fm-matrix-scroll"><table className="fm-table" aria-label="Quota fee summary"><thead><tr><th>Admission Quota</th><th>Student Category</th><th>Academic Fee</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-                {configurations.map(config => <tr key={config.id}><td>{config.quota || 'Not selected'}</td><td>{config.studentCategory || 'Not specified'}</td><td>{feeMoney(totalFor(config))}</td><td>{duplicateConfig(config) ? 'Duplicate combination' : headsFor(config).length ? 'Configured' : 'Incomplete'}</td><td><div className="fm-matrix-actions"><button type="button" className="erp-btn erp-btn--secondary" onClick={() => { setPreviewConfigId(config.id); formBodyRef.current?.scrollTo({top:0,behavior:'smooth'}); }}>View Breakdown / Edit</button>{configurations.length > 1 && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setConfigurations(current => current.filter(row => row.id !== config.id))}>Remove</button>}</div></td></tr>)}
-              </tbody></table></div>
-              <button type="button" className="erp-btn erp-btn--secondary" onClick={() => { const id = uid('CFG'); setConfigurations(current => [...current, { id, quota: '', studentCategory: '', components: [], overrides: {}, schedule: null }]); setPreviewConfigId(id); formBodyRef.current?.scrollTo({top:0,behavior:'smooth'}); }}>Add Quota Fee</button>
-
+              <div className="fm-matrix-scroll"><table className="fm-table fm-quota-component-table" aria-label="Fee components">
+                {defaultHeads.length > 0 && <thead><tr><th scope="col">Fee Type</th><th scope="col">Fee Amount</th><th scope="col">Actions</th></tr></thead>}
+                <tbody>{defaultHeads.length ? defaultHeads.map((head, index) => (
+                  <tr key={head.masterId || index}>
+                    <td>{head.name}</td>
+                    <td><input aria-label={head.name + ' amount'} type="number" min="0" step="0.01" value={head.amount} onChange={event => setDefaultHeads(defaultHeads.map((row, i) => i === index ? { ...row, amount: event.target.value } : row))} /></td>
+                    <td><button type="button" className="erp-btn erp-btn--secondary" aria-label={'Remove ' + head.name} onClick={() => setDefaultHeads(defaultHeads.filter((_, i) => i !== index))}>Remove</button></td>
+                  </tr>
+                )) : <tr><td colSpan={3} className="fm-quota-empty">Select a fee type and add it to the breakdown.</td></tr>}</tbody>
+                <tfoot><tr><td colSpan={3}><div className="fm-quota-total"><span>Academic Fee Total</span><strong>{feeMoney(totalFor(editingConfig))}</strong></div></td></tr></tfoot>
+              </table></div>
+              <div className="fm-quota-summary-heading">
+                <h3 className="fm-matrix-title">Quota Fee Summary</h3>
+                <button type="button" className="erp-btn erp-btn--secondary" onClick={() => {
+                  const id = uid('CFG');
+                  setConfigurations(current => [...current, { id, quota: '', studentCategory: '', components: [], overrides: {}, schedule: null }]);
+                  setPreviewConfigId(id);
+                  if (formBodyRef.current) formBodyRef.current.scrollTop = 0;
+                }}><FiPlus aria-hidden="true" /> Add Quota Fee</button>
+              </div>
+              <div className="fm-matrix-scroll" tabIndex={0} role="region" aria-label="Quota fee configurations">
+                <table className="fm-table fm-quota-summary-table" aria-label="Quota fee summary">
+                  <thead><tr><th scope="col">Admission Quota</th><th scope="col">Student Category</th><th scope="col">Academic Fee</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+                  <tbody>{configurations.map(config => {
+                    const isEditing = config.id === editingConfig?.id;
+                    const status = duplicateConfig(config) ? "Duplicate combination" : headsFor(config).length ? "Configured" : "Incomplete";
+                    return <tr key={config.id} className={isEditing ? "fm-quota-row-current" : undefined}>
+                      <td>{config.quota || 'Not selected'}</td>
+                      <td>{config.studentCategory || 'Not specified'}</td>
+                      <td className="fm-quota-amount">{feeMoney(totalFor(config))}</td>
+                      <td><span className={'fm-quota-status fm-quota-status--' + (status === 'Configured' ? 'ready' : status === 'Incomplete' ? 'pending' : 'duplicate')}>{status}</span></td>
+                      <td><div className="fm-matrix-actions">
+                        <button type="button" className="erp-btn erp-btn--secondary" aria-pressed={isEditing} onClick={() => {
+                          setPreviewConfigId(config.id);
+                          if (formBodyRef.current) formBodyRef.current.scrollTop = 0;
+                        }}>View Breakdown / Edit</button>
+                        {configurations.length > 1 && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setConfigurations(current => current.filter(row => row.id !== config.id))}>Remove</button>}
+                      </div></td>
+                    </tr>;
+                  })}</tbody>
+                </table>
+              </div>
             </>}
           </section>
 
           {/* SECTION 3: When should they pay? */}
           <section className="fm-form-section" hidden={formTab !== "schedule"} role="tabpanel" id={formTabId + "-panel-schedule"} aria-labelledby={formTabId + "-tab-schedule"} tabIndex={0}>
-            <FeeSectionHeading number="03" title="Payment Schedule" description="Choose full payment or scheduled installments." />
-
-
-
+            <FeeSectionHeading number="03" title="Payment Schedule" />
+            {!legacyLocalEdit && <fieldset className="fm-plan-validity">
+              <legend>Plan Validity</legend>
+              <p>{useSemesterValidity && selectedSemester ? `Dates from ${selectedSemester.name}. ` : ""}All payment due dates must fall within this period.</p>
+              <div className="fm-form-grid">{validityFields}</div>
+            </fieldset>}
             {!legacyLocalEdit && <div className="fm-config-schedule-select"><FeeSelect label="Payment schedule for" value={scheduleTarget} options={[{ id: "common", name: "Shared schedule" }, ...configurations.map((row, index) => ({ id: row.id, name: `${row.quota || `Configuration ${index + 1}`} · ${row.studentCategory || "Category not set"}` }))]} onChange={setScheduleTarget} /><small>The shared due date applies to every configuration. For installments, amounts shown use the first configuration total; customize the schedule for configurations with different totals.</small></div>}
             <FeePaymentScheduleEditor editableNames={legacyLocalEdit} value={legacyLocalEdit || scheduleTarget === "common" ? s : (scheduleConfig?.schedule || s)} onChange={change => legacyLocalEdit || scheduleTarget === "common" ? patch(change) : scheduleConfig && configPatch(scheduleConfig.id, { schedule: { ...(scheduleConfig.schedule || structuredClone(s)), ...change } })} total={legacyLocalEdit || scheduleTarget === "common" ? total : (scheduleConfig ? totalFor(scheduleConfig) : total)} />
             {!legacyLocalEdit && scheduleTarget !== "common" && scheduleConfig && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => configPatch(scheduleConfig.id, { schedule: null })}>Use shared schedule</button>}
           </section>
 
           {/* Advanced Options (Collapsible) */}
-          <section className="fm-form-section fm-advanced-section" hidden={formTab !== "schedule"}>
+          {legacyLocalEdit && <section className="fm-form-section fm-advanced-section" hidden={formTab !== "schedule"}>
             <button
               type="button"
               className="fm-advanced-toggle"
@@ -1453,22 +1516,10 @@ export const FeeStructureWizardModule = (() => {
                 )}
 
                 </>}
-                <FeeInput
-                  label="Effective From *"
-                  type="date"
-                  value={s.effectiveFrom || ""}
-                  onChange={(effectiveFrom) => patch({ effectiveFrom })}
-                />
-
-                <FeeInput
-                  label="Effective To *"
-                  type="date"
-                  value={s.effectiveTo || ""}
-                  onChange={(effectiveTo) => patch({ effectiveTo })}
-                />
+                {validityFields}
               </div>
             )}
-          </section>
+          </section>}
           <section className="fm-form-section fm-plan-final-review" hidden={formTab !== 'review'} role="tabpanel" id={formTabId + "-panel-review"} aria-labelledby={formTabId + "-tab-review"} tabIndex={0} aria-label="Fee plan review">
             <div className="fm-review-heading"><h3>Review Fee Plan</h3><button type="button" className="erp-btn erp-btn--secondary" onClick={() => setFormTab('applicability')}>Edit Scope</button><button type="button" className="erp-btn erp-btn--secondary" onClick={() => setFormTab('breakdown')}>Edit Breakdown</button></div>
             <dl className="fm-review-scope">{[['Academic Year', selectedYear?.name], ['Program', course?.name], ['Branch', selectedBranch?.name], ['Batch', s.batch], ['Billing Cycle', semesterRequired ? 'Semester' : 'Annual'], ...(semesterRequired ? [['Semester', selectedSemester?.name]] : []), ['Status', submissionComplete ? saveResults.map(row => row.status).filter(Boolean).join(', ') : 'Draft until saved and submitted']].map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text || '—'}</dd></div>)}</dl>

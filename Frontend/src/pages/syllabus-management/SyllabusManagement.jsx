@@ -16,12 +16,42 @@ import SyllabusFileDropzone from './SyllabusFileDropzone.jsx'
 import { SYLLABUS_MAX_FILE_SIZE, classifySyllabusFile, fileIdentity, formatFileSize, validateSyllabusFile } from './syllabusFiles.js'
 import SubjectContentEditor from './SubjectContentEditor.jsx'
 import SubjectSyllabusTable from './SubjectSyllabusTable.jsx'
-import { hasSubjectContent, readSubjectContent, serializeSubjectContent, subjectSyllabusTemplate, validateSubjectContent, UPLOAD_ONLY_HEADER } from './subjectSyllabusContent.js'
+import SyllabusDialog from './SyllabusDialog.jsx'
+import { contentFields, hasSubjectContent, readSubjectContent, serializeSubjectContent, subjectSyllabusTemplate, unitFields, validateSubjectContent, UPLOAD_ONLY_HEADER } from './subjectSyllabusContent.js'
 import { getYearSyllabusCounts, useSyllabusYearOverview } from './syllabusYearOverview.js'
 import { buildProgramSemesterCards } from './programSemesterCards.js'
 import './SyllabusManagement.css'
 
 const EMPTY_ROWS = Object.freeze([])
+
+function SyllabusActionConfirmation({ action, onClose, onConfirm }) {
+  const archive = action.kind === 'archive'
+  const Icon = archive ? Archive : Upload
+  return <SyllabusDialog className="syllabus-modal syllabus-confirm" role="alertdialog"
+    aria-labelledby="syllabus-confirm-title" aria-describedby="syllabus-confirm-description" onClose={onClose}>
+    <header className="syllabus-modal__header">
+      <span className="syllabus-modal__mark" data-danger={archive} aria-hidden="true"><Icon size={22} /></span>
+      <div><h2 id="syllabus-confirm-title">{archive ? 'Archive this syllabus?' : 'Publish this syllabus?'}</h2></div>
+      <button type="button" className="syllabus-icon-button" aria-label="Close confirmation" onClick={onClose}><X size={18} /></button>
+    </header>
+    <div className="syllabus-confirm__body">
+      {(action.title || action.version) && <div className="syllabus-confirm__record">
+        <FileText size={18} aria-hidden="true" />
+        <strong>{action.title || 'Syllabus'}</strong>
+        {action.version && <span>Version {action.version}</span>}
+      </div>}
+      <p id="syllabus-confirm-description">{archive
+        ? 'This syllabus will be removed from active availability for students and faculty. Its version history will remain available for audit.'
+        : 'Eligible faculty and students will be able to view this version once it is published.'}</p>
+    </div>
+    <footer className="syllabus-modal__footer">
+      <button className="syllabus-btn syllabus-btn--secondary" type="button" autoFocus onClick={onClose}>Cancel</button>
+      <button className={'syllabus-btn syllabus-btn--' + (archive ? 'danger' : 'primary')} type="button" onClick={onConfirm}>
+        <Icon size={16} aria-hidden="true" />{archive ? 'Archive syllabus' : 'Publish syllabus'}
+      </button>
+    </footer>
+  </SyllabusDialog>
+}
 function downloadBlob(objectUrl, name) {
   const anchor = document.createElement('a')
   anchor.href = objectUrl
@@ -73,10 +103,11 @@ const contentOf = record => value(record, 'description')
 const isContentRecord = record => hasSubjectContent(contentOf(record))
 const isActiveSubjectSyllabus = record => Boolean(value(record, 'subjectId')) && statusKey(record) !== 'archived' && isContentRecord(record)
 const documentId = row => value(row, 'documentId', 'id')
-const dateLabel = date => {
+const dateLabel = (date, includeTime = false) => {
   if (!date) return '—'
   const parsed = new Date(date)
-  return Number.isNaN(parsed.getTime()) ? String(date) : new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(parsed)
+  const options = includeTime ? { dateStyle: 'medium', timeStyle: 'short' } : { day: '2-digit', month: 'short', year: 'numeric' }
+  return Number.isNaN(parsed.getTime()) ? String(date) : new Intl.DateTimeFormat(undefined, options).format(parsed)
 }
 const displayId = row => value(row, 'id', 'semesterId', 'branchId', 'courseId', 'departmentId', 'academicYearId')
 const configuredRegulation = (semester, branch) => value(semester, 'regulationId', 'regulationCode', 'regulation') || value(branch, 'regulationId', 'regulationCode', 'regulation')
@@ -279,7 +310,140 @@ function SubjectReader({ subject, semester, branch, onClose }) {
   </div>
 }
 
-function DetailWorkspace({ embedded = false, subjectPanel, semester, branch, records, subjects, activeTab, setActiveTab, onBack, onModal, onPublish, onPreview, onDownload, onReplace, onViewSubject, canCreate, canEdit, canPublish, canDownload, extraRows, extraError, loadingExtra, loadExtra }) {
+function VersionHistory({ rows, subject, loading, error, onRefresh }) {
+  return <section className="syllabus-detail-panel syllabus-version-panel" aria-label="Version history" aria-busy={loading}>
+    <header className="syllabus-version-heading">
+      <span className="syllabus-review-mark"><History size={21} aria-hidden="true" /></span>
+      <div><h3>Version history</h3><p>{subject || 'All syllabus records for this semester'}</p></div>
+      {!loading && !error && <span className="syllabus-review-count">{rows.length} {rows.length === 1 ? 'entry' : 'entries'}</span>}
+      <button type="button" className="syllabus-btn syllabus-btn--secondary" disabled={loading} onClick={onRefresh}><RefreshCw size={15} />Refresh</button>
+    </header>
+    {loading ? <div className="syllabus-loading-line" role="status"><LoaderCircle size={18} className="syllabus-spin" />Loading versions…</div>
+      : error ? <div className="syllabus-inline-alert" role="alert">{error}</div>
+      : !rows.length ? <div className="syllabus-review-empty"><History size={24} aria-hidden="true" /><strong>No versions available</strong><p>Version history will appear when a syllabus record is saved.</p></div>
+      : <ol className="syllabus-version-timeline">{rows.map((row, index) => {
+        const revision = value(row, 'revision')
+        const version = value(row, 'version', 'versionNumber') || value(revision, 'version', 'versionNumber')
+        const action = String(value(row, 'action', 'eventName')).replace(/([a-z])([A-Z])/g, '$1 $2')
+        const status = value(revision, 'publicationStatus', 'status', 'state') || value(row, 'publicationStatus', 'status', 'state')
+        const timestamp = value(row, 'createdAt', 'timestamp', 'publishedAt')
+        const title = value(revision, 'title', 'syllabusTitle') || value(row, 'title', 'syllabusTitle')
+        const notes = value(row, 'revisionNotes', 'notes') || value(revision, 'revisionNotes')
+        return <li key={value(row, 'id', 'versionId') || index} className="syllabus-version-entry">
+          <span className="syllabus-version-marker"><History size={15} aria-hidden="true" /></span>
+          <article className="syllabus-version-card">
+            <div className="syllabus-version-card__header">
+              <h4>{version ? 'Version ' + version : 'Syllabus revision'}</h4>
+              {action && <span className="syllabus-review-count">{action}</span>}
+              {status && !same(String(status).toLowerCase(), String(action).toLowerCase()) && <span className={'syllabus-status syllabus-status--' + String(status).toLowerCase().replace(/\s+/g, '-')}>{status}</span>}
+              {timestamp && <time dateTime={timestamp}>{dateLabel(timestamp, true)}</time>}
+            </div>
+            {title && <p className="syllabus-version-card__title">{title}</p>}
+            {notes && <p className="syllabus-review-text">{notes}</p>}
+          </article>
+        </li>
+      })}</ol>}
+  </section>
+}
+
+function SyllabusSubjectPreview({ view, canDownload, onDownload, onRetry, onClose }) {
+  const title = value(view.content, 'title', 'syllabusTitle')
+  const version = value(view.content, 'version', 'versionNumber')
+  const content = readSubjectContent(contentOf(view.content))
+  const details = contentFields.filter(([key]) => key !== 'description' && content[key]?.trim())
+  const hasContent = Boolean(content.description?.trim() || details.length || content.units.length || content.outcomes.length)
+  return <SyllabusDialog className="syllabus-modal syllabus-review-dialog syllabus-subject-preview" aria-label="View Syllabus" onClose={onClose}>
+    <header className="syllabus-modal__header">
+      <span className="syllabus-review-mark"><BookOpenCheck size={22} aria-hidden="true" /></span>
+      <div><h2>{view.name}</h2><p>{view.code}{version && ' · Version ' + version}</p></div>
+      <span className={'syllabus-status syllabus-status--' + view.status.toLowerCase().replace(/\s+/g, '-')}>{view.status}</span>
+      <button type="button" className="syllabus-icon-button" onClick={onClose} aria-label="Close syllabus"><X size={18} /></button>
+    </header>
+    <div className="syllabus-review-body" aria-busy={Boolean(view.loading)}>
+      {view.loading ? <div className="syllabus-loading-line" role="status"><LoaderCircle size={17} className="syllabus-spin" />Loading syllabus details…</div>
+        : view.error ? <div className="syllabus-inline-alert" role="alert">{view.error}<button type="button" onClick={onRetry}>Retry</button></div>
+        : <div className="syllabus-preview-grid" data-has-documents={view.documents.length > 0}>
+          <div className="syllabus-preview-content">
+            <section className="syllabus-review-card">
+              <h3>{title || 'Syllabus overview'}</h3>
+              {content.description?.trim() && <p className="syllabus-review-text">{content.description}</p>}
+              {!hasContent && <p className="syllabus-review-text">No syllabus content has been added.</p>}
+              {details.length > 0 && <dl className="syllabus-preview-fields">{details.map(([key, label]) => <div key={key}><dt>{label}</dt><dd className="syllabus-review-text">{content[key]}</dd></div>)}</dl>}
+            </section>
+            {content.units.length > 0 && <section className="syllabus-review-card">
+              <h3>Units and topics</h3>
+              <ol className="syllabus-preview-units">{content.units.map((unit, index) => <li key={index}>
+                <strong>{unit.title || 'Unit ' + (index + 1)}</strong>
+                <dl className="syllabus-preview-fields">{unitFields.filter(([key]) => key !== 'title' && unit[key]?.trim()).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className="syllabus-review-text">{unit[key]}</dd></div>)}</dl>
+              </li>)}</ol>
+            </section>}
+            {content.outcomes.length > 0 && <section className="syllabus-review-card">
+              <h3>Learning outcomes</h3>
+              <ul className="syllabus-preview-outcomes">{content.outcomes.map((outcome, index) => <li key={index}>
+                {outcome.code && <strong className="syllabus-review-count">{outcome.code}</strong>}<span className="syllabus-review-text">{outcome.description}</span>
+              </li>)}</ul>
+            </section>}
+          </div>
+          {view.documents.length > 0 && <section className="syllabus-review-card syllabus-preview-files" aria-label="Syllabus documents">
+            <h3>Documents <span className="syllabus-review-count">{view.documents.length}</span></h3>
+            <ul>{view.documents.map((file, index) => {
+              const name = value(file, 'fileName', 'originalFileName', 'name') || 'Syllabus document'
+              const size = value(file, 'size', 'fileSize')
+              return <li key={documentId(file) || index}>
+                <FileText size={18} aria-hidden="true" />
+                <div><strong>{name}</strong><small>{classifySyllabusFile({ name })}{size !== '' && ' · ' + formatFileSize(size)}</small></div>
+                {canDownload && <button type="button" className="syllabus-icon-button" aria-label={'Download ' + name} title={'Download ' + name} onClick={() => onDownload(file)}><Download size={16} /></button>}
+              </li>
+            })}</ul>
+          </section>}
+        </div>}
+    </div>
+    <footer className="syllabus-modal__footer syllabus-review-footer"><button type="button" className="syllabus-btn syllabus-btn--secondary" onClick={onClose}>Close</button></footer>
+  </SyllabusDialog>
+}
+
+function CommonSyllabusDialog({ year, groups, loading, error, recordsError, onRetry, onOpen, onClose }) {
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
+  const filtered = groups.filter(group => [group.code, group.name].some(field => field.toLowerCase().includes(query)))
+  const mappingCount = groups.reduce((total, group) => total + group.mappings.length, 0)
+  return <SyllabusDialog className="syllabus-modal syllabus-review-dialog" aria-label="Common Syllabus" onClose={onClose}>
+    <header className="syllabus-modal__header">
+      <span className="syllabus-review-mark"><Layers size={22} aria-hidden="true" /></span>
+      <div><h2>Common Syllabus</h2><p>{year ? 'Academic year ' + year : 'Selected academic year'}</p></div>
+      <button type="button" className="syllabus-icon-button" aria-label="Close common syllabus" onClick={onClose}><X size={18} /></button>
+    </header>
+    <div className="syllabus-review-body syllabus-common-body" aria-busy={loading}>
+      {error ? <div className="syllabus-inline-alert" role="alert">{error}<button type="button" onClick={onRetry}>Retry</button></div>
+        : loading ? <div className="syllabus-loading-line" role="status"><LoaderCircle size={17} className="syllabus-spin" />Loading common subjects…</div>
+        : !groups.length ? <div className="syllabus-review-empty">
+          <Layers size={26} aria-hidden="true" /><strong>No common subject mappings</strong>
+          <p>No subjects are marked as common or mapped across multiple branches for this academic year.</p>
+        </div>
+        : <>
+          {recordsError && <div className="syllabus-inline-alert" role="alert">{recordsError}<button type="button" onClick={onRetry}>Retry</button></div>}
+          <div className="syllabus-common-toolbar">
+            <span className="syllabus-review-count">{groups.length} {groups.length === 1 ? 'subject' : 'subjects'} · {mappingCount} {mappingCount === 1 ? 'mapping' : 'mappings'}</span>
+            <label className="syllabus-common-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Search common subjects" placeholder="Search by subject name or code" value={search} onChange={event => setSearch(event.target.value)} /></label>
+          </div>
+          {filtered.length ? <ul className="syllabus-common-list">{filtered.map(group => <li key={group.id} className="syllabus-review-card">
+            <h3>{group.code && <span className="syllabus-review-count">{group.code}</span>}{group.name || 'Common subject'}</h3>
+            <ul className="syllabus-common-mappings">{group.mappings.map(mapping => <li key={mapping.key}>
+              <div><strong>{mapping.branch}</strong><small>{mapping.context}</small></div>
+              <span className={'syllabus-status syllabus-status--' + mapping.tone}>{mapping.state}</span>
+              {mapping.filters && <button type="button" className="syllabus-btn syllabus-btn--secondary" onClick={() => onOpen(mapping.filters)}>Open mapping</button>}
+            </li>)}</ul>
+          </li>)}</ul> : <div className="syllabus-review-empty"><Search size={24} aria-hidden="true" /><strong>No matching subjects</strong><p>Try another subject name or code.</p></div>}
+        </>}
+    </div>
+    <footer className="syllabus-modal__footer syllabus-review-footer">
+      {groups.length > 0 && <p>Syllabus records are managed separately for each mapping.</p>}
+      <button type="button" className="syllabus-btn syllabus-btn--secondary" onClick={onClose}>Close</button>
+    </footer>
+  </SyllabusDialog>
+}
+
+function DetailWorkspace({ embedded = false, subjectPanel, semester, branch, records, subjects, activeTab, setActiveTab, onBack, onModal, onPublish, onPreview, onDownload, onReplace, onViewSubject, canCreate, canEdit, canPublish, canDownload, extraRows, extraError, loadingExtra, loadExtra, historySubject }) {
   const tabs = [
     ['documents', 'Syllabus Documents', FileText],
     ['subjects', 'Subject-wise Syllabus', BookOpenCheck],
@@ -318,9 +482,10 @@ function DetailWorkspace({ embedded = false, subjectPanel, semester, branch, rec
     {activeTab === 'curriculum' && <section className="syllabus-detail-panel"><div className="syllabus-section-heading"><div><h3>Curriculum &amp; credits</h3><p>Read-only academic structure for the selected semester.</p></div></div><div className="syllabus-curriculum-grid">
       {[['Semester', value(semester, 'semesterName', 'name') || 'Semester ' + semNumber(semester)], ['Semester number', semNumber(semester) || '—'], ['Academic level', value(semester, 'yearNumber', 'academicLevel') || (semNumber(semester) ? 'Year ' + Math.ceil(semNumber(semester) / 2) : '—')], ['Semester type', semNumber(semester) ? semNumber(semester) % 2 ? 'Odd' : 'Even' : '—'], ['Mapped subjects', subjects.length], ['Configured credits', value(semester, 'totalCredits', 'credits') || '—']].map(([label, item]) => <div key={label}><small>{label}</small><strong>{item}</strong></div>)}
     </div></section>}
-    {['versions', 'activity'].includes(activeTab) && <section className="syllabus-detail-panel">
-      <div className="syllabus-section-heading"><div><h3>{activeTab === 'versions' ? 'Version history' : 'Recent activity'}</h3><p>{activeTab === 'versions' ? 'Published revisions remain available as version records.' : 'Administrative events for this semester syllabus.'}</p></div><button type="button" className="syllabus-btn syllabus-btn--quiet" onClick={() => loadExtra(activeTab)}><RefreshCw size={15} /> Refresh</button></div>
-      {loadingExtra ? <div className="syllabus-loading-line"><LoaderCircle size={18} className="syllabus-spin" /> Loading {activeTab}…</div> : extraError ? <div className="syllabus-form-alert" role="status">{extraError}</div> : extraRows.length ? <div className="syllabus-history-list">{extraRows.map((row, index) => <article key={value(row, 'id', 'versionId', 'activityId') || index}><span>{activeTab === 'versions' ? <History size={17} /> : <Activity size={17} />}</span><div><strong>{value(row, 'title', 'version', 'action', 'eventName') || 'Syllabus update'}</strong><small>{value(row, 'description', 'notes', 'userName', 'actor') || statusText(row)} · {dateLabel(value(row, 'createdAt', 'publishedAt', 'timestamp'))}</small></div></article>)}</div> : <div className="syllabus-empty syllabus-empty--compact"><History size={22} /><strong>No {activeTab === 'versions' ? 'versions' : 'activity'} available</strong><span>The backend has not returned any records.</span></div>}
+    {activeTab === 'versions' && <VersionHistory rows={extraRows} subject={historySubject} loading={loadingExtra} error={extraError} onRefresh={() => loadExtra('versions')} />}
+    {activeTab === 'activity' && <section className="syllabus-detail-panel">
+      <div className="syllabus-section-heading"><div><h3>Recent activity</h3><p>Administrative events for this semester syllabus.</p></div><button type="button" className="syllabus-btn syllabus-btn--quiet" onClick={() => loadExtra('activity')}><RefreshCw size={15} /> Refresh</button></div>
+      {loadingExtra ? <div className="syllabus-loading-line"><LoaderCircle size={18} className="syllabus-spin" /> Loading activity…</div> : extraError ? <div className="syllabus-form-alert" role="status">{extraError}</div> : extraRows.length ? <div className="syllabus-history-list">{extraRows.map((row, index) => <article key={value(row, 'id', 'versionId', 'activityId') || index}><span><Activity size={17} /></span><div><strong>{value(row, 'title', 'version', 'action', 'eventName') || 'Syllabus update'}</strong><small>{value(row, 'description', 'notes', 'userName', 'actor') || statusText(row)} · {dateLabel(value(row, 'createdAt', 'publishedAt', 'timestamp'))}</small></div></article>)}</div> : <div className="syllabus-empty syllabus-empty--compact"><History size={22} /><strong>No activity available</strong><span>The backend has not returned any records.</span></div>}
     </section>}
   </div>
 }
@@ -390,18 +555,16 @@ export default function SyllabusManagement() {
   const historySelection = useRef(null)
   const currentCollege = String(academic.selectedCollegeId || '')
   useEffect(() => {
-    if (!modalOpen && !preview && !readingSubject && !subjectView && !showCommon) return undefined
+    if (!modalOpen && !preview && !readingSubject) return undefined
     const onKeyDown = event => {
       if (event.key !== 'Escape') return
       if (preview) setPreview(null)
-      else if (subjectView) setSubjectView(null)
-      else if (showCommon) setShowCommon(false)
       else if (readingSubject) setReadingSubject(null)
       else if (!saving && !fileOperations.current.size) { setModalOpen(false); setFormErrors([]) }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [modalOpen, preview, readingSubject, subjectView, showCommon, saving])
+  }, [modalOpen, preview, readingSubject, saving])
 
 
   const years = academic.academicYears || academic.activeAcademicYears || []
@@ -603,7 +766,7 @@ export default function SyllabusManagement() {
   }
   const cancelFile = key => fileOperations.current.get(key)?.cancel()
 
-  const saveSyllabus = async publishAfter => {
+  const saveSyllabus = async (publishAfter, confirmed = false) => {
     if (writeInProgress.current || fileOperations.current.size || !same(modalCollege.current, currentCollege)) return
     const uploading = modalMode === 'upload'
     if (!(uploading ? canUpload : form.id ? canEdit : canCreate)) { showError('Your role does not have permission to save syllabus details.'); return }
@@ -633,7 +796,10 @@ export default function SyllabusManagement() {
       return
     }
     if (publishAfter && !canPublish) { showError('Your role cannot publish syllabus documents.'); return }
-    if (publishAfter && !window.confirm('Publish this syllabus? Eligible faculty and students will see the published version.')) return
+    if (publishAfter && !confirmed) {
+      setConfirmation({ kind: 'publish', college: currentCollege, title: form.title.trim(), version: form.version.trim() })
+      return
+    }
     let savedChanges = false
     writeInProgress.current = true
     setSaving(true)
@@ -692,10 +858,16 @@ export default function SyllabusManagement() {
     } finally { writeInProgress.current = false; setSaving(false) }
   }
 
-  const executeAction = async (kind, record, confirmed = false) => {
+  const requestAction = (kind, record) => {
     if (!record || !recordId(record) || !(kind === 'publish' ? canPublish : canArchive)) return
-    const label = kind === 'publish' ? 'Publish this syllabus? Eligible faculty and students will be able to view it.' : 'Archive this syllabus? It will be removed from active availability.'
-    if (!confirmed && !window.confirm(label)) return
+    setConfirmation({ kind, record, college: currentCollege, title: value(record, 'title'), version: value(record, 'version') })
+  }
+  const confirmAction = async () => {
+    if (!confirmation || confirmation.college !== currentCollege) return
+    const { kind, record } = confirmation
+    setConfirmation(null)
+    if (!record) return saveSyllabus(true, true)
+    if (!(kind === 'publish' ? canPublish : canArchive)) return
     try {
       if (kind === 'publish') await syllabusApi.publish(recordId(record), { collegeId: currentCollege })
       else await syllabusApi.archive(recordId(record), { collegeId: currentCollege })
@@ -708,15 +880,17 @@ export default function SyllabusManagement() {
     const isCurrent = () => request === historyRequest.current && currentRecordKey.current === recordKey
     setLoadingExtra(false)
     const record = workspaceRecord !== undefined ? workspaceRecord : (selectedScope
-      ? recordsForScope(selectedScope)[0]
+      ? tab === 'versions' ? recordsForScope(selectedScope) : recordsForScope(selectedScope)[0]
       : records.find(row => same(semId(row), routeSemesterId) && (!routeBranchId || same(branchIdOf(row), routeBranchId))))
     const entries = (Array.isArray(record) ? record : [record]).filter(recordId)
-    if (!entries.length) { setExtraRows([]); setExtraError('A syllabus record is required to load this information.'); return }
+    if (!entries.length) { setExtraRows([]); setExtraError(''); return }
     setLoadingExtra(true)
     setExtraError('')
     try {
       const responses = await Promise.all(entries.map(entry => (tab === 'versions' ? syllabusApi.versions : syllabusApi.activity)(recordId(entry), { collegeId: currentCollege })))
-      const rows = responses.flat().sort((left, right) => String(value(right, 'createdAt')).localeCompare(String(value(left, 'createdAt'))))
+      const rows = responses.flat().sort((left, right) =>
+        String(value(right, 'createdAt')).localeCompare(String(value(left, 'createdAt'))) ||
+        Number(value(right, 'id')) - Number(value(left, 'id')))
       if (isCurrent()) setExtraRows(rows)
     } catch (error) {
       if (isCurrent()) { setExtraRows([]); setExtraError(readableError(error)) }
@@ -756,21 +930,19 @@ export default function SyllabusManagement() {
     }
     input.click()
   }
-  const confirmArchive = record => setConfirmation({ kind: 'archive', record })
-
   const viewSubjectSyllabus = async row => {
     const record = row?.target || row?.content || row?.sourceRecords?.find(item => statusKey(item) !== 'archived')
     const id = recordId(record)
-    if (!id) { setSubjectView(row); return }
-    const collegeAtRequest = currentCollege
-    setSubjectView({ ...row, loading: true })
+    const pending = { ...row, college: currentCollege, error: '', loading: Boolean(id) }
+    setSubjectView(pending)
+    if (!id) return
     try {
-      const details = await syllabusApi.get(id, { collegeId: collegeAtRequest })
-      if (!same(collegeAtRequest, String(academic.selectedCollegeId || ''))) return
-      setSubjectView({ ...row, content: details, documents: documentsOf(details), status: statusText(details), loading: false })
+      const details = await syllabusApi.get(id, { collegeId: currentCollege })
+      setSubjectView(current => current === pending
+        ? { ...pending, content: details, documents: documentsOf(details), status: statusText(details), loading: false }
+        : current)
     } catch (error) {
-      setSubjectView(null)
-      showError(readableError(error))
+      setSubjectView(current => current === pending ? { ...pending, loading: false, error: readableError(error) } : current)
     }
   }
 
@@ -819,10 +991,10 @@ export default function SyllabusManagement() {
       .catch(error => { if (current) setModalSubjectResult({ key: modalSubjectKey, rows: EMPTY_ROWS, error: readableError(error) }) })
     return () => { current = false }
   }, [modalOpen, modalMode, subjectOnly, modalSubjectKey, currentCollege, form.academicYearId, form.courseId, form.departmentId, form.branchId, form.semesterId])
-  const openSemesterWorkspace = (scope, tab, record) => {
+  const openSemesterWorkspace = (scope, tab, subjectRow) => {
     setWorkspaceTab(tab)
     if (tab === 'versions') {
-      historySelection.current = { key: scopeIdentity(scope), records: record || scope.records }
+      historySelection.current = { key: scopeIdentity(scope), records: subjectRow?.sourceRecords || scope.records, subject: subjectRow?.name }
       setExtraRows([])
       loadExtra(tab, historySelection.current.records)
     }
@@ -928,9 +1100,15 @@ export default function SyllabusManagement() {
       onDownload={documentBlob}
       onDocument={document => documentBlob(document, !/\.(pdf|txt|csv|png|jpg|jpeg)$/i.test(value(document, 'fileName', 'name')))}
       onReplace={row => onReplace(row.target, documentsOf(row.target)[0])}
-      onPublish={row => executeAction('publish', row.target)}
-      onArchive={row => confirmArchive(row.target)}
-      onHistory={row => { if (detailMode) { historySelection.current = { key: scopeIdentity(scope), records: row.sourceRecords }; setDetailTab('versions'); loadExtra('versions', row.sourceRecords) } else openSemesterWorkspace(scope, 'versions', row.sourceRecords) }}
+      onPublish={row => requestAction('publish', row.target)}
+      onArchive={row => requestAction('archive', row.target)}
+      onHistory={row => {
+        if (detailMode) {
+          historySelection.current = { key: scopeIdentity(scope), records: row.sourceRecords, subject: row.name }
+          setDetailTab('versions')
+          loadExtra('versions', row.sourceRecords)
+        } else openSemesterWorkspace(scope, 'versions', row)
+      }}
       onBatch={(mode, row, entry, onProgress) => runSubjectBatch(scope, mode, row, entry, onProgress)}
       onBatchComplete={refreshAfterWrite} />
   }
@@ -962,7 +1140,7 @@ export default function SyllabusManagement() {
         <div className="syllabus-subject-workspace">
           <div className="syllabus-subject-toolbar">{heading}</div>
           {tabs}
-          <DetailWorkspace embedded semester={activeScope.semester} branch={activeScope.branch} records={activeScope.records} subjects={semesterSubjects} activeTab={activeWorkspaceTab} onModal={record => record ? openEdit(record) : openCreate(activeScope.semester, activeScope.branch)} onPreview={document => documentBlob(document, false)} onDownload={document => documentBlob(document, true)} onReplace={onReplace} canCreate={canCreate} canEdit={canEdit} canDownload={canDownload} extraRows={extraRows} extraError={extraError} loadingExtra={loadingExtra} loadExtra={tab => loadExtra(tab, historySelection.current?.key === scopeIdentity(activeScope) ? historySelection.current.records : activeScope.records)} />
+          <DetailWorkspace embedded semester={activeScope.semester} branch={activeScope.branch} records={activeScope.records} subjects={semesterSubjects} activeTab={activeWorkspaceTab} onModal={record => record ? openEdit(record) : openCreate(activeScope.semester, activeScope.branch)} onPreview={document => documentBlob(document, false)} onDownload={document => documentBlob(document, true)} onReplace={onReplace} canCreate={canCreate} canEdit={canEdit} canDownload={canDownload} extraRows={extraRows} extraError={extraError} loadingExtra={loadingExtra} historySubject={historySelection.current?.key === scopeIdentity(activeScope) ? historySelection.current.subject : undefined} loadExtra={tab => loadExtra(tab, historySelection.current?.key === scopeIdentity(activeScope) ? historySelection.current.records : activeScope.records)} />
         </div>}
     </section>
   }
@@ -1033,26 +1211,35 @@ export default function SyllabusManagement() {
     {!accessLoading && activeScope && !canCreate && !canEdit && !canUpload && <div className="syllabus-inline-alert syllabus-view-only" role="status"><ShieldCheck size={15} aria-hidden="true" />View-only access. Syllabus changes require additional permissions.</div>}
   </>
 
-  const renderCommon = () => <div className="syllabus-modal-backdrop"><section className="syllabus-modal" role="dialog" aria-modal="true" aria-label="Common Syllabus">
-    <header className="syllabus-modal__header"><span className="syllabus-modal__mark"><Layers size={20} /></span><div><h2>Common Syllabus</h2><p>{yearLabel}</p></div><button type="button" className="syllabus-icon-button" aria-label="Close common syllabus" onClick={() => setShowCommon(false)}><X size={18} /></button></header>
-    <div className="syllabus-form">
-      {overview.subjects?.error ? <div className="syllabus-inline-alert" role="alert">{overview.subjects.error}<button type="button" onClick={() => setSummaryRevision(revision => revision + 1)}>Retry</button></div>
-        : !overview.subjects ? <div className="syllabus-loading-line" role="status"><LoaderCircle size={16} className="syllabus-spin" />Loading common subjects</div>
-        : commonGroups.length === 0 ? <p>No common subject mappings were found for this academic year.</p>
-        : <ul className="syllabus-common-list">{commonGroups.map(group => <li key={subjectIdOf(group[0])}><strong>{value(group[0], 'subjectCode', 'code')} &middot; {value(group[0], 'subjectName', 'name')}</strong><ul>{group.map(mapping => {
-          const branch = branches.find(item => same(displayId(item), branchIdOf(mapping)))
-          const department = departments.find(item => same(displayId(item), departmentForBranch(branch)))
-          const semester = semesterIndex.get(String(semId(mapping)))
-          const state = !overview.records ? 'Loading' : overview.records.error ? 'Unavailable' : overview.records.rows.some(record => value(record, 'subjectId') && mappingKey(record) === mappingKey(mapping) && statusKey(record) !== 'archived' && isContentRecord(record)) ? 'Syllabus created' : 'Pending'
-          const mappingCourse = courses.find(item => same(displayId(item), courseIdOf(mapping) || courseIdOf(branch)))
-          const mappingProgram = programForCourse(mappingCourse)
-          const mappingFilters = { ...EMPTY_FILTERS, program: mappingProgram, academicYearId: overviewYear, departmentId: String(displayId(department)), branchId: String(displayId(branch)), courseId: String(displayId(mappingCourse)), semesterId: String(displayId(semester)) }
-          const canOpen = mappingProgram && department && branch && semester && same(branchIdOf(semester), displayId(branch)) && same(courseIdOf(semester), displayId(mappingCourse)) && relationMatches(semester, 'academicYear', overviewYear)
-          return <li key={mappingKey(mapping)}>{value(department, 'name', 'departmentName') || value(mapping, 'departmentName', 'department') || '—'} &middot; {value(branch, 'name', 'branchName') || value(mapping, 'branchName', 'branch') || '—'} &middot; {value(semester, 'semesterName', 'name') || value(mapping, 'semesterName', 'semester') || '—'} <small>{state}</small>{canOpen && <button type="button" className="syllabus-btn syllabus-btn--quiet" onClick={() => { setFilterDraft(mappingFilters); switchFilters(mappingFilters) }}>Open mapping</button>}</li>
-        })}</ul></li>)}</ul>}
-      <p>Shared syllabus reuse is unavailable. Each mapping keeps its own syllabus records.</p>
-    </div>
-  </section></div>
+  const renderCommon = () => {
+    const commonYearLabel = value(years.find(year => same(displayId(year), overviewYear)), 'name', 'academicYearName')
+    const createdMappings = new Set((overview.records?.rows || []).filter(isActiveSubjectSyllabus).map(mappingKey))
+    const groups = commonGroups.map(group => ({
+      id: subjectIdOf(group[0]),
+      code: String(value(group[0], 'subjectCode', 'code')),
+      name: String(value(group[0], 'subjectName', 'name')),
+      mappings: group.map(mapping => {
+        const semester = semesterIndex.get(String(semId(mapping)))
+        const branch = branches.find(item => same(displayId(item), branchIdOf(mapping) || branchIdOf(semester)))
+        const department = departments.find(item => same(displayId(item), departmentForBranch(branch)))
+        const mappingCourse = courses.find(item => same(displayId(item), courseIdOf(mapping) || courseIdOf(branch)))
+        const mappingProgram = programForCourse(mappingCourse)
+        const key = mappingKey(mapping)
+        const state = !overview.records ? 'Loading' : overview.records.error ? 'Unavailable' : createdMappings.has(key) ? 'Syllabus created' : 'Pending'
+        const tone = { 'Syllabus created': 'published', Pending: 'draft', Unavailable: 'unavailable', Loading: 'neutral' }[state]
+        const canOpen = mappingProgram && department && branch && semester && same(branchIdOf(semester), displayId(branch)) && same(courseIdOf(semester), displayId(mappingCourse)) && relationMatches(semester, 'academicYear', overviewYear)
+        return {
+          key, state, tone,
+          branch: value(branch, 'name', 'branchName') || value(mapping, 'branchName', 'branch') || 'Branch ' + branchIdOf(mapping),
+          context: [value(department, 'name', 'departmentName') || value(mapping, 'departmentName'), value(semester, 'semesterName', 'name') || value(mapping, 'semesterName') || 'Semester ID ' + semId(mapping)].filter(Boolean).join(' ? '),
+          filters: canOpen ? { ...EMPTY_FILTERS, program: mappingProgram, academicYearId: overviewYear, departmentId: String(displayId(department)), branchId: String(displayId(branch)), courseId: String(displayId(mappingCourse)), semesterId: String(displayId(semester)) } : null,
+        }
+      }),
+    }))
+    return <CommonSyllabusDialog year={commonYearLabel || overviewYear} groups={groups} loading={!overview.subjects} error={overview.subjects?.error} recordsError={overview.records?.error}
+      onRetry={() => setSummaryRevision(revision => revision + 1)} onClose={() => setShowCommon(false)}
+      onOpen={mappingFilters => { setFilterDraft(mappingFilters); switchFilters(mappingFilters) }} />
+  }
 
   const renderFilters = () => <form className="syllabus-reference-filter" aria-label="Filter and manage syllabus" onSubmit={event => {
     event.preventDefault()
@@ -1076,16 +1263,16 @@ export default function SyllabusManagement() {
       {detailMode && recordsError && <div className="syllabus-inline-alert syllabus-inline-alert--warning" role="status"><CircleAlert size={17} /><span>{recordsError}</span><button type="button" onClick={fetchSyllabi}>Retry</button></div>}
       {detailMode
         ? selectedSemester
-          ? <DetailWorkspace subjectPanel={detailTab === 'subjects' && selectedScope ? renderSubjectTable({ ...selectedScope, records: recordsForScope(selectedScope) }, semesterSubjects, semesterSubjectsLoading || recordsLoading, semesterSubjectsError) : null} semester={selectedSemester} branch={selectedBranch} records={selectedScope ? recordsForScope(selectedScope) : records.filter(record => same(semId(record), displayId(selectedSemester)))} subjects={semesterSubjects} activeTab={detailTab} setActiveTab={setDetailTab} onBack={() => navigate('/syllabus-management')} onModal={record => record ? openEdit(record) : openCreate(selectedSemester, selectedBranch)} onPublish={record => executeAction('publish', record)} onPreview={document => documentBlob(document, false)} onDownload={document => documentBlob(document, true)} onReplace={onReplace} onViewSubject={setReadingSubject} canCreate={canCreate} canEdit={canEdit} canPublish={canPublish} canDownload={canDownload} extraRows={extraRows} extraError={extraError} loadingExtra={loadingExtra} loadExtra={tab => loadExtra(tab, tab === 'versions' && selectedScope && historySelection.current?.key === scopeIdentity(selectedScope) ? historySelection.current.records : undefined)} />
+          ? <DetailWorkspace subjectPanel={detailTab === 'subjects' && selectedScope ? renderSubjectTable({ ...selectedScope, records: recordsForScope(selectedScope) }, semesterSubjects, semesterSubjectsLoading || recordsLoading, semesterSubjectsError) : null} semester={selectedSemester} branch={selectedBranch} records={selectedScope ? recordsForScope(selectedScope) : records.filter(record => same(semId(record), displayId(selectedSemester)))} subjects={semesterSubjects} activeTab={detailTab} setActiveTab={tab => { if (tab === 'versions') historySelection.current = null; setDetailTab(tab) }} onBack={() => navigate('/syllabus-management')} onModal={record => record ? openEdit(record) : openCreate(selectedSemester, selectedBranch)} onPublish={record => requestAction('publish', record)} onPreview={document => documentBlob(document, false)} onDownload={document => documentBlob(document, true)} onReplace={onReplace} onViewSubject={setReadingSubject} canCreate={canCreate} canEdit={canEdit} canPublish={canPublish} canDownload={canDownload} extraRows={extraRows} extraError={extraError} loadingExtra={loadingExtra} historySubject={selectedScope && historySelection.current?.key === scopeIdentity(selectedScope) ? historySelection.current.subject : undefined} loadExtra={tab => loadExtra(tab, tab === 'versions' && selectedScope && historySelection.current?.key === scopeIdentity(selectedScope) ? historySelection.current.records : undefined)} />
           : <div className="syllabus-empty"><CircleAlert size={26} /><h3>Semester not found</h3><p>This semester is not in the current college and academic configuration.</p><Link className="syllabus-btn syllabus-btn--secondary" to="/syllabus-management">Back to Syllabus Management</Link></div>
         : <>{renderOverview()}{renderFilters()}{activeScope ? renderFocusedSemester() : <div className="syllabus-empty syllabus-empty--compact"><BookOpenCheck size={25} /><strong>{currentCollege ? 'Select an academic context and apply filters.' : 'Select an authorized college to manage syllabi.'}</strong></div>}</>}
       {replaceProgress && <div className="syllabus-toast-status" role="status"><LoaderCircle size={16} className="syllabus-spin" />{replaceProgress}</div>}
     </main>
     <SyllabusModal key={modalRevision} subjectOnly={subjectOnly} subjectLocked={subjectLocked} open={modalOpen && same(modalCollege.current, currentCollege)} mode={modalMode} locked={lockedContext} canUpload={canUpload} uploadTargets={uploadTargets} onClose={closeModal} form={form} setForm={setForm} academic={academic} courses={lockedContext || !program ? courses : courses.filter(course => programForCourse(course) === program)} branches={branches} subjects={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.rows : EMPTY_ROWS} subjectsError={modalSubjectResult?.key === modalSubjectKey ? modalSubjectResult.error : ''} files={files} setFiles={setFiles} errors={formErrors} setErrors={setFormErrors} onSave={saveSyllabus} saving={saving} canPublish={canPublish} onRetryFile={retryFile} onCancelFile={cancelFile} onChooseSubject={chooseModalSubject} onPreviewFile={file => setPreview({ url: URL.createObjectURL(file), name: file.name, type: file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : /\.(txt|csv)$/i.test(file.name) ? 'text/plain' : '') })} />
     {!detailMode && showCommon && renderCommon()}
-    {subjectView && <div className="syllabus-modal-backdrop"><section className="syllabus-modal" role="dialog" aria-modal="true" aria-label="View Syllabus"><header className="syllabus-modal__header"><div><h2>{subjectView.name}</h2><p>{subjectView.code} &middot; {subjectView.status}</p></div><button type="button" className="syllabus-icon-button" onClick={() => setSubjectView(null)} aria-label="Close syllabus"><X size={18} /></button></header><div className="syllabus-form syllabus-content-preview">{subjectView.loading ? <div className="syllabus-loading-line" role="status"><LoaderCircle size={17} className="syllabus-spin" />Loading syllabus details</div> : <><h3>{value(subjectView.content, 'title')}</h3>{subjectView.content && <pre>{contentOf(subjectView.content) || 'No syllabus description provided.'}</pre>}<ul>{subjectView.documents.map(document => <li key={value(document, 'documentId', 'id')}>{value(document, 'fileName', 'name')}{canDownload && <button type="button" className="syllabus-btn syllabus-btn--secondary" onClick={() => documentBlob(document, true)}>Download</button>}</li>)}</ul></>}</div></section></div>}
+    {subjectView?.college === currentCollege && <SyllabusSubjectPreview view={subjectView} canDownload={canDownload} onDownload={file => documentBlob(file, true)} onRetry={() => viewSubjectSyllabus(subjectView)} onClose={() => setSubjectView(null)} />}
     {readingSubject && <SubjectReader subject={readingSubject} semester={detailMode ? selectedSemester : activeScope?.semester} branch={detailMode ? selectedBranch : activeScope?.branch} onClose={() => setReadingSubject(null)} />}
     {preview && <div className="syllabus-preview-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPreview(null) }}><section className="syllabus-preview" role="dialog" aria-modal="true" aria-label={'Preview ' + preview.name}><header><strong>{preview.name}</strong><button type="button" className="syllabus-icon-button" onClick={() => setPreview(null)} aria-label="Close preview"><X size={18} /></button></header>{preview.type.startsWith('image/') ? <img src={preview.url} alt={preview.name} /> : preview.type.includes('pdf') || preview.name.toLowerCase().endsWith('.pdf') || preview.type.startsWith('text/') ? <iframe src={preview.url} title={preview.name} /> : <div className="syllabus-empty"><FileText size={25} /><h3>Preview unavailable</h3><p>This format must be downloaded to open.</p></div>}</section></div>}
-    {confirmation && <div className="syllabus-modal-backdrop" role="presentation"><section className="syllabus-confirm" role="alertdialog" aria-modal="true" aria-labelledby="syllabus-confirm-title"><span><Archive size={20} /></span><h2 id="syllabus-confirm-title">Archive this syllabus?</h2><p>Archived documents are no longer shown as active to students and faculty. The record and its versions remain available for audit.</p><footer><button className="syllabus-btn syllabus-btn--quiet" type="button" onClick={() => setConfirmation(null)}>Cancel</button><button className="syllabus-btn syllabus-btn--danger" type="button" onClick={async () => { const record = confirmation.record; setConfirmation(null); await executeAction('archive', record, true) }}>Archive syllabus</button></footer></section></div>}
+    {confirmation?.college === currentCollege && <SyllabusActionConfirmation action={confirmation} onClose={() => setConfirmation(null)} onConfirm={confirmAction} />}
   </DashboardLayout>
 }

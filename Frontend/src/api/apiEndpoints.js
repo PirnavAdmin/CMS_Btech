@@ -19,7 +19,6 @@ if (typeof window !== 'undefined' && window.localStorage) {
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
 const DEFAULT_API_BASE_URL = 'https://taste-thermal-thus-leasing.trycloudflare.com'
- 
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -948,8 +947,8 @@ export const academicYearApi = {
     }
     return scopedYears
   },
-  getById: async (id) => {
-    const response = await request(API_ENDPOINTS.academicYears.detail(id))
+  getById: async (id, { collegeId } = {}) => {
+    const response = await request(withQuery(API_ENDPOINTS.academicYears.detail(id), { collegeId }))
     return response?.data
   },
   create: async (year) => {
@@ -1384,7 +1383,7 @@ const studentAdmissionPayload = (form = {}, { feePlanChangeReason } = {}) => {
     studentCategory: form.studentCategory ?? academic.studentCategory,
     collegeId: nullableNumericId(admission.collegeId ?? form.collegeId),
     college: form.college ?? admission.college,
-    batch: form.batch ?? admission.batch,
+    batch: admission.batch ?? academic.batch ?? form.batch,
     fatherName: form.fatherName ?? parents.father?.name ?? form.father?.name,
     parentMobile: form.parentMobile ?? form.fatherMobile ?? parents.father?.mobile ?? form.father?.mobile,
     fatherMobile: form.fatherMobile ?? form.parentMobile ?? parents.father?.mobile ?? form.father?.mobile,
@@ -1448,7 +1447,7 @@ const academicDetailsPayload = (form = {}) => compact({
   entryType: form.entryType ?? form.academic?.entryType,
   regulation: form.regulation ?? form.academic?.regulation,
   studentCategory: form.studentCategory ?? form.academic?.studentCategory,
-  batch: form.batch ?? form.academic?.batch ?? form.admission?.batch,
+  batch: form.academic?.batch ?? form.admission?.batch ?? form.batch,
 })
 
 const educationRecordPayload = (record) => {
@@ -1516,9 +1515,12 @@ export const studentAdmissionApi = {
       const academic = { ...form.academic }
       const idKeys = ['academicYearId', 'departmentId', 'courseId', 'branchId', 'semesterId', 'sectionId']
       for (const key of [...idKeys, 'admissionType', 'entryType', 'regulation']) {
-        const candidates = [details[key], saved[key], snapshot?.academic?.[key], form.academic?.[key]]
+        const sectionMatchesSemester = key !== 'sectionId' ||
+          nullableNumericId(academic.semesterId) === nullableNumericId(form.academic?.semesterId)
+        const candidates = [details[key], saved[key], snapshot?.academic?.[key], sectionMatchesSemester ? form.academic?.[key] : undefined]
         const value = candidates.find(value => idKeys.includes(key) ? nullableNumericId(value) !== undefined : filled(value))
         if (value !== undefined) academic[key] = value
+        else if (!sectionMatchesSemester) academic.sectionId = ''
       }
       for (const [label, key] of [['academicYear', 'academicYearName'], ['course', 'courseName'], ['branch', 'branchName'], ['semester', 'semesterName'], ['section', 'sectionName']]) {
         const value = [details[key], saved[key], snapshot?.academic?.[label], form.academic?.[label]].find(filled)
@@ -2351,4 +2353,16 @@ export const globalSettingsApi = {
     dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), options)),
   saveFeePolicy: async (payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), 'PUT', payload)),
+  getPromotionPolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/promotion-policy'), { collegeId }), options)),
+  savePromotionPolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/promotion-policy'), { collegeId }), 'PUT', payload)),
+  getHallTicketPolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/hall-ticket-policy'), { collegeId }), options)),
+  saveHallTicketPolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/hall-ticket-policy'), { collegeId }), 'PUT', payload)),
+  getNotificationPolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), options)),
+  saveNotificationPolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
 };
