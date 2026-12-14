@@ -414,8 +414,10 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
 
           <div className="dashboard-header__actions">
           {showAdminHeaderContext && <div className="dashboard-header__academic-context" data-no-print>
-            <AcademicContextSelect kind="college" compact />
-            <AcademicContextSelect kind="campus" compact />
+            <div className="dashboard-header__context-selectors" role="group" aria-label="Institution and campus">
+              <AcademicContextSelect kind="college" compact />
+              <AcademicContextSelect kind="campus" compact />
+            </div>
             <HeaderAcademicYear />
           </div>}
           <HeaderNotifications />

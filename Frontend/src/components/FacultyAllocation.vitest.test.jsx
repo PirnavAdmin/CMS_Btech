@@ -11,8 +11,26 @@ vi.mock('../api/apiEndpoints',async original=>({...await original(),academicYear
 beforeEach(()=>{vi.clearAllMocks();fixture.edit=true;fixture.faculty.assignments=[];facultyService.createSubjectAllocation.mockResolvedValue({id:41});facultyService.updateSubjectAllocation.mockResolvedValue({});facultyService.deleteSubjectAllocation.mockResolvedValue({})})
 afterEach(cleanup)
 const choose=(label,value)=>fireEvent.change(screen.getByLabelText(label),{target:{value}})
-async function fill(){await screen.findByRole('option',{name:'B.Tech'});for(const [label,value] of [['Course','2'],['Branch','3'],['Semester','4'],['Section','5'],['Subject','6']])choose(label,value)}
+const periodsInput = () => screen.getByRole('spinbutton', { name: 'Periods Per Week' })
+const enterPeriods = value => fireEvent.change(periodsInput(), { target: { value } })
+async function fill(periods = '4'){await screen.findByRole('option',{name:'B.Tech'});for(const [label,value] of [['Course','2'],['Branch','3'],['Semester','4'],['Section','5'],['Subject','6']])choose(label,value);enterPeriods(periods)}
 function submit(){fireEvent.submit(screen.getByRole('button',{name:/Add Allocation|Update Assignment/}).closest('form'))}
+test('periods per week must be entered as a whole number from 1 to 60', async () => {
+  render(<ApiAssignmentDialog faculty={fixture.faculty} onClose={() => {}} onChanged={vi.fn()} />)
+  await fill('')
+  const periods = periodsInput()
+  expect(periods.required).toBe(true)
+  expect(periods.validity.valueMissing).toBe(true)
+  for (const value of ['', '0', '1.5', '61']) {
+    enterPeriods(value)
+    submit()
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(facultyService.createSubjectAllocation).not.toHaveBeenCalled()
+  }
+  enterPeriods('6')
+  submit()
+  await waitFor(() => expect(facultyService.createSubjectAllocation).toHaveBeenCalledWith(expect.objectContaining({ weeklyHours: 6 })))
+})
 test('the allocation card resolves a missing subject name from the saved subject ID', async () => {
   fixture.faculty.assignments = [{ id: 41, subjectId: '6', assignmentType: 'Subject Faculty' }]
   render(<ApiAssignmentDialog faculty={fixture.faculty} onClose={() => {}} onChanged={vi.fn()} />)

@@ -198,6 +198,55 @@ public sealed class AccessGovernanceController : ControllerBase
         return Ok(new { success = true, message = "Staff role and designation assigned successfully.", data });
     }
 
+    [HttpPost("staff-assignments/{employeeProfileId:long}/resend-registration-email")]
+    [HttpPost("staff-assignments/{employeeProfileId:long}/resend-invitation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ResendStaffRegistrationEmail(long employeeProfileId, [FromQuery] long? collegeId)
+    {
+        var actorContext = await GetActorContextAsync();
+        var effectiveCollegeId = ResolveCollegeId(collegeId);
+        var hasRolesPermission = actorContext.Permissions.TryGetValue("roles_permissions", out var rp) && rp.Edit;
+        if (!actorContext.IsSuperAdmin)
+        {
+            if (actorContext.RoleCodes.Contains("STUDENT") || actorContext.CollegeId != effectiveCollegeId || !hasRolesPermission)
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "You do not have permission to resend registration emails for this college." });
+        }
+
+        var assignments = await _service.GetStaffAssignmentsAsync(effectiveCollegeId, null);
+        var target = assignments.FirstOrDefault(x => x.EmployeeProfileId == employeeProfileId);
+        if (target is null)
+            return NotFound(new { success = false, message = "Staff assignment was not found.", correlationId = HttpContext.TraceIdentifier });
+
+        if (!actorContext.IsSuperAdmin && !actorContext.IsCollegeAdmin && CanonicalRoleCode.Normalize(target.RoleCode) == "COLLEGE_ADMIN")
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Only Super Admin or College Admin can resend registration emails for College Admin accounts." });
+
+        var actor = GetUserId();
+        if (!actor.HasValue || actor.Value <= 0)
+            return Forbid();
+
+        var rateLimiter = HttpContext.RequestServices.GetService<BTech.Services.Invitations.ResendRateLimiter>();
+        rateLimiter?.CheckActorLimit(actor.Value, actorContext.IsSuperAdmin, target.UserId, effectiveCollegeId);
+
+        var userAccess = HttpContext.RequestServices.GetRequiredService<BTech.UserAccess.UserAccessService>();
+        await userAccess.EnsureStaffSetupMappingAsync(target.UserId, effectiveCollegeId, target.Designation, actor.Value, HttpContext.RequestAborted);
+        var data = await userAccess.Resend(
+            target.UserId,
+            actor.Value,
+            HttpContext.TraceIdentifier,
+            reset: false,
+            expectedCollegeId: effectiveCollegeId,
+            actorIsSuperAdmin: actorContext.IsSuperAdmin,
+            actorIsCollegeAdmin: actorContext.IsCollegeAdmin);
+
+        return Ok(new
+        {
+            success = true,
+            message = "Registration email sent successfully.",
+            data,
+            correlationId = HttpContext.TraceIdentifier
+        });
+    }
+
     private long ResolveCollegeId(long? requested)
     {
         // Super Admins may switch the organization/college being managed. A

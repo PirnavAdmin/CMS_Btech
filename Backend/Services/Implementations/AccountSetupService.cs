@@ -12,12 +12,18 @@ namespace BTech.Services.Implementations
         private const string SetupTokenType = "ACCOUNT_SETUP";
         private readonly ApplicationDbContext _context;
         private readonly BTech.Services.Invitations.AccountInvitationService _invitations;
+        private readonly BTech.Services.Invitations.SuperAdminInvitationService? _superAdminInvitations;
+        private readonly TimeProvider _clock;
 
         public AccountSetupService(ApplicationDbContext context,
-            BTech.Services.Invitations.AccountInvitationService invitations)
+            BTech.Services.Invitations.AccountInvitationService invitations,
+            BTech.Services.Invitations.SuperAdminInvitationService? superAdminInvitations = null,
+            TimeProvider? clock = null)
         {
             _context = context;
             _invitations = invitations;
+            _superAdminInvitations = superAdminInvitations;
+            _clock = clock ?? TimeProvider.System;
         }
 
         public Task SendSetupLinkAsync(long userId, string accountType) =>
@@ -41,7 +47,26 @@ namespace BTech.Services.Implementations
                 return (false, "New password and confirmation do not match.");
 
             if (token.StartsWith("ua_", StringComparison.Ordinal))
+            {
+                if (_superAdminInvitations is not null &&
+                    token.Length == 67 &&
+                    token.AsSpan(3).ToString().All(Uri.IsHexDigit) &&
+                    !string.IsNullOrWhiteSpace(newPassword) &&
+                    newPassword == confirmNewPassword)
+                {
+                    if (AccountSetupPasswordPolicy.GetError(newPassword) is { } saPasswordError)
+                        return (false, saPasswordError);
+
+                    var hashBytes = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token));
+                    var hash = Convert.ToHexString(hashBytes).ToLowerInvariant();
+                    var saResult = await _superAdminInvitations.TryRedeemAsync(
+                        loginId.Trim(), hash, newPassword, _clock.GetUtcNow().UtcDateTime, Guid.NewGuid().ToString("N"));
+                    if (saResult.Matched)
+                        return (saResult.Success, saResult.Message);
+                }
+
                 return await _invitations.CompleteAsync(loginId, token, newPassword, confirmNewPassword);
+            }
 
             if (AccountSetupPasswordPolicy.GetError(newPassword) is { } passwordError)
                 return (false, passwordError);

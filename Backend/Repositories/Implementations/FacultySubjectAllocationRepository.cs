@@ -40,9 +40,8 @@ public sealed class FacultySubjectAllocationRepository
             throw new ArgumentException(
                 "SemesterId must be greater than zero.");
 
-        if (request.PeriodsPerWeek < 0)
-            throw new ArgumentException(
-                "PeriodsPerWeek cannot be negative.");
+        if (request.PeriodsPerWeek < 1)
+            throw new ArgumentException("Periods Per Week must be a positive whole number.");
 
         if (string.IsNullOrWhiteSpace(request.AllocationType))
         {
@@ -419,9 +418,8 @@ public sealed class FacultySubjectAllocationRepository
             throw new ArgumentException(
                 "AllocationType cannot exceed 50 characters.");
 
-        if (request.PeriodsPerWeek < 0)
-            throw new ArgumentException(
-                "PeriodsPerWeek cannot be negative.");
+        if (request.PeriodsPerWeek < 1)
+            throw new ArgumentException("Periods Per Week must be a positive whole number.");
 
         if (request.Remarks?.Length > 500)
             throw new ArgumentException(

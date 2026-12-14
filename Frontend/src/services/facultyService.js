@@ -171,6 +171,7 @@ export const facultyService = {
     }
   },
   updateStatus: facultyApi.updateStatus,
+  resendRegistrationEmail: (id, collegeId) => facultyApi.resendRegistrationEmail(id, collegeId),
   getStatusHistory: id => facultyApi.getStatusHistory(id),
   uploadProfilePhoto: (id,file,metadata={}) => facultyApi.uploadProfilePhoto(id,file,metadata),
   getProfile: id => facultyProfileApi.get(id),
