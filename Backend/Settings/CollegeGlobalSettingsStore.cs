@@ -91,11 +91,77 @@ public sealed class FeePolicyUpdateRequest
     public string ReceiptFooterNote { get; set; } = string.Empty;
 }
 
+public sealed class PromotionPolicyRecord
+{
+    public long CollegeId { get; set; }
+    public int CondonationMinPercent { get; set; } = 65;
+    public decimal CondonationFeeAmount { get; set; } = 500m;
+    public int MaxBacklogsForPromotion { get; set; } = 4;
+    public int MinCreditsForPromotionPercent { get; set; } = 50;
+    public string DetentionMode { get; set; } = "Both";
+    public bool AllowProvisionalPromotion { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public sealed class PromotionPolicyUpdateRequest
+{
+    public int CondonationMinPercent { get; set; }
+    public decimal CondonationFeeAmount { get; set; }
+    public int MaxBacklogsForPromotion { get; set; }
+    public int MinCreditsForPromotionPercent { get; set; }
+    public string DetentionMode { get; set; } = "Both";
+    public bool AllowProvisionalPromotion { get; set; }
+}
+
+public sealed class HallTicketPolicyRecord
+{
+    public long CollegeId { get; set; }
+    public bool BlockHallTicketOnFeeDues { get; set; } = true;
+    public decimal AllowedFeeDueGraceAmount { get; set; }
+    public bool BlockHallTicketOnLowAttendance { get; set; } = true;
+    public string HallTicketSignatoryTitle { get; set; } = "Controller of Examinations";
+    public string CertificateSignatoryTitle { get; set; } = "Principal";
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public sealed class HallTicketPolicyUpdateRequest
+{
+    public bool BlockHallTicketOnFeeDues { get; set; }
+    public decimal AllowedFeeDueGraceAmount { get; set; }
+    public bool BlockHallTicketOnLowAttendance { get; set; }
+    public string HallTicketSignatoryTitle { get; set; } = string.Empty;
+    public string CertificateSignatoryTitle { get; set; } = string.Empty;
+}
+
+public sealed class NotificationPolicyRecord
+{
+    public long CollegeId { get; set; }
+    public bool EnableAttendanceShortageAlerts { get; set; } = true;
+    public bool EnableFeeDueReminders { get; set; } = true;
+    public bool EnableExamResultAlerts { get; set; } = true;
+    public bool EnableParentAlerts { get; set; } = true;
+    public string PreferredChannel { get; set; } = "Email & SMS";
+    public string AlertSenderName { get; set; } = "Academic Office";
+    public string SupportContactEmail { get; set; } = string.Empty;
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public sealed class NotificationPolicyUpdateRequest
+{
+    public bool EnableAttendanceShortageAlerts { get; set; }
+    public bool EnableFeeDueReminders { get; set; }
+    public bool EnableExamResultAlerts { get; set; }
+    public bool EnableParentAlerts { get; set; }
+    public string PreferredChannel { get; set; } = "Email & SMS";
+    public string AlertSenderName { get; set; } = string.Empty;
+    public string SupportContactEmail { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// College-scoped MySQL persistence for Global Settings: ID/Number Series and
 /// institutional Attendance, Examination, and Fee policies.
 /// </summary>
-internal sealed class CollegeGlobalSettingsStore
+public sealed class CollegeGlobalSettingsStore
 {
     private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private static readonly SemaphoreSlim SchemaGate = new(1, 1);
@@ -197,6 +263,42 @@ internal sealed class CollegeGlobalSettingsStore
                     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     updated_by BIGINT NULL
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+                CREATE TABLE IF NOT EXISTS college_promotion_policies (
+                    college_id BIGINT NOT NULL PRIMARY KEY,
+                    condonation_min_percent INT NOT NULL DEFAULT 65,
+                    condonation_fee_amount DECIMAL(10,2) NOT NULL DEFAULT 500.00,
+                    max_backlogs_for_promotion INT NOT NULL DEFAULT 4,
+                    min_credits_for_promotion_percent INT NOT NULL DEFAULT 50,
+                    detention_mode VARCHAR(30) NOT NULL DEFAULT 'Both',
+                    allow_provisional_promotion TINYINT(1) NOT NULL DEFAULT 0,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+                CREATE TABLE IF NOT EXISTS college_hall_ticket_policies (
+                    college_id BIGINT NOT NULL PRIMARY KEY,
+                    block_hall_ticket_on_fee_dues TINYINT(1) NOT NULL DEFAULT 1,
+                    allowed_fee_due_grace_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                    block_hall_ticket_on_low_attendance TINYINT(1) NOT NULL DEFAULT 1,
+                    hall_ticket_signatory_title VARCHAR(100) NOT NULL DEFAULT 'Controller of Examinations',
+                    certificate_signatory_title VARCHAR(100) NOT NULL DEFAULT 'Principal',
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+                CREATE TABLE IF NOT EXISTS college_notification_policies (
+                    college_id BIGINT NOT NULL PRIMARY KEY,
+                    enable_attendance_shortage_alerts TINYINT(1) NOT NULL DEFAULT 1,
+                    enable_fee_due_reminders TINYINT(1) NOT NULL DEFAULT 1,
+                    enable_exam_result_alerts TINYINT(1) NOT NULL DEFAULT 1,
+                    enable_parent_alerts TINYINT(1) NOT NULL DEFAULT 1,
+                    preferred_channel VARCHAR(40) NOT NULL DEFAULT 'Email & SMS',
+                    alert_sender_name VARCHAR(100) NOT NULL DEFAULT 'Academic Office',
+                    support_contact_email VARCHAR(150) NOT NULL DEFAULT '',
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
                 """, cancellationToken: ct));
             ReadyDatabases[dbKey] = true;
         }
@@ -249,6 +351,73 @@ internal sealed class CollegeGlobalSettingsStore
             raw = string.IsNullOrWhiteSpace(raw) ? paddedSeq : $"{raw}-{paddedSeq}";
         }
         return raw;
+    }
+
+    public async Task<string?> TryGenerateNextNumberAsync(long collegeId, string seriesId, CancellationToken ct)
+    {
+        var normalizedId = (seriesId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedId) || collegeId <= 0) return null;
+
+        await using var db = await OpenAsync(ct);
+        await SeedSeriesForCollegeAsync(db, collegeId, ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+
+        var row = await db.QuerySingleOrDefaultAsync<NumberSeriesRecord>(new CommandDefinition("""
+            SELECT series_id AS Id, college_id AS CollegeId, status AS Status, prefix AS Prefix,
+                   format_pattern AS FormatPattern, number_length AS NumberLength,
+                   start_number AS StartNumber, next_number AS NextNumber
+            FROM college_number_series
+            WHERE college_id = @collegeId AND series_id = @seriesId
+            FOR UPDATE;
+            """, new { collegeId, seriesId = normalizedId }, transaction: tx, cancellationToken: ct));
+
+        if (row is null || !string.Equals(row.Status, "Active", StringComparison.OrdinalIgnoreCase))
+        {
+            await tx.RollbackAsync(ct);
+            return null;
+        }
+
+        var seq = Math.Max(row.StartNumber, row.NextNumber);
+        var generated = BuildSamplePreview(row.Prefix, row.FormatPattern, row.NumberLength, seq);
+
+        await db.ExecuteAsync(new CommandDefinition("""
+            UPDATE college_number_series
+            SET next_number = @nextSeq,
+                updated_at = UTC_TIMESTAMP()
+            WHERE college_id = @collegeId AND series_id = @seriesId;
+            """, new { collegeId, seriesId = normalizedId, nextSeq = seq + 1 }, transaction: tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+        return generated;
+    }
+
+    public async Task<string> ResolveOrGenerateNumberAsync(long collegeId, string seriesId, string? requestedCode, CancellationToken ct)
+    {
+        var trimmed = (requestedCode ?? string.Empty).Trim();
+        var normalizedId = (seriesId ?? string.Empty).Trim().ToLowerInvariant();
+
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return await TryGenerateNextNumberAsync(collegeId, normalizedId, ct) ?? string.Empty;
+        }
+
+        await using var db = await OpenAsync(ct);
+        await SeedSeriesForCollegeAsync(db, collegeId, ct);
+        var series = await db.QuerySingleOrDefaultAsync<NumberSeriesRecord>(new CommandDefinition("""
+            SELECT status AS Status, prefix AS Prefix
+            FROM college_number_series
+            WHERE college_id = @collegeId AND series_id = @seriesId;
+            """, new { collegeId, seriesId = normalizedId }, cancellationToken: ct));
+
+        if (series is not null
+            && string.Equals(series.Status, "Active", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(series.Prefix)
+            && trimmed.StartsWith(series.Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return await TryGenerateNextNumberAsync(collegeId, normalizedId, ct) ?? trimmed;
+        }
+
+        return trimmed;
     }
 
     public async Task<List<NumberSeriesRecord>> ListNumberSeriesAsync(long collegeId, CancellationToken ct)
@@ -499,5 +668,178 @@ internal sealed class CollegeGlobalSettingsStore
         }, cancellationToken: ct));
 
         return await GetFeePolicyAsync(collegeId, ct);
+    }
+
+    public async Task<PromotionPolicyRecord> GetPromotionPolicyAsync(long collegeId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<PromotionPolicyRecord>(new CommandDefinition("""
+            SELECT college_id AS CollegeId,
+                   condonation_min_percent AS CondonationMinPercent,
+                   condonation_fee_amount AS CondonationFeeAmount,
+                   max_backlogs_for_promotion AS MaxBacklogsForPromotion,
+                   min_credits_for_promotion_percent AS MinCreditsForPromotionPercent,
+                   detention_mode AS DetentionMode,
+                   allow_provisional_promotion AS AllowProvisionalPromotion,
+                   updated_at AS UpdatedAt
+            FROM college_promotion_policies
+            WHERE college_id = @collegeId;
+            """, new { collegeId }, cancellationToken: ct));
+
+        return row ?? new PromotionPolicyRecord { CollegeId = collegeId };
+    }
+
+    public async Task<PromotionPolicyRecord> SavePromotionPolicyAsync(long collegeId, long actorId, PromotionPolicyUpdateRequest request, CancellationToken ct)
+    {
+        Require(request.CondonationMinPercent is >= 0 and <= 100, "Condonation minimum percentage must be between 0 and 100.");
+        Require(request.CondonationFeeAmount is >= 0 and <= 50000, "Condonation fee must be between 0 and 50000.");
+        Require(request.MaxBacklogsForPromotion is >= 0 and <= 40, "Max active backlogs must be between 0 and 40.");
+        Require(request.MinCreditsForPromotionPercent is >= 0 and <= 100, "Minimum promotion credit percentage must be between 0 and 100.");
+        var mode = (request.DetentionMode ?? string.Empty).Trim();
+        Require(mode is "Both" or "Attendance" or "Credits", "Choose a valid detention mode.");
+
+        await using var db = await OpenAsync(ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO college_promotion_policies
+                (college_id, condonation_min_percent, condonation_fee_amount, max_backlogs_for_promotion, min_credits_for_promotion_percent, detention_mode, allow_provisional_promotion, updated_by, updated_at)
+            VALUES
+                (@collegeId, @condMin, @condFee, @maxBacklogs, @minCreditsPct, @mode, @provisional, @actorId, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE
+                condonation_min_percent = VALUES(condonation_min_percent),
+                condonation_fee_amount = VALUES(condonation_fee_amount),
+                max_backlogs_for_promotion = VALUES(max_backlogs_for_promotion),
+                min_credits_for_promotion_percent = VALUES(min_credits_for_promotion_percent),
+                detention_mode = VALUES(detention_mode),
+                allow_provisional_promotion = VALUES(allow_provisional_promotion),
+                updated_by = VALUES(updated_by),
+                updated_at = UTC_TIMESTAMP();
+            """, new
+        {
+            collegeId,
+            condMin = request.CondonationMinPercent,
+            condFee = decimal.Round(request.CondonationFeeAmount, 2),
+            maxBacklogs = request.MaxBacklogsForPromotion,
+            minCreditsPct = request.MinCreditsForPromotionPercent,
+            mode,
+            provisional = request.AllowProvisionalPromotion ? 1 : 0,
+            actorId
+        }, cancellationToken: ct));
+
+        return await GetPromotionPolicyAsync(collegeId, ct);
+    }
+
+    public async Task<HallTicketPolicyRecord> GetHallTicketPolicyAsync(long collegeId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<HallTicketPolicyRecord>(new CommandDefinition("""
+            SELECT college_id AS CollegeId,
+                   block_hall_ticket_on_fee_dues AS BlockHallTicketOnFeeDues,
+                   allowed_fee_due_grace_amount AS AllowedFeeDueGraceAmount,
+                   block_hall_ticket_on_low_attendance AS BlockHallTicketOnLowAttendance,
+                   hall_ticket_signatory_title AS HallTicketSignatoryTitle,
+                   certificate_signatory_title AS CertificateSignatoryTitle,
+                   updated_at AS UpdatedAt
+            FROM college_hall_ticket_policies
+            WHERE college_id = @collegeId;
+            """, new { collegeId }, cancellationToken: ct));
+
+        return row ?? new HallTicketPolicyRecord { CollegeId = collegeId };
+    }
+
+    public async Task<HallTicketPolicyRecord> SaveHallTicketPolicyAsync(long collegeId, long actorId, HallTicketPolicyUpdateRequest request, CancellationToken ct)
+    {
+        Require(request.AllowedFeeDueGraceAmount is >= 0 and <= 100000, "Allowed fee due grace amount must be between 0 and 100000.");
+        var htSignatory = (request.HallTicketSignatoryTitle ?? string.Empty).Trim();
+        var certSignatory = (request.CertificateSignatoryTitle ?? string.Empty).Trim();
+        Require(!string.IsNullOrWhiteSpace(htSignatory) && htSignatory.Length <= 100, "Hall ticket signatory title is required (max 100 chars).");
+        Require(!string.IsNullOrWhiteSpace(certSignatory) && certSignatory.Length <= 100, "Certificate signatory title is required (max 100 chars).");
+
+        await using var db = await OpenAsync(ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO college_hall_ticket_policies
+                (college_id, block_hall_ticket_on_fee_dues, allowed_fee_due_grace_amount, block_hall_ticket_on_low_attendance, hall_ticket_signatory_title, certificate_signatory_title, updated_by, updated_at)
+            VALUES
+                (@collegeId, @blockFee, @graceAmt, @blockAtt, @htSignatory, @certSignatory, @actorId, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE
+                block_hall_ticket_on_fee_dues = VALUES(block_hall_ticket_on_fee_dues),
+                allowed_fee_due_grace_amount = VALUES(allowed_fee_due_grace_amount),
+                block_hall_ticket_on_low_attendance = VALUES(block_hall_ticket_on_low_attendance),
+                hall_ticket_signatory_title = VALUES(hall_ticket_signatory_title),
+                certificate_signatory_title = VALUES(certificate_signatory_title),
+                updated_by = VALUES(updated_by),
+                updated_at = UTC_TIMESTAMP();
+            """, new
+        {
+            collegeId,
+            blockFee = request.BlockHallTicketOnFeeDues ? 1 : 0,
+            graceAmt = decimal.Round(request.AllowedFeeDueGraceAmount, 2),
+            blockAtt = request.BlockHallTicketOnLowAttendance ? 1 : 0,
+            htSignatory,
+            certSignatory,
+            actorId
+        }, cancellationToken: ct));
+
+        return await GetHallTicketPolicyAsync(collegeId, ct);
+    }
+
+    public async Task<NotificationPolicyRecord> GetNotificationPolicyAsync(long collegeId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<NotificationPolicyRecord>(new CommandDefinition("""
+            SELECT college_id AS CollegeId,
+                   enable_attendance_shortage_alerts AS EnableAttendanceShortageAlerts,
+                   enable_fee_due_reminders AS EnableFeeDueReminders,
+                   enable_exam_result_alerts AS EnableExamResultAlerts,
+                   enable_parent_alerts AS EnableParentAlerts,
+                   preferred_channel AS PreferredChannel,
+                   alert_sender_name AS AlertSenderName,
+                   support_contact_email AS SupportContactEmail,
+                   updated_at AS UpdatedAt
+            FROM college_notification_policies
+            WHERE college_id = @collegeId;
+            """, new { collegeId }, cancellationToken: ct));
+
+        return row ?? new NotificationPolicyRecord { CollegeId = collegeId };
+    }
+
+    public async Task<NotificationPolicyRecord> SaveNotificationPolicyAsync(long collegeId, long actorId, NotificationPolicyUpdateRequest request, CancellationToken ct)
+    {
+        var channel = (request.PreferredChannel ?? string.Empty).Trim();
+        Require(channel is "Email & SMS" or "Email Only" or "SMS Only", "Choose a valid notification channel.");
+        var senderName = (request.AlertSenderName ?? string.Empty).Trim();
+        Require(!string.IsNullOrWhiteSpace(senderName) && senderName.Length <= 100, "Alert sender name is required (max 100 chars).");
+        var supportEmail = (request.SupportContactEmail ?? string.Empty).Trim();
+        Require(supportEmail.Length <= 150, "Support contact email must be 150 characters or fewer.");
+
+        await using var db = await OpenAsync(ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO college_notification_policies
+                (college_id, enable_attendance_shortage_alerts, enable_fee_due_reminders, enable_exam_result_alerts, enable_parent_alerts, preferred_channel, alert_sender_name, support_contact_email, updated_by, updated_at)
+            VALUES
+                (@collegeId, @attAlerts, @feeAlerts, @examAlerts, @parentAlerts, @channel, @senderName, @supportEmail, @actorId, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE
+                enable_attendance_shortage_alerts = VALUES(enable_attendance_shortage_alerts),
+                enable_fee_due_reminders = VALUES(enable_fee_due_reminders),
+                enable_exam_result_alerts = VALUES(enable_exam_result_alerts),
+                enable_parent_alerts = VALUES(enable_parent_alerts),
+                preferred_channel = VALUES(preferred_channel),
+                alert_sender_name = VALUES(alert_sender_name),
+                support_contact_email = VALUES(support_contact_email),
+                updated_by = VALUES(updated_by),
+                updated_at = UTC_TIMESTAMP();
+            """, new
+        {
+            collegeId,
+            attAlerts = request.EnableAttendanceShortageAlerts ? 1 : 0,
+            feeAlerts = request.EnableFeeDueReminders ? 1 : 0,
+            examAlerts = request.EnableExamResultAlerts ? 1 : 0,
+            parentAlerts = request.EnableParentAlerts ? 1 : 0,
+            channel,
+            senderName,
+            supportEmail,
+            actorId
+        }, cancellationToken: ct));
+
+        return await GetNotificationPolicyAsync(collegeId, ct);
     }
 }

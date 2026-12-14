@@ -1123,6 +1123,28 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   height: 18px;
 }
 
+#root .staff-portal-shell .sidebar-link--accountant-dashboard > svg,
+#root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg,
+#root .staff-portal-shell .sidebar-link--accountant-expenses > svg,
+#root .staff-portal-shell .sidebar-link--accountant-cashbook > svg,
+#root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg,
+#root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg,
+#root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg,
+#root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg {
+  flex-basis: 24px;
+  width: 24px;
+  height: 24px;
+}
+
+#root .staff-portal-shell .sidebar-link--accountant-dashboard > svg { color: #16a34a; }
+#root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg { color: #9333ea; }
+#root .staff-portal-shell .sidebar-link--accountant-expenses > svg { color: #0d9488; }
+#root .staff-portal-shell .sidebar-link--accountant-cashbook > svg { color: #ea580c; }
+#root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg { color: #9333ea; }
+#root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg { color: #2563eb; }
+#root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg { color: #dc2626; }
+#root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg { color: #0891b2; }
+
 #root .staff-portal-shell .sidebar-link:hover {
   background: color-mix(in srgb, #14b8a6 9%, var(--sidebar-bg));
   color: var(--text-primary);
@@ -2396,10 +2418,10 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 }
 
 #root .staff-portal-shell .global-search {
-  flex: 1 1 180px;
+  flex: 1 1 0;
   width: auto;
-  max-width: 460px;
-  min-width: 120px;
+  max-width: none;
+  min-width: 0;
   height: 36px;
   padding: 4px 10px;
 }
@@ -2869,21 +2891,22 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Accountant finance sidebar: dark college identity with a restrained teal accent. */
+/* Accountant finance sidebar: restrained college blue on a light canvas. */
 #root .staff-portal-shell .sidebar.accountant-sidebar {
-  --sidebar-bg: #111827;
-  --cms-sidebar: #111827;
-  --cms-text-secondary: #d1d9e5;
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --surface: #172234;
-  --surface-soft: #1b293c;
-  --border: #2b394d;
-  --cms-hover: #1e2b3e;
-  color: #d1d9e5;
-  background: #111827;
-  border-right-color: #263449;
+  --sidebar-bg: #ffffff;
+  --cms-sidebar: #ffffff;
+  --cms-text-secondary: #334155;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --surface: #ffffff;
+  --surface-soft: #f8fafc;
+  --border: #e2e8f0;
+  --cms-hover: #f1f5f9;
+  color: #334155;
+  background: #ffffff;
+  border-right-color: #e2e8f0;
+  color-scheme: light;
   backdrop-filter: none;
 }
 
@@ -2893,8 +2916,8 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   flex-basis: 58px;
   gap: 8px;
   padding: 8px 9px;
-  border-bottom-color: #263449;
-  background: #0d1523;
+  border-bottom-color: #e2e8f0;
+  background: #ffffff;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-brand__mark {
@@ -2902,10 +2925,10 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   width: 38px;
   height: 38px;
   overflow: hidden;
-  border: 1px solid #344359;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: #101a2a;
-  box-shadow: 0 4px 12px #02061770;
+  background: #ffffff;
+  box-shadow: 0 2px 8px #0f172a0d;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-brand__mark img {
@@ -2913,7 +2936,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   height: 100%;
   padding: 0;
   border-radius: inherit;
-  background: #101a2a;
+  background: #ffffff;
   object-fit: cover;
   object-position: 50% 36%;
 }
@@ -2927,7 +2950,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 #root .staff-portal-shell .accountant-sidebar .sidebar-brand__copy strong {
   display: -webkit-box;
   overflow: hidden;
-  color: #f8fafc;
+  color: #0f172a;
   font-size: 10px;
   font-weight: 750;
   line-height: 1.2;
@@ -2939,7 +2962,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-brand__copy span {
   margin-top: 3px;
-  color: #94a3b8;
+  color: #64748b;
   font-size: 8px;
   line-height: 1.2;
   letter-spacing: .13em;
@@ -2950,16 +2973,16 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   width: 24px;
   height: 26px;
   margin-left: 0;
-  border-color: #344359;
-  background: #182437;
-  color: #b7c5d6;
+  border-color: #cbd5e1;
+  background: #ffffff;
+  color: #475569;
   transition: color .16s ease, border-color .16s ease, background-color .16s ease;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-collapse:hover {
-  border-color: #2dd4bf;
-  background: #153a40;
-  color: #5eead4;
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #2563eb;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-navigation {
@@ -2973,7 +2996,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #516176 #111827;
+  scrollbar-color: #cbd5e1 #ffffff;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-navigation::-webkit-scrollbar {
@@ -2981,37 +3004,37 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-navigation::-webkit-scrollbar-track {
-  background: #111827;
+  background: #ffffff;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-navigation::-webkit-scrollbar-thumb {
-  border: 1px solid #111827;
+  border: 1px solid #ffffff;
   border-radius: 8px;
-  background: #516176;
+  background: #cbd5e1;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-search {
-  border-color: #2b394d;
-  background: #172234;
-  color: #94a3b8;
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-search input {
-  color: #f1f5f9;
+  color: #334155;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-search input::placeholder {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-search:focus-within {
-  border-color: #2dd4bf;
-  box-shadow: 0 0 0 2px #2dd4bf24;
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 2px #2563eb1a;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-group-label {
-  color: #8fa0b5;
-  border-bottom-color: #2b394d;
+  color: #64748b;
+  border-bottom-color: #e2e8f0;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-link {
@@ -3021,73 +3044,82 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   margin: 0;
   border-left: 3px solid transparent;
   padding: 6px 8px;
-  gap: 8px;
+  gap: 10px;
   background: transparent;
-  color: #cbd5e1;
+  color: #334155;
   font-size: 11px;
   white-space: nowrap;
-  transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-link > svg {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
-  color: #9aabc0;
-  stroke-width: 1.8;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  color: #475569;
+  stroke-width: 1.9;
+  transition: color .16s ease, transform .16s ease;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-link:hover {
-  background: #1b293b;
-  color: #f8fafc;
+  background: #f1f5f9;
+  color: #1e293b;
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-link:hover > svg {
-  color: #5eead4;
+  transform: translateY(-1px);
 }
 
 #root .staff-portal-shell .accountant-sidebar .sidebar-link.active {
-  border-left-color: #2dd4bf;
-  background: #12383b;
-  color: #f0fdfa;
+  border-left-color: #2563eb;
+  background: #eaf2ff;
+  color: #1d4ed8;
   box-shadow: none;
 }
 
-#root .staff-portal-shell .accountant-sidebar .sidebar-link.active > svg {
-  color: #5eead4;
-}
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-dashboard > svg { color: #16a34a; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-student-accounts > svg { color: #9333ea; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-expenses > svg { color: #0d9488; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-cashbook > svg { color: #ea580c; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-tax-compliance > svg { color: #9333ea; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-financial-statements > svg { color: #2563eb; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-fee-reports > svg { color: #dc2626; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-attendance-leave > svg { color: #0891b2; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-staff-accounts > svg { color: #2563eb; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-payroll > svg { color: #0d9488; }
+#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-staff-claims > svg { color: #ea580c; }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-user {
   flex: 0 0 auto;
   padding: 9px 10px max(11px, env(safe-area-inset-bottom));
-  border-top-color: #263449;
-  background: #0d1523;
+  border-top-color: #e2e8f0;
+  background: #ffffff;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__profile {
-  border-color: #2b394d;
-  background: #172234;
-  color: #f1f5f9;
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
 }
 
 #root .staff-portal-shell .accountant-sidebar a.staff-sidebar-user__profile:hover {
-  border-color: #2dd4bf80;
-  background: #15343a;
+  border-color: #93c5fd;
+  background: #eff6ff;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__avatar {
-  border-color: #2dd4bf66;
-  background: #12383b;
-  color: #5eead4;
+  border-color: #bfdbfe;
+  background: #eaf2ff;
+  color: #2563eb;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__details strong {
-  color: #f8fafc;
+  color: #0f172a;
 }
 
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__details small,
 #root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__arrow {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 @media (min-width: 992px) {
@@ -3118,5 +3150,65 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 @media (prefers-reduced-motion: reduce) {
   #root .staff-portal-shell .accountant-sidebar :is(.sidebar-link, .sidebar-collapse, .staff-sidebar-user__profile) {
     transition-duration: .01ms;
+  }
+}
+
+/* Give the lab workspace navigation a clear start and breathing room. */
+#root .staff-portal-shell.lab-assistant-shell {
+  --sidebar-width: 252px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation {
+  padding: 22px 10px 18px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation > .sidebar-link {
+  min-height: 46px;
+  margin: 0 0 7px;
+  padding: 8px 12px;
+  gap: 12px;
+  font-size: 13px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation .reference-nav-icon {
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown {
+  margin: 1px 0 8px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__toggle {
+  min-height: 46px;
+  padding: 7px 12px;
+  gap: 12px;
+  font-size: 13px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links {
+  gap: 5px;
+  margin: 5px 0 4px 12px;
+  padding-left: 8px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links .sidebar-link {
+  min-height: 42px;
+  margin-bottom: 0;
+  padding: 7px 9px;
+  gap: 10px;
+  font-size: 12px;
+}
+
+@media (min-width: 992px) {
+  #root .staff-portal-shell.lab-assistant-shell .sidebar.is-collapsed .lab-assistant-navigation {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+
+  #root .staff-portal-shell.lab-assistant-shell .sidebar.is-collapsed .lab-assistant-navigation > .sidebar-link {
+    justify-content: center;
+    padding: 8px 0;
   }
 }

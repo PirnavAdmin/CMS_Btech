@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 
-export default function SyllabusDialog({ className, busy, onClose, children, ...props }) {
+export default function SyllabusDialog({ className, busy, closeOnBackdrop = false, onClose, children, ...props }) {
   const ref = useRef(null)
 
   useLayoutEffect(() => {
@@ -16,6 +16,11 @@ export default function SyllabusDialog({ className, busy, onClose, children, ...
   }, [])
 
   return <dialog {...props} ref={ref} className={className} aria-modal="true"
+    onClick={event => {
+      if (!closeOnBackdrop || busy || event.target !== event.currentTarget) return
+      const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) onClose()
+    }}
     onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
     onKeyDown={event => {
       if (event.key !== 'Escape') return

@@ -80,13 +80,30 @@
 #root .faculty-portal-shell .faculty-shell-workspace > .portal-page { width: 100%; max-width: none; min-width: 0; margin: 0; }
 #root .faculty-portal-shell :focus-visible { outline: 3px solid #65b5ff; outline-offset: 3px; }
 
-/* Faculty workspace visual system: calm institutional blue, precise borders and clear hierarchy. */
-#root .faculty-portal-shell {
-  --faculty-ink: #102b46;
-  --faculty-blue: #174d78;
-  --faculty-gold: #c28a2c;
-  --faculty-line: color-mix(in srgb, var(--border) 78%, #8da4b8 22%);
-  background: color-mix(in srgb, var(--main-bg) 94%, #dce8f2 6%);
+/* Use the shared CMS accent-tinted academic palette for faculty content. */
+#root .faculty-portal-shell .faculty-shell-main {
+  --faculty-canvas: var(--cms-main);
+  --faculty-surface-soft: var(--cms-subtle);
+  --faculty-border: var(--cms-border);
+  --faculty-line: var(--faculty-border);
+  --main-bg: var(--faculty-canvas);
+  --app-bg: var(--faculty-canvas);
+  --header-bg: var(--cms-header);
+  --surface: var(--cms-surface);
+  --surface-soft: var(--faculty-surface-soft);
+  --surface-raised: var(--cms-elevated);
+  --surface-alt: var(--cms-secondary);
+  --surface-hover: var(--cms-hover);
+  --input-bg: var(--cms-input);
+  --dropdown-bg: var(--cms-elevated);
+  --border: var(--faculty-border);
+  --border-strong: var(--cms-border-strong);
+  --brand-soft: color-mix(in srgb, var(--theme-color) 15%, var(--cms-surface));
+  --table-head: var(--cms-table-header);
+  --table-bg: var(--cms-row);
+  --table-row: var(--cms-row);
+  --table-row-alt: var(--cms-secondary);
+  background: var(--faculty-canvas);
 }
 #root .faculty-portal-shell .faculty-shell-sidebar {
   border-right-color: color-mix(in srgb, var(--brand-solid) 42%, var(--sidebar-bg));
@@ -144,7 +161,7 @@
 #root .faculty-portal-shell .faculty-shell-link.is-active > svg { color: var(--text-on-brand); }
 #root .faculty-portal-shell .faculty-shell-header {
   border-bottom-color: var(--faculty-line);
-  background: color-mix(in srgb, var(--header-bg) 96%, #eaf1f7 4%);
+  background: var(--header-bg);
   box-shadow: 0 3px 14px rgb(26 54 78 / 4%);
 }
 #root .faculty-portal-shell .faculty-shell-search {
@@ -164,7 +181,7 @@
 #root .faculty-portal-shell .faculty-shell-workspace {
   gap: 12px;
   padding-top: 18px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-soft) 15%, var(--main-bg)) 0, var(--main-bg) 240px);
+  background: linear-gradient(180deg, var(--surface-soft), var(--faculty-canvas) 260px);
 }
 #root .faculty-portal-shell .faculty-shell-workspace > .faculty-breadcrumbs {
   min-height: 28px;
@@ -244,15 +261,18 @@
   white-space: normal;
 }
 #root .faculty-portal-shell .faculty-shell-link > svg { width: 17px; height: 17px; flex: 0 0 17px; color: var(--brand); }
-#root .faculty-portal-shell .faculty-shell-link-emoji { display: grid; width: 22px; height: 22px; flex: 0 0 22px; place-items: center; font-size: 20px; line-height: 1; filter: drop-shadow(0 2px 2px rgb(29 45 53 / 16%)); }
+#root .faculty-portal-shell .faculty-shell-link > .faculty-sidebar-icon { display: grid; width: 22px; height: 22px; flex: 0 0 22px; place-items: center; }
+#root .faculty-portal-shell .faculty-sidebar-icon :is(.reference-nav-icon, .faculty-sidebar-icon-svg) { width: 20px; height: 20px; flex-basis: 20px; }
+#root .faculty-portal-shell .faculty-sidebar-icon .reference-nav-icon { display: block; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(18 43 66 / 16%)); }
+#root .faculty-portal-shell .faculty-sidebar-icon .reference-nav-icon--sprite { background-repeat: no-repeat; background-size: 300% 200%; border-radius: 5px; }
 #root .faculty-portal-shell .faculty-shell-link:hover { border-color: color-mix(in srgb, var(--brand) 16%, var(--border)); color: var(--brand); background: var(--brand-soft); }
 #root .faculty-portal-shell .faculty-shell-link:hover > svg { color: var(--brand); }
 #root .faculty-portal-shell .faculty-shell-link.is-active {
-  border-color: color-mix(in srgb, var(--theme-color) 44%, var(--brand-solid));
+  border-color: color-mix(in srgb, var(--theme-color) 44%, var(--border));
   border-left: 3px solid var(--theme-color);
-  color: var(--text-on-brand);
-  background: linear-gradient(100deg, var(--brand-solid), var(--brand-solid-hover));
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--brand-solid) 22%, transparent);
+  color: var(--brand);
+  background: color-mix(in srgb, var(--theme-color) 22%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-color) 24%, transparent);
   font-weight: 700;
 }
-#root .faculty-portal-shell .faculty-shell-link.is-active > svg { color: var(--text-on-brand); }
+#root .faculty-portal-shell .faculty-shell-link.is-active > svg { color: var(--brand); }

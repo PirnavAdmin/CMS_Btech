@@ -20,6 +20,7 @@ const multipart = (path, fields, photo) => {
 }
 export const labAssistantApi = {
   workspace: (date, days, signal) => request(`/workspace?${new URLSearchParams({ date, days })}`, { signal }),
+  addEquipment: payload => json('/equipment', 'POST', payload),
   maintenance: ({ equipmentId, description, priority, photo }) =>
     multipart('/maintenance', { equipmentId, description, priority }, photo),
   stockUsage: id => json(`/stock/${id}/usage`, 'POST', { quantity: 1 }),

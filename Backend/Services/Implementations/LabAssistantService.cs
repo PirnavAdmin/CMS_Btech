@@ -4,6 +4,7 @@ using BTech.DTOs.TimetableManagement;
 using BTech.Repositories.Interfaces;
 using BTech.Services.Interfaces;
 using System.Data.Common;
+using MySqlConnector;
 using System.Text.Json;
 
 namespace BTech.Services.Implementations;
@@ -51,22 +52,39 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
     repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
     {
         Found(scope.RoomIds.Contains(input.ClassroomId));
-        var assetCode = input.AssetCode.Trim();
+        var assetCode = input.AssetCode.Trim().ToUpperInvariant();
         var name = input.Name.Trim();
-        Require(assetCode.Length > 0 && name.Length > 0, "Asset code and equipment name are required.");
+        var condition = input.Condition.Trim();
+        var availability = input.Availability.Trim();
+        Require(assetCode.Length is >= 2 and <= 60 && name.Length is >= 2 and <= 160
+            && input.Quantity is >= 1 and <= 100000
+            && condition is "Good" or "Fair" or "Needs Repair"
+            && availability is "Available" or "In Use" or "Unavailable",
+            "Enter valid equipment details and choose one of your assigned laboratories.");
 
-        var id = await repository.InsertEquipment(db, new
+        try
         {
-            scope.CollegeId,
-            input.ClassroomId,
-            AssetCode = assetCode,
-            Name = name,
-            Brand = input.Brand?.Trim() ?? "",
-            Model = input.Model?.Trim() ?? "",
-            Serial = input.Serial?.Trim() ?? "",
-            input.Quantity
-        });
-        return new LabSavedDto(id, "Created");
+            var id = await repository.InsertEquipment(db, new
+            {
+                scope.CollegeId,
+                input.ClassroomId,
+                scope.RoomIdsJson,
+                AssetCode = assetCode,
+                Name = name,
+                Brand = input.Brand?.Trim() ?? string.Empty,
+                Model = input.Model?.Trim() ?? string.Empty,
+                Serial = input.Serial?.Trim() ?? string.Empty,
+                input.Quantity,
+                Condition = condition,
+                Availability = availability,
+            });
+            Found(id > 0);
+            return new LabSavedDto(id, "Created");
+        }
+        catch (MySqlException ex) when (ex.Number == 1062)
+        {
+            throw new ContractException(409, "DUPLICATE_ASSET_CODE", "That asset ID is already in use. Enter a unique asset ID.");
+        }
     }, ct);
 
     public Task<LabSavedDto> UpdateEquipmentAsync(long collegeId, long userId, long id, EquipmentInput input, CancellationToken ct) =>
@@ -87,7 +105,9 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
                 Brand = input.Brand?.Trim() ?? "",
                 Model = input.Model?.Trim() ?? "",
                 Serial = input.Serial?.Trim() ?? "",
-                input.Quantity
+                input.Quantity,
+                Condition = input.Condition.Trim(),
+                Availability = input.Availability.Trim()
             });
             Found(updated > 0);
             return new LabSavedDto(id, "Updated");

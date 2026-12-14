@@ -10,6 +10,9 @@ import { NumberSeriesManagement, NumberSeriesEdit } from './pages/settings/Numbe
 import CollegePolicySettings from './pages/settings/CollegePolicySettings.jsx'
 import CollegeExamPolicySettings from './pages/settings/CollegeExamPolicySettings.jsx'
 import CollegeFeePolicySettings from './pages/settings/CollegeFeePolicySettings.jsx'
+import CollegePromotionPolicySettings from './pages/settings/CollegePromotionPolicySettings.jsx'
+import CollegeHallTicketPolicySettings from './pages/settings/CollegeHallTicketPolicySettings.jsx'
+import CollegeNotificationPolicySettings from './pages/settings/CollegeNotificationPolicySettings.jsx'
 import { Attendance, AttendanceSessionDetails } from './pages/attendance/Attendance'
 import { FacultyManagement, FacultyLeaveManagement, Payroll } from './pages/faculty/FacultyManagement'
 import { ExaminationSetup, ExaminationList, CreateExamination, ExamType } from './pages/examinations/examination-setup/ExaminationSetup'
@@ -258,6 +261,9 @@ export default function App() {
               <Route path="/settings/attendance-policy" element={<CollegePolicySettings />} />
               <Route path="/settings/exam-policy" element={<CollegeExamPolicySettings />} />
               <Route path="/settings/fee-policy" element={<CollegeFeePolicySettings />} />
+              <Route path="/settings/promotion-policy" element={<CollegePromotionPolicySettings />} />
+              <Route path="/settings/hall-ticket-policy" element={<CollegeHallTicketPolicySettings />} />
+              <Route path="/settings/notification-policy" element={<CollegeNotificationPolicySettings />} />
 
               {/* Faculty demo module */}
               <Route path="/faculty/*" element={<FacultyManagement />} />

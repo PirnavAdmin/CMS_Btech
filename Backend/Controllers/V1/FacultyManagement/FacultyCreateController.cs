@@ -23,16 +23,19 @@ public class FacultyCreateController : ControllerBase
     private readonly IAccountSetupService _accountSetupService;
     private readonly ILogger<FacultyCreateController> _logger;
     private readonly FacultyAccountResolver _accounts;
+    private readonly BTech.Settings.CollegeGlobalSettingsStore? _numberSeriesStore;
 
     public FacultyCreateController(ApplicationDbContext context, IEmailService emailService,
         IAccountSetupService accountSetupService,
-        ILogger<FacultyCreateController> logger, FacultyAccountResolver accounts)
+        ILogger<FacultyCreateController> logger, FacultyAccountResolver accounts,
+        BTech.Settings.CollegeGlobalSettingsStore? numberSeriesStore = null)
     {
         _context = context;
         _emailService = emailService;
         _accountSetupService = accountSetupService;
         _logger = logger;
         _accounts = accounts;
+        _numberSeriesStore = numberSeriesStore;
     }
 
     [HttpPost("account-lookup")]
@@ -109,7 +112,12 @@ public class FacultyCreateController : ControllerBase
     {
         var officialEmail = request.OfficialEmail.Trim().ToLowerInvariant();
         var mobile = request.Mobile.Trim();
-        var facultyCode = request.FacultyCode.Trim();
+        var seriesId = string.Equals(request.FacultyType, "NON_TEACHING", StringComparison.OrdinalIgnoreCase)
+            ? "non-teaching-staff"
+            : "teaching-staff";
+        var facultyCode = _numberSeriesStore is not null
+            ? await _numberSeriesStore.ResolveOrGenerateNumberAsync(request.CollegeId, seriesId, request.FacultyCode, HttpContext.RequestAborted)
+            : request.FacultyCode.Trim();
         if (request.UserId < 0 || request.DepartmentId <= 0 || string.IsNullOrWhiteSpace(request.FacultyName)
             || facultyCode.Length == 0 || mobile.Length == 0)
             return BadRequest(new { success = false, message = "Valid userId, department, faculty code, faculty name and mobile are required. Use userId 0 only for a new account, or explicitly select an existing account using account-lookup." });
@@ -179,6 +187,14 @@ public class FacultyCreateController : ControllerBase
                 return IdentityConflict("FACULTY_ROLE_MISMATCH", "The selected account must have only the role matching the employee category. Correct its role in account management before linking.");
             officialEmail = user.Email!;
             mobile = user.Mobile!;
+            if (user.InternalIdentifier
+                || string.IsNullOrWhiteSpace(user.EmployeeUserId)
+                || user.EmployeeUserId.StartsWith("USR", StringComparison.OrdinalIgnoreCase)
+                || user.EmployeeUserId.StartsWith("SYS_", StringComparison.OrdinalIgnoreCase))
+            {
+                user.EmployeeUserId = facultyCode;
+                user.InternalIdentifier = false;
+            }
         }
         else
         {
@@ -188,7 +204,8 @@ public class FacultyCreateController : ControllerBase
             user = new User
             {
                 college_id = request.CollegeId,
-                EmployeeUserId = $"USR{Guid.NewGuid():N}",
+                EmployeeUserId = facultyCode,
+                InternalIdentifier = false,
                 FullName = request.FacultyName.Trim(),
                 Email = officialEmail,
                 Mobile = mobile,

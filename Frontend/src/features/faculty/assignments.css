@@ -457,3 +457,17 @@
 #root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(7) .fw-assignment-row-actions {
   justify-content: center;
 }
+
+#root .faculty-portal-shell .fw-assignment-table .fw-assignment-student-pick {
+  justify-items: center;
+  text-align: center;
+}
+
+#root .faculty-portal-shell .fw-assignment-table .fw-assignment-file-link {
+  justify-content: center;
+  text-align: center;
+}
+
+#root .faculty-portal-shell .fw-assignment-table .fw-assignment-row-actions {
+  justify-content: center;
+}
