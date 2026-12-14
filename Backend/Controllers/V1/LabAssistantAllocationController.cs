@@ -26,7 +26,7 @@ public sealed class LabAssistantAllocationController(ITenantConnectionFactory co
         if (userId is null) return NotFound(new { success = false, message = "Employee profile is not linked to a user account." });
         var rows = await db.QueryAsync("""
             SELECT c.classroom_id AS classroomId,c.classroom_code AS roomNumber,c.classroom_name AS roomName,
-                   c.room_type AS roomType,c.building_block AS buildingBlock,c.floor,c.capacity,
+                   c.room_type AS roomType,c.building_block AS buildingBlock,c.floor_name AS floor,c.capacity,
                    CASE WHEN a.user_id IS NULL THEN 0 ELSE 1 END AS assigned
             FROM classrooms c LEFT JOIN lab_assistant_assignments a
               ON a.college_id=c.college_id AND a.classroom_id=c.classroom_id AND a.user_id=@UserId
