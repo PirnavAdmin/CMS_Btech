@@ -4,11 +4,49 @@ using BTech.DTOs.TimetableManagement;
 using BTech.Repositories.Interfaces;
 using BTech.Services.Interfaces;
 using System.Data.Common;
+using MySqlConnector;
 
 namespace BTech.Services.Implementations;
 
 public sealed class LabAssistantService(ILabAssistantRepository repository, ITimetableService timetable) : ILabAssistantService
 {
+    public Task<LabSavedDto> AddEquipmentAsync(long collegeId, long userId, LabEquipmentInput input, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
+    {
+        var assetCode = input.AssetCode.Trim().ToUpperInvariant();
+        var name = input.Name.Trim();
+        var condition = input.Condition.Trim();
+        var availability = input.Availability.Trim();
+        Require(scope.RoomIds.Contains(input.ClassroomId) && assetCode.Length is >= 2 and <= 60 && name.Length is >= 2 and <= 160
+            && input.Quantity is >= 1 and <= 100000
+            && condition is "Good" or "Fair" or "Needs Repair"
+            && availability is "Available" or "In Use" or "Unavailable",
+            "Enter valid equipment details and choose one of your assigned laboratories.");
+
+        try
+        {
+            var id = await repository.InsertEquipment(db, new
+            {
+                scope.CollegeId,
+                input.ClassroomId,
+                scope.RoomIdsJson,
+                AssetCode = assetCode,
+                Name = name,
+                Brand = input.Brand?.Trim() ?? string.Empty,
+                Model = input.Model?.Trim() ?? string.Empty,
+                Serial = input.Serial?.Trim() ?? string.Empty,
+                input.Quantity,
+                Condition = condition,
+                Availability = availability,
+            });
+            Found(id.HasValue);
+            return new LabSavedDto(id!.Value, "Created");
+        }
+        catch (MySqlException ex) when (ex.Number == 1062)
+        {
+            throw new ContractException(409, "DUPLICATE_ASSET_CODE", "That asset ID is already in use. Enter a unique asset ID.");
+        }
+    }, ct);
+
     public Task<LabWorkspaceDto> WorkspaceAsync(long collegeId, long userId, DateTime date, int days, CancellationToken ct) => repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
     {
         Require(date.Year is >= 2000 and <= 9998, "Choose a valid timetable date.");

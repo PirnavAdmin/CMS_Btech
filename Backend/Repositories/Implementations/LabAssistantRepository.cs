@@ -26,6 +26,20 @@ public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionF
     public Task<IEnumerable<LabEquipmentDto>> Equipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.QueryAsync<LabEquipmentDto>(new CommandDefinition("CALL sp_lab_equipment(@CollegeId, @RoomIdsJson)", parameters, tx));
 
+    public async Task<long?> InsertEquipment(DbConnection db, object parameters, DbTransaction? tx = null)
+    {
+        var inserted = await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO lab_equipment
+                (college_id, classroom_id, asset_code, name, brand, model, serial, quantity, condition_label, availability)
+            SELECT @CollegeId, c.classroom_id, @AssetCode, @Name, @Brand, @Model, @Serial, @Quantity, @Condition, @Availability
+            FROM classrooms c
+            WHERE c.classroom_id = @ClassroomId AND c.college_id = @CollegeId AND c.deleted_at IS NULL
+              AND JSON_CONTAINS(@RoomIdsJson, CAST(c.classroom_id AS CHAR))
+            """, parameters, tx));
+        if (inserted == 0) return null;
+        return await db.ExecuteScalarAsync<long>(new CommandDefinition("SELECT LAST_INSERT_ID()", parameters, tx));
+    }
+
     public Task<IEnumerable<LabStockDto>> Stock(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.QueryAsync<LabStockDto>(new CommandDefinition("CALL sp_lab_stock(@CollegeId, @RoomIdsJson)", parameters, tx));
 

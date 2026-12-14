@@ -35,6 +35,10 @@ public sealed class LabAssistantController(ILabAssistantService service) : Contr
         CancellationToken ct = default) => Run((college, user) =>
             service.WorkspaceAsync(college, user, date ?? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromMinutes(330)).Date, days, ct));
 
+    [HttpPost("equipment")]
+    public Task<IActionResult> AddEquipment(LabEquipmentInput input, CancellationToken ct) =>
+        Run((college, user) => service.AddEquipmentAsync(college, user, input, ct));
+
     [HttpPost("stock/{id:long}/usage")]
     public Task<IActionResult> StockUse(long id, QuantityInput input, CancellationToken ct) =>
         Run((college, user) => service.StockUseAsync(college, user, id, input, ct));
