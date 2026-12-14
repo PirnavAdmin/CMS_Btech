@@ -1,3 +1,4 @@
+import { Building2, MapPin } from 'lucide-react'
 import { ProjectSelect } from './SearchableSelect'
 import { useState, useMemo } from 'react'
 import SearchableSelect from './SearchableSelect'
@@ -24,7 +25,12 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
     const id = item.id ?? (isCollege ? item.collegeId : isCampus ? item.campusId : item.academicYearId)
     return id == null ? '' : String(id)
   }
-  const nameOf = item => item.name || item.campusName || item.collegeName || item.academicYearName || label
+  const nameOf = item => {
+    const raw = item.name || item.campusName || item.collegeName || item.academicYearName || label
+    return isCampus && raw === raw.toLowerCase()
+      ? raw.replace(/\b\w/g, ch => ch.toUpperCase())
+      : raw
+  }
 
   const items = useMemo(() => {
     const seen = new Set()
@@ -88,6 +94,7 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
       disabled={disabled}
       searchPlaceholder={searchPlaceholder}
       menuClassName={`workspace-context-menu workspace-context-menu--${kind}`}
+      triggerIcon={isCollege ? <Building2 size={14} /> : isCampus ? <MapPin size={14} /> : null}
       triggerProps={{ title: selectedLabel }}
     /> : <label>
       <span>{label}</span>

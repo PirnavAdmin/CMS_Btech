@@ -13,6 +13,7 @@ import ThemeColorPicker from '../components/ThemeColorPicker'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import AcademicContextSelect from '../components/AcademicContextSelect'
 import HeaderAcademicYear from '../components/HeaderAcademicYear'
+import HeaderNotifications from '../components/HeaderNotifications'
 import { feeBreadcrumbs } from '../utils/feeNavigation'
 import DeactivationBlockedDialog from '../components/DeactivationBlockedDialog'
 import { API_FAILURE_EVENT } from '../api/apiFailureNotice'
@@ -416,6 +417,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
             <AcademicContextSelect kind="campus" compact />
             <HeaderAcademicYear />
           </div>}
+          <HeaderNotifications />
           <ThemeColorPicker />
 
           <details className="account-menu" ref={accountMenuRef}>
