@@ -8,13 +8,27 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionFactory tenantConnections) : ILabAssistantRepository
 {
-    public async Task<T> WithScopeAsync<T>(long college, long actor, Func<DbConnection, LabAssistantScope, Task<T>> action, CancellationToken ct)
+    public async Task<T> WithScopeAsync<T>(
+    long college,
+    long actor,
+    Func<DbConnection, LabAssistantScope, Task<T>> action,
+    CancellationToken ct)
     {
         await using var db = tenantConnections.CreateConnection();
         await db.OpenAsync(ct);
+
+        Console.WriteLine($"LAB DB SOURCE: {db.DataSource}");
+        Console.WriteLine($"LAB DB NAME: {db.Database}");
+        Console.WriteLine($"LAB INPUT: College={college}, Actor={actor}");
+
         var rooms = await AssignedRooms(db, new { college, actor });
-        Console.WriteLine($"LAB DEBUG: College={college}, Actor={actor}, Rooms={string.Join(",", rooms)}");
-        return await action(db, new LabAssistantScope(college, actor, rooms.ToArray()));
+
+        Console.WriteLine(
+            $"LAB DEBUG: College={college}, Actor={actor}, Rooms={string.Join(",", rooms)}");
+
+        return await action(
+            db,
+            new LabAssistantScope(college, actor, rooms.ToArray()));
     }
 
     private Task<IEnumerable<long>> AssignedRooms(DbConnection db, object parameters, DbTransaction? tx = null) =>
