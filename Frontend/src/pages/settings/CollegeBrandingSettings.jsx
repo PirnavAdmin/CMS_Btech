@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ImagePlus, RotateCcw, Save } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, ArrowLeft, ImagePlus, RotateCcw, Save } from 'lucide-react'
+import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import { useAcademic } from '../../context/AcademicContext'
 import {
   BRANDING_DEFAULTS,
@@ -87,6 +88,8 @@ export default function CollegeBrandingSettings() {
   }
 
   return (
+    <DashboardLayout>
+    <main className="branding-settings-page">
     <form className="branding-settings-page" onSubmit={handleSave}>
       <div className="branding-settings__header">
         <div>
@@ -127,6 +130,7 @@ export default function CollegeBrandingSettings() {
                 color: draft.firstLineColor,
                 fontSize: `${draft.firstLineSize}px`,
                 fontWeight: draft.firstLineWeight,
+                textAlign: draft.firstLineAlign,
               }}
             >
               {draft.firstLineText || collegeName}
@@ -137,6 +141,7 @@ export default function CollegeBrandingSettings() {
                   color: draft.secondLineColor,
                   fontSize: `${draft.secondLineSize}px`,
                   fontWeight: draft.secondLineWeight,
+                  textAlign: draft.secondLineAlign,
                 }}
               >
                 {draft.secondLineText}
@@ -148,6 +153,7 @@ export default function CollegeBrandingSettings() {
                   color: draft.taglineColor,
                   fontSize: `${draft.taglineSize}px`,
                   fontWeight: draft.taglineWeight,
+                  textAlign: draft.taglineAlign,
                 }}
               >
                 {draft.taglineText}
@@ -212,6 +218,7 @@ export default function CollegeBrandingSettings() {
           const sizeKey = `${line.key}Size`
           const weightKey = `${line.key}Weight`
           const colorKey = `${line.key}Color`
+          const alignKey = `${line.key}Align`
 
           return (
             <section className="branding-section-card" key={line.key}>
@@ -264,11 +271,42 @@ export default function CollegeBrandingSettings() {
                     onChange={(e) => setDraft(prev => ({ ...prev, [colorKey]: e.target.value }))}
                   />
                 </div>
+                <div className="branding-field" style={{ marginBottom: 0 }}>
+                  <label>Align</label>
+                  <div className="branding-align-group" role="group" aria-label={`${line.title} alignment`}>
+                    <button
+                      type="button"
+                      className={draft[alignKey] === 'left' ? 'is-active' : ''}
+                      onClick={() => setDraft(prev => ({ ...prev, [alignKey]: 'left' }))}
+                      aria-label="Align left"
+                    >
+                      <AlignLeft size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className={draft[alignKey] === 'center' ? 'is-active' : ''}
+                      onClick={() => setDraft(prev => ({ ...prev, [alignKey]: 'center' }))}
+                      aria-label="Align center"
+                    >
+                      <AlignCenter size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className={draft[alignKey] === 'right' ? 'is-active' : ''}
+                      onClick={() => setDraft(prev => ({ ...prev, [alignKey]: 'right' }))}
+                      aria-label="Align right"
+                    >
+                      <AlignRight size={14} />
+                    </button>
+                  </div>
+                </div>
               </div>
             </section>
           )
         })}
       </div>
     </form>
+    </main>
+    </DashboardLayout>
   )
 }

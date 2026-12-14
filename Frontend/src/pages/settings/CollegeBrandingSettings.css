@@ -192,9 +192,33 @@
 
 .branding-controls-row {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr auto auto;
   gap: 10px;
   align-items: end;
+}
+
+.branding-align-group {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  height: 36px;
+}
+
+.branding-align-group button {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 0 9px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.branding-align-group button.is-active {
+  background: var(--primary, #0f3a36);
+  color: #ffffff;
 }
 
 .branding-color-input {

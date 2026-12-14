@@ -116,13 +116,13 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
         <div className="sidebar-brand__copy">
           <strong
             title={showCollegeBrand ? (customBranding.firstLineText || collegeName) : 'Pirnav Group of Institutions'}
-            style={showCollegeBrand ? { color: customBranding.firstLineColor, fontSize: `${customBranding.firstLineSize}px`, fontWeight: customBranding.firstLineWeight } : undefined}
+            style={showCollegeBrand ? { color: customBranding.firstLineColor, fontSize: `${customBranding.firstLineSize}px`, fontWeight: customBranding.firstLineWeight, textAlign: customBranding.firstLineAlign } : undefined}
           >
             {showCollegeBrand ? (customBranding.firstLineText || collegeName) : 'Pirnav'}
           </strong>
           {(showCollegeBrand ? customBranding.secondLineText : true) && (
             <span
-              style={showCollegeBrand ? { color: customBranding.secondLineColor, fontSize: `${customBranding.secondLineSize}px`, fontWeight: customBranding.secondLineWeight } : undefined}
+              style={showCollegeBrand ? { color: customBranding.secondLineColor, fontSize: `${customBranding.secondLineSize}px`, fontWeight: customBranding.secondLineWeight, textAlign: customBranding.secondLineAlign } : undefined}
             >
               {showCollegeBrand ? customBranding.secondLineText : t('Group of Institutions')}
             </span>
@@ -133,6 +133,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
                 color: customBranding.taglineColor,
                 fontSize: `${customBranding.taglineSize}px`,
                 fontWeight: customBranding.taglineWeight,
+                textAlign: customBranding.taglineAlign,
                 display: 'block',
                 lineHeight: 1.2,
               }}

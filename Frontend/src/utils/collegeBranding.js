@@ -9,14 +9,17 @@ export const BRANDING_DEFAULTS = Object.freeze({
   firstLineColor: '#111827',
   firstLineSize: 14,
   firstLineWeight: '700',
+  firstLineAlign: 'left',
   secondLineText: 'College Administration',
   secondLineColor: '#4b5563',
   secondLineSize: 11,
   secondLineWeight: '500',
+  secondLineAlign: 'left',
   taglineText: '',
   taglineColor: '#6b7280',
   taglineSize: 10,
   taglineWeight: '600',
+  taglineAlign: 'left',
 })
 
 function keyFor(collegeId) {
@@ -38,6 +41,10 @@ function validWeight(value, fallback) {
   return ['400', '500', '600', '700', '800'].includes(s) ? s : fallback
 }
 
+function validAlign(value, fallback) {
+  return ['left', 'center', 'right'].includes(value) ? value : fallback
+}
+
 export function normalizeBranding(raw = {}, defaultCollegeName = '') {
   const fallbackFirst = (defaultCollegeName || '').trim()
   return {
@@ -49,16 +56,19 @@ export function normalizeBranding(raw = {}, defaultCollegeName = '') {
     firstLineColor: validHex(raw.firstLineColor, BRANDING_DEFAULTS.firstLineColor),
     firstLineSize: clamp(raw.firstLineSize, 11, 22, BRANDING_DEFAULTS.firstLineSize),
     firstLineWeight: validWeight(raw.firstLineWeight, BRANDING_DEFAULTS.firstLineWeight),
+    firstLineAlign: validAlign(raw.firstLineAlign, BRANDING_DEFAULTS.firstLineAlign),
     secondLineText: typeof raw.secondLineText === 'string'
       ? raw.secondLineText
       : BRANDING_DEFAULTS.secondLineText,
     secondLineColor: validHex(raw.secondLineColor, BRANDING_DEFAULTS.secondLineColor),
     secondLineSize: clamp(raw.secondLineSize, 9, 16, BRANDING_DEFAULTS.secondLineSize),
     secondLineWeight: validWeight(raw.secondLineWeight, BRANDING_DEFAULTS.secondLineWeight),
+    secondLineAlign: validAlign(raw.secondLineAlign, BRANDING_DEFAULTS.secondLineAlign),
     taglineText: typeof raw.taglineText === 'string' ? raw.taglineText : '',
     taglineColor: validHex(raw.taglineColor, BRANDING_DEFAULTS.taglineColor),
     taglineSize: clamp(raw.taglineSize, 8, 14, BRANDING_DEFAULTS.taglineSize),
     taglineWeight: validWeight(raw.taglineWeight, BRANDING_DEFAULTS.taglineWeight),
+    taglineAlign: validAlign(raw.taglineAlign, BRANDING_DEFAULTS.taglineAlign),
   }
 }
 
