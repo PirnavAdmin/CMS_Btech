@@ -105,14 +105,14 @@ public sealed class RoomManagementService : IRoomManagementService
     public async Task<List<LabSubjectMappingDto>> GetLabSubjectsAsync(long classroomId, long collegeId)
     {
         var room = await GetRoomAsync(classroomId, collegeId);
-        if (!IsLaboratory(room.RoomType)) throw new ArgumentException("Subject mappings are only available for laboratories.");
+        if (!IsLaboratory(room.RoomType)) throw new ArgumentException("Subject mappings are only available for laboratories and seminar halls.");
         return await _repository.GetLabSubjectsAsync(classroomId, collegeId);
     }
 
     public async Task SaveLabSubjectsAsync(long classroomId, long collegeId, IReadOnlyList<LabSubjectMappingDto> mappings, long? actorUserId)
     {
         var room = await GetRoomAsync(classroomId, collegeId);
-        if (!IsLaboratory(room.RoomType)) throw new ArgumentException("Subject mappings are only available for laboratories.");
+        if (!IsLaboratory(room.RoomType)) throw new ArgumentException("Subject mappings are only available for laboratories and seminar halls.");
         if (mappings.Count > 2000 || mappings.Any(x => x is null || x.SectionId <= 0 || x.SubjectId <= 0) || mappings.Select(x => (x.SectionId, x.SubjectId)).Distinct().Count() != mappings.Count)
             throw new ArgumentException("Provide up to 2000 distinct valid section and subject pairs.");
         await _repository.SaveLabSubjectsAsync(classroomId, collegeId, mappings, actorUserId);
@@ -121,7 +121,7 @@ public sealed class RoomManagementService : IRoomManagementService
     public async Task<RoomDirectoryDto> SaveLabSectionsAsync(long classroomId, long collegeId, IReadOnlyList<long> sectionIds, long? actorUserId)
     {
         var room = await GetRoomAsync(classroomId, collegeId);
-        if (!IsLaboratory(room.RoomType)) throw new ArgumentException("Multiple section allocation is only available for laboratories, workshops and drawing halls.");
+        if (!IsLaboratory(room.RoomType)) throw new ArgumentException("Multiple section allocation is only available for laboratories, workshops, drawing halls and seminar halls.");
         if (sectionIds.Count > 500 || sectionIds.Any(id => id <= 0) || sectionIds.Distinct().Count() != sectionIds.Count)
             throw new ArgumentException("Select up to 500 distinct valid section IDs.");
         await _repository.SaveLabSectionsAsync(classroomId, collegeId, sectionIds, actorUserId);
@@ -179,7 +179,7 @@ public sealed class RoomManagementService : IRoomManagementService
     }
 
     private static bool IsLaboratory(string roomType) =>
-        System.Text.RegularExpressions.Regex.IsMatch(roomType ?? string.Empty, "lab|workshop|drawing", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        System.Text.RegularExpressions.Regex.IsMatch(roomType ?? string.Empty, "lab|workshop|drawing|seminar\\s*hall", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static string NormalizeStatus(string? status, long? assignedSectionId)
     {

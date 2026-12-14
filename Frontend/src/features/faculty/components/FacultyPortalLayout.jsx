@@ -6,24 +6,16 @@ import { useScreenAccess } from '../../../auth/ScreenAccess.jsx'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../../auth/auth.js'
 import { facultyNavigation, facultySidebarKeys } from '../../../components/portals/portalNavigation.js'
 import { additionalScreens } from '../../../auth/screenPermissions.js'
+import FacultySidebarIcon from '../../../components/portals/FacultySidebarIcon.jsx'
 import FacultyNavbarActions from '../../../components/portals/FacultyNavbarActions.jsx'
 import FacultySignOutDialog from '../../../components/portals/FacultySignOutDialog.jsx'
 import ThemeColorPicker from '../../../components/ThemeColorPicker.jsx'
 import FacultyBreadcrumbs from './FacultyBreadcrumbs.jsx'
+import ModulePageTransition from '../../../components/ModulePageTransition.jsx'
 import './FacultyPortalLayout.css'
 
 const SIDEBAR_STORAGE_KEY = 'pirnav-faculty-sidebar-collapsed'
 const SIDEBAR_SCROLL_STORAGE_KEY = 'pirnav-faculty-sidebar-scroll-top'
-const sidebarIcons = {
-  dashboard: '📊', students: '👥', subjects: '📚', syllabus: '📖',
-  attendance: '✅', 'my-attendance': '🕘', marks: '📈',
-  timetable: '🗓️', announcements: '📣', materials: '📂', leave: '📩',
-  meetings: '🤝', placements: '💼', exams: '📝',
-  electives: '🧩', documents: '📁', notifications: '🔔',
-  profile: '👤', fees: '💳', users: '👥', assignments: '📝',
-  library: '📚', messages: '💬', settings: '⚙️',
-}
-
 export default function FacultyPortalLayout({ children, title = 'Teaching Faculty' }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -95,10 +87,9 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
       <nav ref={navigationRef} onScroll={rememberNavigationScroll} className="faculty-shell-navigation">
         <p className="faculty-shell-section-label">My workspace</p>
         {sidebarNav.map(([key, label]) => {
-          const icon = sidebarIcons[key] || '📚'
           const path = key.startsWith('/') ? key : `/faculty-portal/${key}`
           const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')
-          return <NavLink key={key} to={path} end onClick={event => { preserveNavigationScroll(event); setMenuOpen(false); setQuery('') }} title={collapsed ? label : undefined} ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} className={({ isActive }) => `faculty-shell-link${isActive ? ' is-active' : ''}`}><span className="faculty-shell-link-emoji" aria-hidden="true">{icon}</span><span className="faculty-shell-link-label">{label}</span></NavLink>
+          return <NavLink key={key} to={path} end onClick={event => { preserveNavigationScroll(event); setMenuOpen(false); setQuery('') }} title={collapsed ? label : undefined} ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} className={({ isActive }) => `faculty-shell-link${isActive ? ' is-active' : ''}`}><FacultySidebarIcon moduleKey={key} /><span className="faculty-shell-link-label">{label}</span></NavLink>
         })}
       </nav>
     </aside>
@@ -110,7 +101,7 @@ export default function FacultyPortalLayout({ children, title = 'Teaching Facult
       </header>
       <main className="faculty-shell-workspace">
         <FacultyBreadcrumbs crumbs={[{ label: title }]} />
-        {children}
+        <ModulePageTransition routeKey={location.pathname}>{children}</ModulePageTransition>
       </main>
     </div>
     {signedOut && <FacultySignOutDialog onClose={() => setSignedOut(false)} onConfirm={() => { signOut(); sessionStorage.setItem('btech-logout-message', 'You have been signed out successfully.'); navigate('/login', { replace: true }) }} />}

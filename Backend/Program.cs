@@ -811,10 +811,13 @@ builder.Services.AddScoped<
     EmailService>();
 
 builder.Services.AddScoped<IAccountSetupService, AccountSetupService>();
+builder.Services.AddScoped<BTech.Settings.CollegeGlobalSettingsStore>();
 builder.Services.AddScoped<FacultyAccountResolver>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddSingleton<BTech.Services.Invitations.ResendRateLimiter>();
 builder.Services.AddScoped<BTech.Services.Invitations.IAccountInvitationStore, BTech.Services.Invitations.MySqlAccountInvitationStore>();
 builder.Services.AddScoped<BTech.Services.Invitations.AccountInvitationService>();
+builder.Services.AddScoped<BTech.Services.Invitations.SuperAdminInvitationService>();
 
 
 // ============================================================

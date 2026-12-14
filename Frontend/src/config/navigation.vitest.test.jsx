@@ -8,6 +8,7 @@ import { ICON_REGISTRY, getModuleIcon } from './iconRegistry.js'
 import ModuleIcon from './ModuleIcon.jsx'
 import NavigationIcon from './NavigationIcon.jsx'
 import { MODULE_REGISTRY } from './moduleRegistry.js'
+import { facultyNavigation, facultySidebarIcons, facultySidebarKeys } from '../components/portals/portalNavigation.js'
 import { authAccessApi } from '../api/apiEndpoints'
 const session = vi.hoisted(() => ({ role: 'admin', token: 'test-token', academic: { selectedCollege: { id: '7', name: 'Test College' }, selectedCollegeId: '7', colleges: [], loading: false } }))
 vi.mock('../auth/auth', async original => ({ ...await original(), getUserRole: () => session.role, getAccessToken: () => session.token }))
@@ -33,6 +34,29 @@ test('every registry icon renders from static imports; major sidebar modules hav
  const icon = container.querySelector('svg')
  expect(icon.getAttribute('aria-hidden')).toBe('true'); expect(icon.getAttribute('width')).toBe('20'); expect(icon.getAttribute('stroke-width')).toBe('1.8')
  expect(icon.getAttribute('stroke')).toBe('currentColor')
+})
+test('every visible faculty module has a distinct semantic sidebar icon', () => {
+ const visibleKeys = facultyNavigation.filter(([key]) => facultySidebarKeys.has(key)).map(([key]) => key)
+ const iconConfigs = visibleKeys.map(key => facultySidebarIcons[key])
+ expect(iconConfigs.every(Boolean)).toBe(true)
+ for (const key of ['announcements', 'materials', 'leave', 'meetings']) {
+  expect(facultySidebarIcons[key].type, key).toBe('illustration')
+ }
+ const signatures = iconConfigs.map(config => {
+  if (config.type === 'illustration') {
+   const markup = renderToStaticMarkup(<NavigationIcon moduleId={config.moduleId} />)
+   const image = markup.match(/src="([^"]+)"/)
+   if (image) return `image:${image[1]}`
+   const sprite = markup.match(/background-image:url\(([^)]+)\)/)
+   const position = markup.match(/background-position:([^;"]+)/)
+   expect(sprite, `missing sprite image for ${config.moduleId}: ${markup}`).toBeTruthy()
+   expect(position, `missing sprite position for ${config.moduleId}: ${markup}`).toBeTruthy()
+   return `sprite:${sprite[1]}:${position[1]}`
+  }
+  expect(ICON_REGISTRY[config.icon]).toBeTruthy()
+  return `icon:${config.icon}`
+ })
+ expect(new Set(signatures).size).toBe(visibleKeys.length)
 })
 test('Syllabus Management gets its own animated sidebar icon styling', () => {
  const { container } = render(<NavigationIcon moduleId="syllabus_management" icon="book-open-check" />)

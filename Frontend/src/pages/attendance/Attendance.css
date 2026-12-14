@@ -383,11 +383,138 @@
   .attendance-session-back { min-height: 40px; padding-inline: 12px; }
 }
 
-.attendance-record-dialog > :is(.shared-view-dialog__header, .shared-view-dialog__body, .shared-view-dialog__footer) { background: var(--surface); }
-.attendance-record-dialog .attendance-marking-section { margin: 12px 0 0; padding: 0; }
-.attendance-record-dialog .erp-table-responsive { max-height: none; }
-.attendance-record-dialog :is(.erp-input, .erp-select, .searchable-select__trigger) { min-height: 40px; }
-.attendance-record-dialog .attendance-bulk-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+dialog.attendance-record-dialog {
+  --attendance-dialog-gutter: 22px;
+  max-height: calc(100dvh - 32px);
+  border-radius: 18px;
+  box-shadow: var(--cms-shadow-lg);
+}
+.attendance-record-dialog > :is(.shared-view-dialog__header, .shared-view-dialog__body, .shared-view-dialog__footer) { padding-inline: var(--attendance-dialog-gutter); }
+.attendance-record-dialog > .shared-view-dialog__body { gap: 12px; padding-block: 18px; background: var(--surface-soft); overscroll-behavior: contain; }
+.attendance-record-dialog > .shared-view-dialog__footer { gap: 10px; background: var(--surface); }
+.attendance-record-dialog .shared-view-dialog__title { font-size: 19px; white-space: normal; }
+.attendance-record-dialog .shared-view-dialog__close-btn { width: 38px; height: 38px; }
+.attendance-record-dialog .shared-view-dialog__footer > .erp-btn--primary { margin-inline-start: auto; }
+.attendance-record-draft { margin-inline-start: auto; color: var(--warning); font-size: 12px; font-weight: 650; }
+.attendance-record-dialog .attendance-record-draft + .erp-btn--primary { margin-inline-start: 0; }
+.attendance-record-body { display: grid; gap: 14px; min-width: 0; }
+.attendance-record-scope, .attendance-record-roster {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.attendance-record-section-heading, .attendance-record-section-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+}
+.attendance-record-section-heading { justify-content: space-between; }
+.attendance-record-section-title > svg { color: var(--brand); }
+.attendance-record-section-title h3 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 1.4; }
+.attendance-record-section-title > span, .attendance-record-section-heading p { margin: 0; color: var(--text-muted); font-size: 12px; }
+.attendance-record-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 12px; }
+.attendance-record-fields .erp-form-group { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; color: var(--text-primary); font-size: 12px; font-weight: 650; }
+.attendance-record-fields :is(.erp-input, select.erp-select, .erp-select .searchable-select__trigger) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 8px;
+  background: var(--input-bg);
+  font-size: 13px;
+  font-weight: 400;
+}
+.attendance-record-fields .searchable-select__trigger-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attendance-record-fields .searchable-select__caret { flex: none; }
+.attendance-record-fields :is(.erp-input, select.erp-select, .erp-select .searchable-select__trigger):disabled { opacity: .65; }
+.attendance-record-fields .attendance-field-error { overflow-wrap: anywhere; }
+.attendance-record-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 17px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.attendance-record-empty svg { flex: none; color: var(--brand); }
+.attendance-record-empty strong { font-size: 14px; }
+.attendance-record-empty p, .attendance-record-hint { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.4; }
+.attendance-record-hint { padding: 9px 11px; border-radius: 8px; background: var(--surface-alt); }
+.attendance-record-totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.attendance-record-totals > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--mark-color, var(--text-secondary));
+  background: var(--mark-bg, var(--surface-alt));
+  font-size: 12px;
+}
+.attendance-record-totals strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.attendance-record-roster [data-status="present"] { --mark-color: var(--success); --mark-bg: var(--success-soft); }
+.attendance-record-roster [data-status="absent"] { --mark-color: var(--danger); --mark-bg: var(--danger-soft); }
+.attendance-record-roster [data-status="late"] { --mark-color: var(--warning); --mark-bg: var(--warning-soft); }
+.attendance-record-roster [data-status="excused"] { --mark-color: var(--info); --mark-bg: var(--info-soft); }
+.attendance-record-tools, .attendance-record-tool-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.attendance-record-tools { justify-content: space-between; }
+.attendance-record-tools .erp-btn { min-height: 34px; padding: 5px 9px; font-size: 12px; }
+.attendance-record-students { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.attendance-record-student {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(255px, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.attendance-record-student[data-selected="true"] { border-color: var(--brand); background: var(--surface-alt); }
+.attendance-record-student-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.attendance-record-student-main input { flex: none; width: 16px; height: 16px; accent-color: var(--brand-solid); }
+.attendance-record-student-main strong { font-size: 13px; overflow-wrap: anywhere; }
+.attendance-record-student-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--text-muted); font-size: 11px; overflow-wrap: anywhere; }
+.attendance-record-marks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.attendance-record-marks label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.attendance-record-marks label[data-checked="true"], .attendance-record-saved-mark {
+  border-color: var(--mark-color, var(--border));
+  color: var(--mark-color, var(--text-secondary));
+  background: var(--mark-bg, var(--surface-alt));
+  font-weight: 650;
+}
+.attendance-record-saved-mark { justify-self: end; padding: 4px 9px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+.attendance-record-marks input { width: 12px; height: 12px; margin: 0; accent-color: var(--mark-color, var(--brand-solid)); }
+.attendance-record-marks label:has(:disabled) { cursor: default; opacity: .6; }
+.attendance-record-marks label:has(:focus-visible) { outline: 2px solid var(--brand); outline-offset: 1px; }
+.attendance-discard-dialog { border-radius: 16px; }
+.attendance-discard-dialog .shared-view-dialog__icon-badge { color: var(--danger); background: var(--danger-soft); }
+.attendance-discard-dialog .shared-view-dialog__title { white-space: normal; }
+.attendance-discard-dialog > .shared-view-dialog__body p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+.attendance-discard-dialog > .shared-view-dialog__footer { justify-content: flex-end; flex-wrap: wrap; }
 .attendance-save-review-dialog { width: min(600px, calc(100vw - 28px)); border-radius: 18px; }
 .attendance-save-review-dialog > :is(.shared-view-dialog__header, .shared-view-dialog__footer) { background: var(--surface); }
 .attendance-save-review-dialog > .shared-view-dialog__body { gap: 14px; padding: 18px 20px; background: var(--surface-soft); }
@@ -434,6 +561,18 @@
 .attendance-content .erp-table-responsive { max-width: 100%; overflow-x: auto; }
 
 @media (max-width: 600px) {
+  dialog.attendance-record-dialog { --attendance-dialog-gutter: 12px; max-height: calc(100dvh - 20px); }
+  .attendance-record-dialog .shared-view-dialog__title { font-size: 16px; }
+  .attendance-record-dialog > .shared-view-dialog__body { padding-block: 12px; }
+  .attendance-record-scope, .attendance-record-roster { padding: 11px; }
+  .attendance-record-fields { grid-template-columns: minmax(0, 1fr); }
+  .attendance-record-fields :is(.erp-input, select.erp-select, .erp-select .searchable-select__trigger) { font-size: 16px; }
+  .attendance-record-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .attendance-record-student { grid-template-columns: minmax(0, 1fr); }
+  .attendance-record-saved-mark { justify-self: start; }
+  .attendance-record-dialog > .shared-view-dialog__footer { flex-wrap: wrap; }
+  .attendance-record-draft { order: -1; width: 100%; margin: 0; }
+  .attendance-record-dialog .attendance-record-draft + .erp-btn--primary { margin-inline-start: auto; }
   .attendance-save-review-dialog > .shared-view-dialog__body { padding: 14px; }
   .attendance-review-summary { grid-template-columns: 1fr; }
   .attendance-review-total { min-height: 80px; }

@@ -2801,12 +2801,12 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .la-page:has(.la-metrics) .la-shortcuts {
   display: block;
-  padding: 17px;
+  padding: 14px;
 }
 
 #root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-actions-heading {
-  margin: 0 0 13px;
-  padding: 0 0 12px;
+  margin: 0 0 10px;
+  padding: 0 0 9px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -2815,17 +2815,17 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 #root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-actions-grid {
   display: grid;
   grid-template-columns: repeat(4,minmax(0,1fr));
-  gap: 10px;
+  gap: 8px;
 }
 #root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action {
   position: relative;
   display: flex;
-  min-height: 112px;
+  min-height: 92px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  padding: 14px 12px;
+  gap: 6px;
+  padding: 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -2842,23 +2842,20 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 }
 #root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action__icon {
   display: grid;
-  width: 48px;
-  height: 48px;
+  width: 46px;
+  height: 46px;
   place-items: center;
-  border-radius: 14px;
-  background: linear-gradient(145deg,#818cf8,#5145cd);
-  color: #fff;
-  box-shadow: 0 5px 12px rgba(81,69,205,.23);
+  border-radius: 12px;
+  background: color-mix(in srgb,var(--brand) 7%,var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--brand) 12%,transparent);
 }
-#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action__icon svg { width: 23px; height: 23px; }
+#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action__icon .reference-nav-icon { flex: 0 0 36px; width: 36px; height: 36px; filter: drop-shadow(0 2px 2px rgba(28,43,64,.18)); }
+#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action--safety-inspection .la-quick-action__icon { color: #12836f; background: color-mix(in srgb,#14b8a6 14%,var(--surface)); }
+:root[data-theme="dark"] #root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action--safety-inspection .la-quick-action__icon { color: #5eead4; }
+#root .staff-portal-shell .la-page:has(.la-metrics) .la-safety-inspection-icon { width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(28,43,64,.18)); }
+#root .staff-portal-shell .la-page:has(.la-metrics) .la-equipment-inventory-icon { width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(28,43,64,.18)); }
 #root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action strong { font-size: 11px; line-height: 1.35; }
 #root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action__arrow { position: absolute; top: 11px; right: 11px; width: 13px; height: 13px; color: var(--text-muted); }
-#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action--lab-timetable .la-quick-action__icon,
-#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action--practical-support .la-quick-action__icon { background: linear-gradient(145deg,#34d399,#0f9f78); box-shadow: 0 5px 12px rgba(15,159,120,.22); }
-#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action--equipment-inventory .la-quick-action__icon { background: linear-gradient(145deg,#60a5fa,#2563eb); box-shadow: 0 5px 12px rgba(37,99,235,.22); }
-#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action--maintenance-requests .la-quick-action__icon { background: linear-gradient(145deg,#fb7185,#e11d48); box-shadow: 0 5px 12px rgba(225,29,72,.22); }
-#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action--stock-management .la-quick-action__icon { background: linear-gradient(145deg,#fb923c,#ea7a12); box-shadow: 0 5px 12px rgba(234,122,18,.22); }
-#root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-action--safety-inspection .la-quick-action__icon { background: linear-gradient(145deg,#2dd4bf,#0f9f9a); box-shadow: 0 5px 12px rgba(15,159,154,.22); }
 @media(max-width:900px) {
   #root .staff-portal-shell .la-page:has(.la-metrics) .la-quick-actions-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
@@ -3150,5 +3147,72 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 @media (prefers-reduced-motion: reduce) {
   #root .staff-portal-shell .accountant-sidebar :is(.sidebar-link, .sidebar-collapse, .staff-sidebar-user__profile) {
     transition-duration: .01ms;
+  }
+}
+
+/* Give the lab workspace navigation a clear start and breathing room. */
+#root .staff-portal-shell.lab-assistant-shell {
+  --sidebar-width: 252px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation {
+  padding: 22px 10px 18px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation > .sidebar-link {
+  min-height: 46px;
+  margin: 0 0 7px;
+  padding: 8px 12px;
+  gap: 12px;
+  font-size: 13px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation .reference-nav-icon {
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation .staff-sidebar-image-icon {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  object-fit: contain;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown {
+  margin: 1px 0 8px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__toggle {
+  min-height: 46px;
+  padding: 7px 12px;
+  gap: 12px;
+  font-size: 13px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links {
+  gap: 5px;
+  margin: 5px 0 4px 12px;
+  padding-left: 8px;
+}
+
+#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links .sidebar-link {
+  min-height: 42px;
+  margin-bottom: 0;
+  padding: 7px 9px;
+  gap: 10px;
+  font-size: 12px;
+}
+
+@media (min-width: 992px) {
+  #root .staff-portal-shell.lab-assistant-shell .sidebar.is-collapsed .lab-assistant-navigation {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+
+  #root .staff-portal-shell.lab-assistant-shell .sidebar.is-collapsed .lab-assistant-navigation > .sidebar-link {
+    justify-content: center;
+    padding: 8px 0;
   }
 }

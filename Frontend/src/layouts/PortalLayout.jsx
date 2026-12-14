@@ -7,6 +7,7 @@ import { FiAward, FiBell, FiBriefcase, FiBook, FiBookOpen, FiCalendar, FiCheckSq
 import { API_BASE_URL, profileApi } from '../api/apiEndpoints.js'
 import { getAuthStorage, getUserCollegeId, getUserRole, getUserRoleDisplayName, signOut } from '../auth/auth.js'
 import { facultyNavigation, studentNavigation, facultySidebarKeys } from '../components/portals/portalNavigation.js'
+import FacultySidebarIcon from '../components/portals/FacultySidebarIcon.jsx'
 import NavigationIcon from '../config/NavigationIcon.jsx'
 import { isPortalPreview } from '../auth/portalPreview.js'
 import { PortalDialog } from '../components/portals/PortalUI.jsx'
@@ -16,6 +17,7 @@ import FacultySignOutDialog from '../components/portals/FacultySignOutDialog.jsx
 import ThemeColorPicker from '../components/ThemeColorPicker.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import FacultyBreadcrumbs from '../features/faculty/components/FacultyBreadcrumbs.jsx'
+import ModulePageTransition from '../components/ModulePageTransition.jsx'
 import './DashboardLayout.css'
 import './AccountMenu.css'
 import '../components/Sidebar.css'
@@ -31,13 +33,6 @@ const navigationIcons = {
   timetable: [FiCalendar, 'orange'], materials: [FiFolder, 'cyan'], leave: [FiSend, 'pink'],
   events: [FiCalendar, 'orange'], meetings: [FiMessageSquare, 'orange'], placements: [FiBriefcase, 'green'], notifications: [FiBell, 'orange'], profile: [FiUser, 'purple'], fees: [FiCreditCard, 'green'], users: [FiShield, 'blue'],
   assignments: [FiClipboard, 'gold'], exams: [FiAward, 'purple'], electives: [FiLayers, 'purple'], documents: [FiFolder, 'cyan'], library: [FiBookOpen, 'blue'], messages: [FiMessageSquare, 'cyan'], settings: [FiSettings, 'blue'],
-}
-
-const facultySidebarIcons = {
-  dashboard: '📊', students: '👥', subjects: '📚', syllabus: '📖',
-  attendance: '✅', 'my-attendance': '🕘', assignments: '📝', marks: '📈',
-  timetable: '🗓️', library: '📚', announcements: '📣', materials: '📂',
-  leave: '📩', meetings: '🤝', placements: '💼',
 }
 
 const studentNavigationGroups = [
@@ -154,11 +149,10 @@ export default function PortalLayout({ children, title, screen }) {
       <div className="sidebar-brand"><span className="sidebar-brand__mark" aria-hidden="true"><FiBookOpen /></span><div className="sidebar-brand__copy"><strong>{isPortalPreview() ? 'Campus Preview' : role === 'faculty' ? facultyCollegeName : staffCollegeName || studentProfile?.collegeName || 'Digital Campus'}</strong><span className="sidebar-brand__subtitle">{role === 'faculty' ? 'Teaching Faculty' : role} Portal</span></div><button className="sidebar-collapse" onClick={toggleCollapse} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button><button className="sidebar-close" onClick={() => setOpen(false)} aria-label="Close navigation"><FiX /></button></div>
       <nav ref={navigationRef} className="sidebar-navigation"><p className="sidebar-section-label">{t('My workspace')}</p>{role === 'student' ? renderStudentSidebar() : sidebarNav.map(([key, label]) => {
         const [DefaultIcon, tone] = navigationIcons[key] || [FiGrid, 'blue']
-        const facultyIcon = role === 'faculty' ? facultySidebarIcons[key] : null
         const Icon = DefaultIcon
         const path = destination(key)
         const isCurrentPath = location.pathname.replace(/\/+$/, '') === path.replace(/\/+$/, '')
-        return <NavLink key={key} to={path} end ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}>{facultyIcon ? <span className="reference-nav-icon faculty-sidebar-emoji" aria-hidden="true">{facultyIcon}</span> : <Icon aria-hidden="true" />}<span>{t(label)}</span></NavLink>
+        return <NavLink key={key} to={path} end ref={element => { if (isCurrentPath) activeMenuItemRef.current = element }} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? t(label) : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${tone} ${isActive ? 'active' : ''}`}>{role === 'faculty' ? <FacultySidebarIcon moduleKey={key} /> : <Icon aria-hidden="true" />}<span>{t(label)}</span></NavLink>
       })}</nav>
     </aside>
     <div className="portal-content"><header className="dashboard-header">
@@ -170,12 +164,12 @@ export default function PortalLayout({ children, title, screen }) {
         {role === 'faculty' ? (
           <div className="faculty-page-container">
             <FacultyBreadcrumbs crumbs={breadcrumbTitle ? [{ label: breadcrumbTitle }] : []} />
-            <div className="faculty-page-container__content">{children}</div>
+            <div className="faculty-page-container__content"><ModulePageTransition routeKey={location.pathname}>{children}</ModulePageTransition></div>
           </div>
         ) : (
           <>
             <nav className="app-breadcrumb" aria-label={t('Breadcrumb')}><Link to={destination('dashboard')}>{t('Home')}</Link><span aria-hidden="true">/</span><span>{t(`${role} Portal`)}</span><span aria-hidden="true">/</span><strong>{t(title)}</strong></nav>
-            {children}
+            <ModulePageTransition routeKey={location.pathname}>{children}</ModulePageTransition>
           </>
         )}
       </div>
