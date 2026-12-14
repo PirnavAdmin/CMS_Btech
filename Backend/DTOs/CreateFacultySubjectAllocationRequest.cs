@@ -20,6 +20,8 @@ public sealed class CreateFacultySubjectAllocationRequest
 
     public bool IsPrimaryFaculty { get; set; } = true;
 
+    public int PeriodsPerWeek { get; set; }
+
     public string? Remarks { get; set; }
 
     public long? CreatedBy { get; set; }

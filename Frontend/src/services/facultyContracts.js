@@ -140,7 +140,8 @@ export const allocationPayload = (row, updating = false) => {
     allocationType: row.assignmentType || row.allocationType || 'Subject Faculty',
     isPrimaryFaculty: Boolean(row.isPrimaryFaculty),
     remarks: row.remarks || null,
-    ...(updating ? { periodsPerWeek: Number(row.weeklyHours) || 0, status: row.status !== false } : {}),
+    periodsPerWeek: Number(row.weeklyHours) || 0,
+    ...(updating ? { status: row.status !== false } : {}),
   }
 }
 export const attendanceTime = (date, value) => !value || value === '-' ? null : value.includes('T') ? value : `${date}T${value.length === 5 ? `${value}:00` : value}`
