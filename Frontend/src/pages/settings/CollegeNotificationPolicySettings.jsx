@@ -1,0 +1,94 @@
+import { Bell } from 'lucide-react'
+import { globalSettingsApi } from '../../api/apiEndpoints.js'
+import PolicySettingsShell from './PolicySettingsShell.jsx'
+
+const DEFAULTS = {
+  enableAttendanceShortageAlerts: true,
+  enableFeeDueReminders: true,
+  enableExamResultAlerts: true,
+  enableParentAlerts: true,
+  preferredChannel: 'Email & SMS',
+  alertSenderName: 'Academic Office',
+  supportContactEmail: '',
+}
+
+const normalize = (data) => ({
+  enableAttendanceShortageAlerts: Boolean(data?.enableAttendanceShortageAlerts ?? DEFAULTS.enableAttendanceShortageAlerts),
+  enableFeeDueReminders: Boolean(data?.enableFeeDueReminders ?? DEFAULTS.enableFeeDueReminders),
+  enableExamResultAlerts: Boolean(data?.enableExamResultAlerts ?? DEFAULTS.enableExamResultAlerts),
+  enableParentAlerts: Boolean(data?.enableParentAlerts ?? DEFAULTS.enableParentAlerts),
+  preferredChannel: String(data?.preferredChannel || DEFAULTS.preferredChannel),
+  alertSenderName: String(data?.alertSenderName ?? DEFAULTS.alertSenderName),
+  supportContactEmail: String(data?.supportContactEmail ?? DEFAULTS.supportContactEmail),
+})
+
+export default function CollegeNotificationPolicySettings() {
+  return (
+    <PolicySettingsShell
+      title="Notification & Parent Alert Settings"
+      subtitle="Configure automated attendance shortage, fee reminder, exam result alerts, and parent notifications."
+      cardTitle="Alert Channels & Triggers"
+      cardDescription="Controls institution-wide automated email/SMS alerts sent to students and registered parents."
+      icon={Bell}
+      defaults={DEFAULTS}
+      normalize={normalize}
+      loadPolicy={globalSettingsApi.getNotificationPolicy}
+      savePolicy={globalSettingsApi.saveNotificationPolicy}
+      saveLabel="Save Notification Policy"
+      entityName="Notification & Parent Alert Policy"
+      renderFields={({ values, setValues }) => (
+        <>
+          <label className="ns-checkbox-field" htmlFor="notif-attendance">
+            <input id="notif-attendance" type="checkbox" checked={Boolean(values.enableAttendanceShortageAlerts)}
+              onChange={e => setValues(prev => ({ ...prev, enableAttendanceShortageAlerts: e.target.checked }))} />
+            <span>Send automated attendance shortage alerts</span>
+          </label>
+
+          <label className="ns-checkbox-field" htmlFor="notif-fee">
+            <input id="notif-fee" type="checkbox" checked={Boolean(values.enableFeeDueReminders)}
+              onChange={e => setValues(prev => ({ ...prev, enableFeeDueReminders: e.target.checked }))} />
+            <span>Send automated fee due reminders</span>
+          </label>
+
+          <label className="ns-checkbox-field" htmlFor="notif-exam">
+            <input id="notif-exam" type="checkbox" checked={Boolean(values.enableExamResultAlerts)}
+              onChange={e => setValues(prev => ({ ...prev, enableExamResultAlerts: e.target.checked }))} />
+            <span>Send exam schedule &amp; result publication alerts</span>
+          </label>
+
+          <label className="ns-checkbox-field" htmlFor="notif-parent">
+            <input id="notif-parent" type="checkbox" checked={Boolean(values.enableParentAlerts)}
+              onChange={e => setValues(prev => ({ ...prev, enableParentAlerts: e.target.checked }))} />
+            <span>CC / notify registered parent contact on critical alerts</span>
+          </label>
+
+          <label htmlFor="notif-channel">
+            <span>Preferred Notification Channel *</span>
+            <select id="notif-channel" value={values.preferredChannel}
+              onChange={e => setValues(prev => ({ ...prev, preferredChannel: e.target.value }))}>
+              <option value="Email & SMS">Email &amp; SMS</option>
+              <option value="Email Only">Email Only</option>
+              <option value="SMS Only">SMS Only</option>
+            </select>
+            <small className="ns-muted">Default delivery channel for automated college notifications.</small>
+          </label>
+
+          <label htmlFor="notif-sender">
+            <span>Alert Sender Display Name *</span>
+            <input id="notif-sender" type="text" maxLength={100} value={values.alertSenderName}
+              onChange={e => setValues(prev => ({ ...prev, alertSenderName: e.target.value }))} />
+            <small className="ns-muted">Sender name shown in student &amp; parent notification headers.</small>
+          </label>
+
+          <label className="ns-form-wide" htmlFor="notif-support-email">
+            <span>Support / Helpdesk Reply-To Email</span>
+            <input id="notif-support-email" type="email" maxLength={150} value={values.supportContactEmail}
+              placeholder="e.g. academics@college.edu.in"
+              onChange={e => setValues(prev => ({ ...prev, supportContactEmail: e.target.value }))} />
+            <small className="ns-muted">Optional college helpdesk email displayed in automated alert footers.</small>
+          </label>
+        </>
+      )}
+    />
+  )
+}

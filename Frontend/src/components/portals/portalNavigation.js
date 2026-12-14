@@ -44,3 +44,30 @@ export const portalHome = (role, isNonTeaching = false) => {
 }
 // Visible teaching workspace entries; account actions remain in the navbar.
 export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'meetings', 'placements'])
+
+export const facultySidebarIcons = Object.freeze({
+  dashboard: { type: 'illustration', moduleId: 'dashboard' },
+  students: { type: 'illustration', moduleId: 'students' },
+  subjects: { type: 'illustration', moduleId: 'subjects' },
+  syllabus: { type: 'illustration', moduleId: 'certificates' },
+  attendance: { type: 'illustration', moduleId: 'workspace_attendance' },
+  'my-attendance': { type: 'illustration', moduleId: 'faculty_attendance' },
+  assignments: { type: 'illustration', moduleId: 'student_admissions' },
+  marks: { type: 'illustration', moduleId: 'examinations' },
+  timetable: { type: 'illustration', moduleId: 'academic_year_configuration' },
+  library: { type: 'illustration', moduleId: 'library' },
+  announcements: { type: 'illustration', moduleId: 'announcements' },
+  materials: { type: 'illustration', moduleId: 'courses' },
+  leave: { type: 'illustration', moduleId: 'timetable' },
+  meetings: { type: 'illustration', moduleId: 'faculty_leaves' },
+  placements: { type: 'illustration', moduleId: 'workspace_faculty' },
+  exams: { type: 'icon', icon: 'file-pen-line', color: '#4f79bf' },
+  electives: { type: 'icon', icon: 'medal', color: '#9265b4' },
+  documents: { type: 'illustration', moduleId: 'workspace_academic_structure' },
+  notifications: { type: 'icon', icon: 'bell', color: '#bf8037' },
+  profile: { type: 'icon', icon: 'user-round', color: '#7c67b3' },
+  fees: { type: 'illustration', moduleId: 'workspace_fees' },
+  users: { type: 'icon', icon: 'contact-round', color: '#348db0' },
+  messages: { type: 'icon', icon: 'message-square', color: '#4582b8' },
+  settings: { type: 'icon', icon: 'settings', color: '#66758a' },
+})
