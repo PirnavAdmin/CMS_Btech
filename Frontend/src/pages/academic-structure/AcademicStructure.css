@@ -1878,9 +1878,55 @@ select.as-form-control::-ms-expand {
 .as-directory-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .as-directory-actions .erp-btn { min-height: 28px; padding: 3px 8px; font-size: var(--font-caption); }
 .as-directory-actions :is(.as-action-btn, .record-completion-action) { width: 28px; height: 28px; min-width: 28px; }
-.as-directory-details { display: grid; gap: 8px; }
-.as-directory-details :is(h3,p) { margin: 0; }
-.as-directory-branch { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.as-program-detail-dialog .shared-view-dialog__body { padding: clamp(12px, 2.2vw, 20px); }
+.as-program-detail { display: grid; gap: 12px; min-width: 0; }
+.as-program-detail :is(h3, h4, p, dl, dd) { margin: 0; }
+.as-program-detail__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, .85fr)) minmax(0, 1.4fr);
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--border);
+}
+.as-program-detail__facts > div { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 9px 12px; background: var(--surface-soft); }
+.as-program-detail__facts dt, .as-program-detail__section-header p, .as-program-detail__branch-copy p { color: var(--text-secondary); font-size: 12px; }
+.as-program-detail__facts dd { font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.as-program-detail__structure { display: grid; gap: 8px; }
+.as-program-detail__section-header, .as-program-detail__branch-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.as-program-detail__section-header h3 { font-size: 16px; line-height: 1.3; }
+.as-program-detail__section-header p { margin-top: 3px; }
+.as-program-detail__section-header > button { margin-inline-start: auto; }
+.as-program-detail__branch { border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.as-program-detail__branch-header { padding: 9px 10px; background: var(--surface-soft); border-radius: 9px 9px 0 0; }
+.as-program-detail__branch-copy { flex: 1 1 200px; min-width: 0; }
+.as-program-detail__branch-copy > div, .as-program-detail__branch-copy p { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; }
+.as-program-detail__branch-copy h4 { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.as-program-detail__branch-copy p { margin-top: 3px; }
+.as-program-detail__branch-copy p span { border-inline-start: 1px solid var(--border); padding-inline-start: 8px; }
+.as-program-detail__actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 5px; }
+.as-program-detail__branch-header .as-program-detail__actions { margin-inline-start: auto; }
+.as-program-detail-dialog .as-program-detail :is(.erp-btn, .table-action-btn) { min-height: 34px; margin: 0; }
+.as-program-detail-dialog .as-program-detail .table-action-btn { width: 34px; min-width: 34px; }
+.as-program-detail-dialog .as-program-detail .erp-btn { gap: 5px; padding: 4px 8px; font-size: 12px; }
+.as-program-detail__table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.as-program-detail__table :is(th, td) { padding: 5px 10px; text-align: start; vertical-align: middle; border-top: 1px solid var(--border); }
+.as-program-detail__table thead th { font-size: 11px; font-weight: 700; color: var(--text-secondary); background: var(--table-head); }
+.as-program-detail__table thead th:last-child { text-align: end; }
+.as-program-detail__table tbody th { overflow-wrap: anywhere; }
+.as-program-detail__table tbody tr:is(:hover, :focus-within) { background: var(--surface-soft); }
+.as-program-detail__dates { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1px 5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.as-program-detail__dates time { white-space: nowrap; }
+.as-program-detail__message { padding: 9px 10px; font-size: 13px; color: var(--text-secondary); }
+.as-program-detail__branch > .as-program-detail__message { border-top: 1px solid var(--border); }
+@media (max-width: 580px) {
+  .as-program-detail__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .as-program-detail__facts > div, .as-program-detail__table :is(th, td) { padding-inline: 6px; }
+  .as-program-detail__schedule span { display: none; }
+  .as-program-detail-dialog .as-program-detail__schedule { width: 34px; min-width: 34px; justify-content: center; }
+  .as-program-detail__actions { gap: 3px; }
+}
 
 .as-directory-record { display: grid; gap: 2px; }
 .as-directory-record small { color: var(--text-secondary); }

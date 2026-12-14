@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom'
 import AcademicContext from '../context/AcademicContext'
 import GlobalSettings from '../pages/settings/GlobalSettings.jsx'
-import AcademicContextSelect from './AcademicContextSelect.jsx'
+import { HeaderInstitutionSelectors } from './AcademicContextSelect.jsx'
 import HeaderAcademicYear from './HeaderAcademicYear.jsx'
 import { demoRequestsApi, uploadPlatformLogo } from '../api/apiEndpoints.js'
 const access = vi.hoisted(() => ({ view: true, create: false, isSuperAdmin: false, apply: vi.fn(), retry: vi.fn() }))
@@ -23,7 +23,7 @@ function Harness({ overrides = {}, withHeader = false }) {
   const [selection, setSelection] = useState({ selectedCollegeId: '7', selectedAcademicYearId: '9' })
   const value = { isSuperAdmin: true, ...selection, activeColleges: colleges, academicYears: years, selectedCollege: colleges.find(row => row.id === selection.selectedCollegeId), selectedAcademicYear: years.find(row => row.id === selection.selectedAcademicYearId), loading: false, error: '', refreshHierarchy: access.retry,
     applyAcademicContext: async (collegeId, yearId) => { access.apply(collegeId, yearId); setSelection({ selectedCollegeId: collegeId, selectedAcademicYearId: collegeId === selection.selectedCollegeId ? yearId : '' }) }, ...overrides }
-  return <MemoryRouter><AcademicContext.Provider value={value}>{withHeader && <header aria-label="Application context"><AcademicContextSelect kind="college" compact /><HeaderAcademicYear /></header>}<GlobalSettings /></AcademicContext.Provider></MemoryRouter>
+  return <MemoryRouter><AcademicContext.Provider value={value}>{withHeader && <header aria-label="Application context"><HeaderInstitutionSelectors /><HeaderAcademicYear /></header>}<GlobalSettings /></AcademicContext.Provider></MemoryRouter>
 }
 beforeEach(() => { vi.clearAllMocks(); access.view = true; access.create = false; access.isSuperAdmin = false })
 afterEach(cleanup)
@@ -62,6 +62,26 @@ test('settings and header selectors share changes in both directions', async () 
   fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'College B' }))
   await waitFor(() => expect(main.getByLabelText('Change college').value).toBe('8'))
   expect(main.getByLabelText('Change academic year').value).toBe('')
+})
+test('the header opens a single authorized institution and shows the campus picker only when there is a campus', async () => {
+  const selectCampus = vi.fn()
+  const overrides = { activeColleges: [colleges[0]], activeCampuses: [], selectCampus }
+  const { rerender } = render(<Harness withHeader overrides={overrides} />)
+  const header = within(screen.getByRole('banner', { name: 'Application context' }))
+  const institution = header.getByRole('button', { name: 'Change college' })
+  expect(institution.disabled).toBe(false)
+  expect(header.queryByRole('button', { name: 'Change campus' })).toBeNull()
+  fireEvent.click(institution)
+  fireEvent.click(screen.getByRole('option', { name: 'College A' }))
+  expect(access.apply).not.toHaveBeenCalled()
+
+  rerender(<Harness withHeader overrides={{ ...overrides, activeCampuses: [{ id: '3', name: 'Main Campus' }] }} />)
+  fireEvent.click(header.getByRole('button', { name: 'Change campus' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Main Campus' }))
+  await waitFor(() => expect(selectCampus).toHaveBeenCalledWith('3'))
+
+  rerender(<Harness withHeader overrides={overrides} />)
+  expect(header.queryByRole('button', { name: 'Change campus' })).toBeNull()
 })
 test('working selectors update without reload and stay separate from backend activation', async () => {
   render(<Harness />)
