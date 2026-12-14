@@ -2754,7 +2754,22 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const saveLock = useRef(false)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
+  const [resendingId, setResendingId] = useState(null)
+  const [resendCooldowns, setResendCooldowns] = useState({})
+  const [resendTick, setResendTick] = useState(0)
   useEffect(() => () => clearTimeout(toastTimer.current), [])
+  useEffect(() => {
+    const active = Object.values(resendCooldowns).some(until => until > Date.now())
+    if (!active) return undefined
+    const timer = setInterval(() => setResendTick(t => t + 1), 1000)
+    return () => clearInterval(timer)
+  }, [resendCooldowns, resendTick])
+  const cooldownSecondsFor = member => {
+    if (!member) return 0
+    const localUntil = Number(resendCooldowns[String(member.id)] || 0)
+    const localLeft = localUntil > Date.now() ? Math.ceil((localUntil - Date.now()) / 1000) : 0
+    return Math.max(localLeft, Number(member.retryAfterSeconds || 0))
+  }
   useEffect(() => {
     let active = true
     setLoadingFaculty(true); setLoadError(''); setAllocationLoadError('')
@@ -2831,6 +2846,32 @@ function FacultyManagementWorkspace({ staffType = null }) {
     setToast(message)
     toastTimer.current = setTimeout(() => setToast(''), 2800)
   }, [])
+  const resendRegistrationEmail = async member => {
+    if (!member?.id || !canEdit || resendingId === String(member.id)) return
+    setResendingId(String(member.id))
+    try {
+      const response = await facultyService.resendRegistrationEmail(member.id, member.collegeId || selectedCollegeId)
+      const waitSeconds = Number(response?.data?.retryAfterSeconds ?? response?.retryAfterSeconds) || 60
+      setResendCooldowns(prev => ({ ...prev, [String(member.id)]: Date.now() + waitSeconds * 1000 }))
+      const patch = row => String(row.id) === String(member.id)
+        ? { ...row, invitationStatus: 'Pending Invitation', emailStatus: 'Accepted', retryAfterSeconds: waitSeconds, canResendRegistrationEmail: true }
+        : row
+      setFaculty(rows => rows.map(patch))
+      setDetail(prev => prev && String(prev.id) === String(member.id) ? patch(prev) : prev)
+      const msg = response?.message || `Registration email sent to ${member.email || member.fullName}.`
+      notify(msg)
+      pageDependency15.showSuccess?.(msg)
+    } catch (error) {
+      if (error?.retryAfterSeconds > 0) {
+        setResendCooldowns(prev => ({ ...prev, [String(member.id)]: Date.now() + error.retryAfterSeconds * 1000 }))
+      }
+      const msg = error?.message || 'Unable to resend registration email.'
+      notify(msg)
+      pageDependency15.showError?.(msg)
+    } finally {
+      setResendingId(null)
+    }
+  }
   const path = location.pathname.replace(/\/$/, '')
   const editId = path.match(/^\/faculty\/([^/]+)\/edit$/)?.[1]
   const detailId = path !== '/faculty/new' ? path.match(/^\/faculty\/([^/]+)$/)?.[1] : null
@@ -3154,6 +3195,21 @@ function FacultyManagementWorkspace({ staffType = null }) {
               filename={`faculty_${displayCode || selected.id}`}
               recordSections={exportSections}
             />
+            {canEdit && (selected.canResendRegistrationEmail || selected.mustChangePassword) && (() => {
+              const cooldown = cooldownSecondsFor(selected)
+              const sending = resendingId === String(selected.id)
+              return (
+                <button
+                  type="button"
+                  className="cm-button secondary erp-btn erp-btn--secondary"
+                  disabled={sending || cooldown > 0}
+                  onClick={() => resendRegistrationEmail(selected)}
+                  title={cooldown > 0 ? `Wait ${cooldown}s before resending` : 'Resend Registration Email'}
+                >
+                  <pageDependency4.FiMail aria-hidden="true" /> {sending ? 'Sending...' : cooldown > 0 ? `Resend Registration Email (${cooldown}s)` : 'Resend Registration Email'}
+                </button>
+              )
+            })()}
             <button
               type="button"
               className="cm-button erp-btn erp-btn--primary"
@@ -3414,6 +3470,22 @@ function FacultyManagementWorkspace({ staffType = null }) {
                         <td><CompletionIndicator completion={item.completion} /></td>
                         <td className="table-center">
                           <div className="table-actions-cell table-actions-group">
+                            {canEdit && (item.canResendRegistrationEmail || item.mustChangePassword) && (() => {
+                              const cooldown = cooldownSecondsFor(item)
+                              const sending = resendingId === String(item.id)
+                              return (
+                                <button
+                                  type="button"
+                                  className="table-action-btn action-resend-email"
+                                  disabled={sending || cooldown > 0}
+                                  title={sending ? 'Sending registration email...' : cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend Registration Email'}
+                                  aria-label={'Resend Registration Email: ' + item.fullName}
+                                  onClick={() => resendRegistrationEmail(item)}
+                                >
+                                  <pageDependency4.FiMail aria-hidden="true" />
+                                </button>
+                              )
+                            })()}
                             {canEdit && <ResumeSetupAction completion={item.completion} name={item.fullName} onClick={() => navigate('/faculty/' + item.id + '/edit?category=' + activeCategory)} />}
                             {selectedCategory === 'Teaching' && (
                               <button

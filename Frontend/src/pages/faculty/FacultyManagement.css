@@ -5696,3 +5696,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+#root .faculty-management--directory .faculty-table-wrap .table-actions-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+#root .faculty-management--directory .faculty-table-wrap .table-action-btn.action-resend-email {
+  color: var(--cms-primary, #4f46e5);
+  background: color-mix(in srgb, var(--cms-primary, #4f46e5) 10%, var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cms-primary, #4f46e5) 28%, var(--border, #e2e8f0));
+}
+
+#root .faculty-management--directory .faculty-table-wrap .table-action-btn.action-resend-email:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cms-primary, #4f46e5) 18%, var(--surface, #ffffff));
+  border-color: var(--cms-primary, #4f46e5);
+}

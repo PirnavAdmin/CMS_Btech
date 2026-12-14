@@ -1,7 +1,10 @@
+using System.Data;
 using BTech.Data;
 using BTech.DTOs.Faculty;
 using BTech.Services.Interfaces;
+using BTech.Services.Invitations;
 using BTech.Repositories.Interfaces;
+using Dapper;
 using Microsoft.EntityFrameworkCore;
 
 namespace BTech.Services
@@ -109,7 +112,24 @@ namespace BTech.Services
             if (facultyId <= 0)
                 throw new ArgumentException("Invalid faculty ID.");
 
-            return await _facultyRepository.GetFacultyDetailsAsync(facultyId);
+            var details = await _facultyRepository.GetFacultyDetailsAsync(facultyId);
+            if (details is not null && details.UserId > 0)
+            {
+                var states = await LoadInvitationStatesAsync(new[] { details.UserId });
+                if (states.TryGetValue(details.UserId, out var state))
+                {
+                    details.MustChangePassword = state.MustChangePassword;
+                    details.AccountStatus = state.Computed.AccountStatus;
+                    details.InvitationStatus = state.Computed.InvitationStatus;
+                    details.EmailStatus = state.Computed.EmailStatus;
+                    details.LastEmailAttempt = state.Computed.LastEmailAttempt;
+                    details.ExpiresAt = state.Computed.ExpiresAt;
+                    details.AttemptCount = state.Computed.AttemptCount;
+                    details.RetryAfterSeconds = state.Computed.RetryAfterSeconds;
+                    details.CanResendRegistrationEmail = state.Computed.CanResendRegistrationEmail;
+                }
+            }
+            return details;
         }
 
         public async Task<FacultyListResponseDto>
@@ -148,7 +168,79 @@ namespace BTech.Services
                     ? null
                     : request.Search.Trim();
 
-            return await _facultyRepository.GetFacultyListAsync(request);
+            var response = await _facultyRepository.GetFacultyListAsync(request);
+            var items = response.Data.ToList();
+            if (items.Count > 0)
+            {
+                var userIds = items.Select(x => x.UserId).Where(id => id > 0).Distinct().ToArray();
+                if (userIds.Length > 0)
+                {
+                    var states = await LoadInvitationStatesAsync(userIds);
+                    foreach (var item in items)
+                    {
+                        if (!states.TryGetValue(item.UserId, out var state)) continue;
+                        item.MustChangePassword = state.MustChangePassword;
+                        item.AccountStatus = state.Computed.AccountStatus;
+                        item.InvitationStatus = state.Computed.InvitationStatus;
+                        item.EmailStatus = state.Computed.EmailStatus;
+                        item.LastEmailAttempt = state.Computed.LastEmailAttempt;
+                        item.ExpiresAt = state.Computed.ExpiresAt;
+                        item.AttemptCount = state.Computed.AttemptCount;
+                        item.RetryAfterSeconds = state.Computed.RetryAfterSeconds;
+                        item.CanResendRegistrationEmail = state.Computed.CanResendRegistrationEmail;
+                    }
+                }
+                response.Data = items;
+            }
+            return response;
+        }
+
+        private async Task<Dictionary<long, (bool MustChangePassword, ComputedInvitationState Computed)>> LoadInvitationStatesAsync(long[] userIds)
+        {
+            var connection = _context.Database.GetDbConnection();
+            var shouldClose = connection.State != ConnectionState.Open;
+            if (shouldClose)
+                await connection.OpenAsync();
+            try
+            {
+                var rows = await connection.QueryAsync<InvitationMetadataRow>("""
+                    SELECT u.user_id AS UserId,
+                           u.email AS Email,
+                           u.status AS UserStatus,
+                           u.deleted_at AS DeletedAt,
+                           u.must_change_password AS MustChangePassword,
+                           COALESCE(c.status=1 AND c.deleted_at IS NULL,0) AS CollegeActive,
+                           (EXISTS(SELECT 1 FROM college_user_mappings m JOIN college_settings cs ON cs.college_setting_id=m.college_setting_id
+                                   WHERE m.user_id=u.user_id AND m.status=1 AND m.removed_at IS NULL AND cs.status=1 AND cs.college_id=u.college_id)
+                            OR EXISTS(SELECT 1 FROM faculty f JOIN college_settings cs ON cs.college_id=f.college_id
+                                      WHERE f.user_id=u.user_id AND f.college_id=u.college_id AND f.deleted_at IS NULL AND cs.status=1)) AS Mapped,
+                           i.purpose AS Purpose,
+                           i.delivery_status AS DeliveryStatus,
+                           i.created_at AS IssuedAt,
+                           i.last_attempt_at AS LastEmailAttempt,
+                           i.expires_at AS ExpiresAt,
+                           i.consumed_at AS ConsumedAt,
+                           i.smtp_accepted_at AS SmtpAcceptedAt,
+                           COALESCE(i.attempt_count,0) AS AttemptCount,
+                           EXISTS(SELECT 1 FROM user_access_audits a WHERE a.target_user_id=u.user_id AND a.action='password_setup_completed') AS SetupCompletedEvidence
+                    FROM users u
+                    LEFT JOIN colleges c ON c.college_id=u.college_id
+                    LEFT JOIN user_access_invitations i ON i.user_id=u.user_id
+                    WHERE u.user_id IN @userIds;
+                    """, new { userIds });
+
+                var result = new Dictionary<long, (bool, ComputedInvitationState)>();
+                foreach (var row in rows)
+                {
+                    result[row.UserId] = (row.MustChangePassword, UserInvitationStatusHelper.Compute(row));
+                }
+                return result;
+            }
+            finally
+            {
+                if (shouldClose && connection.State == ConnectionState.Open)
+                    await connection.CloseAsync();
+            }
         }
 
         public async Task<FacultyWorkloadResponseDto?>
