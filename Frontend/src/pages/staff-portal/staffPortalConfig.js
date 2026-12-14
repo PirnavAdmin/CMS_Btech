@@ -62,6 +62,17 @@ export function getStaffEmployeeIdentity() {
 
 export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) {
   const labStaff = isLabStaff(identity)
+  if (labStaff) {
+    const permissions = identity.permissions
+    if (!Array.isArray(permissions) || !permissions.length) return LAB_ASSISTANT_NAVIGATION
+    const allowed = new Set(permissions
+      .filter(item => item?.view !== false && item?.canView !== false)
+      .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
+    return LAB_ASSISTANT_NAVIGATION.filter(item => item.key === 'dashboard'
+      || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+      || item.key === 'attendance-leave' && (allowed.has('my-attendance') || allowed.has('leave') || allowed.has('faculty_attendance') || allowed.has('faculty_leaves'))
+      || allowed.has('lab_operations') && labOperationKeys.has(item.key))
+  }
   const group = labStaff
     ? { keys: LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key) }
     : isAccountantStaff(identity)

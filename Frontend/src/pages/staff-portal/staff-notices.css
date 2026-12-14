@@ -65,11 +65,44 @@
 .nt-actions button { min-height: 35px; padding: 7px 12px; border: 1px solid var(--nt-line); border-radius: 8px; background: transparent; color: var(--nt-text); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
 .nt-toast { position: fixed; z-index: 1100; right: 24px; bottom: 24px; padding: 11px 16px; border-radius: 9px; background: #065f46; color: var(--text-on-dark, #fff); box-shadow: var(--shadow-md); font-size: 13px; }
 
+/* Colorful notice cards to make priority and notice type easy to scan. */
+.nt-header-stats article { flex-direction: row; justify-content: flex-start; gap: 10px; text-align: left; }
+.nt-stat-icon { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: 11px; background: linear-gradient(145deg,#818cf8,#5145cd); color: #fff; box-shadow: 0 4px 10px rgba(81,69,205,.22); }
+.nt-stat-icon svg { width: 17px; height: 17px; }
+.nt-stat-copy { display: grid; gap: 3px; }
+.nt-stat-copy strong { font-size: 19px; }
+.nt-stat-copy small { color: var(--nt-muted); font-size: 9px; font-weight: 750; line-height: 1.25; text-transform: uppercase; }
+.nt-stat-unread .nt-stat-icon { background: linear-gradient(145deg,#34d399,#0f9f78); box-shadow: 0 4px 10px rgba(15,159,120,.22); }
+.nt-stat-priority .nt-stat-icon { background: linear-gradient(145deg,#fb923c,#ea7a12); box-shadow: 0 4px 10px rgba(234,122,18,.22); }
+.nt-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.nt-list > li { min-width: 0; }
+.nt-list > .nt-empty { grid-column: 1 / -1; }
+.nt-item { position: relative; display: grid; width: 100%; min-height: 175px; grid-template-columns: 44px minmax(0,1fr); align-content: start; align-items: start; gap: 12px; padding: 15px; border: 1px solid var(--nt-line); border-top: 3px solid #6366f1; border-left-width: 1px; border-radius: 12px; background: var(--nt-card); box-shadow: var(--shadow-sm); }
+.nt-item.unread { border-left-color: var(--nt-line); border-top-color: #6366f1; }
+.nt-item--urgent { border-top-color: #f97316; }
+.nt-item--lab { border-top-color: #14b8a6; }
+.nt-item--holiday { border-top-color: #3b82f6; }
+.nt-card-icon { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 13px; background: linear-gradient(145deg,#818cf8,#5145cd); color: #fff; box-shadow: 0 5px 12px rgba(81,69,205,.22); }
+.nt-card-icon svg { width: 21px; height: 21px; }
+.nt-item--urgent .nt-card-icon { background: linear-gradient(145deg,#fb923c,#ea7a12); box-shadow: 0 5px 12px rgba(234,122,18,.22); }
+.nt-item--lab .nt-card-icon { background: linear-gradient(145deg,#34d399,#0f9f78); box-shadow: 0 5px 12px rgba(15,159,120,.22); }
+.nt-item--holiday .nt-card-icon { background: linear-gradient(145deg,#60a5fa,#2563eb); box-shadow: 0 5px 12px rgba(37,99,235,.22); }
+.nt-card-content { display: grid; min-width: 0; gap: 8px; }
+.nt-top { align-items: flex-start; }
+.nt-top b { font-size: 14px; }
+.nt-card-tags { display: flex; align-items: center; gap: 7px; }
+.nt-card-tags em { color: var(--nt-accent); font-size: 10px; font-style: normal; font-weight: 750; }
+.nt-summary { display: -webkit-box; overflow: hidden; color: var(--nt-muted); font-size: 12px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.nt-card-content .nt-meta { gap: 5px 10px; padding-top: 7px; border-top: 1px solid var(--nt-line); font-size: 10px; }
+.nt-item:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.nt-item:focus-visible { outline: 3px solid color-mix(in srgb,var(--nt-accent) 35%,transparent); outline-offset: 2px; }
+
 @media (max-width: 760px) {
   .nt-head { align-items: flex-start; flex-direction: column; }
   .nt-header-stats { width: 100%; flex: 1 0 auto; }
   .nt-toolbar { align-items: stretch; }
   .nt-filters { min-width: 100%; }
+  .nt-header-stats { flex-basis: auto; }
 }
 
 @media (max-width: 520px) {
@@ -84,4 +117,5 @@
   .nt-search, .nt-filters select { width: 100%; min-height: 40px; }
   .nt-item { padding: 10px 11px; }
   .nt-meta { gap: 5px 9px; }
+  .nt-list { grid-template-columns: 1fr; }
 }

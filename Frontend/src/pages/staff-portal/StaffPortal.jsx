@@ -1,7 +1,7 @@
 import { Navigate, useParams } from 'react-router-dom'
 import { FiInfo } from 'react-icons/fi'
 import { isLibrarian } from '../../auth/auth.js'
-import StaffPortalLayout from './StaffPortalLayout.jsx'
+import StaffPortalLayout, { STAFF_NAVIGATION } from './StaffPortalLayout.jsx'
 import AccountantWorkspace from './AccountantWorkspace.jsx'
 import AccountantAttendanceHub from './AccountantAttendanceHub.jsx'
 import StaffDashboard from './StaffDashboard.jsx'
@@ -109,8 +109,8 @@ export default function StaffPortal() {
       : screen
 
   // Match the navigation item
-  const currentNav =
-    navigation.find(item => item.key === normalizedKey)
+  const currentNav = navigation.find(item => item.key === normalizedKey)
+    || (isLabRole && normalizedKey === 'my-profile' ? STAFF_NAVIGATION.find(item => item.key === 'my-profile') : null)
 
   const supportPlaceholder = SUPPORT_PLACEHOLDERS[normalizedKey]
   if (!currentNav && supportPlaceholder) return <StaffPortalLayout currentScreen={normalizedKey} title={supportPlaceholder.title} navigation={navigation}>

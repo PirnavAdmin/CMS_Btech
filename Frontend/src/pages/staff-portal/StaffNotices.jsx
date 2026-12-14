@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FiCalendar, FiCheck, FiClock, FiPaperclip, FiSearch, FiStar, FiUser, FiX } from 'react-icons/fi'
+import { FiAlertTriangle, FiBell, FiCalendar, FiCheck, FiClock, FiMail, FiPaperclip, FiSearch, FiShield, FiStar, FiTool, FiUser, FiX } from 'react-icons/fi'
 import { announcementsApi } from '../../api/apiEndpoints'
 import { getAccessToken } from '../../auth/auth'
 import './staff-notices.css'
@@ -46,6 +46,13 @@ const mapNotice = row => {
     fromApi: true,
   }
 }
+
+const noticeIcon = notice => notice.isHoliday ? FiCalendar
+  : /safety|urgent|high/i.test(`${notice.category} ${notice.priority}`) ? FiShield
+    : /laboratory|equipment|practical|stock/i.test(`${notice.category} ${notice.title}`) ? FiTool : FiBell
+const noticeTone = notice => notice.isHoliday ? 'holiday'
+  : notice.priority === 'High' ? 'urgent'
+    : /laboratory|equipment|practical|stock/i.test(`${notice.category} ${notice.title}`) ? 'lab' : 'general'
 
 export default function StaffNotices() {
   const [notices, setNotices] = useState([])
@@ -160,25 +167,23 @@ export default function StaffNotices() {
       {error && <p className="nt-empty" role="alert">{error}</p>}
       {loading ? <p className="nt-empty" role="status">Loading announcements…</p> : (
         <ul className="nt-list">
-          {visible.length === 0 ? <li className="nt-empty">No notices or holidays match your filters.</li> : visible.map((n) => (
-            <li key={n.id}>
-              <button type="button" className={`nt-item ${!n.read ? 'unread' : ''}`} onClick={() => openNotice(n)}>
-                <div className="nt-top">
-                  {n.pinned && <FiStar className="nt-pin" title="Important circular" />}
-                  <b>{n.title}</b>
-                  <span className={`nt-chip pr-${n.priority.toLowerCase()}`}>{n.isHoliday ? 'Holiday' : n.category}</span>
-                </div>
-                <p>{n.summary}</p>
-                <div className="nt-meta">
-                  <span><FiUser /> {n.author}</span>
-                  <span><FiCalendar /> {n.date}</span>
-                  <span><FiClock /> {n.holidaySpan || `Valid till: ${n.deadline}`}</span>
-                  <span>{n.audience}</span>
-                  {!n.read && <em>Unread</em>}
-                </div>
+          {visible.length === 0 ? <li className="nt-empty">No notices or holidays match your filters.</li> : visible.map((n) => {
+            const Icon = noticeIcon(n)
+            return <li key={n.id}>
+              <button type="button" className={`nt-item nt-item--${noticeTone(n)} ${!n.read ? 'unread' : ''}`} onClick={() => openNotice(n)}>
+                <span className="nt-card-icon"><Icon aria-hidden="true" /></span>
+                <span className="nt-card-content">
+                  <span className="nt-top"><b>{n.title}</b>{n.pinned && <FiStar className="nt-pin" title="Important circular" />}</span>
+                  <span className="nt-card-tags"><span className={`nt-chip pr-${n.priority.toLowerCase()}`}>{n.isHoliday ? 'Holiday' : n.category}</span>{!n.read && <em>Unread</em>}</span>
+                  <span className="nt-summary">{n.summary || 'Open this notice to view the full announcement.'}</span>
+                  <span className="nt-meta">
+                    <span><FiUser /> {n.author}</span><span><FiCalendar /> {n.date}</span>
+                    <span><FiClock /> {n.holidaySpan || `Valid till: ${n.deadline}`}</span><span>{n.audience}</span>
+                  </span>
+                </span>
               </button>
             </li>
-          ))}
+          })}
         </ul>
       )}
 
