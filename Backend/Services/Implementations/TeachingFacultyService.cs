@@ -162,16 +162,20 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
         {
             var user = CollegeDataScope.Actor(HttpContext);
             var college = CollegeDataScope.Resolve(HttpContext, required: true);
-            var status = await repository.SingleAsync<string>("sp_tf_student_assignment_submit",
+            await repository.ExecuteAsync("sp_tf_student_assignment_submit",
                 new { p_user = user, p_college = college, p_id = id, p_name = name, p_bytes = bytes }, Cancellation);
-            return StatusCode(201, new { success = true, data = new { id, submissionStatus = status } });
+            return StatusCode(201, new { success = true, data = new { id, submissionStatus = "Submitted" } });
         }
         catch (ContractException ex) { return StatusCode(ex.StatusCode, new { success = false, message = ex.Message }); }
         catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_NOT_FOUND")
         { return AssignmentMissing(); }
-        catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_SUBMISSION_CLOSED")
+        catch (MySqlException ex) when (ex.Number == 1644 &&
+            ex.Message is "TF_SUBMISSION_CLOSED" or "TF_SUBMISSION_WINDOW")
         { return StatusCode(409, new { success = false, message = "This assignment is not accepting submissions." }); }
-        catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_RESUBMISSION_DENIED")
+        catch (MySqlException ex) when (ex.Number == 1644 && ex.Message == "TF_SUBMISSION_GRADED")
+        { return StatusCode(409, new { success = false, message = "This assignment has already been graded." }); }
+        catch (MySqlException ex) when (ex.Number == 1644 &&
+            ex.Message is "TF_RESUBMISSION_DENIED" or "TF_RESUBMISSION_DISABLED")
         { return StatusCode(409, new { success = false, message = "This assignment does not allow another submission." }); }
     }
 
