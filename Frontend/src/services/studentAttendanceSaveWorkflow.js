@@ -12,11 +12,14 @@ export function createStudentAttendanceWriter(api,onRecorded=()=>{}) {
   if(new Set(records.map(row=>String(row.studentId))).size!==records.length)throw Error('The attendance roster contains duplicate student identities.')
   const timetable = Object.fromEntries(['timetableEntryId', 'timetableId', 'timetableSlotId']
     .filter(field => identity(session[field])).map(field => [field, Number(session[field])]))
+  const resumeId = session.resumeSessionId
+  if (resumeId != null && !identity(resumeId)) throw Error('The existing attendance session could not be identified.')
   const key=[session.collegeId,session.academicYearId,session.semesterId,session.sectionId,session.date,timetable.timetableEntryId || 'manual',session.subjectId,session.facultyId].join(':')
   if(locks.has(key))throw Error('Attendance for this class is already being saved.')
   const state=progress.get(key)||{};progress.set(key,state);locks.add(key)
   try {
-   if(state.completed)throw Error('Attendance for this class has already been saved. Open the existing session for corrections.')
+   if(state.completed && !resumeId)throw Error('Attendance for this class has already been saved. Open the existing session for corrections.')
+   if(resumeId && state.id && Number(state.id)!==Number(resumeId))throw Error('The attendance session changed. Reload the roster before saving.')
    if(!state.id){
     const existing=await api.list({...(session.collegeId?{collegeId:session.collegeId}:{}),academicYearId:session.academicYearId,semesterId:session.semesterId,sectionId:session.sectionId,subjectId:session.subjectId,fromDate:session.date,toDate:session.date})
     const match=existing.find(row=>String(row.sectionId)===String(session.sectionId)
@@ -25,7 +28,14 @@ export function createStudentAttendanceWriter(api,onRecorded=()=>{}) {
         ? Number(row.timetableEntryId) === timetable.timetableEntryId
         : !row.timetableEntryId && !row.timetableSlotId && String(row.subjectId) === String(session.subjectId)
           && (!row.facultyId || String(row.facultyId) === String(session.facultyId))))
-    if(match){if(match.facultyId && String(match.facultyId)!==String(session.facultyId))throw Error('An open session is assigned to another faculty member. Open the existing session to review it.');if(String(match.sessionStatus).toUpperCase()!=='OPEN')throw Error('Attendance for this section, date, and subject already exists. Open the existing session to make corrections.');state.id=match.attendanceSessionId || match.sessionId || match.id;state.saved=match}
+    const matchId = match?.attendanceSessionId || match?.sessionId || match?.id
+    if(resumeId && Number(matchId)!==Number(resumeId))throw Error('The attendance session changed. Reload the roster before saving.')
+    if(match){
+     if(match.facultyId && String(match.facultyId)!==String(session.facultyId))throw Error('The session is assigned to another faculty member. Open the existing session to review it.')
+     const status = String(match.sessionStatus).toUpperCase()
+     if(status!=='OPEN' && !(resumeId && status==='COMPLETED'))throw Error('Attendance for this section, date, and subject already exists. Open the existing session to make corrections.')
+     state.id=matchId;state.saved=match
+    }
     if(!state.id){
      if(state.uncertain)throw Error('Verify the previous session in the register before creating again; its identity was not confirmed.')
      state.uncertain=true
@@ -36,7 +46,8 @@ export function createStudentAttendanceWriter(api,onRecorded=()=>{}) {
     }
    }
    if(!identity(state.id))throw Error('The saved session identity is unavailable. Verify the register before retrying.')
-   const response=await api.getStudents(state.id),roster=Array.isArray(response.students)?response.students:[]
+   const college = resumeId ? { collegeId: session.collegeId } : undefined
+   const response=await api.getStudents(state.id, college),roster=Array.isArray(response.students)?response.students:[]
    if(!roster.length)throw Error('The session has no students in its backend roster. Check section assignments before retrying.')
    const marks=new Map(records.map(row=>[String(row.studentId),row]))
    if(roster.length!==marks.size || roster.some(row=>!marks.has(String(row.studentId ?? row.id))))throw Error('The backend roster changed. Reload and explicitly mark all assigned students before retrying.')
@@ -49,9 +60,17 @@ export function createStudentAttendanceWriter(api,onRecorded=()=>{}) {
     }
     return [{ studentId: Number(record.studentId), attendanceStatus, remarks: record.remarks || null }]
    })
+   const sessionStatus = String(response.sessionStatus ?? state.saved?.sessionStatus ?? '').toUpperCase()
+   if(resumeId && !['OPEN','COMPLETED'].includes(sessionStatus))throw Error('The attendance session is no longer available for marking.')
+   if(resumeId && sessionStatus==='COMPLETED' && pending.length) {
+    await api.updateStatus(state.id, { sessionStatus: 'OPEN' }, college)
+    state.saved = { ...state.saved, sessionStatus: 'OPEN' }
+   }
    const marked = pending.length
-    ? await api.mark(state.id, { students: pending, markUnlistedAsAbsent: false, completeSession: true })
-    : await api.updateStatus(state.id, { sessionStatus: 'COMPLETED' })
+    ? await api.mark(state.id, { students: pending, markUnlistedAsAbsent: false, completeSession: true }, college)
+    : resumeId && sessionStatus==='COMPLETED'
+      ? { sessionStatus }
+      : await api.updateStatus(state.id, { sessionStatus: 'COMPLETED' }, college)
    const result={...state.saved,...marked,attendanceSessionId:state.id};state.completed=true;onRecorded(result);return result
   } finally{locks.delete(key)}
  }

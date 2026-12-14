@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { FiChevronLeft, FiChevronRight, FiPlus, FiSearch } from 'react-icons/fi'
+import { FiBell, FiCalendar, FiChevronLeft, FiChevronRight, FiFileText, FiFlag, FiPlus, FiSearch, FiUpload, FiUsers, FiVideo } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
-import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
 import FilterPanel from '../../components/FilterPanel'
 import ExportMenu from '../../components/ExportMenu'
 import AnnouncementPrintDocuments from '../../components/AnnouncementPrintDocuments'
+import AnnouncementPdfDownload from '../../components/AnnouncementPdfDownload'
 import TablePagination from '../../components/TablePagination'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
 import { useAcademic } from '../../context/AcademicContext'
@@ -16,11 +16,16 @@ import academicService from '../../services/academicService'
 import roomService from '../../services/roomService'
 import { loadExaminationData } from '../../services/examinationWorkspaceService'
 import { localDay, validateActivity } from '../../utils/meetingSchedule'
+import { CampusServiceEmpty, CampusServiceHeader, CampusServiceViews } from './CampusServiceUI'
 import './MeetingsEventsWorkspace.css'
 
 const empty = { meetings: [], events: [], announcements: [], registrations: [], attendance: [], minutes: [] }
 const path = '/meetings-events'
 const label = value => api.statusLabel(value)
+const views = [
+  ['calendar', 'Calendar', FiCalendar], ['meetings', 'Meetings', FiVideo], ['events', 'Events', FiFlag],
+  ['announcements', 'Announcements', FiBell], ['registrations', 'Registrations', FiUsers],
+]
 const dateTime = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 const time = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'
 const text = value => value == null || value === '' ? '—' : value
@@ -44,9 +49,10 @@ const audienceOptions = [
   ['STAFF', 'Non-Teaching Staff Only'],
 ]
 const columns = {
+  calendar: [['title', 'Activity'], ['activityType', 'Type'], ['start', 'Starts'], ['end', 'Ends'], ['venue', 'Venue'], ['status', 'Status']],
   meetings: [['title', 'Meeting Title'], ['start', 'Date & Time'], ['department', 'Department'], ['venue', 'Venue'], ['organizer', 'Organizer'], ['status', 'Status']],
   events: [['title', 'Event Name'], ['category', 'Category'], ['start', 'Date & Time'], ['venue', 'Venue'], ['places', 'Registrations / Capacity'], ['status', 'Status']],
-  announcements: [['title', 'Notice / Circular'], ['category', 'Category'], ['audienceLabel', 'Audience'], ['scheduleSummary', 'Schedule / Holiday'], ['priority', 'Priority'], ['status', 'Status'], ['readSummary', 'Reads']],
+  announcements: [['title', 'Notice / Circular'], ['category', 'Category'], ['audienceLabel', 'Audience'], ['scheduleSummary', 'Schedule / Holiday'], ['status', 'Status'], ['readSummary', 'Reads']],
   registrations: [['studentName', 'Participant Name'], ['participantCode', 'Student / Faculty ID'], ['eventTitle', 'Event'], ['department', 'Department'], ['registeredAt', 'Registration Date'], ['status', 'Status']],
 }
 
@@ -131,6 +137,9 @@ function Workspace({ academic }) {
       (!filters.to || start <= filters.to) && (!filters.eventId || String(row.eventId) === filters.eventId)
   }
   const activities = enriched.filter(matches).filter(row => row.kind !== 'announcement' || !['DRAFT', 'ARCHIVED'].includes(String(row.rawStatus || '').toUpperCase())).sort((a, b) => String(a.start).localeCompare(String(b.start)))
+  const days = tab === 'calendar' && view !== 'agenda' ? calendarDays(selectedDate, view) : []
+  const calendarExport = tab === 'calendar' ? activities.filter(item => overlapsDays(item, days[0] || selectedDate, days.at(-1)))
+    .map(item => ({ ...item, activityType: label(item.calendarTone || item.kind) })) : []
   const records = tab === 'registrations'
     ? registrations.filter(matches)
     : enriched.filter(matches).filter(row => row.kind === (tab === 'meetings' ? 'meeting' : tab === 'events' ? 'event' : 'announcement')).sort((a, b) => String(b.start || b.publishedOn || '').localeCompare(String(a.start || a.publishedOn || '')))
@@ -146,7 +155,6 @@ function Workspace({ academic }) {
         kind: 'announcement',
         form: {
           title: '',
-          referenceNo: '',
           category: isHolidayPreset ? 'Holiday' : 'General',
           examScheduleId: '',
           priority: isHolidayPreset ? 'High' : 'Medium',
@@ -197,7 +205,7 @@ function Workspace({ academic }) {
     const allowed = canAction(path, old ? 'edit' : 'create')
     if (!allowed) throw new Error('You do not have permission to save this record.')
     const ok = await mutate(() => api.saveMeetingEvent(kind, form, old, scope), { onError: error => { throw error } })
-    if (ok) { setEditor(null); setNotice(kind === 'announcement' ? 'Announcement saved & delivered to matching portals.' : 'Record saved.'); if (form.start || form.holidayDate) setSelectedDate((form.holidayDate || form.start).slice(0, 10)) }
+    if (ok) { setEditor(null); setNotice(kind === 'announcement' ? 'Announcement saved.' : 'Record saved.'); if (form.start || form.holidayDate) setSelectedDate((form.holidayDate || form.start).slice(0, 10)) }
   }
   const updateAnnouncementStatus = async (row, status) => {
     if (!canAction(path, 'edit')) return
@@ -248,32 +256,41 @@ function Workspace({ academic }) {
     <label>From<input type="date" value={filters.from} max={filters.to} onChange={event => changeFilter('from', event.target.value)} /></label>
     <label>To<input type="date" value={filters.to} min={filters.from} onChange={event => changeFilter('to', event.target.value)} /></label>
   </>
-  return <DashboardLayout><div className="meetings-workspace">
-    <PageHeader title="Meetings, Events & Announcements" subtitle="Schedule meetings, organize campus events, and publish college circulars & holidays to all portals." compactSummary={[
-      { label: 'Upcoming Meetings', value: upcoming('meeting') }, { label: 'Upcoming Events', value: upcoming('event') },
-      { label: 'Active Notices / Holidays', value: ready('announcements') ? (data.announcements || []).filter(row => row.status === 'Active' || row.isHoliday).length : '—' },
-      { label: 'Total Registrations', value: ready('registrations') ? registrations.length : '—' },
+  return <DashboardLayout><div className="campus-service campus-service--meetings meetings-workspace">
+    <CampusServiceHeader title="Meetings, Events & Announcements" icon={FiCalendar} metrics={[
+      ['Upcoming meetings', upcoming('meeting'), FiVideo], ['Upcoming events', upcoming('event'), FiFlag],
+      ['Active notices / holidays', ready('announcements') ? (data.announcements || []).filter(row => row.status === 'Active' || row.isHoliday).length : '—', FiBell],
+      ['Total registrations', ready('registrations') ? registrations.length : '—', FiUsers],
     ]} />
     <ScopedModuleNotice state={state} data={data} resource={resource} onRetry={reload} showRelated={false} />
     {notice && <p className="meetings-notice" role="status">{notice}</p>}
-    <nav className="meetings-tabs" aria-label="Workspace views">{['calendar', 'meetings', 'events', 'announcements', 'registrations'].map(item => <button key={item} aria-current={tab === item ? 'page' : undefined} onClick={() => { setTab(item); setPage(1); setFilters(current => ({ ...current, category: '', audience: '', status: '', eventId: '' })) }}>{label(item)}</button>)}</nav>
-    <section className="meetings-panel">
-      <FilterPanel className="meetings-filters" active={Object.entries(filters).some(([key, value]) => key !== 'query' && value)} onClear={() => { setFilters({ query: '', kind: '', category: '', audience: '', department: '', status: '', from: '', to: '', eventId: '' }); setPage(1) }}
+    <CampusServiceViews label="Workspace views" current={tab} views={views} onChange={item => {
+      setTab(item)
+      setPage(1)
+      setFilters(current => ({ ...current, category: '', audience: '', status: '', eventId: '' }))
+    }} />
+    <section className="meetings-panel" aria-label={label(tab)}>
+      <FilterPanel className={`meetings-filters${tab === 'calendar' ? ' meetings-filters--calendar' : ''}`} active={Object.entries(filters).some(([key, value]) => key !== 'query' && value)} onClear={() => { setFilters({ query: '', kind: '', category: '', audience: '', department: '', status: '', from: '', to: '', eventId: '' }); setPage(1) }}
         search={tab === 'calendar' ? <div className="meetings-calendar-nav">
-          <button aria-label="Previous period" onClick={() => setSelectedDate(shiftDate(selectedDate, view, -1))}><FiChevronLeft /></button>
-          <button aria-label="Next period" onClick={() => setSelectedDate(shiftDate(selectedDate, view, 1))}><FiChevronRight /></button>
-          <button onClick={() => setSelectedDate(localDay(new Date()))}>Today</button>
-          <strong>{new Date(`${selectedDate}T12:00`).toLocaleDateString([], { month: 'long', year: 'numeric' })}</strong>
+          <strong aria-live="polite">{new Date(`${selectedDate}T12:00`).toLocaleDateString([], { month: 'long', year: 'numeric' })}</strong>
+          <div className="meetings-period-actions">
+            <button aria-label="Previous period" onClick={() => setSelectedDate(shiftDate(selectedDate, view, -1))}><FiChevronLeft /></button>
+            <button aria-label="Next period" onClick={() => setSelectedDate(shiftDate(selectedDate, view, 1))}><FiChevronRight /></button>
+            <button onClick={() => setSelectedDate(localDay(new Date()))}>Today</button>
+          </div>
         </div> : <label className="meetings-search"><FiSearch aria-hidden="true" /><input aria-label="Search records" placeholder={tab === 'registrations' ? 'Search participant or event' : tab === 'announcements' ? 'Search notice title, circular no. or audience' : 'Search title, venue or organizer'} value={filters.query} onChange={event => changeFilter('query', event.target.value)} /></label>}
-        filters={filterFields} actions={<>
-          {tab === 'calendar' && <div className="meetings-tabs meetings-view" aria-label="Calendar view">{['month', 'week', 'agenda'].map(item => <button key={item} aria-pressed={view === item} onClick={() => setView(item)}>{label(item)}</button>)}</div>}
-          {canAction(path, 'export') && tab !== 'calendar' && <ExportMenu rows={records} columns={columns[tab].map(([key, name]) => ({ key, label: name }))} title={label(tab)} filename={tab} />}
+        filters={filterFields}
+        leadingActions={tab === 'calendar' && <div className="meetings-view" role="group" aria-label="Calendar view">{['month', 'week', 'agenda'].map(item => <button key={item} aria-pressed={view === item} onClick={() => setView(item)}>{label(item)}</button>)}</div>}
+        renderActions={(filterToggle, clearButton) => <div className="meetings-toolbar-actions" role="group" aria-label="Workspace actions">
+          {clearButton}
+          {filterToggle}
+          {canAction(path, 'export') && <ExportMenu rows={tab === 'calendar' ? calendarExport : records} columns={columns[tab].map(([key, name]) => ({ key, label: name }))} title={label(tab)} filename={tab} scope={tab === 'calendar' ? 'Current calendar view' : undefined} />}
           {tab === 'registrations'
             ? canAction(path, 'create') && <button className="meetings-primary" disabled={!ready('events')} onClick={() => create('registration')}><FiPlus /> Register Participant</button>
             : createMenu}
-        </>} />
-      {tab === 'calendar' ? <Calendar date={selectedDate} onDate={setSelectedDate} view={view} items={activities} onView={setDetail} /> : <>
-        <div className="meetings-table-scroll"><table className="meetings-table"><thead><tr>{columns[tab].map(([key, name]) => <th key={key} scope="col">{name}</th>)}<th scope="col">Actions</th></tr></thead>
+        </div>} />
+      {tab === 'calendar' ? <Calendar date={selectedDate} onDate={setSelectedDate} view={view} days={days} items={activities} onView={setDetail} /> : <>
+        {records.length ? <div className="meetings-table-scroll campus-service-scroll" tabIndex={0} role="region" aria-label={`${label(tab)} table`}><table className="meetings-table campus-service-table"><thead><tr>{columns[tab].map(([key, name]) => <th key={key} scope="col">{name}</th>)}<th scope="col">Actions</th></tr></thead>
           <tbody>{records.slice((Math.min(page, Math.max(1, Math.ceil(records.length / 10))) - 1) * 10, Math.min(page, Math.max(1, Math.ceil(records.length / 10))) * 10).map(row => <tr key={`${row.kind || 'reg'}-${row.id}`}>
             {columns[tab].map(([key]) => <td key={key}>{['start', 'registeredAt'].includes(key) ? <>{dateTime(row[key])}{key === 'start' && <small>Ends {dateTime(row.end)}</small>}</> : text(row[key])}</td>)}
             <td><div className="meetings-row-actions"><button onClick={() => setDetail(row)}>View</button>
@@ -293,18 +310,17 @@ function Workspace({ academic }) {
                 {row.kind === 'event' && <option value="registrations">Manage registrations</option>}
                 {row.kind === 'meeting' && canAction(path, 'create') && <option value="minutes">Add minutes</option>}
               </select></div></td>
-          </tr>)}{!records.length && <tr><td colSpan={columns[tab].length + 1} className="meetings-empty">{state.loading ? 'Loading records…' : ready(resource) ? 'No matching records.' : 'Records unavailable. Retry loading.'}</td></tr>}</tbody></table></div>
-        <footer className="meetings-pagination"><span>{ready(resource) ? `${records.length} records` : 'Records unavailable'}</span><TablePagination page={Math.min(page, Math.max(1, Math.ceil(records.length / 10)))} totalPages={Math.max(1, Math.ceil(records.length / 10))} onPageChange={setPage} /></footer>
+          </tr>)}</tbody></table></div> : <CampusServiceEmpty icon={views.find(([key]) => key === tab)[2]}
+          title={state.loading ? 'Loading records…' : !ready(resource) ? 'Records unavailable' : Object.values(filters).some(Boolean) ? 'No matching records' : `No ${label(tab).toLowerCase()} yet`} />}
+        {records.length > 0 && <footer className="meetings-pagination"><span>{records.length} records</span><TablePagination page={Math.min(page, Math.max(1, Math.ceil(records.length / 10)))} totalPages={Math.max(1, Math.ceil(records.length / 10))} onPageChange={setPage} /></footer>}
       </>}
     </section>
     {editor && <ActivityEditor editor={editor} departments={departments} rooms={rooms} academics={academics} people={people} events={data.events} registrations={registrations} lookupError={lookupError} busy={state.saving} onClose={() => setEditor(null)} onSave={save} scope={scope} />}
     {detail && <ViewDialog title={detail.title || detail.studentName || 'Registration'} className="meetings-dialog" showExport={false} onClose={() => setDetail(null)} footerActions={detail.kind && canAction(path, 'edit') && <button onClick={() => { edit(detail); setDetail(null) }}>Edit</button>}><dl className="meetings-details">
       {(detail.kind === 'announcement'
         ? [
-            ['Circular / Ref No.', detail.referenceNo],
             ['Category', detail.category],
             ['Target Audience', detail.audienceLabel || detail.targetAudience],
-            ['Priority', detail.priority],
             ['Publish Date & Time', dateTime(detail.publishedOn)],
             ['Valid Till', dateTime(detail.validTill)],
             ...(detail.holidayDate ? [['Holiday Date', `${formatDayLabel(detail.holidayDate)}${detail.holidayEndDate && detail.holidayEndDate !== detail.holidayDate ? ` to ${formatDayLabel(detail.holidayEndDate)}` : ''}`]] : []),
@@ -319,7 +335,10 @@ function Workspace({ academic }) {
           ]
         : detail.kind ? [['Date & Time', dateTime(detail.start)], ['Ends', dateTime(detail.end)], ['Category', detail.category], ['Department', detail.department], ['Venue', detail.venue], ['Organizer', detail.organizer], ['Status', detail.status], ['Agenda / Description', detail.agenda || detail.description]] : [['Participant', detail.studentName], ['Event', detail.eventTitle], ['Registered', dateTime(detail.registeredAt)], ['Status', detail.status]]).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{text(value)}</dd></div>)}
       {detail.kind === 'meeting' && data.minutes.filter(row => String(row.meetingId) === String(detail.id)).map(row => <div key={row.id}><dt>{row.title || 'Minutes'}</dt><dd>{row.minutes}</dd>{canAction(path, 'edit') && <button onClick={() => { setDetail(null); setEditor({ kind: 'minute', old: row, form: row }) }}>Edit minutes</button>}</div>)}
-    </dl>{detail.kind === 'announcement' && <AnnouncementPrintDocuments announcement={detail} />}</ViewDialog>}
+    </dl>{detail.kind === 'announcement' && <>
+      <AnnouncementPdfDownload id={detail.announcementId || detail.id} collegeId={collegeId} file={detail.pdfAttachment} />
+      <AnnouncementPrintDocuments announcement={detail} />
+    </>}</ViewDialog>}
     {confirmation && <ViewDialog title={confirmation._deleteAnnouncement ? 'Delete announcement' : confirmation.kind === 'announcement' ? 'Archive announcement' : 'Cancel record'} className="meetings-dialog" busy={state.saving} showExport={false} onClose={() => setConfirmation(null)} footerContent={<><button disabled={state.saving} onClick={() => setConfirmation(null)}>Keep record</button><button className="meetings-primary" disabled={state.saving} onClick={cancel}>{state.saving ? 'Saving…' : confirmation._deleteAnnouncement ? 'Delete' : confirmation.kind === 'announcement' ? 'Archive' : 'Confirm cancellation'}</button></>}><p>{confirmation._deleteAnnouncement ? `Permanently remove "${confirmation.title}" from all user portals?` : `${confirmation.kind === 'announcement' ? 'Archive' : 'Cancel'} ${confirmation.title || confirmation.studentName}?`}</p>{state.saveError && <p role="alert">{state.saveError}</p>}</ViewDialog>}
   </div></DashboardLayout>
 }
@@ -350,20 +369,49 @@ function shiftDate(value, view, amount) {
   return localDay(date)
 }
 
-function Calendar({ date, onDate, view, items, onView }) {
+function calendarDays(date, view) {
   const selected = new Date(`${date}T12:00`)
-  const start = new Date(selected)
-  if (view === 'month') start.setDate(1)
-  start.setDate(start.getDate() - start.getDay())
-  const days = Array.from({ length: view === 'week' ? 7 : 42 }, (_, index) => { const next = new Date(start); next.setDate(next.getDate() + index); return localDay(next) })
-  const forDay = day => items.filter(item => item.start?.slice(0, 10) <= day && (item.end || item.start)?.slice(0, 10) >= day)
-  const agenda = view === 'agenda' ? items.filter(item => (item.end || item.start)?.slice(0, 10) >= date) : forDay(date)
-  return <div className="meetings-calendar">
-    <div className="meetings-legend"><span className="meeting">● Meeting</span><span className="event">● Event</span><span className="holiday">● Holiday</span><span className="announcement">● Notice</span><span>Cancelled / archived items are muted</span></div>
-    {view !== 'agenda' && <div className="meetings-month">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <div className="meetings-weekday" key={day}>{day}</div>)}{days.map(day => <button key={day} aria-label={day} aria-pressed={day === date} className={`meetings-day${day.slice(0, 7) !== date.slice(0, 7) ? ' outside' : ''}`} onClick={() => onDate(day)}><strong>{Number(day.slice(-2))}</strong>{forDay(day).slice(0, 2).map(item => <span key={`${item.kind}-${item.id}`} title={item.title} className={`${item.calendarTone || item.kind}${isCancelled(item) ? ' cancelled' : ''}`}>{item.calendarTone === 'holiday' ? 'Holiday: ' : `${time(item.start)} `}{item.title}</span>)}{forDay(day).length > 2 && <small>+{forDay(day).length - 2} more</small>}</button>)}</div>}
-    <section className="meetings-agenda" aria-label="Daily agenda"><h2>{view === 'agenda' ? 'Upcoming activities' : selected.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
-      {agenda.map(item => <button key={`${item.kind}-${item.id}`} className={`meetings-agenda-item ${item.calendarTone || item.kind}${isCancelled(item) ? ' cancelled' : ''}`} onClick={() => onView(item)}><span>{item.calendarTone === 'holiday' ? 'Holiday' : view === 'agenda' ? dateTime(item.start) : time(item.start)}</span><strong>{item.title}</strong><span>{text(item.venue)}</span><span>{item.status}</span></button>)}
-      {!agenda.length && <p>No activities scheduled.</p>}
+  const firstDay = new Date(selected)
+  if (view === 'month') firstDay.setDate(1)
+  const offset = firstDay.getDay()
+  const daysInMonth = new Date(selected.getFullYear(), selected.getMonth() + 1, 0).getDate()
+  const cellCount = view === 'month' ? Math.ceil((offset + daysInMonth) / 7) * 7 : 7
+  return Array.from({ length: cellCount }, (_, index) => {
+    const cellDate = new Date(firstDay)
+    cellDate.setDate(firstDay.getDate() - offset + index)
+    return localDay(cellDate)
+  })
+}
+
+function overlapsDays(item, from, to) {
+  return (item.end || item.start || '').slice(0, 10) >= from && (!to || item.start?.slice(0, 10) <= to)
+}
+
+function Calendar({ date, onDate, view, days, items, onView }) {
+  const selected = new Date(`${date}T12:00`)
+  const today = localDay(new Date())
+  const agenda = items.filter(item => overlapsDays(item, date, view === 'agenda' ? undefined : date))
+  return <div className="meetings-calendar" data-view={view}>
+    {view !== 'agenda' && <>
+      <div className="meetings-legend"><span className="meeting">Meeting</span><span className="event">Event</span><span className="holiday">Holiday</span><span className="announcement">Notice</span></div>
+      <div className="meetings-month">
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <div className="meetings-weekday" key={day}>{day}</div>)}
+        {days.map(day => {
+          const activities = items.filter(item => overlapsDays(item, day, day))
+          return <button key={day} aria-label={day} aria-current={day === today ? 'date' : undefined} aria-pressed={day === date} className={`meetings-day${day.slice(0, 7) !== date.slice(0, 7) ? ' outside' : ''}`} onClick={() => onDate(day)}>
+            <strong>{Number(day.slice(-2))}</strong>
+            {activities.slice(0, 2).map(item => <span key={`${item.kind}-${item.id}`} title={item.title} className={`${item.calendarTone || item.kind}${isCancelled(item) ? ' cancelled' : ''}`}>{item.calendarTone === 'holiday' ? 'Holiday: ' : `${time(item.start)} `}{item.title}</span>)}
+            {activities.length > 2 && <small>+{activities.length - 2} more</small>}
+          </button>
+        })}
+      </div>
+    </>}
+    <section className="meetings-agenda" aria-label={view === 'agenda' ? 'Upcoming agenda' : 'Daily agenda'}>
+      <h2>{view === 'agenda' ? 'Upcoming activities' : selected.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+      <div className="meetings-agenda__body">
+        {agenda.map(item => <button key={`${item.kind}-${item.id}`} className={`meetings-agenda-item ${item.calendarTone || item.kind}${isCancelled(item) ? ' cancelled' : ''}`} onClick={() => onView(item)}><span>{item.calendarTone === 'holiday' ? 'Holiday' : view === 'agenda' ? dateTime(item.start) : time(item.start)}</span><strong>{item.title}</strong><span>{text(item.venue)}</span><span>{item.status}</span></button>)}
+        {!agenda.length && <CampusServiceEmpty icon={FiCalendar} title="No activities scheduled." />}
+      </div>
     </section>
   </div>
 }
@@ -376,9 +424,22 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
   const [validationIssues, setValidationIssues] = useState([])
   const [examSchedules, setExamSchedules] = useState({ loading: false, error: '', rows: [] })
   const [submitting, setSubmitting] = useState(false)
+  const [pdfError, setPdfError] = useState('')
   const busy = saving || submitting
   const lock = useRef(false)
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
+  const choosePdf = event => {
+    const file = event.target.files[0]
+    event.target.value = ''
+    if (!file) return
+    if (!/\.pdf$/i.test(file.name) || file.size < 12 || file.size > 5 * 1024 * 1024) {
+      setPdfError('Choose a PDF up to 5 MB.')
+      return
+    }
+    setPdfError('')
+    setForm(current => ({ ...current, pdfFile: file, removePdf: false }))
+  }
+  const attachedPdf = form.pdfFile || (!form.removePdf && old?.pdfAttachment)
   const isExamAnnouncement = kind === 'announcement' && form.category === 'Examination'
   useEffect(() => {
     if (!isExamAnnouncement) return undefined
@@ -414,7 +475,7 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
   const field = (key, name, attributes = {}) => <label>{name}<input {...attributes} value={form[key] ?? ''} onChange={event => set(key, event.target.value)} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `activity-${key}-error` : undefined} />{errors[key] && <small id={`activity-${key}-error`} role="alert">{errors[key]}</small>}</label>
   const submit = async event => {
     event.preventDefault()
-    if (lock.current) return
+    if (lock.current || pdfError) return
     const found = ['meeting', 'event', 'announcement'].includes(kind) ? validateActivity(form, kind) : {}
     if (isExamAnnouncement && !form.examScheduleId) found.examScheduleId = 'Select one active exam schedule session.'
     if (kind === 'registration' && registrations.some(row => String(row.eventId) === String(form.eventId) && !isCancelled(row) && (form.participantType === 'STUDENT' ? String(row.studentId) === String(form.studentId) : String(row.userId) === String(form.userId)))) found.participant = 'This participant is already registered.'
@@ -450,7 +511,7 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
       : kind === 'announcement'
         ? `${old ? 'Edit' : 'Publish'} Announcement / Holiday`
         : `${old ? 'Edit' : 'Create'} ${kind === 'event' ? 'Campus Event' : 'Meeting'}`
-  return <ViewDialog title={title} maxWidth="820px" className="meetings-dialog" busy={busy} showExport={false} onClose={onClose} footerContent={<><button disabled={busy} onClick={onClose}>Cancel</button><button className="meetings-primary" disabled={busy} type="submit" form="meeting-event-form">{busy ? 'Saving…' : old ? 'Save Changes' : kind === 'meeting' ? 'Save Meeting' : kind === 'event' ? 'Create Event' : kind === 'announcement' ? 'Publish Announcement' : 'Save'}</button></>}>
+  return <ViewDialog title={title} icon={kind === 'announcement' ? FiBell : FiCalendar} maxWidth="820px" className={`meetings-dialog${kind === 'announcement' ? ' meetings-dialog--announcement' : ''}`} busy={busy} showExport={false} onClose={onClose} footerContent={<><button disabled={busy} onClick={onClose}>Cancel</button><button className="meetings-primary" disabled={busy || Boolean(pdfError)} type="submit" form="meeting-event-form">{busy ? 'Saving…' : old ? 'Save Changes' : kind === 'meeting' ? 'Save Meeting' : kind === 'event' ? 'Create Event' : kind === 'announcement' ? 'Publish Announcement' : 'Save'}</button></>}>
     <form id="meeting-event-form" onSubmit={submit} className="meetings-form"><fieldset disabled={busy}>
       {['meeting', 'event'].includes(kind) && <>
         <div className="meetings-full">{field('title', `${kind === 'event' ? 'Event' : 'Meeting'} Title *`, { required: true, maxLength: kind === 'event' ? 200 : 250 })}</div>
@@ -477,21 +538,6 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
             holidayDate: next === 'Holiday' && !current.holidayDate ? (current.publishedOn || localNowMinute()).slice(0, 10) : current.holidayDate,
           }))
         }}>{announcementCategories.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
-        {isExamAnnouncement && <>
-          <label className="meetings-full">Examination Schedule Session *
-            <select value={form.examScheduleId || ''} onChange={event => set('examScheduleId', event.target.value)} required aria-invalid={Boolean(errors.examScheduleId)} aria-describedby={errors.examScheduleId ? 'activity-examScheduleId-error' : undefined}>
-              <option value="">{examSchedules.loading ? 'Loading exam schedules…' : 'Select one scheduled exam session'}</option>
-              {examSchedules.rows.map(row => <option key={row.examScheduleId} value={row.examScheduleId}>{row.label}</option>)}
-            </select>
-            {errors.examScheduleId && <small id="activity-examScheduleId-error" role="alert">{errors.examScheduleId}</small>}
-            {examSchedules.error && <small className="meetings-error" role="alert">{examSchedules.error}</small>}
-            {!examSchedules.loading && !examSchedules.error && examSchedules.rows.length === 0 && <small>No active exam schedule sessions are available for this academic year.</small>}
-          </label>
-          <label>Circular / Reference No.
-            <input value={form.referenceNo || (old ? 'Assigned when first saved as Examination' : 'Assigned when published')} readOnly />
-            <small>Generated per college and academic year when saved; the reference stays fixed when edited.</small>
-          </label>
-        </>}
         <label>Target Audience *<select value={form.targetAudience || 'ALL'} onChange={event => {
           const aud = event.target.value
           setForm(current => ({
@@ -501,8 +547,34 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
             ...(aud === 'STUDENTS' ? { departmentId: '' } : {}),
           }))
         }}>{audienceOptions.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}</select></label>
-        <label>Priority<select value={form.priority || 'Medium'} onChange={event => set('priority', event.target.value)}>{['High', 'Medium', 'Low'].map(item => <option key={item} value={item}>{item}</option>)}</select></label>
-        {!isExamAnnouncement && field('referenceNo', 'Circular / Reference No.', { maxLength: 80, placeholder: 'e.g. CIR/2026-27/014' })}
+        {isExamAnnouncement && <label className="meetings-full">Examination Schedule Session *
+          <select value={form.examScheduleId || ''} onChange={event => set('examScheduleId', event.target.value)} required aria-invalid={Boolean(errors.examScheduleId)} aria-describedby={errors.examScheduleId ? 'activity-examScheduleId-error' : undefined}>
+            <option value="">{examSchedules.loading ? 'Loading exam schedules…' : 'Select one scheduled exam session'}</option>
+            {examSchedules.rows.map(row => <option key={row.examScheduleId} value={row.examScheduleId}>{row.label}</option>)}
+          </select>
+          {errors.examScheduleId && <small id="activity-examScheduleId-error" role="alert">{errors.examScheduleId}</small>}
+          {examSchedules.error && <small className="meetings-error" role="alert">{examSchedules.error}</small>}
+          {!examSchedules.loading && !examSchedules.error && examSchedules.rows.length === 0 && <small>No active exam schedule sessions are available for this academic year.</small>}
+        </label>}
+        <div className="meetings-full meetings-pdf">
+          <div className="meetings-pdf__details"><FiFileText aria-hidden="true" /><div>
+            <strong>{attachedPdf ? attachedPdf.name || attachedPdf.fileName : 'PDF attachment'}</strong>
+            <span id="announcement-pdf-hint">{form.pdfFile ? 'Ready to upload' : attachedPdf ? 'Attached PDF' : form.removePdf ? 'PDF will be removed when you save' : 'Optional · One PDF up to 5 MB'}</span>
+          </div></div>
+          <div className="meetings-pdf__actions">
+            <label className="meetings-pdf__picker">
+              <input type="file" aria-label={attachedPdf ? 'Replace PDF' : 'Choose PDF'} aria-describedby={`announcement-pdf-hint${pdfError ? ' announcement-pdf-error' : ''}`} aria-invalid={Boolean(pdfError)} accept=".pdf,application/pdf" disabled={busy} onChange={choosePdf} />
+              <span aria-hidden="true"><FiUpload /> {attachedPdf ? 'Replace PDF' : 'Choose PDF'}</span>
+            </label>
+            {attachedPdf && <button type="button" disabled={busy} onClick={() => {
+              setPdfError('')
+              setForm(current => ({ ...current, pdfFile: null, removePdf: !current.pdfFile && Boolean(old?.pdfAttachment) }))
+            }}>{form.pdfFile ? 'Clear selection' : 'Remove PDF'}</button>}
+            {form.removePdf && <button type="button" disabled={busy} onClick={() => { setPdfError(''); set('removePdf', false) }}>Undo removal</button>}
+            {pdfError && <button type="button" disabled={busy} onClick={() => setPdfError('')}>Dismiss file error</button>}
+          </div>
+          {pdfError && <small id="announcement-pdf-error" role="alert">{pdfError}</small>}
+        </div>
         <div>
           {field('publishedOn', 'Publish Date & Time *', { type: 'datetime-local', required: true })}
           <div className="meetings-preset-row">

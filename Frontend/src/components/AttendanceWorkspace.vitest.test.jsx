@@ -98,6 +98,32 @@ test('keeps unsaved marks when a session change or close is canceled', async () 
  expect(attendanceService.recordAttendance).not.toHaveBeenCalled()
 })
 
+test('marks missing students in a completed session while preserving saved marks', async () => {
+ const date = row.date
+ attendanceService.getSessions.mockResolvedValue([{ ...row, facultyId: 9 }])
+ attendanceService.getSessionStudents.mockResolvedValue([
+  { studentId: 11, attendanceDetailId: 50, name: 'Asha', status: 'Present' },
+  { studentId: 12, name: 'Bina', status: 'Unmarked' },
+ ])
+ attendanceService.recordAttendance.mockResolvedValue({ attendanceSessionId: 41 })
+ mount('/student-management/attendance/take')
+ const editor = within(await screen.findByRole('dialog', { name: 'Record Student Attendance' }))
+ for (const [name, value] of [['branch','3'], ['semester','4'], ['section','5'], ['subject','6'], ['faculty','9']]) {
+  fireEvent.change(editor.getByLabelText('Attendance ' + name), { target: { value } })
+ }
+ fireEvent.change(editor.getByLabelText(/^Session Date/), { target: { value: date } })
+ const missing = within(await editor.findByRole('radiogroup', { name: 'Bina' }))
+ expect(editor.queryByRole('radiogroup', { name: 'Asha' })).toBeNull()
+ fireEvent.click(missing.getByRole('radio', { name: 'Absent' }))
+ fireEvent.click(editor.getByRole('button', { name: 'Save Attendance' }))
+ const review = within(await screen.findByRole('dialog', { name: 'Review Attendance' }))
+ fireEvent.click(review.getByRole('button', { name: 'Confirm & Save' }))
+ await waitFor(() => expect(attendanceService.recordAttendance).toHaveBeenCalledWith(expect.objectContaining({
+  resumeSessionId: 41,
+  records: [expect.objectContaining({ studentId: 11, status: 'Present' }), expect.objectContaining({ studentId: 12, status: 'Absent' })],
+ })))
+})
+
 test('daily report groups actual sessions and student export uses the selected identity',async()=>{
  mount();await screen.findByRole('button',{name:'View session details'});fireEvent.click(screen.getByRole('button',{name:'Attendance Reports',exact:true}));fireEvent.click(screen.getByRole('tab',{name:'Daily'}));await screen.findByRole('option',{name:'2026-11-05'});fireEvent.click(screen.getByRole('tab',{name:'Student Report'}));await screen.findByRole('option',{name:/Asha/});fireEvent.change(screen.getByLabelText('Student'),{target:{value:'11'}});expect(screen.getByLabelText('Attendance Report export').textContent).toContain('Asha');expect(screen.getByLabelText('Attendance Report export').textContent).not.toContain('Bina')
 })

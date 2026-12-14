@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FiBell, FiCheckCircle, FiClock, FiFileText, FiPaperclip, FiRefreshCw, FiSearch } from 'react-icons/fi'
 import { announcementsApi } from '../../api/apiEndpoints.js'
+import AnnouncementPdfDownload from '../../components/AnnouncementPdfDownload'
 import { getAccessToken } from '../../auth/auth.js'
 import { TableActionButton, TableActionsGroup } from '../../components/TableActionButton.jsx'
 import { PortalDialog } from '../../components/portals/PortalUI.jsx'
@@ -188,7 +189,8 @@ export default function FacultyAnnouncementsPage() {
           const href = attachmentHref(file), name = file.fileName || file.originalName || file.name || 'Attachment'
           return <article key={file.attachmentId ?? file.id ?? index}><FiFileText aria-hidden="true" /><span>{name}</span>{href ? <a href={href} target="_blank" rel="noreferrer">Open attachment</a> : <small>Attachment link unavailable</small>}</article>
         })}</section>}
-        {!detailBusy && fileList(selected).length === 0 && <p className="fw-announcement-no-files">No attachments for this announcement.</p>}
+        {!detailBusy && <AnnouncementPdfDownload id={selected.announcementId ?? selected.id} collegeId={selected.collegeId} file={selected.pdfAttachment} />}
+        {!detailBusy && !selected.pdfAttachment && fileList(selected).length === 0 && <p className="fw-announcement-no-files">No attachments for this announcement.</p>}
       </div>
     </PortalDialog>}
   </div>

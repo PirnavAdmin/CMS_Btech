@@ -1141,6 +1141,11 @@
   box-shadow: none;
 }
 #root .portal-shell .fa-register .fa-toggle-btn .toggle-icon { flex-shrink: 0; width: 13px; height: 13px; font-size: 13px; }
+#root .portal-shell .fa-register .fa-toggle-btn--centered {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc(50% - 2.5px);
+}
 #root .portal-shell .fa-register td:has(> .fa-segmented-toggle) { overflow: visible; min-width: 200px; }
 #root .portal-shell .fa-register .fa-table { min-width: 730px; }
 #root .portal-shell .fa-register .fa-table-scroll { overflow-x: auto; }

@@ -13,6 +13,7 @@ import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../au
 import { collegeLogoValue } from '../utils/collegeLogo'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import { useAcademic } from '../context/AcademicContext'
+import { COLLEGE_BRANDING_EVENT, readCollegeBranding } from '../utils/collegeBranding'
 import './Sidebar.css'
 
 function PlatformBrandMark({ platformMode }) {
@@ -38,6 +39,18 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
   const collegeCode = selectedCollege?.collegeCode || selectedCollege?.code || selectedCollege?.CollegeCode || ''
   const collegeLogoUrl = getCollegeLogoUrl(selectedCollegeId, collegeLogoValue(selectedCollege), [collegeCode, collegeName])
   const collegeInitial = collegeName.trim().charAt(0).toUpperCase() || 'C'
+  const [customBranding, setCustomBranding] = useState(() => readCollegeBranding(selectedCollegeId, collegeName))
+
+  useEffect(() => {
+    setCustomBranding(readCollegeBranding(selectedCollegeId, collegeName))
+    const refresh = () => setCustomBranding(readCollegeBranding(selectedCollegeId, collegeName))
+    window.addEventListener(COLLEGE_BRANDING_EVENT, refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener(COLLEGE_BRANDING_EVENT, refresh)
+      window.removeEventListener('storage', refresh)
+    }
+  }, [selectedCollegeId, collegeName])
 
 
   useEffect(() => {
@@ -89,16 +102,45 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
     <button className={`sidebar-scrim ${open ? 'is-visible' : ''}`} onClick={onClose} aria-label="Close navigation" tabIndex={open ? 0 : -1} />
     <aside id="primary-navigation" className={`sidebar sidebar--module-icons ${platformMode ? 'sidebar--platform' : ''} ${open ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`} aria-label="Primary navigation">
       <div className="sidebar-brand">
-        <span className="sidebar-brand__mark" aria-hidden="true">
+        <span
+          className="sidebar-brand__mark"
+          aria-hidden="true"
+          style={showCollegeBrand && customBranding.logoSize ? { width: `${customBranding.logoSize}px`, height: `${customBranding.logoSize}px` } : undefined}
+        >
           {showCollegeBrand
-            ? collegeBrandLogo
-              ? <img src={collegeBrandLogo} alt="" onError={() => setCollegeBrandLogo('')} />
+            ? (customBranding.logoDataUrl || collegeBrandLogo)
+              ? <img src={customBranding.logoDataUrl || collegeBrandLogo} alt="" onError={() => setCollegeBrandLogo('')} />
               : <b className="sidebar-brand__initial">{collegeInitial}</b>
             : <PlatformBrandMark platformMode={platformMode} />}
         </span>
         <div className="sidebar-brand__copy">
-          <strong title={showCollegeBrand ? collegeName : 'Pirnav Group of Institutions'}>{showCollegeBrand ? collegeName : 'Pirnav'}</strong>
-          <span>{t(showCollegeBrand ? 'College Administration' : 'Group of Institutions')}</span>
+          <strong
+            title={showCollegeBrand ? (customBranding.firstLineText || collegeName) : 'Pirnav Group of Institutions'}
+            style={showCollegeBrand ? { color: customBranding.firstLineColor, fontSize: `${customBranding.firstLineSize}px`, fontWeight: customBranding.firstLineWeight, textAlign: customBranding.firstLineAlign } : undefined}
+          >
+            {showCollegeBrand ? (customBranding.firstLineText || collegeName) : 'Pirnav'}
+          </strong>
+          {(showCollegeBrand ? customBranding.secondLineText : true) && (
+            <span
+              style={showCollegeBrand ? { color: customBranding.secondLineColor, fontSize: `${customBranding.secondLineSize}px`, fontWeight: customBranding.secondLineWeight, textAlign: customBranding.secondLineAlign } : undefined}
+            >
+              {showCollegeBrand ? customBranding.secondLineText : t('Group of Institutions')}
+            </span>
+          )}
+          {showCollegeBrand && customBranding.taglineText && (
+            <span
+              style={{
+                color: customBranding.taglineColor,
+                fontSize: `${customBranding.taglineSize}px`,
+                fontWeight: customBranding.taglineWeight,
+                textAlign: customBranding.taglineAlign,
+                display: 'block',
+                lineHeight: 1.2,
+              }}
+            >
+              {customBranding.taglineText}
+            </span>
+          )}
         </div>
         <button className="sidebar-collapse" onClick={onToggleCollapse} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'}>{collapsed ? <FiChevronRight /> : <FiChevronLeft />}</button>
         <button className="sidebar-close" onClick={onClose} aria-label="Close navigation"><FiX /></button>

@@ -184,6 +184,26 @@ describe('campus screens with institutional data',()=>{
     await screen.findAllByText('Institutional Book')
     expect(screen.queryByRole('alert')).toBeNull()
   })
+  it('keeps library catalog filters applied when the compact toolbar is collapsed', async () => {
+    const books = [
+      { book_id: 2, college_id: 1, title: 'Available Book', total_copies: 2, available_copies: 1 },
+      { book_id: 3, college_id: 1, title: 'Checked-out Book', total_copies: 1, available_copies: 0 },
+    ]
+    transport.mockImplementation(url => Promise.resolve(response(urlPath(url) === '/api/v1/library/books' ? books : [])))
+    render(<MemoryRouter><LibraryWorkspace /></MemoryRouter>)
+    await screen.findByText('Available Book')
+    const toggle = screen.getByRole('button', { name: 'Filters' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByLabelText('Availability')).toBeNull()
+    fireEvent.click(toggle)
+    fireEvent.change(screen.getByLabelText('Availability'), { target: { value: 'available' } })
+    expect(screen.queryByText('Checked-out Book')).toBeNull()
+    fireEvent.click(toggle)
+    expect(screen.queryByLabelText('Availability')).toBeNull()
+    expect(screen.queryByText('Checked-out Book')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }))
+    expect(screen.getByText('Checked-out Book')).toBeTruthy()
+  })
   it('loads recruitment drives with server status and related company',async()=>{
     transport.mockImplementation(url=>Promise.resolve(response(urlPath(url)==='/api/v1/placements/companies'?[{companyId:2,collegeId:1,companyName:'Example Employer',status:'Active'}]:urlPath(url)==='/api/v1/placements/drives'?[{driveId:3,companyId:2,collegeId:1,academicYearId:10,driveName:'Graduate Drive',jobTitle:'Engineer',driveStartAt:'2026-11-05',driveStatus:'DRAFT'}]:[])))
     render(<MemoryRouter><PlacementWorkspace /></MemoryRouter>)
@@ -198,6 +218,88 @@ describe('campus screens with institutional data',()=>{
     fireEvent.click(screen.getByRole('button',{name:/^Meetings/}))
     await screen.findAllByText('Institutional Council')
     expect(screen.queryByText('Local draft')).toBeNull()
+  })
+  it('shows only the weeks needed for each calendar month and keeps view controls working', async () => {
+    vi.setSystemTime(new Date(2026, 11, 14, 12))
+    try {
+      transport.mockImplementation(url => Promise.resolve(response(urlPath(url) === '/api/v1/meetings' ? [
+        { meetingId: 7, collegeId: 1, title: 'Calendar meeting', meetingDate: '2026-12-14', startTime: '09:00:00', endTime: '10:00:00', status: 'SCHEDULED' },
+      ] : [])))
+      render(<MemoryRouter><MeetingsEventsWorkspace /></MemoryRouter>)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Create' }).disabled).toBe(false))
+      const actions = within(screen.getByRole('group', { name: 'Workspace actions' }))
+      expect(actions.getByRole('button', { name: 'Filters' })).toBeTruthy()
+      expect(actions.getByRole('button', { name: 'Create' })).toBeTruthy()
+      const exportButton = actions.getByRole('button', { name: 'Export Calendar' })
+      expect(exportButton.disabled).toBe(false)
+      const days = () => screen.getAllByRole('button', { name: /^\d{4}-\d{2}-\d{2}$/ })
+      expect(days()).toHaveLength(35)
+      expect(screen.getByRole('button', { name: '2026-12-14', current: 'date', pressed: true })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Next period' }))
+      expect(days()).toHaveLength(42)
+      expect(exportButton.disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+      expect(days()).toHaveLength(7)
+      fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
+      expect(screen.getByRole('heading', { name: 'Upcoming activities' })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: '2026-12-14' })).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('publishes an announcement with one validated PDF and supports removing it', async () => {
+    let saved
+    transport.mockImplementation((url, options) => {
+      const endpoint = urlPath(url)
+      if (endpoint === '/api/v1/announcements/manage/with-pdf') {
+        const payload = JSON.parse(options.body.get('payload'))
+        const file = options.body.get('pdf')
+        saved = { ...payload, announcementId: 9, pdfAttachment: { fileName: file.name, sizeBytes: file.size } }
+        return Promise.resolve(response(saved))
+      }
+      if (endpoint === '/api/v1/announcements/manage/9' && options.method === 'PUT') {
+        if (JSON.parse(options.body).removePdf) saved = { ...saved, pdfAttachment: null }
+        return Promise.resolve(response(saved))
+      }
+      return Promise.resolve(response(endpoint === '/api/v1/announcements/manage' && saved ? [saved] : []))
+    })
+    render(<MemoryRouter><MeetingsEventsWorkspace /></MemoryRouter>)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create' }).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Announcements' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Announcement', exact: true }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.queryByLabelText('Priority')).toBeNull()
+    expect(dialog.queryByLabelText('Circular / Reference No.')).toBeNull()
+    fireEvent.change(dialog.getByLabelText('Announcement / Holiday Title *'), { target: { value: 'Campus update' } })
+    fireEvent.change(dialog.getByLabelText('Circular / Announcement Message *'), { target: { value: 'Read the attached update.' } })
+
+    const publish = dialog.getByRole('button', { name: 'Publish Announcement' })
+    const input = dialog.getByLabelText('Choose PDF')
+    fireEvent.change(input, { target: { files: [new File(['not a PDF'], 'notice.txt')] } })
+    expect(dialog.getByRole('alert').textContent).toContain('Choose a PDF')
+    expect(publish.disabled).toBe(true)
+
+    fireEvent.change(input, { target: { files: [new File(['%PDF-1.7\n%%EOF'], 'notice.pdf', { type: 'application/pdf' })] } })
+    expect(dialog.getByText('notice.pdf')).toBeTruthy()
+    expect(publish.disabled).toBe(false)
+    fireEvent.click(publish)
+    await screen.findByText('Campus update')
+    const [, request] = transport.mock.calls.find(([url]) => urlPath(url).endsWith('/with-pdf'))
+    expect(request.method).toBe('POST')
+    expect(request.headers).toBeUndefined()
+    expect(request.body.get('pdf').name).toBe('notice.pdf')
+    fireEvent.click(screen.getByRole('button', { name: 'View', exact: true }))
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Edit' }))
+    const editDialog = within(screen.getByRole('dialog', { name: 'Edit Announcement / Holiday' }))
+    fireEvent.click(editDialog.getByRole('button', { name: 'Remove PDF' }))
+    expect(editDialog.getByText('PDF will be removed when you save')).toBeTruthy()
+    fireEvent.click(editDialog.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'View', exact: true }))
+    expect(screen.queryByRole('button', { name: 'Download PDF' })).toBeNull()
   })
   it('saves restored meeting schedule fields and refreshes the saved list', async () => {
     let created = false

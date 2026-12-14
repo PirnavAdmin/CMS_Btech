@@ -14,7 +14,7 @@ export function summarizeMarks(students) {
 }
 
 export default function AttendanceRoster({
-  students, summary, selected, sessionStatus, missingSessionDetails, busy, dirty, onSelect, onMark, onBulkMark, onReset,
+  students, summary, selected, sessionStatus, completingMissingMarks, missingSessionDetails, busy, dirty, onSelect, onMark, onBulkMark, onReset,
 }) {
   const locked = Boolean(sessionStatus)
   const canMark = !busy && !locked
@@ -34,6 +34,7 @@ export default function AttendanceRoster({
       </div>)}
     </div>
     {locked ? <p className="attendance-record-hint" role="status">This session is {sessionStatus.toLowerCase()}. Saved marks are read-only.</p>
+      : completingMissingMarks ? <p className="attendance-record-hint" role="status">Mark the remaining students. Previously saved marks are read-only.</p>
       : missingSessionDetails ? <p className="attendance-record-hint" role="status">Choose {missingSessionDetails} before saving. You can mark students now.</p> : null}
     {!locked && <div className="attendance-record-tools" role="group" aria-label="Bulk attendance actions">
       <div className="attendance-record-tool-group">
