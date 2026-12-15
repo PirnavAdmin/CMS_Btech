@@ -72,7 +72,7 @@ export function subjectRequirements(sources, scope, overrides = {}) {
     const counts = [...new Set(allocations.map(row => Number(row.periodsPerWeek)).filter(value => Number.isInteger(value) && value > 0))]
     const explicit = overrides[key(subject.id)] || {}
     const count = explicit.periodsPerWeek !== undefined && explicit.periodsPerWeek !== '' ? Number(explicit.periodsPerWeek) : counts.length === 1 ? counts[0] : 0
-    const blockSize = explicit.blockSize !== undefined && explicit.blockSize !== '' ? Number(explicit.blockSize) : isLabSubject(subject) ? 2 : 1
+    const blockSize = isLabSubject(subject) ? 2 : explicit.blockSize !== undefined && explicit.blockSize !== '' ? Number(explicit.blockSize) : 1
     return { subject, faculty: eligibleFaculty(sources.faculty, sources.allocations, subject.id, scope), periodsPerWeek: count, blockSize, source: explicit.periodsPerWeek !== undefined && explicit.periodsPerWeek !== '' ? 'Planning setting' : counts.length === 1 ? 'Faculty allocation' : 'Not configured' }
   })
 }

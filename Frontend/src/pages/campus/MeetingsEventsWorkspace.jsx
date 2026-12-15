@@ -486,7 +486,7 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
       if (kind === 'meeting' || kind === 'event') {
         const result = api.unwrap(await api.call('meeting-event-validation/schedules/validate', { method: 'POST', body: { collegeId: Number(scope.collegeId), title: form.title, startAt: form.start, endAt: form.end, classroomId: form.roomId ? Number(form.roomId) : null, excludeMeetingId: kind === 'meeting' && old ? Number(old.id) : null, excludeEventId: kind === 'event' && old ? Number(old.id) : null } }))
         if (result?.isValid === false) {
-          const failed = (result.issues || []).filter(item => item.severity?.toUpperCase() === 'ERROR')
+          const failed = (result.issues || []).filter(item => String(item.severity || '').toUpperCase() !== 'WARNING')
           const scheduleIssue = failed.find(item => item.code === 'SCHEDULE_INPUT')
           if (scheduleIssue) setErrors(current => ({ ...current, end: scheduleIssue.message }))
           setValidationIssues(failed.filter(item => item.code !== 'SCHEDULE_INPUT'))

@@ -11,13 +11,18 @@ import { resetAdmissionAcademicDependents } from '../utils/admissionAcademicMapp
 import { calculateCompletion, completionSchemas } from '../utils/recordCompletion'
 import StudentDocumentActions from './StudentDocumentActions'
 import { studentDocumentApi } from '../api/apiEndpoints'
-const state = vi.hoisted(() => ({ edit: true, rows: [] }))
+const state = vi.hoisted(() => ({
+  edit: true,
+  rows: [],
+  college: { name: 'Engineering College' },
+  academicYear: { name: '2026-2027' },
+}))
 vi.mock('../layouts/DashboardLayout', () => ({ default: ({ children }) => children }))
 vi.mock('../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: () => state.edit }) }))
-vi.mock('../context/AcademicContext', () => ({ useAcademic: () => ({ selectedCollegeId: '7', selectedCollege: { name: 'Engineering College' }, selectedAcademicYearId: '2', selectedAcademicYear: { name: '2026-2027' } }) }))
+vi.mock('../context/AcademicContext', () => ({ useAcademic: () => ({ selectedCollegeId: '7', selectedCollege: state.college, selectedAcademicYearId: '2', selectedAcademicYear: state.academicYear }) }))
 vi.mock('../hooks/useCollegeState', async () => { const { useState } = await import('react'); return { default: useState } })
 vi.mock('../hooks/useToastState', async () => { const { useState } = await import('react'); return { default: useState } })
-vi.mock('../utils/exportProvenance', () => ({ isApiResult: () => true }))
+vi.mock('../utils/exportProvenance', async original => ({ ...await original(), isApiResult: () => true }))
 vi.mock('../components/ExportMenu', () => ({ default: () => <button>Export</button>, PrintDetailsButton: () => null }))
 vi.mock('../components/SearchableSelect', () => ({ ProjectSelect: props => <select {...props} /> }))
 vi.mock('../auth/collegeApi', async original => ({ ...await original(), getColleges: vi.fn(async () => []), getSemesters: vi.fn(async () => []) }))
@@ -66,7 +71,7 @@ test('admission directory searches, sorts and reports API failures with retry', 
   mount(); await screen.findByText('Directory unavailable'); fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   await screen.findByRole('button', { name: /View details for Student 1/ })
   fireEvent.change(screen.getByPlaceholderText(/Search name/), { target: { value: 'no match' } })
-  expect(screen.getByText('No admission applications found')).toBeTruthy()
+  expect(screen.getByText('No admission applications match your current search query or filter selection.')).toBeTruthy()
 })
 test('read-only directory hides create, edit and approval actions', async () => {
   state.edit = false; state.rows = [record(1, 'SUBMITTED')]; mount()
@@ -81,7 +86,7 @@ test('direct admission detail links open a cancellable shared dialog above the l
   expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.getByRole('button', { name: /View details for/ })).toBeTruthy()
 })
 test('new admission validates required personal fields before creation', async () => {
-  mount('/student-management/admissions/new'); fireEvent.click(await screen.findByRole('button', { name: /Save & Continue/ }))
+  mount('/student-management/admissions/new'); fireEvent.click(await screen.findByRole('button', { name: /Continue/ }))
   await waitFor(() => expect(screen.getAllByText('This field is required.').length).toBeGreaterThan(0))
   expect(studentAdmissionApi.create).not.toHaveBeenCalled()
 })
@@ -89,7 +94,7 @@ test('loaded personal values persist while navigating backward and forward', asy
   mount('/student-management/admissions/1/edit')
   const first = await screen.findByLabelText(/First Name/)
   await waitFor(() => expect(first.value).toBe('Student 1'))
-  fireEvent.change(first, { target: { value: 'Updated' } }); fireEvent.click(screen.getByRole('button', { name: /Save & Continue/ }))
+  fireEvent.change(first, { target: { value: 'Updated' } }); fireEvent.click(screen.getByRole('button', { name: /Continue/ }))
   await screen.findByText('Academic Enrollment'); fireEvent.click(screen.getByRole('button', { name: 'Go to previous admission step' }))
   expect(screen.getByLabelText(/First Name/).value).toBe('Updated')
   expect(studentAdmissionApi.create).not.toHaveBeenCalled()
@@ -127,7 +132,7 @@ test('approval transitions require permissions and a reviewable backend status',
 })
 test('student directory opens details without dropping the directory and closes cleanly', async () => {
   state.rows = [record(1,'APPROVED')]; mount('/student-management/profiles')
-  fireEvent.click(await screen.findByRole('button', { name: /View profile for Student 1/ }))
+  fireEvent.click((await screen.findAllByRole('button', { name: /View profile for Student 1/ }))[0])
   const dialog = await screen.findByRole('dialog', { name: 'Student Details' })
   expect(screen.getByRole('region', { name: 'Student directory' })).toBeTruthy()
   fireEvent(dialog, new Event('cancel', { cancelable: true })); expect(screen.queryByRole('dialog')).toBeNull()
@@ -140,7 +145,8 @@ test('student profile edit excludes completion validators and keeps cancel/save 
 
   const missingCourse = calculateCompletion(completionSchemas.studentProfile, profile)
     .sections.flatMap(section => section.missing).find(field => field.key === 'courseId')
-  expect(missingCourse.validate).toBeTypeOf('function')
+  expect(completionSchemas.studentProfile[1].fields.find(field => field.key === 'courseId').validate).toBeTypeOf('function')
+  expect(missingCourse).not.toHaveProperty('validate')
 
   mount('/student-management/profiles')
   fireEvent.click(await screen.findByRole('button', { name: 'Edit student profile' }))
@@ -174,12 +180,12 @@ test('student profile edit excludes completion validators and keeps cancel/save 
   await screen.findByRole('button', { name: 'Edit student profile' })
 })
 
-test('parent changes clear invalid semester and section placement without altering personal values', () => {
+test('course changes clear invalid branch, semester and section placement without altering personal values', () => {
   const previous = record()
   previous.academic = { ...previous.academic, departmentId: 5, semesterId: 6, sectionId: 9 }
-  const next = { ...previous, academic: { ...previous.academic, departmentId: 8 } }
-  const result = resetAdmissionAcademicDependents(next, previous, 'academic.departmentId')
-  expect(result.academic).toMatchObject({ courseId: '', branchId: '', semesterId: '', sectionId: '' })
+  const next = { ...previous, academic: { ...previous.academic, courseId: 8 } }
+  const result = resetAdmissionAcademicDependents(next, previous, 'academic.courseId')
+  expect(result.academic).toMatchObject({ courseId: 8, branchId: '', semesterId: '', sectionId: '' })
   expect(result.personal).toBe(previous.personal)
 })
 
@@ -201,7 +207,7 @@ test('reviewable admissions expose confirmation and call the existing approval A
 
 test('no configured fee structure is an unavailable state instead of fabricated amounts', async () => {
   state.rows = [record(1,'APPROVED')]; mount('/student-management/profiles')
-  fireEvent.click(await screen.findByRole('button', { name: /View profile for/ }))
+  fireEvent.click((await screen.findAllByRole('button', { name: /View profile for/ }))[0])
   const dialog = await screen.findByRole('dialog', { name: 'Student Details' })
   await waitFor(() => expect(within(dialog).queryByText('Loading complete student details...')).toBeNull())
   fireEvent.click(within(dialog).getByRole('button', { name: 'Fees' }))
@@ -213,7 +219,7 @@ test('fee API failure is shown explicitly on the student fee tab', async () => {
   state.rows = [record(1,'APPROVED')]
   studentFeeApi.getSummary.mockRejectedValue(new Error('Fees offline'))
   mount('/student-management/profiles')
-  fireEvent.click(await screen.findByRole('button', { name: /View profile for/ }))
+  fireEvent.click((await screen.findAllByRole('button', { name: /View profile for/ }))[0])
   const dialog = await screen.findByRole('dialog', { name: 'Student Details' })
   await waitFor(() => expect(within(dialog).queryByText('Loading complete student details...')).toBeNull())
   fireEvent.click(within(dialog).getByRole('button', { name: 'Fees' }))

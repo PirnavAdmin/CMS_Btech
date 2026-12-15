@@ -72,7 +72,7 @@ test('the header opens a single authorized institution and shows the campus pick
   expect(institution.disabled).toBe(false)
   expect(header.queryByRole('button', { name: 'Change campus' })).toBeNull()
   fireEvent.click(institution)
-  fireEvent.click(screen.getByRole('option', { name: 'College A' }))
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'College A' }))
   expect(access.apply).not.toHaveBeenCalled()
 
   rerender(<Harness withHeader overrides={{ ...overrides, activeCampuses: [{ id: '3', name: 'Main Campus' }] }} />)

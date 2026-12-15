@@ -26,7 +26,7 @@ test('college names and codes do not prefix employee IDs', () => {
 })
 
 test('create supplies the legacy API reference without accepting editable identifiers', () => {
-  const member = { collegeId: 2, departmentId: 3, fullName: 'Test Faculty', email: 'faculty@example.test', mobile: '9999999999', facultyCode: 'FAC999', employeeId: 'EMP999999' }
+  const member = { collegeId: 2, departmentId: 3, fullName: 'Test Faculty', email: 'faculty@example.test', mobile: '9999999999', facultyCode: 'FAC999', employeeId: 'EMP999999', employeeCategory: 'Teaching' }
   const create = facultyCreatePayload(member)
   assert.equal(create.collegeId, 2)
   assert.match(create.facultyCode, /^[0-9a-f]{32}$/)
