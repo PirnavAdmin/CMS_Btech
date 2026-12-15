@@ -46,7 +46,8 @@ export function automaticPeriods(settings, previous = []) {
   if (start == null || end == null || start >= end) errors.push('College end time must be later than its start time.')
   if (!Number.isInteger(duration) || duration < 1 || duration > 720) errors.push('Period duration must be 1-720 minutes.')
   if (![shortBreak, lunch].every(value => Number.isInteger(value) && value >= 0 && value <= 240)) errors.push('Break and lunch durations must be 0-240 minutes.')
-  if (![settings.breakAfter, settings.lunchAfter].every(value => Number.isInteger(Number(value)) && Number(value) > 0)) errors.push('Break and lunch placement must follow a positive teaching period number.')
+  const placements = [[shortBreak, settings.breakAfter], [lunch, settings.lunchAfter]]
+  if (placements.some(([minutes, after]) => minutes > 0 && (!Number.isInteger(Number(after)) || Number(after) < 1))) errors.push('Break and lunch placement must follow a positive teaching period number.')
   if (errors.length) return { periods, errors, unusedMinutes: 0 }
   let cursor = start, count = 0
   const append = (name, type, minutes) => {
