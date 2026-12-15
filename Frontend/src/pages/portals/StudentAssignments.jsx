@@ -216,6 +216,7 @@ export default function StudentAssignments() {
       </nav></footer>
     </section>
     {selected && <PortalDialog title={dialog.mode === 'submit' ? `Submit PDF for ${selected.title}` : selected.title} onClose={() => { if (!submitting) setDialog(null) }}>
+      <div className="sassign-dialog-content">
       <p>{selected.subjectName} · {selected.facultyName}</p>
       <h3>Description</h3>
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
@@ -250,6 +251,7 @@ export default function StudentAssignments() {
         </button>
         {submissionError && <p role="alert">{submissionError}</p>}
       </form>}
+      </div>
     </PortalDialog>}
   </main>
 }
