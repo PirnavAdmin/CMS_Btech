@@ -8,7 +8,6 @@ import { academicHistory, academicNumber, currentSemesterAttendance, currentSeme
 import './my-academics.css'
 
 const text = value => value == null || String(value).trim() === '' ? '—' : String(value)
-const photoUrl = path => !path || /^(data:|https?:\/\/)/i.test(path) ? path : `${import.meta.env.DEV ? '' : API_BASE_URL}/${String(path).replace(/^\/+/, '')}`
 const subjectTypes = { THEORY: 'Theory', PRACTICAL: 'Practical', LAB: 'Lab' }
 const subjectType = value => subjectTypes[value] || value
 const subjectColumns = ['S.No', 'Subject Code', 'Subject Name', 'Type', 'Credits', 'Faculty', 'Internal Marks', 'Status', 'Action']
@@ -154,7 +153,7 @@ export default function MyAcademics() {
     <header className="my-academics-header"><span className="my-academics-header-icon"><FiAward aria-hidden="true" /></span><div><h1>My Academics</h1><p>Your academic details and performance overview.</p></div></header>
     <section className="my-academics-card my-academics-overview" aria-labelledby="academic-overview-title">
       <h2 id="academic-overview-title"><FiUser aria-hidden="true" /> Student Academic Overview</h2>
-      <div className="my-academics-overview-grid"><div className="my-academics-person"><div className="my-academics-avatar">{profile.profileImagePath ? <img src={photoUrl(profile.profileImagePath)} alt={`${profile.fullName || 'Student'} profile`} /> : <FiUser aria-label="Profile photo unavailable" />}</div><div><strong>{text(profile.fullName)}</strong><dl><Detail label="Registration number" value={profile.registrationNumber} /><Detail label="Roll number" value={profile.rollNumber} /><Detail label="Admission number" value={profile.admissionNumber} /></dl></div></div>
+      <div className="my-academics-overview-grid"><div className="my-academics-person"><div><strong>{text(profile.fullName)}</strong><dl><Detail label="Registration number" value={profile.registrationNumber} /><Detail label="Roll number" value={profile.rollNumber} /><Detail label="Admission number" value={profile.admissionNumber} /></dl></div></div>
         <dl><Detail label="Course" value={profile.course} /><Detail label="Department" value={profile.department} /><Detail label="Branch" value={profile.branch} /><Detail label="Academic year" value={profile.academicYear} /></dl>
         <dl><Detail label="Current semester" value={profile.semester} /><Detail label="Section" value={profile.section} /><Detail label="Admission year" value={profile.admissionYear} /><Detail label="Status" value={profile.academicStatus} /></dl>
       </div>

@@ -124,7 +124,6 @@ export default function StudentStudyMaterials() {
           </select>
         </label>
       })}
-      <button className="ssm-search-button" type="submit" disabled={!current?.rows}><FiSearch aria-hidden="true" /> Search</button>
       <button className="ssm-clear-button" type="reset" disabled={!current?.rows}>Clear</button>
     </form>
 

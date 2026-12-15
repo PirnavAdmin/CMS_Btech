@@ -122,7 +122,7 @@ export default function StudentExaminations() {
       <label><span className="se-visually-hidden">Examination type</span><select value={examType} onChange={event => setExamType(event.target.value)}><option value="">All Types</option>{types.map(value => <option key={value}>{value}</option>)}</select></label>
       <label><span className="se-visually-hidden">Examination status</span><select value={status} onChange={event => setStatus(event.target.value)}><option value="">All Statuses</option>{['Upcoming', 'Scheduled', 'Completed', 'Postponed', 'Cancelled'].map(value => <option key={value}>{value}</option>)}</select></label>
       <label><span className="se-visually-hidden">Academic year</span><select value={academicYear} onChange={event => setAcademicYear(event.target.value)}><option value="">All Academic Years</option>{years.map(value => <option key={value}>{value}</option>)}</select></label>
-      <button className="se-search-button" type="button" onClick={() => setSubmittedQuery(query)}><FiSearch aria-hidden="true" /> Search</button><button className="se-clear-button" type="button" onClick={clearFilters}>Clear</button>
+      <button className="se-clear-button" type="button" onClick={clearFilters}>Clear</button>
     </div>
 
     <nav className="se-tabs" role="tablist" aria-label="Examination sections">{TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{id === 'hall-ticket' ? <FiFileText /> : id === 'results' ? <FiBarChart2 /> : <FiCalendar />}{label}</button>)}</nav>
