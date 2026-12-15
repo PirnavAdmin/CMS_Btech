@@ -73,6 +73,7 @@ export default function HeaderNotifications() {
   const [open, setOpen] = useState(false)
   const [activeTab, setActiveTab] = useState('unread') // 'unread' | 'history'
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [unreadItems, setUnreadItems] = useState([])
   const [historyItems, setHistoryItems] = useState(() => readStoredHistory(selectedCollegeId))
 
@@ -83,9 +84,11 @@ export default function HeaderNotifications() {
   const loadNotifications = useCallback(async () => {
     if (!getAccessToken() || !selectedCollegeId) {
       setUnreadItems([])
+      setLoadError('')
       return
     }
     setLoading(true)
+    setLoadError('')
     try {
       const rows = await announcementsApi.list({ collegeId: selectedCollegeId, pageSize: 25 })
       const list = Array.isArray(rows) ? rows : []
@@ -104,13 +107,14 @@ export default function HeaderNotifications() {
       }
 
       setUnreadItems(nextUnread)
+      setLoadError('')
       if (backendRead.length > 0 && storedHistory.length < HISTORY_LIMIT) {
         const merged = appendFifoHistory(storedHistory, backendRead.reverse())
         setHistoryItems(merged)
         writeStoredHistory(selectedCollegeId, merged)
       }
-    } catch {
-      setUnreadItems([])
+    } catch (error) {
+      setLoadError(error?.message || 'Announcements could not be loaded. Please retry.')
     } finally {
       setLoading(false)
     }
@@ -233,9 +237,10 @@ export default function HeaderNotifications() {
           </div>
 
           <div className="header-notifications__list">
+            {loadError && <p className="header-notifications__empty" role="alert">{loadError} <button type="button" onClick={() => void loadNotifications()}>Retry</button></p>}
             {loading && visibleItems.length === 0 ? (
               <p className="header-notifications__empty">Loading notifications…</p>
-            ) : visibleItems.length === 0 ? (
+            ) : loadError ? null : visibleItems.length === 0 ? (
               <p className="header-notifications__empty">
                 {activeTab === 'history'
                   ? 'No read notifications yet. Last 10 read items will appear here.'

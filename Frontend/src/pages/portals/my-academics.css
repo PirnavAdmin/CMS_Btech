@@ -20,5 +20,6 @@
 .my-academics-metric strong{font-size:21px}
 .my-academics-metric small{font-size:10px}
 .my-academics-metric-arrow{font-size:17px}
+.my-academics-person{align-items:flex-start;gap:0}
 @media(max-width:1200px){.my-academics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.my-academics-metrics{grid-template-columns:1fr}}

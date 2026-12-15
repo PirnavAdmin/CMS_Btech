@@ -38,6 +38,10 @@ function getAppearance() {
   return 'system'
 }
 
+const getServerAppearance = () => 'system'
+const getServerColor = () => defaultColor
+const getServerEffectiveTheme = () => 'light'
+
 function getColor() {
   const color = normalizeThemeColor(document.documentElement.style.getPropertyValue('--theme-color') || preference(colorKey) || '')
   if (color) return color
@@ -103,9 +107,9 @@ function resetTheme() {
 }
 
 export function useTheme() {
-  const appearance = useSyncExternalStore(subscribe, getAppearance)
-  const color = useSyncExternalStore(subscribe, getColor)
-  const effectiveTheme = useSyncExternalStore(subscribe, getEffectiveTheme)
+  const appearance = useSyncExternalStore(subscribe, getAppearance, getServerAppearance)
+  const color = useSyncExternalStore(subscribe, getColor, getServerColor)
+  const effectiveTheme = useSyncExternalStore(subscribe, getEffectiveTheme, getServerEffectiveTheme)
 
   useLayoutEffect(() => {
     if (!document.documentElement.dataset.appearance) applyTheme(getAppearance(), getColor())

@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import CreateCollegeForm from './CreateCollegeForm.jsx'
-import { collegeUserMappingsApi, lookupIndianPostOffices, userDirectoryApi } from '../../api/apiEndpoints'
-import { createCollege, getCollegeById, getCollegeSettingsByCollegeId, getColleges, updateCollege, updateCollegeStatus } from '../../auth/collegeApi'
+import { roleApi, userDirectoryApi } from '../../api/apiEndpoints'
+import { createCollege, getCollegeById, getColleges, updateCollege, updateCollegeStatus } from '../../auth/collegeApi'
 
 const mocks = vi.hoisted(() => ({ saved: vi.fn(), dismiss: vi.fn() }))
 vi.mock('../../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ access: { isSuperAdmin: true }, loading: false }) }))
 vi.mock('../../api/apiEndpoints', () => ({
-  collegeUserMappingsApi: { getAll: vi.fn(), getByUser: vi.fn(), assign: vi.fn() },
-  lookupIndianPostOffices: vi.fn(),
-  userDirectoryApi: { getAll: vi.fn(), lookups: vi.fn(), create: vi.fn(), setStatus: vi.fn() },
+  roleApi: { getCollegePermissions: vi.fn(), saveCollegePermissions: vi.fn() },
+  userDirectoryApi: {
+    lookups: vi.fn(),
+    onboardCollege: vi.fn(),
+    create: vi.fn(),
+  },
 }))
 vi.mock('../../auth/collegeApi', () => ({
   createCollege: vi.fn(),
@@ -31,262 +34,174 @@ beforeEach(() => {
   mocks.saved = vi.fn()
   mocks.dismiss = vi.fn()
   getColleges.mockResolvedValue({ data: [] })
-  lookupIndianPostOffices.mockResolvedValue([])
   createCollege.mockResolvedValue({ data: { id: 41 } })
   getCollegeById.mockResolvedValue({ data: {} })
-  getCollegeSettingsByCollegeId.mockResolvedValue({ data: { data: { id: 501 } } })
   updateCollege.mockResolvedValue({ data: {} })
   updateCollegeStatus.mockResolvedValue({})
-  collegeUserMappingsApi.getAll.mockResolvedValue([])
-  collegeUserMappingsApi.getByUser.mockResolvedValue([])
-  collegeUserMappingsApi.assign.mockResolvedValue({ success: true })
-  userDirectoryApi.getAll.mockResolvedValue([])
+  roleApi.getCollegePermissions.mockResolvedValue([])
+  roleApi.saveCollegePermissions.mockResolvedValue({})
   userDirectoryApi.lookups.mockResolvedValue({ roles: [{ roleId: 7, roleCode: 'COLLEGE_ADMIN', collegeId: null }] })
+  userDirectoryApi.onboardCollege.mockResolvedValue({ data: { collegeId: 41, userId: 91 } })
   userDirectoryApi.create.mockResolvedValue({ data: { userId: 91 } })
-  userDirectoryApi.setStatus.mockResolvedValue({ success: true })
 })
 afterEach(cleanup)
 
-const renderForm = () => render(<CreateCollegeForm onDismiss={mocks.dismiss} onSaved={mocks.saved} />)
-const fillCollege = () => {
-  fireEvent.change(screen.getByLabelText(/^Organization Name/), { target: { value: 'North College' } })
-  fireEvent.change(screen.getByLabelText(/^Organization Code/), { target: { value: 'NC01' } })
+const renderForm = props => render(<CreateCollegeForm onDismiss={mocks.dismiss} onSaved={mocks.saved} {...props} />)
+const fillOrganization = (name = 'North College', code = 'NC01') => {
+  fireEvent.change(screen.getByLabelText(/^Organization Name/), { target: { value: name } })
+  fireEvent.change(screen.getByLabelText(/^Organization Code/), { target: { value: code } })
+  fireEvent.change(screen.getByLabelText(/^Contact Person/), { target: { value: 'North Admin' } })
+  fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: 'admin@example.test' } })
+  fireEvent.change(screen.getByLabelText(/^Phone Number/), { target: { value: '9876543210' } })
 }
-const openNewAdminForm = () => fireEvent.click(screen.getByRole('button', { name: 'Add Admin' }))
+const goToReview = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+}
 
-test('edits organization information and keeps the existing admin in the compact form', async () => {
+test('edits organization information and retains its existing administrator account', async () => {
   getCollegeById.mockResolvedValue({ data: {
-    id: 41,
-    name: 'North College',
-    code: 'NC01',
-    address: 'Main Street',
-    status: 1,
-    collegeType: 'Engineering College',
-    universityName: 'Andhra University',
+    id: 41, name: 'North College', code: 'NC01', contactPerson: 'Current Admin',
+    email: 'admin@example.test', contactNumber: '9876543210', status: 1,
   } })
-  userDirectoryApi.getAll.mockResolvedValue([{
-    userId: 12,
-    fullName: 'Current Admin',
-    email: 'admin@example.test',
-    roleCodes: ['COLLEGE_ADMIN'],
-    status: 1,
-    collegeId: 41,
-  }])
-  collegeUserMappingsApi.getAll.mockResolvedValue([{ userId: 12, collegeSettingId: 501, status: 1 }])
+  roleApi.getCollegePermissions.mockResolvedValue([{ moduleKey: 'dashboard', canView: true }])
 
-  render(<CreateCollegeForm editId="41" onDismiss={mocks.dismiss} onSaved={mocks.saved} />)
-  expect(await screen.findByText(/Current Admin/)).toBeTruthy()
+  renderForm({ editId: '41' })
+  expect(await screen.findByLabelText(/^Organization Name/)).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Edit Organization' })).toBeTruthy()
-  expect(screen.queryByLabelText('Organization Type')).toBeNull()
   expect(screen.getByLabelText(/^Organization Name/).value).toBe('North College')
-  fireEvent.click(screen.getByRole('button', { name: 'Save Organization' }))
+  expect(screen.getByLabelText(/^Contact Person/).value).toBe('Current Admin')
+  await waitFor(() => expect(roleApi.getCollegePermissions).toHaveBeenCalledWith(7, '41'))
 
+  goToReview()
+  fireEvent.click(screen.getByRole('button', { name: 'Save Organization' }))
   await waitFor(() => expect(mocks.saved).toHaveBeenCalledWith({ created: false }))
   expect(updateCollege).toHaveBeenCalledWith('41', expect.objectContaining({
-    name: 'North College',
-    code: 'NC01',
-    collegeType: 'Engineering College',
-    universityName: 'Andhra University',
+    name: 'North College', code: 'NC01', contactPerson: 'Current Admin',
   }))
-  expect(collegeUserMappingsApi.assign).not.toHaveBeenCalled()
-  expect(createCollege).not.toHaveBeenCalled()
+  expect(roleApi.saveCollegePermissions).toHaveBeenCalledWith(7, '41', expect.any(Array), false)
+  expect(userDirectoryApi.onboardCollege).not.toHaveBeenCalled()
+  expect(userDirectoryApi.create).not.toHaveBeenCalled()
 })
 
-test('loads multiple post offices for a PIN, fills the chosen address, and saves it on edit', async () => {
-  getCollegeById.mockResolvedValue({ data: {
-    id: 41,
-    name: 'North College',
-    code: 'NC01',
-    address: 'Main Street',
-    pincode: '516003',
-    country: 'India',
-    area: 'Old post office',
-    status: 1,
-  } })
-  lookupIndianPostOffices.mockResolvedValue([
-    { name: 'Chinthakomma Dinne', city: 'Y.S.R.', district: 'Y.S.R.', state: 'Andhra Pradesh', country: 'India' },
-    { name: 'Kadapa H.O.', city: 'Kadapa', district: 'Y.S.R.', state: 'Andhra Pradesh', country: 'India' },
-  ])
-  userDirectoryApi.getAll.mockResolvedValue([{
-    userId: 12,
-    fullName: 'Existing Admin',
-    email: 'existing.admin@example.test',
-    roleCodes: ['COLLEGE_ADMIN'],
-    status: 1,
-    collegeId: null,
-  }])
-  render(<CreateCollegeForm editId="41" onDismiss={mocks.dismiss} onSaved={mocks.saved} />)
-
-  const officeSelect = await screen.findByRole('button', { name: 'Post Office / Area' })
-  await waitFor(() => expect(lookupIndianPostOffices).toHaveBeenCalledWith('516003'))
-  await waitFor(() => expect(officeSelect.disabled).toBe(false))
-  fireEvent.click(officeSelect)
-  fireEvent.click(await screen.findByRole('option', { name: 'Kadapa H.O.' }))
-
-  expect(screen.getByLabelText(/^City/).value).toBe('Kadapa')
-  expect(screen.getByLabelText(/^District/).value).toBe('Y.S.R.')
-  expect(screen.getByLabelText(/^State/).value).toBe('Andhra Pradesh')
-  fireEvent.click(screen.getByRole('button', { name: 'Assign Admin' }))
-  fireEvent.click(await screen.findByRole('button', { name: /Existing Admin.*existing\.admin@example\.test/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save Organization' }))
-  await waitFor(() => expect(updateCollege).toHaveBeenCalledWith('41', expect.objectContaining({
-    area: 'Kadapa H.O.',
-    city: 'Kadapa',
-    district: 'Y.S.R.',
-    state: 'Andhra Pradesh',
-    pincode: '516003',
-  })))
-})
-
-test('creates a College with a new setup-link administrator and prevents repeat submissions', async () => {
-  let finishCreate
-  createCollege.mockImplementationOnce(() => new Promise(resolve => { finishCreate = resolve }))
+test('creates an organization and setup-link administrator once with scoped permissions', async () => {
+  let finishOnboarding
+  userDirectoryApi.onboardCollege.mockImplementationOnce(() => new Promise(resolve => { finishOnboarding = resolve }))
   renderForm()
   expect(screen.getByRole('heading', { name: 'Create Organization' })).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Organization Details' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Address Details' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Administrators' })).toBeTruthy()
-  expect(screen.getByLabelText(/^Country/).value).toBe('India')
-  fillCollege()
-  openNewAdminForm()
-  const adminRow = within(screen.getByRole('group', { name: 'New administrator 1' }))
-  fireEvent.change(adminRow.getByLabelText(/^Full Name/), { target: { value: 'New Admin' } })
-  fireEvent.change(adminRow.getByLabelText(/^Phone Number/), { target: { value: '9876543210' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Email/), { target: { value: 'new.admin@example.test' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Password/), { target: { value: 'CollegeAdmin123!' } })
+  fillOrganization()
+  goToReview()
+
   const createButton = screen.getByRole('button', { name: 'Create Organization' })
   fireEvent.click(createButton)
   fireEvent.click(createButton)
-  await waitFor(() => expect(createCollege).toHaveBeenCalledOnce())
-  finishCreate({ data: { id: 41 } })
-  await waitFor(() => expect(mocks.saved).toHaveBeenCalledWith({ created: true }))
-  expect(createCollege).toHaveBeenCalledWith(expect.objectContaining({
-    name: 'North College',
-    code: 'NC01',
-    country: 'India',
+  await waitFor(() => expect(userDirectoryApi.onboardCollege).toHaveBeenCalledOnce())
+  expect(userDirectoryApi.onboardCollege).toHaveBeenCalledWith(expect.objectContaining({
+    collegeCode: 'NC01',
+    collegeName: 'North College',
+    adminName: 'North Admin',
+    adminEmail: 'admin@example.test',
+    adminMobile: '9876543210',
+    permissions: expect.any(Array),
   }))
-  expect(userDirectoryApi.create).toHaveBeenCalledWith({
-    collegeId: 41,
-    fullName: 'New Admin',
-    email: 'new.admin@example.test',
-    roleIds: [7],
-    mobile: '9876543210',
-    initialPassword: 'CollegeAdmin123!',
-  })
-  expect(userDirectoryApi.setStatus).not.toHaveBeenCalled()
-  expect(updateCollegeStatus).not.toHaveBeenCalled()
-})
-
-test('requires a backend-compatible password for each new administrator', async () => {
-  renderForm()
-  fillCollege()
-  openNewAdminForm()
-  const adminRow = within(screen.getByRole('group', { name: 'New administrator 1' }))
-  fireEvent.change(adminRow.getByLabelText(/^Full Name/), { target: { value: 'New Admin' } })
-  fireEvent.change(adminRow.getByLabelText(/^Phone Number/), { target: { value: '9876543210' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Email/), { target: { value: 'new.admin@example.test' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Password/), { target: { value: 'short' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }))
-  expect(await screen.findByText('Password must be at least 12 characters.')).toBeTruthy()
-  fireEvent.change(adminRow.getByLabelText(/^Admin Password/), { target: { value: 'é'.repeat(40) } })
-  fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }))
-  expect(await screen.findByText('Password must not exceed 72 UTF-8 bytes.')).toBeTruthy()
+  finishOnboarding({ data: { collegeId: 41, userId: 91 } })
+  await waitFor(() => expect(mocks.saved).toHaveBeenCalledWith({ created: true }))
+  expect(roleApi.saveCollegePermissions).toHaveBeenCalledWith(7, 41, expect.any(Array), false)
   expect(createCollege).not.toHaveBeenCalled()
   expect(userDirectoryApi.create).not.toHaveBeenCalled()
 })
 
-test('searches and assigns an eligible existing administrator by user ID', async () => {
-  userDirectoryApi.getAll.mockResolvedValue([{
-    userId: 12,
-    fullName: 'Existing Admin',
-    email: 'existing.admin@example.test',
-    mobile: '9876543211',
-    roleCodes: ['COLLEGE_ADMIN'],
-    status: 1,
-    collegeId: null,
-  }])
+test('validates organization identity and Indian mobile requirements before advancing', async () => {
   renderForm()
-  fillCollege()
-  fireEvent.click(screen.getByRole('button', { name: 'Assign Admin' }))
-  const selection = await screen.findByRole('button', { name: /Existing Admin.*existing\.admin@example\.test/ })
-  fireEvent.click(selection)
-  expect(screen.getByText(/Existing Admin/, { selector: 'small' })).toBeTruthy()
+  fireEvent.change(screen.getByLabelText(/^Organization Name/), { target: { value: 'Bad@Name' } })
+  fireEvent.change(screen.getByLabelText(/^Organization Code/), { target: { value: 'bad-code' } })
+  fireEvent.change(screen.getByLabelText(/^Contact Person/), { target: { value: 'A' } })
+  fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: 'not-an-email' } })
+  fireEvent.change(screen.getByLabelText(/^Phone Number/), { target: { value: '123' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+  expect(screen.getByText('Use letters, numbers, spaces, and standard punctuation.')).toBeTruthy()
+  expect(screen.getByText('Use 2-10 letters and numbers only.')).toBeTruthy()
+  expect(screen.getByText('Enter a valid contact person name (2-30 letters).')).toBeTruthy()
+  expect(screen.getByText('Enter a valid email address (maximum 254 characters).')).toBeTruthy()
+  expect(screen.getByText('Enter a 10-digit phone number starting with 6-9.')).toBeTruthy()
+  expect(userDirectoryApi.onboardCollege).not.toHaveBeenCalled()
+})
+
+test('rejects duplicate organization names or codes before onboarding', async () => {
+  getColleges.mockResolvedValue({ data: [{ id: 8, name: 'Existing College', code: 'NC01' }] })
+  renderForm()
+  fillOrganization('North College', 'NC01')
+  goToReview()
   fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }))
-  await waitFor(() => expect(mocks.saved).toHaveBeenCalled())
-  expect(collegeUserMappingsApi.assign).toHaveBeenCalledWith({ userId: 12, collegeSettingId: 501 })
-  expect(userDirectoryApi.create).not.toHaveBeenCalled()
+  expect(await screen.findByText('An organization with the same name or code already exists.')).toBeTruthy()
+  expect(userDirectoryApi.onboardCollege).not.toHaveBeenCalled()
 })
 
-test('prevents assigning the same existing administrator twice and Remove clears the selection', async () => {
-  userDirectoryApi.getAll.mockResolvedValue([{
-    userId: 12,
-    fullName: 'Existing Admin',
-    email: 'existing.admin@example.test',
-    roleCodes: ['COLLEGE_ADMIN'],
-    status: 1,
-    collegeId: null,
-  }])
+test('requires a global College Admin role lookup before creating an organization', async () => {
+  userDirectoryApi.lookups.mockResolvedValue({ roles: [{ roleId: 7, roleCode: 'COLLEGE_ADMIN', collegeId: 4 }] })
   renderForm()
-  fireEvent.click(screen.getByRole('button', { name: 'Assign Admin' }))
-  fireEvent.click(await screen.findByRole('button', { name: /Existing Admin.*existing\.admin@example\.test/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Assign Admin' }))
-  expect(await screen.findByText('No unassigned active College Admins match your search.')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-  expect(await screen.findByRole('button', { name: /Existing Admin.*existing\.admin@example\.test/ })).toBeTruthy()
-})
-
-test('does not offer active administrators already assigned elsewhere', async () => {
-  userDirectoryApi.getAll.mockResolvedValue([{
-    userId: 14,
-    fullName: 'Assigned Admin',
-    email: 'assigned.admin@example.test',
-    roleCodes: ['COLLEGE_ADMIN'],
-    status: 1,
-    collegeId: 8,
-  }])
-  collegeUserMappingsApi.getAll.mockResolvedValue([{
-    userId: 14,
-    collegeSettingId: 81,
-    collegeName: 'Existing College',
-    status: 1,
-    removedAt: null,
-  }])
-  renderForm()
-  fireEvent.click(screen.getByRole('button', { name: 'Assign Admin' }))
-  expect(await screen.findByText('No unassigned active College Admins match your search.')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /Assigned Admin.*assigned\.admin@example\.test/ })).toBeNull()
-})
-
-test('persists inactive College and administrator status with existing status APIs', async () => {
-  renderForm()
-  fillCollege()
-  fireEvent.change(screen.getByLabelText(/^Status/), { target: { value: '0' } })
-  openNewAdminForm()
-  const adminRow = within(screen.getByRole('group', { name: 'New administrator 1' }))
-  fireEvent.change(adminRow.getByLabelText(/^Full Name/), { target: { value: 'Inactive Admin' } })
-  fireEvent.change(adminRow.getByLabelText(/^Phone Number/), { target: { value: '9876543213' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Email/), { target: { value: 'inactive@example.test' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Password/), { target: { value: 'CollegeAdmin123!' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Status/), { target: { value: '0' } })
+  fillOrganization()
+  goToReview()
   fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }))
-  await waitFor(() => expect(mocks.saved).toHaveBeenCalled())
-  expect(updateCollegeStatus).toHaveBeenCalledWith(41, 0)
-  expect(userDirectoryApi.setStatus).toHaveBeenCalledWith(91, 0)
+  expect(await screen.findByText('The global College Admin role is not available in role lookups.')).toBeTruthy()
+  expect(userDirectoryApi.onboardCollege).not.toHaveBeenCalled()
 })
 
-test('keeps entered values and displays API errors for retry', async () => {
-  createCollege.mockRejectedValueOnce(new Error('College code already exists.'))
+test('retains entered values and allows retry after onboarding API failure', async () => {
+  userDirectoryApi.onboardCollege.mockRejectedValueOnce(new Error('College code already exists.'))
   renderForm()
-  fillCollege()
-  openNewAdminForm()
-  const adminRow = within(screen.getByRole('group', { name: 'New administrator 1' }))
-  fireEvent.change(adminRow.getByLabelText(/^Full Name/), { target: { value: 'Retry Admin' } })
-  fireEvent.change(adminRow.getByLabelText(/^Phone Number/), { target: { value: '9876543212' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Email/), { target: { value: 'retry@example.test' } })
-  fireEvent.change(adminRow.getByLabelText(/^Admin Password/), { target: { value: 'CollegeAdmin123!' } })
+  fillOrganization()
+  goToReview()
   fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }))
-  await screen.findByRole('alert')
+  expect(await screen.findByText('College code already exists.')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
   expect(screen.getByLabelText(/^Organization Name/).value).toBe('North College')
-  expect(screen.getByLabelText(/^Admin Email/).value).toBe('retry@example.test')
-  expect(mocks.saved).not.toHaveBeenCalled()
+  expect(screen.getByLabelText(/^Email/).value).toBe('admin@example.test')
+  userDirectoryApi.onboardCollege.mockResolvedValueOnce({ data: { collegeId: 41, userId: 91 } })
+  goToReview()
+  fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }))
+  await waitFor(() => expect(mocks.saved).toHaveBeenCalledWith({ created: true }))
+  expect(userDirectoryApi.onboardCollege).toHaveBeenCalledTimes(2)
+}, 15000)
+
+test('persists an inactive status only after organization onboarding succeeds', async () => {
+  renderForm()
+  fillOrganization()
+  fireEvent.change(screen.getByLabelText(/^Status/), { target: { value: '0' } })
+  goToReview()
+  fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }))
+  await waitFor(() => expect(updateCollegeStatus).toHaveBeenCalledWith(41, 0))
+  expect(userDirectoryApi.onboardCollege).toHaveBeenCalledOnce()
+})
+
+test('does not save permissions when their initial load fails and offers a retry', async () => {
+  getCollegeById.mockResolvedValue({ data: {
+    id: 41, name: 'North College', code: 'NC01', contactPerson: 'Current Admin',
+    email: 'admin@example.test', contactNumber: '9876543210', status: 1,
+  } })
+  roleApi.getCollegePermissions.mockRejectedValueOnce(new Error('Permission service unavailable'))
+  renderForm({ editId: '41' })
+  await screen.findByLabelText(/^Organization Name/)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(await screen.findByText('Permission service unavailable')).toBeTruthy()
+  expect(roleApi.saveCollegePermissions).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  await waitFor(() => expect(roleApi.getCollegePermissions).toHaveBeenCalledTimes(2))
+  expect(screen.queryByText('Permission service unavailable')).toBeNull()
+})
+
+test('prevents assigning a non-global role and keeps status API calls out of onboarding', async () => {
+  userDirectoryApi.lookups.mockResolvedValue({ roles: [{ roleId: 7, roleCode: 'COLLEGE_ADMIN', collegeId: 12 }] })
+  renderForm()
+  fillOrganization()
+  fireEvent.change(screen.getByLabelText(/^Status/), { target: { value: '0' } })
+  goToReview()
+  fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('global College Admin role is not available')
+  expect(updateCollegeStatus).not.toHaveBeenCalled()
+  expect(roleApi.saveCollegePermissions).not.toHaveBeenCalled()
 })

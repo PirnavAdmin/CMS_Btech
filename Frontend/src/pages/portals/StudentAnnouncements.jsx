@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiStar, FiX } from 'react-icons/fi'
-import { API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi, studentExaminationApi } from '../../api/apiEndpoints'
+import { ANNOUNCEMENT_READ_CHANGED, API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi, studentExaminationApi } from '../../api/apiEndpoints'
 import AnnouncementPrintDocuments from '../../components/AnnouncementPrintDocuments'
 import AnnouncementPdfDownload from '../../components/AnnouncementPdfDownload'
 import './student-announcements.css'
@@ -185,8 +185,12 @@ export default function StudentAnnouncements() {
     try {
       if (id != null) {
         data = await studentAnnouncementsApi.get(id)
-        if (!row.isRead) announcementsApi.markRead(id).catch(() => {})
-        setState(value => ({ ...value, rows: value.rows.map(item => (item.announcementId ?? item.id) === id ? { ...item, isRead: true } : item) }))
+        if (!row.isRead) {
+          announcementsApi.markRead(id).then(() => {
+            setState(value => ({ ...value, rows: value.rows.map(item => (item.announcementId ?? item.id) === id ? { ...item, isRead: true } : item) }))
+            window.dispatchEvent(new Event(ANNOUNCEMENT_READ_CHANGED))
+          }).catch(() => {})
+        }
       }
     }
     catch { /* Keep the original list details when the notice details request fails. */ }
@@ -210,7 +214,7 @@ export default function StudentAnnouncements() {
   return <main className="portal-page student-announcements">
     <header className="sa-heading"><span className="sa-heading-icon"><FiBell /></span><div><h1>Announcements</h1><p>Stay updated with the latest college announcements and notifications.</p></div></header>
     <section className="sa-summary" aria-label="Announcement summary">{[['blue', FiBell, 'Total Announcements'], ['purple', FiCalendar, 'Recent (Last 7 Days)'], ['green', FiCheckCircle, 'Important Notices'], ['orange', FiStar, 'General Updates']].map(([tone, Icon, label], index) => <article className={`sa-summary-card sa-summary-card--${tone}`} key={tone}><span><Icon /></span><div><strong>{state.loading ? '—' : counts[index]}</strong><small>{label}</small></div></article>)}</section>
-    <form className="sa-filters" onSubmit={apply}><label className="sa-search"><FiSearch /><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="Search announcements..." aria-label="Search announcements" /></label><select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)} aria-label="Category"><option value="">All Categories</option>{categories.map(value => <option key={value}>{value}</option>)}</select><select value={priorityFilter} onChange={event => setPriorityFilter(event.target.value)} aria-label="Priority"><option value="">All Priority</option>{priorities.map(value => <option key={value}>{value}</option>)}</select><select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} aria-label="Status"><option value="">All Status</option>{['active', 'expired', 'scheduled', 'archived'].map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select><button className="sa-button sa-button--primary" type="submit"><FiSearch /> Search</button><button className="sa-button" type="button" onClick={clear}><FiRefreshCw /> Clear</button></form>
+    <form className="sa-filters" onSubmit={apply}><label className="sa-search"><FiSearch /><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="Search announcements..." aria-label="Search announcements" /></label><select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)} aria-label="Category"><option value="">All Categories</option>{categories.map(value => <option key={value}>{value}</option>)}</select><select value={priorityFilter} onChange={event => setPriorityFilter(event.target.value)} aria-label="Priority"><option value="">All Priority</option>{priorities.map(value => <option key={value}>{value}</option>)}</select><select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} aria-label="Status"><option value="">All Status</option>{['active', 'expired', 'scheduled', 'archived'].map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select><button className="sa-button" type="button" onClick={clear}><FiRefreshCw /> Clear</button></form>
     <nav className="sa-tabs" aria-label="Announcement categories">{TABS.map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => { setTab(key); setPage(1) }}>{key === 'important' ? <FiStar /> : key === 'academic' ? <FiBookOpen /> : key === 'events' ? <FiCalendar /> : key === 'general' ? <FiFileText /> : <FiBell />}{label}</button>)}</nav>
     {state.loading ? <div className="sa-state" role="status">Loading announcements…</div> : state.error && !state.rows.length ? <div className="sa-state sa-state--error" role="alert"><span>{state.error}</span><button className="sa-button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : <>
       {state.error && <div className="sa-state sa-state--error" role="alert"><span>{state.error}</span><button className="sa-button" onClick={() => setRetry(value => value + 1)}>Retry</button></div>}

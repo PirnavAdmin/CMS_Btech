@@ -122,8 +122,10 @@ function AssignmentForm({ initial, onClose, onSave, subjectAllocations, students
         <label className="fw-field"><span>Status</span><select value={form.status} onChange={set('status')}><option>Draft</option><option>Published</option><option>Closed</option><option>Archived</option></select></label>
         <label className="fw-field fw-assignment-wide"><span>Description</span><textarea rows="2" maxLength={1000} value={form.description} onChange={set('description')} /></label>
         <label className="fw-field fw-assignment-wide"><span>Instructions</span><textarea rows="2" maxLength={1000} value={form.instructions} onChange={set('instructions')} /></label>
-        <label className="fw-field"><span>Reference files <small>PDF, DOC, PPT, ZIP and other files up to 5 MB</small></span><input type="file" multiple onChange={addReferenceFiles} disabled={saving} /></label>
-        <label className="fw-field fw-assignment-toggle"><span>Allow resubmission</span><input type="checkbox" checked={form.allowResubmission} onChange={event => setForm(current => ({ ...current, allowResubmission: event.target.checked }))} /></label>
+        <div className="fw-assignment-options">
+          <label className="fw-field fw-assignment-reference"><span>Reference files <small>PDF, DOC, PPT, ZIP and other files up to 5 MB</small></span><input type="file" multiple onChange={addReferenceFiles} disabled={saving} /></label>
+          <label className="fw-field fw-assignment-toggle"><span>Allow resubmission</span><input type="checkbox" checked={form.allowResubmission} onChange={event => setForm(current => ({ ...current, allowResubmission: event.target.checked }))} /></label>
+        </div>
       </div>
       {!!form.referenceFiles.length && <div className="fw-assignment-files">{form.referenceFiles.map((file, index) => <span key={`${file.name}-${index}`}><button type="button" disabled={!file.id} onClick={() => onDownload(file)}>{file.name}</button><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setForm(current => ({ ...current, referenceFiles: current.referenceFiles.filter((_, itemIndex) => itemIndex !== index) }))}><FiX /></button></span>)}</div>}
       <fieldset className="fw-assignment-roster"><legend>Assign students <small>{form.studentIds.length} selected of {roster.length}</small></legend>

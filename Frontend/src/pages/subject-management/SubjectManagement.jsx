@@ -280,7 +280,11 @@ export default function SubjectManagement() {
   })()
   const levels = list => [...new Set(list.map(getAcademicLevelFromSemester).filter(Boolean))]
   const subjectLevel = subject => getAcademicLevelFromSemester(
-    masters.semesters.find(row => key(row.id) === key(subject.semesterId)) || subject,
+    masters.semesters.find(row => key(row.id) === key(subject.semesterId)) || {
+      yearNumber: subject.yearNumber,
+      semesterNumber: subject.semesterNumber,
+      semesterName: subject.semesterName || subject.semester,
+    },
   )
   useEffect(() => {
     const years = lookups.years?.rows
@@ -293,6 +297,7 @@ export default function SubjectManagement() {
   const mapping = s => {
     const applicable = subjectBranchDetails(s, masters.branches)
     const common = isCommonSubject(s, masters.branches)
+    const semesterNumber = Number(s.semesterNumber)
     return {
       year: entityName(masters.years, s.academicYearId, s.academicYear),
       course: entityName(masters.courses, s.courseId, s.course),
@@ -300,7 +305,8 @@ export default function SubjectManagement() {
       branchNames: applicable.map(branch => branch.name).join(', '),
       applicable,
       common,
-      semester: entityName(masters.semesters, s.semesterId, s.semester),
+      semester: entityName(masters.semesters, s.semesterId,
+        s.semesterName || s.semester || (Number.isInteger(semesterNumber) && semesterNumber > 0 ? `Semester ${semesterNumber}` : '')),
     }
   }
 
@@ -328,6 +334,7 @@ export default function SubjectManagement() {
   const paginatedRecords = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const kpis = useMemo(() => ({ total: records.length, active: records.filter(s => String(s.status).toLowerCase() === 'active').length, theory: records.filter(s => /theory/i.test(s.subjectType)).length, lab: records.filter(s => /lab|practical/i.test(s.subjectType)).length, credits: records.reduce((n, s) => n + Number(s.credits || 0), 0), common: records.filter(s => isCommonSubject(s, masters.branches)).length }), [records, masters.branches])
   const changeFilter = (field, value) => setFilters(old => field === 'courseId' ? { ...old, courseId: value, departmentId: '', branchId: '', level: '', semesterId: '' } : field === 'departmentId' ? { ...old, departmentId: value, branchId: '', level: '', semesterId: '' } : field === 'branchId' ? { ...old, branchId: value, level: '', semesterId: '' } : field === 'level' ? { ...old, level: value, semesterId: '' } : { ...old, [field]: value })
+  const clearFilters = () => setFilters({ search: '', academicYearId: '', courseId: '', departmentId: '', branchId: '', level: '', semesterId: '', subjectType: '', electiveType: '', status: '', applicability: 'all' })
   const changeForm = (field, value) => {
     if (editorMode === 'common' && field === 'courseId') setCommonConfig(current => ({ ...current, branchIds: [], regulationId: '' }))
     if (editorMode === 'common' && field === 'academicYearId') setCommonConfig(current => ({ ...current, regulationId: '' }))
@@ -571,18 +578,19 @@ export default function SubjectManagement() {
             </section>
           )}
         />
-        <section className="sm-card">
+        <section className="sm-card sm-directory-card" aria-labelledby="sm-directory-heading">
           <div className="sm-directory-title">
+            <span className="sm-directory-icon"><FiBookOpen aria-hidden="true" /></span>
             <div>
-              <h2>Subject Directory</h2>
-              <p>{loading ? 'Loading subjects...' : `${records.length} subjects found`}</p>
+              <h2 id="sm-directory-heading">Subject Directory</h2>
+              <p role="status">{loading ? 'Loading subjects…' : loadError ? 'Subject records unavailable' : `${records.length} ${records.length === 1 ? 'subject' : 'subjects'} found`}</p>
             </div>
           </div>
           <FilterPanel
             active={activeFilters.length > 0}
             activeCount={activeFilters.length}
             appliedFilters={[]}
-            onClear={() => setFilters({ search: '', academicYearId: '', courseId: '', branchId: '', level: '', semesterId: '', subjectType: '', electiveType: '', status: '', applicability: 'all' })}
+            onClear={clearFilters}
             hideClear
             className="sm-filter-panel"
             leadingActions={(
@@ -591,7 +599,7 @@ export default function SubjectManagement() {
             actions={(
               <div className="sm-header-actions-group">
                 <button hidden={!canCreate} className="sm-btn sm-btn--primary" onClick={() => openAdd('single')}><FiPlus /> Add Subject</button>
-                <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--common" onClick={() => openAdd('common')}><FiShare2 aria-hidden="true" /> Common Subjects</button>
+                <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--common" onClick={() => openAdd('common')}><FiShare2 aria-hidden="true" /> Add Common Subject</button>
                 <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--multi" onClick={() => openAdd('multiple')}><FiLayers /> Add Multiple Subjects</button>
               </div>
             )}
@@ -616,7 +624,7 @@ export default function SubjectManagement() {
                           <FiX aria-hidden="true" />
                         </button>
                       ))}
-                      <button type="button" className="sm-filter-clear" onClick={() => setFilters({ search: '', academicYearId: '', courseId: '', departmentId: '', branchId: '', level: '', semesterId: '', subjectType: '', electiveType: '', status: '', applicability: 'all' })}>Clear filters</button>
+                      <button type="button" className="sm-filter-clear" onClick={clearFilters}>Clear filters</button>
                     </div>
                   </div>
                 )}
@@ -635,7 +643,7 @@ export default function SubjectManagement() {
               </div>
             )}
           />
-          <div className="sm-table-wrap">
+          <div className="sm-table-wrap" role="region" aria-label="Subject directory records" tabIndex={records.length && !loading && !loadError ? 0 : undefined}>
             {loading ? (
               <div className="sm-loading">Loading subject directory...</div>
             ) : loadError ? (
@@ -648,72 +656,91 @@ export default function SubjectManagement() {
             ) : !records.length ? (
               <EmptyState
                 title="No subjects found."
-                description="Add a subject to get started."
+                message={activeFilters.length || filters.search ? 'Try changing the search or clearing the filters.' : 'Subjects for this academic year will appear here.'}
+                action={activeFilters.length || filters.search ? <button type="button" className="sm-btn sm-btn--secondary" onClick={clearFilters}>Clear filters</button> : null}
               />
             ) : (
-              <table className="sm-table">
-                <colgroup>{[7, 10, 11, 9, 6, 6, 5, 7, 8, 7, 7, 17].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup>
-                <thead>
-                  <tr>
-                    <th className="table-center">Subject Code</th>
-                    <th className="table-center">Subject Name</th>
-                    <th className="table-center">Academic Mapping</th>
-                    <th className="table-center">Applicability</th>
-                    <th className="table-center">Academic Level</th>
-                    <th className="table-center">Semester</th>
-                    <th className="table-center">Type</th>
-                    <th className="table-center">Credits</th>
-                    <th className="table-center">Hours / Marks</th>
-                    <th className="table-center">Completion</th>
-                    <th className="table-center">Status</th>
-                    <th className="table-center">Actions</th>
+              <table className="sm-table" role="table" aria-label="Subjects">
+                <colgroup>{[18, 19, 15, 11, 11, 10, 16].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup>
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th scope="col" role="columnheader">Subject</th>
+                    <th scope="col" role="columnheader">Program &amp; Applicability</th>
+                    <th scope="col" role="columnheader">Academic Year &amp; Semester</th>
+                    <th scope="col" role="columnheader">Type &amp; Credits</th>
+                    <th scope="col" role="columnheader">Hours &amp; Marks</th>
+                    <th scope="col" role="columnheader">Status &amp; Completion</th>
+                    <th scope="col" role="columnheader" className="sm-actions-cell">Actions</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {paginatedRecords.map(s => {
-                    const m = mapping(s);
-                    const completion = calculateCompletion(completionSchemas.subject, s);
+                    const m = mapping(s)
+                    const completion = calculateCompletion(completionSchemas.subject, s)
+                    const level = subjectLevel(s)
+                    const branchCount = m.applicable.length || Number(s.applicableBranchCount) || 0
                     return (
-                      <tr key={s.id}>
-                        <td className="table-center"><span className="sm-code-badge">{s.subjectCode}</span></td>
-                        <td className="table-center">
-                          <div className="table-primary-cell">
+                      <tr key={s.id} role="row">
+                        <th scope="row" role="rowheader" className="sm-subject-cell">
+                          <div className="sm-cell-stack">
                             <button
                               type="button"
-                              className="subject-name-link table-cell-truncate"
+                              className="sm-subject-link"
                               onClick={() => setViewing(s)}
-                              title={`Click to view details for ${s.subjectName}`}
                             >
                               {s.subjectName}
                             </button>
+                            <span className="sm-code-badge">{s.subjectCode}</span>
+                          </div>
+                        </th>
+                        <td role="cell">
+                          <div className="sm-cell-stack">
+                            <span className="sm-mobile-label" aria-hidden="true">Program &amp; Applicability</span>
+                            <strong>{m.course}</strong>
+                            <span className="sm-applicability-line">
+                              <span className={`sm-applicability-badge ${m.common ? 'is-common' : ''}`}>{m.common ? 'Common' : 'Branch-specific'}</span>
+                              {m.common && <small>{branchCount} {branchCount === 1 ? 'branch' : 'branches'}</small>}
+                            </span>
+                            {(m.branchNames || !m.common) && <small className="sm-branch-context" title={m.branchNames || m.branch}>{m.branchNames || m.branch}</small>}
                           </div>
                         </td>
-                        <td className="table-center">
-                          <div className="table-primary-cell">
-                            <span>{m.course}</span>
-                            <small title={m.branchNames || m.branch}>| {m.branchNames || m.branch}</small>
-                            <small>{m.year}</small>
+                        <td role="cell">
+                          <div className="sm-cell-stack sm-academic-term">
+                            <span className="sm-mobile-label" aria-hidden="true">Academic Year &amp; Semester</span>
+                            <strong>{m.year === '-' ? 'Academic year unavailable' : m.year}</strong>
+                            <span>{m.semester === '-' ? 'Semester unavailable' : m.semester}</span>
+                            {level && <small>{level}</small>}
                           </div>
                         </td>
-                        <td className="table-center">
-                          <div className="table-primary-cell sm-applicability-cell" title={m.branchNames || m.branch}>
-                            <span className={`sm-applicability-badge ${m.common ? 'is-common' : ''}`}>{m.common ? 'Common' : 'Branch-specific'}</span>
-                            <small>{m.common ? m.applicable.length || Number(s.applicableBranchCount) || 0 : 1} branch{(m.common ? m.applicable.length || Number(s.applicableBranchCount) || 0 : 1) === 1 ? '' : 'es'}</small>
-                            <small className="sm-applicability-names">{m.branchNames || m.branch}</small>
+                        <td role="cell">
+                          <div className="sm-cell-stack">
+                            <span className="sm-mobile-label" aria-hidden="true">Type &amp; Credits</span>
+                            {s.subjectType && <span className={`sm-type-tag ${/lab|practical/i.test(s.subjectType) ? 'sm-type-tag--lab' : 'sm-type-tag--theory'}`}>{formatSubjectType(s.subjectType)}</span>}
+                            <small>{classificationOf(s) || s.electiveType || '—'}</small>
+                            <span className="sm-subject-credits"><strong>{s.credits === '' || s.credits == null ? '—' : s.credits}</strong> credits</span>
                           </div>
                         </td>
-                        <td className="table-center">{subjectLevel(s) || '-'}</td>
-                        <td className="table-center">{m.semester}</td>
-                        <td className="table-center"><div className="table-primary-cell">{s.subjectType && <span className={`sm-type-tag ${/lab|practical/i.test(s.subjectType) ? 'sm-type-tag--lab' : 'sm-type-tag--theory'}`}>{formatSubjectType(s.subjectType)}</span>}<small>{s.electiveType || '—'}</small></div></td>
-                        <td className="table-center"><span className="sm-credit-badge">{s.credits}</span></td>
-                        <td className="table-center"><div className="table-primary-cell"><span>L/T/P: {[s.lectureHours, s.tutorialHours, s.practicalHours].map(value => value ?? '—').join(' / ')}</span><small>Internal / External: {[s.internalMarks, s.externalMarks].map(value => value ?? '—').join(' / ')}</small></div></td>
-                        <td className="table-center"><CompletionIndicator completion={completion} /></td>
-                        <td className="table-center"><StatusBadge value={s.status} /></td>
-                        <td className="table-center sm-actions-cell">
+                        <td role="cell">
+                          <div className="sm-cell-stack sm-subject-workload">
+                            <span className="sm-mobile-label" aria-hidden="true">Hours &amp; Marks</span>
+                            <span><abbr title="Lecture / Tutorial / Practical hours">L/T/P</abbr> {[s.lectureHours, s.tutorialHours, s.practicalHours].map(value => value ?? '—').join(' / ')}</span>
+                            <small><abbr title="Internal / External marks">I/E</abbr> {[s.internalMarks, s.externalMarks].map(value => value ?? '—').join(' / ')}</small>
+                          </div>
+                        </td>
+                        <td role="cell">
+                          <div className="sm-cell-stack">
+                            <span className="sm-mobile-label" aria-hidden="true">Status &amp; Completion</span>
+                            <StatusBadge value={s.status} />
+                            <div className="sm-completion-row">
+                              <CompletionIndicator completion={completion} />
+                              {canEdit && <ResumeSetupAction completion={completion} name={s.subjectCode} onClick={() => openEdit(s)} />}
+                            </div>
+                          </div>
+                        </td>
+                        <td role="cell" className="sm-actions-cell">
                           <div className="sm-row-actions">
                             <TableActionButton type="view" ariaLabel={`View ${s.subjectCode}`} onClick={() => setViewing(s)} />
                             <TableActionButton hidden={!canEdit} type="edit" ariaLabel={`Edit ${s.subjectCode}`} onClick={() => openEdit(s)} />
-                            {canEdit && <ResumeSetupAction completion={completion} name={s.subjectCode} onClick={() => openEdit(s)} />}
                             <button hidden={!canDelete} type="button" className="table-action-btn action-delete" aria-label={`Delete ${s.subjectCode}`} title="Delete Subject" onClick={()=>openDelete(s)}><FiTrash2/></button>
                             <TableActionButton hidden={!canEdit} type={String(s.status).toLowerCase() === 'active' ? 'deactivate' : 'activate'} ariaLabel={`${String(s.status).toLowerCase() === 'active' ? 'Deactivate' : 'Activate'} ${s.subjectCode}`} onClick={() => updateStatus(s)} />
                           </div>
@@ -725,7 +752,10 @@ export default function SubjectManagement() {
               </table>
             )}
           </div>
-          {!loading && !loadError && records.length > 0 && <TablePagination currentPage={currentPage} totalPages={totalPages} onPageChange={setPage} />}
+          {!loading && !loadError && records.length > 0 && <footer className="sm-directory-footer">
+            <span>Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, records.length)} of {records.length} subjects</span>
+            {totalPages > 1 && <TablePagination currentPage={currentPage} totalPages={totalPages} onPageChange={setPage} />}
+          </footer>}
         </section>
         {editor}
         {viewing && <Details subject={viewing} sections={detailSections(viewing)} close={() => setViewing(null)} edit={canEdit ? () => { openEdit(viewing); setViewing(null) } : null} manageMappings={canEdit && isCommonSubject(viewing, masters.branches) ? () => openMappingEditor(viewing) : null} />}

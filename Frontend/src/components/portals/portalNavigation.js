@@ -7,9 +7,9 @@ export const facultyNavigation = [
   ['my-attendance', 'My Attendance'],
   ['marks', 'Marks Entry'],
   ['timetable', 'My Timetable'],
+  ['assignments', 'Assignments'],
   ['library', 'Library'],
   ['announcements', 'Announcements'],
-  ['assignments', 'Assignments'],
   ['materials', 'Study Materials'],
   ['leave', 'Leave Management'],
   ['meetings', 'Meetings & Events'],
@@ -35,7 +35,6 @@ export const studentNavigation = [
   ['fees', 'Fee Management'],
   ['library', 'Library'],
   ['profile', 'My Profile'],
-  ['settings', 'Settings'],
 ]
 
 export const portalHome = (role, isNonTeaching = false) => {

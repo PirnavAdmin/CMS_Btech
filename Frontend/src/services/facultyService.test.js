@@ -14,7 +14,7 @@ test('faculty save failures explain identity conflicts without exposing infrastr
 })
 
 test('faculty creation explicitly requests account resolution unless an existing user is selected', () => {
-  const value = { collegeId: 2, departmentId: 3, fullName: 'Faculty Member' }
+  const value = { collegeId: 2, departmentId: 3, fullName: 'Faculty Member', employeeCategory: 'Teaching' }
   assert.equal(facultyCreatePayload(value).userId, 0)
   assert.equal(facultyCreatePayload({ ...value, userId: '19' }).userId, 19)
 })
@@ -97,7 +97,7 @@ test('college information does not change EMP codes in list, detail and save', a
   assert.equal(app.normalize(member).employeeId, member.employeeId)
   assert.equal((await app.service.getById(9)).employeeId, member.employeeId)
   app.facultyApi.create = async () => ({ facultyId: 10, collegeId: 2 })
-  assert.equal((await app.service.create({ collegeId: 2, departmentId: 3 })).employeeId, 'EMP000010')
+  assert.equal((await app.service.create({ collegeId: 2, departmentId: 3, employeeCategory: 'Teaching' })).employeeId, 'EMP000010')
 })
 test('existing photo avoids profile requests and placeholder aliases do not mask it', async () => {
   const app = setup({ records: [{ facultyId: 9, profilePhotoUrl: 'string', photo: '/uploads/test.jpg' }] })
@@ -181,7 +181,7 @@ test('hidden API references never display as employee IDs, including cached and 
 test('create uses only server-assigned identifiers, never values supplied by the form', async () => {
   const app = setup()
   app.facultyApi.create = async () => ({ facultyId: 11, facultyCode: 'FAC001', employeeId: 'EMP000003' })
-  const payload = { collegeId: 2, departmentId: 3, facultyCode: 'FAC999', employeeId: 'EMP999999' }
+  const payload = { collegeId: 2, departmentId: 3, facultyCode: 'FAC999', employeeId: 'EMP999999', employeeCategory: 'Teaching' }
   const member = await app.service.create(payload)
   assert.equal(member.id, '11')
   assert.equal(member.facultyCode, 'FAC001')

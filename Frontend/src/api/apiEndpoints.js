@@ -4,7 +4,7 @@ import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
 import { markApiResult } from '../utils/exportProvenance.js'
 import { readSubjectPages } from '../utils/subjectApiData'
-import { decodeAccessClaims, getAccessToken, getRefreshToken, getSessionRevision, saveRefreshedSession, signOut } from '../auth/auth'
+import { decodeAccessClaims, getAccessToken, getAuthStorage, getRefreshToken, getSessionRevision, saveRefreshedSession, signOut } from '../auth/auth'
 import { normalizeLoginSession } from '../auth/loginSession.js'
 import { authDiagnostic, authResponseDiagnostic } from '../auth/authDiagnostics.js'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
@@ -18,6 +18,14 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
+const studentPhotoCacheKey = () => {
+  const userId = getAuthStorage()?.getItem('btech-user-id')
+  return userId ? `btech-student-profile-photo:${userId}` : ''
+}
+const cachedStudentPhoto = () => {
+  try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
+  catch { return '' }
+}
 const DEFAULT_API_BASE_URL = 'https://usr-disco-barely-plaintiff.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
@@ -828,16 +836,16 @@ const normalizeProfile = (source) => {
   const application = data.application && typeof data.application === 'object' ? data.application : {}
   const lastLoginAt = data.lastLoginAt ?? data.last_login_at ?? data.LastLoginAt ?? data.lastLogin ?? data.last_login ?? ''
   return {
-    id: data.userId ?? data.studentId ?? '', studentId: data.studentId ?? '', facultyId: data.facultyId ?? '', identifier: data.employeeUserId ?? data.studentCode ?? data.studentId ?? '', fullName: data.fullName ?? data.studentName ?? '', collegeName: data.collegeName ?? '', collegeLogo: data.collegeLogo ?? data.collegeLogoUrl ?? data.logoUrl ?? data.logoPath ?? data.LogoPath ?? '', collegeType: data.collegeType ?? '', universityName: data.universityName ?? '', collegeEmail: data.collegeEmail ?? '', collegeMobile: data.collegeMobile ?? '', collegePhone: data.collegePhone ?? '', collegeAddressLine1: data.collegeAddressLine1 ?? '', collegeAddressLine2: data.collegeAddressLine2 ?? '', collegeCity: data.collegeCity ?? '', collegeDistrict: data.collegeDistrict ?? '', collegeState: data.collegeState ?? '', collegeCountry: data.collegeCountry ?? '', collegePincode: data.collegePincode ?? '', collegeWebsite: data.collegeWebsite ?? '', profileImagePath: data.profileImagePath ?? '',
+    id: data.userId ?? data.studentId ?? '', studentId: data.studentId ?? '', facultyId: data.facultyId ?? '', identifier: data.employeeUserId ?? data.studentCode ?? data.studentId ?? '', fullName: data.fullName ?? data.studentName ?? '', collegeName: data.collegeName ?? '', collegeLogo: data.collegeLogo ?? data.collegeLogoUrl ?? data.logoUrl ?? data.logoPath ?? data.LogoPath ?? '', collegeType: data.collegeType ?? '', universityName: data.universityName ?? '', collegeEmail: data.collegeEmail ?? '', collegeMobile: data.collegeMobile ?? '', collegePhone: data.collegePhone ?? '', collegeAddressLine1: data.collegeAddressLine1 ?? '', collegeAddressLine2: data.collegeAddressLine2 ?? '', collegeCity: data.collegeCity ?? '', collegeDistrict: data.collegeDistrict ?? '', collegeState: data.collegeState ?? '', collegeCountry: data.collegeCountry ?? '', collegePincode: data.collegePincode ?? '', collegeWebsite: data.collegeWebsite ?? '', profileImagePath: data.profileImagePath ?? data.profilePhotoPath ?? data.profilePhoto ?? data.photoUrl ?? data.photo ?? '',
     email: data.email ?? '', mobile: data.mobile ?? '', role: Array.isArray(data.roles) ? data.roles.join(', ') : String(data.role ?? ''),
     dateOfBirth: data.dateOfBirth ?? '', gender: data.gender ?? '', department: data.department ?? data.departmentName ?? '', departmentId: data.departmentId ?? '',
     designation: data.designation ?? '', houseNumber: data.houseNumber ?? data.currentHouseNumber ?? '', address: data.address ?? data.currentAddress ?? '', permanentHouseNumber: data.permanentHouseNumber ?? '', permanentAddress: data.permanentAddress ?? '', postalCode: data.postalCode ?? '',
     pincode: data.pincode ?? data.postalCode ?? '', city: data.city ?? '', district: data.district ?? '', state: data.state ?? '', permanentPincode: data.permanentPincode ?? '', permanentCity: data.permanentCity ?? '', permanentDistrict: data.permanentDistrict ?? '', permanentState: data.permanentState ?? '', bio: data.bio ?? data.aboutMe ?? '',
     lastLoginAt,
-    updatedAt: data.updatedAt ?? '',
+    createdAt: data.createdAt ?? data.CreatedAt ?? '', updatedAt: data.updatedAt ?? data.UpdatedAt ?? '',
     status: data.status ?? (data.accountStatus === 1 || data.accountStatus === undefined ? 'Active' : 'Inactive'), academicStatus: data.status ?? '',
     accountStatus: data.accountStatus ?? 1, collegeId: data.collegeId ?? '', mustChangePassword: Boolean(data.mustChangePassword), profileCompleted: data.profileCompleted !== false,
-    registrationNumber: data.registrationNumber ?? application.registrationNumber ?? application.number ?? '', admissionNumber: data.admissionNumber ?? application.admissionNumber ?? '',
+    registrationNumber: data.registrationNumber ?? application.registrationNumber ?? application.number ?? '', admissionNumber: data.admissionNumber ?? application.admissionNumber ?? '', admissionDate: data.admissionDate ?? data.AdmissionDate ?? application.admissionDate ?? application.AdmissionDate ?? '',
     rollNumber: data.rollNumber ?? academic.rollNumber ?? '', course: data.course ?? data.courseName ?? academic.course ?? '', branch: data.branch ?? data.branchName ?? academic.branch ?? '',
     academicYear: data.academicYear ?? data.academicYearName ?? academic.academicYear ?? '', semester: data.semester ?? data.semesterName ?? academic.semester ?? '', section: data.section ?? data.sectionName ?? academic.section ?? '', batch: data.batch ?? academic.batch ?? '',
   }
@@ -847,7 +855,12 @@ export const profileApi = {
   getProfile: async () => {
     const response = await request(API_ENDPOINTS.profile.get)
     if (!response?.data) throw new Error('We couldnâ€™t load your profile right now. Please try again.')
-    return { ...normalizeProfile(response.data), profileCompleted: response.data.profileCompleted ?? response.data.isProfileCompleted }
+    const profile = normalizeProfile(response.data)
+    if (profile.profileImagePath) {
+      try { const key = studentPhotoCacheKey(); if (key) localStorage.setItem(key, profile.profileImagePath) }
+      catch { /* Continue using the server response when storage is unavailable. */ }
+    }
+    return { ...profile, profileImagePath: profile.profileImagePath || cachedStudentPhoto(), profileCompleted: response.data.profileCompleted ?? response.data.isProfileCompleted }
   },
   updateProfile: async (profile, { clearBlankAddresses = false } = {}) => {
     const addressValue = (value) => String(value || '').trim() || (clearBlankAddresses ? '' : null)
@@ -898,7 +911,13 @@ export const profileApi = {
     const form = new FormData()
     form.append('file', file)
     const response = await request(API_ENDPOINTS.profile.photo, { method: 'POST', body: form })
-    return response?.data?.profileImagePath || ''
+    const profileImagePath = response?.data?.profileImagePath ?? response?.data?.profilePhotoPath ?? response?.data?.profilePhoto ?? ''
+    if (profileImagePath && typeof window !== 'undefined') {
+      try { const key = studentPhotoCacheKey(); if (key) localStorage.setItem(key, profileImagePath) }
+      catch { /* The server profile remains the persistent source when storage is unavailable. */ }
+      window.dispatchEvent(new CustomEvent('student-profile-photo-updated', { detail: { profileImagePath } }))
+    }
+    return profileImagePath
   },
 }
 
@@ -1975,6 +1994,18 @@ export const announcementsApi = {
   update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   updateStatus: async (id, status, collegeId) => normalizeRecord(await request(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}/status`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(collegeId ? { collegeId: Number(collegeId) } : {}) }) })),
   remove: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'DELETE' })),
+}
+
+export const ANNOUNCEMENT_READ_CHANGED = 'pirnav:announcement-read-changed'
+
+export const studentNotificationsApi = {
+  list: async (params, signal) => normalizeRecord(await request(
+    withQuery(endpoint('/api/v1/announcements'), params), { signal },
+  )),
+  setRead: async (id, isRead) => normalizeRecord(await request(
+    endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/${isRead ? 'read' : 'unread'}`),
+    { method: 'PATCH' },
+  )),
 }
 
 export const studentAnnouncementsApi = {
