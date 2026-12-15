@@ -35,7 +35,6 @@ export const studentNavigation = [
   ['fees', 'Fee Management'],
   ['library', 'Library'],
   ['profile', 'My Profile'],
-  ['settings', 'Settings'],
 ]
 
 export const portalHome = (role, isNonTeaching = false) => {
