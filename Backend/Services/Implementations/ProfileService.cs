@@ -289,6 +289,12 @@ namespace BTech.Services
                         response.AdmissionNumber =
                             student.AdmissionNumber;
 
+                        response.AdmissionDate =
+                            student.AdmissionDate;
+
+                        response.CreatedAt =
+                            student.CreatedAt;
+
                         response.RollNumber =
                             student.StudentCode;
 
@@ -970,6 +976,7 @@ namespace BTech.Services
                     s.mobile AS Mobile,
                     s.gender AS Gender,
                     s.date_of_birth AS DateOfBirth,
+                    s.created_at AS CreatedAt,
 
                     COALESCE(
                         sp.Address,
@@ -998,6 +1005,7 @@ namespace BTech.Services
 
                     sa.RegistrationNo AS RegistrationNumber,
                     sa.AdmissionNo AS AdmissionNumber,
+                    sa.AdmissionDate AS AdmissionDate,
 
                     d.department_name AS DepartmentName,
                     c.course_name AS CourseName,
@@ -1190,6 +1198,10 @@ namespace BTech.Services
             public string? RegistrationNumber { get; set; }
 
             public string? AdmissionNumber { get; set; }
+
+            public DateTime? AdmissionDate { get; set; }
+
+            public DateTime? CreatedAt { get; set; }
 
             public string? DepartmentName { get; set; }
 
