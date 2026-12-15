@@ -660,9 +660,18 @@ export default function UnifiedExamManagement() {
         const examAllocations = allocations.filter(allocation => examSchedules.some(schedule => String(schedule.scheduleId ?? schedule.examScheduleId) === String(allocation.examScheduleId)) && allocation.status !== false && allocation.status !== 0)
         const allSessionsCovered = examSchedules.length > 0 && examSchedules.every(schedule => {
           const sectionId = String(schedule.sectionId || exam.sectionId || '')
-          const expectedStudents = Number(lookups.sections.find(section => String(section.id ?? section.sectionId) === sectionId)?.capacity || 0)
           const scheduledAllocations = examAllocations.filter(allocation => String(allocation.examScheduleId) === String(schedule.scheduleId ?? schedule.examScheduleId))
-          return expectedStudents > 0 && scheduledAllocations.reduce((total, allocation) => total + Number(allocation.allocatedStudents || 0), 0) >= expectedStudents
+          const allocatedStudents = scheduledAllocations.reduce((total, allocation) => total + Number(allocation.allocatedStudents || 0), 0)
+          const sectionCapacity = Number(lookups.sections.find(section => String(section.id ?? section.sectionId) === sectionId)?.capacity || 0)
+          // Schedules created by older clients may not contain sectionId.
+          // In that case use the capacity of the persisted room allocations
+          // as the minimum known target instead of treating any allocation
+          // as complete.
+          const allocatedRoomCapacity = scheduledAllocations.reduce((total, allocation) => total + Number(allocation.classroomCapacity || 0), 0)
+          const expectedStudents = sectionCapacity > 0 ? sectionCapacity : allocatedRoomCapacity
+          // Older exam schedules may not persist sectionId even though the
+          // allocation already contains the complete section strength.
+          return scheduledAllocations.length > 0 && allocatedStudents > 0 && expectedStudents > 0 && allocatedStudents >= expectedStudents
         })
         const roomStatus = !examAllocations.length ? 'Not Allocated' : allSessionsCovered ? 'Fully Allocated' : 'Partially Allocated'
         const statusLabel = examStatusLabel(exam)
