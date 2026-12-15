@@ -591,7 +591,7 @@ export default function SubjectManagement() {
             actions={(
               <div className="sm-header-actions-group">
                 <button hidden={!canCreate} className="sm-btn sm-btn--primary" onClick={() => openAdd('single')}><FiPlus /> Add Subject</button>
-                <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--common" onClick={() => openAdd('common')}><FiShare2 aria-hidden="true" /> Common Subjects</button>
+                <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--common" onClick={() => openAdd('common')}><FiShare2 aria-hidden="true" /> Add Common Subject</button>
                 <button hidden={!canCreate} className="sm-btn sm-btn--secondary sm-btn--multi" onClick={() => openAdd('multiple')}><FiLayers /> Add Multiple Subjects</button>
               </div>
             )}

@@ -218,16 +218,16 @@ function Field({ field, value, change, disabled, readOnly = false, screen }) {
   const [placeholder, help] = screen === 'authors-publishers' && key === 'name'
     ? ['e.g. Thomas H. Cormen', 'Enter the name as it appears in the publication.']
     : fieldExamples[key] || ['', '']
-  if (Array.isArray(type)) return <label><span>{label}</span><select value={value ?? ''} disabled={disabled} onChange={e => change(key, e.target.value)}>
+  if (Array.isArray(type)) return <label><span>{label}</span><select aria-label={label} value={value ?? ''} disabled={disabled} onChange={e => change(key, e.target.value)}>
     {type.map(option => <option key={option}>{option}</option>)}
   </select>{help && <small className="librarian-field-help">{help}</small>}</label>
 
   const numeric = type === 'number' || type === 'decimal'
   const checkbox = type === 'checkbox'
   return <label className={checkbox ? 'librarian-record-form__checkbox' : type === 'optional' ? 'librarian-record-form__wide' : undefined}>
-    {checkbox ? <><span>{label}</span><input type="checkbox" checked={isChecked(value)} disabled={disabled} onChange={e => change(key, e.target.checked)} /></> : <>
+    {checkbox ? <><span>{label}</span><input aria-label={label} type="checkbox" checked={isChecked(value)} disabled={disabled} onChange={e => change(key, e.target.checked)} /></> : <>
       <span>{label}</span>
-      <input type={numeric ? 'number' : type === 'optional' ? 'text' : type} value={value ?? ''} required={type !== 'optional'} disabled={disabled} readOnly={readOnly}
+      <input aria-label={label} type={numeric ? 'number' : type === 'optional' ? 'text' : type} value={value ?? ''} required={type !== 'optional'} disabled={disabled} readOnly={readOnly}
         maxLength={numeric ? undefined : minOrLength} min={numeric ? minOrLength : undefined} max={max} placeholder={placeholder || undefined}
         step={type === 'decimal' ? '0.01' : undefined} onChange={e => change(key, e.target.value)} />
     </>}
@@ -268,11 +268,11 @@ function InventoryForm({ initial, books, disabled, save, cancel }) {
     save({ ...values, bookId: Number(values.bookId), accessionNo: values.accessionNo.trim(), shelfLocation: values.shelfLocation.trim() || null, remarks: values.remarks.trim() || null })
   }
   return <form className="librarian-record-form" onSubmit={submit}>
-    <label>Catalog book<select name="bookId" value={values.bookId} onChange={change} required disabled={disabled}><option value="">Select a book</option>{books.map(book => <option key={book.bookId ?? book.id} value={book.bookId ?? book.id}>{book.title} · {book.accessionNo || book.isbn || `Book ${book.bookId ?? book.id}`}</option>)}</select><small className="librarian-field-help">Choose the title already in the catalog; one title can have many physical copies.</small></label>
-    <label>Copy accession number<input name="accessionNo" value={values.accessionNo} onChange={change} required maxLength={50} disabled={disabled} placeholder="e.g. LIB-2026-001" /><small className="librarian-field-help">Enter the unique number printed on this physical copy.</small></label>
-    <label>Shelf / rack location<input name="shelfLocation" value={values.shelfLocation} onChange={change} maxLength={100} disabled={disabled} placeholder="e.g. CS-A12" /><small className="librarian-field-help">Use the location label printed on your shelves.</small></label>
-    <label>Condition<select name="condition" value={values.condition} onChange={change} disabled={disabled}>{conditions.map(value => <option key={value}>{value}</option>)}</select><small className="librarian-field-help">Choose Available only after confirming the copy can be borrowed.</small></label>
-    <label className="librarian-record-form__wide">Notes<textarea name="remarks" value={values.remarks} onChange={change} maxLength={500} rows="3" disabled={disabled} placeholder="e.g. Cover repaired on 4 Dec 2026" /><small className="librarian-field-help">Record a short, factual note about this copy.</small></label>
+    <label>Catalog book<select aria-label="Catalog book" name="bookId" value={values.bookId} onChange={change} required disabled={disabled}><option value="">Select a book</option>{books.map(book => <option key={book.bookId ?? book.id} value={book.bookId ?? book.id}>{book.title} · {book.accessionNo || book.isbn || `Book ${book.bookId ?? book.id}`}</option>)}</select><small className="librarian-field-help">Choose the title already in the catalog; one title can have many physical copies.</small></label>
+    <label>Copy accession number<input aria-label="Copy accession number" name="accessionNo" value={values.accessionNo} onChange={change} required maxLength={50} disabled={disabled} placeholder="e.g. LIB-2026-001" /><small className="librarian-field-help">Enter the unique number printed on this physical copy.</small></label>
+    <label>Shelf / rack location<input aria-label="Shelf / rack location" name="shelfLocation" value={values.shelfLocation} onChange={change} maxLength={100} disabled={disabled} placeholder="e.g. CS-A12" /><small className="librarian-field-help">Use the location label printed on your shelves.</small></label>
+    <label>Condition<select aria-label="Condition" name="condition" value={values.condition} onChange={change} disabled={disabled}>{conditions.map(value => <option key={value}>{value}</option>)}</select><small className="librarian-field-help">Choose Available only after confirming the copy can be borrowed.</small></label>
+    <label className="librarian-record-form__wide">Notes<textarea aria-label="Notes" name="remarks" value={values.remarks} onChange={change} maxLength={500} rows="3" disabled={disabled} placeholder="e.g. Cover repaired on 4 Dec 2026" /><small className="librarian-field-help">Record a short, factual note about this copy.</small></label>
     <div className="librarian-modal-actions librarian-record-form__wide"><button type="button" disabled={disabled} onClick={cancel}>Cancel</button><button type="submit" className="is-primary" disabled={disabled || !books.length}><FiCheck />Save copy</button></div>
     {!books.length && <p className="librarian-inline-error librarian-record-form__wide">Add a book to the catalog before registering individual copies.</p>}
   </form>
@@ -471,7 +471,7 @@ function LibraryRecords({ screen, collegeId }) {
         </div>} />
       {editor && <Dialog title={screen === 'faculty-accounts' ? (editor[id] ? 'Edit faculty membership' : 'Enroll faculty for library membership') : `${editor[id] ? 'Edit' : 'Add'} ${screen === 'book-categories' ? 'category' : 'author or publisher'}`} description={screen === 'book-categories' ? 'Use a short code and clear name so books can be organized consistently.' : screen === 'authors-publishers' ? 'Maintain the contributor details shown in your library catalog.' : 'Copy the employee ID, official name, and department from the college Faculty Directory. Choose a membership status and approved library borrowing limit.'} onClose={closeEditor}>
         {actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}{state.saveError && <p className="librarian-inline-error" role="alert">{state.saveError}</p>}
-        <RecordForm key={editor[id] ?? 'new'} fields={fields} initial={editor} disabled={busy} cancel={closeEditor} save={saveEditor} dialog screen={screen} submitLabel={screen === 'faculty-accounts' ? (editor[id] ? 'Save membership' : 'Enroll faculty') : editor[id] ? 'Save changes' : 'Add record'} readOnlyFields={screen === 'faculty-accounts' && editor[id] ? ['employeeId', 'name', 'department'] : []} />
+        <RecordForm key={editor[id] ?? 'new'} fields={fields} initial={editor} disabled={busy} cancel={closeEditor} save={saveEditor} dialog screen={screen} submitLabel={screen === 'book-categories' ? 'Save' : screen === 'faculty-accounts' ? (editor[id] ? 'Save membership' : 'Enroll faculty') : editor[id] ? 'Save changes' : 'Add record'} readOnlyFields={screen === 'faculty-accounts' && editor[id] ? ['employeeId', 'name', 'department'] : []} />
       </Dialog>}
       {deleteTarget && <Dialog danger title="Delete this record?" description={`${deleteTarget.categoryName || deleteTarget.name || deleteTarget.employeeId} will be permanently removed from this college’s library directory.`} onClose={() => setDeleteTarget(null)}>
         {state.saveError && <p className="librarian-inline-error" role="alert">{state.saveError}</p>}

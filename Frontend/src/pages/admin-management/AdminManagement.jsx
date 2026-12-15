@@ -371,6 +371,10 @@ function AcademicYear() {
 
   const edit = (x) => {
     const item = mapYear(x);
+    if (!mayEdit || ['ACTIVE', 'ARCHIVED', 'COMPLETED'].includes(item.status)) {
+      showWarning('Active, completed, or archived academic years cannot be edited.');
+      return;
+    }
     setSelected(item);
     setForm({
       name: item.name,
@@ -407,6 +411,10 @@ function AcademicYear() {
 
   async function save(e) {
     e.preventDefault();
+    if (selected && ['ACTIVE', 'ARCHIVED', 'COMPLETED'].includes(selected.status)) {
+      showWarning('Active, completed, or archived academic years cannot be edited.');
+      return;
+    }
     if (!validate() || saving) return;
     setSaving(true);
     try {
@@ -649,7 +657,7 @@ function AcademicYear() {
                               title={`Edit ${x.name || 'Academic Year'}`}
                               aria-label={`Edit ${x.name || 'Academic Year'}`}
                               onClick={() => edit(x)}
-                              disabled={['ARCHIVED','COMPLETED'].includes(x.status)}
+                              disabled={['ACTIVE','ARCHIVED','COMPLETED'].includes(x.status)}
                             >
                               <FiEdit2 />
                             </button>
@@ -2063,7 +2071,7 @@ const mapRecordToForm = (record) => ({
 
 function CollegeInstitutionManagement({ initialView = 'list' }) {
   const navigate = useNavigate()
-  const { collegeAccess } = AcademicContextImports_useAcademic()
+  const { collegeAccess, selectedCollege } = AcademicContextImports_useAcademic()
   const { access: effectiveAccess, canAction } = screenAccessImports_useScreenAccess()
   const assignedCollegeId = getUserCollegeId()
   const isSuperAdmin = collegeAccess?.isSuperAdmin === true || effectiveAccess?.isSuperAdmin === true
@@ -2663,6 +2671,7 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
             <section className="college-config-directory" aria-labelledby="college-directory-title">
               <header className="college-config-directory-header">
                 <h2 id="college-directory-title">Organization Directory</h2>
+                {selectedCollege?.name && <p className="college-config-context">Selected organization: {selectedCollege.name}</p>}
                 <div className="college-config-actions">
                   {canCreateCollege && <button type="button" className="erp-btn erp-btn--primary" onClick={openAdd}><Plus aria-hidden="true" /> Add Organization</button>}
                 </div>
@@ -2687,6 +2696,9 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                           <button key={label} type="button" aria-pressed={statusFilter === value} onClick={() => { setStatusFilter(value); setCurrentPage(1) }}>{label}</button>
                         ))}
                       </div>
+                      {(typeFilter || statusFilter) && <span className="college-config-filter-summary" role="status">
+                        Applied: {[typeFilter, statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean).join(' · ')}
+                      </span>}
                       {(typeFilter || statusFilter) && <button type="button" className="filter-disclosure__clear-btn" onClick={() => { setTypeFilter(''); setStatusFilter(''); setCurrentPage(1) }}><FiRotateCcw aria-hidden="true" /> Clear Filters</button>}
                     </div>}
                   />
@@ -2714,7 +2726,10 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                 <DataTable caption="Organizations" tableClassName="college-config-table" rows={filteredColleges} pagination={{ page: currentPage, pageSize: itemsPerPage, onPageChange: setCurrentPage }} columns={[
                   { key:'name', label:'Organization Name', className:'college-col-identity', render:college => <div className="college-config-identity"><div className="college-config-identity-details"><button type="button" className="college-config-name" title={college.name} aria-label={`View details for ${college.name}`} onClick={() => openDetails(college)}>{college.name}</button><small title={college.type}>{college.type}</small></div></div> },
                   { key:'code', label:'Organization Code', className:'college-col-code', render:college => <code className="college-config-truncate" title={college.code}>{college.code}</code> },
-                  { key:'contactPerson', label:'Contact Person', className:'college-col-contact-person', render:college => <span className="college-config-truncate" title={college.contactPerson}>{college.contactPerson || '—'}</span> },
+                  { key:'location', label:'Location', className:'college-col-location', render:college => {
+                    const location = [college.city, college.state].filter(Boolean).join(', ')
+                    return <span className="college-config-truncate" title={location}>{location || '—'}</span>
+                  } },
                   { key:'contact', label:'Contact', className:'college-col-contact', render:college => <div><span className="college-config-truncate" title={college.contact}>{college.contact || '—'}</span><small className="college-config-email college-config-truncate" title={college.email}>{college.email || '—'}</small></div> },
                   { key:'status', label:'Status', className:'college-col-status', render:college => <StatusBadge value={college.status === 'active' ? 'Active' : 'Inactive'} /> },
                   completionColumn,
@@ -2894,6 +2909,20 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                     { label: 'Start Date', value: activeCollege.startDate },
                     { label: 'End Date', value: activeCollege.endDate },
                     { label: 'Organization Status', value: activeCollege.status === 'active' ? 'Active' : 'Inactive' },
+                  ]}
+                />
+
+                <InfoCard
+                  title="Address Details"
+                  icon={ContactIcon}
+                  items={[
+                    { label: 'Address', value: [activeCollege.addressLine1, activeCollege.addressLine2].filter(Boolean).join(', ') },
+                    { label: 'Area', value: activeCollege.area },
+                    { label: 'District', value: activeCollege.district },
+                    { label: 'City', value: activeCollege.city },
+                    { label: 'State', value: activeCollege.state },
+                    { label: 'Pincode', value: activeCollege.pincode },
+                    { label: 'Country', value: activeCollege.country },
                   ]}
                 />
 
@@ -5202,6 +5231,7 @@ function RolesAndDesignationsWorkspace() {
   const isSuperAdmin = access?.isSuperAdmin === true
   const isCollegeAdmin = !isSuperAdmin && (access?.isCollegeAdmin === true || (Array.isArray(access?.roleCodes) && access.roleCodes.includes('COLLEGE_ADMIN')))
   const canCreateAccess = canAction('/roles-designations', 'create')
+  const canViewAccess = canAction('/roles-designations', 'view')
   const canEditAccess = canAction('/roles-designations', 'edit')
   const canDeleteAccess = canAction('/roles-designations', 'delete')
   const [resendingStaffId, setResendingStaffId] = reactImports_useState(null)
@@ -5708,6 +5738,7 @@ function RolesAndDesignationsWorkspace() {
 
   // Permissions Matrix Handlers
   const handleOpenPermissions = (role) => {
+    if (!canViewAccess) return
     if (isSuperAdmin && (!isCollegeAdminRole(role) || !selectedOrganization?.active || organizationLoadError || !permissionCollegeId || isLoadingFaculty)) return
     setPermsModalError('')
     setEditingPermissionsRole(JSON.parse(JSON.stringify(role)))
@@ -6540,7 +6571,7 @@ function RolesAndDesignationsWorkspace() {
                           <button
                             type="button"
                             className={`rbac-perm-pill-btn ${activePermCount > 0 ? 'has-perms' : 'is-zero'}`}
-                            disabled={!canEditAccess || !canConfigureAdminPermissions || (!isSuperAdmin && isCollegeAdminRole(role))}
+                            disabled={!canViewAccess || !canConfigureAdminPermissions || (!isSuperAdmin && isCollegeAdminRole(role))}
                             onClick={() => handleOpenPermissions(role)}
                             title={
                               isSuperAdmin
@@ -6560,7 +6591,8 @@ function RolesAndDesignationsWorkspace() {
                           <div className="rbac-table-row-actions">
                             <button
                               type="button"
-                              disabled={!canEditAccess || !canConfigureAdminPermissions || (!isSuperAdmin && isCollegeAdminRole(role))}
+                              aria-label="Configure Permissions"
+                              disabled={!canViewAccess || !canConfigureAdminPermissions || (!isSuperAdmin && isCollegeAdminRole(role))}
                               onClick={() => handleOpenPermissions(role)}
                               title={(!isSuperAdmin && isCollegeAdminRole(role)) ? 'College Admin permissions are configured by Super Admin only' : 'Configure Permissions Matrix'}
                               className="rbac-icon-btn is-matrix"

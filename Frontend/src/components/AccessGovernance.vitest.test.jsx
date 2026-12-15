@@ -1,18 +1,18 @@
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { RolesAndDesignations, SYSTEM_MODULES } from '../pages/admin-management/AdminManagement'
+import { RolesAndDesignations } from '../pages/admin-management/AdminManagement'
 import { accessGovernance } from '../services/accessGovernanceService'
 import { roleApi } from '../api/apiEndpoints'
-const fixture=vi.hoisted(()=>({scope:rows=>rows,collegeId:'7',denied:[]}))
+const fixture=vi.hoisted(()=>({scope:rows=>rows,collegeId:'7',denied:[],access:null}))
 vi.mock('../layouts/DashboardLayout',()=>({default:({children})=>children}))
-vi.mock('../auth/ScreenAccess',()=>({useScreenAccess:()=>({canAction:(_path,action)=>!fixture.denied.includes(action)})}))
+vi.mock('../auth/ScreenAccess',()=>({useScreenAccess:()=>({canAction:(_path,action)=>!fixture.denied.includes(action),access:fixture.access})}))
 vi.mock('../context/AcademicContext',()=>({useAcademic:()=>({selectedCollegeId:fixture.collegeId,scopeRecords:fixture.scope})}))
 vi.mock('../api/apiEndpoints',async original=>({...await original(),roleApi:{create:vi.fn(),update:vi.fn(),delete:vi.fn()}}))
 vi.mock('../components/SearchableSelect',()=>({default:props=><select {...props}/>,ProjectSelect:props=><select {...props}/>}))
 vi.mock('../components/ExportMenu',()=>({default:()=>null,PrintDetailsButton:()=>null}))
 vi.mock('../services/academicService',()=>({default:{getDepartments:async()=>[]}}))
 vi.mock('../services/accessGovernanceService',()=>({accessGovernance:{bootstrap:vi.fn(),saveDesignation:vi.fn(),deleteDesignation:vi.fn(),assignStaff:vi.fn()}}))
-beforeEach(()=>{vi.resetAllMocks();localStorage.clear();fixture.denied=[];fixture.collegeId='7';accessGovernance.bootstrap.mockResolvedValue({roles:[],designations:[],staffAssignments:[]})})
+beforeEach(()=>{vi.resetAllMocks();localStorage.clear();fixture.denied=[];fixture.collegeId='7';fixture.access=null;accessGovernance.bootstrap.mockResolvedValue({roles:[],designations:[],staffAssignments:[]})})
 afterEach(cleanup)
 test('empty governance response does not introduce default roles or cached access records',async()=>{localStorage.setItem('pirnav_erp_rbac_roles',JSON.stringify([{id:'fake',name:'Cached Administrator'}]));render(<RolesAndDesignations/>);await screen.findByText(/No.*roles/i);expect(screen.queryByText('Super Admin')).toBeNull();expect(screen.queryByText('Cached Administrator')).toBeNull();expect(accessGovernance.bootstrap).toHaveBeenCalledWith('7')})
 test('governance error remains an error and retry loads actual roles',async()=>{accessGovernance.bootstrap.mockRejectedValueOnce(new Error('Governance offline')).mockResolvedValue({roles:[{id:41,name:'Actual Reviewer',code:'REVIEWER',status:'Active',permissions:{}}],designations:[],staffAssignments:[]});render(<RolesAndDesignations/>);await screen.findByRole('alert');fireEvent.click(screen.getByRole('button',{name:'Retry Server Sync'}));await screen.findByText('Actual Reviewer')})
@@ -53,6 +53,7 @@ test.each([
   ['Librarian', 'LIBRARIAN', true],
   ['Lab Assistant', 'LAB_ASSISTANT', false],
 ])('college admin can create a separate %s role from its template', async (name, code, libraryView) => {
+  if (libraryView) fixture.access = { permissions: { library: { view: true, create: true, edit: true, delete: false, export: true } } }
   roleApi.create.mockResolvedValue({ roleId: 55, roleCode: `COLLEGE_7_${code}` })
   render(<RolesAndDesignations />)
   await screen.findByText(/No.*roles/i)
@@ -162,7 +163,7 @@ test('staff access uses employeeProfileId, explicit selections and refresh-only 
   fireEvent.change(within(dialog).getByLabelText('System Access Role'), { target: { value: '3' } })
   fireEvent.click(within(dialog).getByRole('radio', { name: /Institution-wide Scope/ }))
   fireEvent.submit(dialog.querySelector('form'))
-  await screen.findByText('Refresh offline')
+  expect((await screen.findByRole('alert')).textContent).toContain('Refresh offline')
   expect(accessGovernance.assignStaff).toHaveBeenCalledWith('19', { roleId: '3', designationId: '41', scope: 'Institution-wide' }, '7')
   fireEvent.click(screen.getByRole('button', { name: 'Retry Server Sync' }))
   await screen.findByText('Faculty One')
@@ -325,10 +326,16 @@ test('permissions matrix quick preset buttons populate permissions cleanly', asy
   fireEvent.click(await screen.findByRole('button', { name: /Configure Permissions/i }))
   const dialog = screen.getByRole('dialog', { name: 'Module Permissions' })
 
+  const totalVisibleActions = within(dialog).getAllByRole('checkbox').length
   fireEvent.click(within(dialog).getByRole('button', { name: 'Read Only' }))
-  expect(within(dialog).getByText(`${SYSTEM_MODULES.length * 2} of ${SYSTEM_MODULES.length * 5} Actions Granted`)).toBeTruthy()
+  const permissionChecks = within(dialog).getAllByRole('checkbox')
+  const grantedReadOnlyActions = permissionChecks.filter(input => input.checked).length
+  expect(grantedReadOnlyActions).toBeGreaterThan(0)
+  expect(permissionChecks.filter(input => /(Create|Edit|Delete)$/.test(input.getAttribute('aria-label') || '')).every(input => !input.checked)).toBe(true)
+  expect(within(dialog).getByText(`${grantedReadOnlyActions} of ${totalVisibleActions} Actions Granted`)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Full Access' }))
-  expect(within(dialog).getByText(`${SYSTEM_MODULES.length * 5} of ${SYSTEM_MODULES.length * 5} Actions Granted`)).toBeTruthy()
+  expect(permissionChecks.every(input => input.checked)).toBe(true)
+  expect(within(dialog).getByText(`${totalVisibleActions} of ${totalVisibleActions} Actions Granted`)).toBeTruthy()
 })
 
 test('student and faculty roles show only their scoped portal screens in the permission matrix', async () => {

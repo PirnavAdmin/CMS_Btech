@@ -55,6 +55,8 @@ test('consecutive lab sessions respect period adjacency and room types', () => {
   const result = generate({ sources: labs, config: labConfig })
   assert.equal(result.entries.length, 1); assert.equal(result.entries[0].endTime, '11:00')
   assert.equal(result.entries[0].periodIds.length, 2)
+  const undersized = generate({ sources: labs, config: { ...labConfig, requirements: { 6: { blockSize: 1 } } } })
+  assert.equal(undersized.entries.length, 1); assert.equal(undersized.entries[0].periodIds.length, 2)
   assert.equal(generate({ sources: { ...labs, sections: [{ ...labs.sections[0], roomType: 'Classroom' }] }, config: labConfig }).added, 0)
   assert.equal(generate({ sources: labs, config: { ...labConfig, periods: [config.periods[0], { ...config.periods[1], startTime: '10:15' }] } }).added, 0)
 })

@@ -530,6 +530,7 @@ function Workspace({ screen, academic }) {
           { label: 'Latest Exam Backlogs', value: stats.arrearsCount },
         ] : undefined}
       />
+      <GradeToolsNav />
       {notice && (
         <div className="res-notice" role="status">
           <FiCheckCircle />
@@ -1820,7 +1821,7 @@ return { default: StudentResult }
 export const GradeToolsNav = GradeToolsNavScreen.default
 export const GradeResultWorkspace = GradeResultWorkspaceScreen.default
 export const BacklogReport = StudentExaminationResults
-export const CGPACalculatorPage = StudentExaminationResults
+export const CGPACalculatorPage = CGPACalculatorPageScreen.default
 export const ConsolidatedMarksMemo = StudentExaminationResults
 export const DepartmentResult = StudentExaminationResults
 export const GradeConfiguration = GradeConfigurationScreen.default
