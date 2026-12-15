@@ -63,11 +63,12 @@ public sealed class AnnouncementsController : ControllerBase
         [FromQuery] string? audience = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 100,
+        [FromQuery] bool? isRead = null,
         CancellationToken cancellationToken = default) =>
         Run("List announcements", collegeId, async (resolvedCollege, actor, ct) =>
         {
             Response.Headers.CacheControl = "no-store";
-            return await _store.ListPortalAsync(HttpContext, resolvedCollege, actor, search, category, priority, status, audience, page, pageSize, ct);
+            return await _store.ListPortalAsync(HttpContext, resolvedCollege, actor, search, category, priority, status, audience, page, pageSize, isRead, ct);
         }, 200, cancellationToken);
 
     [HttpGet("{announcementId:long:min(1)}")]
@@ -83,8 +84,16 @@ public sealed class AnnouncementsController : ControllerBase
     public Task<IActionResult> MarkRead(long announcementId, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
         Run("Mark announcement read", collegeId, async (resolvedCollege, actor, ct) =>
         {
-            await _store.MarkReadAsync(HttpContext, resolvedCollege, actor, announcementId, ct);
+            await _store.SetReadAsync(HttpContext, resolvedCollege, actor, announcementId, true, ct);
             return new { announcementId, isRead = true };
+        }, 200, cancellationToken);
+
+    [HttpPatch("{announcementId:long:min(1)}/unread")]
+    public Task<IActionResult> MarkUnread(long announcementId, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
+        Run("Mark announcement unread", collegeId, async (resolvedCollege, actor, ct) =>
+        {
+            await _store.SetReadAsync(HttpContext, resolvedCollege, actor, announcementId, false, ct);
+            return new { announcementId, isRead = false };
         }, 200, cancellationToken);
 
     [HttpPatch("read-all")]

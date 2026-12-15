@@ -1977,6 +1977,18 @@ export const announcementsApi = {
   remove: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'DELETE' })),
 }
 
+export const ANNOUNCEMENT_READ_CHANGED = 'pirnav:announcement-read-changed'
+
+export const studentNotificationsApi = {
+  list: async (params, signal) => normalizeRecord(await request(
+    withQuery(endpoint('/api/v1/announcements'), params), { signal },
+  )),
+  setRead: async (id, isRead) => normalizeRecord(await request(
+    endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/${isRead ? 'read' : 'unread'}`),
+    { method: 'PATCH' },
+  )),
+}
+
 export const studentAnnouncementsApi = {
   list: async params => announcementsApi.list(params),
   get: async id => announcementsApi.get(id),

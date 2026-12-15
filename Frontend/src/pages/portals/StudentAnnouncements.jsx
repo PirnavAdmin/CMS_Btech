@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiStar, FiX } from 'react-icons/fi'
-import { API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi, studentExaminationApi } from '../../api/apiEndpoints'
+import { ANNOUNCEMENT_READ_CHANGED, API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi, studentExaminationApi } from '../../api/apiEndpoints'
 import AnnouncementPrintDocuments from '../../components/AnnouncementPrintDocuments'
 import AnnouncementPdfDownload from '../../components/AnnouncementPdfDownload'
 import './student-announcements.css'
@@ -185,8 +185,12 @@ export default function StudentAnnouncements() {
     try {
       if (id != null) {
         data = await studentAnnouncementsApi.get(id)
-        if (!row.isRead) announcementsApi.markRead(id).catch(() => {})
-        setState(value => ({ ...value, rows: value.rows.map(item => (item.announcementId ?? item.id) === id ? { ...item, isRead: true } : item) }))
+        if (!row.isRead) {
+          announcementsApi.markRead(id).then(() => {
+            setState(value => ({ ...value, rows: value.rows.map(item => (item.announcementId ?? item.id) === id ? { ...item, isRead: true } : item) }))
+            window.dispatchEvent(new Event(ANNOUNCEMENT_READ_CHANGED))
+          }).catch(() => {})
+        }
       }
     }
     catch { /* Keep the original list details when the notice details request fails. */ }
