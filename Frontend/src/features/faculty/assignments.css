@@ -333,8 +333,10 @@
 .fw-assignment-form .fw-field :is(input, select, textarea) { width: 100%; min-width: 0; box-sizing: border-box; min-height: 31px; padding: 5px 7px; font-size: 10px; }
 .fw-assignment-form .fw-field textarea { resize: vertical; }
 .fw-assignment-form .fw-assignment-wide { grid-column: 1 / -1; }
-.fw-assignment-form .fw-assignment-toggle { display: flex; align-items: center; flex-direction: row; justify-content: space-between; }
-.fw-assignment-form .fw-assignment-toggle input { width: 16px; min-height: 16px; accent-color: var(--brand); }
+.fw-assignment-form .fw-assignment-options { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 0.55fr); align-items: end; gap: 12px; }
+.fw-assignment-form .fw-assignment-reference input[type="file"] { min-height: 40px; }
+.fw-assignment-form .fw-assignment-toggle { min-height: 40px; box-sizing: border-box; display: flex; align-items: center; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 0 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-soft); cursor: pointer; }
+.fw-assignment-form .fw-assignment-toggle input { flex: 0 0 16px; width: 16px; height: 16px; min-height: 16px; margin: 0; accent-color: var(--brand); cursor: pointer; }
 
 .fw-assignment-roster {
   min-width: 0;
@@ -420,6 +422,7 @@
   .fw-assignment-filters .fw-search { grid-column: 1 / -1; }
   .fw-assignment-form .fw-assignment-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fw-assignment-form .fw-assignment-wide { grid-column: 1 / -1; }
+  .fw-assignment-form .fw-assignment-options { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .fw-assignment-roster-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fw-assignment-tabs { width: 100%; overflow-x: auto; }
   .fw-assignment-table tbody tr { grid-template-columns: minmax(0, 1fr); }
@@ -446,6 +449,9 @@
 #root .faculty-portal-shell .fw-assignments-page .fw-assignment-icon-button { min-height: 27px !important; }
 #root .faculty-portal-shell .fw-assignments-page .fw-assignment-form .fw-field { gap: 3px; font-size: 10px; }
 #root .faculty-portal-shell .fw-assignments-page .fw-assignment-form .fw-field :is(input, select, textarea) { min-height: 31px; padding: 5px 7px; border-radius: 6px; font-size: 10px; }
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-form .fw-assignment-reference input[type="file"] { min-height: 40px; }
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-form .fw-assignment-toggle { min-height: 40px; }
+#root .faculty-portal-shell .fw-assignments-page .fw-assignment-form .fw-assignment-toggle input { width: 16px; height: 16px; min-height: 16px; padding: 0; }
 #root .faculty-portal-shell .fw-assignment-grade-settings { margin: 0 0 8px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-soft); }
 #root .faculty-portal-shell .fw-assignment-grade-settings summary { color: var(--text-primary); cursor: pointer; font-size: 10px; font-weight: 750; }
 #root .faculty-portal-shell .fw-assignment-grade-settings summary span { margin-left: 8px; color: var(--text-muted); font-weight: 500; }
