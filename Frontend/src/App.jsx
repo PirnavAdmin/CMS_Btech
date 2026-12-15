@@ -58,6 +58,7 @@ import CreditsManagement from './pages/credits-management/CreditsManagement'
 import TimetableManagement from './pages/timetable/TimetableManagement'
 import ElectiveManagement from './pages/elective-management/ElectiveManagement'
 const SyllabusManagement = lazy(() => import('./pages/syllabus-management/SyllabusManagement.jsx'))
+const InventoryManagement = lazy(() => import('./pages/inventory/InventoryManagement.jsx'))
 import './styles/erp-theme.css'
 import {
   GradeResultManagement,
@@ -245,6 +246,7 @@ export default function App() {
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
               <Route path="/library" element={<LibraryWorkspace />} />
+              <Route path="/inventory/*" element={<ScreenPermissionBoundary><InventoryManagement /></ScreenPermissionBoundary>} />
               <Route path="/meetings-events" element={<MeetingsEventsWorkspace />} />
               <Route path="/placement" element={<PlacementWorkspace />} />
               <Route path="/results" element={<ResultGeneration />} />

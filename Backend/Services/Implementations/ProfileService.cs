@@ -239,11 +239,8 @@ namespace BTech.Services
                         response.AdmissionNumber =
                             student.AdmissionNumber;
 
-                        response.AdmissionDate =
-                            student.AdmissionDate;
-
-                        response.CreatedAt =
-                            student.CreatedAt;
+                        response.AdmissionDate = student.AdmissionDate;
+                        response.CreatedAt = student.CreatedAt;
 
                         response.RollNumber =
                             student.StudentCode;
@@ -256,6 +253,8 @@ namespace BTech.Services
 
                         response.CourseName =
                             student.CourseName;
+                        response.CourseDurationYears = student.CourseDurationYears;
+                        response.CourseTotalSemesters = student.CourseTotalSemesters;
 
                         response.BranchName =
                             student.BranchName;
@@ -926,6 +925,7 @@ namespace BTech.Services
                     s.mobile AS Mobile,
                     s.gender AS Gender,
                     s.date_of_birth AS DateOfBirth,
+
                     COALESCE(
                         sp.Address,
                         s.address
@@ -955,10 +955,12 @@ namespace BTech.Services
                     sa.RegistrationNo AS RegistrationNumber,
                     sa.AdmissionNo AS AdmissionNumber,
                     sa.AdmissionDate AS AdmissionDate,
-                    COALESCE(sp.CreatedAt, s.created_at) AS CreatedAt,
+                    sp.CreatedAt AS CreatedAt,
 
                     d.department_name AS DepartmentName,
                     c.course_name AS CourseName,
+                    c.duration_years AS CourseDurationYears,
+                    c.total_semesters AS CourseTotalSemesters,
                     b.branch_name AS BranchName,
                     ay.academic_year_name AS AcademicYearName,
 
@@ -1158,6 +1160,8 @@ namespace BTech.Services
             public string? DepartmentName { get; set; }
 
             public string? CourseName { get; set; }
+            public int? CourseDurationYears { get; set; }
+            public int? CourseTotalSemesters { get; set; }
 
             public string? BranchName { get; set; }
 

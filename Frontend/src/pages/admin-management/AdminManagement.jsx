@@ -44,7 +44,7 @@ import { useAcademic as AcademicContextImports_useAcademic } from '../../context
 import { useScreenAccess as screenAccessImports_useScreenAccess } from '../../auth/ScreenAccess'
 import useCollegeStateImports_default from '../../hooks/useCollegeState'
 import { collegeStorageKey as collegeScopeImports_collegeStorageKey } from '../../utils/collegeScope.js'
-import academicServiceImports_default from '../../services/academicService'
+import academicServiceImports_default, { isRecordActive as academicRecordIsActive } from '../../services/academicService'
 import EmptyStateImports_default from '../../components/EmptyState'
 import LabSubjectMappings from '../../components/LabSubjectMappings.jsx'
 import LabSectionPicker from './LabSectionPicker.jsx'
@@ -5222,7 +5222,7 @@ const getRoleVisualConfig = (role) => {
 }
 
 function RolesAndDesignations() {
-  const { selectedCollegeId } = AcademicContextImports_useAcademic()
+  const { selectedCollegeId, applyAcademicContext } = AcademicContextImports_useAcademic()
   return <RolesAndDesignationsWorkspace key={selectedCollegeId || 'none'} />
 }
 
@@ -5331,7 +5331,10 @@ function RolesAndDesignationsWorkspace() {
         const rows = records.map(row => ({
           id: String(row.id ?? row.collegeId ?? row.CollegeId ?? ''),
           name: String(row.name ?? row.collegeName ?? row.CollegeName ?? 'Unnamed organization'),
-          active: ['1', 'true', 'active'].includes(String(row.status ?? row.collegeStatus ?? row.isActive ?? '1').toLowerCase()),
+          // Use the same status rules as AcademicContext.  Some college DTOs
+          // expose both `status` and `isActive`, and the former is not always
+          // populated consistently across the directory endpoints.
+          active: academicRecordIsActive(row),
         })).filter(row => row.id)
         if (!active) return
         setOrganizations(rows)
@@ -5389,6 +5392,14 @@ function RolesAndDesignationsWorkspace() {
     setRolesLoadError('');setIsLoadingFaculty(true)
     try {
       if (!permissionCollegeId) { setRoles([]);setDesignations([]);setFacultyList([]);setAssignments({});return }
+      // Super Admin role permissions are organization-scoped. Do not call
+      // the scoped endpoints until the directory has resolved an active
+      // organization; otherwise the API correctly rejects the request with
+      // "Choose an active college" while the selector is still initializing.
+      const scopedOrganization = organizations.find(row => row.id === String(selectedOrganizationId || ''))
+      if (isSuperAdmin && (!selectedOrganizationId || !scopedOrganization || !scopedOrganization.active || organizationLoadError)) {
+        setRoles([]); setDesignations([]); setFacultyList([]); setAssignments({}); return
+      }
       const data = await accessGovernance.bootstrap(permissionCollegeId)
       if (String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return
       const nextRoles = (data.roles || []).map(row=>({...row,id:String(row.id),roleId:String(row.roleId ?? row.id),permissions:row.permissions || {}}))
@@ -5407,7 +5418,7 @@ function RolesAndDesignationsWorkspace() {
       setAssignments(Object.fromEntries((data.staffAssignments || []).map(row=>[String(row.employeeProfileId),{...row,roleId:row.roleId == null ? '' : String(row.roleId),designationId:row.designationId == null ? '' : String(row.designationId)}])))
     } catch(error) {if (String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return;setRoles([]);setDesignations([]);setFacultyList([]);setAssignments({});setRolesLoadError(error.message || 'Access governance could not be loaded.')}
     finally {if (requestId === activeRolesLoadRequest.current) setIsLoadingFaculty(false)}
-  }, [permissionCollegeId, isSuperAdmin, setFacultyList])
+  }, [permissionCollegeId, isSuperAdmin, selectedOrganizationId, organizations, organizationLoadError, setFacultyList])
   useEffect(() => {
     loadRoles()
     if (isSuperAdmin) setDepartments([])
@@ -5739,7 +5750,10 @@ function RolesAndDesignationsWorkspace() {
   // Permissions Matrix Handlers
   const handleOpenPermissions = (role) => {
     if (!canViewAccess) return
-    if (isSuperAdmin && (!isCollegeAdminRole(role) || !selectedOrganization?.active || organizationLoadError || !permissionCollegeId || isLoadingFaculty)) return
+    if (isSuperAdmin && (!isCollegeAdminRole(role) || !selectedOrganization?.active || organizationLoadError || organizationAdminLoading || !permissionCollegeId || isLoadingFaculty)) {
+      setPermsModalError('Choose an active organization and wait for its College Admin assignment to finish loading.')
+      return
+    }
     setPermsModalError('')
     setEditingPermissionsRole(JSON.parse(JSON.stringify(role)))
     setIsPermModalOpen(true)
@@ -6378,11 +6392,21 @@ function RolesAndDesignationsWorkspace() {
                 value={selectedOrganizationId}
                 disabled={!organizations.length || Boolean(organizationLoadError)}
                 onChange={event => {
-                  setSelectedOrganizationId(event.target.value)
+                  const nextOrganizationId = event.target.value
+                  setSelectedOrganizationId(nextOrganizationId)
                   setQuery('')
                   setCurrentPage(1)
                   setIsPermModalOpen(false)
                   setEditingPermissionsRole(null)
+                  // The permissions API is college-scoped and relies on the
+                  // active academic context as well as the query parameter.
+                  // Keep both scopes synchronized when Super Admin changes
+                  // the organization selector.
+                  if (nextOrganizationId) {
+                    applyAcademicContext(nextOrganizationId, '').catch(error => {
+                      setOrganizationLoadError(error?.message || 'The selected organization could not be activated.')
+                    })
+                  }
                 }}
               >
                 <option value="">{organizations.length ? 'Select an organization' : 'No organizations available'}</option>
