@@ -96,7 +96,9 @@ export default function StaffPortal() {
     'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements',
     'audit-findings': 'fee-reports', documents: 'fee-reports',
   }
-  const normalizedKey = isLabRole && ['attendance', 'my-attendance', 'leave'].includes(screen)
+  const normalizedKey = isLabRole && ['practical-support', 'safety-inspection'].includes(screen)
+      ? 'laboratory-operations'
+      : isLabRole && ['attendance', 'my-attendance', 'leave'].includes(screen)
       ? 'attendance-leave'
       : isAccountant && ['attendance', 'my-attendance', 'leave'].includes(screen)
       ? 'attendance-leave'
@@ -119,7 +121,7 @@ export default function StaffPortal() {
 
   if (!currentNav) return <Navigate to={navigation[0]?.path || '/staff-portal/dashboard'} replace />
 
-  const labScreens = ['my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection']
+  const labScreens = ['my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'laboratory-operations']
 
   return (
     <StaffPortalLayout
@@ -141,7 +143,15 @@ export default function StaffPortal() {
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
       {currentNav.key === 'documents' && !isAccountant && <StaffDocuments />}
       {currentNav.key === 'system-management' && <SystemAdministration identity={identity} />}
-      {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
+      {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations
+        key={`${currentNav.key}:${screen}`}
+        screen={currentNav.key}
+        initialSection={currentNav.availableSections && !currentNav.availableSections.includes(screen === 'safety-inspection' ? 'safety-inspection' : 'practical-support')
+          ? currentNav.availableSections[0]
+          : screen === 'safety-inspection' ? 'safety-inspection' : 'practical-support'}
+        availableSections={currentNav.availableSections}
+        employee={identity}
+      />}
       {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'system-management'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )

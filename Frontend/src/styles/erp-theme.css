@@ -457,7 +457,7 @@ html, body, #root{max-width:100%;overflow-x:clip}
 /* Shared management list surfaces: keep row fills on the cells after base table rules. */
 
 /* Explicit Guaranteed Center Alignments across ALL management tables */
-th.table-center, td.table-center, th.col-logo, td.col-logo, th.col-name, td.col-name, th.col-code, td.col-code, th.col-hod, td.col-hod, th.col-type, td.col-type, th.col-status, td.col-status, th.col-actions, td.col-actions, .college-management table :is(th, td), .department-table-wrap table :is(th, td), .course-advanced-table :is(th, td), .rooms-table :is(th, td), .sm-table :is(th, td) {
+th.table-center, td.table-center, th.col-logo, td.col-logo, th.col-name, td.col-name, th.col-code, td.col-code, th.col-hod, td.col-hod, th.col-type, td.col-type, th.col-status, td.col-status, th.col-actions, td.col-actions, .college-management table :is(th, td), .department-table-wrap table :is(th, td), .course-advanced-table :is(th, td), .rooms-table :is(th, td) {
   text-align: center !important;
   vertical-align: middle !important;
 }

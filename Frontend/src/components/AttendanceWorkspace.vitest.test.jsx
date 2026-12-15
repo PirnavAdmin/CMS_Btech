@@ -21,8 +21,21 @@ const row={id:41,sessionId:41,collegeId:7,academicYearId:1,courseId:2,branchId:3
 beforeEach(()=>{vi.clearAllMocks();fixture.edit=true;fixture.role='admin';fixture.year='1';attendanceService.getSessions.mockResolvedValue([row]);attendanceService.getSessionStudents.mockResolvedValue([{studentId:11,name:'Asha',status:'Present'},{studentId:12,name:'Bina',status:'Absent'}]);attendanceService.getStudentsForAttendance.mockResolvedValue([])})
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
 const mount=(path='/student-management/attendance')=>render(<MemoryRouter initialEntries={[path]}><Attendance/></MemoryRouter>)
-test('student register loads real scope, filters dates/status and exports the same matching rows',async()=>{
- mount();await screen.findByRole('button',{name:'View session details'});expect(attendanceService.getSessions).toHaveBeenCalledWith({collegeId:'7',academicYearId:'1'});fireEvent.click(screen.getByRole('button',{name:/Filters/}));fireEvent.change(screen.getByLabelText('Attendance from date'),{target:{value:'2026-11-06'}});expect(screen.queryByRole('button',{name:'View session details'})).toBeNull();expect(screen.getByLabelText('Attendance Register export').textContent).toBe('[]');fireEvent.change(screen.getByLabelText('Attendance from date'),{target:{value:'2026-11-01'}});fireEvent.change(screen.getByLabelText('Session status'),{target:{value:'OPEN'}});expect(screen.queryByRole('button',{name:'View session details'})).toBeNull()
+test('student register shows all dates and filters the table and export by session status', async () => {
+ attendanceService.getSessions.mockResolvedValue([row, { ...row, id: 42, sessionId: 42, date: '2026-11-06', sessionStatus: 'OPEN' }])
+ mount()
+ await screen.findAllByRole('button', { name: 'View session details' })
+ expect(attendanceService.getSessions).toHaveBeenCalledWith({ collegeId: '7', academicYearId: '1' })
+ fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+ const filters = screen.getByRole('group', { name: 'Attendance filters' })
+ expect(filters.querySelector('input[type="date"]')).toBeNull()
+ expect(screen.getAllByRole('button', { name: 'View session details' })).toHaveLength(2)
+ fireEvent.change(within(filters).getByLabelText('Session status'), { target: { value: 'OPEN' } })
+ expect(screen.getAllByRole('button', { name: 'View session details' })).toHaveLength(1)
+ const exported = () => JSON.parse(screen.getByLabelText('Attendance Register export').textContent)
+ expect(exported().map(session => session.date)).toEqual(['2026-11-06'])
+ fireEvent.click(within(filters).getByRole('button', { name: 'Clear Filters' }))
+ expect(exported()).toHaveLength(2)
 })
 test('student attendance read errors clear stale rows and offer retry',async()=>{
  attendanceService.getSessions.mockRejectedValueOnce(Error('Attendance offline')).mockResolvedValue([row]);mount();await screen.findByText('Attendance offline');expect(screen.queryByRole('button',{name:'View session details'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Retry attendance'}));await screen.findByRole('button',{name:'View session details'})

@@ -27,6 +27,13 @@ test('view and action grants remain separate; false strings and absent mappings 
  assert.equal(hasModuleAction({ isSuperAdmin: true }, null), false)
  assert.equal(hasModuleAction({ isSuperAdmin: true }, 'fees', 'unknown'), false)
 })
+test('verified College Admins can view the Inventory frontend without granting write actions', () => {
+ const access = { isCollegeAdmin: true, permissions: {} }
+ assert.equal(hasModuleAction(access, 'inventory', 'view'), true)
+ assert.equal(hasModuleAction(access, 'inventory', 'create'), false)
+ assert.equal(hasModuleAction({ permissions: {} }, 'inventory', 'view'), false)
+ assert.equal(canViewScreen('/inventory/items', 'admin', access.permissions, access), true)
+})
 test('college access validation rejects mismatches and malformed effective matrices', () => {
  assert.throws(() => validateEffectiveAccess({ collegeId: 8, permissions: {} }, '7'), /another college/)
  for (const input of [null, [], {}, { permissions: [] }]) assert.throws(() => validateEffectiveAccess(input))

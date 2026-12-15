@@ -67,6 +67,29 @@
 .la-success{margin:12px;color:#167344;font-size:11px}
 .la-evidence{display:flex;align-items:center;gap:12px;padding:10px 12px;font-size:11px;color:var(--text-secondary)}
 .la-evidence label{display:flex;align-items:center;gap:8px}.la-evidence input{max-width:240px;font:inherit;font-size:10px}.la-evidence span{color:var(--text-primary)}
+.la-inspection-form{min-width:0}
+.la-operations-hub{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;min-width:0}
+.la-operations-tabs{display:flex;align-items:center;gap:7px;padding-bottom:9px;border-bottom:1px solid var(--border)}
+.la-operations-tabs button{min-height:38px;padding:8px 14px}
+.la-operations-tabs button svg{width:16px;height:16px}
+.la-operations-hub>.la-page{width:100%;min-width:0;margin:0;padding:0}
+.la-inspection-header{display:grid;grid-template-columns:minmax(220px,1fr) repeat(2,minmax(130px,auto)) auto;align-items:end;gap:12px}
+.la-inspection-header>div{min-width:0}
+.la-inspection-header h2{margin:0;font-size:15px}
+.la-inspection-header p{margin:5px 0 0;color:var(--text-secondary);font-size:11px}
+.la-inspection-header .la-filter{display:grid;gap:5px;align-items:start}
+.la-inspection-header select{max-width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text-primary);font:inherit;font-size:11px}
+.la-inspection-frequency-note{margin:0;padding:0 12px;color:var(--text-muted);font-size:10px}
+.la-inspection-category th{padding:9px 10px;background:var(--surface-soft);color:var(--text-primary);font-size:11px;text-align:left}
+.la-inspection-form .la-table{table-layout:fixed}
+.la-inspection-form .la-table th:first-child,.la-inspection-form .la-table td:first-child{width:38%}
+.la-inspection-form .la-table th:nth-child(2),.la-inspection-form .la-table td:nth-child(2){width:22%}
+.la-inspection-form .la-table th:nth-child(3),.la-inspection-form .la-table td:nth-child(3){width:40%}
+.la-table tr.la-inspection-issue{background:color-mix(in srgb,#fde8e7 65%,var(--surface));color:var(--text-primary)}
+.la-table tr.la-inspection-issue td:first-child{box-shadow:inset 3px 0 #c2413b}
+.la-table td select[aria-label$="result"]{max-width:100%;min-width:120px}
+.la-table td textarea[aria-label$="observation"]{box-sizing:border-box;width:100%;min-width:150px;min-height:48px;padding:7px;border:1px solid #d88a85;border-radius:6px;background:var(--surface);color:var(--text-primary);font:inherit;font-size:11px;resize:vertical}
+.la-inspection-detail-summary{margin:12px 0 0;color:var(--text-secondary);font-size:11px}
 .la-lab-summary{display:grid;margin-top:8px}
 .la-lab-summary>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}
 .la-lab-summary>div:last-child{border-bottom:0}
@@ -95,4 +118,5 @@
 .la-table tbody tr.la-row-today td:first-child{box-shadow:inset 3px 0 #4b82b7}
 @media(max-width:760px){.la-practical-body{grid-template-columns:1fr}}
 @media(max-width:1100px){.la-practical-list{grid-template-columns:1fr}}
-@media(max-width:600px){.la-practical{padding:12px}.la-practical-body,.la-form-grid,.la-profile-grid{grid-template-columns:1fr}.la-practical-body>div:last-child{grid-template-columns:1fr}.la-form-wide{grid-column:auto}.la-timetable-filters{align-items:stretch}.la-timetable-filters label{flex:1 1 45%;align-items:flex-start;flex-direction:column}.la-view-note{margin-left:0}.la-dialog dl{grid-template-columns:110px minmax(0,1fr)}.la-profile-banner{align-items:flex-start;flex-wrap:wrap}.la-profile-banner .la-button{margin-left:68px}.la-heading-actions{width:100%}.la-heading-actions .la-button{flex:1}}
+@media(max-width:760px){.la-inspection-header{grid-template-columns:repeat(2,minmax(0,1fr))}.la-inspection-header>div{grid-column:1/-1}}
+@media(max-width:600px){.la-practical{padding:12px}.la-practical-body,.la-form-grid,.la-profile-grid{grid-template-columns:1fr}.la-practical-body>div:last-child{grid-template-columns:1fr}.la-form-wide{grid-column:auto}.la-timetable-filters{align-items:stretch}.la-timetable-filters label{flex:1 1 45%;align-items:flex-start;flex-direction:column}.la-view-note{margin-left:0}.la-dialog dl{grid-template-columns:110px minmax(0,1fr)}.la-profile-banner{align-items:flex-start;flex-wrap:wrap}.la-profile-banner .la-button{margin-left:68px}.la-heading-actions{width:100%}.la-heading-actions .la-button{flex:1}.la-inspection-header{grid-template-columns:1fr}.la-inspection-header>div{grid-column:auto}.la-inspection-header>.la-button{width:100%}.la-evidence label{align-items:flex-start;flex-direction:column}.la-evidence input{max-width:100%}}

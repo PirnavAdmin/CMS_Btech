@@ -15,6 +15,7 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
     {
         Require(date.Year is >= 2000 and <= 9998, "Choose a valid timetable date.");
         var laboratories = await repository.Laboratories(db, scope);
+        await EnsureSafetyChecklist(db, scope, laboratories);
         var equipment = await repository.Equipment(db, scope);
         var stock = await repository.Stock(db, scope);
         var stockRequests = await repository.StockRequests(db, scope);
@@ -48,6 +49,41 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         }
         return new LabWorkspaceDto(laboratories, sessions, equipment, stock, stockRequests, maintenance, practicals, safety, safetyHistory);
     }, ct);
+
+    private static async Task EnsureSafetyChecklist(DbConnection db, LabAssistantScope scope, IEnumerable<LaboratoryDto> laboratories)
+    {
+        var common = new[]
+        {
+            "Electrical switches and sockets condition", "Electrical wiring condition", "UPS and power connections", "Power distribution board condition",
+            "Computer systems working condition", "Monitor and CPU connections", "Power cables condition", "Equipment ventilation", "Equipment overheating",
+            "Fire extinguisher availability", "Fire extinguisher expiry date", "Emergency exits accessibility", "First-aid kit availability", "Emergency safety instructions",
+            "Laboratory cleanliness", "Air conditioning and ventilation", "Lighting condition", "Floor safety and cleanliness",
+            "Safety instructions displayed", "Restricted electrical panel access", "Clear laboratory walkways"
+        };
+        foreach (var lab in laboratories)
+        {
+            var name = lab.Name;
+            var computerLab = name.Contains("computer", StringComparison.OrdinalIgnoreCase) || name.Contains("programming", StringComparison.OrdinalIgnoreCase);
+            var specific = name.Contains("chem", StringComparison.OrdinalIgnoreCase)
+                ? new[] { "Chemical storage and container labels", "Personal protective equipment availability", "Fume hood and ventilation condition", "Chemical spill kit availability", "Chemical waste disposal" }
+                : name.Contains("physics", StringComparison.OrdinalIgnoreCase)
+                    ? new[] { "Experimental apparatus condition", "Moving parts and guards", "Electrical experiment connections", "Secure experimental setup", "Equipment calibration labels" }
+                    : name.Contains("electronics", StringComparison.OrdinalIgnoreCase)
+                        ? new[] { "Electrical equipment condition", "Circuit connections and insulation", "Bench power supply condition", "Soldering station safety", "Component storage and handling" }
+                        : computerLab
+                            ? new[] { "Computer systems working condition", "Monitor and CPU connections", "Power cables condition", "Equipment ventilation", "Equipment overheating", "UPS and power connections" }
+                            : Array.Empty<string>();
+            var applicableCommon = computerLab ? common : common.Where(item => !item.StartsWith("Computer ", StringComparison.OrdinalIgnoreCase)
+                && !item.StartsWith("Monitor and CPU", StringComparison.OrdinalIgnoreCase));
+            foreach (var item in applicableCommon.Concat(specific).Distinct(StringComparer.OrdinalIgnoreCase))
+                await db.ExecuteAsync(new CommandDefinition("""
+                    INSERT IGNORE INTO lab_safety_items (college_id, classroom_id, item)
+                    SELECT @CollegeId, c.classroom_id, @Item FROM classrooms c
+                    WHERE c.classroom_id=@ClassroomId AND c.college_id=@CollegeId AND c.deleted_at IS NULL
+                      AND JSON_CONTAINS(@RoomIdsJson, CAST(c.classroom_id AS CHAR))
+                    """, new { scope.CollegeId, ClassroomId = lab.Id, Item = item, scope.RoomIdsJson }));
+        }
+    }
     public Task<LabSavedDto> CreateEquipmentAsync(long collegeId, long userId, EquipmentInput input, CancellationToken ct) =>
     repository.WithScopeAsync(collegeId, userId, async (db, scope) =>
     {
@@ -202,7 +238,7 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         }
         var ids = await repository.SafetyItemIds(db, new { scope.CollegeId, input.ClassroomId });
         Require(results.Length > 0 && results.All(item => item is not null &&
-                item.Status is "Pass" or "Attention" or "Critical" && (item.Note?.Length ?? 0) <= 1000)
+                item.Status is "Pass" or "Attention" or "Critical" or "NotApplicable" && (item.Note?.Length ?? 0) <= 1000)
             && ids.Order().SequenceEqual(results.Select(item => item.ItemId).Order()),
             "Provide one valid result for each laboratory checklist item.");
         var (imageType, imageData) = await ReadPhoto(input.Photo, ct);
@@ -235,8 +271,48 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         return response.Classes.Where(row => row.ClassroomId.HasValue && scope.RoomIds.Contains(row.ClassroomId.Value));
     }
 
-    private Task<PracticalTemplate?> Template(DbConnection db, LabAssistantScope scope, TimetableViewRowDto row) =>
-        repository.PracticalTemplate(db, new { scope.CollegeId, row.ClassroomId, row.SubjectId });
+    private async Task<PracticalTemplate?> Template(DbConnection db, LabAssistantScope scope, TimetableViewRowDto row)
+    {
+        var parameters = new { scope.CollegeId, row.ClassroomId, row.SubjectId };
+        var template = await repository.PracticalTemplate(db, parameters);
+        if (template != null) return template;
+
+        var labName = row.ClassroomName;
+        var checklist = new List<string>
+        {
+            "Confirm the laboratory is open, clean, and ready for the scheduled session",
+            "Check required equipment availability and record unavailable items",
+            "Verify required software and configuration for the scheduled practical",
+            "Prepare session materials and workstations",
+            "Record setup issues and preparation remarks"
+        };
+        if (labName.Contains("computer", StringComparison.OrdinalIgnoreCase) || labName.Contains("programming", StringComparison.OrdinalIgnoreCase))
+            checklist.InsertRange(1, ["Check computer and monitor connections", "Verify the required applications start correctly"]);
+        else if (labName.Contains("electronics", StringComparison.OrdinalIgnoreCase))
+            checklist.InsertRange(1, ["Check bench instruments and power supplies", "Inspect circuit leads and component connections"]);
+        else if (labName.Contains("physics", StringComparison.OrdinalIgnoreCase))
+            checklist.InsertRange(1, ["Check experimental apparatus and measuring instruments", "Secure the experimental setup"]);
+        else if (labName.Contains("chem", StringComparison.OrdinalIgnoreCase))
+            checklist.InsertRange(1, ["Prepare the configured practical materials", "Check required personal protective equipment"]);
+
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT IGNORE INTO lab_practical_templates
+                (college_id, classroom_id, subject_id, required_systems, materials, checklist)
+            SELECT @CollegeId, c.classroom_id, @SubjectId, 0, @Materials, @Checklist
+            FROM classrooms c
+            WHERE c.classroom_id=@ClassroomId AND c.college_id=@CollegeId
+              AND JSON_CONTAINS(@RoomIdsJson, CAST(c.classroom_id AS CHAR))
+            """, new
+        {
+            scope.CollegeId,
+            row.ClassroomId,
+            row.SubjectId,
+            Materials = "[]",
+            Checklist = JsonSerializer.Serialize(checklist),
+            scope.RoomIdsJson
+        }));
+        return await repository.PracticalTemplate(db, parameters);
+    }
 
     private static string[] ReadList(string? json) =>
         json == null ? [] : JsonSerializer.Deserialize<string[]>(json) ?? [];

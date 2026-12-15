@@ -1130,7 +1130,7 @@ const { useAcademic } = pageDependency17
 const useCollegeState = pageDependency7.default
 const { useCallback, useEffect, useMemo, useRef, useState } = pageDependency1
 const { Link, Navigate, useLocation, useNavigate } = pageDependency18
-const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheckCircle, FiChevronDown, FiChevronUp, FiEdit2, FiFilter, FiPlus, FiSearch, FiUser, FiUsers, FiClock, FiBookOpen, FiMapPin, FiX, FiTrash2, FiFileText, FiCalendar, FiBarChart2, FiTrendingUp, FiGrid } = pageDependency4
+const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheckCircle, FiChevronDown, FiChevronLeft, FiChevronRight, FiChevronUp, FiEdit2, FiEye, FiFilter, FiPlus, FiSearch, FiUser, FiUsers, FiClock, FiBookOpen, FiMapPin, FiX, FiTrash2, FiFileText, FiCalendar, FiBarChart2, FiTrendingUp, FiGrid } = pageDependency4
 const DashboardLayout = pageDependency8.default
 const ExportMenu = pageDependency9.default
 const FilterPanel = pageDependency19.default
@@ -1555,6 +1555,19 @@ function AttendanceEditor({ busy = false, record, collegeOptions = [], departmen
     setConfirmLop(false)
   }}>{['Present', 'Absent', 'Late', 'Half Day', 'On Leave'].map(value => <option key={value}>{value}</option>)}<option value="LOP">Loss of Pay</option></ProjectSelect></label><AttendanceTimeField label="Check In" value={data.checkIn} disabled={isNonWorkingStatus} onChange={value => { setData({ ...data, checkIn: value }); setError('') }} /><AttendanceTimeField label="Check Out" value={data.checkOut} disabled={isNonWorkingStatus} onChange={value => { setData({ ...data, checkOut: value }); setError('') }} /><label className="fm-wide">Remarks<textarea rows="2" value={data.remarks} onChange={event => setData({ ...data, remarks: event.target.value })} /></label></div>{error && <p className="fm-error" role="alert">{error}</p>}{confirmLop && <div className="fm-lop-confirm" role="alert"><div><strong>Confirm attendance status?</strong><p>You are marking {record.faculty.fullName} ({displayCode}) as {attendanceStatusLabel(data.status)} for {new Date(record.date + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}.</p></div><div><button className="fm-button secondary" type="button" onClick={() => setConfirmLop(false)}>Cancel</button><button className="fm-button" type="button" onClick={() => { setConfirmLop(false); onSave({ ...record, ...data, status: data.status, checkIn: isNonWorkingStatus ? '' : data.checkIn, checkOut: isNonWorkingStatus ? '' : data.checkOut, remarks: data.remarks || '', facultyId: record.faculty.id, date: record.date }) }}>{data.status === 'LOP' ? 'Mark Loss of Pay' : 'Mark On Leave'}</button></div></div>}{confirmReset && <div className="fm-reset-confirm" role="alert"><div><strong>Reset this attendance record?</strong><p>The current status, time, and remarks will be cleared.</p></div><div><button className="fm-button secondary" type="button" onClick={() => setConfirmReset(false)}>Keep Editing</button><button className="fm-button danger" type="button" onClick={() => onReset(record)}>Reset Record</button></div></div>}<footer>{record.status !== 'Not Marked' && !confirmReset && <button className="fm-button danger" type="button" onClick={() => setConfirmReset(true)}>Reset to Not Marked</button>}<button className="fm-button secondary" type="button" onClick={onClose}>Cancel</button><button className="fm-button" type="submit">Save Attendance</button></footer></fieldset></form></ReferenceViewDialog>
 }
+const monitorDayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const monitorMonthFormat = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
+const monitorWeekdayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
+const monitorDate = value => new Date(value + 'T00:00:00')
+
+function MonitorEmployee({ name, code }) {
+  const initials = name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+  return <span className="fm-monitor-employee">
+    <span className="fm-monitor-avatar" aria-hidden="true">{initials || <FiUser />}</span>
+    <span className="fm-monitor-identity"><strong>{name || 'Unnamed employee'}</strong><small>{code}</small></span>
+  </span>
+}
+
 function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUnavailable = false }) {
   const { selectedCollegeId } = useWorkingAcademic()
   const [view, setView] = useState('daily')
@@ -1593,6 +1606,7 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
   const loading = Boolean(selectedCollegeId && period.from && !currentResult)
   const error = currentResult?.error
   const report = view !== 'daily'
+  const todayDate = today()
   useEffect(() => {
     if (!selectedCollegeId || !period.from) return undefined
     let active = true
@@ -1710,14 +1724,28 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
     ? staffRows.flatMap(({ member, cells }) => cells.filter(cell => cell?.leaveConflict).map(cell => ({ member, cell })))
     : []
   const summary = [
-    { label: 'Total Staff', value: directoryUnavailable ? '—' : staff.length },
-    ...(!report ? ['Present', 'Absent', 'Late', 'On Leave'].map(name => ({
-      label: name + (date === today() ? ' Today' : ' · ' + date.slice(5)),
+    { label: 'Total Staff', value: directoryUnavailable ? '—' : staff.length, icon: FiUsers, tone: 'neutral' },
+    ...(!report ? [
+      ['Present', FiCheckCircle, 'success'],
+      ['Absent', FiAlertCircle, 'danger'],
+      ['Late', FiClock, 'warning'],
+      ['On Leave', FiCalendar, 'brand'],
+      ['Not Marked', FiFileText, 'neutral'],
+    ].map(([name, icon, tone]) => ({
+      label: name + (name !== 'Not Marked' && date === todayDate ? ' Today' : ''),
       value: summaryAvailable && (name !== 'On Leave' || currentLeave?.rows) ? counts[name] : '—',
-    })) : []),
+      status: name, icon, tone,
+    })) : [{
+      label: 'Marked Days',
+      value: summaryAvailable ? staffRows.reduce((count, row) => count + totals(row.cells).recorded, 0) : '—',
+      icon: FiCheckCircle,
+      tone: 'success',
+    }]),
     ...(conflictEntries.length > 0 ? [{
-      label: 'Leave Conflicts' + (!report ? (date === today() ? ' Today' : ' · ' + date.slice(5)) : ''),
+      label: 'Leave Conflicts' + (!report && date === todayDate ? ' Today' : ''),
       value: conflictEntries.length,
+      icon: FiAlertCircle,
+      tone: 'warning',
     }] : []),
   ]
   const identityColumns = [
@@ -1732,16 +1760,11 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
     { label: 'Working Hours', value: ({ cells }) => hours(cells[0]) },
     { label: 'Attendance Status', value: ({ cells }) => status(cells[0]) },
   ]
-  const periodColumns = [
-    ...dates.map((day, index) => ({ label: day, value: ({ cells }) => status(cells[index]) })),
-    { label: 'Working Days', value: () => '—' },
-    { label: 'Present', value: ({ cells }) => totals(cells).counts.Present },
-    { label: 'Absent', value: ({ cells }) => totals(cells).counts.Absent },
-    { label: 'Leave', value: ({ cells }) => totals(cells).counts['On Leave'] },
-    { label: 'LOP', value: ({ cells }) => totals(cells).counts.LOP },
-    { label: 'Attendance %', value: ({ cells }) => totals(cells).percentage },
-  ]
-  const columns = [...identityColumns, ...(report ? periodColumns : dailyColumns)]
+  const renderDailyValue = (column, row) => {
+    if (column.label === 'Attendance Status') return showStatus(row.cells[0])
+    if (column.label === 'Working Hours' && row.cells[0].checkIn && !row.cells[0].checkOut) return '—'
+    return column.value(row)
+  }
   const exportColumns = [
     ...identityColumns,
     ...(report ? [
@@ -1761,29 +1784,78 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
   const count = Object.values(filters).filter(Boolean).length
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
-  const selectPeriod = setter => event => { setter(event.target.value); setPage(1); setDetail(null) }
+  const setPeriodValue = (value, setter) => { setter(value); setPage(1); setDetail(null) }
+  const selectPeriod = setter => event => setPeriodValue(event.target.value, setter)
+  const periodValue = view === 'daily' ? date : view === 'weekly' ? weekStart : month
+  const currentPeriodValue = view === 'daily' ? todayDate : view === 'weekly' ? mondayOf(todayDate) : todayDate.slice(0, 7)
+  const periodSetter = view === 'daily' ? setDate : view === 'weekly' ? setWeekStart : setMonth
+  const shiftPeriod = direction => {
+    if (!periodValue) return
+    const start = monitorDate(period.from)
+    if (view === 'monthly') start.setMonth(start.getMonth() + direction)
+    else start.setDate(start.getDate() + direction * (view === 'weekly' ? 7 : 1))
+    const shifted = localAttendanceDate(start)
+    setPeriodValue(view === 'monthly' ? shifted.slice(0, 7) : shifted, periodSetter)
+  }
+  const periodLabel = !period.from ? 'Choose a reporting period' : view === 'monthly'
+    ? monitorMonthFormat.format(monitorDate(period.from))
+    : view === 'weekly' ? `${monitorDayFormat.format(monitorDate(period.from))} – ${monitorDayFormat.format(monitorDate(period.to))}`
+      : monitorDayFormat.format(monitorDate(period.from))
+  const clearFilters = () => {
+    setFilters({ department: '', status: '', checkIn: '' }); setSearch(''); setCategory(''); setDraftFilters(null); setPage(1)
+  }
+  const removeFilter = field => { setFilters(current => ({ ...current, [field]: '' })); setDraftFilters(null); setPage(1) }
+  const filterLabels = {
+    department: filters.department,
+    status: attendanceStatusLabel(filters.status),
+    checkIn: filters.checkIn && (filters.checkIn === 'checked' ? 'Checked in' : 'No check-in'),
+  }
+  const hasFilters = Boolean(count || category || query)
   const visibleDetail = detail?.key === requestKey ? detail.row : null
+  const openDetail = row => setDetail({ key: requestKey, row })
   return <section className="fm-attendance-monitor">
-    <ReferencePageHeader title="Faculty Attendance" subtitle="Review employee check-ins, check-outs and recorded attendance." compactSummary={summary} />
-    <nav className="fm-monitor-tabs" aria-label="Attendance views">
-      {Object.entries({ daily: 'Daily Attendance', weekly: 'Weekly Report', monthly: 'Monthly Report' }).map(([key, label]) =>
-        <button key={key} type="button" className="fm-button secondary" aria-pressed={view === key} onClick={() => {
+    <ReferencePageHeader title="Faculty Attendance" subtitle="Review employee check-ins, check-outs and recorded attendance." />
+    <div className="fm-monitor-overview">
+      <div className="fm-monitor-period-bar">
+        <div className="fm-monitor-period-heading"><span><FiCalendar aria-hidden="true" /></span><h2>{periodLabel}</h2></div>
+        <nav className="fm-monitor-tabs" aria-label="Attendance views">
+          {[['daily', 'Daily Attendance', FiClock], ['weekly', 'Weekly Report', FiCalendar], ['monthly', 'Monthly Report', FiBarChart2]].map(([key, label, Icon]) =>
+            <button key={key} type="button" aria-pressed={view === key} onClick={() => {
           setView(key); setPage(1); setDetail(null); setDraftFilters(null); setFilters(current => ({ ...current, checkIn: '' }))
-        }}>{label}</button>)}
-    </nav>
+            }}><Icon aria-hidden="true" />{label}</button>)}
+        </nav>
+      </div>
+      <div className="fm-monitor-summary" aria-label="Summary">
+        {summary.map(({ label, value, status: filterStatus, icon: Icon, tone }) => {
+          const content = <><Icon aria-hidden="true" /><strong>{value}</strong><small>{label}</small></>
+          return filterStatus
+            ? <button key={label} type="button" className="fm-monitor-metric" data-tone={tone} aria-label={`Filter by ${filterStatus}`} aria-pressed={filters.status === filterStatus} disabled={value === '—'} onClick={() => {
+              setFilters(current => ({ ...current, status: current.status === filterStatus ? '' : filterStatus })); setDraftFilters(null); setPage(1)
+            }}>{content}</button>
+            : <div key={label} className="fm-monitor-metric" data-tone={tone}>{content}</div>
+        })}
+      </div>
+    </div>
     <section className="fm-monitor-card" aria-label="Employee attendance">
       <div className="fm-monitor-toolbar">
-        <label><span className="sr-only">Search Employee</span><input type="search" placeholder="Search Employee" value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} /></label>
+        <label className="fm-monitor-search"><FiSearch aria-hidden="true" /><span className="sr-only">Search Employee</span><input type="search" placeholder="Search name, employee ID or department" value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} /></label>
         <label><span className="sr-only">Staff Category</span><select value={category} onChange={event => {
           setCategory(event.target.value); setFilters(current => ({ ...current, department: '' })); setDraftFilters(null); setPage(1)
         }}><option value="">All Staff</option><option>Teaching</option><option>Non-Teaching</option></select></label>
-        {view === 'daily' && <label><span className="sr-only">Attendance date</span><input type="date" value={date} max={today()} onChange={selectPeriod(setDate)} /></label>}
-        {view === 'weekly' && <label><span className="sr-only">Week starting</span><input type="date" value={weekStart} max={today()} onChange={event => {
-          if (event.target.value) { setWeekStart(mondayOf(event.target.value)); setPage(1); setDetail(null) }
-        }} /></label>}
-        {view === 'monthly' && <label><span className="sr-only">Attendance month</span><input type="month" value={month} max={today().slice(0, 7)} onChange={selectPeriod(setMonth)} /></label>}
+        <div className="fm-monitor-date-controls" role="group" aria-label="Reporting period">
+          <button type="button" aria-label="Previous period" onClick={() => shiftPeriod(-1)} disabled={!periodValue}><FiChevronLeft aria-hidden="true" /></button>
+          {view === 'daily' && <label><span className="sr-only">Attendance date</span><input type="date" value={date} max={todayDate} onChange={selectPeriod(setDate)} /></label>}
+          {view === 'weekly' && <label><span className="sr-only">Week starting</span><input type="date" value={weekStart} max={todayDate} onChange={event => {
+            if (event.target.value) setPeriodValue(mondayOf(event.target.value), setWeekStart)
+          }} /></label>}
+          {view === 'monthly' && <label><span className="sr-only">Attendance month</span><input type="month" value={month} max={currentPeriodValue} onChange={selectPeriod(setMonth)} /></label>}
+          <button type="button" aria-label="Next period" onClick={() => shiftPeriod(1)} disabled={!periodValue || periodValue >= currentPeriodValue}><FiChevronRight aria-hidden="true" /></button>
+        </div>
+        {periodValue !== currentPeriodValue && <button type="button" className="fm-button secondary" onClick={() => setPeriodValue(currentPeriodValue, periodSetter)}>
+          {view === 'daily' ? 'Today' : view === 'weekly' ? 'This week' : 'This month'}
+        </button>}
         <div className="fm-monitor-actions">
-          <button type="button" className="fm-button secondary" aria-expanded={Boolean(draftFilters)} aria-controls="fm-monitor-filters" onClick={() => setDraftFilters(draftFilters ? null : filters)}>
+          <button type="button" className="fm-button secondary" aria-expanded={Boolean(draftFilters)} aria-controls={draftFilters ? 'fm-monitor-filters' : undefined} onClick={() => setDraftFilters(draftFilters ? null : filters)}>
             <FiFilter aria-hidden="true" /> Filters{count ? ' (' + count + ')' : ''}
           </button>
           <ExportMenu rows={summaryAvailable ? filtered : []} columns={exportColumns} title={view === 'daily' ? 'Attendance' : view === 'weekly' ? 'Weekly Report' : 'Monthly Report'}
@@ -1806,7 +1878,11 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
         <button className="fm-button secondary" type="button" onClick={() => setDraftFilters({ department: '', status: '', checkIn: '' })}>Reset</button>
         <button className="fm-button" type="submit">Apply</button>
       </form>}
-      {error ? <p className="fm-monitor-message" role="alert">{error} <button type="button" className="fm-button secondary" onClick={() => setAttempt(value => value + 1)}>Retry attendance</button></p>
+      {count > 0 && <div className="fm-monitor-active-filters" aria-label="Applied attendance filters">
+        {Object.entries(filterLabels).filter(([, label]) => label).map(([field, label]) =>
+          <button key={field} type="button" onClick={() => removeFilter(field)} aria-label={`Remove ${label} filter`}>{label}<FiX aria-hidden="true" /></button>)}
+      </div>}
+      {error ? <div className="fm-monitor-feedback" role="alert"><FiAlertCircle aria-hidden="true" /><div><strong>Attendance unavailable</strong><p>{error}</p></div><button type="button" className="fm-button secondary" onClick={() => setAttempt(value => value + 1)}>Retry attendance</button></div>
         : loading ? <p className="fm-monitor-message" role="status">Loading faculty attendance…</p>
         : directoryUnavailable ? <p className="fm-monitor-message">Employee directory unavailable.</p>
         : !selectedCollegeId || !period.from ? <p className="fm-monitor-message">Select a college and reporting period.</p>
@@ -1815,42 +1891,62 @@ function FacultyAttendanceScreen({ faculty, departmentOptions = [], directoryUna
           {conflictEntries.length > 0 && <p className="fm-monitor-message fm-monitor-conflict-banner" role="status">
             <strong>Attendance &amp; Leave Conflict:</strong> {conflictEntries.length} recorded attendance {conflictEntries.length === 1 ? 'entry overlaps' : 'entries overlap'} approved full-day leave ({conflictEntries.slice(0, 3).map(({ member, cell }) => `${member.fullName} · ${cell.date} (${conflictText(cell).replace(/^Conflict:\s*/, '')})`).join('; ')}{conflictEntries.length > 3 ? ` +${conflictEntries.length - 3} more` : ''}). Recorded punches are preserved without double counting.
           </p>}
-          {report && <div className="fm-monitor-legend" aria-label="Attendance status legend">
+          {report && filtered.length > 0 && <div className="fm-monitor-legend" aria-label="Attendance status legend">
             {Object.keys(statusCodes).map(name => <span key={name}>{showStatus({ status: name }, true)} {attendanceStatusLabel(name)}</span>)}
-            <small>Working days are unavailable in the attendance report.</small>
           </div>}
-          <div className={report ? 'fm-monitor-period-grid' : 'fm-monitor-scroll'}>
-            {(report ? [
-              { label: 'Employees', fields: identityColumns, offset: 0, actions: false },
-              { label: 'Attendance dates and totals', fields: periodColumns, offset: identityColumns.length, actions: true },
-            ] : [{ label: 'Attendance table', fields: columns, offset: 0, actions: true }]).map(group => (
-              <div key={group.label} className={group.offset ? 'fm-monitor-period-scroll' : undefined}
-                role={group.offset ? 'region' : undefined} aria-label={group.offset ? group.label : undefined} tabIndex={group.offset ? 0 : undefined}>
-                <table className="erp-table" aria-label={group.label}>
-                  <thead><tr>{group.fields.map((column, index) => <th scope="col" key={column.label}>
-                    {group.offset && index < dates.length
-                      ? new Date(column.label + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })
-                      : column.label}
-                  </th>)}{group.actions && <th scope="col">Actions</th>}</tr></thead>
-                  <tbody>{filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <tr key={row.member.id}>
-                    {group.fields.map((column, index) => <td key={column.label} title={group.offset + index < identityColumns.length ? column.value(row) : undefined}>
-                      {group.offset && index < dates.length ? showStatus(row.cells[index], true)
-                        : column.label === 'Attendance Status' ? showStatus(row.cells[0]) : column.value(row)}
-                    </td>)}
-                    {group.actions && <td><button type="button" className="fm-button secondary" aria-label={'View attendance for ' + row.member.fullName} onClick={() => setDetail({ key: requestKey, row })}>View</button></td>}
-                  </tr>)}</tbody>
-                </table>
-              </div>
-            ))}
-          </div>
-          {!filtered.length && <p className="fm-monitor-message">No employees match the selected filters.</p>}
-          {pageCount > 1 && <TablePagination page={currentPage} totalPages={pageCount} onPageChange={setPage} />}
+          {filtered.length ? <>
+            <div className={`fm-monitor-scroll${report ? ' fm-monitor-period-scroll' : ''}`} role="region" aria-label={report ? 'Attendance dates and totals' : 'Attendance records'} tabIndex={0}>
+              <table className={`fm-monitor-table${report ? ' fm-monitor-report' : ' fm-monitor-daily'}`} aria-label={report ? 'Attendance report' : 'Attendance table'}>
+                <thead><tr>
+                  <th scope="col">Employee</th>
+                  {report ? <>
+                    <th scope="col">Attendance</th>
+                    {dates.map(day => <th scope="col" key={day} data-date aria-label={monitorDayFormat.format(monitorDate(day))} title={monitorDayFormat.format(monitorDate(day))}>
+                      <small>{monitorWeekdayFormat.format(monitorDate(day))}</small><span>{Number(day.slice(-2))}</span>
+                    </th>)}
+                    {['Present', 'Absent', 'Leave', 'LOP'].map(label => <th scope="col" key={label}>{label}</th>)}
+                  </> : <>
+                    <th scope="col">Department</th>
+                    {dailyColumns.map(column => <th scope="col" key={column.label}>{column.label}</th>)}
+                  </>}
+                  <th scope="col">Details</th>
+                </tr></thead>
+                <tbody>{filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => {
+                  const periodTotals = report ? totals(row.cells) : null
+                  return <tr key={row.member.id}>
+                    <th scope="row"><MonitorEmployee name={row.member.fullName} code={employeeCode(row.member)} /></th>
+                    {periodTotals ? <>
+                      <td><strong>{periodTotals.percentage}</strong></td>
+                      {row.cells.map(cell => <td key={cell.date}>{showStatus(cell, true)}</td>)}
+                      <td>{periodTotals.counts.Present}</td><td>{periodTotals.counts.Absent}</td><td>{periodTotals.counts['On Leave']}</td><td>{periodTotals.counts.LOP}</td>
+                    </> : <>
+                      <td><span className="fm-monitor-department">{departmentOf(row.member)}<small>{employeeCategoryOf(row.member)}</small></span></td>
+                      {dailyColumns.map(column => <td key={column.label}>{renderDailyValue(column, row)}</td>)}
+                    </>}
+                    <td><button type="button" className="fm-monitor-view" aria-label={'View attendance for ' + row.member.fullName} onClick={() => openDetail(row)}><FiEye aria-hidden="true" /><span>View</span></button></td>
+                  </tr>
+                })}</tbody>
+              </table>
+            </div>
+            <footer className="fm-monitor-footer"><span>Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length} employees</span>
+              {pageCount > 1 && <TablePagination page={currentPage} totalPages={pageCount} onPageChange={setPage} />}
+            </footer>
+          </> : <div className="fm-monitor-empty" role="status"><FiSearch aria-hidden="true" /><strong>{hasFilters ? 'No employees match the selected filters.' : 'No employees in this roster.'}</strong>
+            {hasFilters && <button type="button" className="fm-button secondary" onClick={clearFilters}>Clear filters</button>}
+          </div>}
         </>}
     </section>
-    {visibleDetail && <ReferenceViewDialog title="Faculty Attendance Details" subtitle={visibleDetail.member.fullName + ' · ' + employeeCode(visibleDetail.member)} onClose={() => setDetail(null)} showExport={false}>
-      <div className="fm-monitor-scroll"><table className="erp-table"><thead><tr>{['Date', ...dailyColumns.map(column => column.label), 'Leave Conflict'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+    {visibleDetail && <ReferenceViewDialog title="Faculty Attendance Details" subtitle={periodLabel} icon={FiCalendar} onClose={() => setDetail(null)} showExport={false} maxWidth={report ? '760px' : '520px'} className="fm-monitor-detail">
+      <div className="fm-monitor-detail-employee"><MonitorEmployee name={visibleDetail.member.fullName} code={employeeCode(visibleDetail.member)} /><span className="fm-monitor-department">{departmentOf(visibleDetail.member)}<small>{employeeCategoryOf(visibleDetail.member)}</small></span></div>
+      {report ? <div className="fm-monitor-scroll" tabIndex={0} role="region" aria-label="Employee attendance details"><table className="fm-monitor-table fm-monitor-detail-table"><thead><tr>{['Date', ...dailyColumns.map(column => column.label), 'Leave Conflict'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
         <tbody>{visibleDetail.cells.map(row => <tr key={row.date}><td>{row.date}</td>{dailyColumns.map(column => <td key={column.label}>{column.label === 'Attendance Status' ? showStatus(row) : column.value({ cells: [row] })}</td>)}<td>{conflictText(row)}</td></tr>)}</tbody>
-      </table></div>
+      </table></div> : <>
+        <dl className="fm-monitor-detail-metrics">{dailyColumns.map(column => <div key={column.label}><dt>{column.label}</dt><dd>
+          {renderDailyValue(column, visibleDetail)}
+        </dd></div>)}</dl>
+        {visibleDetail.cells[0].leaveConflict && <p className="fm-monitor-detail-note">{conflictText(visibleDetail.cells[0])}</p>}
+        {visibleDetail.cells[0].remarks && !['-', '—'].includes(visibleDetail.cells[0].remarks) && <p className="fm-monitor-detail-note"><strong>Remarks</strong> {visibleDetail.cells[0].remarks}</p>}
+      </>}
     </ReferenceViewDialog>}
   </section>
 }
