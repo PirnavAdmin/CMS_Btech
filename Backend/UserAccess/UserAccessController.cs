@@ -148,6 +148,36 @@ public sealed class AdminRolePermissionsController(UserAccessService service) : 
     public async Task<IActionResult> Get(long roleId,[FromQuery] long collegeId)
     {if(!Allowed)return Forbid();if(collegeId<=0)return BadRequest(new{message="collegeId is required."});return Ok(new{success=true,data=await service.RolePermissions(roleId,collegeId)});}
     [HttpPut("{roleId:long}/permissions")]
-    public async Task<IActionResult> Put(long roleId,ModuleAccessRequest request)
-    {if(!Allowed)return Forbid();var actor=long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)??User.FindFirstValue("sub")!);await service.SaveRolePermissions(roleId,request,actor,HttpContext.TraceIdentifier);return Ok(new{success=true});}
+    public async Task<IActionResult> Put(long roleId, [FromBody] ModuleAccessRequest request)
+    {
+        if (!Allowed) return Forbid();
+        if (!ModelState.IsValid || request is null || request.CollegeId <= 0)
+            return BadRequest(new { success = false, code = "INVALID_COLLEGE_ID", message = "A positive collegeId is required in the request body.", correlationId = HttpContext.TraceIdentifier });
+
+        var actorValue = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        if (!long.TryParse(actorValue, out var actor) || actor <= 0)
+            return Unauthorized(new { success = false, code = "INVALID_USER_ID", message = "The authenticated user ID is invalid.", correlationId = HttpContext.TraceIdentifier });
+
+        var roles = HttpContext.Items[ModulePermissionMiddleware.ActiveRolesItem] as IEnumerable<string>;
+        var authorizationRole = roles is null ? "SUPER_ADMIN" : string.Join(",", roles);
+        try
+        {
+            await service.SaveRolePermissions(roleId, request, actor, HttpContext.TraceIdentifier, authorizationRole);
+            return Ok(new { success = true, correlationId = HttpContext.TraceIdentifier });
+        }
+        catch (CollegeScopeValidationException ex)
+        {
+            return StatusCode(ex.HttpStatusCode, new
+            {
+                success = false,
+                code = ex.Code,
+                message = ex.Message,
+                requestedCollegeId = ex.RequestedCollegeId,
+                resolvedCollegeId = ex.ResolvedCollegeId,
+                collegeStatus = ex.CollegeStatus,
+                deletedAt = ex.DeletedAt,
+                correlationId = HttpContext.TraceIdentifier
+            });
+        }
+    }
 }
