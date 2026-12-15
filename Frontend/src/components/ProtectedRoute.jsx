@@ -1,6 +1,6 @@
 import ScreenPermissionBoundary from '../auth/ScreenPermissionBoundary.jsx'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { getUserRole, isAuthenticated } from '../auth/auth'
+import { getUserRole, isAuthenticated, isLibrarian } from '../auth/auth'
 import { authDiagnostic } from '../auth/authDiagnostics.js'
 
 export default function ProtectedRoute({ allowedRoles = [] }) {
@@ -18,10 +18,8 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
 
   const userRole = getUserRole()
 
-  if (
-    allowedRoles.length > 0 &&
-    !allowedRoles.includes(userRole)
-  ) {
+  const librarianStaffAccess = allowedRoles.includes('staff') && isLibrarian()
+  if (allowedRoles.length > 0 && !allowedRoles.includes(userRole) && !librarianStaffAccess) {
     authDiagnostic('protected route role denied', { role: userRole, allowedRoles })
     return <Navigate to="/unauthorized" replace />
   }

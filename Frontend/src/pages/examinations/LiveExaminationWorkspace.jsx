@@ -60,7 +60,13 @@ function Workspace({ academic, screen, timetable }) {
   const [viewing, setViewing] = useState(null)
   const [collection, setCollection] = useState(screen === 'exam-type' ? 'types' : screen === 'exam-rules' ? 'rules' : screen === 'halls' ? 'halls' : timetable ? 'schedules' : 'examinations')
   const unifiedWorkspace = !['student','completed'].includes(screen)
-  const scope = { collegeId: academic.selectedCollegeId, academicYearId: academic.selectedAcademicYearId,area:unifiedWorkspace ? 'overview' : collection,resource:collection,enabled:!academic.loading && Boolean(academic.selectedCollegeId) }
+  const area = collection === 'types' ? 'types'
+    : collection === 'examinations' ? 'examinations'
+    : collection === 'rules' ? 'rules'
+    : collection === 'schedules' ? 'schedules'
+    : collection === 'halls' ? 'halls'
+    : 'overview'
+  const scope = { collegeId: academic.selectedCollegeId, academicYearId: academic.selectedAcademicYearId,area,resource:collection,enabled:!academic.loading && Boolean(academic.selectedCollegeId) }
   const { data, state, mutate, reload, clearSaveError } = useScopedModule(getUserRole() === 'student' ? loadStudentExaminationData : loadExaminationData, scope, { examinations: [], types: [], schedules: [], rules: [], halls: [], lookups: {},loaded:[],resourceErrors:{} })
   const [examTypeCatalog, setExamTypeCatalog] = useState(data.types)
   useEffect(() => { setExamTypeCatalog(data.types) }, [data.types])
@@ -114,11 +120,7 @@ function Workspace({ academic, screen, timetable }) {
   const dateHint = examStart && examEnd ? `Choose a date between ${displayDate(examStart)} and ${displayDate(examEnd)}.` : 'Select an examination to choose the exam date.'
   const openEditor = async value => {
     setFormError(''); setFieldErrors({}); clearSaveError()
-    if (collection === 'examinations' && !value.examId) {
-      try { setExamTypeCatalog(await ensurePredefinedExamTypes(scope.collegeId)) }
-      catch (error) { setFormError(`Unable to load configured examination types: ${error.message}`) }
-    }
-    setEditor(value)
+    setEditor({ status: value.status == null ? true : value.status, ...value })
   }
   const changeField = (key,value) => {
     setFormError('');clearSaveError()
@@ -174,8 +176,7 @@ function Workspace({ academic, screen, timetable }) {
     e.preventDefault(); if (state.saving || !(editor[idKey] ? canEdit : canCreate)) return; setFormError(''); setFieldErrors({}); setNotice('')
     try {
       const body = Object.fromEntries(fields.map(([key,,type,options,,,required]) => [key, type === 'number' || type === 'select' ? editor[key] === '' || editor[key] == null ? null : Number(editor[key]) : editor[key] || (required === false || options === false ? null : '')]))
-      if (editor.status == null || editor.status === '') throw new Error('Select a status before saving.')
-      body.status = active(editor.status)
+      body.status = editor.status == null || editor.status === '' ? true : active(editor.status)
       if (collection === 'examinations') {
         const selectedType = String(editor.examTypeId || '')
         if (selectedType === '__others__' && !String(editor.customExamTypeName || '').trim()) throw new Error('Enter a custom examination type.')

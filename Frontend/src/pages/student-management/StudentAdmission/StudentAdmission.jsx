@@ -805,7 +805,6 @@ function AdmissionList() {
   const navigate = useNavigate()
   const { selectedCollegeId, selectedCollege, selectedAcademicYearId, selectedAcademicYear } = useAcademic()
   const [rows, setRows] = useCollegeState([])
-  const [, setLoadError] = useToastState('', 'error')
   const [exportReady, setExportReady] = useState(false)
   const [query, setQuery] = useState('')
   const [showFilters, setShowFilters] = useState(false)
@@ -839,14 +838,15 @@ function AdmissionList() {
       }
     }).catch(error => {
       if (active && requestId === requestSequence.current) {
-        const fallback = mergeWithDemoAdmissions([], selectedCollege, selectedAcademicYear)
-        setRows(newestFirst('admissions', fallback))
-        setDirectoryError('')
+        setRows([])
+        setDirectoryError(error.message || 'Admissions could not be loaded.')
         setExportReady(true)
       }
     }).finally(() => { if (active && requestId === requestSequence.current) setLoading(false) })
     return () => { active = false }
-  }, [setLoadError, selectedCollegeId, selectedAcademicYearId, selectedCollege, selectedAcademicYear])
+  }, [selectedCollegeId, selectedAcademicYearId,
+    selectedCollege?.id, selectedCollege?.collegeId, selectedCollege?.name, selectedCollege?.collegeName,
+    selectedAcademicYear?.id, selectedAcademicYear?.academicYearId, selectedAcademicYear?.name, selectedAcademicYear?.academicYearName])
 
   useEffect(() => {
     const cancel = loadAdmissions()

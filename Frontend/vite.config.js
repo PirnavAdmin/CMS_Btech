@@ -49,6 +49,7 @@ export default defineConfig(({ mode }) => {
       'src/pages/platform/**/*.vitest.test.{js,jsx}',
       'src/config/**/*.vitest.test.{js,jsx}',
       'src/features/faculty/**/*.vitest.test.{js,jsx}',
+      'src/pages/librarian/**/*.vitest.test.{js,jsx}',
       'src/pages/semester-management/**/*.vitest.test.{js,jsx}',
       'src/pages/section-management/**/*.vitest.test.{js,jsx}',
       'src/auth/**/*.vitest.test.{js,jsx}',

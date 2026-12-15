@@ -16,8 +16,13 @@ const sampleBooks = [
   { bookId: 52, title: 'Design Patterns', author: 'Erich Gamma', accessionNo: 'FAC-0052' },
   { bookId: 53, title: 'The Pragmatic Programmer', author: 'David Thomas', accessionNo: 'FAC-0053' },
 ]
+const futureDate = days => {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
 const sampleIssues = [
-  { issueId: 901, facultyId: 12, memberType: 'Faculty', bookId: 51, issueDate: '2026-11-26', dueDate: '2026-12-10', returnDate: null, effectiveStatus: 'ISSUED', status: 'ISSUED', title: 'Clean Code' },
+  { issueId: 901, facultyId: 12, memberType: 'Faculty', bookId: 51, issueDate: '2026-11-26', dueDate: futureDate(30), returnDate: null, effectiveStatus: 'ISSUED', status: 'ISSUED', title: 'Clean Code' },
   { issueId: 902, facultyId: 12, memberType: 'Faculty', bookId: 52, issueDate: '2026-10-02', dueDate: '2026-10-16', returnDate: '2026-10-15', effectiveStatus: 'RETURNED', status: 'RETURNED', title: 'Design Patterns' },
   { issueId: 903, facultyId: 12, memberType: 'Faculty', bookId: 53, issueDate: '2026-11-02', dueDate: '2026-11-16', returnDate: null, effectiveStatus: 'OVERDUE', status: 'ISSUED', title: 'The Pragmatic Programmer' },
 ]

@@ -99,7 +99,7 @@ export default function StudentAttendance() {
         <label><span className="sat-sr-only">Semester</span><select value={semester} onChange={changeFilter(setSemester)}><option value="">All Semesters</option>{semesters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         <label><span className="sat-sr-only">Academic Year</span><select value={year} onChange={changeFilter(setYear)}><option value="">All Academic Years</option>{years.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         <label><span className="sat-sr-only">Subject</span><select value={subject} onChange={changeFilter(setSubject)}><option value="">All Subjects</option>{subjects.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
-        <button className="sat-search-button" type="button" onClick={() => { setAppliedQuery(query); setPage(1) }}><FiSearch aria-hidden="true" /> Search</button><button className="sat-clear-button" type="button" onClick={clear}>Clear</button>
+        <button className="sat-clear-button" type="button" onClick={clear}>Clear</button>
       </div>
 
       <nav className="sat-tabs" role="tablist" aria-label="Attendance views">{[['records', 'Attendance Records'], ['subjects', 'Subject-wise Attendance']].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setPage(1) }}><FiCalendar aria-hidden="true" />{label}</button>)}</nav>
