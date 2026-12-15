@@ -1,0 +1,136 @@
+import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
+import { selectedCollegeId } from '../../utils/collegeScope.js'
+import { getCampusSelection } from '../../utils/campusSelection.js'
+
+const base = `${API_BASE_URL}/api/v1/inventory`
+const endpoint = (path, query = {}) => {
+  const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== null && value !== ''))
+  return `${base}${path}${params.size ? `?${params}` : ''}`
+}
+const request = (path, method = 'GET', body, query) => {
+  const campusId = getCampusSelection(selectedCollegeId())
+  return authenticatedRequest(endpoint(path, query), {
+    method,
+    headers: {
+      ...(campusId ? { 'X-Campus-Id': campusId } : {}),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+}
+
+const unwrap = value => value?.data?.data ?? value?.data ?? value
+const list = (value, keys) => {
+  const data = unwrap(value)
+  if (Array.isArray(data)) return data
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) return data[key]
+    if (Array.isArray(data?.[key?.[0]?.toUpperCase() + key?.slice(1)])) return data[key[0].toUpperCase() + key.slice(1)]
+  }
+  for (const key of ['items', 'records', 'results', 'data']) if (Array.isArray(data?.[key])) return data[key]
+  return []
+}
+const value = (row, ...keys) => {
+  for (const key of keys) {
+    const found = Object.entries(row || {}).find(([name]) => name.replaceAll('_', '').toLowerCase() === key.replaceAll('_', '').toLowerCase())
+    if (found?.[1] !== undefined && found[1] !== null) return found[1]
+  }
+  return undefined
+}
+const asBoolean = value => value === true || value === 1 || ['true', '1', 'active', 'enabled'].includes(String(value ?? '').toLowerCase())
+
+export function normalizeInventoryItem(row) {
+  const type = String(value(row, 'itemType', 'recordType', 'type', 'kind') ?? '').toLowerCase().replace(/[^a-z]/g, '')
+  const status = value(row, 'status', 'recordStatus')
+  const activeValue = value(row, 'isActive', 'active', 'enabled')
+  const isAsset = ['asset', 'fixedasset', 'equipment'].includes(type)
+  const apiId = value(row, 'id', 'itemId', 'inventoryItemId', 'assetId')
+  const code = value(row, 'itemCode', 'assetTag', 'code', 'sku')
+  const common = {
+    ...row,
+    id: String(code ?? apiId ?? ''),
+    apiId: String(apiId ?? code ?? ''),
+    name: String(value(row, 'name', 'itemName', 'assetName', 'description') ?? ''),
+    category: String(value(row, 'categoryName', 'category', 'categoryLabel') ?? ''),
+    department: String(value(row, 'departmentName', 'department', 'departmentCode') ?? ''),
+    location: String(value(row, 'locationName', 'location', 'locationLabel') ?? ''),
+    condition: String(value(row, 'condition', 'itemCondition') ?? 'Good'),
+  }
+  if (isAsset || value(row, 'serialNumber', 'serial') != null) {
+    const state = String(status ?? 'In store')
+    return { ...common, recordKind: 'asset', serial: String(value(row, 'serialNumber', 'serial') ?? ''), purchased: value(row, 'purchaseDate', 'purchased'), cost: Number(value(row, 'purchaseValue', 'purchasePrice', 'cost') ?? 0), warranty: value(row, 'warrantyUntil', 'warrantyEndDate', 'warranty'), status: state }
+  }
+  const quantity = Number(value(row, 'totalStock', 'quantityOnHand', 'currentStock', 'stockQuantity', 'quantity', 'stock') ?? 0)
+  return {
+    ...common,
+    recordKind: 'stock',
+    code: String(code ?? apiId ?? ''),
+    stock: quantity,
+    minimum: Number(value(row, 'reorderLevel', 'minimumStock', 'minStock', 'reorderThreshold', 'minimum') ?? 0),
+    reorder: Number(value(row, 'reorderQuantity', 'reorder') ?? 0),
+    unit: String(value(row, 'unitOfMeasure', 'unit') ?? 'piece'),
+    price: Number(value(row, 'unitPrice', 'purchasePrice', 'price') ?? 0),
+    supplier: String(value(row, 'supplierName', 'vendorName', 'supplier') ?? ''),
+    active: activeValue === undefined ? !['inactive', 'archived', 'disabled'].includes(String(status ?? '').toLowerCase()) : asBoolean(activeValue),
+  }
+}
+
+export function normalizeInventoryMovement(row) {
+  return {
+    ...row,
+    id: String(value(row, 'id', 'movementId', 'referenceNumber') ?? ''),
+    date: String(value(row, 'movementDate', 'createdAtUtc', 'createdAt', 'date') ?? '').slice(0, 10),
+    item: String(value(row, 'itemName', 'name', 'item') ?? ''),
+    type: String(value(row, 'movementType', 'type', 'transactionType') ?? ''),
+    qty: Number(value(row, 'quantity', 'quantityChanged', 'qty') ?? 0),
+    reference: String(value(row, 'reference', 'referenceNumber', 'documentNumber') ?? ''),
+    department: String(value(row, 'locationName', 'departmentName', 'department', 'location') ?? ''),
+    fromLocationId: value(row, 'fromLocationId'),
+    toLocationId: value(row, 'toLocationId'),
+  }
+}
+
+export function normalizeInventoryLookup(row) {
+  if (typeof row === 'string') return { id: row, name: row }
+  const id = value(row, 'id', 'categoryId', 'locationId')
+  const name = value(row, 'name', 'categoryName', 'locationName', 'label')
+  return { ...row, id: String(id ?? name ?? ''), name: String(name ?? id ?? '') }
+}
+
+export const inventoryApi = {
+  async listItems() {
+    const rows = []
+    let page = 1
+    let hasNext = true
+    while (hasNext && page <= 100) {
+      const response = unwrap(await request('/items', 'GET', undefined, { page, pageSize: 100 }))
+      rows.push(...list(response, ['items', 'inventoryItems']))
+      hasNext = response?.hasNext === true
+      page += 1
+    }
+    return rows.map(normalizeInventoryItem)
+  },
+  async getItem(id) { return normalizeInventoryItem(unwrap(await request(`/items/${encodeURIComponent(id)}`))) },
+  async createItem(body) { return unwrap(await request('/items', 'POST', body)) },
+  async updateItem(id, body) { return unwrap(await request(`/items/${encodeURIComponent(id)}`, 'PUT', body)) },
+  setItemStatus: (id, body) => request(`/items/${encodeURIComponent(id)}/status`, 'PATCH', body),
+  async listCategories() { return list(await request('/categories'), ['categories']).map(normalizeInventoryLookup) },
+  async createCategory(body) { return unwrap(await request('/categories', 'POST', body)) },
+  async listLocations() { return list(await request('/locations'), ['locations']).map(normalizeInventoryLookup) },
+  async createLocation(body) { return unwrap(await request('/locations', 'POST', body)) },
+  async listMovements() {
+    const rows = []
+    let page = 1
+    let hasNext = true
+    while (hasNext && page <= 100) {
+      const response = unwrap(await request('/movements', 'GET', undefined, { page, pageSize: 100 }))
+      rows.push(...list(response, ['items', 'movements']))
+      hasNext = response?.hasNext === true
+      page += 1
+    }
+    return rows.map(normalizeInventoryMovement)
+  },
+  createMovement: body => request('/movements', 'POST', body),
+  async dashboardSummary() { return unwrap(await request('/dashboard-summary')) },
+}
+
