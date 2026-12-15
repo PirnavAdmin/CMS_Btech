@@ -3,7 +3,31 @@ DROP PROCEDURE IF EXISTS sp_tt_lab_sections_save;
 DROP PROCEDURE IF EXISTS sp_tt_room_lab_subject_save;
 DROP PROCEDURE IF EXISTS sp_tt_lab_sections_list;
 DROP VIEW IF EXISTS cms_tt_lab_subject_candidates;
+DROP FUNCTION IF EXISTS cms_tt_section_room_ok;
 DELIMITER ;;
+CREATE FUNCTION cms_tt_section_room_ok(p_section BIGINT,sid BIGINT,rid BIGINT) RETURNS tinyint
+    READS SQL DATA
+BEGIN
+ RETURN EXISTS(SELECT 1 FROM sections sec
+ JOIN subjects su ON su.subject_id=sid AND su.college_id=sec.college_id
+ JOIN classrooms c ON c.classroom_id=rid AND c.college_id=sec.college_id
+ WHERE sec.section_id=p_section AND sec.status=1 AND sec.is_archived=0 AND sec.deleted_at IS NULL
+ AND su.status=1 AND su.deleted_at IS NULL AND c.status=1 AND c.deleted_at IS NULL
+ AND c.availability_status IN ('AVAILABLE','ALLOCATED') AND (c.campus_id <=> sec.campus_id)
+ AND c.capacity>=GREATEST(COALESCE(sec.capacity,0),
+  (SELECT COUNT(DISTINCT ss.student_id) FROM student_sections ss WHERE ss.section_id=sec.section_id AND ss.academic_year_id=sec.academic_year_id AND ss.is_active=1),
+  (SELECT COUNT(DISTINCT a.student_id) FROM student_section_assignments a WHERE a.section_id=sec.section_id AND a.academic_year_id=sec.academic_year_id AND a.status=1 AND a.removed_at IS NULL))
+ AND (CASE WHEN LOWER(COALESCE(su.subject_type,'')) REGEXP 'lab|practical' THEN
+   LOWER(COALESCE(c.room_type,'')) REGEXP 'lab|workshop|drawing|seminar[[:space:]]*hall'
+   AND (NOT EXISTS(SELECT 1 FROM cms_tt_lab_section_config cfg WHERE cfg.classroom_id=rid)
+        OR EXISTS(SELECT 1 FROM cms_tt_lab_sections ls WHERE ls.classroom_id=rid AND ls.section_id=sec.section_id))
+   AND EXISTS(SELECT 1 FROM subject_semesters m WHERE m.subject_id=sid AND m.course_id=sec.course_id AND m.branch_id=sec.branch_id AND m.semester_id=sec.semester_id AND m.status=1)
+   AND (EXISTS(SELECT 1 FROM cms_tt_section_lab_rooms m WHERE m.section_id=sec.section_id AND m.subject_id=sid AND m.classroom_id=rid)
+        OR (NOT EXISTS(SELECT 1 FROM cms_tt_lab_section_config cfg WHERE cfg.classroom_id=rid)
+            AND NOT EXISTS(SELECT 1 FROM cms_tt_section_lab_rooms m WHERE m.section_id=sec.section_id AND m.subject_id=sid)
+            AND EXISTS(SELECT 1 FROM cms_tt_lab_subject_rooms m WHERE m.subject_id=sid AND m.classroom_id=rid)))
+ ELSE LOWER(COALESCE(c.room_type,'')) NOT REGEXP 'lab|workshop|drawing|seminar[[:space:]]*hall' AND (c.allocated_section_id IS NULL OR c.allocated_section_id=sec.section_id) END));
+END;;
 CREATE VIEW cms_tt_lab_subject_candidates AS
 SELECT DISTINCT c.classroom_id,c.college_id,c.campus_id,s.section_id,s.section_code,
        u.subject_id,u.subject_code,u.subject_name

@@ -18,7 +18,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const DEFAULT_API_BASE_URL = 'https://rubber-designers-librarian-rabbit.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://pop-bangkok-cave-demographic.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -1975,6 +1975,18 @@ export const announcementsApi = {
   update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   updateStatus: async (id, status, collegeId) => normalizeRecord(await request(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}/status`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(collegeId ? { collegeId: Number(collegeId) } : {}) }) })),
   remove: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'DELETE' })),
+}
+
+export const ANNOUNCEMENT_READ_CHANGED = 'pirnav:announcement-read-changed'
+
+export const studentNotificationsApi = {
+  list: async (params, signal) => normalizeRecord(await request(
+    withQuery(endpoint('/api/v1/announcements'), params), { signal },
+  )),
+  setRead: async (id, isRead) => normalizeRecord(await request(
+    endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/${isRead ? 'read' : 'unread'}`),
+    { method: 'PATCH' },
+  )),
 }
 
 export const studentAnnouncementsApi = {

@@ -4,13 +4,13 @@
 .la-heading h1{margin:0 0 4px;font-size:clamp(23px,2.3vw,30px);line-height:1.2;letter-spacing:-.45px}
 .la-heading p:not(.la-eyebrow){margin:0;color:var(--text-secondary);font-size:13px}
 .la-heading--dashboard{display:block}
-.la-dashboard-hero{position:relative;width:100%;aspect-ratio:3.15/1;margin:0;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:#294644;box-shadow:var(--shadow-sm)}
+.la-dashboard-hero{position:relative;width:100%;aspect-ratio:3.7/1;margin:0;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:#294644;box-shadow:var(--shadow-sm)}
 .la-dashboard-hero::after{position:absolute;inset:0;content:"";background:linear-gradient(90deg,rgba(12,37,40,.82) 0%,rgba(12,37,40,.62) 35%,rgba(12,37,40,.08) 72%,transparent 100%)}
-.la-dashboard-hero img{display:block;width:100%;height:100%;object-fit:cover}
+.la-dashboard-hero img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
 .la-dashboard-greeting{position:absolute;z-index:1;top:clamp(14px,2.2vw,28px);left:clamp(16px,2.6vw,34px);width:min(56%,560px);color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.25)}
-.la-dashboard-greeting .la-eyebrow{margin:0 0 7px;color:#d4fff3}
-.la-dashboard-greeting h1{margin:0 0 8px;font-size:clamp(26px,3.1vw,42px);line-height:1.15;letter-spacing:-.5px}
-.la-dashboard-greeting p:not(.la-eyebrow){max-width:58ch;color:rgba(255,255,255,.94);font-size:clamp(13px,1.3vw,17px);line-height:1.45}
+.la-dashboard-greeting .la-eyebrow{margin:0 0 8px;color:#d4fff3;font-size:12px}
+.la-dashboard-greeting h1{margin:0 0 9px;font-size:clamp(30px,3.4vw,48px);line-height:1.15;letter-spacing:-.5px}
+.la-dashboard-greeting p:not(.la-eyebrow){max-width:58ch;color:rgba(255,255,255,.94);font-size:clamp(15px,1.5vw,19px);line-height:1.45}
 .la-eyebrow{margin:0 0 6px;color:var(--brand);font-size:10px;font-weight:750;letter-spacing:1.3px;text-transform:uppercase}
 .la-button{display:inline-flex;align-items:center;gap:8px;padding:9px 13px;border:1px solid var(--brand);border-radius:8px;background:var(--brand-solid);color:var(--text-on-dark);font-size:12px;font-weight:700;text-decoration:none}
 .la-card,.la-metric{border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-sm)}

@@ -194,6 +194,7 @@ internal sealed class AnnouncementStore
         string? audience,
         int page,
         int pageSize,
+        bool? isRead,
         CancellationToken ct)
     {
         Require(page is >= 1 and <= 10000 && pageSize is >= 1 and <= 200, "page must be 1..10000 and pageSize must be 1..200.");
@@ -235,9 +236,14 @@ internal sealed class AnnouncementStore
                 string.Equals(Convert.ToString(((IDictionary<string, object?>)item)["status"]), status.Trim(), StringComparison.OrdinalIgnoreCase))
             .ToList();
 
+        var unreadCount = filtered.Count(item => ((IDictionary<string, object?>)item)["isRead"] is false);
+        if (isRead.HasValue)
+            filtered = filtered.Where(item => Equals(((IDictionary<string, object?>)item)["isRead"], isRead.Value)).ToList();
+
         return new
         {
             total = filtered.Count,
+            unreadCount,
             page,
             pageSize,
             items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToArray()
@@ -588,7 +594,7 @@ internal sealed class AnnouncementStore
         Require(affected == 1, "Announcement not found in this college.", "ANNOUNCEMENT_NOT_FOUND", 404);
     }
 
-    public async Task MarkReadAsync(HttpContext http, long collegeId, long userId, long id, CancellationToken ct)
+    public async Task SetReadAsync(HttpContext http, long collegeId, long userId, long id, bool isRead, CancellationToken ct)
     {
         Require(id > 0, "Invalid announcement ID.");
         await using var db = await OpenAsync(ct);
@@ -599,11 +605,15 @@ internal sealed class AnnouncementStore
         Require(row is not null && (scope.IsLeadership || (row.Status is "ACTIVE" or "SCHEDULED" && row.PublishedOn <= DateTime.Now && MatchesViewer(row, scope))),
             "Announcement not found.", "ANNOUNCEMENT_NOT_FOUND", 404);
 
-        await db.ExecuteAsync(new CommandDefinition("""
+        var sql = isRead ? """
             INSERT INTO college_announcement_reads (announcement_id, user_id, college_id)
             VALUES (@Id, @UserId, @CollegeId)
             ON DUPLICATE KEY UPDATE read_at = CURRENT_TIMESTAMP
-            """, new { Id = id, UserId = userId, CollegeId = collegeId }, cancellationToken: ct));
+            """ : """
+            DELETE FROM college_announcement_reads
+            WHERE announcement_id = @Id AND user_id = @UserId AND college_id = @CollegeId
+            """;
+        await db.ExecuteAsync(new CommandDefinition(sql, new { Id = id, UserId = userId, CollegeId = collegeId }, cancellationToken: ct));
     }
 
     public async Task<int> MarkAllReadAsync(HttpContext http, long collegeId, long userId, CancellationToken ct)
@@ -691,7 +701,7 @@ internal sealed class AnnouncementStore
         LEFT JOIN subjects exam_subject ON exam_subject.subject_id = es.subject_id
         LEFT JOIN sections exam_section ON exam_section.section_id = es.section_id
         LEFT JOIN classrooms exam_room ON exam_room.classroom_id = es.classroom_id
-        LEFT JOIN college_announcement_reads r ON r.announcement_id = a.announcement_id AND r.user_id = @UserId
+        LEFT JOIN college_announcement_reads r ON r.announcement_id = a.announcement_id AND r.user_id = @UserId AND r.college_id = a.college_id
         {whereSql}
         ORDER BY a.is_important DESC, COALESCE(a.holiday_date, a.published_on) DESC, a.announcement_id DESC
         """;
