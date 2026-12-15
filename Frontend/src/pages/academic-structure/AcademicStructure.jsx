@@ -6,6 +6,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
   FiLayers,
   FiBookOpen,
+  FiCalendar,
   FiPlus,
   FiSearch,
   FiEdit2,
@@ -999,11 +1000,14 @@ export default function AcademicStructure() {
   }, [currentStep, isLoading, selectedCollegeId, searchParams, navigationState, canAction, courseMap, branchMap])
   const programActions = (type, item) => {
     const label = type[0].toUpperCase() + type.slice(1)
-    return <div className="as-actions-cell">
-      {type !== 'semester' && <button type="button" className="table-action-btn action-edit" title={'Edit ' + label} aria-label={'Edit ' + label} onClick={() => { setProgramDetailsId(''); openEditModal(type, item) }}><FiEdit2 /></button>}
-      {type !== 'semester' && <button type="button" className="table-action-btn" title={(programStatus(item) === 'Active' ? 'Deactivate ' : 'Activate ') + label} aria-label={(programStatus(item) === 'Active' ? 'Deactivate ' : 'Activate ') + label} onClick={() => handleToggleStatus(type, item)}><FiCheckCircle /></button>}
-      <button type="button" className="table-action-btn" title={'Delete ' + label} aria-label={'Delete ' + label} onClick={() => { setProgramDetailsId(''); setDeleteConfirm({ type, item }) }}><FiTrash2 /></button>
-    </div>
+    const canEditBranch = type === 'branch' && canAction('/branches', 'edit')
+    const active = programStatus(item) === 'Active'
+    const statusAction = (active ? 'Deactivate ' : 'Activate ') + label
+    return <>
+      {canEditBranch && <button type="button" className="table-action-btn action-edit" title={'Edit ' + label} aria-label={'Edit ' + label} onClick={() => { setProgramDetailsId(''); openEditModal(type, item) }}><FiEdit2 aria-hidden="true" /></button>}
+      {canEditBranch && <button type="button" className={`table-action-btn ${active ? 'action-activate' : 'action-deactivate'}`} title={statusAction} aria-label={statusAction} onClick={() => handleToggleStatus(type, item)}>{active ? <FiToggleRight aria-hidden="true" /> : <FiToggleLeft aria-hidden="true" />}</button>}
+      {canAction(type === 'branch' ? '/branches' : '/semester-management', 'delete') && <button type="button" className="table-action-btn action-delete" title={'Delete ' + label} aria-label={'Delete ' + label} onClick={() => { setProgramDetailsId(''); setDeleteConfirm({ type, item }) }}><FiTrash2 aria-hidden="true" /></button>}
+    </>
   }
 
   const renderProgramActions = ({ course, branch }) => {
@@ -1180,36 +1184,59 @@ export default function AcademicStructure() {
           </section>
         )}
 
-        {viewedCourse && viewedProgram && <ViewDialog title={displayAcademicName(courseNameOf(viewedCourse))} subtitle={courseCodeOf(viewedCourse)} onClose={() => setProgramDetailsId('')} showExport={false}>
-          <div className="as-directory-details">
-            <p>{viewedCourse.courseType ?? viewedCourse.type ?? 'Type unconfigured'} · {viewedCourse.durationYears ?? viewedCourse.DurationYears ?? viewedCourse.durationValue ?? '—'} years · {programStatus(viewedCourse)}</p>
-            {viewedProgram.completion ? <CompletionSummary completion={viewedProgram.completion} name={displayAcademicName(courseNameOf(viewedCourse))} /> : <p>Completion unavailable</p>}
-            <h3>Linked departments</h3>
-            <p>{relationsVerified ? viewedProgram.linkedDepartments.map(item => displayAcademicName(item.departmentName ?? item.name)).join(', ') || 'None configured' : 'Unavailable'}</p>
-            <div className="as-directory-actions">
-              <h3>Branches and semester structure</h3>
-              {canAction('/branches', 'create') && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => addBranchFor(viewedCourse)}>Add Branch</button>}
-            </div>
-            <p>{viewedCourse.totalSemesters ?? viewedCourse.TotalSemesters ?? viewedCourse.semesters ?? '—'} planned per branch. Schedule dates are managed separately.</p>
-            {!viewedProgram.children.length && <p>{relationsVerified ? 'No branches configured.' : 'Branches unavailable.'}</p>}
-            {viewedProgram.children.map(branch => {
-              const check = inspectBranch(branch, viewedCourse)
-              const terms = semestersFor(branch)
-              return <section className="as-directory-branch" key={branchIdOf(branch)}>
-                <div className="as-directory-actions">
-                  <strong>{displayAcademicName(branch.branchName ?? branch.name)}</strong><span>{branch.branchCode ?? branch.code}</span>
-                  {programActions('branch', branch)}
-                  {!!check.missing?.length && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openRepair(branch)}>Repair {check.missing.length} missing semesters</button>}
-                </div>
-                {check.error && <p>{check.error}</p>}
-                {terms.length ? <ul className="as-program-terms">{terms.map(term => <li key={term.semesterId ?? term.id}>
-                  <strong>{term.semesterName ?? 'Semester ' + term.semesterNumber}</strong>
-                  <span>{term.startDate && term.endDate ? `${String(term.startDate).slice(0, 10)} to ${String(term.endDate).slice(0, 10)}` : 'Schedule Not Configured'}</span>
-                  {canAction('/semester-management', 'edit') && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => { setFormErrors({}); setSemesterSchedule({ ...term, id: term.semesterId ?? term.id, startDate: String(term.startDate || '').slice(0, 10), endDate: String(term.endDate || '').slice(0, 10), status: String(term.status ?? 0) }) }}>Configure dates</button>}
-                  {programActions('semester', term)}
-                </li>)}</ul> : <p>{semesterListVerified ? 'No saved definitions.' : 'Definitions unavailable.'}</p>}
+        {viewedCourse && viewedProgram && <ViewDialog title={displayAcademicName(courseNameOf(viewedCourse))} subtitle={courseCodeOf(viewedCourse)} icon={FiBookOpen} className="as-program-detail-dialog" maxWidth="860px" onClose={() => setProgramDetailsId('')} showExport={false}>
+          <div className="as-program-detail">
+            <dl className="as-program-detail__facts">
+              <div><dt>Program type</dt><dd>{viewedCourse.courseType ?? viewedCourse.type ?? 'Unconfigured'}</dd></div>
+              <div><dt>Duration in years</dt><dd>{viewedCourse.durationYears ?? viewedCourse.DurationYears ?? viewedCourse.durationValue ?? '—'}</dd></div>
+              <div><dt>Status</dt><dd><StatusBadge status={programStatus(viewedCourse)} /></dd></div>
+              <div><dt>Linked departments</dt><dd>{relationsVerified ? viewedProgram.linkedDepartments.map(item => displayAcademicName(item.departmentName ?? item.name)).join(', ') || 'None configured' : 'Unavailable'}</dd></div>
+            </dl>
+            {viewedProgram.completion ? <CompletionSummary completion={viewedProgram.completion} name={displayAcademicName(courseNameOf(viewedCourse))} completeMessage="All required program setup details are complete." /> : <p className="as-program-detail__message">Completion unavailable.</p>}
+            <section className="as-program-detail__structure" aria-labelledby="program-branch-structure">
+              <header className="as-program-detail__section-header">
+                <div><h3 id="program-branch-structure">Branches and semesters</h3><p>{viewedCourse.totalSemesters ?? viewedCourse.TotalSemesters ?? viewedCourse.semesters ?? '—'} planned semesters per branch</p></div>
+                {canAction('/branches', 'create') && <button type="button" className="erp-btn erp-btn--primary" onClick={() => addBranchFor(viewedCourse)}><FiPlus aria-hidden="true" /> Add Branch</button>}
+              </header>
+              {!viewedProgram.children.length && <p className="as-program-detail__message">{relationsVerified ? 'No branches configured.' : 'Branches unavailable.'}</p>}
+              {viewedProgram.children.map(branch => {
+                const check = inspectBranch(branch, viewedCourse)
+                const branchName = displayAcademicName(branch.branchName ?? branch.name) || 'Unnamed branch'
+                const terms = semestersFor(branch).map(term => ({
+                  ...term,
+                  startDate: String(term.startDate || '').slice(0, 10),
+                  endDate: String(term.endDate || '').slice(0, 10),
+                })).sort((first, second) => first.semesterNumber - second.semesterNumber)
+                const scheduled = terms.filter(term => term.startDate && term.endDate).length
+                return <section className="as-program-detail__branch" key={branchIdOf(branch)} aria-label={branchName}>
+                  <header className="as-program-detail__branch-header">
+                    <div className="as-program-detail__branch-copy">
+                      <div><h4>{branchName}</h4><StatusBadge status={programStatus(branch)} /></div>
+                      <p>{branch.branchCode ?? branch.code}{semesterListVerified && terms.length > 0 && <span>{scheduled} of {terms.length} schedules configured</span>}</p>
+                    </div>
+                    <div className="as-program-detail__actions">
+                      {!!check.missing?.length && canAction('/semester-management', 'create') && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openRepair(branch)}>Repair {check.missing.length} missing semesters</button>}
+                      {programActions('branch', branch)}
+                    </div>
+                  </header>
+                  {check.error && <p className="as-program-detail__message">{check.error}</p>}
+                  {terms.length ? <table className="as-program-detail__table" aria-label={`${branchName} semester schedules`}>
+                    <thead><tr><th scope="col">Semester</th><th scope="col">Schedule dates</th><th scope="col">Actions</th></tr></thead>
+                    <tbody>{terms.map(term => {
+                      const termName = term.semesterName ?? 'Semester ' + term.semesterNumber
+                      return <tr key={term.semesterId ?? term.id}>
+                        <th scope="row">{termName}</th>
+                        <td>{term.startDate && term.endDate ? <span className="as-program-detail__dates"><time dateTime={term.startDate}>{term.startDate}</time><span>to</span><time dateTime={term.endDate}>{term.endDate}</time></span> : <StatusBadge tone="pending" value="Not configured" />}</td>
+                        <td><div className="as-program-detail__actions">
+                          {canAction('/semester-management', 'edit') && <button type="button" className="erp-btn erp-btn--secondary as-program-detail__schedule" title="Configure dates" aria-label={`Configure dates for ${termName}`} onClick={() => { setFormErrors({}); setSemesterSchedule({ ...term, id: term.semesterId ?? term.id, status: String(term.status ?? 0) }) }}><FiCalendar aria-hidden="true" /><span>Configure dates</span></button>}
+                          {programActions('semester', term)}
+                        </div></td>
+                      </tr>
+                    })}</tbody>
+                  </table> : <p className="as-program-detail__message">{semesterListVerified ? 'No saved semester definitions.' : 'Semester definitions unavailable.'}</p>}
               </section>
             })}
+            </section>
           </div>
         </ViewDialog>}
 

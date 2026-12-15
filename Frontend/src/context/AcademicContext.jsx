@@ -11,6 +11,7 @@ import { createCollegeScope, selectedCollegeId as storedCollegeId } from '../uti
 import { getAccessToken, getSessionRevision, getUserCollegeId, getUserRole } from '../auth/auth'
 
 const CONTEXT_STORAGE_KEY = 'pirnav_academic_context'
+const NO_CAMPUSES = []
 
 const normalizeCollegeDisplayName = (row) => {
   if (!row || typeof row !== 'object') return row
@@ -69,7 +70,7 @@ const saveStoredContext = (collegeId, academicYearId) => {
 
 export const AcademicProvider = ({ children }) => {
   const [colleges, setColleges] = useState([])
-  const [campuses, setCampuses] = useState([])
+  const [campusDirectory, setCampusDirectory] = useState(null)
   const [academicYears, setAcademicYears] = useState([])
   const [departments, setDepartments] = useState([])
   const [courses, setCourses] = useState([])
@@ -272,7 +273,7 @@ export const AcademicProvider = ({ children }) => {
 
   useEffect(() => {
     if (!selectedCollegeId || !getAccessToken()) {
-      setCampuses([])
+      setCampusDirectory(null)
       setSelectedCampusId('')
       return undefined
     }
@@ -291,7 +292,7 @@ export const AcademicProvider = ({ children }) => {
           if (st === undefined || st === null) return true
           return st === 1 || st === '1' || st === true || String(st).toLowerCase() === 'active'
         })
-        setCampuses(activeRows)
+        setCampusDirectory({ collegeId: selectedCollegeId, items: activeRows })
         const stored = getCampusSelection(selectedCollegeId)
         const matches = activeRows.some(c => String(c?.id ?? c?.campusId) === String(stored))
         const nextId = matches ? stored : String(activeRows[0]?.id ?? activeRows[0]?.campusId ?? '')
@@ -300,7 +301,7 @@ export const AcademicProvider = ({ children }) => {
       })
       .catch(() => {
         if (active) {
-          setCampuses([])
+          setCampusDirectory(null)
           setSelectedCampusId('')
         }
       })
@@ -317,6 +318,7 @@ export const AcademicProvider = ({ children }) => {
 
   // Active items helpers
   const activeColleges = filterActiveOnly(colleges)
+  const campuses = campusDirectory && campusDirectory.collegeId === selectedCollegeId ? campusDirectory.items : NO_CAMPUSES
   const activeCampuses = campuses
   const activeAcademicYears = getActiveAcademicYears(academicYears)
   const activeDepartments = filterActiveOnly(scopeRecords(departments))

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { FiAward, FiBriefcase, FiCalendar, FiFileText, FiLayers, FiPlus, FiSearch } from 'react-icons/fi'
+import { FiAward, FiBriefcase, FiCalendar, FiFileText, FiInfo, FiLayers, FiPlus, FiSearch, FiUsers } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
-import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
 import FilterPanel from '../../components/FilterPanel'
 import ExportMenu from '../../components/ExportMenu'
@@ -16,6 +15,7 @@ import {
   applicationTransitions, applyTimePreset, canFinalizeSelection, driveTransitions, offerTransitions, placementDate,
   placementDateLabel, placementLocalInput, placementLpaHint, placementMoney, placementMoneyRange, placementUtc, validatePlacementForm,
 } from '../../utils/placementWorkflow'
+import { CampusServiceEmpty, CampusServiceHeader, CampusServiceViews } from './CampusServiceUI'
 import './PlacementWorkspace.css'
 
 const route = '/placement'
@@ -161,22 +161,22 @@ function PlacementContent({ academic }) {
     driveStartAt: placementDateLabel(row.driveStartAt), scheduledAt: placementDateLabel(row.scheduledAt),
     offerDate: placementDateLabel(row.offerDate), joiningDate: placementDateLabel(row.joiningDate),
   }))
+  const [, viewTitle, ViewIcon] = tabs.find(([key]) => key === tab)
   return <DashboardLayout>
-    <div className="placement-workspace">
-      <PageHeader title="Training & Placements" subtitle="Manage recruitment drives, recruiters, student applications and placement outcomes."
-        compactSummary={[
-          { label: 'Active Drives', value: count('drives', data.drives.filter(row => ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'].includes(status(row.driveStatus))).length) },
-          { label: 'Partner Companies', value: count('companies', data.companies.length) },
-          { label: 'Student Applications', value: count('applications', data.applications.length) },
-          { label: 'Students Placed', value: count('offers', selectedStudents.size) },
+    <div className="campus-service campus-service--placement placement-workspace">
+      <CampusServiceHeader title="Training & Placements" icon={FiBriefcase} metrics={[
+          ['Active drives', count('drives', data.drives.filter(row => ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'].includes(status(row.driveStatus))).length), FiBriefcase],
+          ['Partner companies', count('companies', data.companies.length), FiLayers],
+          ['Student applications', count('applications', data.applications.length), FiFileText],
+          ['Students selected', count('offers', selectedStudents.size), FiUsers],
         ]}
-        secondaryActions={canCreate && tab !== 'drives' && <button disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>}
-        primaryAction={canCreate && <button className="placement-primary" disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company in Companies before creating a drive (or add one inside the modal).' : undefined} onClick={() => newRecord('drive')}><FiPlus /> New Drive</button>} />
+        actions={canCreate && <>
+          <button className={tab === 'drives' ? 'placement-primary' : undefined} disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company before creating a drive.' : undefined} onClick={() => newRecord('drive')}><FiPlus aria-hidden="true" /> New Drive</button>
+          {tab !== 'drives' && <button className="placement-primary" disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus aria-hidden="true" />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>}
+        </>} />
       <ScopedModuleNotice state={state} data={data} resource={tab} onRetry={reload} showRelated={false} />
       {notice && <p className="placement-notice" role="status">{notice}</p>}
-      <nav className="placement-tabs" aria-label="Placement views">
-        {tabs.map(([key, title, TabIcon]) => <button key={key} aria-current={key === tab ? 'page' : undefined} onClick={() => switchTab(key)}><TabIcon aria-hidden="true" />{title}</button>)}
-      </nav>
+      <CampusServiceViews label="Placement views" views={tabs} current={tab} onChange={switchTab} />
       {tab === 'offers' && ready('offers') && data.offers.length > 0 && (() => {
         const activeOffers = data.offers.filter(row => row.selectionStatus === 'SELECTED' && !['DECLINED', 'EXPIRED', 'REVOKED'].includes(status(row.offerStatus)))
         const ctcs = activeOffers.map(row => Number(row.offeredCtc)).filter(value => Number.isFinite(value) && value > 0)
@@ -188,12 +188,12 @@ function PlacementContent({ academic }) {
           <div className="placement-offer-metrics" aria-label="Placement offer summary">
             <div><small>Highest Package</small><strong>{highestCtc ? placementMoney(highestCtc) : '—'}</strong>{highestCtc && <span>{placementLpaHint(highestCtc)}</span>}</div>
             <div><small>Average Package</small><strong>{avgCtc ? placementMoney(avgCtc) : '—'}</strong>{avgCtc && <span>{placementLpaHint(avgCtc)}</span>}</div>
-            <div><small>Offers Accepted</small><strong>{acceptedCount}</strong><span>of {activeOffers.length} active selections</span></div>
-            <div><small>Confirmed Joined</small><strong>{joinedCount}</strong><span>verified onboardings</span></div>
+            <div><small>Offers Accepted</small><strong>{acceptedCount}</strong><span>of {activeOffers.length} active selections</span>{activeOffers.length > 0 && <meter min={0} max={activeOffers.length} value={acceptedCount} aria-label="Offers accepted out of active selections" />}</div>
+            <div><small>Confirmed Joined</small><strong>{joinedCount}</strong><span>of {activeOffers.length} active selections</span>{activeOffers.length > 0 && <meter min={0} max={activeOffers.length} value={joinedCount} aria-label="Confirmed joins out of active selections" />}</div>
           </div>
         )
       })()}
-      {canCreate && ready('companies') && !data.companies.length && tab === 'drives' && (
+      {canCreate && ready('companies') && !data.companies.length && tab === 'drives' && rows.length > 0 && (
         <div className="placement-prereq-banner" role="note">
           <span><strong>Start here:</strong> Add at least one recruiting company first, then create a drive and configure its eligibility rules before opening student registration.</span>
           <button type="button" onClick={() => newRecord('company')}><FiPlus /> Add First Company</button>
@@ -201,11 +201,11 @@ function PlacementContent({ academic }) {
       )}
       {canEdit && ready('drives') && tab === 'drives' && data.drives.some(d => status(d.driveStatus) === 'DRAFT' && !data.rules.some(r => String(r.driveId) === String(d.id))) && (
         <div className="placement-prereq-banner" role="note">
-          <span><strong>Next step for Draft drives:</strong> Use <em>More actions → Eligibility rules</em>, then <em>Verify eligibility</em>, then <em>Update status</em> (<em>Published</em> → <em>Registration Open</em>) so eligible students can apply.</span>
+          <span><FiInfo aria-hidden="true" /> <strong>Draft drives need eligibility rules.</strong> Open <em>More actions</em> to configure and verify eligibility before publishing.</span>
         </div>
       )}
-      <section className="placement-panel" aria-label={tabs.find(([key]) => key === tab)[1]}>
-        <FilterPanel className="placement-filters" active={Object.entries(filters).some(([key, value]) => key !== 'query' && Boolean(value))} onClear={clearFilters}
+      <section className="placement-panel" aria-label={viewTitle}>
+        <FilterPanel className="placement-filters" active={Object.entries(filters).some(([key, value]) => key !== 'query' && Boolean(value))} activeCount={Object.entries(filters).filter(([key, value]) => key !== 'query' && Boolean(value)).length} onClear={clearFilters}
           search={<label className="placement-search"><FiSearch aria-hidden="true" /><input aria-label="Search placement records" placeholder={({
             drives: 'Search drive title, role, company or venue',
             companies: 'Search company name, industry or contact person',
@@ -239,8 +239,8 @@ function PlacementContent({ academic }) {
             })[tab] || []), ...rows.map(row => tab === 'offers' ? row.offerStatus : row.status).filter(Boolean)])]} onChange={value => changeFilter('status', value)} />
             {tab === 'offers' && <FilterSelect name="Placement Status" value={filters.placementStatus} options={[...new Set(['Selected', 'Joined', 'On Hold', 'Rejected', ...rows.map(row => row.placementStatus).filter(Boolean)])]} onChange={value => changeFilter('placementStatus', value)} />}
           </>}
-          actions={canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={tabs.find(([key]) => key === tab)[1]} filename={`placements-${tab}`} />} />
-        <div className="placement-table-scroll"><table className="placement-table">
+          actions={canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={viewTitle} filename={`placements-${tab}`} />} />
+        {ready(tab) && visible.length > 0 && <div className="placement-table-scroll campus-service-scroll" role="region" aria-label={`${viewTitle} table`} tabIndex={0}><table className="placement-table campus-service-table">
           <thead><tr>{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
           <tbody>{ready(tab) && visible.map(row => {
             const activeRulesCount = tab === 'drives' ? data.rules.filter(rule => String(rule.driveId) === String(row.id) && rule.status !== 0 && rule.status !== false).length : 0
@@ -249,9 +249,11 @@ function PlacementContent({ academic }) {
                 ? (activeRulesCount ? 'Ready to publish' : 'Needs eligibility rule')
                 : status(row.driveStatus) === 'PUBLISHED' ? 'Open registration next' : ''
               : ''
+            const rowActions = actionsFor(row)
             return <tr key={row.id}>
             {headings[tab].map(([key]) => <td key={key}>{
-              key === 'title' ? <><strong>{row.title}</strong><small>{row.role}</small></>
+              key === 'title' ? <><strong>{row.title}</strong>{row.role && row.role !== row.title && <small>{row.role}</small>}</>
+              : ['name', 'studentName'].includes(key) ? <strong>{clean(row[key])}</strong>
               : ['driveStartAt', 'scheduledAt', 'offerDate', 'joiningDate'].includes(key) ? <>{placementDateLabel(row[key])}{key === 'joiningDate' && !row.joinedAt && row.expectedJoiningDate && <small>Expected</small>}</>
               : key === 'package' ? <>{clean(row[key])}{placementLpaHint(tab === 'offers' ? row.offeredCtc : row.ctcMax ?? row.ctcMin, row.currencyCode || 'INR') && <small className="placement-subhint">{placementLpaHint(tab === 'offers' ? row.offeredCtc : row.ctcMax ?? row.ctcMin, row.currencyCode || 'INR')}</small>}</>
               : key === 'totalDrives' && Number(row.totalDrives) > 0 ? <button type="button" className="placement-link-pill" onClick={() => { switchTab('drives'); changeFilter('companyId', row.id) }}>{row.totalDrives} {Number(row.totalDrives) === 1 ? 'drive' : 'drives'}</button>
@@ -260,15 +262,14 @@ function PlacementContent({ academic }) {
               : clean(row[key])
             }</td>)}
             <td><div className="placement-row-actions"><button onClick={() => setDialog({ mode: 'view', type: singular[tab], row })}>View</button>
-              {actionsFor(row).length > 0 && <select aria-label={`Actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{actionsFor(row).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
+              {rowActions.length > 0 && <select aria-label={`Actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{rowActions.map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
             </div></td>
           </tr>
           })}</tbody>
-        </table></div>
-        {(!ready(tab) || !filtered.length) && <div className="placement-empty" role={data.resourceErrors?.[tab]?.status === 403 ? 'alert' : 'status'}>
-          <FiBriefcase aria-hidden="true" />
-          <p>{state.waitingForContext ? 'Select a college to load placements.' : state.loading ? 'Loading placement records…' : !ready(tab) ? data.resourceErrors?.[tab]?.status === 403 ? 'You do not have access to these records.' : 'Unable to load records. Please retry.' : rows.length ? 'No records match the selected filters.' : 'No records yet.'}</p>
-          {ready(tab) && !rows.length && <span className="placement-empty__sub">{emptyCopy[tab]}</span>}
+        </table></div>}
+        {(!ready(tab) || !filtered.length) && <CampusServiceEmpty icon={ViewIcon} role={data.resourceErrors?.[tab]?.status === 403 ? 'alert' : 'status'}
+          title={state.waitingForContext ? 'Select a college to load placements.' : state.loading ? 'Loading placement records…' : !ready(tab) ? data.resourceErrors?.[tab]?.status === 403 ? 'You do not have access to these records.' : 'Unable to load records. Please retry.' : rows.length ? 'No records match the selected filters.' : `No ${viewTitle.toLowerCase()} yet`}>
+          {ready(tab) && !rows.length && <p>{emptyCopy[tab]}</p>}
           {ready(tab) && rows.length > 0 && !filtered.length && <button type="button" onClick={clearFilters}>Reset Filters</button>}
           {ready(tab) && !rows.length && canCreate && (
             tab === 'applications' && !data.drives.length ? (
@@ -282,12 +283,12 @@ function PlacementContent({ academic }) {
             )
           )}
           {!ready(tab) && !state.loading && !state.waitingForContext && <button onClick={() => reload().catch(() => {})}>Retry</button>}
-        </div>}
-        <footer className="placement-pagination">
-          <span>{ready(tab) ? `${filtered.length} matching records` : 'Records unavailable'}</span>
+        </CampusServiceEmpty>}
+        {ready(tab) && filtered.length > 0 && <footer className="placement-pagination">
+          <span>{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} records</span>
           <label>Rows per page<select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1) }}>{[10, 25, 50].map(value => <option key={value}>{value}</option>)}</select></label>
           <TablePagination page={currentPage} totalPages={pages} onPageChange={setPage} />
-        </footer>
+        </footer>}
       </section>
       {dialog?.mode === 'edit' && <PlacementEditor key={`${dialog.type}:${dialog.old?.id || 'new'}`} dialog={dialog} data={data} academic={academic} busy={state.saving} onSave={saveRecord}
         onAddCompany={canCreate && dialog.type === 'drive' ? form => setDialog({ mode: 'edit', type: 'company', form: {}, returnTo: { ...dialog, form, localDates: true } }) : undefined}
@@ -317,7 +318,7 @@ function PlacementForm({ title, busy, onClose, onSubmit, children, submitLabel =
     finally { lock.current = false; setPending(false) }
   }
   const saving = busy || pending
-  return <ViewDialog title={title} maxWidth="820px" className="placement-dialog" showExport={false} busy={saving} onClose={onClose}
+  return <ViewDialog title={title} icon={FiBriefcase} maxWidth="820px" className="placement-dialog" showExport={false} busy={saving} onClose={onClose}
     footerContent={<><button disabled={saving} onClick={onClose}>Cancel</button>{footer}<button className="placement-primary" type="submit" form={formId} disabled={saving}>{saving ? 'Saving…' : submitLabel}</button></>}>
     <form id={formId} className="placement-form" onSubmit={submit}><fieldset disabled={saving}>{children}</fieldset>{error && <p className="placement-error" role="alert">{error}</p>}</form>
   </ViewDialog>
@@ -506,7 +507,7 @@ function PlacementDetails({ dialog, data, scope, canEdit, onEdit, onClose }) {
   }, [type, row.id, scope.collegeId, attempt])
   const selection = type === 'application' && data.offers.find(offer => String(offer.applicationId) === String(row.id))
   const editable = type === 'company' || type === 'drive' || (type === 'application' && !finalApplication(row)) || (type === 'interview' && row.interviewStatus === 'SCHEDULED')
-  return <ViewDialog title={`${label(type)} Details`} maxWidth="820px" className="placement-dialog" showExport={false} onClose={onClose}
+  return <ViewDialog title={`${label(type)} Details`} icon={FiFileText} maxWidth="820px" className="placement-dialog" showExport={false} onClose={onClose}
     footerActions={canEdit && editable && <button className="placement-primary" onClick={onEdit}>Edit</button>}>
     {error ? <p className="placement-error" role="alert">{error} <button onClick={() => { setError(''); setDetails(null); setAttempt(attempt + 1) }}>Retry</button></p> : !details ? <p role="status">Loading details…</p> : <dl className="placement-details">
       {recordFields(details).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
@@ -568,7 +569,7 @@ function EligibilityRules({ drive, data, academic, scope, run, canCreate, canEdi
     } catch (failure) { setError(failure.message) }
     finally { lock.current = false; setPending(false) }
   }
-  return <ViewDialog title={`Eligibility Rules · ${drive.title}`} maxWidth="820px" className="placement-dialog" showExport={false} busy={busy || pending} onClose={onClose}
+  return <ViewDialog title={`Eligibility Rules · ${drive.title}`} icon={FiLayers} maxWidth="820px" className="placement-dialog" showExport={false} busy={busy || pending} onClose={onClose}
     footerContent={<><button disabled={pending || busy} onClick={onClose}>Done</button>{editing && <button className="placement-primary" type="submit" form="placement-rule-form" disabled={pending || busy}>{pending || busy ? 'Saving…' : 'Save Rule'}</button>}</>}>
     {lookupError && <p role="alert" className="placement-error">Eligibility rules could not be loaded. {lookupError.message}</p>}
     {deleting ? <div><p>Remove eligibility rule “{deleting.ruleName}”?</p><button disabled={pending || busy} onClick={() => setDeleting(null)}>Keep Rule</button> <button disabled={pending || busy} onClick={remove}>Remove Rule</button></div> : <>

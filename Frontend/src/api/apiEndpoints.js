@@ -1966,6 +1966,7 @@ export const studentExaminationApi = {
 // isolation and role/academic audience targeting from the authenticated user.
 export const announcementsApi = {
   list: async params => listData(await request(withQuery(endpoint('/api/v1/announcements'), params))),
+  downloadPdf: (id, collegeId) => blobRequest(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/pdf`), { collegeId })),
   get: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}`), params))),
   markRead: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/read`), params), { method: 'PATCH' })),
   markAllRead: async params => normalizeRecord(await request(withQuery(endpoint('/api/v1/announcements/read-all'), params), { method: 'PATCH' })),
@@ -1974,6 +1975,18 @@ export const announcementsApi = {
   update: async (id, payload, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })),
   updateStatus: async (id, status, collegeId) => normalizeRecord(await request(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}/status`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(collegeId ? { collegeId: Number(collegeId) } : {}) }) })),
   remove: async (id, params) => normalizeRecord(await request(withQuery(endpoint(`/api/v1/announcements/manage/${requiredId(id, 'Announcement ID')}`), params), { method: 'DELETE' })),
+}
+
+export const ANNOUNCEMENT_READ_CHANGED = 'pirnav:announcement-read-changed'
+
+export const studentNotificationsApi = {
+  list: async (params, signal) => normalizeRecord(await request(
+    withQuery(endpoint('/api/v1/announcements'), params), { signal },
+  )),
+  setRead: async (id, isRead) => normalizeRecord(await request(
+    endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/${isRead ? 'read' : 'unread'}`),
+    { method: 'PATCH' },
+  )),
 }
 
 export const studentAnnouncementsApi = {

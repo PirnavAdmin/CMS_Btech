@@ -13,12 +13,17 @@
 .faculty-navbar-actions > :is(.faculty-notifications, .faculty-account-menu) { flex:0 0 auto; }
 .dashboard-header__academic-context { display:flex; align-items:center; gap:8px; min-width:0; }
 .dashboard-header__context-selectors {
+  --context-selectors-width:clamp(150px,16vw,260px);
   display:grid;
-  grid-template-columns:repeat(2, minmax(0, 1fr));
+  grid-template-columns:minmax(0,1fr);
   gap:8px;
-  flex:0 1 clamp(300px, 32vw, 520px);
-  width:clamp(300px, 32vw, 520px);
+  flex:0 1 var(--context-selectors-width);
+  width:var(--context-selectors-width);
   min-width:0;
+}
+.dashboard-header__context-selectors:has(> .workspace-context-select--campus) {
+  --context-selectors-width:clamp(300px,32vw,520px);
+  grid-template-columns:repeat(2,minmax(0,1fr));
 }
 .dashboard-header__context-selectors .searchable-select__trigger {
   height:48px;

@@ -999,6 +999,7 @@
 #root .staff-portal-shell .sidebar-brand { gap: 10px; padding: 9px 10px; }
 #root .staff-portal-shell .sidebar-brand__mark { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; }
 #root .staff-portal-shell .sidebar-brand__copy strong { font-size: 13px; letter-spacing: .025em; }
+#root .staff-portal-shell.lab-assistant-shell .sidebar-brand__copy strong { text-transform: capitalize; }
 #root .staff-portal-shell .sidebar-brand__copy span { margin-top: 4px; font-size: 9px; letter-spacing: .09em; }
 #root .staff-portal-shell .sidebar-navigation { height: auto; max-height: none; flex: 1 1 auto; padding: 12px 8px 14px; }
 #root .staff-portal-shell .sidebar-section-label { padding: 11px 8px 10px; margin: 0 4px 8px; border-bottom: 1px solid var(--border); font-size: 10px; letter-spacing: .13em; }
@@ -3189,6 +3190,8 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   padding: 7px 12px;
   gap: 12px;
   font-size: 13px;
+  border-color: color-mix(in srgb,#14b8a6 32%,var(--border));
+  background: color-mix(in srgb,#14b8a6 9%,var(--surface));
 }
 
 #root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links {

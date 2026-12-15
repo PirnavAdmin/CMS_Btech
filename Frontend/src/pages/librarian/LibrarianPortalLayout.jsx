@@ -1,6 +1,8 @@
-﻿import { useLayoutEffect, useRef, useState } from 'react'
+﻿import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import useAssignedCollegeName from '../../hooks/useAssignedCollegeName.js'
 import { useAcademic } from '../../context/AcademicContext.jsx'
+import { announcementsApi } from '../../api/apiEndpoints.js'
+import { list } from '../../services/scopedModulesService.js'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiDollarSign, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiRepeat, FiSearch, FiSettings, FiSliders, FiTag, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../auth/auth.js'
@@ -29,6 +31,14 @@ const librarianIconModules = {
   'daily-attendance': 'workspace_attendance', notifications: 'workspace_administration', settings: 'librarian_settings',
   profile: 'librarian_profile', reports: 'results',
 }
+const librarianGroupIcons = {
+  'Book management': ['all-books', FiBookOpen],
+  Circulation: ['issue-books', FiRepeat],
+  'Students & members': ['members', FiUsers],
+  'Fine management': ['pending-fines', FiDollarSign],
+  Inventory: ['inventory', FiLayers],
+  Account: ['settings', FiSliders],
+}
 function LibrarianNavigationIcon({ screen, icon: Icon, className = '' }) {
   const moduleId = librarianIconModules[screen] || 'library'
   return <span className={`librarian-nav-icon${className ? ` ${className}` : ''}`}><NavigationIcon moduleId={moduleId} icon={Icon} /></span>
@@ -36,7 +46,7 @@ function LibrarianNavigationIcon({ screen, icon: Icon, className = '' }) {
 
 export default function LibrarianPortalLayout({ children, title, basePath = '/faculty-portal' }) {
   const collegeName = useAssignedCollegeName()
-  const { selectedCollege } = useAcademic()
+  const { selectedCollege, selectedCollegeId } = useAcademic()
   const collegeDisplayName = collegeName || selectedCollege?.name || selectedCollege?.collegeName || 'College Library'
   const { screen = 'dashboard' } = useParams()
   const location = useLocation()
@@ -51,6 +61,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
   const [query, setQuery] = useState('')
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
   const name = getAuthStorage()?.getItem('btech-user-name') || 'Librarian'
   const roleLabel = getUserRoleDisplayName() || 'Librarian'
   const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(([, label]) => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase())) })).filter(group => group.items.length)
@@ -58,6 +69,32 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
   const screenInGroup = group => group.items.some(([key]) => key === (groupAliases[screen] || screen)) || (group.label === 'Book management' && screen === 'add-book')
   const groupIsExpanded = group => Boolean(query.trim() || (expandedGroups.route === currentGroup ? expandedGroups.values[group.label] : screenInGroup(group)))
   const toggleGroup = group => setExpandedGroups({ route: currentGroup, values: { [group.label]: !groupIsExpanded(group) } })
+  useEffect(() => {
+    let active = true
+    const refreshUnreadCount = async () => {
+      if (!selectedCollegeId) { setUnreadNotificationCount(0); return }
+      const [libraryResult, announcementResult] = await Promise.allSettled([
+        list('library/notifications', { collegeId: selectedCollegeId, unreadOnly: true }),
+        announcementsApi.list({ collegeId: selectedCollegeId, page: 1, pageSize: 100 }),
+      ])
+      if (!active) return
+      const libraryCount = libraryResult.status === 'fulfilled'
+        ? libraryResult.value.filter(row => !Number(row.isRead)).length
+        : 0
+      const announcementCount = announcementResult.status === 'fulfilled'
+        ? announcementResult.value.filter(row => !row.isRead).length
+        : 0
+      setUnreadNotificationCount(libraryCount + announcementCount)
+    }
+    refreshUnreadCount()
+    const timer = window.setInterval(refreshUnreadCount, 60_000)
+    window.addEventListener('librarian-notifications-updated', refreshUnreadCount)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('librarian-notifications-updated', refreshUnreadCount)
+    }
+  }, [selectedCollegeId])
   useLayoutEffect(() => {
     const navigation = navigationRef.current
     const activeLink = navigation?.querySelector('.sidebar-link.active')
@@ -85,8 +122,8 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
           const [singleKey, singleLabel, SingleIcon] = group.items[0]
           return <section className={`librarian-nav-group${group.items.length === 1 ? ' librarian-nav-group--single' : ''}`} key={group.label}>
           {group.items.length === 1 ? <div className="librarian-nav-items"><NavLink to={href(singleKey)} end={singleKey !== 'reports'} onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? singleLabel : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === singleKey || groupAliases[screen] === singleKey ? 'active' : ''}`}><LibrarianNavigationIcon screen={singleKey} icon={SingleIcon} /><span>{singleLabel}</span></NavLink></div> : <>
-            <button type="button" className={`sidebar-section-label librarian-nav-toggle${screenInGroup(group) ? ' is-current' : ''}`} aria-expanded={groupIsExpanded(group)} aria-controls={`librarian-nav-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} onClick={() => toggleGroup(group)}>
-              <span>{group.label}</span><FiChevronDown aria-hidden="true" />
+            <button type="button" className={`sidebar-section-label librarian-nav-toggle${screenInGroup(group) ? ' is-current' : ''}`} aria-label={`${group.label} navigation`} title={collapsed ? group.label : undefined} aria-expanded={groupIsExpanded(group)} aria-controls={`librarian-nav-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} onClick={() => toggleGroup(group)}>
+              <span className="librarian-nav-toggle__identity"><LibrarianNavigationIcon screen={(librarianGroupIcons[group.label] || [])[0] || 'dashboard'} icon={(librarianGroupIcons[group.label] || [])[1] || FiGrid} className="librarian-nav-icon--group" /><span>{group.label}</span></span><FiChevronDown className="librarian-nav-toggle__chevron" aria-hidden="true" />
             </button>
             <div className="librarian-nav-items" id={`librarian-nav-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} hidden={!groupIsExpanded(group)}>
               {group.items.map(([key, label, Icon]) => <NavLink key={key} to={href(key)} end onClick={() => { setMobileOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--blue ${isActive || screen === key || groupAliases[screen] === key || (key === 'all-books' && screen === 'add-book') ? 'active' : ''}`}><LibrarianNavigationIcon screen={key} icon={Icon} /><span>{label}</span></NavLink>)}
@@ -100,7 +137,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
     <div className="portal-content"><header className="dashboard-header">
       <button className="header-sidebar-toggle portal-menu" type="button" aria-label={mobileOpen ? 'Close library navigation' : 'Open library navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)}><FiMenu /></button>
       <div className="global-search"><FiSearch aria-hidden="true" /><input type="search" aria-label="Search library screens" placeholder="Search library menu..." value={query} onChange={event => setQuery(event.target.value)} /></div>
-      <div className="dashboard-header__actions"><Link className="portal-notification-link" to={href('notifications')} aria-label="Notifications"><FiBell aria-hidden="true" /></Link><ThemeColorPicker />
+      <div className="dashboard-header__actions"><Link className="portal-notification-link" to={href('notifications')} aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'}><FiBell aria-hidden="true" />{unreadNotificationCount > 0 && <span className="librarian-notification-count" aria-hidden="true">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</Link><ThemeColorPicker />
         <details className="account-menu faculty-account-menu"><summary ref={accountTriggerRef} aria-label="Open librarian account menu"><span className="account-avatar faculty-account-avatar"><FiUser aria-hidden="true" /></span><span className="faculty-account-identity"><strong>{name}</strong><small>{roleLabel}</small></span><FiChevronDown className="faculty-account-chevron" aria-hidden="true" /></summary>
           <div className="account-menu__panel faculty-account-panel"><Link to={href('profile')}><FiUser aria-hidden="true" />My Profile</Link><button type="button" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); setChangePasswordOpen(true) }}><FiLock aria-hidden="true" />Change Password</button><button type="button" className="faculty-account-signout" onClick={() => setConfirmLogout(true)}><FiLogOut aria-hidden="true" />Sign Out</button></div>
         </details>
@@ -112,6 +149,4 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
     {confirmLogout && <div className="librarian-confirm-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setConfirmLogout(false) }}><section className="librarian-confirm" role="alertdialog" aria-modal="true" aria-labelledby="librarian-logout-title"><h2 id="librarian-logout-title">Sign out of the library portal?</h2><p>You can sign in again to continue managing library operations.</p><div><button type="button" onClick={() => setConfirmLogout(false)}>Cancel</button><button type="button" className="is-primary" onClick={finishLogout}>Sign out</button></div></section></div>}
   </div></LibrarianRefreshProvider>
 }
-
-
 

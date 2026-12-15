@@ -535,7 +535,7 @@ public sealed class ModulePermissionMiddleware
             (p.EndsWith("/activate", StringComparison.Ordinal) || p.EndsWith("/deactivate", StringComparison.Ordinal))) return "edit";
         if ((method.Equals("PATCH", StringComparison.OrdinalIgnoreCase) || method.Equals("POST", StringComparison.OrdinalIgnoreCase)) &&
             p.StartsWith("/api/v1/announcements", StringComparison.Ordinal) &&
-            (p.EndsWith("/read", StringComparison.Ordinal) || p.EndsWith("/read-all", StringComparison.Ordinal)))
+            (p.EndsWith("/read", StringComparison.Ordinal) || p.EndsWith("/unread", StringComparison.Ordinal) || p.EndsWith("/read-all", StringComparison.Ordinal)))
             return "view";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
             (p.EndsWith("/resend-invitation", StringComparison.Ordinal) ||
