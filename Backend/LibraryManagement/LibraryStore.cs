@@ -605,6 +605,15 @@ internal sealed class LibraryStore
         else
         {
             id = await db.ExecuteScalarAsync<long>("INSERT INTO library_reservations (college_id, book_id, student_id, faculty_id, profile_id, member_name, member_type, request_date, status, remarks, created_by) VALUES (@CollegeId, @BookId, @studentId, @facultyId, @profileId, @MemberName, @MemberType, @RequestDate, 'Pending', @Remarks, @actor); SELECT LAST_INSERT_ID();", args, tx);
+            await db.ExecuteAsync("""
+                INSERT INTO library_notifications (college_id, title, detail, notification_type, is_read, created_by)
+                VALUES (@CollegeId, 'New reservation request', @Detail, 'RESERVATION', 0, @actor)
+                """, new
+            {
+                r.CollegeId,
+                Detail = $"{memberType} member {memberName} requested '{Convert.ToString(book.title) ?? "a book"}'.",
+                actor,
+            }, tx);
         }
         await Audit(db, tx, r.CollegeId, actor, "RESERVATION", id!.Value, args.id.HasValue ? "UPDATED" : "REQUESTED", args,
             bookId: r.BookId, studentId: studentId, memberType: memberType, facultyId: facultyId, profileId: profileId);

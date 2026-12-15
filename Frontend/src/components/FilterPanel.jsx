@@ -15,6 +15,7 @@ export default function FilterPanel({
   toggleClassName = '',
   actions = null,
   leadingActions = null,
+  renderActions,
   hideClear = false
 }) {
   const [open, setOpen] = useState(false)
@@ -36,27 +37,30 @@ export default function FilterPanel({
     ...nodes.slice(1),
   ]
   const hasFilterFields = filterNodes.length > 0
+  const filterToggle = hasFilterFields && (
+    <button
+      type="button"
+      className={`filter-disclosure__toggle ${toggleClassName}`.trim()}
+      onClick={() => setOpen((value) => !value)}
+      aria-expanded={open}
+      aria-controls={contentId}
+    >
+      <FiFilter /> Filters{Number.isFinite(activeCount) ? activeCount > 0 && <span className="filter-disclosure__count" aria-label={`${activeCount} filters applied`}>{activeCount}</span> : active && <i aria-label="Filters applied" />}
+      <FiChevronDown className="filter-disclosure__chevron" />
+    </button>
+  )
+  const clearButton = explicitSlots && !hideClear && onClear && active && (
+    <button type="button" className="filter-disclosure__clear-btn" onClick={onClear}><FiRotateCcw aria-hidden="true" /> Clear Filters</button>
+  )
 
   return (
     <section className={`filter-disclosure ${open ? 'open' : ''} ${className}`}>
       <div className="filter-disclosure__bar">
         <div className="filter-disclosure__search">{searchNode}</div>
         {leadingActions}
-        {hasFilterFields && (
-          <button
-            type="button"
-            className={`filter-disclosure__toggle ${toggleClassName}`.trim()}
-            onClick={() => setOpen((value) => !value)}
-            aria-expanded={open}
-            aria-controls={contentId}
-          >
-            <FiFilter /> Filters{Number.isFinite(activeCount) ? activeCount > 0 && <span className="filter-disclosure__count" aria-label={`${activeCount} filters applied`}>{activeCount}</span> : active && <i aria-label="Filters applied" />}
-            <FiChevronDown className="filter-disclosure__chevron" />
-          </button>
-        )}
-        {actions}
+        {renderActions ? renderActions(filterToggle, clearButton) : <>{filterToggle}{actions}</>}
         {appliedFilters.length > 0 && <span className="filter-disclosure__applied" role="status">Applied: {appliedFilters.join(', ')}</span>}
-        {explicitSlots && !hideClear && onClear && active && <button type="button" className="filter-disclosure__clear-btn" onClick={onClear}><FiRotateCcw aria-hidden="true" /> Clear Filters</button>}
+        {!renderActions && clearButton}
       </div>
       {open && hasFilterFields && (
         <div className="filter-disclosure__content" id={contentId}>

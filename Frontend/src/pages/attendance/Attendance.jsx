@@ -625,7 +625,9 @@ function Attendance() {
       setSelectedStudents([])
       const draft = pendingDraftMarks.current
       pendingDraftMarks.current = null
-      const canApplyDraft = draft && (!existing || String(existing.sessionStatus).toUpperCase() === 'OPEN')
+      const existingStatus = String(existing?.sessionStatus || '').toUpperCase()
+      const canApplyDraft = draft && (!existing || existingStatus === 'OPEN' ||
+        (existingStatus === 'COMPLETED' && originalRoster.current.some(row => !row.attendanceDetailId)))
       setMarkingStudents(canApplyDraft ? originalRoster.current.map(row => {
         const status = draft.get(String(row.studentId))
         return status && !row.attendanceDetailId ? { ...row, status } : row
@@ -650,7 +652,9 @@ function Attendance() {
   const { academicYearId, courseId, branchId, semesterId, sectionId, date, subjectId, facultyId, timetableEntryId } = takeScope
   const rosterScope = useMemo(() => ({ academicYearId, courseId, branchId, semesterId, sectionId, date, subjectId, facultyId, timetableEntryId }),
     [academicYearId, courseId, branchId, semesterId, sectionId, date, subjectId, facultyId, timetableEntryId])
-  const lockedSession = loadedSession && String(loadedSession.sessionStatus).toUpperCase() !== 'OPEN'
+  const loadedStatus = String(loadedSession?.sessionStatus || '').toUpperCase()
+  const completingMissingMarks = loadedStatus === 'COMPLETED' && originalRoster.current.some(row => !row.attendanceDetailId)
+  const lockedSession = loadedSession && loadedStatus !== 'OPEN' && !completingMissingMarks
   const missingSessionDetails = [!subjectId && 'a subject', !facultyId && 'a faculty in-charge'].filter(Boolean).join(' and ')
 
   useEffect(()=>{
@@ -760,6 +764,7 @@ function Attendance() {
         subjectCode: takeScope.subjectCode || '',
         faculty: takeScope.faculty,
         facultyId: Number(takeScope.facultyId),
+        ...(completingMissingMarks ? { resumeSessionId: loadedSession.id || loadedSession.sessionId } : {}),
         records: markingStudents,
       })
 
@@ -1309,6 +1314,7 @@ function Attendance() {
                 summary={markSummary}
                 selected={selectedStudents}
                 sessionStatus={lockedSession ? String(loadedSession.sessionStatus) : ''}
+                completingMissingMarks={completingMissingMarks}
                 missingSessionDetails={missingSessionDetails}
                 busy={savingSession}
                 dirty={dirty}
@@ -1392,7 +1398,9 @@ function Attendance() {
                   ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
                 </dl>
               </section>
-              <p className="attendance-review-note"><FiCheckCircle aria-hidden="true" /> Attendance will be recorded for the selected roster and session.</p>
+              <p className="attendance-review-note"><FiCheckCircle aria-hidden="true" /> {completingMissingMarks
+                ? 'Only missing marks will be saved to the existing session.'
+                : 'Attendance will be recorded for the selected roster and session.'}</p>
             </div>
           </ViewDialog>
         )}

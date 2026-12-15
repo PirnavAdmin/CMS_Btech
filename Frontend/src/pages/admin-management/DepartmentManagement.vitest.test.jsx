@@ -102,8 +102,8 @@ test('duplicate validation remains visible and does not submit a new record', as
 })
 test('existing details and HOD actions remain connected after table migration', async () => {
  mount(); fireEvent.click(await screen.findByRole('button', { name: 'View Department A' })); await screen.findByRole('heading', { name: 'Department A' }); expect(getDepartmentById).toHaveBeenCalledWith(1)
- fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close', exact: true })); fireEvent.click(await screen.findByRole('button', { name: 'Assign Head for Department A' })); await screen.findByRole('dialog', { name: 'Assign Head / In-Charge' }); expect(screen.getByRole('button', { name: 'Assign Head' }).disabled).toBe(true)
- fireEvent.click(screen.getByRole('button', { name: 'Select Faculty Member' })); fireEvent.click(await screen.findByRole('option', { name: /Configured faculty/ })); fireEvent.click(screen.getByRole('button', { name: 'Assign Head' }))
+ fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close', exact: true })); fireEvent.click(await screen.findByRole('button', { name: 'Assign Head for Department A' })); await screen.findByRole('dialog', { name: 'Assign Head / In-Charge' }); expect(screen.getByRole('button', { name: 'Assign', exact: true }).disabled).toBe(true)
+ fireEvent.click(await screen.findByRole('button', { name: 'Faculty Member' })); fireEvent.click(await screen.findByRole('option', { name: /Configured faculty/ })); fireEvent.click(screen.getByRole('button', { name: 'Assign', exact: true }))
  await waitFor(() => expect(updateDepartment).toHaveBeenCalledTimes(1)); expect(updateDepartment.mock.calls[0][0]).toBe(1); expect(updateDepartment.mock.calls[0][1].hodUserId).toBe(121)
 })
 test('existing activation confirmation uses the same status API and identifier', async () => {
@@ -115,10 +115,13 @@ test('the saved completion percentage matches in the list and view and ignores t
  fixture.rows = [record(1, { description: 'Department profile' })];
  mount();
  const table = await screen.findByRole('table', { name: 'Department directory' });
- expect(within(table).getByRole('progressbar').value).toBe(100);
+ expect(within(table).getByText('100%', { selector: '.record-completion-percent-label' })).toBeTruthy();
  fireEvent.click(within(table).getByRole('button', { name: 'View Department A' }));
  const dialog = await screen.findByRole('dialog', { name: 'Department Details' });
- expect((await within(dialog).findByRole('progressbar')).value).toBe(100);
+ expect(await within(dialog).findByText('100% Complete')).toBeTruthy();
+ expect(within(dialog).getByRole('heading', { name: 'Department A' })).toBeTruthy();
+ expect(within(dialog).getByText('No head or faculty in-charge is assigned.')).toBeTruthy();
+ expect(within(dialog).getByRole('button', { name: 'Export' })).toBeTruthy();
 })
 
 test('deletion uses the saved department ID after confirmation', async () => {

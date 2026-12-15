@@ -292,7 +292,7 @@ function LibraryRecords({ screen, collegeId }) {
   const navigate = useNavigate()
   const basePath = window.location.pathname.startsWith('/staff-portal') ? '/staff-portal' : '/faculty-portal'
   const { canAction } = useScreenAccess()
-  const { data, state, reload, mutate, clearSaveError } = useScopedModule(loadWorkspace, { collegeId, area: screen, enabled: Number(collegeId) > 0 }, empty)
+  const { data, state, reload, quietReload, mutate, clearSaveError } = useScopedModule(loadWorkspace, { collegeId, area: screen, enabled: Number(collegeId) > 0 }, empty)
   const refreshWorkspace = useCallback(() => reload().catch(() => {}), [reload])
   useLibrarianRefreshRegistration(['settings', 'fine-rules'].includes(screen) ? null : refreshWorkspace)
   const [editor, setEditor] = useState(null)
@@ -314,6 +314,7 @@ function LibraryRecords({ screen, collegeId }) {
     if (await mutate(() => request(path, collegeId, { method, body }))) {
       close?.()
       setNotice(message)
+      if (screen === 'notifications') window.dispatchEvent(new Event('librarian-notifications-updated'))
     }
   }
   const markNotificationRead = async row => {
@@ -321,12 +322,15 @@ function LibraryRecords({ screen, collegeId }) {
     const success = row.source === 'announcement'
       ? await mutate(() => announcementsApi.markRead(row.sourceId, { collegeId }))
       : await mutate(() => request(`notifications/${row.sourceId}/read`, collegeId, { method: 'PATCH' }))
-    if (success) setNotice('Notification marked as read.')
+    if (success) {
+      setNotice('Notification marked as read.')
+      window.dispatchEvent(new Event('librarian-notifications-updated'))
+    }
   }
   const markAllNotificationsRead = async () => {
     const unread = items.filter(row => !Number(row.isRead))
     const operations = []
-    if (unread.some(row => row.source === 'library')) {
+    if (unread.some(row => row.source === 'library') && permitted('edit')) {
       operations.push(['Library notifications', () => request('notifications/mark-all-read', collegeId, { method: 'POST' })])
     }
     if (unread.some(row => row.source === 'announcement')) {
@@ -340,6 +344,9 @@ function LibraryRecords({ screen, collegeId }) {
       const failures = results.flatMap((result, index) => result.status === 'rejected'
         ? [`${operations[index][0]}: ${result.reason?.message || 'Could not mark notifications as read.'}`]
         : [])
+      if (results.some(result => result.status === 'fulfilled')) {
+        window.dispatchEvent(new Event('librarian-notifications-updated'))
+      }
       if (failures.length) throw new Error(failures.join('; '))
     })
     if (success) setNotice('All notifications marked as read.')
@@ -355,6 +362,11 @@ function LibraryRecords({ screen, collegeId }) {
     finally { setDetailLoading(false) }
   }
   const busy = state.loading || state.saving
+  useEffect(() => {
+    if (screen !== 'notifications') return undefined
+    const timer = window.setInterval(() => { quietReload().catch(() => {}) }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [screen, quietReload])
   const items = data.items || []
   const definition = directory[screen]
   const config = configuration[screen]
@@ -540,15 +552,17 @@ function LibraryRecords({ screen, collegeId }) {
     </>
   } else if (screen === 'notifications') {
     const unread = items.filter(row => !Number(row.isRead))
+    const unreadAnnouncements = unread.filter(row => row.notificationSource === 'announcement')
+    const unreadLibrary = unread.filter(row => row.notificationSource === 'library')
     const filtered = items.filter(row => (!filter || (filter === 'Unread' ? !Number(row.isRead) : Boolean(Number(row.isRead)))) && (!search.trim() || [row.title, row.detail, row.notificationType].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))))
     headingSummary = <MetricCards items={ [['All notifications', items.length, FiLayers], ['Unread', unread.length, FiAlertCircle], ['Read', items.length - unread.length, FiCheckCircle]] } />
     content = <>
       {data.notificationErrors?.length > 0 && <p className="librarian-inline-error" role="alert">{data.notificationErrors.join(' ')}</p>}
-      <Toolbar query={search} onQuery={setSearch} placeholder="Search notification title or details" filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter notifications" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All notifications</option><option>Unread</option><option>Read</option></select></label>} actions={permitted('edit') && <button type="button" className="librarian-secondary-button" disabled={busy || !unread.length} onClick={() => void markAllNotificationsRead()}><FiCheck />Mark all read</button>} />
-      <Table items={filtered.map(row => ({ ...row, id: row.id }))}
+      <Toolbar query={search} onQuery={setSearch} placeholder="Search announcements and library activity" filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter notifications" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All notifications</option><option>Unread</option><option>Read</option></select></label>} actions={(unreadAnnouncements.length > 0 || (unreadLibrary.length > 0 && permitted('edit'))) && <button type="button" className="librarian-secondary-button" disabled={busy} onClick={() => void markAllNotificationsRead()}><FiCheck />Mark all read</button>} />
+      <Table items={filtered}
         columns={ [['source', 'Source', value => value === 'announcement' ? 'Admin announcement' : 'Library'], ['title', 'Title'], ['detail', 'Details'], ['createdAt', 'Date', dateOnly], ['isRead', 'Status', value => <span className={statusClass(Number(value) ? 'Read' : 'Unread')}>{Number(value) ? 'Read' : 'Unread'}</span>]] }
         emptyTitle={search || filter ? 'No matching notifications' : 'No notifications'} emptyDescription={search || filter ? 'Clear or adjust your search and status filter.' : 'New library notifications will appear here.'}
-        actions={permitted('edit') && (row => !Number(row.isRead) && <button type="button" className="librarian-icon-button" aria-label={`Mark ${row.title} as read`} title="Mark read" disabled={busy} onClick={() => void markNotificationRead(row)}><FiCheck /></button>)} />
+        actions={row => !Number(row.isRead) && (row.source === 'announcement' || permitted('edit')) && <button type="button" className="librarian-icon-button" aria-label={`Mark ${row.title} as read`} title="Mark read" disabled={busy} onClick={() => void markNotificationRead(row)}><FiCheck /></button>} />
     </>
   } else if (screen === 'stock-verification' && data.details) {
     const metrics = [['totalTitles', 'Catalog titles'], ['catalogTotalCopies', 'Catalog copies'], ['catalogAvailableCopies', 'Catalog available'], ['totalRegisteredCopies', 'Registered copies'], ['availableCopies', 'Tracked available'], ['damagedCopies', 'Damaged'], ['lostCopies', 'Lost'], ['missingCopies', 'Missing'], ['withdrawnCopies', 'Withdrawn']]

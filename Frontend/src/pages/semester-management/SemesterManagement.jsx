@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { FiArrowLeft } from 'react-icons/fi'
+import { FiArrowLeft, FiCalendar, FiCheck, FiCheckCircle, FiClock, FiLayers, FiSearch, FiX } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
 import TablePagination from '../../components/TablePagination'
+import StatusBadge from '../../components/StatusBadge'
 import { ProjectSelect } from '../../components/SearchableSelect'
 import { academicYearApi, branchApi, courseApi } from '../../api/apiEndpoints'
 import { getSemesters, getSemesterById, updateSemester } from '../../auth/collegeApi'
@@ -21,9 +22,14 @@ const same = (a, b) => String(a ?? '') === String(b ?? '')
 const keyOf = (row, type) => collegeField(row, type) ?? row?.id
 const nameOf = (row, type) => row?.[type + 'Name'] || row?.name || ''
 const day = value => dateOnly(value)
-const todayStatus = (start, end) => start && end && start < end ? deriveLifecycleStatus({ startDate: start, endDate: end }) : 'Not Scheduled'
+const scheduleStatus = ({ startDate, endDate }, now) => startDate && endDate && startDate < endDate ? deriveLifecycleStatus({ startDate, endDate }, undefined, now) : 'Not Scheduled'
 const formatDay = value => value ? new Date(value + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 const message = error => error?.response?.data?.message || error?.message || 'The request could not be completed.'
+const statusViews = [
+    ['', 'All semesters', FiLayers, 'all'], ['Active', 'Active now', FiCalendar, 'active'], ['Upcoming', 'Upcoming', FiClock, 'upcoming'],
+    ['Completed', 'Completed', FiCheckCircle, 'completed'], ['Not Scheduled', 'Unscheduled', FiCalendar, 'unscheduled'],
+]
+const scheduleTones = Object.fromEntries(statusViews.map(([status, , , tone]) => [status, tone]))
 
 function normalize(row) {
     return {
@@ -110,10 +116,16 @@ export default function SemesterManagement() {
     const courseFilter = params.get('course') || ''
     const branchFilter = params.get('branch') || ''
     const yearFilter = params.get('year') || ''
+    const statusFilter = statusViews.some(([key]) => key === params.get('status')) ? params.get('status') : ''
     const yearOptions = new Map(rows.filter(row => row.academicYearId).map(row => [String(row.academicYearId), yearLabel(row)]))
-    const filtered = rows.filter(row => (!courseFilter || same(row.courseId, courseFilter)) && (!branchFilter || same(row.branchId, branchFilter)) &&
+    const scheduleToday = new Date(now)
+    const matches = rows.filter(row => (!courseFilter || same(row.courseId, courseFilter)) && (!branchFilter || same(row.branchId, branchFilter)) &&
         (!yearFilter || same(row.academicYearId, yearFilter)) &&
-        [row.name, courseLabel(row), branchLabel(row), yearLabel(row)].some(value => value.toLowerCase().includes(query.trim().toLowerCase())))
+        [row.name, courseLabel(row), branchLabel(row), yearLabel(row)].some(value => String(value).toLowerCase().includes(query.trim().toLowerCase())))
+        .map(row => ({ ...row, academicStatus: scheduleStatus(row, scheduleToday) }))
+    const statusCounts = new Map()
+    for (const { academicStatus } of matches) statusCounts.set(academicStatus, (statusCounts.get(academicStatus) || 0) + 1)
+    const filtered = matches.filter(row => !statusFilter || row.academicStatus === statusFilter)
         .sort((a, b) => courseLabel(a).localeCompare(courseLabel(b)) || branchLabel(a).localeCompare(branchLabel(b)) ||
             Number(a.semesterNumber) - Number(b.semesterNumber) || yearLabel(a).localeCompare(yearLabel(b)))
     const pageSize = 10
@@ -127,6 +139,14 @@ export default function SemesterManagement() {
         setParams(next, { replace: true })
         setPage(1)
     }
+    const clearFilters = () => {
+        const next = new URLSearchParams(params)
+        for (const key of ['course', 'branch', 'year', 'status']) next.delete(key)
+        setParams(next, { replace: true })
+        setQuery('')
+        setPage(1)
+    }
+    const hasFilters = Boolean(courseFilter || branchFilter || yearFilter || statusFilter || query.trim())
     const search = params.size ? '?' + params.toString() : ''
     const close = () => navigate('/semester-management' + search, { replace: true })
     const openScheduleEditor = row => {
@@ -163,40 +183,51 @@ export default function SemesterManagement() {
             setScheduleError(message(reason))
         } finally { setScheduleSaving(false) }
     }
-    return <DashboardLayout><main className="semester-management">
-        <PageHeader title="Semester Overview & Academic Scheduling" subtitle="Review saved semester records by course, branch, and academic year.">
+    return <DashboardLayout><div className="semester-management">
+        <PageHeader className="semester-heading" title={<><span className="semester-heading__icon"><FiCalendar aria-hidden="true" /></span><span>Semester Overview &amp; Academic Scheduling</span></>}>
             <Link className="erp-btn erp-btn--secondary" to="/academic-structure?step=programs">
                 <FiArrowLeft aria-hidden="true" /> Back to Programs
             </Link>
         </PageHeader>
-        <section className="semester-directory">
+        {!loading && !error && rows.length > 0 && <div className="semester-overview" role="group" aria-label="Filter by schedule status">
+            {statusViews.map(([key, title, Icon, tone]) => <button type="button" key={key} data-schedule-tone={tone} aria-pressed={statusFilter === key} onClick={() => setFilter('status', key)}>
+                <span className="semester-overview__icon"><Icon aria-hidden="true" /></span>
+                <span>{title}</span><strong>{key ? statusCounts.get(key) || 0 : matches.length}</strong>
+                {statusFilter === key && <FiCheck className="semester-overview__selection" aria-hidden="true" />}
+            </button>)}
+        </div>}
+        <section className="semester-directory" aria-label="Saved semesters">
             <div className="semester-filters">
-                <label>Search<input type="text" aria-label="Search semesters" placeholder="Search semester, course, or branch" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} /></label>
+                <label>Search<span className="semester-search-field"><FiSearch aria-hidden="true" /><input type="text" aria-label="Search semesters" placeholder="Search semester, course, or branch" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} /></span></label>
                 <label>Course<ProjectSelect aria-label="Course" value={courseFilter} onChange={e => setFilter('course', e.target.value)}><option value="">All courses</option>{courses.map(row => <option key={keyOf(row, 'course')} value={keyOf(row, 'course')}>{nameOf(row, 'course')}</option>)}</ProjectSelect></label>
                 <label>Branch<ProjectSelect aria-label="Branch" value={branchFilter} onChange={e => setFilter('branch', e.target.value)}><option value="">All branches</option>{branches.filter(row => !courseFilter || same(collegeField(row, 'course'), courseFilter)).map(row => <option key={keyOf(row, 'branch')} value={keyOf(row, 'branch')}>{nameOf(row, 'branch')}</option>)}</ProjectSelect></label>
                 <label>Academic year<ProjectSelect aria-label="Academic year" value={yearFilter} onChange={e => setFilter('year', e.target.value)}><option value="">All academic years</option>{[...yearOptions].map(([key, value]) => <option key={key} value={key}>{value}</option>)}</ProjectSelect></label>
+                {hasFilters && <button type="button" className="erp-btn erp-btn--secondary semester-clear" onClick={clearFilters}>Clear filters</button>}
             </div>
-            <p className="semester-note">Review saved semester records by course, branch, and academic year.</p>
-            {loading ? <p role="status" className="semester-note">Loading semesters…</p> : error ? <p role="alert" className="semester-note">{error} <button onClick={() => setAttempt(attempt + 1)}>Retry</button></p> : filtered.length ? <>
-                {scheduleSuccess && <p className="semester-success" role="status">{scheduleSuccess}<button type="button" aria-label="Dismiss success message" onClick={() => setScheduleSuccess('')}>×</button></p>}
-                <div className="semester-table-scroll"><table><thead><tr>{['Semester', 'Course', 'Branch', 'Intake Capacity', 'Academic year', 'Start date', 'End date', 'Academic status', 'Action'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-                    <tbody>{filtered.slice((visiblePage - 1) * pageSize, visiblePage * pageSize).map(row => <tr key={row.id}>
+            {scheduleSuccess && <p className="semester-success" role="status">{scheduleSuccess}<button type="button" aria-label="Dismiss success message" onClick={() => setScheduleSuccess('')}><FiX aria-hidden="true" /></button></p>}
+            {loading ? <p role="status" className="semester-note">Loading semesters…</p> : error ? <p role="alert" className="semester-note">{error} <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : filtered.length ? <>
+                <div className="semester-table-scroll" tabIndex={0} role="region" aria-label="Semester schedules table"><table><thead><tr>{['Semester', 'Course', 'Branch', 'Intake Capacity', 'Academic year', 'Start date', 'End date', 'Academic status', 'Action'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+                    <tbody>{filtered.slice((visiblePage - 1) * pageSize, visiblePage * pageSize).map(row => <tr key={row.id} data-schedule-tone={scheduleTones[row.academicStatus]}>
                         <th scope="row">{row.name}</th>
-                        <td>{courseLabel(row)}</td><td>{branchLabel(row)}</td><td>{branchIntake(row)}</td><td>{yearLabel(row)}</td><td>{formatDay(row.startDate)}</td><td>{formatDay(row.endDate)}</td>
-                        <td><span className="semester-status">{row.startDate && row.endDate && row.startDate < row.endDate ? deriveLifecycleStatus(row, undefined, new Date(now)) : 'Not Scheduled'}</span></td>
-                        <td>{row.id && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openScheduleEditor(row)}>Edit Schedule</button>}</td>
+                        <td>{courseLabel(row)}</td><td>{branchLabel(row)}</td><td>{branchIntake(row)}</td><td>{yearLabel(row)}</td>
+                        <td>{row.startDate ? <time dateTime={row.startDate}>{formatDay(row.startDate)}</time> : '—'}</td>
+                        <td>{row.endDate ? <time dateTime={row.endDate}>{formatDay(row.endDate)}</time> : '—'}</td>
+                        <td><StatusBadge status={row.academicStatus} className="semester-status" /></td>
+                        <td>{row.id && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openScheduleEditor(row)}><FiCalendar aria-hidden="true" /> Edit Schedule</button>}</td>
                     </tr>)}</tbody></table></div>
-                {totalPages > 1 && <TablePagination page={visiblePage} totalPages={totalPages} onPageChange={setPage} />}
+                <footer className="semester-directory__footer"><span>{(visiblePage - 1) * pageSize + 1}–{Math.min(visiblePage * pageSize, filtered.length)} of {filtered.length} semesters</span>
+                    {totalPages > 1 && <TablePagination page={visiblePage} totalPages={totalPages} onPageChange={setPage} />}
+                </footer>
             </> : <p className="semester-note">{rows.length ? 'No saved semesters match these filters.' : <>No semester definitions are saved for this college. <Link to="/academic-structure">Open Academic Structure</Link></>}</p>}
         </section>
         {!loading && !error && id && !active && <ViewDialog title="Semester unavailable" showExport={false} onClose={close}><p>This semester was not found in the selected college.</p></ViewDialog>}
         {active && !isEditRoute && <ViewDialog title="Semester Details" subtitle={active.name} onClose={close} showExport={false}>
             <h3>Academic Mapping</h3><p>{courseLabel(active)} · {branchLabel(active)} · {yearLabel(active)}</p>
             <p>Intake Capacity: {branchIntake(active)}</p>
-            <p>{formatDay(active.startDate)} to {formatDay(active.endDate)} · {todayStatus(active.startDate, active.endDate)}</p>
+            <p>{formatDay(active.startDate)} to {formatDay(active.endDate)} · {scheduleStatus(active, scheduleToday)}</p>
             <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openScheduleEditor(active)}>Edit Schedule</button>
         </ViewDialog>}
-        {scheduleEditor && <ViewDialog title="Edit Semester Schedule" subtitle={`${scheduleEditor.name} · ${courseLabel(scheduleEditor)} · ${branchLabel(scheduleEditor)} · ${yearLabel(scheduleEditor)}`} onClose={() => !scheduleSaving && setScheduleEditor(null)} showExport={false} busy={scheduleSaving} footerContent={<><button type="button" className="erp-btn erp-btn--secondary" disabled={scheduleSaving} onClick={() => setScheduleEditor(null)}>Cancel</button><button type="submit" form="semester-schedule-form" className="erp-btn erp-btn--primary" disabled={scheduleSaving}>{scheduleSaving ? 'Saving…' : 'Save Schedule'}</button></>}>
+        {scheduleEditor && <ViewDialog title="Edit Semester Schedule" icon={FiCalendar} maxWidth="590px" subtitle={`${scheduleEditor.name} · ${courseLabel(scheduleEditor)} · ${branchLabel(scheduleEditor)} · ${yearLabel(scheduleEditor)}`} onClose={() => !scheduleSaving && setScheduleEditor(null)} showExport={false} busy={scheduleSaving} footerContent={<><button type="button" className="erp-btn erp-btn--secondary" disabled={scheduleSaving} onClick={() => setScheduleEditor(null)}>Cancel</button><button type="submit" form="semester-schedule-form" className="erp-btn erp-btn--primary" disabled={scheduleSaving}>{scheduleSaving ? 'Saving…' : 'Save Schedule'}</button></>}>
             <form id="semester-schedule-form" className="semester-date-form" onSubmit={saveSchedule}>
                 <p>Intake Capacity: {branchIntake(scheduleEditor)}</p>
                 <p>Semester dates must fit within the selected academic year.</p>
@@ -205,5 +236,5 @@ export default function SemesterManagement() {
                 {scheduleError && <p role="alert" className="semester-form-error">{scheduleError}</p>}
             </form>
         </ViewDialog>}
-    </main></DashboardLayout>
+    </div></DashboardLayout>
 }

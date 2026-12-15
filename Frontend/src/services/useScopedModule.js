@@ -22,6 +22,14 @@ export default function useScopedModule(loader, scope, empty) {
       if (generation.current === current) setState(s => ({ ...s, loading: false }))
     }
   }, [loader, collegeId, academicYearId, area, enabled])
+  const quietReload = useCallback(async () => {
+    if (!enabled) return
+    const current = generation.current
+    try {
+      const value = await loader({ collegeId, academicYearId, area })
+      if (generation.current === current) setData(value)
+    } catch { /* Background refreshes keep the last good view visible. */ }
+  }, [loader, collegeId, academicYearId, area, enabled])
   useEffect(() => {
     // A new college/year must never display the previous scope while loading.
     // eslint-disable-next-line react/set-state-in-effect
@@ -49,5 +57,5 @@ export default function useScopedModule(loader, scope, empty) {
       setState(s => ({ ...s, saving: false }))
     }
   }
-  return { data, reload, state:{...state,loading:enabled && state.loading,waitingForContext:!enabled}, mutate, clearSaveError }
+  return { data, reload, quietReload, state:{...state,loading:enabled && state.loading,waitingForContext:!enabled}, mutate, clearSaveError }
 }

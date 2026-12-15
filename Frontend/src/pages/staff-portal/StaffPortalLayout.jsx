@@ -291,7 +291,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                 <div className="lab-sidebar-dropdown__links" id={`${groupId}-links`} hidden={!expanded}>
                   {dropdownItems.map(entry => {
                     return <NavLink key={entry.key} to={entry.path} onClick={() => { setOpen(false); setQuery(''); setSidebarQuery('') }} title={collapsed ? entry.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${entry.tone} ${isActive || currentScreen === entry.key ? 'active' : ''}`}>
-                      <NavigationIcon moduleId={labNavigationIconModules[entry.key]} /><span>{entry.label}</span>
+                      {labSidebarImageIcons[entry.key] ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${entry.key}`} src={labSidebarImageIcons[entry.key]} alt="" /> : <NavigationIcon moduleId={labNavigationIconModules[entry.key]} />}<span>{entry.label}</span>
                     </NavLink>
                   })}
                 </div>

@@ -1,0 +1,29 @@
+.department-detail-dialog .shared-view-dialog__body { gap: 10px; padding: clamp(12px, 2vw, 18px); }
+.department-detail-identity {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 11px 13px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.department-detail-identity > div { flex: 1 1 200px; min-width: 0; }
+.department-detail-identity h3 { margin: 0 0 5px; font-size: clamp(16px, 2.2vw, 20px); line-height: 1.25; overflow-wrap: anywhere; }
+.department-detail-identity__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; color: var(--text-secondary); font-size: 12px; }
+.department-detail-code { padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text-primary); font-weight: 650; }
+.department-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
+.department-detail-dialog .cm-info-card-header { padding: 8px 10px; background: var(--surface-soft); }
+.department-detail-dialog .cm-info-card-count { display: none; }
+.department-detail-dialog .cm-info-rows { padding: 9px 10px; gap: 8px 12px; }
+.department-detail-dialog .cm-info-label { font-size: 11px; line-height: 1.25; }
+.department-detail-dialog .cm-info-val { font-size: 13px; line-height: 1.4; }
+.department-detail-dialog .record-completion-summary { margin: 0; padding: 9px 10px; }
+.department-detail-dialog .sa-summary-subtitle { margin-top: 3px; }
+.department-detail-dialog .record-completion-action { font-weight: 650; }
+.department-detail-branches { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 5px; margin: 0; padding: 9px 10px; list-style: none; }
+.department-detail-branches li { padding: 3px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-soft); font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
+.department-detail-empty { margin: 0; padding: 9px 10px; color: var(--text-secondary); font-size: 12px; }
+@media (max-width: 640px) { .department-detail-grid { grid-template-columns: minmax(0, 1fr); } }

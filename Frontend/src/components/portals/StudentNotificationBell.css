@@ -1,0 +1,47 @@
+.student-notification-bell { position: relative; }
+.student-notification-bell > button { position: relative; }
+.student-notification-bell__count {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  border-radius: 999px;
+  background: #2347a5;
+  color: #fff;
+  padding: 1px 5px;
+  min-width: 16px;
+  font-size: 10px;
+}
+.student-notification-bell__panel {
+  position: absolute;
+  z-index: 100;
+  right: -50px;
+  top: calc(100% + 10px);
+  width: min(410px, calc(100vw - 24px));
+  max-height: min(540px, 75vh);
+  overflow: auto;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid #cbd5e1;
+  background: var(--dashboard-surface, #fff);
+  color: #17233c;
+  box-shadow: 0 10px 30px #17233c26;
+}
+[data-theme="dark"] .student-notification-bell__panel { background: #152036; color: #eef3ff; }
+.student-notification-bell__panel header,
+.student-notification-bell__panel footer,
+.student-notification-bell__filters { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.student-notification-bell__panel footer { flex-wrap: wrap; }
+.student-notification-bell__filters { justify-content: flex-start; margin: 12px 0; }
+.student-notification-bell__panel button,
+.student-notification-bell__panel a { color: inherit; font-size: 12px; }
+.student-notification-bell__panel button { border: 1px solid #94a3b85c; border-radius: 8px; background: transparent; padding: 4px 8px; cursor: pointer; }
+.student-notification-bell__panel button:disabled { opacity: .55; cursor: default; }
+.student-notification-bell__panel button[aria-pressed="true"] { background: #2347a5; border-color: #2347a5; color: #fff; }
+.student-notification-bell__items { list-style: none; padding: 0; margin: 0 0 12px; }
+.student-notification-bell__items li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-radius: 9px; padding: 9px; margin-bottom: 4px; }
+.student-notification-bell__items li[data-unread="true"] { background: #4d6ce021; box-shadow: inset 3px 0 #4267cc; }
+.student-notification-bell__items small { display: block; }
+.student-notification-bell__items button { flex-shrink: 0; }
+@media (max-width: 520px) {
+  .student-notification-bell__panel { position: fixed; top: 57px; right: 12px; }
+}

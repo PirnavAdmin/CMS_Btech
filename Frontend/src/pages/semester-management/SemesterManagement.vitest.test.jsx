@@ -112,12 +112,18 @@ describe('saved semester directory', () => {
         fixtures.semesters = [
             { semesterId: 101, branchId: 7, courseId: 10, academicYearId: 1, semesterNumber: 1, semesterName: 'Semester 1' },
             { semesterId: 102, branchId: 7, courseId: 10, academicYearId: 2, academicYearName: '2027-2028', semesterNumber: 2, semesterName: 'Semester 2' },
+            { semesterId: 103, branchId: 7, courseId: 10, academicYearId: 2, academicYearName: '2027-2028', semesterNumber: 3, semesterName: 'Semester 3', startDate: '2099-06-01', endDate: '2099-11-01' },
         ]
         open('/semester-management')
         expect(await screen.findAllByText('Not Scheduled')).toHaveLength(2)
         fireEvent.change(screen.getByRole('combobox', { name: 'Academic year' }), { target: { value: '2' } })
         expect(screen.queryByRole('rowheader', { name: 'Semester 1' })).toBeNull()
         expect(screen.getByRole('rowheader', { name: 'Semester 2' })).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: /Upcoming/ }))
+        expect(screen.queryByRole('rowheader', { name: 'Semester 2' })).toBeNull()
+        expect(screen.getByRole('rowheader', { name: 'Semester 3' })).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+        expect(screen.getByRole('rowheader', { name: 'Semester 1' })).toBeTruthy()
         expect(createSemester).not.toHaveBeenCalled()
     })
 
