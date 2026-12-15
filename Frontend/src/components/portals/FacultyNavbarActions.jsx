@@ -2,7 +2,8 @@ import Link from './PermissionLink.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
-  FiBell, FiChevronDown, FiLogOut, FiLock, FiRefreshCw, FiUser, FiVolume2, FiVolumeX, FiX,
+  FiArrowUpRight, FiBell, FiBriefcase, FiCalendar, FiCheckCircle, FiChevronDown, FiClock, FiFileText,
+  FiInfo, FiLogOut, FiLock, FiMapPin, FiRefreshCw, FiTag, FiUser, FiUsers, FiVolume2, FiVolumeX, FiX,
 } from 'react-icons/fi'
 import { announcementsApi } from '../../api/apiEndpoints.js'
 import { getAuthStorage, getUserCollegeId } from '../../auth/auth.js'
@@ -91,18 +92,17 @@ function detailEntries(item) {
   const row = item.data || {}
   const time = row.time || [row.startTime, row.endTime].filter(Boolean).join(' – ')
   const entries = [
-    ['Category', item.category],
-    ['Date', formatDate(item.date)],
-    ['Read state', item.read ? 'Read' : 'Unread'],
-    ['Time', time],
-    ['Location', row.location || row.venue],
-    ['Status', row.status || row.invitationStatus || row.registrationStatus],
-    ['From', row.publishedByName || row.publisherName || row.createdByName || row.senderName],
-    ['Job title', row.jobTitle],
-    ['Company', row.companyName || row.companyId],
-    ['Registration fee', row.registrationFee == null ? '' : `₹${row.registrationFee}`],
+    ['Category', item.category, FiTag],
+    ['Date', item.date && formatDate(item.date), FiCalendar],
+    ['From', row.publishedByName || row.publisherName || row.createdByName || row.senderName, FiUser],
+    ['Status', row.status || row.invitationStatus || row.registrationStatus, FiInfo],
+    ['Time', time, FiClock],
+    ['Location', row.location || row.venue, FiMapPin],
+    ['Job title', row.jobTitle, FiBriefcase],
+    ['Company', row.companyName || row.companyId, FiUsers],
+    ['Registration fee', row.registrationFee == null ? '' : `₹${row.registrationFee}`, FiTag],
   ]
-  return entries.filter(([, value]) => value && value !== 'Date unavailable')
+  return entries.filter(([, value]) => value)
 }
 
 function attachmentsFor(row) {
@@ -118,6 +118,59 @@ function attachmentLink(file) {
   } catch {
     return ''
   }
+}
+
+const notificationIcons = {
+  announcement: FiFileText,
+  meeting: FiUsers,
+  event: FiCalendar,
+  placement: FiBriefcase,
+}
+
+function NotificationDetail({ item, loading, error, onClose, onRetry }) {
+  const files = attachmentsFor(item.data).filter(Boolean)
+  const message = item.data?.description || item.data?.message || item.data?.content || item.data?.jobTitle || item.preview
+  const ReadIcon = item.read ? FiCheckCircle : FiBell
+
+  return <PortalDialog
+    title={item.title}
+    className="faculty-notification-dialog"
+    headerIcon={notificationIcons[item.kind] || FiBell}
+    onClose={onClose}
+  >
+    <div className="faculty-notification-detail">
+      <div className="faculty-notification-detail-status">
+        <span className="faculty-notification-read" data-read={item.read} role="status"><ReadIcon aria-hidden="true" />{item.read ? 'Read' : 'Unread'}</span>
+        {loading && <span role="status">Loading full details…</span>}
+      </div>
+      {error && <div className="faculty-notification-detail-error">
+        <p role="alert">{error}</p>
+        <button type="button" onClick={onRetry}><FiRefreshCw aria-hidden="true" />Retry</button>
+      </div>}
+      <dl>
+        {detailEntries(item).map(([label, value, Icon]) => <div key={label}>
+          <dt><Icon aria-hidden="true" />{label}</dt>
+          <dd>{value}</dd>
+        </div>)}
+      </dl>
+      {(message || !loading) && <section className="faculty-notification-message">
+        <h3>Message</h3>
+        <p>{message || 'No additional details were provided.'}</p>
+      </section>}
+      {files.length > 0 && <section className="faculty-notification-attachments">
+        <h3>Attachments <span>({files.length})</span></h3>
+        <ul>{files.map((file, index) => {
+          const href = attachmentLink(file)
+          const fileName = file.fileName || file.originalName || file.name || 'Attachment'
+          return <li key={file.attachmentId ?? file.id ?? index}>
+            <FiFileText aria-hidden="true" />
+            <span>{fileName}</span>
+            {href ? <a href={href} target="_blank" rel="noreferrer" aria-label={`Open ${fileName} (opens in a new tab)`}>Open <FiArrowUpRight aria-hidden="true" /></a> : <small>Link unavailable</small>}
+          </li>
+        })}</ul>
+      </section>}
+    </div>
+  </PortalDialog>
 }
 
 function playNotificationSound(context, enabled) {
@@ -162,6 +215,7 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
   const [selectedNotification, setSelectedNotification] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
+  const detailRequest = useRef(null)
   const displayName = updatedName ?? name
   const unreadCount = feed.filter(item => !item.read).length
   const audioContext = useRef(null)
@@ -187,10 +241,12 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
   useEffect(() => { menu.current?.removeAttribute('open') }, [locationKey])
   useEffect(() => {
     const outside = event => {
+      if (detailRequest.current) return
       if (!menu.current?.contains(event.target)) menu.current?.removeAttribute('open')
       if (!notifications.current?.contains(event.target)) setNotificationPanel({ locationKey, open: false })
     }
     const escape = event => {
+      if (detailRequest.current) return
       if (event.key === 'Escape' && notifications.current?.querySelector('[role=region]')) {
         setNotificationPanel({ locationKey, open: false })
         notificationTrigger.current?.focus()
@@ -307,16 +363,25 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
     }
   }
 
+  function closeNotification() {
+    detailRequest.current = null
+    setSelectedNotification(null)
+  }
+
   async function openNotification(item) {
+    const request = Symbol()
+    detailRequest.current = request
+    const needsDetails = item.kind === 'announcement' && !item.detailsLoaded
     setSelectedNotification(item)
-    setDetailLoading(item.kind === 'announcement')
+    setDetailLoading(needsDetails)
     setDetailError('')
     try {
-      let selected = item
-      if (item.kind === 'announcement') {
+      if (needsDetails) {
         const detail = await announcementsApi.get(item.id, { collegeId: notificationCollegeId })
-        selected = { ...item, data: { ...item.data, ...detail } }
-        setSelectedNotification(selected)
+        if (detailRequest.current === request) {
+          setSelectedNotification({ ...item, detailsLoaded: true, data: { ...item.data, ...detail } })
+          setDetailLoading(false)
+        }
       }
       if (!item.read) {
         if (item.readSource === 'announcement') await announcementsApi.markRead(item.id, { collegeId: notificationCollegeId })
@@ -334,12 +399,12 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
           localReadIds.current = nextIds
         }
         setFeed(current => current.map(row => row.key === item.key ? { ...row, read: true } : row))
-        setSelectedNotification(current => current?.key === item.key ? { ...current, read: true } : current)
+        if (detailRequest.current === request) setSelectedNotification(current => ({ ...current, read: true }))
       }
     } catch (error) {
-      setDetailError(error?.message || 'Could not load or mark this notification as read.')
+      if (detailRequest.current === request) setDetailError(error?.message || 'Could not load or mark this notification as read.')
     } finally {
-      setDetailLoading(false)
+      if (detailRequest.current === request) setDetailLoading(false)
     }
   }
 
@@ -384,7 +449,10 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
         {soundError && <p className="faculty-notifications-storage-warning" role="status">{soundError}</p>}
         {loadingNotifications ? <div className="faculty-notifications-state" role="status"><FiRefreshCw aria-hidden="true" />Loading updates…</div>
           : feed.length ? <div className="faculty-notification-list">
-            {feed.map(item => <button key={item.key} type="button" className={`faculty-notification-item${item.read ? '' : ' is-unread'}`} onClick={() => void openNotification(item)}>
+            {feed.map(item => <button key={item.key} type="button" className={`faculty-notification-item${item.read ? '' : ' is-unread'}`} onClick={event => {
+              event.currentTarget.focus()
+              void openNotification(item)
+            }}>
               <span className="faculty-notification-item-icon"><FiBell aria-hidden="true" /></span>
               <span className="faculty-notification-item-content"><strong>{item.title}</strong><small>{item.category} · {formatDate(item.date)}</small><span>{item.preview || 'Open to view complete details.'}</span></span>
               {!item.read && <i className="faculty-notification-unread-dot" aria-label="Unread" />}
@@ -397,19 +465,12 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
       <div className="account-menu__panel faculty-account-panel"><Link to="/faculty-portal/profile" onClick={close}><FiUser aria-hidden="true" />My Profile</Link><button type="button" onClick={() => { close(); trigger.current?.focus(); setPasswordOpen(true) }}><FiLock aria-hidden="true" />Change Password</button><button type="button" className="faculty-account-signout" onClick={() => { close(); trigger.current?.focus(); onSignOut() }}><FiLogOut aria-hidden="true" />Sign Out</button></div>
     </details>
   </div>{passwordOpen && <FacultyChangePassword onClose={() => setPasswordOpen(false)} />}
-    {selectedNotification && <PortalDialog title={selectedNotification.title} onClose={() => { setSelectedNotification(null); setDetailError('') }}>
-      <div className="faculty-notification-detail">
-        {detailError && <p className="faculty-notifications-error" role="alert">{detailError}</p>}
-        {detailLoading ? <p role="status">Loading complete details…</p> : <>
-          <dl>{detailEntries(selectedNotification).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-          <section><h3>Details</h3><p>{selectedNotification.data?.description || selectedNotification.data?.message || selectedNotification.data?.content || selectedNotification.data?.jobTitle || selectedNotification.preview || 'No additional details were provided.'}</p></section>
-          {attachmentsFor(selectedNotification.data).length > 0 && <section className="faculty-notification-attachments"><h3>Attachments</h3>{attachmentsFor(selectedNotification.data).map((file, index) => {
-            const href = attachmentLink(file)
-            const fileName = file.fileName || file.originalName || file.name || 'Attachment'
-            return <article key={file.attachmentId ?? file.id ?? index}><span>{fileName}</span>{href ? <a href={href} target="_blank" rel="noreferrer">Open attachment</a> : <small>Attachment link unavailable</small>}</article>
-          })}</section>}
-        </>}
-      </div>
-    </PortalDialog>}
+    {selectedNotification && <NotificationDetail
+      item={selectedNotification}
+      loading={detailLoading}
+      error={detailError}
+      onClose={closeNotification}
+      onRetry={() => void openNotification(selectedNotification)}
+    />}
   </>
 }

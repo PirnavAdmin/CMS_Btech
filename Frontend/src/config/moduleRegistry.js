@@ -258,6 +258,14 @@ const entries = [
     sidebarRoles: ["admin", "faculty", "student", "staff"],
   },
   {
+    id: "inventory", label: "Inventory Management", icon: "boxes",
+    path: "/inventory", section: "campus", order: 40,
+    permission: {"module":"inventory","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
+    roles: ["admin"], scope: "college", navigation: true,
+    component: "src/pages/inventory/InventoryManagement.jsx", exportName: "default",
+    aliases: [], children: [], prerequisites: ["college"],
+  },
+  {
     id: "user_access", label: "User Access Management", icon: "shield-check",
     path: "/user-access", section: "access", order: 10,
     permission: {"module":"roles_permissions","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",

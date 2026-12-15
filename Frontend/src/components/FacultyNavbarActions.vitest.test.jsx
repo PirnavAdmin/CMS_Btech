@@ -25,7 +25,7 @@ vi.mock('../auth/auth.js', async importOriginal => ({
   getAuthStorage: () => ({ getItem: key => key === 'btech-user-id' ? '22' : '7' }),
 }))
 vi.mock('./portals/PortalUI.jsx', () => ({
-  PortalDialog: ({ title, children }) => <div role="dialog" aria-label={title}>{children}</div>,
+  PortalDialog: ({ title, onClose, children }) => <div role="dialog" aria-label={title}><button onClick={onClose}>Close dialog</button>{children}</div>,
 }))
 vi.mock('./portals/FacultyChangePassword.jsx', () => ({ default: () => null }))
 
@@ -124,6 +124,47 @@ describe('FacultyNavbarActions notifications', () => {
 
     renderActions()
     expect(await screen.findByRole('button', { name: 'Notifications' })).toBeTruthy()
+  })
+
+  it('keeps the preview available when details fail and retries the request', async () => {
+    fixture.announcementsApi.list.mockResolvedValue([
+      { id: 24, title: 'Campus update', description: 'Preview of the update', isRead: false },
+    ])
+    fixture.announcementsApi.get
+      .mockRejectedValueOnce(new Error('Details temporarily unavailable'))
+      .mockResolvedValueOnce({
+        description: 'Full campus update',
+        attachments: [{ id: 1, name: 'Circular.pdf', url: '/files/circular.pdf' }],
+      })
+
+    renderActions()
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
+    fireEvent.click(screen.getByRole('button', { name: /Campus update/ }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Details temporarily unavailable')
+    expect(screen.getAllByText('Preview of the update')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Full campus update')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open Circular.pdf (opens in a new tab)' }).getAttribute('target')).toBe('_blank')
+    await waitFor(() => expect(fixture.announcementsApi.markRead).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps a late detail response from replacing a newer notification', async () => {
+    let resolveDetails
+    fixture.announcementsApi.list.mockResolvedValue([{ id: 31, title: 'Pending circular', isRead: true }])
+    fixture.announcementsApi.get.mockReturnValueOnce(new Promise(resolve => { resolveDetails = resolve }))
+    fixture.service.getNotifications.mockResolvedValue([{ id: 32, title: 'New panel', read: true }])
+
+    renderActions()
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Pending circular/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }))
+    fireEvent.click(screen.getByRole('button', { name: /New panel/ }))
+    await act(async () => resolveDetails({ description: 'Late response' }))
+
+    expect(screen.getByRole('dialog', { name: 'New panel' })).toBeTruthy()
+    expect(screen.queryByText('Late response')).toBeNull()
   })
 
   it('plays a sound when a new unread item arrives after the feed is initialized', async () => {

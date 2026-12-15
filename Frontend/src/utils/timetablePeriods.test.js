@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { automaticPeriods, DEFAULT_PERIOD_SETUP, teachingPeriods, periodSessions, periodSetupErrors } from './timetablePeriods.js'
+import { automaticPeriods, dailyPeriods, DAILY_PERIOD_SETUP, DEFAULT_PERIOD_SETUP, teachingPeriods, periodSessions, periodSetupErrors } from './timetablePeriods.js'
 
 test('legacy Break and Lunch slots marked as class are excluded from allocation', () => {
   const periods = [
@@ -46,4 +46,10 @@ test('manual periods reject duplicates, overlaps, invalid types and intervals', 
   assert.match(periodSetupErrors([{ ...periods[0], type: 'other' }]).join(), /Class, Break or Lunch/)
   assert.match(periodSetupErrors([...periods, { id: 'overlap', name: 'Extra', type: 'class', startTime: '11:00', endTime: '11:30' }]).join(), /overlap/)
   assert.equal(periodSetupErrors([{ id: 'legacy', startTime: '09:00', endTime: '10:00' }]).length, 0)
+})
+
+test('disabled breaks do not require a placement in a short teaching day', () => {
+  const result = dailyPeriods({ ...DAILY_PERIOD_SETUP, periodsPerDay: 1, breakDuration: 0, lunchDuration: 0, breakAfter: '', lunchAfter: '' })
+  assert.deepEqual(result.errors, [])
+  assert.deepEqual(result.periods.map(period => period.type), ['class'])
 })

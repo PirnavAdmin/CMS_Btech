@@ -49,6 +49,27 @@ test('subject list opens details above the directory and cancels cleanly', async
   expect(within(dialog).getByText('Academic Mapping')).toBeTruthy()
   fireEvent(dialog, new Event('cancel', { cancelable: true })); expect(screen.queryByRole('dialog')).toBeNull()
 })
+test('the directory shows academic year and semester in the same column', async () => {
+  subjectService.getSubjects.mockResolvedValue([
+    { ...subject, semesterName: 'Semester 1', semesterNumber: 1 },
+    { ...subject, id: '6', subjectCode: 'UN10', subjectName: 'Unmapped Subject', semesterId: '42' },
+  ])
+  mount()
+  const table = within(await screen.findByRole('table', { name: 'Subjects' }))
+  const header = table.getByRole('columnheader', { name: 'Academic Year & Semester' })
+  const subjectRow = table.getByRole('rowheader', { name: /Programming/ }).closest('tr')
+  const academicTerm = within(subjectRow.cells[header.cellIndex])
+
+  expect(await academicTerm.findByText('2026-2027')).toBeTruthy()
+  expect(academicTerm.getByText('Semester 1')).toBeTruthy()
+  expect(academicTerm.getByText('1st Year')).toBeTruthy()
+  expect(table.queryByRole('columnheader', { name: 'Semester' })).toBeNull()
+  expect(within(subjectRow).getByRole('button', { name: 'View CS101' })).toBeTruthy()
+  const unmappedRow = table.getByRole('rowheader', { name: /Unmapped Subject/ }).closest('tr')
+  const unmappedTerm = within(unmappedRow.cells[header.cellIndex])
+  expect(unmappedTerm.getByText('Semester unavailable')).toBeTruthy()
+  expect(unmappedTerm.queryByText(/Year$/)).toBeNull()
+})
 test('add subject validates mapping before leaving the first step and retains the directory', async () => {
   mount(); fireEvent.click(await screen.findByRole('button', { name: 'Add Subject' }))
   const dialog = await screen.findByRole('dialog', { name: 'Add Subject' })
