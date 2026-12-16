@@ -441,6 +441,7 @@ public sealed class ModulePermissionMiddleware
             "credits" or "credit-configurations" or "credit-registrations" => "credits",
             "timetables" or "timetable-entries" or "timetable-management" => "timetable",
             "library" => "library",
+            "inventory" => "inventory_management",
             "placements" => "placement",
             "meetings" or "events" => "meetings_events",
             "student-portal" when p == "/api/v1/student-portal/events" ||
