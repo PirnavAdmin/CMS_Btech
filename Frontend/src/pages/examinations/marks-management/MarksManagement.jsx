@@ -3009,6 +3009,9 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     const matchedSection = key === 'section'
       ? sections.find(item => normalized(entityLabel(item, ['sectionName', 'name', 'section', 'code'])) === normalized(value))
       : null
+    const matchedSectionOption = key === 'section'
+      ? (formSelectOptions.section || []).find(option => String(option.value) === String(value))
+      : null
     const matchedSubject =
       key === 'subject'
         ? (eligibleSubjects.find(
@@ -3091,7 +3094,9 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     setAssessment(current => ({
       ...current,
 
-      [key]: key === 'course' && matchedCourse
+      [key]: key === 'section' && matchedSectionOption
+        ? matchedSectionOption.label
+        : key === 'course' && matchedCourse
         ? entityLabel(matchedCourse, ['courseName', 'name', 'course', 'programName', 'title'])
         : key === 'branch' && matchedBranch
           ? entityLabel(matchedBranch, ['branchName', 'name', 'branch', 'title'])
@@ -3249,7 +3254,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
             normalized(item.sectionName || item.name || item.label) === normalized(value),
           )?.sectionId || sections.find(item =>
             normalized(item.sectionName || item.name || item.label) === normalized(value),
-          )?.id || '',
+          )?.id || value || '',
         }
         : {}),
 
@@ -3873,7 +3878,6 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                         : 'Confirm'}
                     </button>
                   </>}><form id="marks-assessment-form" className="marks-entry-form" noValidate onSubmit={submitAssessment}>
-                  <p className="campus-notice">Missing marks remain blank. This marks API does not support recording absence; absence values are shown only when returned in examination results.</p>
                   {modalError && (
                     <div className="marks-modal-error-banner" role="alert">
                       <FiAlertCircle className="marks-modal-error-icon" />
@@ -4095,7 +4099,9 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                                   <ProjectSelect
                                     aria-label={label}
                                     value={
-                                      key === 'course'
+                                      key === 'section'
+                                        ? assessment.section || ''
+                                        : key === 'course'
                                         ? assessment.courseId || selectedCourse?.courseId || selectedCourse?.id || fieldValue || ''
                                         : key === 'branch'
                                           ? assessment.branchId || selectedBranch?.branchId || selectedBranch?.id || fieldValue || ''
@@ -4121,8 +4127,8 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                                                 : `Select ${label.toLowerCase()}`
                                         : `Select ${label.toLowerCase()}`}
                                     </option>
-                                    {key === 'section' && assessment.sectionId && !(formSelectOptions[key] || []).some(option => String(option.value) === String(assessment.sectionId)) && (
-                                      <option value={assessment.sectionId}>{assessment.section || 'Saved section'}</option>
+                                    {key === 'section' && assessment.section && !(formSelectOptions[key] || []).some(option => String(option.label) === String(assessment.section)) && (
+                                      <option value={assessment.section || String(assessment.sectionId)}>{assessment.section || 'Saved section'}</option>
                                     )}
                                     {key === 'examType' && assessment.examId && !(formSelectOptions[key] || []).some(option => String(option.value) === String(assessment.examId)) && (
                                       <option value={assessment.examId}>{assessment.examType || 'Saved examination'}</option>
