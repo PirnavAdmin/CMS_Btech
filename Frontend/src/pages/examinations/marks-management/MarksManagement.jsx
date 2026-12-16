@@ -928,6 +928,8 @@ function groupMarkRows(markRows, academic, subjects, allocations, faculty) {
 
   return [...groups.entries()].map(([key, rawMarks]) => {
     const mark = rawMarks[0]
+    const examId = relationId(mark, 'examId')
+    const status = marksStatus(mark)
     const subjectId = relationId(mark, 'subjectId')
     const sectionId = relationId(mark, 'sectionId')
     const section = findById(academic.sections, sectionId, ['id', 'sectionId'])
@@ -1880,6 +1882,23 @@ const entityLabel = (item, keys) =>
 const normalized = value =>
   String(value ?? '').trim().toLowerCase()
 
+function markAcademicFields(mark, exam, lookups) {
+  const fields = {}
+  for (const [key, { rows, names }] of Object.entries(lookups)) {
+    const idKey = `${key}Id`
+    const id = mark[idKey] || exam?.[idKey]
+    const lookup = id && rows.find(item => String(item[idKey] ?? item.id) === String(id))
+    const examMatches = !mark[idKey] || String(mark[idKey]) === String(exam?.[idKey])
+    const existingLabel = typeof mark[key] === 'string' && !/^\d+$/.test(mark[key].trim()) ? mark[key] : ''
+    const displayName = [mark[`${key}Name`], existingLabel, entityLabel(lookup, names), examMatches && exam?.[`${key}Name`]]
+      .find(value => typeof value === 'string' && value.trim())
+    const semester = lookup?.semesterNumber ?? (examMatches ? exam?.semesterNumber : undefined)
+    fields[idKey] = id
+    fields[key] = displayName?.trim() || (key === 'semester' && Number(semester) > 0 ? `Semester ${semester}` : '')
+  }
+  return fields
+}
+
 const hasEnteredMarks = row =>
   row?.studentMarks !== undefined && row?.studentMarks !== null && String(row.studentMarks).trim() !== ''
 
@@ -1993,6 +2012,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
   })
 
   const [draftRows, setDraftRows] = useState([])
+  const [recordExams, setRecordExams] = useState(() => new Map())
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -2070,11 +2090,13 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
         ? await listScopedRecords('exams', { collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId })
         : null
       const examRows = Array.isArray(scopedExams) ? scopedExams : scopedExams?.items ?? scopedExams?.data ?? []
-      const examIds = new Set(scopeMarksExams(examRows, { collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId }).map(exam => String(exam.examId)))
+      const examsById = new Map(scopeMarksExams(examRows, { collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId })
+        .map(exam => [String(exam.examId), exam]))
       const scopedRecords = selectedCollegeId && selectedAcademicYearId
-        ? records.filter(mark => String(mark.collegeId) === String(selectedCollegeId) && examIds.has(String(mark.examId)) && (!ownMarksOnly || (ownerId && String(mark.enteredBy) === ownerId)))
+        ? records.filter(mark => String(mark.collegeId) === String(selectedCollegeId) && examsById.has(String(mark.examId)) && (!ownMarksOnly || (ownerId && String(mark.enteredBy) === ownerId)))
         : []
       const rows = scopedRecords.map(toEntryRow)
+      setRecordExams(examsById)
       setDraftRows(rows)
     } catch (error) {
       setLoadError(error.message || 'Marks could not be loaded.')
@@ -2201,7 +2223,18 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     return () => { active = false }
   }, [ownMarksOnly, selectedCollegeId, selectedAcademicYearId])
 
-  const allRows = draftRows
+  const recordAcademicLookups = useMemo(() => ({
+    course: { rows: academicCourses, names: ['courseName', 'name', 'programName', 'title'] },
+    branch: { rows: branches, names: ['branchName', 'name', 'title'] },
+    semester: { rows: semesters, names: ['semesterName', 'name', 'title'] },
+    section: { rows: sections, names: ['sectionName', 'name', 'section', 'code'] },
+    academicYear: { rows: selectedAcademicYear ? [...academicYears, selectedAcademicYear] : academicYears, names: ['academicYearName', 'name', 'yearName', 'title'] },
+  }), [academicCourses, branches, semesters, sections, academicYears, selectedAcademicYear])
+
+  const allRows = useMemo(() => draftRows.map(row => ({
+    ...row,
+    ...markAcademicFields(row, recordExams.get(String(row.examId)), recordAcademicLookups),
+  })), [draftRows, recordExams, recordAcademicLookups])
 
   const academicOptions = useMemo(
     () => ({
@@ -2867,6 +2900,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     const studentRegistration = item =>
       item.registrationNumber || item.application?.registrationNumber || item.application?.number || item.academic?.registrationNumber || item.academic?.rollNumber || ''
     const studentName = item => item.fullName || item.personal?.fullName || item.name || item.studentName || ''
+    const studentChoices = sectionEligibleStudents.length ? sectionEligibleStudents : students
 
     return {
       academicYear: mergeOptions(optionsFor(academicYears, ['academicYearName', 'name', 'academicYear', 'yearName']), savedOptions('academicYear')),
@@ -2875,15 +2909,15 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
       semester: mergeOptions(optionsFor(scopedSemesters, ['semesterName', 'name', 'semesterNumber', 'semester']), savedOptions('semester')),
       section: mergeOptions(optionsFor(scopedSections, ['sectionName', 'name', 'section', 'code']), savedOptions('section')),
       registrationNumber: mergeOptions(
-        uniqueValues(sectionEligibleStudents.map(studentRegistration)).map(value => {
-          const student = sectionEligibleStudents.find(item => normalized(studentRegistration(item)) === normalized(value))
+        uniqueValues(studentChoices.map(studentRegistration)).map(value => {
+          const student = studentChoices.find(item => normalized(studentRegistration(item)) === normalized(value))
           const name = studentName(student)
           return option(value, name ? `${value} (${name})` : value)
         }),
       ),
       studentName: mergeOptions(
-        uniqueValues(sectionEligibleStudents.map(studentName)).map(value => {
-          const student = sectionEligibleStudents.find(item => normalized(studentName(item)) === normalized(value))
+        uniqueValues(studentChoices.map(studentName)).map(value => {
+          const student = studentChoices.find(item => normalized(studentName(item)) === normalized(value))
           const registration = studentRegistration(student)
           return option(value, registration ? `${value} (${registration})` : value)
         }),
@@ -2959,6 +2993,21 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     ['branchCode', 'code', 'BranchCode'],
   )
 
+  const studentAcademicFields = (student, current) => ({
+    academicYear: student.academicYearName || student.academicYear || student.academic?.academicYearName || student.academic?.academicYear || current.academicYear,
+    academicYearId: student.academicYearId || student.academic?.academicYearId || current.academicYearId,
+    course: student.courseName || student.course || student.academic?.courseName || student.academic?.course || current.course,
+    courseId: student.courseId || student.academic?.courseId || current.courseId,
+    courseCode: student.courseCode || student.academic?.courseCode || current.courseCode,
+    branch: student.branchName || student.branch || student.academic?.branchName || student.academic?.branch || current.branch,
+    branchId: student.branchId || student.academic?.branchId || current.branchId,
+    branchCode: student.branchCode || student.academic?.branchCode || current.branchCode,
+    semester: student.semesterName || student.semester || student.academic?.semesterName || student.academic?.semester || current.semester,
+    semesterId: student.semesterId || student.academic?.semesterId || current.semesterId,
+    section: student.sectionName || student.section || student.academic?.sectionName || student.academic?.section || current.section,
+    sectionId: student.sectionId || student.academic?.sectionId || current.sectionId,
+  })
+
   const updateAssessment = (
     key,
     value
@@ -2992,6 +3041,9 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
       : null
     const matchedSection = key === 'section'
       ? sections.find(item => normalized(entityLabel(item, ['sectionName', 'name', 'section', 'code'])) === normalized(value))
+      : null
+    const matchedSectionOption = key === 'section'
+      ? (formSelectOptions.section || []).find(option => String(option.value) === String(value))
       : null
     const matchedSubject =
       key === 'subject'
@@ -3048,7 +3100,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
       'registrationNumber',
       'studentName',
     ].includes(key)
-      ? sectionEligibleStudents.find(student =>
+      ? (sectionEligibleStudents.length ? sectionEligibleStudents : students).find(student =>
         normalized(
           key ===
             'registrationNumber'
@@ -3065,7 +3117,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
       ? facultyMembers.find(item => normalized(entityLabel(item, ['fullName', 'facultyName', 'name'])) === normalized(value))
       : null
 
-    if (['academicYear', 'course', 'branch', 'semester', 'section', 'subject', 'subjectCode', 'examType', 'examId'].includes(key)) {
+    if (!editingId && ['academicYear', 'course', 'branch', 'semester', 'section', 'subject', 'subjectCode', 'examType', 'examId'].includes(key)) {
       setExamSchedule({ examId: '', rows: [], error: '', scopeKey: '' })
       setRosterMarks({})
       setRosterErrors({})
@@ -3075,13 +3127,15 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     setAssessment(current => ({
       ...current,
 
-      [key]: key === 'course' && matchedCourse
+      [key]: key === 'section' && matchedSectionOption
+        ? matchedSectionOption.label
+        : key === 'course' && matchedCourse
         ? entityLabel(matchedCourse, ['courseName', 'name', 'course', 'programName', 'title'])
         : key === 'branch' && matchedBranch
           ? entityLabel(matchedBranch, ['branchName', 'name', 'branch', 'title'])
           : value,
 
-      ...clearMarksAssessmentDependents(key),
+      ...(editingId ? {} : clearMarksAssessmentDependents(key)),
 
       ...(key === 'academicYear'
         ? {
@@ -3141,7 +3195,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
           subjectId: '',
         }
         : {}),
-      ...(key === 'section'
+      ...(key === 'section' && !editingId
         ? {
           sectionId: matchedSection?.sectionId || matchedSection?.id || '',
           registrationNumber: '',
@@ -3205,6 +3259,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
             matchedStudent.studentName ||
             '',
           studentId: matchedStudent.studentId || matchedStudent.id || '',
+          ...studentAcademicFields(matchedStudent, current),
         }
         : {}),
 
@@ -3223,6 +3278,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
               ?.rollNumber ||
             '',
           studentId: matchedStudent.studentId || matchedStudent.id || '',
+          ...studentAcademicFields(matchedStudent, current),
         }
         : {}),
       ...(key === 'section'
@@ -3231,7 +3287,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
             normalized(item.sectionName || item.name || item.label) === normalized(value),
           )?.sectionId || sections.find(item =>
             normalized(item.sectionName || item.name || item.label) === normalized(value),
-          )?.id || '',
+          )?.id || value || '',
         }
         : {}),
 
@@ -3531,7 +3587,53 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     }
     try {
       const detail = await marksApi.get(row.markId || row.id)
-      const record = toEntryRow(detail)
+      const record = { ...row, ...toEntryRow(detail) }
+      Object.assign(record, markAcademicFields(record, recordExams.get(String(record.examId)), recordAcademicLookups))
+      let schedule = null
+      try {
+        const scheduleResponse = await listScopedRecords(`exams/${record.examId}/schedules`, {
+          collegeId: selectedCollegeId,
+        })
+        const schedules = Array.isArray(scheduleResponse)
+          ? scheduleResponse
+          : scheduleResponse?.items || scheduleResponse?.data || []
+        schedule = schedules.find(item =>
+          String(item.examId ?? item.examinationId) === String(record.examId)
+          && String(item.subjectId) === String(record.subjectId)
+          && (!record.sectionId || !item.sectionId || String(item.sectionId) === String(record.sectionId))
+        ) || schedules[0] || null
+      } catch {
+        // The marks record remains usable when the optional schedule lookup is unavailable.
+      }
+      const studentProfile = students.find(student => String(
+        student.studentId ?? student.StudentId ?? student.student_id ?? student.id
+      ) === String(record.studentId))
+        || sectionEligibleStudents.find(student => String(student.studentId ?? student.id) === String(record.studentId))
+      const matchedExam = currentExamsList.find(exam => String(exam.examId) === String(record.examId))
+      const studentRegistration = studentProfile?.registrationNumber
+        || studentProfile?.studentCode
+        || studentProfile?.rollNumber
+        || studentProfile?.academic?.registrationNumber
+        || studentProfile?.academic?.rollNumber
+        || record.studentCode
+        || ''
+      const facultyAllocation = facultyAllocations.find(item => {
+        const allocationSubjectId = item.subjectId ?? item.SubjectId ?? item.subject?.subjectId ?? item.subject?.id
+        const allocationSubjectName = item.subjectName ?? item.SubjectName ?? item.subject?.subjectName ?? item.subject?.name
+        const sameSubject = (record.subjectId && String(allocationSubjectId) === String(record.subjectId))
+          || (allocationSubjectName && normalized(allocationSubjectName) === normalized(record.subjectName || record.subject))
+        const allocationSectionId = item.sectionId ?? item.SectionId ?? item.section?.sectionId ?? item.section?.id
+        return sameSubject && (!record.sectionId || String(allocationSectionId) === String(record.sectionId))
+      }) || facultyMembers.find(item =>
+        String(item.subjectId ?? item.subject?.subjectId ?? '') === String(record.subjectId)
+        && (!record.sectionId || String(item.sectionId ?? item.section?.sectionId ?? '') === String(record.sectionId))
+      )
+      const resolvedSection = sections.find(section =>
+        String(section.sectionId ?? section.id ?? '') === String(record.sectionId)
+        || String(section.sectionId ?? section.id ?? '') === String(schedule?.sectionId)
+        || normalized(entityLabel(section, ['sectionName', 'name', 'section', 'code'])) === normalized(record.sectionName || schedule?.sectionName || row.section)
+      )
+      const resolvedSectionId = record.sectionId || studentProfile?.sectionId || facultyAllocation?.sectionId || facultyAllocation?.SectionId || facultyAllocation?.section?.sectionId || facultyAllocation?.section?.id || resolvedSection?.sectionId || resolvedSection?.id || schedule?.sectionId || ''
       setEditingId(row.id)
       setModalError('')
       setFieldErrors({})
@@ -3541,9 +3643,19 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
         examId: String(record.examId || ''),
         studentId: record.studentId,
         subjectId: record.subjectId,
-        sectionId: record.sectionId,
-        registrationNumber: record.studentCode || record.registrationNumber || '',
-        studentName: record.studentName || '',
+        sectionId: resolvedSectionId || schedule?.sectionId || '',
+        registrationNumber: studentRegistration,
+        studentName: record.studentName || studentProfile?.fullName || studentProfile?.name || '',
+        section: record.sectionName || schedule?.sectionName || studentProfile?.sectionName || studentProfile?.section || row.section || resolvedSection?.sectionName || resolvedSection?.name || facultyAllocation?.sectionName || facultyAllocation?.section?.name || '',
+        sectionId: resolvedSectionId,
+        facultyName: record.facultyName || row.facultyName || facultyAllocation?.fullName || facultyAllocation?.facultyName || facultyAllocation?.name || '',
+        examType: record.examName || row.examType || matchedExam?.examName || matchedExam?.examTypeName || '',
+        assessmentType: record.assessmentType || assessmentTypeForExam(matchedExam, 'Internal'),
+        examDate: (() => {
+          const value = record.examDate || schedule?.examDate || schedule?.date || row.examDate || matchedExam?.examDate || matchedExam?.startDate || ''
+          return value ? `${String(value).slice(0, 10)}T${String(value).includes('T') ? String(value).slice(11, 16) : '00:00'}` : ''
+        })(),
+        passingMarks: record.passingMarks ?? row.passingMarks ?? matchedExam?.passingMarks ?? '',
         subject:
           record.subject ||
           record.subjectName ||
@@ -3551,6 +3663,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
         subjectCode: record.subjectCode || '',
         maximumMarks: record.maxMarks ?? record.maximumMarks ?? '',
         studentMarks: record.marksObtained ?? record.studentMarks ?? '',
+        ...studentAcademicFields(studentProfile || record, record),
       })
       setActiveSuggestion('')
       setShowAddForm(true)
@@ -3799,7 +3912,6 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                         : 'Confirm'}
                     </button>
                   </>}><form id="marks-assessment-form" className="marks-entry-form" noValidate onSubmit={submitAssessment}>
-                  <p className="campus-notice">Missing marks remain blank. This marks API does not support recording absence; absence values are shown only when returned in examination results.</p>
                   {modalError && (
                     <div className="marks-modal-error-banner" role="alert">
                       <FiAlertCircle className="marks-modal-error-icon" />
@@ -4021,21 +4133,19 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                                   <ProjectSelect
                                     aria-label={label}
                                     value={
-                                      key === 'course'
+                                      key === 'section'
+                                        ? assessment.section || ''
+                                        : key === 'course'
                                         ? assessment.courseId || selectedCourse?.courseId || selectedCourse?.id || fieldValue || ''
                                         : key === 'branch'
                                           ? assessment.branchId || selectedBranch?.branchId || selectedBranch?.id || fieldValue || ''
                                           : key === 'examType'
-                                            ? currentExamsList.find(exam => String(exam.examId) === String(assessment.examId))?.examId || ''
+                                            ? currentExamsList.find(exam => String(exam.examId) === String(assessment.examId))?.examId || assessment.examId || ''
                                           : fieldValue ?? ''
                                     }
                                     onChange={event => updateAssessment(key, event.target.value)}
                                     disabled={['registrationNumber', 'studentName'].includes(key) && (
-                                      !assessment.sectionId
-                                      || sectionStudentsLoading
-                                      || sectionStudentsLoadedFor !== String(assessment.sectionId)
-                                      || Boolean(sectionStudentsError)
-                                      || sectionEligibleStudents.length === 0
+                                      students.length === 0
                                     )}
                                   >
                                     <option value="">
@@ -4051,6 +4161,12 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                                                 : `Select ${label.toLowerCase()}`
                                         : `Select ${label.toLowerCase()}`}
                                     </option>
+                                    {key === 'section' && assessment.section && !(formSelectOptions[key] || []).some(option => String(option.label) === String(assessment.section)) && (
+                                      <option value={assessment.section || String(assessment.sectionId)}>{assessment.section || 'Saved section'}</option>
+                                    )}
+                                    {key === 'examType' && assessment.examId && !(formSelectOptions[key] || []).some(option => String(option.value) === String(assessment.examId)) && (
+                                      <option value={assessment.examId}>{assessment.examType || 'Saved examination'}</option>
+                                    )}
                                     {(formSelectOptions[key] || []).map(option => (
                                       <option key={`${key}-${option.value}`} value={option.value} label={option.label} disabled={option.disabled}>
                                         {option.label}

@@ -1,19 +1,20 @@
 import './CampusServiceUI.css'
 
-export function CampusServiceHeader({ title, icon: Icon, metrics, actions }) {
+export function CampusServiceHeader({ title, icon: Icon, metrics = [], actions, children }) {
   return <header className="campus-service-header">
     <div className="campus-service-heading">
       <span className="campus-service-heading__icon"><Icon aria-hidden="true" /></span>
       <h1>{title}</h1>
     </div>
     {actions && <div className="campus-service-heading__actions">{actions}</div>}
-    <dl className="campus-service-metrics" aria-label="Summary">
+    {metrics.length > 0 && <dl className="campus-service-metrics" aria-label="Summary">
       {metrics.map(([label, value, MetricIcon]) => <div key={label}>
         <span className="campus-service-metrics__icon"><MetricIcon aria-hidden="true" /></span>
         <dt>{label}</dt>
         <dd>{value}</dd>
       </div>)}
-    </dl>
+    </dl>}
+    {children}
   </header>
 }
 

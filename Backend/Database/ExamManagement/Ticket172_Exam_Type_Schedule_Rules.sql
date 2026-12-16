@@ -101,6 +101,8 @@ CREATE TABLE IF NOT EXISTS exam_schedules (
     exam_date DATE NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
+    maximum_marks DECIMAL(10,2) NOT NULL DEFAULT 100,
+    passing_marks DECIMAL(10,2) NOT NULL DEFAULT 40,
     reporting_time TIME NULL,
     instructions VARCHAR(1000) NULL,
     status TINYINT NOT NULL DEFAULT 1,

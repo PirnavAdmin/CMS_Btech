@@ -20,6 +20,8 @@ export function assessmentOptions(response, assignment) {
     branchId: row.branchId ?? row.BranchId ?? row.branch_id,
     subjectId: row.subjectId ?? row.SubjectId ?? row.subject_id,
     sectionId: row.sectionId ?? row.SectionId ?? row.section_id,
+    maximumMarks: row.maximumMarks ?? row.maxMarks ?? row.MaximumMarks ?? row.max_marks,
+    passingMarks: row.passingMarks ?? row.minimumPassingMarks ?? row.PassingMarks ?? row.passing_marks,
   })).filter(row => positive(row.examId) && ['academicYearId', 'semesterId', 'branchId', 'subjectId', 'sectionId'].every(key => !row[key] || !assignment[key] || same(row[key], assignment[key])))
     .map(row => ({ ...row, examName: row.examName || `Examination ${row.examId}` }))
 }

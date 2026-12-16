@@ -115,12 +115,16 @@ function StudentSyllabusDashboard() {
       if (!latest) return []
       const documents = value(latest.record, 'documents', 'files')
       if (!Array.isArray(documents)) return []
-      const files = new Map()
+      let latestFile
       for (const document of documents) {
         const documentId = String(value(document, 'documentId', 'id', 'fileId'))
-        if (documentId && !files.has(documentId)) files.set(documentId, { id: documentId, document, record: latest.record })
+        if (!documentId) continue
+        const uploadedAt = Date.parse(value(document, 'createdAt', 'updatedAt')) || 0
+        if (latestFile && (latestFile.uploadedAt > uploadedAt ||
+            (latestFile.uploadedAt === uploadedAt && latestFile.id.localeCompare(documentId, 'en', { numeric: true }) >= 0))) continue
+        latestFile = { id: documentId, document, record: latest.record, uploadedAt }
       }
-      return files.size ? [{ id, subject, files: [...files.values()], publishedAt: latest.publishedAt }] : []
+      return latestFile ? [{ id, subject, files: [latestFile], publishedAt: latest.publishedAt }] : []
     }).sort((a, b) => b.publishedAt - a.publishedAt)
   }, [subjects, state.syllabi, state.scope])
 
