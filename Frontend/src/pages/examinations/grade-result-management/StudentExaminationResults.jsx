@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import DashboardLayout from '../../../layouts/DashboardLayout'
 import PageHeader from '../../../components/PageHeader'
 import ViewDialog from '../../../components/ViewDialog'
@@ -6,6 +7,7 @@ import { useAcademic } from '../../../context/AcademicContext'
 import { FiAward, FiDownload, FiFileText, FiInfo, FiPrinter, FiSearch, FiUser } from 'react-icons/fi'
 import { list, loadGradePolicy, loadResultCandidates, loadResultExaminations, reviewExamResult } from '../../../services/scopedModulesService'
 import { printEntityDetails } from '../../../utils/exportUtils'
+import { marksApi } from '../../../api/apiEndpoints'
 import './StudentExaminationResults.css'
 
 const idOf = row => row?.studentId ?? row?.id
@@ -13,12 +15,23 @@ const studentNameOf = row => row?.fullName || row?.studentName || row?.personal?
 const rollOf = row => row?.rollNumber || row?.academic?.rollNumber || row?.registrationNumber || row?.studentCode || row?.admission?.admissionNumber || ''
 const nullableValue = value => value === 0 ? '0' : value == null || value === '' ? '—' : value
 const textOf = value => typeof value === 'object' && value !== null ? value.name || value.label || value.semesterName || value.branchName || '' : value || ''
+const linkedId = value => /^[1-9]\d*$/.test(value || '') ? value : ''
+const studentLabel = student => `${studentNameOf(student)}${rollOf(student) ? ` · ${rollOf(student)}` : ''}`
 
 export default function StudentExaminationResults() {
   const academic = useAcademic()
+  const [params] = useSearchParams()
+  const linkedExamId = linkedId(params.get('examId'))
+  const linkedStudentId = linkedId(params.get('studentId'))
+  const linkKey = `${linkedExamId}:${linkedStudentId}`
   const resultCardRef = useRef(null)
   const [students, setStudents] = useState([])
   const [exams, setExams] = useState([])
+  const [studentDirectoryKey, setStudentDirectoryKey] = useState('')
+  const [examDirectoryKey, setExamDirectoryKey] = useState('')
+  const [ignoredLink, setIgnoredLink] = useState('')
+  const [approvedReport, setApprovedReport] = useState(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
   const [yearId, setYearId] = useState(String(academic.selectedAcademicYearId || ''))
   const [examId, setExamId] = useState('')
   const [studentQuery, setStudentQuery] = useState('')
@@ -38,21 +51,27 @@ export default function StudentExaminationResults() {
   const [gradePolicy, setGradePolicy] = useState(null)
 
   const scope = { collegeId: academic.selectedCollegeId, academicYearId: yearId }
+  const collegeKey = String(academic.selectedCollegeId || '')
+  const examScopeKey = `${collegeKey}:${yearId}`
   const selectedExam = exams.find(row => String(row.examId) === String(examId)) || null
   const suggestions = useMemo(() => {
     const query = studentQuery.trim().toLowerCase()
-    if (!query || selectedStudent && `${studentNameOf(selectedStudent)} ${rollOf(selectedStudent)}`.toLowerCase() === query) return []
+    if (!query || (selectedStudent && studentLabel(selectedStudent).toLowerCase() === query)) return []
     return students.filter(student => `${studentNameOf(student)} ${rollOf(student)}`.toLowerCase().includes(query)).slice(0, 8)
   }, [students, studentQuery, selectedStudent])
 
   useEffect(() => {
     setYearId(String(academic.selectedAcademicYearId || ''))
     setResultRecord(null)
+    setApprovedReport(null)
+    setPreviewLoading(false)
+    setError('')
     setExamId('')
   }, [academic.selectedAcademicYearId, academic.selectedCollegeId])
 
   useEffect(() => {
     let current = true
+    setStudentDirectoryKey('')
     if (academic.loading || !academic.selectedCollegeId) {
       setStudents([])
       return undefined
@@ -65,6 +84,7 @@ export default function StudentExaminationResults() {
         setStudents(rows.filter(row => String(row.collegeId ?? row.academic?.collegeId ?? row.admission?.collegeId) === String(academic.selectedCollegeId))
           .filter(row => Number(idOf(row)) > 0)
           .sort((left, right) => studentNameOf(left).localeCompare(studentNameOf(right))))
+        setStudentDirectoryKey(String(academic.selectedCollegeId))
       })
       .catch(reason => { if (current) setStudentError(reason.message || 'Unable to load students.') })
       .finally(() => { if (current) setStudentsLoading(false) })
@@ -73,6 +93,7 @@ export default function StudentExaminationResults() {
 
   useEffect(() => {
     let current = true
+    setExamDirectoryKey('')
     setResultRecord(null)
     setExamId('')
     if (!academic.selectedCollegeId || !yearId) {
@@ -83,15 +104,63 @@ export default function StudentExaminationResults() {
     setExamsLoading(true)
     setExamError('')
     loadResultExaminations(scope)
-      .then(rows => { if (current) setExams(rows) })
+      .then(rows => {
+        if (!current) return
+        setExams(rows)
+        setExamDirectoryKey(`${academic.selectedCollegeId}:${yearId}`)
+      })
       .catch(reason => { if (current) { setExams([]); setExamError(reason.message || 'Unable to load examinations.') } })
       .finally(() => { if (current) setExamsLoading(false) })
     return () => { current = false }
   }, [academic.selectedCollegeId, yearId])
 
-  const chooseStudent = student => {
+  useEffect(() => {
+    if (!linkedExamId || ignoredLink === linkKey || examDirectoryKey !== examScopeKey ||
+      (linkedStudentId && studentDirectoryKey !== collegeKey)) return
+
+    setError('')
+    setResultRecord(null)
+    setApprovedReport(null)
+    setPreviewLoading(false)
+    setExamId('')
+    setSelectedStudent(null)
+    setStudentQuery('')
+    const exam = exams.find(row => String(row.examId) === linkedExamId)
+    if (!exam) { setError('The linked examination is unavailable for the selected college and academic year.'); return }
+    setExamId(linkedExamId)
+    if (!linkedStudentId) return
+
+    const student = students.find(row => String(idOf(row)) === linkedStudentId)
+    if (!student) { setError('The linked student is unavailable in the selected college.'); return }
     setSelectedStudent(student)
-    setStudentQuery(`${studentNameOf(student)}${rollOf(student) ? ` · ${rollOf(student)}` : ''}`)
+    setStudentQuery(studentLabel(student))
+    setShowSuggestions(false)
+    setPreviewLoading(true)
+    let active = true
+    marksApi.studentReport({ examId: linkedExamId, studentId: linkedStudentId })
+      .then(report => {
+        if (!active) return
+        if (String(report?.examId) !== linkedExamId || String(report?.studentId) !== linkedStudentId || !Array.isArray(report.subjects) || !report.subjects.length) {
+          setError('No approved marks were found for this student and examination.')
+          return
+        }
+        setApprovedReport(report)
+      })
+      .catch(reason => { if (active) setError(reason.message || 'Unable to load approved marks.') })
+      .finally(() => { if (active) setPreviewLoading(false) })
+    return () => { active = false }
+  }, [collegeKey, examDirectoryKey, examScopeKey, exams, ignoredLink, linkedExamId, linkedStudentId, linkKey, studentDirectoryKey, students])
+
+  const clearLinkedPreview = () => {
+    setIgnoredLink(linkKey)
+    setApprovedReport(null)
+    setPreviewLoading(false)
+  }
+
+  const chooseStudent = student => {
+    clearLinkedPreview()
+    setSelectedStudent(student)
+    setStudentQuery(studentLabel(student))
     setShowSuggestions(false)
     setResultRecord(null)
     setError('')
@@ -163,21 +232,37 @@ export default function StudentExaminationResults() {
       <section className="ser-search-card" aria-labelledby="ser-search-title">
         <div className="ser-search-heading"><span className="ser-search-icon"><FiSearch aria-hidden="true" /></span><div><h2 id="ser-search-title">Find a student result</h2><p>Choose the student and examination to view the official result record.</p></div></div>
         <form className="ser-search-form" onSubmit={searchResult}>
-          <label className="ser-search-field ser-student-field"><span>Student Name / Roll Number</span><input role="combobox" aria-autocomplete="list" aria-expanded={Boolean(showSuggestions && suggestions.length)} aria-controls="ser-student-suggestions" aria-label="Student Name or Roll Number" autoComplete="off" placeholder="Search by name or roll number" value={studentQuery} onFocus={() => setShowSuggestions(true)} onChange={event => { setStudentQuery(event.target.value); setSelectedStudent(null); setResultRecord(null); setShowSuggestions(true); setError('') }} />
+          <label className="ser-search-field ser-student-field"><span>Student Name / Roll Number</span><input role="combobox" aria-autocomplete="list" aria-expanded={Boolean(showSuggestions && suggestions.length)} aria-controls="ser-student-suggestions" aria-label="Student Name or Roll Number" autoComplete="off" placeholder="Search by name or roll number" value={studentQuery} onFocus={() => setShowSuggestions(true)} onChange={event => { clearLinkedPreview(); setStudentQuery(event.target.value); setSelectedStudent(null); setResultRecord(null); setShowSuggestions(true); setError('') }} />
             {showSuggestions && suggestions.length > 0 && <div className="ser-suggestions" id="ser-student-suggestions" role="listbox">{suggestions.map(item => <button key={idOf(item)} type="button" role="option" aria-selected={String(idOf(item)) === String(idOf(selectedStudent))} onMouseDown={event => event.preventDefault()} onClick={() => chooseStudent(item)}><span><strong>{studentNameOf(item)}</strong><small>{rollOf(item) || 'No roll number'}</small></span><FiUser aria-hidden="true" /></button>)}</div>}
             {studentQuery && !selectedStudent && !studentsLoading && showSuggestions && !suggestions.length && <div className="ser-suggestions ser-no-suggestions" role="status">No matching student found.</div>}
           </label>
-          <label className="ser-search-field"><span>Academic Year</span><select value={yearId} onChange={event => { setYearId(event.target.value); setResultRecord(null); setError('') }} disabled={!academic.academicYears?.length}><option value="">Select academic year</option>{academic.academicYears?.map(row => <option key={row.id ?? row.academicYearId} value={row.id ?? row.academicYearId}>{row.name || row.academicYearName || row.yearName}</option>)}</select></label>
-          <label className="ser-search-field"><span>Examination</span><select value={examId} onChange={event => { setExamId(event.target.value); setResultRecord(null); setError('') }} disabled={examsLoading || !exams.length}><option value="">{examsLoading ? 'Loading examinations…' : 'Select examination'}</option>{exams.map(row => <option key={row.examId} value={row.examId}>{row.examName}</option>)}</select></label>
-          <button className="ser-primary-button" type="submit" disabled={searching || studentsLoading || examsLoading || !selectedStudent || !selectedExam}><FiSearch aria-hidden="true" />{searching ? 'Searching…' : 'Search'}</button>
+          <label className="ser-search-field"><span>Academic Year</span><select value={yearId} onChange={event => { clearLinkedPreview(); setYearId(event.target.value); setResultRecord(null); setError('') }} disabled={!academic.academicYears?.length}><option value="">Select academic year</option>{academic.academicYears?.map(row => <option key={row.id ?? row.academicYearId} value={row.id ?? row.academicYearId}>{row.name || row.academicYearName || row.yearName}</option>)}</select></label>
+          <label className="ser-search-field"><span>Examination</span><select value={examId} onChange={event => { clearLinkedPreview(); setExamId(event.target.value); setResultRecord(null); setError('') }} disabled={examsLoading || !exams.length}><option value="">{examsLoading ? 'Loading examinations…' : 'Select examination'}</option>{exams.map(row => <option key={row.examId} value={row.examId}>{row.examName}</option>)}</select></label>
+          <button className="ser-primary-button" type="submit" disabled={searching || previewLoading || studentsLoading || examsLoading || !selectedStudent || !selectedExam}><FiSearch aria-hidden="true" />{searching ? 'Loading result…' : approvedReport ? 'Calculate result' : 'Search'}</button>
         </form>
         {(studentError || examError) && <p className="ser-error" role="alert">{studentError || examError}</p>}
         {studentsLoading && <p className="ser-loading" role="status">Loading student directory…</p>}
       </section>
 
       {error && <p className="ser-error" role="alert">{error}</p>}
+      {previewLoading && <div className="ser-loading-card" role="status"><span className="ser-spinner" />Loading approved marks…</div>}
       {searching && <div className="ser-loading-card" role="status"><span className="ser-spinner" />Loading official result and validation…</div>}
-      {!resultRecord && !searching && <section className="ser-empty" aria-live="polite"><span><FiFileText aria-hidden="true" /></span><h2>Student results appear here</h2><p>Search by student name or roll number, choose an academic year and examination, then select Search.</p></section>}
+      {!resultRecord && !approvedReport && !previewLoading && !searching && !error && <section className="ser-empty" aria-live="polite"><span><FiFileText aria-hidden="true" /></span><h2>Student results appear here</h2><p>Search by student name or roll number, choose an academic year and examination, then select Search.</p></section>}
+
+      {approvedReport && !resultRecord && <section className="ser-result-card" aria-labelledby="ser-approved-heading">
+        <header className="ser-result-header"><div><span className="ser-kicker">APPROVED MARKS</span><h2 id="ser-approved-heading">{studentNameOf(selectedStudent)}</h2><p>{rollOf(selectedStudent)} · {selectedExam?.examName}</p></div></header>
+        <section className="ser-subject-section" aria-label="Approved subject marks">
+          <div className="ser-section-title"><p>Calculate the result to view the official grades and GPA.</p></div>
+          <div className="ser-table-wrap"><table className="ser-table">
+            <thead><tr><th scope="col">Subject</th><th scope="col">Subject Code</th><th scope="col">Marks</th><th scope="col">Percentage</th></tr></thead>
+            <tbody>{approvedReport.subjects.map((subject, index) => <tr key={`${subject.subjectId ?? subject.subjectCode}-${index}`}>
+              <td data-label="Subject">{nullableValue(subject.subjectName)}</td><td data-label="Subject Code">{nullableValue(subject.subjectCode)}</td>
+              <td data-label="Marks">{nullableValue(subject.marksObtained)} / {nullableValue(subject.maxMarks)}</td>
+              <td data-label="Percentage">{subject.percentage == null ? '—' : `${subject.percentage}%`}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </section>
+      </section>}
 
       {resultRecord && <section className="ser-result-card" ref={resultCardRef} aria-labelledby="ser-result-heading">
         <header className="ser-result-header"><div><span className="ser-kicker">OFFICIAL EXAMINATION RESULT</span><h2 id="ser-result-heading">{studentNameOf(student) || 'Student Result'}</h2><p>{rollOf(student) || 'Roll number unavailable'} <span>·</span> {exam.examName}</p></div><button type="button" className="ser-grade-scale-button" onClick={openGradeScale}><FiInfo aria-hidden="true" />Grade scale</button></header>

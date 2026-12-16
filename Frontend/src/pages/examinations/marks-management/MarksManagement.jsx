@@ -30,6 +30,7 @@ import { fetchExamTypes as collegeApiImports_fetchExamTypes } from '../../../aut
 import './MarksManagement.css'
 
 const UploadMarksIcon = fiImports_FiUploadCloud
+const ReviewResultsIcon = fiImports_FiEye
 const MarksLink = react_router_domImports_Link
 const EMPTY_EXAM_LIST = Object.freeze([])
 const OUTSIDE_SCOPE_EXAM_MESSAGE = 'The selected examination is not valid for your authorized college. Please select a valid examination.'
@@ -41,9 +42,14 @@ function marksHandoffPath(path, examId, studentId) {
   return `${path}?${query}`
 }
 
-function ReviewResultLink({ examId, studentId }) {
+function ReviewResultLink({ examId, studentId, iconOnly = false }) {
   const to = marksHandoffPath('/results', examId, studentId)
   if (!to) return null
+  if (iconOnly) {
+    return <MarksLink className="table-action-btn marks-entry-row-action" to={to} aria-label="Review results" title="Review results">
+      <ReviewResultsIcon aria-hidden="true" />
+    </MarksLink>
+  }
   return <MarksLink className="erp-btn erp-btn--secondary" to={to}>Review results</MarksLink>
 }
 
@@ -4639,7 +4645,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
 
                       <td className="marks-entry-actions-cell">
                         <div className="table-actions-group marks-entry-row-actions">
-                          {canReviewResults && String(row.workflowStatus).toUpperCase() === 'APPROVED' && <ReviewResultLink examId={row.examId} studentId={row.studentId} />}
+                          {canReviewResults && String(row.workflowStatus).toUpperCase() === 'APPROVED' && <ReviewResultLink examId={row.examId} studentId={row.studentId} iconOnly />}
                           {canManageMark && (
                             <>
                               <button
