@@ -1,4 +1,4 @@
-import { isSectionAssignmentPending, sectionPendingTitle, sectionPendingDetail } from './studentAcademicStatus.js'
+import { sectionAssignmentNotice } from './studentAcademicStatus.js'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiArrowRight, FiAward, FiBarChart2, FiBookOpen, FiCalendar, FiDownload, FiSearch, FiUser } from 'react-icons/fi'
@@ -104,7 +104,7 @@ export default function MyAcademics() {
       })
       .catch(error => {
         if (!active) return
-        const sectionPending = isSectionAssignmentPending(error)
+        const sectionPending = sectionAssignmentNotice(error)
         setSubjects({ loading: false, rows: [], semesterName: '', sectionPending, error: sectionPending ? '' : subjectErrorMessage(error) })
       })
     return () => { active = false }
@@ -236,7 +236,7 @@ export default function MyAcademics() {
           <button type="button" disabled={!visibleSubjects.length} onClick={() => downloadSubjects(visibleSubjects)}><FiDownload aria-hidden="true" /> Download List</button>
         </div>
       </header>
-      {subjects.sectionPending && <div role="status" className="my-academics-empty"><strong>{sectionPendingTitle}</strong><p>{sectionPendingDetail}</p></div>}
+      {subjects.sectionPending && <div role="status" className="my-academics-empty"><strong>{subjects.sectionPending.title}</strong><p>{subjects.sectionPending.detail}</p></div>}
       {subjects.error && <div role="alert" className="my-academics-alert">{subjects.error} <button type="button" onClick={() => setSubjectRetry(value => value + 1)}>Retry</button></div>}
       {!viewingAnotherSemester && internalMarks.error && <p role="status">{internalMarks.error}</p>}
       {alternate?.error && <div role="alert" className="my-academics-alert">
@@ -297,4 +297,3 @@ export default function MyAcademics() {
     </div>
   </main>
 }
-

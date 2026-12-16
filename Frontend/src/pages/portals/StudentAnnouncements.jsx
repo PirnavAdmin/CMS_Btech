@@ -4,6 +4,7 @@ import { FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiDownload, FiEye, FiFil
 import { ANNOUNCEMENT_READ_CHANGED, API_BASE_URL, announcementsApi, authenticatedRequest, studentAnnouncementsApi, studentExaminationApi } from '../../api/apiEndpoints'
 import AnnouncementPrintDocuments from '../../components/AnnouncementPrintDocuments'
 import AnnouncementPdfDownload from '../../components/AnnouncementPdfDownload'
+import { examTime, upcomingExamNotices } from '../../utils/studentExamNotices.js'
 import './student-announcements.css'
 
 const TABS = [['all', 'All Announcements'], ['holiday', 'Holidays'], ['important', 'Important'], ['academic', 'Academic'], ['examination', 'Examinations'], ['events', 'Events'], ['general', 'General']]
@@ -41,36 +42,7 @@ const eventRow = row => ({
 })
 const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
 const dateTimeFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })
-const examTime = value => /^\d{1,2}:\d{2}/.exec(String(value ?? ''))?.[0].padStart(5, '0') || ''
 const examTimeRange = (start, end) => [examTime(start), examTime(end)].filter(Boolean).join(' – ')
-
-function upcomingExamNotices(rows, now = Date.now()) {
-  const notices = new Map()
-  for (const row of rows) {
-    const id = row.examScheduleId
-    const day = String(row.examDate ?? '').slice(0, 10)
-    if (id == null || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
-    const status = norm(String(row.statusValue ?? row.status ?? ''))
-    if (status && !['1', 'true', 'active', 'scheduled', 'published', 'upcoming'].includes(status)) continue
-    const startTime = examTime(row.startTime)
-    const endTime = examTime(row.endTime)
-    const startsAt = dateTime(`${day}T${startTime || '00:00'}:00+05:30`)
-    const endsAt = dateTime(`${day}T${endTime || '23:59'}:00+05:30`)
-    if (startsAt == null || endsAt == null || endsAt <= now) continue
-
-    notices.set(String(id), {
-      ...row,
-      source: 'exam-schedule',
-      title: [row.examName || 'Exam scheduled', row.subjectName || row.subjectCode].filter(Boolean).join(' · '),
-      description: row.instructions || row.examDescription || '',
-      categoryName: 'Examination',
-      status: 'active',
-      startsAt,
-      validTill: new Date(endsAt).toISOString(),
-    })
-  }
-  return [...notices.values()].sort((a, b) => a.startsAt - b.startsAt)
-}
 
 const optionalNoticeFeedUnavailable = error =>
   error?.status === 404 || (error?.status === 403 &&
@@ -289,13 +261,14 @@ export default function StudentAnnouncements() {
     {state.loading ? <div className="sa-state" role="status">Loading announcements…</div> : state.error && !state.rows.length ? <div className="sa-state sa-state--error" role="alert"><span>{state.error}</span><button className="sa-button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : <>
       {state.error && <div className="sa-state sa-state--error" role="alert"><span>{state.error}</span><button className="sa-button" onClick={() => setRetry(value => value + 1)}>Retry</button></div>}
       <section className="sa-table-card"><div className="sa-table-scroll"><table>
-        <thead><tr>{['Title', 'Category', 'Priority', 'Date', 'Valid Till', 'Status', 'Action'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <thead><tr>{['#', 'Title', 'Category', 'Priority', 'Date', 'Valid Till', 'Status', 'Action'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{visible.map((row, index) => {
           const Icon = categoryIcon(row._category)
           const [dateType, date] = primaryDate(row)
           const expires = endDate(row)
           const rowKey = row.source === 'exam-schedule' ? `exam-${row.examScheduleId}` : row.source === 'event' ? `event-${row.eventId}` : row.announcementId ?? row.id ?? index
           return <tr key={rowKey}>
+            <td>{(currentPage - 1) * pageSize + index + 1}</td>
             <td className="sa-title">{title(row)}</td>
             <td><Badge type="category" tone={row._category} value={<><Icon />{category(row)}</>} /></td>
             <td>{priority(row) ? <Badge type="priority" value={priority(row)} /> : <span className="sa-muted">Not set</span>}</td>

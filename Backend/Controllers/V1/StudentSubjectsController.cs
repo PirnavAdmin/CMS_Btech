@@ -213,12 +213,37 @@ public sealed class StudentSubjectsController(
                 """, new { StudentId = studentId, CollegeId = collegeId }, transaction, cancellationToken: cancellationToken));
 
             if (semester?.SemesterId is null || semester.CourseId is null || semester.BranchId is null)
+            {
+                var promotedSemester = await connection.ExecuteScalarAsync<int?>(new CommandDefinition("""
+                    SELECT CASE WHEN p.to_semester > p.from_semester AND p.is_final = 0
+                                    AND COALESCE(p.promotion_type, '') NOT IN ('GRADUATION', 'ELIGIBILITY_REVIEW')
+                                THEN p.to_semester END
+                    FROM student_promotions p
+                    JOIN students st ON st.student_id = p.student_id AND st.college_id = @CollegeId
+                      AND st.academic_year_id = p.to_academic_year_id
+                      AND st.branch_id = COALESCE(p.to_branch_id, p.from_branch_id)
+                    WHERE p.student_id = @StudentId AND (p.college_id = @CollegeId OR p.college_id IS NULL)
+                      AND p.promotion_status = 'APPROVED' AND p.is_active = 1 AND p.deleted_at IS NULL
+                      AND (p.effective_date IS NULL OR p.effective_date <= UTC_TIMESTAMP())
+                    ORDER BY p.promotion_id DESC
+                    LIMIT 1
+                    """, new { StudentId = studentId, CollegeId = collegeId }, transaction, cancellationToken: cancellationToken));
+
+                if (promotedSemester is > 0)
+                    return Conflict(new
+                    {
+                        success = false,
+                        code = "PROMOTED_SECTION_ASSIGNMENT_REQUIRED",
+                        message = $"Congratulations! You have been promoted to Semester {promotedSemester.Value}."
+                    });
+
                 return Conflict(new
                 {
                     success = false,
                     code = "ACADEMIC_ASSIGNMENT_REQUIRED",
                     message = "No active section with a valid semester is assigned to your student record. Contact your college administrator."
                 });
+            }
 
             var response = await read(connection, transaction, studentId, collegeId, semester);
             await transaction.CommitAsync(cancellationToken);

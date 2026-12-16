@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FiCalendar, FiCheckCircle, FiEye, FiSearch, FiTrendingUp, FiXCircle } from 'react-icons/fi'
-import { profileApi, studentAttendanceApi } from '../../api/apiEndpoints'
+import { profileApi } from '../../api/apiEndpoints'
+import { attendanceSectionPending, belongsToAttendanceTerm, loadStudentAttendanceTerm } from '../../utils/studentAttendanceTerm.js'
 import './student-attendance.css'
 
 const text = value => value == null || String(value).trim() === '' ? '—' : String(value)
@@ -50,7 +51,7 @@ export default function StudentAttendance() {
   const [tab, setTab] = useState('records')
   const [query, setQuery] = useState('')
   const [appliedQuery, setAppliedQuery] = useState('')
-  const [semester, setSemester] = useState('')
+  const [semester, setSemester] = useState('current')
   const [year, setYear] = useState('')
   const [subject, setSubject] = useState('')
   const [page, setPage] = useState(1)
@@ -59,21 +60,24 @@ export default function StudentAttendance() {
   useEffect(() => {
     let active = true
     setState(current => ({ ...current, loading: true, error: '' }))
-    Promise.all([profileApi.getProfile(), studentAttendanceApi.getMine()]).then(([profile, rows]) => {
-      if (!Array.isArray(rows)) throw new Error('The attendance service returned an invalid response.')
-      if (active) setState({ loading: false, profile, rows, error: '' })
+    Promise.all([profileApi.getProfile(), loadStudentAttendanceTerm()]).then(([profile, attendance]) => {
+      if (active) setState({ loading: false, profile, ...attendance, error: '' })
     }).catch(error => { if (active) setState({ loading: false, profile: null, rows: [], error: error.message || 'Unable to load your attendance.' }) })
     return () => { active = false }
   }, [retry])
 
   const summaries = useMemo(() => summarize(state.rows), [state.rows])
+  const semesterRows = semester === 'current'
+    ? summaries.filter(row => belongsToAttendanceTerm(row, state.academicScope))
+    : summaries.filter(row => !semester || String(row.semesterId) === semester)
+  const sectionPending = semester === 'current' && state.sectionPending
   const semesters = [...new Map(summaries.map(row => [String(row.semesterId), row.semester || `Semester ${row.semesterId}`])).entries()]
-  const years = [...new Map(summaries.map(row => [String(row.academicYearId), row.academicYear || String(row.academicYearId)])).entries()]
-  const subjects = [...new Map(summaries.map(row => [String(row.subjectId), { id: row.subjectId, label: `${row.subject} (${row.code})` }])).values()]
-  const filtered = summaries.filter(row => {
+  const years = [...new Map(semesterRows.map(row => [String(row.academicYearId), row.academicYear || String(row.academicYearId)])).entries()]
+  const subjects = [...new Map(semesterRows.map(row => [String(row.subjectId), { id: row.subjectId, label: `${row.subject} (${row.code})` }])).values()]
+  const filtered = semesterRows.filter(row => {
     const search = normalize(appliedQuery)
     const match = `${row.subject || ''} ${row.code || ''} ${row.faculty || ''}`.toLowerCase().includes(search)
-    return (!search || match) && (!semester || String(row.semesterId) === semester) && (!year || String(row.academicYearId) === year) && (!subject || String(row.subjectId) === subject)
+    return (!search || match) && (!year || String(row.academicYearId) === year) && (!subject || String(row.subjectId) === subject)
   })
   const totals = filtered.reduce((sum, row) => ({ total: sum.total + row.total, present: sum.present + row.attended, absent: sum.absent + row.absent }), { total: 0, present: 0, absent: 0 })
   const rate = totals.total ? `${(totals.present * 100 / totals.total).toFixed(2)}%` : null
@@ -82,7 +86,7 @@ export default function StudentAttendance() {
   const currentPage = Math.min(page, pageCount)
   const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const changeFilter = setter => event => { setter(event.target.value); setPage(1) }
-  const clear = () => { setQuery(''); setAppliedQuery(''); setSemester(''); setYear(''); setSubject(''); setPage(1) }
+  const clear = () => { setQuery(''); setAppliedQuery(''); setSemester('current'); setYear(''); setSubject(''); setPage(1) }
 
   return <main className="portal-page student-dashboard student-attendance-page">
     <header className="sat-heading"><span className="sat-heading-icon"><FiCheckCircle aria-hidden="true" /></span><div><h1>Attendance</h1><p>View your attendance records and subject-wise attendance details.</p></div></header>
@@ -96,7 +100,13 @@ export default function StudentAttendance() {
 
       <div className="sat-toolbar">
         <label className="sat-search"><FiSearch aria-hidden="true" /><span className="sat-sr-only">Search subject or faculty</span><input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { setAppliedQuery(query); setPage(1) } }} placeholder="Search by Subject or Faculty Name..." /></label>
-        <label><span className="sat-sr-only">Semester</span><select value={semester} onChange={changeFilter(setSemester)}><option value="">All Semesters</option>{semesters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+        <label><span className="sat-sr-only">Semester</span><select value={semester} onChange={event => {
+          setSemester(event.target.value); setYear(''); setSubject(''); setPage(1)
+        }}>
+          <option value="current">{state.academicScope?.semesterName ? `Current Semester · ${state.academicScope.semesterName}` : 'Current Semester'}</option>
+          <option value="">All Semesters (History)</option>
+          {semesters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select></label>
         <label><span className="sat-sr-only">Academic Year</span><select value={year} onChange={changeFilter(setYear)}><option value="">All Academic Years</option>{years.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         <label><span className="sat-sr-only">Subject</span><select value={subject} onChange={changeFilter(setSubject)}><option value="">All Subjects</option>{subjects.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
         <button className="sat-clear-button" type="button" onClick={clear}>Clear</button>
@@ -104,7 +114,11 @@ export default function StudentAttendance() {
 
       <nav className="sat-tabs" role="tablist" aria-label="Attendance views">{[['records', 'Attendance Records'], ['subjects', 'Subject-wise Attendance']].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setPage(1) }}><FiCalendar aria-hidden="true" />{label}</button>)}</nav>
 
-      {tab === 'records' ? <RecordsTable hasRecords={summaries.length > 0} rows={paginated} count={filtered.length} page={currentPage} pageCount={pageCount} onPage={setPage} onView={setSelected} /> : <SubjectAttendance hasRecords={summaries.length > 0} rows={paginated} count={filtered.length} page={currentPage} pageCount={pageCount} onPage={setPage} onView={setSelected} />}
+      {sectionPending ? <section className="sat-panel"><div className="sat-empty" role="status">
+        <strong>Section assignment pending</strong><span>{attendanceSectionPending}</span>
+      </div></section> : tab === 'records'
+        ? <RecordsTable hasRecords={semesterRows.length > 0} rows={paginated} count={filtered.length} page={currentPage} pageCount={pageCount} onPage={setPage} onView={setSelected} />
+        : <SubjectAttendance hasRecords={semesterRows.length > 0} rows={paginated} count={filtered.length} page={currentPage} pageCount={pageCount} onPage={setPage} onView={setSelected} />}
       <AttendanceChart rows={filtered} />
       <aside className="sat-notes"><span aria-hidden="true">i</span><div><strong>Important Notes</strong><ul><li>Attendance is updated regularly by faculty.</li><li>Contact your academic coordinator for attendance discrepancies.</li><li>Minimum attendance requirements apply according to college regulations.</li><li>Check your attendance regularly.</li></ul></div></aside>
     </>}
