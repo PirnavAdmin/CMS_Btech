@@ -95,3 +95,89 @@
   .campus-service-metrics__icon { display: none; }
   .campus-service-metrics :is(dt, dd) { grid-column: 1 / -1; }
 }
+
+/* Campus workspaces share the app palette, including controls from shared components. */
+#root :is(.campus-service--library, .campus-service--meetings, .campus-service--placement)
+  :is(button:not(.library-book-cover), .library-book-menu > summary, .campus-action-select) {
+  --campus-button-bg: var(--brand-solid);
+  --campus-button-ink: var(--text-on-brand);
+  --campus-button-border: var(--brand-solid);
+  --campus-button-hover: var(--brand-solid-hover);
+  --campus-button-active: var(--brand-solid-active);
+  color: var(--campus-button-ink);
+  background-color: var(--campus-button-bg);
+  background-image: none;
+  border-color: var(--campus-button-border);
+}
+
+#root :is(.campus-service--library, .campus-service--meetings, .campus-service--placement)
+  :is(button:not(.library-book-cover), .library-book-menu > summary, .campus-action-select):hover:not(:disabled) {
+  color: var(--campus-button-ink);
+  background-color: var(--campus-button-hover);
+  border-color: var(--campus-button-hover);
+}
+
+#root :is(.campus-service--library, .campus-service--meetings, .campus-service--placement)
+  :is(button:not(.library-book-cover), .library-book-menu > summary, .campus-action-select):active:not(:disabled) {
+  background-color: var(--campus-button-active);
+  border-color: var(--campus-button-active);
+}
+
+#root :is(.campus-service--library, .campus-service--meetings, .campus-service--placement)
+  :is(.campus-service-views button, .library-tabs button, .meetings-view button, button[aria-pressed], button[role="option"],
+      .meetings-record, .meetings-metric, .meetings-day, .meetings-agenda-item, .meetings-date-sort, .library-sort,
+      .searchable-select__trigger, .library-dashboard__quick button, .export-options button, .meetings-create-options button,
+      .library-book-menu-items button):not([aria-current="page"], [aria-pressed="true"], [aria-selected="true"]) {
+  --campus-button-bg: var(--brand-soft);
+  --campus-button-ink: var(--brand);
+  --campus-button-border: var(--cms-primary-border);
+  --campus-button-hover: color-mix(in srgb, var(--brand) 16%, var(--surface));
+  --campus-button-active: color-mix(in srgb, var(--brand) 24%, var(--surface));
+}
+
+#root .campus-service--meetings .meetings-day[aria-pressed="true"] {
+  --campus-button-bg: color-mix(in srgb, var(--brand) 24%, var(--surface));
+  --campus-button-ink: var(--brand);
+  --campus-button-border: var(--brand);
+  --campus-button-hover: var(--campus-button-bg);
+  --campus-button-active: var(--campus-button-bg);
+}
+
+#root :is(.campus-service--library, .campus-service--meetings, .campus-service--placement) button.is-danger {
+  --campus-button-bg: var(--danger-solid);
+  --campus-button-ink: var(--text-on-dark);
+  --campus-button-border: var(--danger-solid);
+  --campus-button-hover: var(--danger-solid-hover);
+  --campus-button-active: var(--danger-solid-hover);
+}
+
+#root :is(.campus-service--library, .campus-service--meetings, .campus-service--placement)
+  :is(.campus-service-views button svg, .meetings-create-options button svg, .meetings-metric__arrow, .searchable-select__trigger span) {
+  color: inherit;
+}
+
+#root :is(.campus-service--library, .campus-service--meetings)
+  :is(.library-dashboard__quick button > span, .meetings-metric__icon) {
+  color: var(--text-on-brand);
+  background: var(--brand-solid);
+}
+
+#root .campus-service--meetings .meetings-metric[aria-current] .meetings-metric__icon {
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+#root :is(.campus-service--meetings .meetings-metric[aria-current] .meetings-metric__text > span,
+  .campus-service--library button[role="option"][aria-selected="true"] .library-issue-picker__option-copy > *) {
+  color: inherit;
+}
+
+#root :is(.campus-service--meetings, .campus-service--placement) .campus-action-select option {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+#root .campus-service--library .library-book-cover:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
