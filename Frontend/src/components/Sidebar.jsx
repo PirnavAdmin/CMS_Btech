@@ -7,9 +7,10 @@ import SidebarNavigation from './navigation/SidebarNavigation.jsx'
 import { MODULE_REGISTRY } from '../config/moduleRegistry.js'
 import { adminWorkspaceForModule, groupAdminWorkspaces } from '../config/adminWorkspaces.js'
 import useSidebarAccess from '../hooks/useSidebarAccess.js'
-import { getUserRole, getAccessToken } from '../auth/auth'
+import { getUserRole, getAccessToken, getUserCollegeId } from '../auth/auth'
+import { profileApi } from '../api/apiEndpoints.js'
 import { ROLES } from '../auth/roles.js'
-import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../auth/collegeApi'
+import { fetchCollegeLogo, getCollegeById, getCollegeLogoUrl, isBackendCollegeLogo, unwrapCollegeRecord } from '../auth/collegeApi'
 import { collegeLogoValue } from '../utils/collegeLogo'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import { useAcademic } from '../context/AcademicContext'
@@ -31,6 +32,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
   const navigationRef = useRef(null)
   const { selectedCollegeId, selectedCollege, loading: collegeLoading = false, collegeAccess = null } = useAcademic()
   const [collegeBrandLogo, setCollegeBrandLogo] = useState('')
+  const [facultyBrandLogo, setFacultyBrandLogo] = useState('')
   const { status, access } = useSidebarAccess({ token: getAccessToken(), collegeId: selectedCollegeId, collegeLoading, providedAccess: collegeAccess })
   const platformMode = userRole === ROLES.SUPER_ADMIN && status === 'ready' && access?.isSuperAdmin === true
   const normalizedRole = String(userRole || '').toLowerCase().replace(/[\s-]+/g, '_')
@@ -38,6 +40,28 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
   const collegeName = selectedCollege?.collegeName || selectedCollege?.name || selectedCollege?.CollegeName || 'College'
   const collegeCode = selectedCollege?.collegeCode || selectedCollege?.code || selectedCollege?.CollegeCode || ''
   const collegeLogoUrl = getCollegeLogoUrl(selectedCollegeId, collegeLogoValue(selectedCollege), [collegeCode, collegeName])
+  useEffect(() => {
+    if (normalizedRole !== 'faculty') return undefined
+    let active = true
+    let objectUrl = ''
+    setFacultyBrandLogo('')
+    profileApi.getProfile().then(async profile => {
+      const collegeId = String(profile.collegeId || getUserCollegeId() || selectedCollegeId || '')
+      if (!collegeId || (getUserCollegeId() && profile.collegeId && String(profile.collegeId) !== String(getUserCollegeId()))) return
+      const branding = readCollegeBranding(collegeId, profile.collegeName || collegeName)
+      if (branding.logoDataUrl) {
+        if (active) setFacultyBrandLogo(branding.logoDataUrl)
+        return
+      }
+      const collegeRecord = unwrapCollegeRecord(await getCollegeById(collegeId))
+      const logoUrl = getCollegeLogoUrl(collegeId, collegeLogoValue(collegeRecord) || collegeLogoValue(profile), [collegeRecord?.code, collegeRecord?.collegeCode, collegeRecord?.name, collegeRecord?.collegeName, profile.collegeCode, profile.collegeName])
+      if (!logoUrl) return
+      const src = isBackendCollegeLogo(logoUrl) ? URL.createObjectURL(await fetchCollegeLogo(logoUrl)) : logoUrl
+      if (isBackendCollegeLogo(logoUrl)) objectUrl = src
+      if (active) setFacultyBrandLogo(src)
+    }).catch(() => {})
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [normalizedRole, selectedCollegeId, collegeName])
   const collegeInitial = collegeName.trim().charAt(0).toUpperCase() || 'C'
   const [customBranding, setCustomBranding] = useState(() => readCollegeBranding(selectedCollegeId, collegeName))
 
@@ -107,9 +131,9 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
           aria-hidden="true"
           style={showCollegeBrand && customBranding.logoSize ? { width: `${customBranding.logoSize}px`, height: `${customBranding.logoSize}px` } : undefined}
         >
-          {showCollegeBrand
-            ? (customBranding.logoDataUrl || collegeBrandLogo)
-              ? <img src={customBranding.logoDataUrl || collegeBrandLogo} alt="" onError={() => setCollegeBrandLogo('')} />
+          {showCollegeBrand || normalizedRole === 'faculty'
+            ? (normalizedRole === 'faculty' ? facultyBrandLogo : customBranding.logoDataUrl || collegeBrandLogo)
+              ? <img src={normalizedRole === 'faculty' ? facultyBrandLogo : customBranding.logoDataUrl || collegeBrandLogo} alt="" onError={() => normalizedRole === 'faculty' ? setFacultyBrandLogo('') : setCollegeBrandLogo('')} />
               : <b className="sidebar-brand__initial">{collegeInitial}</b>
             : <PlatformBrandMark platformMode={platformMode} />}
         </span>
