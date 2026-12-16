@@ -6,7 +6,7 @@ import { FiBookOpen, FiCalendar, FiCheckCircle, FiClock, FiFileText } from 'reac
 import './student-assignments.css'
 
 const endpoint = API_BASE_URL + '/api/v1/student-portal/assignments'
-const assignmentColumns = ['#', 'Subject', 'Assignment Title']
+const assignmentColumns = ['Subject', 'Assignment Title']
 const columns = [...assignmentColumns, 'Description', 'Instructions', 'Due Date', 'Max Marks', 'Status', 'Action']
 const submittedColumns = [...assignmentColumns, 'Submitted Date', 'Marks Obtained', 'Teacher Feedback', 'Submitted PDF', 'Action']
 const pageSize = 10
@@ -178,11 +178,11 @@ export default function StudentAssignments() {
             : <p role="status">{tabRows.length ? 'No assignments match these filters.'
               : submittedOnly ? 'You have not submitted any assignments yet.'
                 : 'No assignments have been published for you.'}</p>}
-        </div></td></tr> : matched.slice(offset, offset + pageSize).map((row, index) => {
+        </div></td></tr> : matched.slice(offset, offset + pageSize).map(row => {
           const restriction = submissionRestriction(row, today)
           const submittedAssignment = isSubmitted(row)
           return <tr className="sassign-assignment-row" key={row.id}>
-            <td>{offset + index + 1}</td><td>{row.subjectName}</td><td>{row.title}</td>
+            <td>{row.subjectName}</td><td>{row.title}</td>
             {submittedOnly ? <>
               <td>{submittedDate(row.submittedAt)}</td>
               <td>{row.marksObtained == null ? 'Awaiting grading' : `${row.marksObtained} / ${row.maxMarks}`}</td>
