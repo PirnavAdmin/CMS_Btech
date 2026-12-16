@@ -359,7 +359,7 @@ function Workspace({ academic }) {
               <RecordCell field={key} row={row} icon={TabIcon} onView={setDetail} />
             </td>)}
             <td role="cell" className="meetings-cell--actions"><div className="meetings-row-actions"><button type="button" onClick={() => setDetail(row)}>View<FiChevronRight aria-hidden="true" /></button>
-              {((canAction(path, 'edit') && (row.kind || !isCancelled(row))) || row.kind === 'event' || (row.kind === 'meeting' && canAction(path, 'create')) || (row.kind === 'announcement' && canAction(path, 'delete'))) && <select aria-label={`More actions for ${row.title || row.studentName}`} value="" onChange={event => {
+              {((canAction(path, 'edit') && (row.kind || !isCancelled(row))) || row.kind === 'event' || (row.kind === 'meeting' && canAction(path, 'create')) || (row.kind === 'announcement' && canAction(path, 'delete'))) && <select className="campus-action-select" aria-label={`More actions for ${row.title || row.studentName}`} value="" onChange={event => {
                 const action = event.target.value
                 if (action === 'edit') edit(row)
                 if (action === 'cancel') setConfirmation(row)

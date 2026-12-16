@@ -1,9 +1,10 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Activity, AlertTriangle, ArrowDownToLine, ArrowLeftRight, Boxes, Check, ChevronLeft, ChevronRight, ClipboardList, CreditCard, FilePlus2, Package, PackageCheck, Pencil, Plus, Search, ShieldCheck, ShoppingCart, Wrench, X } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowDownToLine, ArrowLeftRight, Boxes, Check, ChevronLeft, ChevronRight, ClipboardList, CreditCard, FilePlus2, PackageCheck, Pencil, Plus, Search, ShoppingCart, X } from 'lucide-react'
 import AcademicContext from '../../context/AcademicContext.jsx'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
-import PageHeader from '../../components/PageHeader.jsx'
+import ViewDialog from '../../components/ViewDialog.jsx'
+import { CampusServiceHeader } from '../campus/CampusServiceUI.jsx'
 import { loadInventory, saveInventory, inventoryTotals } from './inventoryDemoStore.js'
 import { facultyService, normalizeFaculty } from '../../services/facultyService.js'
 import { isRecordActive } from '../../services/academicService.js'
@@ -18,6 +19,32 @@ const NAV = [
   { id: 'accounts', label: 'Accounts & Payments', path: '/inventory/accounts', icon: CreditCard },
   { id: 'reports', label: 'Reports', path: '/inventory/reports', icon: ClipboardList },
 ]
+const WORKLISTS = {
+  procurement: {
+    label: 'Procurement views',
+    views: [
+      ['requests', '/inventory/purchases', 'Purchase requests'],
+      ['orders', '/inventory/purchases?view=orders', 'Purchase orders'],
+      ['maintenance', '/inventory/purchases?view=maintenance', 'Maintenance'],
+      ['vendors', '/inventory/vendors', 'Vendors'],
+    ],
+  },
+  accounts: {
+    label: 'Accounts views',
+    views: [
+      ['invoices', '/inventory/accounts', 'Invoices'],
+      ['payment-requests', '/inventory/accounts?view=payment-requests', 'Payment requests'],
+      ['payments', '/inventory/accounts?view=payments', 'Payment history'],
+    ],
+  },
+  reports: {
+    label: 'Report views',
+    views: [
+      ['exports', '/inventory/reports', 'CSV exports'],
+      ['movements', '/inventory/reports?view=movements', 'Stock movements'],
+    ],
+  },
+}
 const INR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
 const shortDate = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 const cls = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
@@ -35,10 +62,31 @@ const columns = {
   orders: [['id', 'PO number'], ['vendor', 'Vendor'], ['date', 'Order date'], ['expected', 'Expected'], ['received', 'Delivery'], ['gstRate', 'GST %'], ['gstAmount', 'GST value'], ['amount', 'Order value'], ['status', 'Status']],
 }
 const moneyKeys = new Set(['price', 'cost', 'amount', 'total', 'paid', 'balance', 'outstanding', 'gstAmount'])
+const dateKeys = new Set(['date', 'expected', 'warranty', 'reported', 'purchased', 'due', 'returned'])
+const wrappingKeys = new Set(['name', 'title', 'purpose', 'lines', 'returnNotes', 'supplier', 'vendor', 'location', 'department', 'assignedTo', 'item'])
+const PAGE_SIZE = 10
 
 function Status({ children }) { return <span className={`inv-status inv-status--${cls(children)}`}>{children}</span> }
-function Empty({ title, detail }) { return <div className="inv-empty"><PackageCheck size={25} /><strong>{title}</strong><span>{detail}</span></div> }
-function Metric({ label, value, note, icon: Icon, tone = '' }) { return <article className="inv-metric"><span className={`inv-metric__icon ${tone}`}><Icon size={18} /></span><div><span>{label}</span><strong>{value}</strong><small>{note}</small></div></article> }
+function Empty({ title, detail }) { return <div className="inv-empty"><PackageCheck size={20} aria-hidden="true" /><div><strong>{title}</strong>{detail && <small>{detail}</small>}</div></div> }
+function Metric({ label, value, note, icon: Icon, to }) {
+  return <Link className="inv-metric" to={to}>
+    <span className="inv-metric__icon"><Icon size={17} aria-hidden="true" /></span>
+    <div><span>{label}</span><strong>{value}</strong>{note && <small>{note}</small>}</div>
+    <ChevronRight className="inv-metric__arrow" size={15} aria-hidden="true" />
+  </Link>
+}
+
+function SearchField({ label, value, onChange }) {
+  return <label className="inv-search"><Search size={15} aria-hidden="true" />
+    <input type="search" aria-label={label} placeholder={`${label}…`} value={value} onChange={event => onChange(event.target.value)} />
+  </label>
+}
+
+function WorklistTabs({ worklist, current }) {
+  return <nav className="inv-segmented inv-worklist-tabs" aria-label={worklist.label}>
+    {worklist.views.map(([id, to, label]) => <Link key={id} to={to} aria-current={current === id ? 'page' : undefined}>{label}</Link>)}
+  </nav>
+}
 
 const FORM_FIELDS = {
   item: [['id', 'Item code', 'text', true], ['name', 'Item name', 'text', true], ['category', 'Category', 'select:Stationery|Electrical & IT|Laboratory|Computer accessories|Furniture|Other', true], ['subcategory', 'Subcategory', 'text', false], ['unit', 'Unit', 'select:piece|box|ream|bottle|metre|kg|set', true], ['stock', 'Opening stock', 'number', true], ['minimum', 'Minimum stock', 'number', true], ['reorder', 'Reorder level', 'number', true], ['price', 'Unit purchase price (₹)', 'number', true], ['supplier', 'Preferred supplier', 'select:vendors', false]],
@@ -57,17 +105,25 @@ const FORM_FIELDS = {
 
 function EditDialog({ kind, initial, original, data, onClose, onSave }) {
   const fields = FORM_FIELDS[kind]
+  const formId = useId()
   const [form, setForm] = useState(() => ({ ...initial }))
+  const [error, setError] = useState('')
   const [lines, setLines] = useState(() => initial?.lines?.length ? initial.lines.map(line => { const remaining = Math.max(0, Number(line.qty) - Number(line.receivedQty || 0) - Number(line.damagedQty || 0)); return kind === 'receipt' ? ({ item: line.item, qty: String(remaining ? '' : 0), damagedQty: '', remaining }) : ({ item: line.item || '', qty: String(line.qty || ''), price: String(line.price || ''), unit: line.unit || 'piece' }) }) : [{ item: '', qty: '', price: '', unit: 'piece' }])
   const update = (key, value) => setForm(prev => ({ ...prev, [key]: value }))
   if (!fields) return null
   const title = kind === 'issue' ? 'Issue stock to a department' : kind === 'receipt' ? 'Record goods receipt' : kind === 'maintenanceResult' ? 'Complete maintenance work order' : kind === 'purchaseOrder' ? 'Create purchase order' : kind === 'assetReturn' ? 'Record asset return' : `${original ? 'Edit' : 'Add'} ${({ item: 'stock item', asset: 'fixed asset', vendor: 'vendor', request: 'purchase request', maintenance: 'maintenance request', invoice: 'supplier invoice', assignment: 'asset assignment' })[kind] || kind}`
   const examples = { name: 'e.g. A4 copier paper', subcategory: 'e.g. Lab glassware', serial: 'e.g. DELL-OPT-7-1842', stock: 'e.g. 25', minimum: 'e.g. 5', reorder: 'e.g. 10', price: 'e.g. 285', cost: 'e.g. 68400', location: 'e.g. Main Block, CSE Lab 2', title: 'e.g. Projector shows a blue screen', assignedTo: kind === 'maintenance' ? 'e.g. Campus IT or approved vendor' : 'e.g. CSE Programming Lab 2', purpose: 'e.g. Replace 10 keyboards for the Data Structures lab', reference: 'e.g. ISS-2026-014', resolution: 'e.g. Replaced HDMI cable; display tested successfully', returnNotes: 'e.g. Returned with power cable; minor casing mark', contact: 'e.g. Ravi Kumar', phone: 'e.g. 98765 43210', email: 'e.g. orders@example.in', gstin: 'e.g. 37AABCS4567L1Z2', city: 'e.g. Vijayawada', qty: 'e.g. 10', total: 'e.g. 25000', requestedBy: 'Choose the employee who submitted this request', person: 'Choose the employee responsible for this asset' }
   const helper = { id: 'A unique reference suggested for this college workspace.', stock: original && kind === 'item' ? 'Opening stock is locked after setup. Use receipts and issues to keep quantity changes in movement history.' : 'Enter the opening quantity available in the central store.', minimum: 'The overview flags items when on hand is at or below this quantity.', reorder: 'Suggested replenishment quantity when stock reaches the alert threshold.', assignedTo: 'Enter a lab, room, library section, office, or other destination.', due: 'Leave empty if the asset has no planned return date.', department: 'Choose an active department configured for this college.', requestedBy: 'Selected from the active employee directory for this college.', person: 'Selected from the active employee directory for this college.' }
-  return <div className="inv-dialog-scrim" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <section className="inv-dialog" role="dialog" aria-modal="true" aria-labelledby="inv-dialog-title">
-      <header><div><h2 id="inv-dialog-title">{title}</h2><p>Inventory changes save in this browser. Department and employee choices use this college’s active Admin records.</p></div><button type="button" className="inv-icon-button" onClick={onClose} aria-label="Close dialog"><X size={18} /></button></header>
-      <form onSubmit={event => { event.preventDefault(); onSave(kind === 'request' || kind === 'receipt' ? { ...form, lines } : form) }}>
+  const saveLabel = { issue: 'Record issue', receipt: 'Save receipt', maintenanceResult: 'Complete work order', purchaseOrder: 'Create purchase order', assetReturn: 'Record return' }[kind] || (original ? 'Save changes' : 'Save')
+  return <ViewDialog title={title} icon={Boxes} className="inv-dialog" maxWidth="680px" onClose={onClose} showExport={false}
+    footerContent={<>
+      <button type="button" className="inv-button" onClick={onClose}>Cancel</button>
+      <button type="submit" form={formId} className="inv-button inv-button--primary">{saveLabel}</button>
+    </>}>
+      <form id={formId} onSubmit={event => {
+        event.preventDefault()
+        setError(onSave(kind === 'request' || kind === 'receipt' ? { ...form, lines } : form) || '')
+      }}>
         <div className="inv-form-grid">{fields.map(([key, label, type, required]) => {
           const select = type.startsWith('select:')
           const poSelect = kind === 'invoice' && key === 'po'
@@ -84,32 +140,111 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
             {helper[key] && <small className="inv-field-help">{helper[key]}</small>}
           </label>
         })}</div>
-        {kind === 'request' && <div className="inv-request-lines"><div className="inv-request-lines__heading"><strong>Requested items</strong><button type="button" className="inv-link-button inv-link-button--primary" onClick={() => setLines(current => [...current, { item: '', qty: '', price: '', unit: 'piece' }])}><Plus size={13} /> Add line</button></div>
+        {kind === 'request' && <div className="inv-request-lines"><div className="inv-request-lines__heading"><strong>Requested items</strong><button type="button" className="inv-link-button" onClick={() => setLines(current => [...current, { item: '', qty: '', price: '', unit: 'piece' }])}><Plus size={13} /> Add line</button></div>
           {lines.map((line, index) => <div className="inv-line-row" key={index}>
             <label><span>Item / specification *</span><input required placeholder="e.g. USB keyboard, wired" value={line.item} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, item: event.target.value } : entry))} /></label>
             <label><span>Quantity *</span><input required type="number" min="1" placeholder="e.g. 10" value={line.qty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, qty: event.target.value } : entry))} /></label>
             <label><span>Unit *</span><select required value={line.unit} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, unit: event.target.value } : entry))}>{['piece', 'set', 'box', 'ream', 'bottle', 'metre', 'kg'].map(unit => <option key={unit}>{unit}</option>)}</select></label>
-      <label><span>Unit price (INR) *</span><input required type="number" min="0" step="0.01" placeholder="e.g. 540" value={line.price} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, price: event.target.value } : entry))} /></label>
+            <label><span>Unit price (INR) *</span><input required type="number" min="0" step="0.01" placeholder="e.g. 540" value={line.price} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, price: event.target.value } : entry))} /></label>
             {lines.length > 1 && <button type="button" className="inv-icon-button" aria-label="Remove line" onClick={() => setLines(current => current.filter((_, i) => i !== index))}><X size={14} /></button>}
           </div>)}
         </div>}
         {kind === 'receipt' && <div className="inv-request-lines"><div className="inv-request-lines__heading"><strong>Order lines and delivered quantities</strong></div>{lines.map((line, index) => <div className="inv-line-row inv-receipt-row" key={`${line.item}-${index}`}><div><strong>{line.item}</strong><small>{line.remaining} units remaining</small></div><label><span>Accepted *</span><input required type="number" min="0" max={line.remaining} step="1" placeholder="e.g. 10" value={line.qty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, qty: event.target.value } : entry))} /></label><label><span>Damaged / rejected</span><input type="number" min="0" max={line.remaining} step="1" placeholder="e.g. 1" value={line.damagedQty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, damagedQty: event.target.value } : entry))} /></label></div>)}</div>}
-        <footer><button type="button" className="inv-button inv-button--quiet" onClick={onClose}>Cancel</button><button className="inv-button inv-button--primary" type="submit">{kind === 'issue' ? 'Record issue' : kind === 'receipt' ? 'Save receipt' : kind === 'maintenanceResult' ? 'Complete work order' : kind === 'purchaseOrder' ? 'Create purchase order' : kind === 'assetReturn' ? 'Record return' : `Save ${kind === 'item' ? 'item' : kind}`}</button></footer>
+        {error && <p className="inv-form-error" role="alert">{error}</p>}
       </form>
-    </section>
-  </div>
+  </ViewDialog>
 }
 
-function Table({ rows, fields, onAction, onReject, onEdit, actionLabel = 'Manage', page, setPage, query, onQuery, filter, onFilter, filterOptions = [], showToolsSearch = true, toolbarActions, showTools = true }) {
+function cellContent(row, key) {
+  const value = row[key]
+  if (['status', 'type', 'receiptStatus'].includes(key)) return value ? <Status>{value}</Status> : '—'
+  if (key === 'active') return <Status>{value ? 'Active' : 'Inactive'}</Status>
+  if (key === 'stock') return <span className={value <= row.minimum ? 'inv-stock--low' : ''}>{value} {row.unit}</span>
+  if (key === 'lines') return row.lines?.length ? row.lines.map(line => [line.item, '×', line.qty, line.unit].filter(part => part != null).join(' ')).join(', ') : '—'
+  if (moneyKeys.has(key)) return INR.format(key === 'balance' ? Math.max(0, row.total - row.paid) : Number(value || 0))
+  if (dateKeys.has(key)) return shortDate(value)
+  return value === '' || value == null ? '—' : value
+}
+
+function columnClass(key) {
+  if (moneyKeys.has(key)) return 'inv-cell-money'
+  if (wrappingKeys.has(key)) return 'inv-cell-wrap'
+  if (key === 'id') return 'inv-cell-id'
+  return undefined
+}
+
+function Table({ title, rows, fields, onAction, onReject, onEdit, actionLabel, page = 1, setPage, query, onQuery, filter, onFilter, filterOptions = [], toolbarActions, emptyTitle = 'No records yet', emptyDetail, action, tabs }) {
+  const headingId = useId()
   const [sort, setSort] = useState({ key: '', direction: 1 })
-  const pageSize = 7
-  const sortedRows = useMemo(() => sort.key ? [...rows].sort((a, b) => { const av = a[sort.key] ?? ''; const bv = b[sort.key] ?? ''; const numeric = Number(av) - Number(bv); const comparison = av !== '' && bv !== '' && Number.isFinite(numeric) ? numeric : String(av).localeCompare(String(bv), 'en', { numeric: true, sensitivity: 'base' }); return comparison * sort.direction }) : rows, [rows, sort])
-  const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize))
-  const shown = sortedRows.slice((Math.min(page, totalPages) - 1) * pageSize, Math.min(page, totalPages) * pageSize)
-  const sortBy = key => { setSort(current => ({ key, direction: current.key === key ? -current.direction : 1 })); setPage(1) }
+  const sortedRows = useMemo(() => {
+    if (!sort.key) return rows
+    return [...rows].sort((a, b) => {
+      const av = a[sort.key] ?? ''
+      const bv = b[sort.key] ?? ''
+      const comparison = typeof av === 'number' && typeof bv === 'number'
+        ? av - bv
+        : String(av).localeCompare(String(bv), 'en', { numeric: true, sensitivity: 'base' })
+      return comparison * sort.direction
+    })
+  }, [rows, sort])
+  const totalPages = setPage ? Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE)) : 1
+  const currentPage = Math.min(page, totalPages)
+  const start = (currentPage - 1) * PAGE_SIZE
+  const shown = setPage ? sortedRows.slice(start, start + PAGE_SIZE) : sortedRows
   const labelFor = row => typeof actionLabel === 'function' ? actionLabel(row) : actionLabel
   const hasActions = rows.length > 0 && Boolean(onEdit || onAction && rows.some(row => labelFor(row)) || onReject && rows.some(row => row.status === 'Pending approval'))
-  return <>{showTools && <div className="inv-table-tools">{showToolsSearch && <label className="inv-search"><Search size={16} /><input aria-label="Search records" value={query} onChange={event => { onQuery(event.target.value); setPage(1) }} placeholder="Search records…" /></label>}{filterOptions.length > 0 && <select className="inv-filter" aria-label="Filter by status" value={filter} onChange={event => { onFilter(event.target.value); setPage(1) }}><option value="">All statuses</option>{filterOptions.map(option => <option key={option}>{option}</option>)}</select>}{toolbarActions && <div className="inv-toolbar-actions">{toolbarActions}</div>}<span className="inv-result-count">{rows.length} records</span></div>}<div className="inv-table-scroll"><table className="inv-table"><thead><tr>{fields.map(([key, label]) => <th key={key}><button type="button" className="inv-sort" aria-sort={sort.key === key ? (sort.direction > 0 ? 'ascending' : 'descending') : 'none'} onClick={() => sortBy(key)}>{label}{sort.key === key ? (sort.direction > 0 ? ' ↑' : ' ↓') : ''}</button></th>)}{hasActions && <th>Actions</th>}</tr></thead><tbody>{shown.map((row, index) => <tr key={row.id || index}>{fields.map(([key]) => <td key={key} className={moneyKeys.has(key) ? 'inv-cell-money' : ''}>{key === 'status' ? <Status>{row[key]}</Status> : key === 'type' ? <Status>{row[key]}</Status> : key === 'active' ? <Status>{row.active ? 'Active' : 'Inactive'}</Status> : key === 'stock' ? <span className={row.stock <= row.minimum ? 'inv-stock--low' : ''}>{row[key]} {row.unit}</span> : key === 'lines' ? (row.lines || []).map(line => `${line.item} × ${line.qty} ${line.unit || ''}`).join(', ') || '—' : moneyKeys.has(key) ? INR.format(key === 'balance' ? Math.max(0, row.total - row.paid) : Number(row[key] || 0)) : ['date', 'expected', 'warranty', 'reported', 'purchased', 'due', 'returned'].includes(key) ? shortDate(row[key]) : (row[key] || '—')}</td>)}{hasActions && <td><div className="inv-row-actions">{onEdit && <button type="button" onClick={() => onEdit(row)} className="inv-icon-button inv-edit-button" title={`Edit ${row.name || row.id}`} aria-label={`Edit ${row.name || row.id}`}><Pencil size={14} /></button>}{onAction && labelFor(row) && <button onClick={() => onAction(row)} className="inv-link-button inv-link-button--primary">{labelFor(row)}</button>}{onReject && row.status === 'Pending approval' && <button onClick={() => onReject(row)} className="inv-link-button inv-link-button--danger">Reject</button>}</div></td>}</tr>)}</tbody></table>{!shown.length && <Empty title="No matching records" detail="Try changing your search or filter." />}</div><div className="inv-pagination"><span>Showing {shown.length ? (Math.min(page, totalPages) - 1) * pageSize + 1 : 0}–{(Math.min(page, totalPages) - 1) * pageSize + shown.length} of {sortedRows.length}</span><div><button disabled={page <= 1} onClick={() => setPage(Math.max(1, page - 1))} aria-label="Previous page"><ChevronLeft size={16} /></button><span>Page {Math.min(page, totalPages)} of {totalPages}</span><button disabled={page >= totalPages} onClick={() => setPage(Math.min(page, totalPages) + 1)} aria-label="Next page"><ChevronRight size={16} /></button></div></div></>
+  const filtered = Boolean(query?.trim() || filter)
+  const sortBy = key => {
+    setSort(current => ({ key, direction: current.key === key ? -current.direction : 1 }))
+    setPage?.(1)
+  }
+
+  return <section className="inv-panel inv-records" aria-labelledby={headingId}>
+    <header className="inv-panel__heading inv-records__toolbar">
+      <h2 id={headingId} className={tabs ? 'inv-visually-hidden' : undefined}>{title}</h2>
+      {tabs}
+      <div className="inv-table-tools">
+        {onQuery && <SearchField label={'Search ' + title.toLowerCase()} value={query} onChange={onQuery} />}
+        {filterOptions.length > 0 && <select className="inv-filter" aria-label={'Filter ' + title.toLowerCase() + ' by status'} value={filter} onChange={event => onFilter(event.target.value)}>
+          <option value="">All statuses</option>
+          {filterOptions.map(option => <option key={option}>{option}</option>)}
+        </select>}
+        {toolbarActions}{action}
+      </div>
+    </header>
+    {shown.length ? <div className="inv-table-scroll" role="group" aria-label="Scrollable table" tabIndex={0}>
+      <table className="inv-table">
+        <thead><tr>
+          {fields.map(([key, label]) => <th key={key} scope="col" className={columnClass(key)} aria-sort={sort.key === key ? (sort.direction > 0 ? 'ascending' : 'descending') : undefined}>
+            <button type="button" className="inv-sort" onClick={() => sortBy(key)}>{label}{sort.key === key && <span aria-hidden="true">{sort.direction > 0 ? ' ↑' : ' ↓'}</span>}</button>
+          </th>)}
+          {hasActions && <th scope="col" className="inv-cell-actions">Actions</th>}
+        </tr></thead>
+        <tbody>{shown.map(row => <tr key={row.id}>
+          {fields.map(([key]) => <td key={key} className={columnClass(key)}>{cellContent(row, key)}</td>)}
+          {hasActions && <td className="inv-cell-actions">
+            <div className="inv-row-actions">
+              {onEdit && <button type="button" onClick={() => onEdit(row)} className="inv-icon-button" title={'Edit ' + (row.name || row.id)} aria-label={'Edit ' + (row.name || row.id)}><Pencil size={14} /></button>}
+              {onReject && row.status === 'Pending approval' ? <select className="inv-filter inv-action-menu" aria-label={'Actions for ' + row.id} value="" onChange={event => {
+                if (event.target.value === 'approve') onAction(row)
+                if (event.target.value === 'reject') onReject(row)
+              }}>
+                <option value="">More actions</option><option value="approve">{labelFor(row)}</option><option value="reject">Reject</option>
+              </select> : onAction && labelFor(row) && <button type="button" onClick={() => onAction(row)} className="inv-link-button">{labelFor(row)}</button>}
+            </div>
+          </td>}
+        </tr>)}</tbody>
+      </table>
+    </div> : <Empty title={filtered ? 'No matching records' : emptyTitle} detail={filtered ? 'Try a different search or status.' : emptyDetail} />}
+    {setPage && shown.length > 0 && <footer className="inv-pagination">
+      <span>{totalPages > 1 ? <>{start + 1}–{start + shown.length} of {rows.length}</> : <>{rows.length} {rows.length === 1 ? 'record' : 'records'}</>}</span>
+      {totalPages > 1 && <div>
+        <button type="button" className="inv-icon-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} aria-label={'Previous page of ' + title.toLowerCase()}><ChevronLeft size={16} /></button>
+        <span>Page {currentPage} of {totalPages}</span>
+        <button type="button" className="inv-icon-button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} aria-label={'Next page of ' + title.toLowerCase()}><ChevronRight size={16} /></button>
+      </div>}
+    </footer>}
+  </section>
 }
 
 export default function InventoryManagement() {
@@ -123,20 +258,20 @@ export default function InventoryManagement() {
   const [collegeData, setCollegeData] = useState(() => ({ [collegeId]: loadInventory(collegeId) }))
   const data = collegeData[collegeId] || loadInventory(collegeId)
   const [dialog, setDialog] = useState(null)
-  const [tableState, setTableState] = useState({ key: '', query: '', filter: '' })
-  const query = tableState.key === routeViewKey ? tableState.query : (searchParams.get('search') || '')
-  const filter = tableState.key === routeViewKey ? tableState.filter : ''
-  const setQuery = value => setTableState(current => ({ ...current, key: routeViewKey, query: value }))
-  const setFilter = value => setTableState(current => ({ ...current, key: routeViewKey, filter: value }))
-  const [showInactive, setShowInactive] = useState(false)
-  const [pages, setPages] = useState({})
-  const page = pages[routeViewKey] || 1
-  const stockPage = pages[`${routeViewKey}:stock`] || 1
-  const assetPage = pages[`${routeViewKey}:assets`] || 1
-  const setViewPage = (key, value) => setPages(current => ({ ...current, [key]: typeof value === 'function' ? value(current[key] || 1) : value }))
-  const setPage = value => setViewPage(routeViewKey, value)
-  const setStockPage = value => setViewPage(`${routeViewKey}:stock`, value)
-  const setAssetPage = value => setViewPage(`${routeViewKey}:assets`, value)
+  const [tableState, setTableState] = useState({})
+  const initialQuery = searchParams.get('search') || ''
+  const registerKey = `${collegeId}:register`
+  const register = tableState[registerKey] || {}
+  const registerQuery = register.query ?? initialQuery
+  const showInactive = Boolean(register.showInactive)
+  const updateControls = (key, patch) => setTableState(current => ({ ...current, [key]: { ...current[key], ...patch } }))
+  const tableKey = key => `${collegeId}:${routeViewKey}:${key}`
+  const updateRegister = patch => setTableState(current => ({
+    ...current,
+    [registerKey]: { ...current[registerKey], ...patch },
+    [tableKey('items')]: { page: 1 },
+    [tableKey('assets')]: { page: 1 },
+  }))
   const [notice, setNotice] = useState('')
   const [employeeDirectory, setEmployeeDirectory] = useState({ collegeId: '', loading: false, error: '', rows: [] })
   const setData = updater => setCollegeData(current => {
@@ -163,11 +298,16 @@ export default function InventoryManagement() {
   const legacyMaintenanceRoute = location.pathname.startsWith('/inventory/maintenance')
   const legacyVendorRoute = location.pathname.startsWith('/inventory/vendors')
   const legacyInventoryPath = location.pathname.startsWith('/inventory/items') ? 'stock' : location.pathname.startsWith('/inventory/assets') ? 'assets' : ''
-  const procurementTab = legacyVendorRoute ? 'vendors' : legacyMaintenanceRoute || searchParams.get('view') === 'maintenance' ? 'maintenance' : 'purchases'
+  const requestedView = searchParams.get('view')
+  const procurementTab = legacyVendorRoute ? 'vendors'
+    : legacyMaintenanceRoute || requestedView === 'maintenance' ? 'maintenance'
+      : requestedView === 'orders' ? 'orders' : 'requests'
   const inventoryView = legacyInventoryPath || (['stock', 'assets', 'low-stock'].includes(searchParams.get('type')) ? searchParams.get('type') : 'all')
   const pageKey = (legacyInventoryPath || location.pathname.startsWith('/inventory/register')) ? 'inventory' : (NAV.find(item => item.path === '/inventory' ? location.pathname.replace(/\/$/, '') === item.path : location.pathname.startsWith(item.path))?.id || (legacyMaintenanceRoute || legacyVendorRoute ? 'procurement' : 'overview'))
+  const worklist = WORKLISTS[pageKey]
+  const activeView = pageKey === 'procurement' ? procurementTab : worklist?.views.find(([id]) => id === requestedView)?.[0] ?? worklist?.views[0][0]
+  const worklistTabs = worklist && <WorklistTabs worklist={worklist} current={activeView} />
   const section = NAV.find(item => item.id === pageKey) || NAV[0]
-  const title = section.label
   const totals = useMemo(() => inventoryTotals(data), [data])
   const formData = { ...data, departments: departmentOptions, employees: employeeDirectory.collegeId === collegeId ? employeeDirectory.rows : [], directoryLoading: employeeDirectory.loading || (Boolean(collegeId && collegeId !== 'unselected') && employeeDirectory.collegeId !== collegeId), directoryError: employeeDirectory.error || (collegeId === 'unselected' ? 'Select a college to load its employee directory.' : '') }
   const recentData = useMemo(() => [...data.movements].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), [data.movements])
@@ -179,7 +319,7 @@ export default function InventoryManagement() {
     if (kind === 'purchaseOrder') {
       const request = original
       const vendor = data.vendors.find(row => row.name === form.vendor)
-      if (!request || request.status !== 'Approved' || !vendor) { setNotice('Choose an approved department request and a registered vendor before creating the order.'); return }
+      if (!request || request.status !== 'Approved' || !vendor) return 'Choose an approved department request and a registered vendor before creating the order.'
       const po = { id: `PO-${new Date().getFullYear()}-${String(data.orders.length + 1).padStart(3, '0')}`, vendor: vendor.name, date: new Date().toISOString().slice(0, 10), expected: form.expected || '', status: 'Ordered', received: `0 / ${request.lines?.length || 0} lines`, amount: Number(request.amount || 0), subtotal: Number(request.subtotal || request.amount || 0), gstRate: Number(request.gstRate || 0), gstAmount: Number(request.gstAmount || 0), requestId: request.id, lines: (request.lines || []).map(line => ({ ...line, receivedQty: 0, damagedQty: 0 })) }
       setData(current => ({ ...current, requests: current.requests.map(row => row.id === request.id ? { ...row, status: 'Ordered', vendor: vendor.name } : row), orders: [po, ...current.orders] }))
       setNotice(`Purchase order ${po.id} created for ${vendor.name}; record its delivery when goods arrive.`)
@@ -215,7 +355,7 @@ export default function InventoryManagement() {
         const accepted = Number(form.lines[index]?.qty || 0); const damaged = Number(form.lines[index]?.damagedQty || 0)
         return { ...line, remaining, accepted, damaged }
       })
-      if (receiptLines.some(line => !Number.isInteger(line.accepted) || !Number.isInteger(line.damaged) || line.accepted < 0 || line.damaged < 0 || line.accepted + line.damaged > line.remaining) || !receiptLines.some(line => line.accepted + line.damaged > 0)) { setNotice('Enter whole accepted and damaged quantities within the remaining order quantity. At least one unit must be recorded.'); return }
+      if (receiptLines.some(line => !Number.isInteger(line.accepted) || !Number.isInteger(line.damaged) || line.accepted < 0 || line.damaged < 0 || line.accepted + line.damaged > line.remaining) || !receiptLines.some(line => line.accepted + line.damaged > 0)) return 'Enter whole accepted and damaged quantities within the remaining order quantity. At least one unit must be recorded.'
       const today = form.date
       const movements = receiptLines.flatMap(line => [
         ...(line.accepted ? [{ id: `MOV-${Date.now()}-${line.item}`, date: today, item: line.item, type: 'Receipt', qty: line.accepted, reference: form.reference, department: 'Central Store' }] : []),
@@ -245,23 +385,23 @@ export default function InventoryManagement() {
     if (kind === 'assignment') { normalized.status = 'Assigned'; normalized.receiptStatus = 'Awaiting confirmation' }
     if (kind === 'invoice' && !original) {
       const order = data.orders.find(row => row.id === normalized.po)
-      if (!order) { setNotice('Select a purchase order that exists in this college workspace.'); return }
-      if (order.status !== 'Received') { setNotice('Record the complete goods receipt before submitting its invoice to Accounts.'); return }
-      if (order.vendor !== normalized.vendor) { setNotice('Invoice vendor must match the selected purchase order.'); return }
-      if (!(normalized.total > 0)) { setNotice('Invoice total must be greater than ₹0.'); return }
+      if (!order) return 'Select a purchase order that exists in this college workspace.'
+      if (order.status !== 'Received') return 'Record the complete goods receipt before submitting its invoice to Accounts.'
+      if (order.vendor !== normalized.vendor) return 'Invoice vendor must match the selected purchase order.'
+      if (!(normalized.total > 0)) return 'Invoice total must be greater than ₹0.'
       const invoiced = data.invoices.filter(row => row.po === order.id).reduce((sum, row) => sum + Number(row.total || 0), 0)
-      if (Number(normalized.total) + invoiced > Number(order.amount || 0)) { setNotice(`Invoice total is above the remaining purchase order value of ${INR.format(Math.max(0, Number(order.amount || 0) - invoiced))}.`); return }
+      if (Number(normalized.total) + invoiced > Number(order.amount || 0)) return `Invoice total is above the remaining purchase order value of ${INR.format(Math.max(0, Number(order.amount || 0) - invoiced))}.`
     }
     const key = { item: 'items', asset: 'assets', vendor: 'vendors', request: 'requests', maintenance: 'maintenance', invoice: 'invoices', assignment: 'assignments' }[kind]
-    if (key && data[key].some(row => String(row.id).toLowerCase() === String(normalized.id).toLowerCase() && row.id !== original?.id)) { setNotice(`A ${kind} with this record number already exists.`); return }
-    if (kind === 'asset' && normalized.serial && data.assets.some(row => row.serial && row.serial.toLowerCase() === normalized.serial.toLowerCase() && row.id !== original?.id)) { setNotice('This serial number is already in the fixed asset register.'); return }
-    if (kind === 'vendor' && data.vendors.some(row => row.name.toLowerCase() === normalized.name.toLowerCase() && row.id !== original?.id)) { setNotice('A vendor with this name is already registered.'); return }
-    if (kind === 'maintenance' && !original && !data.assets.some(row => row.id === normalized.asset)) { setNotice('Choose an asset from the fixed asset register.'); return }
-    if (kind === 'maintenance' && !original && data.maintenance.some(row => row.asset === normalized.asset && row.status !== 'Resolved')) { setNotice('This asset already has an open work order. Resolve it before creating another.'); return }
+    if (key && data[key].some(row => String(row.id).toLowerCase() === String(normalized.id).toLowerCase() && row.id !== original?.id)) return `A ${kind} with this record number already exists.`
+    if (kind === 'asset' && normalized.serial && data.assets.some(row => row.serial && row.serial.toLowerCase() === normalized.serial.toLowerCase() && row.id !== original?.id)) return 'This serial number is already in the fixed asset register.'
+    if (kind === 'vendor' && data.vendors.some(row => row.name.toLowerCase() === normalized.name.toLowerCase() && row.id !== original?.id)) return 'A vendor with this name is already registered.'
+    if (kind === 'maintenance' && !original && !data.assets.some(row => row.id === normalized.asset)) return 'Choose an asset from the fixed asset register.'
+    if (kind === 'maintenance' && !original && data.maintenance.some(row => row.asset === normalized.asset && row.status !== 'Resolved')) return 'This asset already has an open work order. Resolve it before creating another.'
     if (kind === 'assignment' && !original) {
       const asset = data.assets.find(row => row.id === normalized.asset)
-      if (!asset) { setNotice('Choose an asset from the register before assigning it.'); return }
-      if (asset.status === 'Assigned' || asset.status === 'Maintenance') { setNotice(`${asset.id} is not available for assignment.`); return }
+      if (!asset) return 'Choose an asset from the register before assigning it.'
+      if (asset.status === 'Assigned' || asset.status === 'Maintenance') return `${asset.id} is not available for assignment.`
       normalized.name = asset.name
       setData(current => ({ ...current, assignments: [normalized, ...current.assignments], assets: asset ? current.assets.map(row => row.id === asset.id ? { ...row, department: normalized.department, status: 'Assigned', location: normalized.assignedTo, condition: normalized.condition } : row) : current.assets }))
     } else if (kind === 'maintenance' && !original) {
@@ -269,8 +409,8 @@ export default function InventoryManagement() {
     } else if (kind === 'issue') {
       const item = data.items.find(row => row.active && row.name.toLowerCase() === String(normalized.item).trim().toLowerCase())
       const qty = Number(normalized.qty)
-      if (!item) { setNotice('Choose an active stock item from Items & Stock.'); return }
-      if (!Number.isInteger(qty) || qty < 1 || qty > Number(item.stock)) { setNotice(`Enter a whole quantity from 1 to ${item.stock} ${item.unit}.`); return }
+      if (!item) return 'Choose an active stock item from Items & Stock.'
+      if (!Number.isInteger(qty) || qty < 1 || qty > Number(item.stock)) return `Enter a whole quantity from 1 to ${item.stock} ${item.unit}.`
       const movement = { id: `MOV-${Date.now()}`, date: normalized.date, item: item.name, type: 'Issue', qty, reference: normalized.reference, department: normalized.department }
       setData(current => ({ ...current, items: current.items.map(row => row.id === item.id ? { ...row, stock: Number(row.stock) - qty } : row), movements: [movement, ...current.movements] }))
     } else if (kind === 'vendor' && original) {
@@ -327,17 +467,12 @@ export default function InventoryManagement() {
     }
     setDialog({ kind: 'maintenanceResult', original: row, initial: { resolvedOn: new Date().toISOString().slice(0, 10), condition: 'Good', cost: String(row.cost || 0), resolution: '' } })
   }
-  const exportRows = rows => {
+  const exportRows = (rows, label) => {
     if (!rows.length) { setNotice('There are no rows to export.'); return }
     const headers = Object.keys(rows[0]); const csv = [headers.join(','), ...rows.map(row => headers.map(key => { const value = row[key] && typeof row[key] === 'object' ? JSON.stringify(row[key]) : String(row[key] ?? ''); return `"${value.replaceAll('"', '""')}"` }).join(','))].join('\r\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `inventory-${pageKey}-${new Date().toISOString().slice(0, 10)}.csv`; anchor.click(); URL.revokeObjectURL(url); setNotice('Report exported as CSV.')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `inventory-${cls(label)}-${new Date().toISOString().slice(0, 10)}.csv`; anchor.click(); URL.revokeObjectURL(url); setNotice('Report exported as CSV.')
   }
 
-  const filteredRows = (key, filterKey = 'status') => (data[key] || []).filter(row => {
-    const textMatch = !query || Object.values(row).join(' ').toLowerCase().includes(query.toLowerCase())
-    const filterMatch = !filter || !filterKey || row[filterKey] === filter
-    return textMatch && filterMatch
-  })
   const actionFor = {
     items: row => { patch('items', row.id, { active: !row.active }); setNotice(`${row.name} ${row.active ? 'deactivated' : 'reactivated'} in the demo workspace.`) },
     assets: row => {
@@ -346,7 +481,7 @@ export default function InventoryManagement() {
       patch('assets', row.id, { status: row.status === 'Archived' ? 'In store' : 'Archived' })
       setNotice(`${row.id} ${row.status === 'Archived' ? 'restored' : 'archived'} in the register.`)
     },
-    vendors: row => { setQuery(row.name); navigate(`/inventory/purchases?search=${encodeURIComponent(row.name)}`) },
+    vendors: row => navigate(`/inventory/purchases?view=orders&search=${encodeURIComponent(row.name)}`),
     requests: handleRequest,
     orders: row => row.status === 'Received' ? setNotice(`${row.id} has already been received.`) : receiveOrder(row),
     assignments: assignmentAction,
@@ -359,65 +494,198 @@ export default function InventoryManagement() {
     assignments: row => row.status === 'Assigned' ? (row.receiptStatus === 'Awaiting confirmation' ? 'Record recipient confirmation' : 'Record return') : 'Reassign',
     maintenance: row => row.status === 'Resolved' ? 'Reopen' : 'Resolve',
   }
-  const content = () => {
-    if (pageKey === 'overview') return <>
-      <div className="inv-demo-banner"><ShieldCheck size={17} /><span><strong>Demo workspace</strong> · Changes save in this browser for the selected college. No Accounts, Library or Laboratory API is connected yet.</span></div>
-      <section className="inv-overview-hero"><div className="inv-overview-hero__copy"><span className="inv-overview-hero__eyebrow"><Activity size={14} /> COLLEGE INVENTORY OPERATIONS</span><h2>Everything in its place.</h2><p>Monitor supplies, equipment, purchasing and handoffs across your college.</p><div className="inv-overview-hero__actions"><Link to="/inventory/items"><Package size={15} /> Manage stock</Link><Link to="/inventory/purchases"><ShoppingCart size={15} /> Review requests</Link></div></div><div className="inv-overview-hero__visual" aria-hidden="true"><span className="inv-hero-orbit inv-hero-orbit--one" /><span className="inv-hero-orbit inv-hero-orbit--two" /><span className="inv-hero-icon"><Boxes size={38} /></span><span className="inv-hero-spark inv-hero-spark--one">✦</span><span className="inv-hero-spark inv-hero-spark--two">✧</span></div><div className="inv-overview-hero__summary"><span><strong>{totals.pendingRequests}</strong><small>Requests awaiting review</small></span><span><strong>{totals.lowStock}</strong><small>Stock items to check</small></span></div></section>
-      <div className="inv-metrics-grid"><Metric label="Total inventory" value={totals.itemCount + totals.assetCount} note={`${totals.itemCount} stock items · ${totals.assetCount} fixed assets`} icon={Boxes} tone="inv-tone--blue" /><Metric label="Reorder alerts" value={totals.lowStock} note={`${totals.outOfStock} currently out of stock`} icon={AlertTriangle} tone="inv-tone--amber" /><Metric label="Requests awaiting review" value={totals.pendingRequests} note="Department purchase requests" icon={FilePlus2} tone="inv-tone--violet" /><Metric label="Outstanding invoices" value={INR.format(totals.outstanding)} note={`${totals.pendingInvoices} awaiting Accounts verification`} icon={CreditCard} tone="inv-tone--green" /></div>
-      <div className="inv-overview-grid">
-        <section className="inv-panel"><header className="inv-panel__heading"><div><h2>Consumable stock health</h2><p>Items closest to or below their reorder level</p></div><Link to="/inventory/items">View stock <ChevronRight size={15} /></Link></header>{data.items.some(row => row.active) ? <div className="inv-stock-health">{[...data.items].filter(row => row.active).sort((a, b) => (a.stock - a.minimum) - (b.stock - b.minimum)).slice(0, 6).map(item => <div className="inv-stock-row" key={item.id}><span><b>{item.name}</b><small>{item.category} · {item.stock} {item.unit} on hand</small></span><div className="inv-stock-bar"><i style={{ width: `${Math.min(100, Math.max(item.minimum ? item.stock / (item.minimum * 2) * 100 : 100, 3))}%` }} className={item.stock <= item.minimum ? 'is-low' : ''} /></div><em>{item.stock <= item.minimum ? 'Reorder' : 'Healthy'}</em></div>)}</div> : <Empty title="No active stock items" detail="Add consumable items to start tracking on-hand quantities." />}</section>
-        <section className="inv-panel"><header className="inv-panel__heading"><div><h2>Asset allocation by department</h2><p>Registered fixed assets assigned across the college</p></div><Link to="/inventory/assignments">Manage assignments <ChevronRight size={15} /></Link></header>{Object.keys(departmentAllocation).length ? <div className="inv-department-list">{Object.entries(departmentAllocation).sort((a, b) => b[1] - a[1]).map(([name, count]) => <div key={name}><span>{name}</span><div><i style={{ width: `${count / Math.max(1, totals.assetCount) * 100}%` }} /></div><b>{count}</b></div>)}</div> : <Empty title="No allocated assets" detail="Asset allocations will appear here." />}</section>
-        <section className="inv-panel"><header className="inv-panel__heading"><div><h2>Recent purchase orders</h2><p>Latest supplier orders and receiving status</p></div><Link to="/inventory/purchases">Open requests & procurement <ChevronRight size={15} /></Link></header>{data.orders.length ? <div className="inv-purchase-list">{data.orders.slice(0, 4).map(order => <div key={order.id}><span className="inv-purchase-list__icon"><ShoppingCart size={15} /></span><span><b>{order.vendor}</b><small>{order.id} · {shortDate(order.date)}</small></span><span><strong>{INR.format(order.amount)}</strong><Status>{order.status}</Status></span></div>)}</div> : <Empty title="No purchase orders" detail="Approved department requests can be converted into purchase orders." />}</section>
-        <section className="inv-panel"><header className="inv-panel__heading"><div><h2>Purchase and service workflow</h2><p>Procurement and maintenance requests stay together for Admin review</p></div><Link to="/inventory/purchases">Open requests <ChevronRight size={15} /></Link></header><div className="inv-workflow"><span><i>1</i>Request</span><b>→</b><span><i>2</i>Approval</span><b>→</b><span><i>3</i>Purchase order</span><b>→</b><span><i>4</i>Receive</span><b>→</b><span><i>5</i>Accounts</span></div><p className="inv-workflow-note">Equipment faults create maintenance work orders; purchase requests create orders. Both are reviewed from the Requests & Procurement screen.</p><div className="inv-overview-quick-links"><Link to="/inventory/purchases?view=maintenance"><Wrench size={15} /> Maintenance work orders</Link><Link to="/inventory/accounts"><CreditCard size={15} /> Accounts payment queue</Link></div></section>
-        <section className="inv-panel inv-panel--wide"><header className="inv-panel__heading"><div><h2>Recent stock movements</h2><p>Consumable receipts, issues and rejected deliveries</p></div><Link to="/inventory/reports">Open reports <ChevronRight size={15} /></Link></header><div className="inv-table-scroll"><table className="inv-table"><thead><tr><th>Movement</th><th>Date</th><th>Item</th><th>Type</th><th>Quantity</th><th>Reference</th><th>Department / store</th></tr></thead><tbody>{recentData.map(row => <tr key={row.id}><td>{row.id}</td><td>{shortDate(row.date)}</td><td>{row.item}</td><td><Status>{row.type}</Status></td><td>{row.qty}</td><td>{row.reference}</td><td>{row.department}</td></tr>)}</tbody></table>{!recentData.length && <Empty title="No stock movements yet" detail="Receipts and consumable issues will appear here." />}</div></section>
-      </div>
-    </>
-    if (pageKey === 'inventory') {
-      const changeInventoryView = view => { setFilter(''); setQuery(''); setPage(1); setStockPage(1); setAssetPage(1); setShowInactive(false); navigate(`/inventory/register${view === 'all' ? '' : `?type=${view}`}`) }
-      const stockRows = filteredRows('items', null).filter(row => (showInactive || row.active) && (inventoryView !== 'low-stock' || row.stock <= row.minimum))
-      const assetRows = filteredRows('assets', null).filter(row => showInactive || row.status !== 'Archived')
-      return <div className="inv-stack">
-        <section className="inv-panel inv-register-panel">
-          <header className="inv-panel__heading"><div><h2>College inventory register</h2><p>Search stock and fixed assets together. Choose a view to focus on consumables, serialized equipment, or reorder alerts.</p></div></header>
-          <div className="inv-register-toolbar"><label className="inv-search"><Search size={16} /><input aria-label="Search all inventory" placeholder="Search inventory…" value={query} onChange={event => { setQuery(event.target.value); setStockPage(1); setAssetPage(1) }} /></label><div className="inv-segmented" role="group" aria-label="Inventory type filter">{[['all', 'All'], ['stock', 'Stock'], ['assets', 'Assets'], ['low-stock', 'Low stock']].map(([value, label]) => <button key={value} type="button" className={inventoryView === value ? 'is-active' : ''} aria-pressed={inventoryView === value} onClick={() => changeInventoryView(value)}>{label}</button>)}</div><select className="inv-filter" aria-label="Record activity filter" value={showInactive ? 'all' : 'active'} onChange={event => setShowInactive(event.target.value === 'all')}><option value="active">Active only</option><option value="all">Include archived / inactive</option></select><div className="inv-toolbar-actions">{(inventoryView === 'all' || inventoryView === 'stock' || inventoryView === 'low-stock') && <><button className="inv-button inv-button--quiet" onClick={() => createRecord('issue')}><ArrowLeftRight size={15} /> Issue stock</button><button className="inv-button inv-button--primary" onClick={() => createRecord('item')}><Plus size={15} /> Add stock</button></>}{(inventoryView === 'all' || inventoryView === 'assets') && <button className="inv-button inv-button--primary" onClick={() => createRecord('asset')}><Plus size={15} /> Add asset</button>}</div></div>
-        </section>
-        {(inventoryView === 'all' || inventoryView === 'stock' || inventoryView === 'low-stock') && <section className="inv-panel"><header className="inv-panel__heading"><div><h2>Consumable stock <span className="inv-count-chip">{stockRows.length}</span></h2><p>Quantity tracked and reduced when stock is issued to a department or store.</p></div></header><Table rows={stockRows} fields={columns.items} onEdit={row => editRecord('item', row)} onAction={actionFor.items} actionLabel={actionsLabel.items} page={stockPage} setPage={setStockPage} query={query} onQuery={value => { setQuery(value); setAssetPage(1) }} filter="" onFilter={() => {}} showToolsSearch={false} showTools={false} /></section>}
-        {(inventoryView === 'all' || inventoryView === 'assets') && <section className="inv-panel"><header className="inv-panel__heading"><div><h2>Fixed asset register <span className="inv-count-chip">{assetRows.length}</span></h2><p>Serialized equipment, current condition, location and custody status.</p></div></header><Table rows={assetRows} fields={columns.assets} onEdit={row => editRecord('asset', row)} onAction={actionFor.assets} actionLabel={actionsLabel.assets} page={assetPage} setPage={setAssetPage} query={query} onQuery={value => { setQuery(value); setStockPage(1) }} filter="" onFilter={() => {}} showToolsSearch={false} showTools={false} /></section>}
-      </div>
-    }
-    if (pageKey === 'assignments') return <><div className="inv-demo-banner inv-demo-banner--amber"><ArrowLeftRight size={17} /><span><strong>This is equipment custody, not consumable stock issue.</strong> Assign a serialized asset to a lab, Library, department or staff member; the asset stays in the register and a return keeps its history. Admin records the recipient’s confirmation here; the recipient portal is not connected yet.</span></div><section className="inv-panel"><header className="inv-panel__heading"><div><h2>Asset assignment and receipt history</h2><p>Track who holds each fixed asset, where it is located, its handover condition and return date.</p></div></header><Table rows={filteredRows('assignments')} fields={columns.assignments} onAction={actionFor.assignments} actionLabel={actionsLabel.assignments} page={page} setPage={setPage} query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} filterOptions={['Assigned', 'Returned']} toolbarActions={<button className="inv-button inv-button--primary" onClick={() => createRecord('assignment')}><Plus size={16} /> Assign asset</button>} /></section></>
-    if (pageKey === 'procurement') return <div className="inv-stack">
-      <nav className="inv-request-tabs" aria-label="Procurement views"><Link aria-current={procurementTab === 'purchases' ? 'page' : undefined} className={procurementTab === 'purchases' ? 'is-active' : ''} to="/inventory/purchases">Requests & orders</Link><Link aria-current={procurementTab === 'maintenance' ? 'page' : undefined} className={procurementTab === 'maintenance' ? 'is-active' : ''} to="/inventory/purchases?view=maintenance">Maintenance</Link><Link aria-current={procurementTab === 'vendors' ? 'page' : undefined} className={procurementTab === 'vendors' ? 'is-active' : ''} to="/inventory/vendors">Vendors</Link></nav>
-      {procurementTab === 'purchases' ? <><div className="inv-demo-banner"><ShoppingCart size={17} /><span><strong>Purchasing workflow:</strong> Admin reviews department requests, raises orders, records deliveries, and routes supplier invoices to Accounts.</span></div><section className="inv-panel"><header className="inv-panel__heading"><div><h2>Department purchase requests</h2><p>Review the requesting department, purpose, line items and estimate before approval.</p></div></header><Table rows={filteredRows('requests')} fields={columns.requests} onAction={actionFor.requests} onReject={rejectRequest} actionLabel={actionsLabel.requests} page={page} setPage={setPage} query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} filterOptions={['Pending approval', 'Approved', 'Ordered', 'Rejected']} toolbarActions={<button className="inv-button inv-button--primary" onClick={() => createRecord('request')}><Plus size={16} /> New purchase request</button>} /></section><section className="inv-panel"><header className="inv-panel__heading"><div><h2>Purchase orders & goods receipt</h2><p>Receipts post accepted quantities to consumable stock and log rejected goods separately.</p></div></header><Table rows={filteredRows('orders')} fields={columns.orders} onAction={actionFor.orders} actionLabel={actionsLabel.orders} page={1} setPage={() => {}} query={query} onQuery={setQuery} filter="" onFilter={() => {}} /></section></> : procurementTab === 'maintenance' ? <><div className="inv-demo-banner inv-demo-banner--amber"><Wrench size={17} /><span><strong>Maintenance tracks service work on an existing asset.</strong> Use purchase requests for new equipment or spare parts.</span></div><section className="inv-panel"><header className="inv-panel__heading"><div><h2>Asset maintenance work orders</h2><p>Track service issues against registered assets, provider, estimate and resolution.</p></div></header><Table rows={filteredRows('maintenance')} fields={columns.maintenance} onAction={actionFor.maintenance} actionLabel={actionsLabel.maintenance} page={page} setPage={setPage} query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} filterOptions={['Open', 'In progress', 'Resolved']} toolbarActions={<button className="inv-button inv-button--primary" onClick={() => createRecord('maintenance')}><Plus size={16} /> New maintenance request</button>} /></section></> : <section className="inv-panel"><header className="inv-panel__heading"><div><h2>Vendor directory</h2><p>Supplier contacts and invoice balances, calculated from local invoice records.</p></div></header><Table rows={filteredRows('vendors').map(vendor => ({ ...vendor, outstanding: data.invoices.filter(invoice => invoice.vendor === vendor.name).reduce((sum, invoice) => sum + Math.max(0, Number(invoice.total) - Number(invoice.paid)), 0) }))} fields={columns.vendors} onEdit={row => editRecord('vendor', row)} onAction={actionFor.vendors} actionLabel={actionsLabel.vendors} page={page} setPage={setPage} query={query} onQuery={setQuery} filter="" onFilter={() => {}} toolbarActions={<button className="inv-button inv-button--primary" onClick={() => createRecord('vendor')}><Plus size={16} /> Add vendor</button>} /></section>}
-    </div>
-    if (pageKey === 'accounts') return <><div className="inv-demo-banner inv-demo-banner--amber"><CreditCard size={17} /><span><strong>Accounts owns verification and payment confirmation.</strong> Inventory displays the local demo status only; these records are not sent to the Accounts portal.</span></div><section className="inv-panel"><header className="inv-panel__heading"><div><h2>Purchase invoices & payment status</h2><p>Read-only finance tracking by PO reference. Record supplier invoices from Procurement after goods are received.</p></div></header><div className="inv-account-summary"><span><small>Awaiting verification</small><b>{totals.pendingInvoices}</b></span><span><small>Outstanding balance</small><b>{INR.format(totals.outstanding)}</b></span><span><small>Paid invoices</small><b>{data.invoices.filter(row => row.status === 'Paid').length}</b></span></div><Table rows={filteredRows('invoices')} fields={columns.invoices} page={page} setPage={setPage} query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} filterOptions={['Pending Accounts verification', 'Verified', 'Partially paid', 'Paid']} toolbarActions={<><button className="inv-button inv-button--quiet" onClick={() => navigate('/inventory/purchases')}><ShoppingCart size={15} /> Purchase orders</button><button className="inv-button inv-button--primary" onClick={() => createRecord('invoice')}><Plus size={15} /> Record invoice</button></>} /></section><section className="inv-panel"><header className="inv-panel__heading"><div><h2>Payment history</h2><p>Demo payment records shown for reconciliation reference.</p></div><span className="inv-result-count">{(data.payments || []).length} payments</span></header><Table rows={(data.payments || []).filter(row => !query || Object.values(row).join(' ').toLowerCase().includes(query.toLowerCase()))} fields={columns.payments} page={1} setPage={() => {}} query={query} onQuery={setQuery} filter="" onFilter={() => {}} /></section></>
-    if (pageKey === 'reports') return <div className="inv-stack"><section className="inv-panel"><header className="inv-panel__heading"><div><h2>College inventory reports</h2><p>Export the current college’s demo records as CSV files for review.</p></div></header><div className="inv-report-cards">{[
-      ['Stock on hand', `${data.items.length} items`, data.items], ['Fixed asset register', `${data.assets.length} assets`, data.assets], ['Department allocation', `${Object.keys(departmentAllocation).length} departments`, Object.entries(departmentAllocation).map(([department, count]) => ({ department, assetCount: count }))], ['Purchase orders', `${data.orders.length} orders`, data.orders], ['Vendor directory', `${data.vendors.length} vendors`, data.vendors], ['Expenditure & invoices', `${data.invoices.length} invoices`, data.invoices.map(row => ({ ...row, balance: Math.max(0, Number(row.total) - Number(row.paid)) }))], ['Low stock items', `${data.items.filter(row => row.active && row.stock <= row.minimum).length} alerts`, data.items.filter(row => row.active && row.stock <= row.minimum)], ['Maintenance log', `${data.maintenance.length} records`, data.maintenance], ['Stock movements', `${data.movements.length} movements`, data.movements],
-    ].map(([label, value, rows]) => <button key={label} onClick={() => exportRows(rows)}><span>{label}</span><b>{value}</b><small>Download CSV <ArrowDownToLine size={13} /></small></button>)}</div></section><section className="inv-panel"><header className="inv-panel__heading"><div><h2>Stock movement history</h2><p>Search and export receipts, issues, and rejected deliveries.</p></div></header><Table rows={filteredRows('movements')} fields={columns.movements} page={page} setPage={setPage} query={query} onQuery={setQuery} filter="" onFilter={() => {}} toolbarActions={<button className="inv-button inv-button--quiet" onClick={() => exportRows(filteredRows('movements'))}><ArrowDownToLine size={15} /> Export filtered movements</button>} /></section></div>
-    return null
+  const recordTable = (key, { rows = data[key] || [], sharedSearch = false, onEdit, toolbarActions, ...options }) => {
+    const stateKey = tableKey(key)
+    const controls = tableState[stateKey] || {}
+    const query = sharedSearch ? registerQuery : controls.query ?? initialQuery
+    const filter = controls.filter || ''
+    const term = query.trim().toLowerCase()
+    const matches = rows.filter(row => {
+      if (filter && row.status !== filter) return false
+      if (!term) return true
+      return Object.values(row).some(value => (Array.isArray(value)
+        ? value.map(line => line.item || '').join(' ')
+        : String(value ?? '')).toLowerCase().includes(term))
+    })
+    return <Table key={stateKey} {...options} rows={matches} fields={columns[key]} query={query} filter={filter} tabs={worklistTabs}
+      toolbarActions={typeof toolbarActions === 'function' ? toolbarActions({ rows: matches }) : toolbarActions}
+      onQuery={sharedSearch ? undefined : value => updateControls(stateKey, { query: value, page: 1 })}
+      onFilter={value => updateControls(stateKey, { filter: value, page: 1 })}
+      page={controls.page || 1} setPage={value => updateControls(stateKey, { page: value })}
+      onEdit={onEdit} onAction={actionFor[key]} actionLabel={actionsLabel[key]} />
   }
 
-  const pageTitle = pageKey === 'overview' ? 'Inventory Management' : pageKey === 'procurement' && procurementTab !== 'purchases' ? `Requests & Procurement · ${procurementTab === 'maintenance' ? 'Maintenance' : 'Vendors'}` : title
-  const pageDescription = pageKey === 'overview'
-    ? 'College stock, fixed assets, purchasing and equipment allocation.'
-    : pageKey === 'procurement'
-      ? procurementTab === 'maintenance'
-        ? 'Log asset faults, assign service work and track repairs alongside purchasing.'
-        : procurementTab === 'vendors'
-          ? 'Maintain supplier contacts and see invoice balances alongside purchasing.'
-          : 'Department purchase requests, approvals, purchase orders and goods receipt.'
-      : pageKey === 'accounts'
-        ? 'Invoice status and payment records routed through Accounts.'
-        : `Manage ${title.toLowerCase()} for this college.`
+  const addButton = (kind, label) => <button type="button" className="inv-button inv-button--primary" onClick={() => createRecord(kind)}><Plus size={16} aria-hidden="true" />{label}</button>
+  const panelLink = (to, label) => <Link className="inv-panel-link" to={to}>{label}<ChevronRight size={14} aria-hidden="true" /></Link>
+  const showStock = inventoryView !== 'assets'
+  const showAssets = inventoryView === 'all' || inventoryView === 'assets'
 
-  return <DashboardLayout><div className="inventory-page">
-    <PageHeader title={pageTitle} subtitle={pageDescription} className="inventory-page-header">
-      <span className="inv-demo-chip">Demo workspace</span>
-      {collegeId !== 'unselected' && <span className="inv-college-chip">College ID {collegeId}</span>}
-    </PageHeader>
-    <nav className="inv-nav" aria-label="Inventory sections">{NAV.map(({ id, label, path, icon: Icon }) => <Link key={id} to={path} aria-current={section.id === id ? 'page' : undefined} className={section.id === id ? 'is-active' : ''}><Icon size={16} />{label}</Link>)}</nav>
-    {notice && <div className="inv-toast" role="status"><Check size={16} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
-    <div className="inv-content">{content()}{pageKey === 'accounts' && <section className="inv-panel"><header className="inv-panel__heading"><div><h2>Payment requests from Accounts</h2><p>Requests shown here are demo handoff records. Payment approval and confirmation remain with Accounts.</p></div><span className="inv-result-count">{totals.pendingPaymentRequests} awaiting action</span></header><Table rows={filteredRows('paymentRequests')} fields={columns.paymentRequests} page={page} setPage={setPage} query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} filterOptions={['Payment requested', 'Approved', 'Paid', 'Rejected']} /></section>}</div>
-    {dialog && <EditDialog kind={dialog.kind} initial={dialog.initial || dialog.original} original={dialog.original} data={formData} onClose={() => setDialog(null)} onSave={saveRecord} />}
+  const content = () => {
+    if (pageKey === 'overview') {
+      const activeStock = data.items.filter(row => row.active).sort((a, b) => (a.stock - a.minimum) - (b.stock - b.minimum)).slice(0, 5)
+      const departments = Object.entries(departmentAllocation).sort((a, b) => b[1] - a[1])
+      const recentOrders = [...data.orders].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 4)
+      return <div className="inv-overview-grid">
+          <div className="inv-overview-column">
+            <section className="inv-panel">
+              <header className="inv-panel__heading"><h2>Stock health</h2>{panelLink('/inventory/items', 'View stock')}</header>
+              {activeStock.length ? <ul className="inv-overview-list">
+                {activeStock.map(item => <li key={item.id}>
+                  <div><strong>{item.name}</strong><small>{item.category} · Min. {item.minimum}</small></div>
+                  <div className="inv-overview-list__values"><strong>{item.stock} {item.unit}</strong>
+                    <Status>{item.stock <= 0 ? 'Out of stock' : item.stock <= item.minimum ? 'Reorder' : 'Healthy'}</Status>
+                  </div>
+                </li>)}
+              </ul> : <Empty title="No active stock items" />}
+            </section>
+            <Table title="Recent stock movements" rows={recentData} fields={columns.movements.filter(([key]) => ['date', 'item', 'type', 'qty'].includes(key))}
+              action={panelLink('/inventory/reports?view=movements', 'View history')} emptyTitle="No stock movements yet" />
+          </div>
+          <div className="inv-overview-column">
+            <section className="inv-panel">
+              <header className="inv-panel__heading"><h2>Assets by department</h2>{panelLink('/inventory/assignments', 'View assignments')}</header>
+              {departments.length ? <ul className="inv-overview-list inv-department-list">
+                {departments.map(([name, count]) => <li key={name}>
+                  <span>{name || 'Unspecified department'}</span>
+                  <span className="inv-department-track" aria-hidden="true"><i style={{ width: (count / Math.max(1, totals.assetCount) * 100) + '%' }} /></span>
+                  <strong>{count}</strong>
+                </li>)}
+              </ul> : <Empty title="No allocated assets" />}
+            </section>
+            <Table title="Recent purchase orders" rows={recentOrders} fields={columns.orders.filter(([key]) => ['id', 'vendor', 'amount', 'status'].includes(key))}
+              action={panelLink('/inventory/purchases?view=orders', 'View orders')} emptyTitle="No purchase orders yet" />
+          </div>
+      </div>
+    }
+
+    if (pageKey === 'inventory') {
+      const stockRows = data.items.filter(row => (showInactive || row.active) && (inventoryView !== 'low-stock' || row.stock <= row.minimum))
+      const assetRows = data.assets.filter(row => showInactive || row.status !== 'Archived')
+      return <div className="inv-panel inv-register">
+        <div className="inv-register-toolbar">
+          <nav className="inv-segmented" aria-label="Inventory register views">
+            {[['all', 'All'], ['stock', 'Stock'], ['assets', 'Assets'], ['low-stock', 'Low stock']].map(([value, label]) =>
+              <Link key={value} to={'/inventory/register' + (value === 'all' ? '' : '?type=' + value)} aria-current={inventoryView === value ? 'page' : undefined}>{label}</Link>)}
+          </nav>
+          <SearchField label="Search inventory" value={registerQuery} onChange={value => updateRegister({ query: value })} />
+          <select className="inv-filter" aria-label="Record activity" value={showInactive ? 'all' : 'active'} onChange={event => updateRegister({ showInactive: event.target.value === 'all' })}>
+            <option value="active">Active only</option><option value="all">Include archived / inactive</option>
+          </select>
+        </div>
+        {showStock && recordTable('items', {
+          title: inventoryView === 'low-stock' ? 'Low stock' : 'Consumable stock', rows: stockRows, sharedSearch: true,
+          onEdit: row => editRecord('item', row), emptyTitle: inventoryView === 'low-stock' ? 'No items at or below minimum stock' : 'No stock items yet',
+        })}
+        {showAssets && recordTable('assets', {
+          title: 'Fixed assets', rows: assetRows, sharedSearch: true, onEdit: row => editRecord('asset', row),
+          emptyTitle: 'No fixed assets yet',
+        })}
+      </div>
+    }
+
+    if (pageKey === 'assignments') return recordTable('assignments', {
+      title: 'Assignment history', emptyTitle: 'No asset assignments yet',
+      filterOptions: ['Assigned', 'Returned'],
+    })
+
+    if (pageKey === 'procurement') {
+      if (procurementTab === 'requests') return recordTable('requests', {
+        title: 'Department purchase requests', emptyTitle: 'No purchase requests yet', onReject: rejectRequest,
+        filterOptions: ['Pending approval', 'Approved', 'Ordered', 'Rejected'],
+      })
+      if (procurementTab === 'orders') return recordTable('orders', {
+        title: 'Purchase orders', emptyTitle: 'No purchase orders yet', filterOptions: ['Ordered', 'Partially received', 'Received'],
+      })
+      if (procurementTab === 'maintenance') return recordTable('maintenance', {
+        title: 'Maintenance work orders', emptyTitle: 'No maintenance work orders yet', filterOptions: ['Open', 'In progress', 'Resolved'],
+      })
+      const vendorRows = data.vendors.map(vendor => ({
+        ...vendor,
+        outstanding: data.invoices.filter(invoice => invoice.vendor === vendor.name).reduce((sum, invoice) => sum + Math.max(0, Number(invoice.total) - Number(invoice.paid)), 0),
+      }))
+      return recordTable('vendors', {
+        title: 'Vendor directory', rows: vendorRows, onEdit: row => editRecord('vendor', row), emptyTitle: 'No vendors yet',
+      })
+    }
+
+    if (pageKey === 'accounts') {
+      if (activeView === 'payments') return recordTable('payments', {
+        title: 'Payment history', emptyTitle: 'No payments recorded yet',
+      })
+      if (activeView === 'payment-requests') return recordTable('paymentRequests', {
+        title: 'Payment requests', emptyTitle: 'No payment requests yet',
+        filterOptions: ['Payment requested', 'Approved', 'Paid', 'Rejected'],
+      })
+      return recordTable('invoices', {
+        title: 'Supplier invoices', emptyTitle: 'No supplier invoices yet',
+        filterOptions: ['Pending Accounts verification', 'Verified', 'Partially paid', 'Paid'],
+      })
+    }
+
+    if (activeView === 'movements') return recordTable('movements', {
+      title: 'Stock movement history', emptyTitle: 'No stock movements yet',
+      toolbarActions: ({ rows }) => <button type="button" className="inv-button" onClick={() => exportRows(rows, 'Stock movement history')} disabled={!rows.length}><ArrowDownToLine size={15} aria-hidden="true" />Export CSV</button>,
+    })
+    const reports = [
+      ['Stock on hand', data.items],
+      ['Fixed asset register', data.assets],
+      ['Department allocation', Object.entries(departmentAllocation).map(([department, assetCount]) => ({ department, assetCount }))],
+      ['Purchase orders', data.orders],
+      ['Vendor directory', data.vendors],
+      ['Expenditure & invoices', data.invoices.map(row => ({ ...row, balance: Math.max(0, Number(row.total) - Number(row.paid)) }))],
+      ['Low stock items', data.items.filter(row => row.active && row.stock <= row.minimum)],
+      ['Maintenance log', data.maintenance],
+      ['Stock movements', data.movements],
+    ]
+    return <section className="inv-panel inv-exports">
+        {worklistTabs}
+        <h2 className="inv-visually-hidden">CSV exports</h2>
+        <div className="inv-report-cards">{reports.map(([label, rows]) => <button type="button" key={label} onClick={() => exportRows(rows, label)} disabled={!rows.length} aria-label={'Download ' + label.toLowerCase() + ' CSV'}>
+          <span><strong>{label}</strong><small>{rows.length} {rows.length === 1 ? 'record' : 'records'}</small></span><ArrowDownToLine size={17} aria-hidden="true" />
+        </button>)}</div>
+    </section>
+  }
+
+  const pageTitle = {
+    overview: 'Inventory Management',
+    inventory: 'Inventory Register',
+    procurement: 'Requests & Procurement',
+  }[pageKey] || section.label
+  const accountMetrics = pageKey === 'accounts' ? [
+    ['Awaiting verification', totals.pendingInvoices, ClipboardList],
+    ['Outstanding balance', INR.format(totals.outstanding), CreditCard],
+    ['Paid invoices', data.invoices.filter(row => row.status === 'Paid').length, Check],
+    ['Payment requests awaiting action', totals.pendingPaymentRequests, FilePlus2],
+  ] : undefined
+  const primaryActions = {
+    inventory: <>
+      {showStock && <><button type="button" className="inv-button" onClick={() => createRecord('issue')}><ArrowLeftRight size={15} aria-hidden="true" />Issue stock</button>{addButton('item', 'Add stock')}</>}
+      {showAssets && addButton('asset', 'Add asset')}
+    </>,
+    assignments: addButton('assignment', 'Assign asset'),
+    procurement: {
+      requests: addButton('request', 'New purchase request'),
+      maintenance: addButton('maintenance', 'New maintenance request'),
+      vendors: addButton('vendor', 'Add vendor'),
+    }[procurementTab],
+    accounts: activeView === 'invoices' && <><Link className="inv-button" to="/inventory/purchases?view=orders">Purchase orders</Link>{addButton('invoice', 'Record invoice')}</>,
+  }[pageKey]
+
+  return <DashboardLayout><div className="campus-service inventory-page">
+    <CampusServiceHeader title={pageTitle} icon={pageKey === 'overview' ? Boxes : section.icon} metrics={accountMetrics}
+      actions={<><span className="inv-demo-chip" title="Demo records are saved in this browser">Browser demo</span>{primaryActions}</>}>
+      {pageKey === 'overview' && <nav className="inv-metrics-grid" aria-label="Inventory summary">
+        <Metric label="Total inventory" value={totals.itemCount + totals.assetCount} note={totals.itemCount + ' stock items · ' + totals.assetCount + ' fixed assets'} icon={Boxes} to="/inventory/register" />
+        <Metric label="Reorder alerts" value={totals.lowStock} note={totals.outOfStock + ' out of stock'} icon={AlertTriangle} to="/inventory/register?type=low-stock" />
+        <Metric label="Requests awaiting review" value={totals.pendingRequests} icon={FilePlus2} to="/inventory/purchases" />
+        <Metric label="Outstanding invoices" value={INR.format(totals.outstanding)} note={totals.pendingInvoices + ' awaiting verification'} icon={CreditCard} to="/inventory/accounts" />
+      </nav>}
+    </CampusServiceHeader>
+    <nav className="inv-nav" aria-label="Inventory sections">
+      {NAV.map(({ id, label, path, icon: Icon }) => <Link key={id} to={id === 'inventory' ? path + '?type=stock' : path} aria-current={section.id === id ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{label}</Link>)}
+    </nav>
+    <div className="inv-content">{content()}</div>
+    {notice && <div className="inv-toast" role="status"><Check size={16} aria-hidden="true" />{notice}<button type="button" className="inv-icon-button" onClick={() => setNotice('')} aria-label="Dismiss message"><X size={15} /></button></div>}
+    {dialog && <EditDialog key={dialog.kind} kind={dialog.kind} initial={dialog.initial || dialog.original} original={dialog.original} data={formData} onClose={() => setDialog(null)} onSave={saveRecord} />}
   </div></DashboardLayout>
 }

@@ -49,6 +49,57 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
+test('confirms examination deletion, supports retry, and returns to the last valid page', async () => {
+  const exam = { examId: 9, examName: 'English Examination', examCode: 'ENG-9', branchName: 'Chemistry', semesterName: 'Semester 1', status: true }
+  let examinations = [
+    ...Array.from({ length: 8 }, (_, index) => ({ examId: index + 1, examName: `Examination ${index + 1}` })),
+    exam,
+  ]
+  list.mockImplementation(async path => path === 'exams' ? examinations : [])
+  let rejectDeletion
+  let finishDeletion
+  call.mockImplementation(async (path, options) => {
+    if (path !== 'exams/9' || options?.method !== 'DELETE') return { data: [] }
+    if (!rejectDeletion) return new Promise((_, reject) => { rejectDeletion = reject })
+    return new Promise(resolve => {
+      finishDeletion = () => {
+        examinations = examinations.filter(row => row.examId !== exam.examId)
+        resolve({ success: true })
+      }
+    })
+  })
+  const deleteCalls = () => call.mock.calls.filter(([path, options]) => path === 'exams/9' && options?.method === 'DELETE')
+  render(<UnifiedExamManagement />)
+  await screen.findByText('Examination 1')
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+  const openDelete = () => fireEvent.click(screen.getByRole('button', { name: 'Delete examination English Examination' }))
+  const confirmation = () => within(screen.getByRole('alertdialog', { name: 'Delete examination?' }))
+  openDelete()
+  expect(confirmation().getByText('ENG-9')).toBeTruthy()
+  expect(confirmation().getByText('Chemistry')).toBeTruthy()
+  fireEvent.click(confirmation().getByRole('button', { name: 'Keep examination' }))
+  expect(deleteCalls()).toHaveLength(0)
+
+  openDelete()
+  fireEvent.click(confirmation().getByRole('button', { name: 'Delete examination' }))
+  const busyButton = confirmation().getByRole('button', { name: 'Deleting…' })
+  expect(busyButton.disabled).toBe(true)
+  expect(confirmation().getByRole('button', { name: 'Keep examination' }).disabled).toBe(true)
+  fireEvent.click(busyButton)
+  expect(deleteCalls()).toEqual([['exams/9', { method: 'DELETE', query: { collegeId: 8 } }]])
+  rejectDeletion(new Error('The server could not delete this examination.'))
+  expect((await confirmation().findByRole('alert')).textContent).toContain('The server could not delete this examination.')
+  expect(screen.getByText('English Examination', { selector: 'td strong' })).toBeTruthy()
+
+  fireEvent.click(confirmation().getByRole('button', { name: 'Delete examination' }))
+  finishDeletion()
+  await screen.findByText('English Examination was deleted.')
+  await screen.findByText('Showing 1–8 of 8 examinations')
+  await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Delete examination?' })).toBeNull())
+  expect(screen.queryByRole('button', { name: 'Delete examination English Examination' })).toBeNull()
+  expect(deleteCalls()).toHaveLength(2)
+})
+
 test('offers only the current year of the selected college', async () => {
   call.mockImplementation(async (path, options = {}) => {
     if (path === 'exams/lookups') return { data: { ...lookups, academicYears: [{ id: 1, name: '2026–27' }, { id: 2, name: '2027–28' }, { id: 3, name: 'Other college year' }] } }

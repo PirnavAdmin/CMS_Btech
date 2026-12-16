@@ -202,11 +202,11 @@
 
 /* Room allocation dialog: only the shared dialog body scrolls. */
 .shared-view-dialog.uem-room-dialog { max-height: min(760px, calc(100dvh - 36px)); }
-.uem-room-dialog:not([open]), .uem-room-remove-dialog:not([open]) { display: none; }
+.uem-room-dialog:not([open]), .uem-delete-dialog:not([open]) { display: none; }
 .uem-room-dialog > .shared-view-dialog__header, .uem-room-dialog > .shared-view-dialog__footer { padding: 12px 16px; background: var(--surface); }
-.uem-room-dialog .shared-view-dialog__title, .uem-room-remove-dialog .shared-view-dialog__title { white-space: normal; overflow-wrap: anywhere; }
+.uem-room-dialog .shared-view-dialog__title, .uem-delete-dialog .shared-view-dialog__title { white-space: normal; overflow-wrap: anywhere; }
 .uem-room-dialog > .shared-view-dialog__body { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 14px 16px; background: var(--surface); }
-.uem-room-dialog > .shared-view-dialog__footer, .uem-room-remove-dialog > .shared-view-dialog__footer { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.uem-room-dialog > .shared-view-dialog__footer, .uem-delete-dialog > .shared-view-dialog__footer { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .uem-room-workspace { display: grid; gap: 14px; min-width: 0; }
 .uem-room-workspace form { margin: 0; }
 .uem-room-dialog .uem-room-form { min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; margin: 0; padding: 0; border: 0; }
@@ -246,9 +246,11 @@
 .uem-allocation-room small, .uem-allocation-seats { color: var(--text-secondary); font-size: .76rem; font-variant-numeric: tabular-nums; }
 .uem-room-dialog .uem-row-actions { gap: 4px; }
 .uem-room-dialog .uem-icon-button { width: 36px; height: 36px; }
-.uem-room-dialog button:focus-visible, .uem-room-remove-dialog button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.uem-room-remove-dialog .shared-view-dialog__icon-badge { background: var(--danger-soft); color: var(--danger); }
-.uem-room-remove-dialog .shared-view-dialog__body > p { margin: 0; color: var(--text-secondary); font-size: .86rem; }
+.uem-room-dialog button:focus-visible, .uem-delete-dialog button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.uem-delete-dialog .shared-view-dialog__icon-badge { background: var(--danger-soft); color: var(--danger); }
+.uem-delete-dialog .shared-view-dialog__body > p { margin: 0; color: var(--text-secondary); font-size: .86rem; }
+.uem-delete-exam-dialog > .shared-view-dialog__body { gap: 12px; }
+.uem-delete-exam-dialog .shared-view-dialog__body > .uem-alert { color: var(--danger); }
 
 /* Create confirmation */
 .shared-view-dialog.uem-confirm-dialog { width: min(620px, calc(100vw - 28px)); max-height: min(84dvh, 760px); border-radius: 15px; }

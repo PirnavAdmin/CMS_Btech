@@ -100,6 +100,12 @@ export default function UnifiedExamManagement() {
   const [editingExam, setEditingExam] = useState(null)
   const [removedScheduleIds, setRemovedScheduleIds] = useState([])
   const [viewingExam, setViewingExam] = useState(null)
+  const [examToDelete, setExamToDelete] = useState(null)
+  const [deletingExam, setDeletingExam] = useState(false)
+  const [deletionError, setDeletionError] = useState('')
+  const deletionLock = useRef(false)
+  const keepExam = useRef(null)
+  const directoryHeading = useRef(null)
   const [confirmCreate, setConfirmCreate] = useState(false)
   const [confirmError, setConfirmError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
@@ -112,7 +118,7 @@ export default function UnifiedExamManagement() {
   const [examTypeFilter, setExamTypeFilter] = useState('all')
   const [academicYearFilter, setAcademicYearFilter] = useState('all')
   const [filterDraft, setFilterDraft] = useState({ examType: 'all', academicYear: 'all', status: 'all' })
-  const [examPage, setExamPage] = useState(1)
+  const [requestedExamPage, setExamPage] = useState(1)
   const [draft, setDraft] = useState(() => initialDraft(academic))
   const [subjects, setSubjects] = useState([])
   const [editingSubject, setEditingSubject] = useState(null)
@@ -262,6 +268,7 @@ export default function UnifiedExamManagement() {
   }), [exams, query, statusFilter, examTypeFilter, academicYearFilter])
   const examPageSize = 8
   const examPageCount = Math.max(1, Math.ceil(filteredExams.length / examPageSize))
+  const examPage = Math.min(requestedExamPage, examPageCount)
   const visibleExams = filteredExams.slice((examPage - 1) * examPageSize, examPage * examPageSize)
   const upcoming = exams.filter(exam => dateOnly(exam.startDate) >= day()).length
   const roomCount = allocations.filter(row => row.status !== false && row.status !== 0).length
@@ -623,10 +630,42 @@ export default function UnifiedExamManagement() {
   const summarySemester = lookups.semesters.find(row => String(row.id ?? row.semesterId) === String(draft.semesterId))
   const summaryAcademicYear = lookups.academicYears.find(row => String(row.id ?? row.academicYearId) === String(draft.academicYearId))
   const summaryExamType = examTypeOptions.find(option => option.value === draft.examTypeId)?.label
-  async function deleteExam(exam) {
-    if (!canDelete || !window.confirm(`Delete ${exam.examName}?`)) return
-    try { await call(`exams/${exam.examId}`, { method: 'DELETE', query: { collegeId: academic.selectedCollegeId } }); setNotice('Examination deleted.'); await reload() }
-    catch (requestError) { setError(requestError.message || 'Unable to delete examination.') }
+  function openDeleteExam(exam) {
+    if (!canDelete || !academic.selectedCollegeId || deletionLock.current) return
+    setDeletionError('')
+    setExamToDelete({ exam, collegeId: academic.selectedCollegeId })
+  }
+
+  function closeDeleteExam() {
+    if (deletionLock.current) return
+    setExamToDelete(null)
+    setDeletionError('')
+  }
+
+  async function deleteExam() {
+    if (!canDelete || !examToDelete || deletionLock.current) return
+    const { exam, collegeId } = examToDelete
+    if (String(collegeId) !== String(academic.selectedCollegeId)) {
+      setDeletionError('The selected college changed. Close this dialog and select the examination again.')
+      return
+    }
+    deletionLock.current = true
+    setDeletingExam(true)
+    setDeletionError('')
+    setNotice('')
+    try {
+      const examId = requireId(exam.examId, 'examination')
+      await call(`exams/${examId}`, { method: 'DELETE', query: { collegeId } })
+      setNotice(`${exam.examName} was deleted.`)
+      await reload()
+      setExamToDelete(null)
+      requestAnimationFrame(() => directoryHeading.current?.focus({ preventScroll: true }))
+    } catch (requestError) {
+      setDeletionError(requestError?.backendMessage || requestError?.message || 'Unable to delete the examination. Please try again.')
+    } finally {
+      deletionLock.current = false
+      setDeletingExam(false)
+    }
   }
   async function allocateRoom(event) {
     event.preventDefault()
@@ -776,7 +815,7 @@ export default function UnifiedExamManagement() {
       </form>
     </ViewDialog>}
     <section className="uem-directory-card uem-list">
-      <header className="uem-directory-header"><div><h2>All Examinations</h2><p>{loadError ? 'Records unavailable' : loading ? 'Loading examination records…' : `${filteredExams.length} records`}</p></div><div className="uem-directory-actions"><ExportMenu rows={filteredExams} columns={examExportColumns} title="Examinations" filename="examinations" loading={loading || Boolean(loadError)} /><button type="button" className="uem-primary uem-header-create" onClick={openNewExam} disabled={!canCreate}><FiPlus aria-hidden="true" />Create Examination</button></div></header>
+      <header className="uem-directory-header"><div><h2 ref={directoryHeading} tabIndex={-1}>All Examinations</h2><p>{loadError ? 'Records unavailable' : loading ? 'Loading examination records…' : `${filteredExams.length} records`}</p></div><div className="uem-directory-actions"><ExportMenu rows={filteredExams} columns={examExportColumns} title="Examinations" filename="examinations" loading={loading || Boolean(loadError)} /><button type="button" className="uem-primary uem-header-create" onClick={openNewExam} disabled={!canCreate}><FiPlus aria-hidden="true" />Create Examination</button></div></header>
       <FilterPanel className="uem-directory-filter-panel" active={appliedFilterCount > 0} activeCount={appliedFilterCount} hideClear search={<label className="uem-search"><FiSearch aria-hidden="true" /><input aria-label="Search examinations" placeholder="Search by name, code, department" value={query} onChange={e => setQuery(e.target.value)} /></label>} filters={<div className="uem-filter-fields">
         <label>Examination Type<select aria-label="Filter by exam type" value={filterDraft.examType} onChange={e => setFilterDraft(value => ({ ...value, examType: e.target.value }))}><option value="all">All examination types</option>{lookups.examTypes.map(type => <option key={type.examTypeId ?? type.id} value={type.examTypeId ?? type.id}>{type.name}</option>)}</select></label>
         <label>Academic Year<select aria-label="Filter by academic year" value={filterDraft.academicYear} onChange={e => setFilterDraft(value => ({ ...value, academicYear: e.target.value }))}><option value="all">All academic years</option>{lookups.academicYears.map(year => <option key={year.id ?? year.academicYearId} value={year.id ?? year.academicYearId}>{year.name || year.academicYearName}</option>)}</select></label>
@@ -796,9 +835,9 @@ export default function UnifiedExamManagement() {
         })
         const roomStatus = !examAllocations.length ? 'Not Allocated' : allSessionsCovered ? 'Fully Allocated' : 'Partially Allocated'
         const statusLabel = examStatusLabel(exam)
-        return <tr key={exam.examId}><td data-label="Exam Name" className="uem-exam-name-cell"><strong>{exam.examName}</strong><small>{exam.examCode}</small></td><td data-label="Department">{exam.branchName || '—'}</td><td data-label="Semester">{exam.semesterName || '—'}</td><td data-label="Subjects"><span className="uem-count-chip">{examSchedules.length}</span></td><td data-label="Start Date">{dateOnly(exam.startDate)}</td><td data-label="End Date">{dateOnly(exam.endDate)}</td><td data-label="Room Allocation"><span className={`uem-status ${roomStatus.toLowerCase().replaceAll(' ', '-')}`}>{roomStatus}</span></td><td data-label="Status"><span className={`uem-status ${['active', 'scheduled'].includes(statusLabel.toLowerCase()) ? 'uem-status--active' : statusLabel.toLowerCase() === 'draft' ? 'uem-status--draft' : ''}`}>{statusLabel}</span></td><td data-label="Actions"><div className="uem-row-actions"><button className="uem-icon-button" type="button" title="View examination" aria-label="View examination" onClick={() => setViewingExam(exam)}><FiEye /></button><button className="uem-icon-button" type="button" title="Edit examination" aria-label="Edit examination" onClick={() => openEditExam(exam)} disabled={!canEdit}><FiEdit2 /></button><button className="uem-icon-button uem-icon-button--allocate" type="button" title={!examSchedules.length ? 'Add and save a subject timetable before allocating rooms' : 'Allocate rooms'} aria-label="Allocate rooms" onClick={() => openRoomAllocation(exam, examSchedules)} disabled={!examSchedules.length}><FiMapPin /></button><button className="uem-icon-button uem-icon-button--danger" type="button" title="Delete examination" aria-label="Delete examination" onClick={() => deleteExam(exam)} disabled={!canDelete}><FiTrash2 /></button></div></td></tr>
+        return <tr key={exam.examId}><td data-label="Exam Name" className="uem-exam-name-cell"><strong>{exam.examName}</strong><small>{exam.examCode}</small></td><td data-label="Department">{exam.branchName || '—'}</td><td data-label="Semester">{exam.semesterName || '—'}</td><td data-label="Subjects"><span className="uem-count-chip">{examSchedules.length}</span></td><td data-label="Start Date">{dateOnly(exam.startDate)}</td><td data-label="End Date">{dateOnly(exam.endDate)}</td><td data-label="Room Allocation"><span className={`uem-status ${roomStatus.toLowerCase().replaceAll(' ', '-')}`}>{roomStatus}</span></td><td data-label="Status"><span className={`uem-status ${['active', 'scheduled'].includes(statusLabel.toLowerCase()) ? 'uem-status--active' : statusLabel.toLowerCase() === 'draft' ? 'uem-status--draft' : ''}`}>{statusLabel}</span></td><td data-label="Actions"><div className="uem-row-actions"><button className="uem-icon-button" type="button" title="View examination" aria-label="View examination" onClick={() => setViewingExam(exam)}><FiEye /></button><button className="uem-icon-button" type="button" title="Edit examination" aria-label="Edit examination" onClick={() => openEditExam(exam)} disabled={!canEdit}><FiEdit2 /></button><button className="uem-icon-button uem-icon-button--allocate" type="button" title={!examSchedules.length ? 'Add and save a subject timetable before allocating rooms' : 'Allocate rooms'} aria-label="Allocate rooms" onClick={() => openRoomAllocation(exam, examSchedules)} disabled={!examSchedules.length}><FiMapPin /></button><button className="uem-icon-button uem-icon-button--danger" type="button" title="Delete examination" aria-label={`Delete examination ${exam.examName}`} onClick={() => openDeleteExam(exam)} disabled={!canDelete || deletingExam}><FiTrash2 /></button></div></td></tr>
       })}{!loading && !filteredExams.length && <tr><td colSpan="9" className="uem-empty"><span className="uem-empty-icon"><FiClipboard /></span><strong>No matching examinations</strong><span>Adjust your filters or create an examination.</span></td></tr>}</tbody></table></div>
-      <div className="uem-pagination"><span>Showing {filteredExams.length ? (examPage - 1) * examPageSize + 1 : 0}–{Math.min(examPage * examPageSize, filteredExams.length)} of {filteredExams.length} examinations</span><div><button type="button" aria-label="Previous page" onClick={() => setExamPage(page => Math.max(1, page - 1))} disabled={examPage <= 1}><FiChevronLeft />Previous</button><span>Page <strong>{examPage}</strong> of <strong>{examPageCount}</strong></span><button type="button" aria-label="Next page" onClick={() => setExamPage(page => Math.min(examPageCount, page + 1))} disabled={examPage >= examPageCount}>Next<FiChevronRight /></button></div></div>
+      <div className="uem-pagination"><span>Showing {filteredExams.length ? (examPage - 1) * examPageSize + 1 : 0}–{Math.min(examPage * examPageSize, filteredExams.length)} of {filteredExams.length} examinations</span><div><button type="button" aria-label="Previous page" onClick={() => setExamPage(Math.max(1, examPage - 1))} disabled={examPage <= 1}><FiChevronLeft />Previous</button><span>Page <strong>{examPage}</strong> of <strong>{examPageCount}</strong></span><button type="button" aria-label="Next page" onClick={() => setExamPage(Math.min(examPageCount, examPage + 1))} disabled={examPage >= examPageCount}>Next<FiChevronRight /></button></div></div>
       </>}
     </section>
     {editingSubject && <ViewDialog title="Subject & Timetable" subtitle="Set subject and session details" onClose={()=>setEditingSubject(null)} hideFooter showExport={false}><form className="uem-grid uem-subject-form" onSubmit={saveSubject}>
@@ -877,7 +916,24 @@ export default function UnifiedExamManagement() {
         </section>
       </div>
     </ViewDialog>}
-    {removingAllocation && <ViewDialog title="Remove room allocation?" className="uem-room-remove-dialog" role="alertdialog" descriptionId="uem-remove-allocation-description"
+    {examToDelete && <ViewDialog title="Delete examination?" className="uem-delete-dialog uem-delete-exam-dialog" role="alertdialog"
+      descriptionId="uem-delete-exam-description" initialFocusRef={keepExam} icon={FiTrash2} showExport={false} maxWidth="500px"
+      busy={deletingExam} onClose={closeDeleteExam}
+      footerContent={<>
+        <button ref={keepExam} type="button" className="erp-btn erp-btn--secondary" disabled={deletingExam} onClick={closeDeleteExam}>Keep examination</button>
+        <button type="button" className="erp-btn erp-btn--danger" disabled={deletingExam || !canDelete} onClick={deleteExam}>{deletingExam ? 'Deleting…' : 'Delete examination'}</button>
+      </>}>
+      <p id="uem-delete-exam-description">Deleting <strong>{examToDelete.exam.examName}</strong> removes it and its saved subject timetable and exam rules from active records.</p>
+      <dl className="uem-confirm-summary">
+        <div><dt>Examination code</dt><dd>{examToDelete.exam.examCode || '—'}</dd></div>
+        <div><dt>Status</dt><dd>{examStatusLabel(examToDelete.exam)}</dd></div>
+        <div><dt>Department</dt><dd>{examToDelete.exam.branchName || '—'}</dd></div>
+        <div><dt>Semester</dt><dd>{examToDelete.exam.semesterName || '—'}</dd></div>
+      </dl>
+      {deletingExam && <p role="status">Deleting the examination. Please wait.</p>}
+      {deletionError && <p className="uem-alert" role="alert">{deletionError}</p>}
+    </ViewDialog>}
+    {removingAllocation && <ViewDialog title="Remove room allocation?" className="uem-delete-dialog" role="alertdialog" descriptionId="uem-remove-allocation-description"
       initialFocusRef={keepAllocation} icon={FiAlertCircle} showExport={false} maxWidth="420px" busy={roomSaving} onClose={() => { setRemovingAllocation(null); setRoomError('') }}
       footerContent={<><button ref={keepAllocation} type="button" className="erp-btn erp-btn--secondary" disabled={roomSaving} onClick={() => { setRemovingAllocation(null); setRoomError('') }}>Keep allocation</button><button type="button" className="erp-btn erp-btn--danger" disabled={roomSaving} onClick={removeAllocation}>{roomSaving ? 'Removing…' : 'Remove allocation'}</button></>}>
       <p id="uem-remove-allocation-description">This will release {allocationRoomName(removingAllocation)} for the scheduled session.</p>
