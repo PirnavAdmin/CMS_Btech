@@ -89,8 +89,8 @@ export default function CollegeBrandingSettings() {
 
   return (
     <DashboardLayout>
-    <main className="branding-settings-page">
-    <form className="branding-settings-page" onSubmit={handleSave}>
+    <main className="configuration-workspace branding-settings-page">
+    <form className="branding-settings-form" onSubmit={handleSave}>
       <div className="branding-settings__header">
         <div>
           <h1>Portal &amp; Sidebar Branding</h1>
@@ -116,7 +116,10 @@ export default function CollegeBrandingSettings() {
       )}
 
       <section className="branding-preview-card" aria-label="Live sidebar preview">
-        <div className="branding-preview-card__label">Live Top-Left Sidebar Preview</div>
+        <div className="branding-preview-card__meta">
+          <div className="branding-preview-card__label">Live Top-Left Sidebar Preview</div>
+          <span className="branding-preview-card__hint">Updates your sidebar immediately when you click Save Branding.</span>
+        </div>
         <div className="branding-preview-pill">
           <div
             className="branding-preview-mark"
@@ -254,11 +257,11 @@ export default function CollegeBrandingSettings() {
                     value={draft[weightKey]}
                     onChange={(e) => setDraft(prev => ({ ...prev, [weightKey]: e.target.value }))}
                   >
-                    <option value="400">Regular (400)</option>
-                    <option value="500">Medium (500)</option>
-                    <option value="600">Semi-Bold (600)</option>
-                    <option value="700">Bold (700)</option>
-                    <option value="800">Extra-Bold (800)</option>
+                    <option value="400">Regular</option>
+                    <option value="500">Medium</option>
+                    <option value="600">Semi-Bold</option>
+                    <option value="700">Bold</option>
+                    <option value="800">Extra-Bold</option>
                   </select>
                 </div>
                 <div className="branding-field" style={{ marginBottom: 0 }}>
