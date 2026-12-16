@@ -51,14 +51,14 @@ test('Meetings and Placement Coordination use the faculty self APIs and save mee
     calls.push({ url, options })
     if (url.includes('/me/meetings/')) return { success: true }
     if (url.includes('/me/meetings')) return { data: [{ id: 7, title: 'Department review', invitationStatus: 'PENDING' }] }
-    if (url.includes('/me/placements')) return { data: [{ id: 12, driveName: 'Graduate Drive', jobTitle: 'Engineer' }] }
+    if (url.includes('/placements/faculty/drives')) return { data: [{ id: 12, driveName: 'Graduate Drive', jobTitle: 'Engineer' }] }
     throw new Error(`Unexpected request: ${url}`)
   } })
   assert.deepEqual(await service.getMeetings(), [{ id: 7, title: 'Department review', invitationStatus: 'PENDING' }])
   assert.deepEqual(await service.getPlacements(), [{ id: 12, driveName: 'Graduate Drive', jobTitle: 'Engineer' }])
   await service.respondToMeeting(7, 'accepted')
   assert.ok(calls.some(call => call.url === '/api/v1/teaching-faculty/me/meetings?collegeId=1'))
-  assert.ok(calls.some(call => call.url === '/api/v1/teaching-faculty/me/placements?collegeId=1'))
+  assert.ok(calls.some(call => call.url === '/api/v1/placements/faculty/drives?collegeId=1'))
   const response = calls.find(call => call.url.includes('/me/meetings/7/response'))
   assert.equal(response.options.method, 'PATCH')
   assert.deepEqual(JSON.parse(response.options.body), { status: 'ACCEPTED' })

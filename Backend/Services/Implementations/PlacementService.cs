@@ -76,6 +76,8 @@ public sealed class PlacementService : IPlacementService
         if(search?.Length>200)throw new PlacementApiException(400,"search must not exceed 200 characters.");
         return Run(userId,collegeId,false,(s,a)=>s.Drives(a.CollegeId,companyId,academicYearId,filter,Clean(search),p.skip,p.size),ct);
     }
+    public Task<List<PlacementDriveDto>> FacultyDrives(long userId,long? collegeId,CancellationToken ct)
+        => _repo.RunFacultyReadAsync(userId,collegeId,(s,a)=>s.Drives(a.CollegeId,null,null,"PUBLISHED",null,0,100),ct);
     public Task<PlacementDriveDto> Drive(long userId,long? collegeId,long id,CancellationToken ct){Id(id);return Run(userId,collegeId,false,(s,a)=>s.Drive(id,a.CollegeId),ct);}
     private static void ValidateDrive(SavePlacementDriveRequest r)
     {
@@ -287,6 +289,9 @@ public sealed class PlacementService : IPlacementService
     {Id(applicationId);return Run(userId,collegeId,false,async(s,a)=>{await s.Application(applicationId,a.CollegeId);return await s.Interviews(applicationId);},ct);}
     public Task<List<PlacementInterviewDto>> InterviewList(long userId,long? collegeId,long? driveId,string? status,DateTime? from,DateTime? to,int page,int pageSize,CancellationToken ct)
     {var p=Page(page,pageSize);if(driveId.HasValue)Id(driveId.Value);if(from>to)throw new PlacementApiException(400,"from cannot be after to.");var filter=Filter(status,"SCHEDULED","COMPLETED","CANCELLED","NO_SHOW");return Run(userId,collegeId,false,(s,a)=>s.InterviewList(a.CollegeId,driveId,filter,from,to,p.skip,p.size),ct);}
+
+    public Task<List<PlacementInterviewDto>> FacultyInterviewList(long userId,long? collegeId,CancellationToken ct)
+        => Run(userId,collegeId,false,(s,a)=>s.FacultyInterviewList(a.CollegeId,userId),ct);
     public Task<PlacementInterviewDto> Interview(long userId,long? collegeId,long id,CancellationToken ct){Id(id);return Run(userId,collegeId,false,(s,a)=>s.Interview(id,a.CollegeId),ct);}
     private static void ValidateInterview(SavePlacementInterviewRequest r)
     {
