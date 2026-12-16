@@ -20616,7 +20616,14 @@ CREATE PROCEDURE `sp_marks_approval_pending_for_actor`(
 )
 BEGIN
     DECLARE v_admin TINYINT;
+    DECLARE v_can_review_own TINYINT DEFAULT 0;
     CALL sp_marks_assert_actor(p_actor_id,p_college_id,p_is_super_admin,'PENDING',v_admin);
+    SET v_can_review_own = v_admin=1 AND EXISTS (
+        SELECT 1 FROM user_roles ur JOIN roles r ON r.role_id=ur.role_id
+        WHERE ur.user_id=p_actor_id AND ur.status=1 AND ur.removed_at IS NULL
+          AND r.status=1 AND r.deleted_at IS NULL
+          AND (r.role_code='COLLEGE_ADMIN' OR (p_is_super_admin=1 AND r.role_code='SUPER_ADMIN'))
+    );
     IF NOT EXISTS (SELECT 1 FROM exams WHERE exam_id=p_exam_id AND status=1 AND deleted_at IS NULL
         AND (p_is_super_admin=1 OR college_id=p_college_id)) THEN
         SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO=30003, MESSAGE_TEXT='Active exam not found in the authorized college.';
@@ -20633,8 +20640,9 @@ BEGIN
     JOIN students st ON st.student_id=sm.student_id JOIN subjects sub ON sub.subject_id=sm.subject_id
     LEFT JOIN sections sec ON sec.section_id=sm.section_id LEFT JOIN users u ON u.user_id=ma.submitted_by
     WHERE sm.exam_id=p_exam_id AND sm.status=1 AND sm.workflow_status='SUBMITTED' AND ma.approval_status='SUBMITTED'
-      AND ma.submitted_by IS NOT NULL AND ma.submitted_by<>p_actor_id
-      AND (sm.entered_by IS NULL OR sm.entered_by<>p_actor_id)
+      AND ma.submitted_by IS NOT NULL
+      AND (v_can_review_own=1 OR (ma.submitted_by<>p_actor_id
+        AND (sm.entered_by IS NULL OR sm.entered_by<>p_actor_id)))
       AND (p_section_id IS NULL OR sm.section_id=p_section_id) AND (p_subject_id IS NULL OR sm.subject_id=p_subject_id)
       AND (p_is_super_admin=1 OR sm.college_id=p_college_id)
     ORDER BY ma.submitted_at,ma.approval_id;
@@ -21848,6 +21856,7 @@ CREATE PROCEDURE `sp_marks_workflow_apply`(
 )
 BEGIN
     DECLARE v_admin TINYINT DEFAULT 0;
+    DECLARE v_can_review_own TINYINT DEFAULT 0;
     DECLARE v_done TINYINT DEFAULT 0;
     DECLARE v_found TINYINT DEFAULT 0;
     DECLARE v_mark_id BIGINT;
@@ -21909,6 +21918,12 @@ BEGIN
 
     START TRANSACTION;
     CALL sp_marks_assert_actor(p_actor_id,p_college_id,p_is_super_admin,p_action,v_admin);
+    SET v_can_review_own = p_action<>'SUBMITTED' AND v_admin=1 AND EXISTS (
+        SELECT 1 FROM user_roles ur JOIN roles r ON r.role_id=ur.role_id
+        WHERE ur.user_id=p_actor_id AND ur.status=1 AND ur.removed_at IS NULL
+          AND r.status=1 AND r.deleted_at IS NULL
+          AND (r.role_code='COLLEGE_ADMIN' OR (p_is_super_admin=1 AND r.role_code='SUPER_ADMIN'))
+    );
     SELECT college_id INTO v_exam_college FROM exams
     WHERE exam_id=p_exam_id AND status=1 AND deleted_at IS NULL;
     IF v_exam_college IS NULL OR (p_is_super_admin=0 AND v_exam_college<>p_college_id) THEN
@@ -21978,7 +21993,7 @@ BEGIN
             IF v_approval_id IS NULL OR v_approval_status<>'SUBMITTED' OR v_submitted_by IS NULL THEN
                 SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO=30004, MESSAGE_TEXT='No valid pending submission exists for this mark.';
             END IF;
-            IF v_submitted_by=p_actor_id OR v_entered_by=p_actor_id THEN
+            IF v_can_review_own=0 AND (v_submitted_by=p_actor_id OR v_entered_by=p_actor_id) THEN
                 SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO=30002, MESSAGE_TEXT='The submitter or mark creator cannot review their own marks.';
             END IF;
         END IF;

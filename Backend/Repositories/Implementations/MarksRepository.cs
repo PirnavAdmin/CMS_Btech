@@ -95,7 +95,21 @@ public sealed class MarksRepository : IMarksRepository
             p_section_id = f.SectionId, p_workflow_status = f.WorkflowStatus,
             p_search = f.Search, p_college_id = collegeId, p_is_super_admin = Scope(collegeId, superAdmin)
         }));
-        return rows.AsList();
+        var marks = rows.AsList();
+        foreach (var batch in marks.Chunk(500))
+        {
+            var submissions = await c.QueryAsync<(long MarkId, DateTime SubmittedAt)>("""
+                SELECT mark_id, submitted_at
+                FROM marks_approvals
+                WHERE mark_id IN @MarkIds AND submitted_at IS NOT NULL
+                """, new { MarkIds = batch.Select(mark => mark.MarkId).ToArray() });
+            var dates = submissions.ToDictionary(row => row.MarkId, row => DateTime.SpecifyKind(row.SubmittedAt, DateTimeKind.Utc));
+            foreach (var mark in batch)
+            {
+                if (dates.TryGetValue(mark.MarkId, out var submittedAt)) mark.SubmittedAt = submittedAt;
+            }
+        }
+        return marks;
     }
 
     public async Task<MarkDto?> GetAsync(long markId, long? collegeId, bool superAdmin)
