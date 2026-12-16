@@ -3166,6 +3166,9 @@ CREATE TABLE `fee_master_structures` (
 -- Table structure for table `fee_payments`
 --
 
+-- Drop refund dependents before recreating their referenced fee payment table.
+DROP TABLE IF EXISTS `fee_refund_request_history`;
+DROP TABLE IF EXISTS `fee_refund_requests`;
 DROP TABLE IF EXISTS `fee_payments`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -3197,6 +3200,58 @@ CREATE TABLE `fee_payments` (
   CONSTRAINT `chk_fm_payment_reference` CHECK (((`payment_mode` = _utf8mb4'CASH') or ((`transaction_reference` is not null) and (char_length(trim(`transaction_reference`)) > 0))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `fee_refund_requests`
+--
+
+CREATE TABLE `fee_refund_requests` (
+  `refund_request_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `refund_request_code` varchar(80) NOT NULL,
+  `payment_id` bigint NOT NULL,
+  `requested_amount` decimal(12,2) NOT NULL,
+  `reason` varchar(500) NOT NULL,
+  `status` varchar(24) NOT NULL DEFAULT 'REQUESTED',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_by` bigint NOT NULL,
+  `updated_at` datetime NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `updated_by` bigint NULL,
+  PRIMARY KEY (`refund_request_id`),
+  UNIQUE KEY `uq_fee_refund_request_college_code` (`college_id`, `refund_request_code`),
+  UNIQUE KEY `uq_fee_refund_request_college_id` (`college_id`, `refund_request_id`),
+  KEY `ix_fee_refund_request_college_status_date` (`college_id`, `status`, `created_at`, `refund_request_id`),
+  KEY `ix_fee_refund_request_college_payment` (`college_id`, `payment_id`, `refund_request_id`),
+  CONSTRAINT `fk_fee_refund_request_payment` FOREIGN KEY (`payment_id`)
+    REFERENCES `fee_payments` (`payment_id`),
+  CONSTRAINT `chk_fee_refund_request_college` CHECK (`college_id` > 0),
+  CONSTRAINT `chk_fee_refund_request_amount` CHECK (`requested_amount` > 0),
+  CONSTRAINT `chk_fee_refund_request_status` CHECK
+    (`status` IN ('REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'CANCELLED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
+-- Table structure for table `fee_refund_request_history`
+--
+
+CREATE TABLE `fee_refund_request_history` (
+  `refund_request_history_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `refund_request_id` bigint NOT NULL,
+  `from_status` varchar(24) NULL,
+  `to_status` varchar(24) NOT NULL,
+  `action` varchar(40) NOT NULL,
+  `note` varchar(500) NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_by` bigint NOT NULL,
+  PRIMARY KEY (`refund_request_history_id`),
+  KEY `ix_fee_refund_history_college_request` (`college_id`, `refund_request_id`, `refund_request_history_id`),
+  CONSTRAINT `fk_fee_refund_history_request` FOREIGN KEY (`college_id`, `refund_request_id`)
+    REFERENCES `fee_refund_requests` (`college_id`, `refund_request_id`),
+  CONSTRAINT `chk_fee_refund_history_college` CHECK (`college_id` > 0),
+  CONSTRAINT `chk_fee_refund_history_to_status` CHECK
+    (`to_status` IN ('REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'CANCELLED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
 -- Table structure for table `fee_receipts`
@@ -37805,3 +37860,143 @@ UNLOCK TABLES;
 -- Ensure initial Super Admin is unbound from any sample college row
 UPDATE users SET college_id = NULL WHERE user_id = 1;
 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS;
+
+-- Accountant vendor register and request-only expense tracking.
+-- Definitions mirror Database/Migrations/20261216_CreateAccountantExpenseFoundation.sql.
+-- Request metadata is not a document upload; the tables do not process payments.
+CREATE TABLE IF NOT EXISTS `finance_vendors` (
+  `vendor_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `vendor_code` varchar(40) NOT NULL,
+  `vendor_name` varchar(200) NOT NULL,
+  `contact_name` varchar(150) DEFAULT NULL,
+  `email` varchar(254) DEFAULT NULL,
+  `phone` varchar(40) DEFAULT NULL,
+  `address` varchar(500) DEFAULT NULL,
+  `status` varchar(12) NOT NULL DEFAULT 'ACTIVE',
+  `created_by` bigint NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_by` bigint DEFAULT NULL,
+  `updated_at` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`vendor_id`),
+  UNIQUE KEY `uq_finance_vendor_college_code` (`college_id`,`vendor_code`),
+  UNIQUE KEY `uq_finance_vendor_college_id` (`college_id`,`vendor_id`),
+  KEY `ix_finance_vendor_college_status_name` (`college_id`,`status`,`vendor_name`),
+  CONSTRAINT `fk_finance_vendor_college` FOREIGN KEY (`college_id`) REFERENCES `colleges` (`college_id`),
+  CONSTRAINT `chk_finance_vendor_college` CHECK (`college_id` > 0),
+  CONSTRAINT `chk_finance_vendor_status` CHECK (`status` IN ('ACTIVE','INACTIVE'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS `expense_requests` (
+  `expense_request_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `request_code` varchar(40) NOT NULL,
+  `category` varchar(100) NOT NULL,
+  `description` varchar(1000) NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  `vendor_id` bigint DEFAULT NULL,
+  `status` varchar(24) NOT NULL DEFAULT 'REQUESTED',
+  `created_by` bigint NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`expense_request_id`),
+  UNIQUE KEY `uq_expense_request_college_code` (`college_id`,`request_code`),
+  UNIQUE KEY `uq_expense_request_college_id` (`college_id`,`expense_request_id`),
+  KEY `ix_expense_request_college_status_date` (`college_id`,`status`,`created_at`,`expense_request_id`),
+  KEY `ix_expense_request_college_vendor` (`college_id`,`vendor_id`),
+  CONSTRAINT `fk_expense_request_college` FOREIGN KEY (`college_id`) REFERENCES `colleges` (`college_id`),
+  CONSTRAINT `fk_expense_request_vendor` FOREIGN KEY (`college_id`,`vendor_id`) REFERENCES `finance_vendors` (`college_id`,`vendor_id`),
+  CONSTRAINT `chk_expense_request_college` CHECK (`college_id` > 0),
+  CONSTRAINT `chk_expense_request_amount` CHECK (`amount` > 0),
+  CONSTRAINT `chk_expense_request_status` CHECK (`status` = 'REQUESTED')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS `expense_request_document_metadata` (
+  `document_metadata_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `expense_request_id` bigint NOT NULL,
+  `label` varchar(150) NOT NULL,
+  `document_type` varchar(80) DEFAULT NULL,
+  `reference_code` varchar(200) DEFAULT NULL,
+  `created_by` bigint NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`document_metadata_id`),
+  KEY `ix_expense_document_college_request` (`college_id`,`expense_request_id`,`document_metadata_id`),
+  CONSTRAINT `fk_expense_document_request` FOREIGN KEY (`college_id`,`expense_request_id`) REFERENCES `expense_requests` (`college_id`,`expense_request_id`),
+  CONSTRAINT `chk_expense_document_college` CHECK (`college_id` > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS `expense_request_history` (
+  `history_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `expense_request_id` bigint NOT NULL,
+  `from_status` varchar(24) DEFAULT NULL,
+  `to_status` varchar(24) NOT NULL,
+  `action` varchar(24) NOT NULL,
+  `note` varchar(500) DEFAULT NULL,
+  `created_by` bigint NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`history_id`),
+  KEY `ix_expense_history_college_request` (`college_id`,`expense_request_id`,`history_id`),
+  CONSTRAINT `fk_expense_history_request` FOREIGN KEY (`college_id`,`expense_request_id`) REFERENCES `expense_requests` (`college_id`,`expense_request_id`),
+  CONSTRAINT `chk_expense_history_college` CHECK (`college_id` > 0),
+  CONSTRAINT `chk_expense_history_state` CHECK (`to_status` = 'REQUESTED' AND `action` = 'CREATED')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Staff claim and advance request tracking. Definitions mirror
+-- Database/Migrations/20261216_CreateStaffFinanceRequests.sql.
+-- These records do not approve, reimburse, repay, deduct from payroll, or settle funds.
+CREATE TABLE IF NOT EXISTS `staff_finance_requests` (
+  `request_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `employee_profile_id` bigint NOT NULL,
+  `request_type` varchar(12) NOT NULL,
+  `request_code` varchar(40) NOT NULL,
+  `category` varchar(100) NOT NULL,
+  `description` varchar(1000) NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  `status` varchar(24) NOT NULL DEFAULT 'REQUESTED',
+  `created_by` bigint NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`request_id`),
+  UNIQUE KEY `uq_staff_finance_request_college_code` (`college_id`,`request_code`),
+  UNIQUE KEY `uq_staff_finance_request_college_id` (`college_id`,`request_id`),
+  KEY `ix_staff_finance_request_college_type_date` (`college_id`,`request_type`,`created_at`,`request_id`),
+  KEY `ix_staff_finance_request_employee` (`college_id`,`employee_profile_id`),
+  CONSTRAINT `fk_staff_finance_request_college` FOREIGN KEY (`college_id`) REFERENCES `colleges` (`college_id`),
+  CONSTRAINT `fk_staff_finance_request_employee` FOREIGN KEY (`employee_profile_id`) REFERENCES `employee_profiles` (`employee_profile_id`),
+  CONSTRAINT `chk_staff_finance_request_college` CHECK (`college_id` > 0),
+  CONSTRAINT `chk_staff_finance_request_type` CHECK (`request_type` IN ('CLAIM','ADVANCE')),
+  CONSTRAINT `chk_staff_finance_request_amount` CHECK (`amount` > 0),
+  CONSTRAINT `chk_staff_finance_request_status` CHECK (`status` = 'REQUESTED')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS `staff_finance_request_document_metadata` (
+  `document_metadata_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `request_id` bigint NOT NULL,
+  `label` varchar(150) NOT NULL,
+  `document_type` varchar(80) DEFAULT NULL,
+  `reference_code` varchar(200) DEFAULT NULL,
+  `created_by` bigint NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`document_metadata_id`),
+  KEY `ix_staff_finance_document_college_request` (`college_id`,`request_id`,`document_metadata_id`),
+  CONSTRAINT `fk_staff_finance_document_request` FOREIGN KEY (`college_id`,`request_id`) REFERENCES `staff_finance_requests` (`college_id`,`request_id`),
+  CONSTRAINT `chk_staff_finance_document_college` CHECK (`college_id` > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS `staff_finance_request_history` (
+  `history_id` bigint NOT NULL AUTO_INCREMENT,
+  `college_id` bigint NOT NULL,
+  `request_id` bigint NOT NULL,
+  `from_status` varchar(24) DEFAULT NULL,
+  `to_status` varchar(24) NOT NULL,
+  `action` varchar(24) NOT NULL,
+  `created_by` bigint NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`history_id`),
+  KEY `ix_staff_finance_history_college_request` (`college_id`,`request_id`,`history_id`),
+  CONSTRAINT `fk_staff_finance_history_request` FOREIGN KEY (`college_id`,`request_id`) REFERENCES `staff_finance_requests` (`college_id`,`request_id`),
+  CONSTRAINT `chk_staff_finance_history_college` CHECK (`college_id` > 0),
+  CONSTRAINT `chk_staff_finance_history_initial` CHECK (`from_status` IS NULL AND `to_status`='REQUESTED' AND `action`='CREATED')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
