@@ -107,7 +107,14 @@ test.each([
   render(<MemoryRouter initialEntries={[`${path}?examId=20`]}><MarksApproval mode={mode} /></MemoryRouter>)
   const row = await screen.findByRole('row', { name: /\bMid-I\b/ })
   expect(screen.queryByRole('row', { name: /Mid-II/ })).toBeNull()
-  fireEvent.click(within(row).getByRole('button', { name: /View Submission/ }))
+  const viewSubmission = within(row).getByRole('button', { name: /View Submission/ })
+  if (mode === 'submitted') {
+    const toolbar = screen.getByRole('heading', { name: 'Submitted Marks' }).closest('.filter-disclosure__bar')
+    expect(within(toolbar).getByRole('searchbox', { name: 'Search marks submissions' })).toBeTruthy()
+    expect(screen.queryByText('Rows per page')).toBeNull()
+    expect(viewSubmission.textContent.trim()).toBe('View')
+  }
+  fireEvent.click(viewSubmission)
   expect(await screen.findByText('Asha Rao')).toBeTruthy()
 })
 

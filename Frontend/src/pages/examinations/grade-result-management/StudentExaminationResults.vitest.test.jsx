@@ -1,24 +1,33 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import StudentExaminationResults from './StudentExaminationResults'
 
-const mocks = vi.hoisted(() => ({ report: vi.fn(), review: vi.fn() }))
+const mocks = vi.hoisted(() => ({ report: vi.fn(), review: vi.fn(), call: vi.fn(), list: vi.fn(), exportCsv: vi.fn() }))
 
 vi.mock('../../../layouts/DashboardLayout', () => ({ default: ({ children }) => children }))
 vi.mock('../../../context/AcademicContext', () => ({
   useAcademic: () => ({ selectedCollegeId: 1, selectedAcademicYearId: 4, academicYears: [{ id: 4, name: '2026-27' }] }),
 }))
 vi.mock('../../../api/apiEndpoints', () => ({ marksApi: { studentReport: mocks.report } }))
+vi.mock('../../../auth/auth', () => ({ getUserRole: () => 'admin' }))
+vi.mock('../../../utils/exportUtils', async original => ({ ...await original(), exportToCsv: mocks.exportCsv }))
 vi.mock('../../../services/scopedModulesService', () => ({
-  list: async () => [{ studentId: 2, collegeId: 1, fullName: 'Asha Rao', studentCode: '26CSE002' }],
+  call: mocks.call,
+  rows: response => response.data,
+  unwrap: response => response.data,
+  list: mocks.list,
+  scoped: (row, scope) => String(row.collegeId) === String(scope.collegeId),
   loadResultExaminations: async () => [{ examId: 3, examName: 'Lab Exam' }],
   loadResultCandidates: vi.fn(),
   loadGradePolicy: vi.fn(),
   reviewExamResult: mocks.review,
 }))
 
-beforeEach(() => vi.resetAllMocks())
+beforeEach(() => {
+  vi.resetAllMocks()
+  mocks.list.mockResolvedValue([{ studentId: 2, collegeId: 1, fullName: 'Asha Rao', studentCode: '26CSE002' }])
+})
 afterEach(cleanup)
 
 test('a link from Marks Entry displays approved marks without calculating a result', async () => {
@@ -41,4 +50,88 @@ test('a linked examination outside the selected scope cannot load a report', asy
 
   expect((await screen.findByRole('alert')).textContent).toContain('The linked examination is unavailable')
   expect(mocks.report).not.toHaveBeenCalled()
+})
+
+test('the results register opens by default and pages, filters, and exports calculated results', async () => {
+  mocks.call.mockResolvedValue({ data: Array.from({ length: 7 }, (_, index) => ({
+    studentId: index + 1, studentName: `Student ${index + 1}`, rollNumber: `REG-${index + 1}`,
+    examId: index < 5 ? 3 : 4, examName: index < 5 ? 'Lab Exam' : 'Mid Exam',
+    academicYearId: index < 5 ? 4 : 5, academicYearName: index < 5 ? '2026-27' : '2025-26',
+    marksObtained: 70, maximumMarks: 100, percentage: 70, overallGrade: 'B', resultStatus: 'Passed',
+  })) })
+
+  render(<MemoryRouter initialEntries={['/results']}><StudentExaminationResults /></MemoryRouter>)
+
+  expect(await screen.findByText('Showing 1–5 of 7')).toBeTruthy()
+  expect(screen.getAllByRole('cell', { name: 'B' })).toHaveLength(5)
+  expect(screen.queryByRole('row', { name: /Student 6/ })).toBeNull()
+  expect(mocks.call.mock.calls[0][0]).toBe('results/register')
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  expect(screen.getByText('Showing 6–7 of 7')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'View result for Student 6, Mid Exam' }).getAttribute('href')).toContain('academicYearId=5&view=official')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Academic year' }), { target: { value: '4' } })
+  expect(screen.getByText('Showing 1–5 of 5')).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Examination' }), { target: { value: '3' } })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Student name or roll number' }), { target: { value: 'REG-2' } })
+  expect(screen.getByText('Showing 1–1 of 1')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Export Examination results' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }))
+  await waitFor(() => expect(mocks.exportCsv).toHaveBeenCalledWith(expect.objectContaining({
+    rows: [expect.objectContaining({ studentName: 'Student 2', examName: 'Lab Exam' })],
+  })))
+})
+
+test('the older API still shows published grades and available approved marks', async () => {
+  const exam = { collegeId: 1, examId: 3, examName: 'Lab Exam', academicYearId: 4, academicYearName: '2026-27' }
+  mocks.call.mockRejectedValue(Object.assign(new Error('Record not found.'), { status: 404 }))
+  mocks.list.mockImplementation(async path => ({
+    results: [{ ...exam, studentId: 2, status: 'Published', overallGrade: 'B', records: [{ studentName: 'Asha', rollNumber: 'A2', totalMarks: 70, maximumMarks: 100 }] }],
+    exams: [exam],
+    marks: [
+      { ...exam, studentId: 2, studentName: 'Asha', workflowStatus: 'APPROVED', marksObtained: 95, maxMarks: 100 },
+      { ...exam, studentId: 3, studentName: 'Ravi', studentCode: 'R3', workflowStatus: 'APPROVED', marksObtained: 95, maxMarks: 100 },
+      { ...exam, studentId: 4, studentName: 'Draft Record', workflowStatus: 'DRAFT', marksObtained: 95, maxMarks: 100 },
+    ],
+    'grade-policies': [{ ...exam, bands: [{ grade: 'A', min: 90, max: 100 }] }],
+  }[path] || []))
+  render(<MemoryRouter initialEntries={['/results']}><StudentExaminationResults /></MemoryRouter>)
+
+  expect(await screen.findByRole('row', { name: /Asha.*70 \/ 100.*B.*Published/ })).toBeTruthy()
+  expect(screen.getByRole('row', { name: /Ravi.*95 \/ 100.*A.*Approved marks/ })).toBeTruthy()
+  expect(screen.queryByText('Draft Record')).toBeNull()
+  expect(screen.getByRole('link', { name: 'View result for Ravi, Lab Exam' }).getAttribute('href')).toContain('view=approved')
+})
+
+test.each([
+  { rules: [], expected: ['B (default preview)', 'O (default preview)', 'O (default preview)'] },
+  { rules: [{ collegeId: 1, gradeId: 1, gradeCode: 'DIST', minPercentage: 90, maxPercentage: 100, status: 1 }], expected: ['B (default preview)', 'DIST', 'DIST'] },
+])('fills approved grades using configured college rules or the labeled default preview', async ({ rules, expected }) => {
+  const exam = { collegeId: 1, examId: 3, examName: 'Lab Exam', academicYearId: 4, academicYearName: '2026-27' }
+  mocks.call.mockRejectedValue(Object.assign(new Error('Record not found.'), { status: 404 }))
+  mocks.list.mockImplementation(async path => ({
+    exams: [exam],
+    marks: [
+      { ...exam, studentId: 1, studentName: 'Student One', workflowStatus: 'APPROVED', marksObtained: 50, maxMarks: 100 },
+      { ...exam, studentId: 2, studentName: 'Student Two', workflowStatus: 'APPROVED', marksObtained: 38, maxMarks: 40 },
+      { ...exam, studentId: 3, studentName: 'Student Three', workflowStatus: 'APPROVED', marksObtained: 196, maxMarks: 200 },
+    ],
+    grades: rules,
+  }[path] || []))
+
+  render(<MemoryRouter initialEntries={['/results']}><StudentExaminationResults /></MemoryRouter>)
+
+  const resultRows = await screen.findAllByRole('row', { name: /Student (One|Two|Three)/ })
+  expect(resultRows.map(row => row.querySelector('[data-label="Grade"]').textContent.trim())).toEqual(expected)
+})
+
+test('register detail links read the stored official result without recalculating', async () => {
+  mocks.call.mockResolvedValue({ data: { examId: 3, studentId: 2, subjects: [{ subjectName: 'Programming Lab', grade: 'A', marksObtained: 70, maximumMarks: 100 }] } })
+  render(<MemoryRouter initialEntries={['/results?examId=3&studentId=2&academicYearId=4&view=official']}><StudentExaminationResults /></MemoryRouter>)
+
+  expect(await screen.findByRole('row', { name: /Programming Lab.*70 \/ 100.*A/ })).toBeTruthy()
+  expect(mocks.call).toHaveBeenCalledExactlyOnceWith('results/student/2/exam/3')
+  expect(mocks.report).not.toHaveBeenCalled()
+  expect(mocks.review).not.toHaveBeenCalled()
 })

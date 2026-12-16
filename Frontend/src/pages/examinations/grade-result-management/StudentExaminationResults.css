@@ -99,6 +99,17 @@
 .ser-grade-table td, .ser-grade-table th { padding: 10px 12px; }
 .ser-empty-scale { margin: 0; color: var(--ser-text); font-size: .82rem; }
 
+.ser-register { gap: 8px; padding: 10px 12px; }
+.ser-register .filter-disclosure { border: 0; }
+.ser-register .filter-disclosure__bar { padding: 0; }
+.ser-register .filter-disclosure__search { display: none; }
+.ser-register .filter-disclosure__content { margin-top: 7px; padding: 8px 10px; border: 1px solid var(--ser-border); border-radius: 8px; }
+.ser-register h2 { margin: 0; font-size: 1rem; }
+.ser-register .ser-table-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-inline-start: auto; }
+.ser-register .ser-subject-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px 10px; width: 100%; }
+.ser-register .ser-table .ser-secondary-button { min-height: 30px; padding: 4px 8px; text-decoration: none; }
+.ser-register-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; color: var(--ser-text); font-size: .76rem; }
+
 @media (max-width: 1050px) {
   .ser-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
