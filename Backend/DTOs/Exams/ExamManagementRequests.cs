@@ -65,6 +65,9 @@ public sealed class ExamScheduleWriteRequest
     [Range(1, long.MaxValue)] public long? ClassroomId { get; set; }
     public DateTime ExamDate { get; set; }
 
+    [Range(1, 100000)] public decimal MaximumMarks { get; set; }
+    [Range(0, 100000)] public decimal PassingMarks { get; set; }
+
     [Required, RegularExpression(@"^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$",
         ErrorMessage = "StartTime must be HH:mm or HH:mm:ss.")]
     public string StartTime { get; set; } = string.Empty;

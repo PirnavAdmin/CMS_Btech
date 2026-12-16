@@ -21331,11 +21331,12 @@ BEGIN
 
     IF p_section_id IS NOT NULL AND NOT EXISTS (
         SELECT 1
-        FROM student_sections ss
+        FROM student_section_assignments ss
         WHERE ss.student_id = p_student_id
           AND ss.section_id = p_section_id
           AND ss.academic_year_id = v_student_year
-          AND ss.is_active = 1
+          AND ss.status = 1
+          AND ss.removed_at IS NULL
     ) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Student is not assigned to the selected section.';
     END IF;
