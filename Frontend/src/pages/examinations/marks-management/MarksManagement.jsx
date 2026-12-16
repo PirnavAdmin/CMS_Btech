@@ -85,7 +85,7 @@ function hasMarksReviewerRole() {
   }
 }
 
-function MarksWorkspaceHeader({ records, unavailable, publishedKeys, publish = false }) {
+function MarksWorkspaceHeader({ records, unavailable, publishedKeys, publish = false, compact = publish }) {
   const counts = { Draft: 0, Submitted: 0, Approved: 0, Published: 0 }
   for (const record of records) {
     const status = String(record.workflowStatus || record.status || '').toUpperCase()
@@ -98,7 +98,7 @@ function MarksWorkspaceHeader({ records, unavailable, publishedKeys, publish = f
   return <PageHeaderImports_default
     className="marks-module-page-header"
     title="Marks Management"
-    subtitle={publish ? undefined : 'Manage marks entry, submissions, approvals and result publication.'}
+    subtitle={compact ? undefined : 'Manage marks entry, submissions, approvals and result publication.'}
     compactSummary={(publish ? ['Approved', 'Published'] : Object.keys(counts)).map(label => ({
       label,
       value: unavailable || (label === 'Published' && !publishedKeys && counts[label] === 0) ? '—' : counts[label],
@@ -1538,10 +1538,13 @@ function MarksReviewWorkspace({ mode }) {
     submittedAtLabel: row.submittedAtLabel,
   }))
 
+  const compactReview = mode === 'publish' || mode === 'submitted'
+  const tableTitle = { publish: 'Results by assessment', submitted: 'Submitted Marks', approval: 'Approval Queue' }[mode]
+
   return (
     <DashboardLayout>
-      <section className={`marks-management-marks-approval${mode === 'publish' ? ' marks-publish-results' : ''}`}>
-        <MarksWorkspaceHeader records={markRows} unavailable={loading || Boolean(loadError) || forbidden} publishedKeys={publication.keys} publish={mode === 'publish'} />
+      <section className={`marks-management-marks-approval${compactReview ? ' marks-review-compact' : ''}${mode === 'submitted' ? ' marks-review-submitted' : ''}`}>
+        <MarksWorkspaceHeader records={markRows} unavailable={loading || Boolean(loadError) || forbidden} publishedKeys={publication.keys} publish={mode === 'publish'} compact={compactReview} />
         <MarksModuleNav />
         {mode === 'publish' && !forbidden && publication.error && <p className="marks-publication-note" role="alert">{publication.error}</p>}
         {approvedExamId && <div className="erp-card marks-workflow-handoff" role="status">
@@ -1556,19 +1559,19 @@ function MarksReviewWorkspace({ mode }) {
         ) : (
           <>
             <article className="erp-card marks-approval-table-card">
-              {mode !== 'publish' && <header className="erp-card-header">
+              {!compactReview && <header className="erp-card-header">
                 <div>
-                  <h2 id="marks-review-heading" className="erp-card-title">{mode === 'approval' ? 'Approval Queue' : 'Submitted Marks'}</h2>
+                  <h2 id="marks-review-heading" className="erp-card-title">{tableTitle}</h2>
                   <p className="erp-card-subtitle">{rows.length} matching {rows.length === 1 ? 'submission' : 'submissions'}</p>
                 </div>
               </header>}
               <div className="marks-review-toolbar">
                 <FilterPanel
                   className="marks-approval-filter-panel"
-                  heading={mode === 'publish' && (
-                    <header className="marks-publish-table-heading">
-                      <h2 id="marks-review-heading" className="erp-card-title">Results by assessment</h2>
-                      <p>{rows.length} {rows.length === 1 ? 'submission' : 'submissions'} · Preview only</p>
+                  heading={compactReview && (
+                    <header className="marks-review-table-heading">
+                      <h2 id="marks-review-heading" className="erp-card-title">{tableTitle}</h2>
+                      <p>{rows.length} {rows.length === 1 ? 'submission' : 'submissions'}{mode === 'publish' && ' · Preview only'}</p>
                     </header>
                   )}
                   activeCount={activeFilterCount}
@@ -1668,8 +1671,8 @@ function MarksReviewWorkspace({ mode }) {
                                     <button type="button" className="erp-btn erp-btn--danger" onClick={() => startDecision('reject', batch)} disabled={!canDecide || busy || requiresAnotherReviewer(batch)}>Reject</button>
                                   </div>
                                 ) : (
-                                  <button type="button" className="marks-approval-view-btn" onClick={() => openDetails(batch)}>
-                                    <FiEye aria-hidden="true" /> {mode === 'publish' ? 'View Marks' : 'View Submission'}
+                                  <button type="button" className="marks-approval-view-btn" aria-label={mode === 'submitted' ? 'View Submission' : undefined} onClick={() => openDetails(batch)}>
+                                    <FiEye aria-hidden="true" /> {mode === 'publish' ? 'View Marks' : mode === 'submitted' ? 'View' : 'View Submission'}
                                   </button>
                                 )}
                                 {canReviewResults && ['Approved', 'Published'].includes(batch.status) && <ReviewResultLink examId={batch.examId} studentId={batch.rawMarks.length === 1 ? pick(batch.rawMarks[0], 'studentId') : undefined} />}
@@ -1680,7 +1683,7 @@ function MarksReviewWorkspace({ mode }) {
                       </tbody>
                     </table>
                   </div>
-                  {(mode !== 'publish' || rows.length > PAGE_SIZE) && <div className="marks-approval-pagination">
+                  {(!compactReview || rows.length > PAGE_SIZE) && <div className="marks-approval-pagination">
                     <label>Rows per page <select className="erp-select" value={rowsPerPage} onChange={event => { setRowsPerPage(Number(event.target.value)); setPage(1) }}>
                       {[10, 25, 50].map(size => <option key={size}>{size}</option>)}
                     </select></label>
