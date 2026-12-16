@@ -9,6 +9,13 @@ const list = value => {
 }
 const asId = value => String(value ?? '')
 const localDay = () => new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(new Date())
+const todayDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+const dateValue = value => {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? String(value).slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
+}
+const displayDate = value => value ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(value)) : 'Date to be announced'
 const byId = rows => [...new Map(rows.map(row => [row.id, row])).values()]
 
 export function useLiveFacultyService() {
@@ -169,7 +176,7 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
       return writeAssignment(`meetings/${encodeURIComponent(id)}/response`, 'PATCH', { status })
     },
     async getDashboardSnapshot() {
-      const [summary, faculty, timetable] = await Promise.all([
+      const [summary, faculty, timetable, examsResult, meetingsResult, assignmentsResult, studentsResult, electivesResult] = await Promise.all([
         read('dashboard'), profileApi.getProfile().catch(error => {
           if (error.status === 403) return null
           throw error
@@ -178,11 +185,45 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
           if (error.status === 403) return { today: [] }
           throw error
         }),
+        this.getExams().catch(() => ({ exams: [], schedule: [] })),
+        this.getMeetingsAndEvents().catch(() => ({ meetings: [], events: [] })),
+        this.getAssignments().catch(() => []),
+        this.getStudents().catch(() => ({ students: [] })),
+        this.getElectives().catch(() => []),
       ])
       if (!summary) throw new Error('Faculty dashboard data is unavailable.')
+      const today = todayDate()
+      const examNames = new Map(examsResult.exams.map(row => [asId(row.id), row.name || row.examName || 'Examination']))
+      const upcomingExams = examsResult.schedule
+        .map(row => {
+          const date = dateValue(row.examDate || row.scheduledDate || row.date || row.startDate)
+          return { ...row, date, id: asId(row.id ?? row.examScheduleId ?? row.scheduleId), subjectName: row.subjectName || row.examName || examNames.get(asId(row.examId)) || 'Examination', time: row.time || [row.startTime, row.endTime].filter(Boolean).join(' – ') || 'Time to be announced', room: row.room || row.roomName || row.venue || 'Room to be announced' }
+        })
+        .filter(row => row.date >= today && !/draft|cancel|unpublished/i.test(String(row.status || row.publicationStatus || '')))
+        .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3)
+        .map(row => ({ ...row, date: displayDate(row.date) }))
+      const upcomingMeetings = meetingsResult.meetings
+        .map(row => {
+          const date = dateValue(row.date || row.startAt || row.meetingDate || row.scheduledAt)
+          return { ...row, date, id: asId(row.id ?? row.meetingId), title: row.title || row.meetingTitle || 'Meeting', time: row.time || [row.startTime, row.endTime].filter(Boolean).join(' – ') || 'Time to be announced', venue: row.venue || row.location || 'Venue to be announced' }
+        })
+        .filter(row => row.date >= today && !/cancel|declined|rejected/i.test(String(row.status || row.invitationStatus || '')))
+        .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3)
+        .map(row => ({ ...row, date: displayDate(row.date) }))
+      const pendingActions = assignmentsResult
+        .filter(row => !/completed|closed|cancelled/i.test(String(row.status || '')))
+        .filter(row => row.dueDate || /pending|draft|active|open/i.test(String(row.status || '')))
+        .slice(0, 3)
+        .map(row => ({ id: asId(row.id ?? row.assignmentId), title: row.title || 'Assignment needs attention', description: row.dueDate ? `Due ${displayDate(row.dueDate)}` : 'Review assignment details', actionLabel: 'Review', actionUrl: '/faculty-portal/assignments' }))
+      const electiveActions = electivesResult.filter(row => row.status === 'Pending').slice(0, 3 - pendingActions.length)
+        .map(row => ({ id: `elective-${row.id}`, title: 'Elective approval needed', description: row.studentName || row.subjectName || 'A student is waiting for your decision', actionLabel: 'Review', actionUrl: '/faculty-portal/electives' }))
+      const shortageAlerts = studentsResult.students
+        .map(row => ({ id: asId(row.id), name: row.name || row.fullName || 'Student', rollNumber: row.rollNumber || row.registrationNumber || '', sectionName: row.sectionName || '', attendancePct: Number(row.overallAttendance ?? row.attendancePct ?? row.attendancePercentage) }))
+        .filter(row => Number.isFinite(row.attendancePct) && row.attendancePct < 75)
+        .sort((a, b) => a.attendancePct - b.attendancePct).slice(0, 4)
       return {
         faculty, academicYear: summary.academicYear, kpis: summary, todayClasses: timetable.today,
-        pendingActions: [], upcomingExams: [], upcomingMeetings: [], shortageAlerts: [],
+        pendingActions: [...pendingActions, ...electiveActions], upcomingExams, upcomingMeetings, shortageAlerts,
       }
     },
     async getNotifications() { return list(await read('notifications')).map(row => ({ ...row, read: Boolean(Number(row.read)) })) },

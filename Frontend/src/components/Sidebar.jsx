@@ -36,12 +36,13 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
   const { status, access } = useSidebarAccess({ token: getAccessToken(), collegeId: selectedCollegeId, collegeLoading, providedAccess: collegeAccess })
   const platformMode = userRole === ROLES.SUPER_ADMIN && status === 'ready' && access?.isSuperAdmin === true
   const normalizedRole = String(userRole || '').toLowerCase().replace(/[\s-]+/g, '_')
+  const isFacultyRole = normalizedRole.includes('faculty')
   const showCollegeBrand = status === 'ready' && ['admin', 'college_admin', 'collegeadmin'].includes(normalizedRole) && access?.isSuperAdmin !== true
   const collegeName = selectedCollege?.collegeName || selectedCollege?.name || selectedCollege?.CollegeName || 'College'
   const collegeCode = selectedCollege?.collegeCode || selectedCollege?.code || selectedCollege?.CollegeCode || ''
   const collegeLogoUrl = getCollegeLogoUrl(selectedCollegeId, collegeLogoValue(selectedCollege), [collegeCode, collegeName])
   useEffect(() => {
-    if (normalizedRole !== 'faculty') return undefined
+    if (!isFacultyRole) return undefined
     let active = true
     let objectUrl = ''
     setFacultyBrandLogo('')
@@ -61,7 +62,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
       if (active) setFacultyBrandLogo(src)
     }).catch(() => {})
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [normalizedRole, selectedCollegeId, collegeName])
+  }, [isFacultyRole, selectedCollegeId, collegeName])
   const collegeInitial = collegeName.trim().charAt(0).toUpperCase() || 'C'
   const [customBranding, setCustomBranding] = useState(() => readCollegeBranding(selectedCollegeId, collegeName))
 
@@ -131,9 +132,9 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
           aria-hidden="true"
           style={showCollegeBrand && customBranding.logoSize ? { width: `${customBranding.logoSize}px`, height: `${customBranding.logoSize}px` } : undefined}
         >
-          {showCollegeBrand || normalizedRole === 'faculty'
-            ? (normalizedRole === 'faculty' ? facultyBrandLogo : customBranding.logoDataUrl || collegeBrandLogo)
-              ? <img src={normalizedRole === 'faculty' ? facultyBrandLogo : customBranding.logoDataUrl || collegeBrandLogo} alt="" onError={() => normalizedRole === 'faculty' ? setFacultyBrandLogo('') : setCollegeBrandLogo('')} />
+          {showCollegeBrand || isFacultyRole
+            ? (isFacultyRole ? facultyBrandLogo : customBranding.logoDataUrl || collegeBrandLogo)
+              ? <img src={isFacultyRole ? facultyBrandLogo : customBranding.logoDataUrl || collegeBrandLogo} alt="" onError={() => isFacultyRole ? setFacultyBrandLogo('') : setCollegeBrandLogo('')} />
               : <b className="sidebar-brand__initial">{collegeInitial}</b>
             : <PlatformBrandMark platformMode={platformMode} />}
         </span>
