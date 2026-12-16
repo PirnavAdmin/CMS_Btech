@@ -22,6 +22,9 @@ public interface ITeachingFacultyService
     Task<TeachingFacultyResult> Respond(long id,MeetingResponse request);
     Task<TeachingFacultyResult> Events(long? campusId,long? academicYearId);
     Task<TeachingFacultyResult> Placements(long? campusId,long? academicYearId);
+    Task<TeachingFacultyResult> PlacementMentoring(long? campusId,long? academicYearId);
+    Task<TeachingFacultyResult> UpdatePlacementMentoringStatus(long studentId,string status);
+    Task<TeachingFacultyResult> ExportPlacementMentoring();
     Task<TeachingFacultyResult> Materials(long? campusId,long? academicYearId);
     Task<TeachingFacultyResult> Upload(MaterialUpload form);
     Task<TeachingFacultyResult> Edit(long id,MaterialEdit form);

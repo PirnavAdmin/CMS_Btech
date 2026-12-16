@@ -270,6 +270,9 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
     public Task<TeachingFacultyResult> Respond(long id,MeetingResponse request) => Write("sp_tf_self_meeting_response",new {p_id=id,p_status=request.Status?.Trim().ToUpperInvariant()});
     public Task<TeachingFacultyResult> Events(long? campusId,long? academicYearId) => Read("sp_tf_self_events",new {p_campus=campusId,p_year=academicYearId});
     public Task<TeachingFacultyResult> Placements(long? campusId,long? academicYearId) => Read("sp_tf_self_placements",new {p_campus=campusId,p_year=academicYearId});
+    public Task<TeachingFacultyResult> PlacementMentoring(long? campusId,long? academicYearId) => Read("sp_tf_self_placement_mentoring",new {p_campus=campusId,p_year=academicYearId});
+    public Task<TeachingFacultyResult> UpdatePlacementMentoringStatus(long studentId,string status) => Write("sp_tf_self_placement_mentoring_status",new {p_student=studentId,p_status=status?.Trim().ToUpperInvariant()});
+    public Task<TeachingFacultyResult> ExportPlacementMentoring() => Read("sp_tf_self_placement_mentoring_export",new { });
 
     public Task<TeachingFacultyResult> Materials(long? campusId,long? academicYearId) => Run("sp_tf_self_materials",async args => {
         var rows = (await repository.ListAsync<MaterialRow>("sp_tf_self_materials",args,Cancellation)).ToList();
