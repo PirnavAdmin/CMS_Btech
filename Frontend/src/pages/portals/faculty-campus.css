@@ -271,6 +271,18 @@
 #root .fc-page .fc-placement-table :is(th, td):nth-child(5) { width: 12%; }
 #root .fc-page .fc-placement-table :is(th, td):nth-child(6) { width: 10%; }
 #root .fc-page .fc-placement-table th { text-align: center; }
+#root .fc-page .fc-mentoring-table table { min-width: 1180px; table-layout: fixed; }
+#root .fc-page .fc-mentoring-table :is(th, td) { white-space: normal; vertical-align: middle; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(1) { width: 18%; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(2) { width: 12%; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(3) { width: 18%; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(4) { width: 13%; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(5) { width: 7%; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(6) { width: 8%; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(7) { width: 8%; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(8) { width: 12%; }
+#root .fc-page .fc-mentoring-table :is(th, td):nth-child(9) { width: 8%; }
+#root .fc-page .fc-mentoring-table select { width: 100%; min-width: 145px; }
 
 .fc-table-wrap td small {
   display: block;

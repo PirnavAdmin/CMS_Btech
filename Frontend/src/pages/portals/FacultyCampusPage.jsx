@@ -91,7 +91,10 @@ function Events() {
 }
 function Placements() {
   const { data = [], error, loading } = usePortalData(teachingService, 'getPlacements')
-  const [tab, setTab] = useState('drives'), [query, setQuery] = useState(''), [selected, setSelected] = useState(null)
+  const { data: mentoring = [], loading: mentoringLoading, error: mentoringError } = usePortalData(teachingService, 'getPlacementMentoring')
+  const [tab, setTab] = useState('drives'), [query, setQuery] = useState(''), [selected, setSelected] = useState(null), [statusOverrides, setStatusOverrides] = useState({})
+  const preparationStatus = row => statusOverrides[row.id] || row.preparationStatus || 'NOT_STARTED'
+  const completedMentoring = (mentoring || []).filter(row => preparationStatus(row) === 'COMPLETED_PREPARATION')
   const drives = (data || []).filter(row => row && row.id != null)
   const filtered = drives.filter(row => `${row.driveName || ''} ${row.jobTitle || ''} ${row.venue || ''}`.toLowerCase().includes(query.toLowerCase()))
   const fmt = value => value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -102,7 +105,11 @@ function Placements() {
       <div className="fc-toolbar">
         <div className="fc-toolbar-controls">
           <div className="fc-tabs">{[['drives', 'Placement drives'], ['mentoring', 'Student mentoring']].map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
-          <button disabled title="Mentoring records are not provided by this endpoint">Export mentoring</button>
+          <button onClick={() => {
+            const completed = completedMentoring
+            const csv = [['Student Name', 'Roll Number', 'Branch', 'Percentage', 'CGPA', 'Total Backlogs'], ...completed.map(row => [row.name, row.roll, row.branch, row.percentage, row.cgpa, row.totalBacklogs])].map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\r\n')
+            downloadText(csv, 'placement-mentoring.csv', 'text/csv;charset=utf-8')
+          }} disabled={!completedMentoring.length}>Export mentoring</button>
         </div>
         <label className="fc-search"><FiSearch /><input aria-label="Search placement records" placeholder="Search drive or role..." value={query} onChange={e => setQuery(e.target.value)} /></label>
       </div>
@@ -120,7 +127,17 @@ function Placements() {
           {loading ? <p className="fc-empty" role="status">Loading placement drives…</p> : !filtered.length && <p className="fc-empty">{error ? 'Placement drives could not be loaded.' : 'No placement drives available.'}</p>}
         </div>
         <p className="fc-footnote">Drive records are provided by the placement cell.</p>
-      </> : <div className="fc-table-wrap fc-placement-table"><p className="fc-empty">Student mentoring assignments are not included in the Placement Coordination API.</p></div>}
+      </> : <div className="fc-table-wrap fc-placement-table fc-mentoring-table">
+        <table><thead><tr>{['Student Name', 'Roll Number', 'Branch', 'Backlogs', 'Total', 'Percentage', 'CGPA', 'Preparation Status', 'Action'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+          <tbody>{(mentoring || []).filter(row => `${row.name || ''} ${row.roll || ''}`.toLowerCase().includes(query.toLowerCase())).map(row => <tr key={row.id}>
+            <td><strong>{row.name || '—'}</strong></td><td>{row.roll || '—'}</td><td>{row.branch || '—'}</td>
+            <td><span className="fc-pill">{Number(row.totalBacklogs) > 0 ? 'Active Backlogs' : 'No Backlogs'}</span></td><td>{row.totalBacklogs ?? '—'}</td>
+            <td>{row.percentage ?? '—'}</td><td>{row.cgpa ?? '—'}</td>
+            <td><select value={preparationStatus(row)} onChange={async event => { const status = event.target.value; await teachingService.updatePlacementMentoringStatus(row.id, status); setStatusOverrides(previous => ({ ...previous, [row.id]: status })) }}><option value="NOT_STARTED">Not Started</option><option value="IN_PROGRESS">In Progress</option><option value="COMPLETED_PREPARATION">Completed Preparation</option></select></td>
+            <td><TableActionsGroup><TableActionButton type="view" ariaLabel={`View ${row.name || 'student'}`} onClick={() => setSelected(row)} /></TableActionsGroup></td>
+          </tr>)}</tbody></table>
+        {(mentoringLoading || mentoringError || !(mentoring || []).length) && <p className="fc-empty">{mentoringLoading ? 'Loading mentoring students…' : mentoringError ? 'Mentoring students could not be loaded.' : 'No students are assigned to you.'}</p>}
+      </div>}
     </section>
     {selected && <PortalDialog title={selected.driveName || 'Drive details'} onClose={() => setSelected(null)}>
       <p><strong>{selected.jobTitle || 'Role not provided'}</strong></p>
