@@ -1,47 +1,36 @@
-.student-notification-bell { position: relative; }
-.student-notification-bell > button { position: relative; }
-.student-notification-bell__count {
-  position: absolute;
-  top: -4px;
-  right: -5px;
-  border-radius: 999px;
-  background: #2347a5;
-  color: #fff;
-  padding: 1px 5px;
-  min-width: 16px;
-  font-size: 10px;
-}
-.student-notification-bell__panel {
-  position: absolute;
-  z-index: 100;
-  right: -50px;
-  top: calc(100% + 10px);
-  width: min(410px, calc(100vw - 24px));
-  max-height: min(540px, 75vh);
-  overflow: auto;
-  padding: 16px;
-  border-radius: 14px;
-  border: 1px solid #cbd5e1;
-  background: var(--dashboard-surface, #fff);
-  color: #17233c;
-  box-shadow: 0 10px 30px #17233c26;
-}
-[data-theme="dark"] .student-notification-bell__panel { background: #152036; color: #eef3ff; }
-.student-notification-bell__panel header,
-.student-notification-bell__panel footer,
-.student-notification-bell__filters { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.student-notification-bell__panel footer { flex-wrap: wrap; }
-.student-notification-bell__filters { justify-content: flex-start; margin: 12px 0; }
-.student-notification-bell__panel button,
-.student-notification-bell__panel a { color: inherit; font-size: 12px; }
-.student-notification-bell__panel button { border: 1px solid #94a3b85c; border-radius: 8px; background: transparent; padding: 4px 8px; cursor: pointer; }
+.student-notification-bell { position: relative; flex: 0 0 auto; }
+.student-notification-bell > .portal-notification-link { position: relative; }
+.student-notification-bell__count { position: absolute; top: -4px; right: -5px; min-width: 16px; padding: 1px 5px; border-radius: 999px; background: var(--brand, #2347a5); color: #fff; font-size: 10px; line-height: 1.4; text-align: center; }
+.student-notification-bell__panel { position: absolute; z-index: 1000; top: calc(100% + 10px); right: 0; display: flex; flex-direction: column; width: min(460px, calc(100vw - 24px)); max-height: min(480px, 75vh); overflow: hidden; border: 1px solid var(--border-strong, #a9a99b); border-radius: 15px; background: var(--surface, #fff); color: var(--text-primary, #252a33); box-shadow: 0 16px 38px #17233c2b; }
+.student-notification-bell__header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px 18px 13px; border-bottom: 1px solid var(--border, #dedbc8); background: var(--surface-soft, #f0eee2); }
+.student-notification-bell__header > div { display: grid; gap: 6px; min-width: 0; }
+.student-notification-bell__header strong { color: var(--text-primary, #252a33); font-size: 17px; font-weight: 700; }
+.student-notification-bell__header span { color: var(--text-muted, #697078); font-size: 13px; }
+.student-notification-bell__panel button { color: inherit; font: inherit; cursor: pointer; }
 .student-notification-bell__panel button:disabled { opacity: .55; cursor: default; }
-.student-notification-bell__panel button[aria-pressed="true"] { background: #2347a5; border-color: #2347a5; color: #fff; }
-.student-notification-bell__items { list-style: none; padding: 0; margin: 0 0 12px; }
-.student-notification-bell__items li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-radius: 9px; padding: 9px; margin-bottom: 4px; }
-.student-notification-bell__items li[data-unread="true"] { background: #4d6ce021; box-shadow: inset 3px 0 #4267cc; }
-.student-notification-bell__items small { display: block; }
-.student-notification-bell__items button { flex-shrink: 0; }
+.student-notification-bell__mark-all { flex: 0 0 auto; padding: 6px 9px; border: 1px solid var(--border, #d8d3bf); border-radius: 7px; background: var(--surface, #fff); color: var(--brand, #625f48) !important; font-size: 12px !important; font-weight: 600; }
+.student-notification-bell__filters { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 10px 17px; border-bottom: 1px solid var(--border, #dedbc8); background: var(--surface, #fff); }
+.student-notification-bell__filters button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 33px; padding: 0 9px; border: 1px solid var(--border, #d8d3bf); border-radius: 9px; background: var(--surface-soft, #f0eee2); color: var(--text-secondary, #535961); font-size: 12px; font-weight: 650; }
+.student-notification-bell__filters button span { display: inline-flex; align-items: center; justify-content: center; min-width: 23px; min-height: 23px; padding: 0 6px; border-radius: 999px; background: var(--surface, #fff); color: var(--text-muted, #667085); font-size: 11px; font-weight: 700; }
+.student-notification-bell__filters button.is-active { border-color: var(--brand, #625f48); background: color-mix(in srgb, var(--brand-soft, #f0ecd5) 75%, var(--surface, #fff)); color: var(--brand, #625f48); }
+.student-notification-bell__filters button.is-active span { background: var(--brand, #625f48); color: var(--text-on-brand, #fff); }
+.student-notification-bell__items { display: grid; max-height: 300px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.student-notification-bell__items li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 17px; border-bottom: 1px solid var(--border, #dedbc8); background: var(--surface, #fff); }
+.student-notification-bell__items li[data-unread="true"] { background: color-mix(in srgb, var(--brand-soft, #f0ecd5) 34%, var(--surface, #fff)); }
+.student-notification-bell__icon { display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--surface-soft, #f0eee2); color: var(--text-secondary, #60666d); font-size: 15px; }
+.student-notification-bell__items li > div { display: grid; flex: 1 1 auto; gap: 5px; min-width: 0; }
+.student-notification-bell__items strong { overflow: hidden; color: var(--text-primary, #242832); font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.student-notification-bell__items small { color: var(--text-muted, #6c7278); font-size: 12px; }
+.student-notification-bell__item-action { flex: 0 0 auto; padding: 5px 8px; border: 1px solid var(--border, #d8d3bf); border-radius: 8px; background: var(--surface, #fff); color: var(--text-secondary, #555d68) !important; font-size: 11px !important; white-space: nowrap; }
+.student-notification-bell__empty { margin: 0; padding: 23px 17px; color: var(--text-muted, #687078); font-size: 13px; text-align: center; }
+.student-notification-bell__footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px 12px; margin-top: auto; padding: 10px 14px; border-top: 1px solid var(--border, #dedbc8); background: var(--surface-soft, #f0eee2); }
+.student-notification-bell__footer a { color: var(--brand, #625f48); font-size: 13px; font-weight: 650; text-decoration: none; }
+.student-notification-bell__footer a:hover { text-decoration: underline; }
+.student-notification-bell__footer button { padding: 5px 8px; border: 1px solid var(--border, #d8d3bf); border-radius: 7px; background: var(--surface, #fff); color: var(--text-secondary, #555d68); font-size: 12px; }
 @media (max-width: 520px) {
-  .student-notification-bell__panel { position: fixed; top: 57px; right: 12px; }
+  .student-notification-bell__panel { position: fixed; top: 68px; right: 12px; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 82px); }
+  .student-notification-bell__header { padding: 15px 16px; }
+  .student-notification-bell__filters { padding-inline: 14px; }
+  .student-notification-bell__items li { align-items: flex-start; flex-wrap: wrap; padding: 12px 14px; }
+  .student-notification-bell__item-action { margin-left: 48px; }
 }
