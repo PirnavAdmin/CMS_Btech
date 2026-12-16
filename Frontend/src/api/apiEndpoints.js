@@ -26,7 +26,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://usr-disco-barely-plaintiff.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://moss-operator-compute-zum.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -2566,4 +2566,16 @@ export const globalSettingsApi = {
     dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), options)),
   saveFeePolicy: async (payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/fee-policy'), { collegeId }), 'PUT', payload)),
+  getPromotionPolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/promotion-policy'), { collegeId }), options)),
+  savePromotionPolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/promotion-policy'), { collegeId }), 'PUT', payload)),
+  getHallTicketPolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/hall-ticket-policy'), { collegeId }), options)),
+  saveHallTicketPolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/hall-ticket-policy'), { collegeId }), 'PUT', payload)),
+  getNotificationPolicy: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), options)),
+  saveNotificationPolicy: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
 };

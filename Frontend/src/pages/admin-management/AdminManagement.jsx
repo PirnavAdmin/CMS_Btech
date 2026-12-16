@@ -2677,7 +2677,7 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                 </div>
               </header>
               <div className="college-config-search-row">
-                <label className="college-config-search"><FiSearch aria-hidden="true" /><input type="search" placeholder="Search by organization name, code or city…" value={searchTerm} onChange={handleSearchChange} aria-label="Search organizations" /></label>
+                <label className="college-config-search"><FiSearch aria-hidden="true" /><input type="search" placeholder="Search by organization name or code…" value={searchTerm} onChange={handleSearchChange} aria-label="Search organizations" /></label>
                 <div className="college-config-toolbar-actions">
                   <ExportMenu rows={filteredColleges} columns={collegeColumns} title="Organizations" filename="organizations" loading={isCollegesLoading || Boolean(collegeError)} />
                   <FilterPanelImports_default
@@ -2726,10 +2726,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                 <DataTable caption="Organizations" tableClassName="college-config-table" rows={filteredColleges} pagination={{ page: currentPage, pageSize: itemsPerPage, onPageChange: setCurrentPage }} columns={[
                   { key:'name', label:'Organization Name', className:'college-col-identity', render:college => <div className="college-config-identity"><div className="college-config-identity-details"><button type="button" className="college-config-name" title={college.name} aria-label={`View details for ${college.name}`} onClick={() => openDetails(college)}>{college.name}</button><small title={college.type}>{college.type}</small></div></div> },
                   { key:'code', label:'Organization Code', className:'college-col-code', render:college => <code className="college-config-truncate" title={college.code}>{college.code}</code> },
-                  { key:'location', label:'Location', className:'college-col-location', render:college => {
-                    const location = [college.city, college.state].filter(Boolean).join(', ')
-                    return <span className="college-config-truncate" title={location}>{location || '—'}</span>
-                  } },
                   { key:'contact', label:'Contact', className:'college-col-contact', render:college => <div><span className="college-config-truncate" title={college.contact}>{college.contact || '—'}</span><small className="college-config-email college-config-truncate" title={college.email}>{college.email || '—'}</small></div> },
                   { key:'status', label:'Status', className:'college-col-status', render:college => <StatusBadge value={college.status === 'active' ? 'Active' : 'Inactive'} /> },
                   completionColumn,

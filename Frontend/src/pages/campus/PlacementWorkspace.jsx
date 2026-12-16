@@ -262,7 +262,7 @@ function PlacementContent({ academic }) {
               : clean(row[key])
             }</td>)}
             <td><div className="placement-row-actions"><button onClick={() => setDialog({ mode: 'view', type: singular[tab], row })}>View</button>
-              {rowActions.length > 0 && <select aria-label={`Actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{rowActions.map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
+              {rowActions.length > 0 && <select className="campus-action-select" aria-label={`Actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{rowActions.map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
             </div></td>
           </tr>
           })}</tbody>

@@ -1,4 +1,4 @@
-import { isSectionAssignmentPending, sectionPendingTitle, sectionPendingDetail } from './studentAcademicStatus.js'
+import { sectionAssignmentNotice } from './studentAcademicStatus.js'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiArrowRight, FiAward, FiBarChart2, FiBookOpen, FiCalendar, FiDownload, FiSearch, FiUser } from 'react-icons/fi'
@@ -31,7 +31,7 @@ function downloadSubjects(rows) {
   const csvCell = value => `"${String(value ?? '').replace(/^(?:\s*[=+@-]|[\t\r\n])/, "'$&").replaceAll('"', '""')}"`
   const values = [
     ['Subject Code', 'Subject Name', 'Type', 'Credits', 'Faculty', 'Internal Marks', 'Status'],
-    ...rows.map(row => [row.subjectCode, row.subjectName, subjectType(row.subjectType), row.credits, row.facultyName, row.internalMark, 'Active']),
+    ...rows.map(row => [row.subjectCode, row.subjectName, subjectType(row.subjectType), row.credits, row.facultyName, row.internalMark, row.status]),
   ]
   const csv = values.map(row => row.map(csvCell).join(',')).join('\r\n')
   downloadText(`\uFEFF${csv}`, 'my-subjects.csv', 'text/csv;charset=utf-8')
@@ -51,6 +51,9 @@ export default function MyAcademics() {
   const [subjects, setSubjects] = useState({ loading: true, rows: [], semesterName: '', error: '' })
   const [internalMarks, setInternalMarks] = useState({ bySubject: new Map(), error: '' })
   const [subjectRetry, setSubjectRetry] = useState(0)
+  const [selectedSemester, setSelectedSemester] = useState('')
+  const [semesterSubjects, setSemesterSubjects] = useState(null)
+  const [semesterAttempt, setSemesterAttempt] = useState(0)
   const [attendance, setAttendance] = useState({ value: null, state: 'idle' })
   const [history, setHistory] = useState({ rows: [], state: 'idle' })
   const [historyAttempt, setHistoryAttempt] = useState(0)
@@ -78,6 +81,7 @@ export default function MyAcademics() {
           rows: response.data,
           semesterName: response.academicScope?.semesterName,
           scope: response.academicScope,
+          semesterOptions: Array.isArray(response.semesterOptions) ? response.semesterOptions : [],
           error: '',
         })
         if (!response.data.length) return
@@ -100,13 +104,41 @@ export default function MyAcademics() {
       })
       .catch(error => {
         if (!active) return
-        const sectionPending = isSectionAssignmentPending(error)
+        const sectionPending = sectionAssignmentNotice(error)
         setSubjects({ loading: false, rows: [], semesterName: '', sectionPending, error: sectionPending ? '' : subjectErrorMessage(error) })
       })
     return () => { active = false }
   }, [subjectRetry])
 
   const scope = subjects.scope
+  const currentSemester = scope?.semesterNumber == null ? '' : String(scope.semesterNumber)
+  const semesterOptions = subjects.semesterOptions ?? []
+  const semesterValue = semesterOptions.some(option => String(option.semesterNumber) === selectedSemester)
+    ? selectedSemester : currentSemester
+  const viewingAnotherSemester = Boolean(semesterValue && semesterValue !== currentSemester)
+  const requestedSemester = viewingAnotherSemester ? semesterValue : ''
+
+  useEffect(() => {
+    if (!requestedSemester) return
+    const controller = new AbortController()
+    const semesterNumber = requestedSemester
+    authenticatedRequest(`${API_BASE_URL}/api/v1/student-portal/subjects?semesterNumber=${encodeURIComponent(semesterNumber)}`, {
+      signal: controller.signal, suppressApiFailureNotice: true,
+    }).then(response => {
+      if (controller.signal.aborted) return
+      if (!Array.isArray(response?.data) || !['upcoming', 'unconfigured', 'curriculum'].includes(response.semesterStatus)) {
+        throw new Error('Missing semester subjects')
+      }
+      setSemesterSubjects({ semesterNumber, attempt: semesterAttempt, rows: response.semesterStatus === 'curriculum' ? response.data : [],
+        status: response.semesterStatus, currentSemesterName: response.currentSemesterName })
+    }).catch(error => {
+      if (!controller.signal.aborted) {
+        setSemesterSubjects({ semesterNumber, attempt: semesterAttempt, rows: [], error: subjectErrorMessage(error) })
+      }
+    })
+    return () => controller.abort()
+  }, [requestedSemester, semesterAttempt])
+
   const studentId = state.profile?.studentId
   useEffect(() => {
     let active = true
@@ -137,13 +169,22 @@ export default function MyAcademics() {
   const duration = academicNumber(scope?.courseDurationYears)
   const totalSemesters = academicNumber(scope?.courseTotalSemesters)
   const subjectsLoaded = !subjects.loading && !subjects.error && !subjects.sectionPending
-  const availableTypes = [...new Set(subjects.rows.map(row => row.subjectType).filter(Boolean))]
+  const alternate = semesterSubjects?.semesterNumber === requestedSemester && semesterSubjects.attempt === semesterAttempt
+    ? semesterSubjects : null
+  const tableRows = viewingAnotherSemester ? (alternate?.rows ?? []) : subjects.rows
+  const tableLoading = viewingAnotherSemester ? !alternate : subjects.loading
+  const tableLoaded = viewingAnotherSemester ? Boolean(alternate && !alternate.error) : subjectsLoaded
+  const availableTypes = [...new Set(tableRows.map(row => row.subjectType).filter(Boolean))]
   const selectedType = availableTypes.includes(typeFilter) ? typeFilter : ''
   const term = search.trim().toLowerCase()
-  const visibleSubjects = subjects.rows.filter(row =>
+  const visibleSubjects = tableRows.filter(row =>
     (!selectedType || row.subjectType === selectedType) &&
     [row.subjectCode, row.subjectName].some(value => String(value ?? '').toLowerCase().includes(term))
-  ).map(row => ({ ...row, internalMark: internalMarks.bySubject.get(String(row.subjectId)) }))
+  ).map(row => ({
+    ...row,
+    status: viewingAnotherSemester ? 'Curriculum' : 'Active',
+    internalMark: viewingAnotherSemester ? null : internalMarks.bySubject.get(String(row.subjectId)),
+  }))
   const totalCredits = subjectsLoaded &&
     subjects.rows.every(row => row.credits != null && Number.isFinite(Number(row.credits)))
     ? subjects.rows.reduce((sum, row) => sum + Number(row.credits), 0)
@@ -175,31 +216,51 @@ export default function MyAcademics() {
       <header className="my-academics-section-header">
         <h2 id="subject-details-title"><FiBookOpen aria-hidden="true" /> Subject Details</h2>
         <div className="my-academics-controls">
-          <label><span className="my-academics-sr">Semester</span><select disabled><option>{subjects.semesterName || profile.semester || 'Semester'}</option></select></label>
+          <label><span className="my-academics-sr">Semester</span>
+            <select value={semesterValue} disabled={semesterOptions.length === 0} onChange={event => {
+              setSelectedSemester(event.target.value)
+              setSemesterSubjects(null)
+              setSearch('')
+              setTypeFilter('')
+            }}>
+              {semesterOptions.length ? semesterOptions.map(option =>
+                <option key={option.semesterNumber} value={option.semesterNumber}>{option.semesterName}</option>
+              ) : <option value={semesterValue}>{subjects.semesterName || profile.semester || 'Semester'}</option>}
+            </select>
+          </label>
           <label><span className="my-academics-sr">Subject type</span><select value={selectedType} onChange={event => setTypeFilter(event.target.value)} disabled={!availableTypes.length}>
             <option value="">All subject types</option>
             {availableTypes.map(type => <option key={type} value={type}>{subjectType(type)}</option>)}
           </select></label>
-          <label className="my-academics-search"><FiSearch aria-hidden="true" /><span className="my-academics-sr">Search subjects</span><input placeholder="Search subjects" value={search} onChange={event => setSearch(event.target.value)} disabled={!subjects.rows.length} /></label>
+          <label className="my-academics-search"><FiSearch aria-hidden="true" /><span className="my-academics-sr">Search subjects</span><input placeholder="Search subjects" value={search} onChange={event => setSearch(event.target.value)} disabled={!tableRows.length} /></label>
           <button type="button" disabled={!visibleSubjects.length} onClick={() => downloadSubjects(visibleSubjects)}><FiDownload aria-hidden="true" /> Download List</button>
         </div>
       </header>
-      {subjects.sectionPending && <div role="status" className="my-academics-empty"><strong>{sectionPendingTitle}</strong><p>{sectionPendingDetail}</p></div>}
+      {subjects.sectionPending && <div role="status" className="my-academics-empty"><strong>{subjects.sectionPending.title}</strong><p>{subjects.sectionPending.detail}</p></div>}
       {subjects.error && <div role="alert" className="my-academics-alert">{subjects.error} <button type="button" onClick={() => setSubjectRetry(value => value + 1)}>Retry</button></div>}
-      {internalMarks.error && <p role="status">{internalMarks.error}</p>}
+      {!viewingAnotherSemester && internalMarks.error && <p role="status">{internalMarks.error}</p>}
+      {alternate?.error && <div role="alert" className="my-academics-alert">
+        {alternate.error} <button type="button" onClick={() => setSemesterAttempt(value => value + 1)}>Retry</button>
+      </div>}
       <div className="my-academics-table-scroll">
         <table>
           <thead><tr>{subjectColumns.map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>
-            {subjects.loading && <tr><td colSpan={subjectColumns.length} className="my-academics-empty"><span role="status">Loading subjects…</span></td></tr>}
-            {subjectsLoaded && !visibleSubjects.length && <tr><td colSpan={subjectColumns.length} className="my-academics-empty">{subjects.rows.length ? 'No subjects match your filters.' : 'No subjects are assigned for your current semester.'}</td></tr>}
+            {tableLoading && <tr><td colSpan={subjectColumns.length} className="my-academics-empty"><span role="status">Loading subjects…</span></td></tr>}
+            {tableLoaded && !visibleSubjects.length && <tr><td colSpan={subjectColumns.length} className="my-academics-empty">
+              {alternate?.status === 'upcoming'
+                ? <span role="status">You are currently in {alternate.currentSemesterName || subjects.semesterName || profile.semester}. Subjects for the selected semester have not been published yet.</span>
+                : tableRows.length ? 'No subjects match your filters.'
+                  : viewingAnotherSemester ? 'No curriculum subjects are configured for this semester.'
+                    : 'No subjects are assigned for your current semester.'}
+            </td></tr>}
             {visibleSubjects.map((row, index) => <tr key={row.subjectId}>
               <td>{index + 1}</td>
               <td>{text(row.subjectCode)}</td>
               <td>{text(row.subjectName)}</td>
               <td>{text(subjectType(row.subjectType))}</td>
               <td>{text(row.credits)}</td>
-              <td>{text(row.facultyName)}</td><td>{text(row.internalMark)}</td><td>Active</td><td>—</td>
+              <td>{text(row.facultyName)}</td><td>{text(row.internalMark)}</td><td>{row.status}</td><td>—</td>
             </tr>)}
           </tbody>
         </table>
@@ -236,4 +297,3 @@ export default function MyAcademics() {
     </div>
   </main>
 }
-

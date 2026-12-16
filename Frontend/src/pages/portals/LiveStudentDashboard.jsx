@@ -1,11 +1,12 @@
-import { isSectionAssignmentPending, sectionPendingTitle, sectionPendingDetail } from './studentAcademicStatus.js'
+import { sectionAssignmentNotice } from './studentAcademicStatus.js'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FiCalendar, FiCheckCircle, FiArrowRight, FiBookOpen, FiClipboard, FiFileText, FiCreditCard } from 'react-icons/fi'
 import {
   API_BASE_URL, authenticatedRequest, profileApi, studentAnnouncementsApi,
-  studentAttendanceApi, studentExaminationApi, studentFeePortalApi, timetableManagementApi,
+  studentExaminationApi, studentFeePortalApi, timetableManagementApi,
 } from '../../api/apiEndpoints'
+import { loadStudentAttendanceTerm } from '../../utils/studentAttendanceTerm.js'
 import studentIllustration from '../../assets/student-dashboard-illustration.png'
 import './student-dashboard.css'
 import './student-dashboard-overview.css'
@@ -45,7 +46,6 @@ const dashboardFeeds = [
   ['assignments', () => getStudentRows('/api/v1/student-portal/assignments')],
   ['exams', () => studentExaminationApi.getSchedule()],
   ['materials', () => getStudentRows('/api/v1/student-portal/materials?page=1&pageSize=5')],
-  ['attendance', () => studentAttendanceApi.getMine()],
 ]
 
 function monthlyAttendance(rows) {
@@ -135,7 +135,8 @@ function ProgressOverview({ attendance }) {
         <small>{stats.attended} of {stats.total} attended</small>
       </li>
     ))}</ul> : <p className="so-message" role={attendance?.failed ? 'alert' : 'status'}>
-      {attendance?.failed ? 'Could not load attendance history.' : !attendance ? 'Loading attendance…' : 'No monthly attendance records yet.'}
+        {attendance?.failed ? 'Could not load attendance.' : !attendance ? 'Loading attendance…'
+          : attendance.sectionPending ? 'Attendance is waiting for your section assignment.' : 'No attendance recorded for this semester yet.'}
     </p>}
   </section>
 }
@@ -171,7 +172,7 @@ export default function LiveStudentDashboard() {
       if (!/^\d+$/.test(String(profile.studentId)) || Number(profile.studentId) < 1) {
         setState(current => ({
           ...current, timetableError: 'Your student record is not linked to this account.',
-          feeds: { ...Object.fromEntries(dashboardFeeds.map(([key]) => [key, { rows: [] }])), fee: { failed: true } },
+          feeds: { ...Object.fromEntries(dashboardFeeds.map(([key]) => [key, { rows: [] }])), attendance: { rows: [] }, fee: { failed: true } },
         }))
         return
       }
@@ -182,9 +183,14 @@ export default function LiveStudentDashboard() {
         Promise.resolve().then(getRows).then(rows => {
           if (!Array.isArray(rows)) throw new Error('Invalid dashboard feed.')
           setFeed(key, { rows })
-        }).catch(error => setFeed(key, key === 'subjects' && isSectionAssignmentPending(error)
-          ? { sectionPending: true } : { failed: true }))
+        }).catch(error => {
+          const sectionPending = key === 'subjects' ? sectionAssignmentNotice(error) : null
+          setFeed(key, sectionPending ? { sectionPending } : { failed: true })
+        })
       }
+      loadStudentAttendanceTerm(true)
+        .then(data => setFeed('attendance', data))
+        .catch(() => setFeed('attendance', { failed: true }))
       studentFeePortalApi.getMyFees()
         .then(data => setFeed('fee', { data }))
         .catch(() => setFeed('fee', { failed: true }))
@@ -243,7 +249,7 @@ export default function LiveStudentDashboard() {
     </section>
 
     {subjects?.sectionPending && <section className="so-panel" role="status">
-      <strong>{sectionPendingTitle}</strong><p className="so-message">{sectionPendingDetail}</p>
+        <strong>{subjects.sectionPending.title}</strong><p className="so-message">{subjects.sectionPending.detail}</p>
     </section>}
 
     <section className="so-summary" aria-label="Academic summary">
@@ -253,7 +259,8 @@ export default function LiveStudentDashboard() {
       <Summary icon={FiCheckCircle} title="Attendance" tone="green"
         value={attendanceRows.length ? percentage(attended, attendanceRows.length) : '—'}
         description={attendanceRows.length ? `${attended} of ${attendanceRows.length} attended`
-          : attendance?.failed ? 'Could not load attendance' : attendance ? 'No attendance recorded yet' : 'Loading attendance…'}
+            : attendance?.failed ? 'Could not load attendance' : attendance?.sectionPending ? 'Awaiting section assignment'
+              : attendance ? 'No attendance recorded this semester' : 'Loading attendance…'}
         to="/student-portal/attendance" />
       <Summary icon={FiClipboard} title="Assignments" tone="amber"
         value={assignments?.rows ? `${pendingCount} pending` : '—'}

@@ -25,6 +25,7 @@ export function normalizeMarksExam(row = {}) {
     examId: examId == null ? '' : String(examId),
     collegeId: firstValue(row.collegeId, row.CollegeId, relation('college')?.collegeId, relation('college')?.CollegeId, relation('college')?.id, relation('college')?.Id),
     academicYearId: firstValue(row.academicYearId, row.AcademicYearId, relation('academicYear')?.academicYearId, relation('academicYear')?.AcademicYearId, relation('academicYear')?.id, relation('academicYear')?.Id),
+    academicYearName: relationName('academicYear'),
     examName: firstValue(row.examName, row.ExamName, row.name, row.Name, ''),
     examTypeName: firstValue(row.examTypeName, row.ExamTypeName, typeof relation('examType') === 'string' ? relation('examType') : relation('examType')?.examTypeName ?? relation('examType')?.ExamTypeName ?? relation('examType')?.name ?? relation('examType')?.Name, ''),
     courseId: relationId('course', 'CourseID'),

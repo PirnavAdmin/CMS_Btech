@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using Dapper;
 using BTech.Data;
 using BTech.DTOs.Subscriptions;
 using BTech.Models;
@@ -16,6 +17,7 @@ namespace BTech.Controllers.V1;
 [Authorize(Roles = "SUPER_ADMIN")]
 [Route("api/v1/subscriptions")]
 public sealed class SubscriptionsController(ApplicationDbContext db, ISubscriptionService subscriptions,
+    BTech.MultiTenancy.ITenantConnectionFactory tenantConnections,
     ILogger<SubscriptionsController> logger) : ControllerBase
 {
     private IQueryable<OrganizationSubscription> ActiveRecords => db.OrganizationSubscriptions.AsNoTracking()
@@ -29,8 +31,6 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
         {
             Subscription = subscription,
             OrganizationName = organization.CollegeName,
-            // User accounts live in tenant databases. Do not join tenant-only
-            // tables while reading platform subscriptions from the master DB.
             AccessedUsersCount = 0,
         };
 
@@ -38,7 +38,7 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     {
         public required OrganizationSubscription Subscription { get; init; }
         public required string OrganizationName { get; init; }
-        public int AccessedUsersCount { get; init; }
+        public int AccessedUsersCount { get; set; }
 
         public SubscriptionRecord ToRecord() =>
             SubscriptionsController.ToRecord(Subscription, OrganizationName, AccessedUsersCount);
@@ -49,6 +49,7 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     {
         var rows = await SubscriptionDetailsQuery.OrderByDescending(row => row.Subscription.CreatedAt)
             .ToListAsync();
+        await PopulateAccessedUsersAsync(rows, HttpContext.RequestAborted);
 
         return Ok(new { success = true, data = rows.Select(row => row.ToRecord()) });
     }
@@ -57,6 +58,9 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     public async Task<IActionResult> GetById(long id)
     {
         var row = await SubscriptionDetailsQuery.FirstOrDefaultAsync(item => item.Subscription.SubscriptionId == id);
+
+        if (row != null)
+            await PopulateAccessedUsersAsync([row], HttpContext.RequestAborted);
 
         return row == null
             ? NotFound(new { success = false, message = "Subscription was not found." })
@@ -163,4 +167,26 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
         subscription.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         subscription.CreatedAt,
         subscription.UpdatedAt) { AccessedUsersCount = accessedUsersCount };
+
+    private async Task PopulateAccessedUsersAsync(IReadOnlyCollection<SubscriptionDetails> rows, CancellationToken cancellationToken)
+    {
+        foreach (var row in rows)
+        {
+            try
+            {
+                await using var connection = await tenantConnections.OpenConnectionForCollegeAsync(
+                    row.Subscription.OrganizationId, cancellationToken);
+                row.AccessedUsersCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT COUNT(*) FROM users WHERE status = 1 AND deleted_at IS NULL;",
+                    cancellationToken: cancellationToken));
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(exception,
+                    "Could not load accessed-user count. OrganizationId={OrganizationId}, SubscriptionId={SubscriptionId}",
+                    row.Subscription.OrganizationId, row.Subscription.SubscriptionId);
+                row.AccessedUsersCount = 0;
+            }
+        }
+    }
 }

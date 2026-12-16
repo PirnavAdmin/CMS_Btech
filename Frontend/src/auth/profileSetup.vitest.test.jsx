@@ -58,11 +58,36 @@ test.each([
 test('profileSetup route renders the real profile screen and opens required setup without a hook crash', async () => {
  mount('/my-profile?profileSetup=1'); await screen.findByRole('heading', { name: 'My Profile' }); expect(await screen.findByRole('dialog')).toBeTruthy(); expect(screen.getByText(/Complete your profile setup to continue/)).toBeTruthy()
 })
+test('the close button dismisses required profile setup until it is reopened', async () => {
+ profileApi.getProfile.mockResolvedValue({ ...profile, role: 'SUPER_ADMIN' })
+ localStorage.setItem('btech-profile-completed', 'false')
+ mount()
+ await screen.findByRole('dialog', { name: 'Complete Your Profile' })
+ fireEvent.click(screen.getByRole('button', { name: 'Close edit profile dialog' }))
+ expect(screen.queryByRole('dialog')).toBeNull()
+ expect(localStorage.getItem('btech-profile-completed')).toBe('false')
+ expect(profileApi.updateProfile).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByRole('button', { name: 'Complete profile' }))
+ expect(await screen.findByRole('dialog', { name: 'Complete Your Profile' })).toBeTruthy()
+})
 test('password setup does not open the profile form before the password stage completes', async () => {
  localStorage.setItem('btech-must-change-password', 'true'); mount('/my-profile?setup=1'); await screen.findByRole('heading', { name: 'My Profile' }); expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.queryByText(/Complete your profile setup to continue/)).toBeNull()
 })
 test('ordinary completed profile remains viewable without opening the setup editor', async () => {
  profileApi.getProfile.mockResolvedValue({ ...profile, profileCompleted: true }); mount('/my-profile'); await screen.findByRole('heading', { name: 'My Profile' }); expect(screen.queryByRole('dialog')).toBeNull()
+})
+test('the profile card toggles its details while keeping the account overview visible', async () => {
+ profileApi.getProfile.mockResolvedValue({ ...profile, profileCompleted: true })
+ mount('/my-profile')
+ const toggle = await screen.findByRole('button', { name: 'Hide details' })
+ expect(screen.getByRole('heading', { name: 'Personal Information' })).toBeTruthy()
+ fireEvent.click(toggle)
+ expect(toggle.getAttribute('aria-expanded')).toBe('false')
+ expect(screen.getByRole('heading', { name: profile.fullName })).toBeTruthy()
+ expect(screen.queryByRole('heading', { name: 'Personal Information' })).toBeNull()
+ fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
+ expect(toggle.getAttribute('aria-expanded')).toBe('true')
+ expect(screen.getByRole('heading', { name: 'Personal Information' })).toBeTruthy()
 })
 test('profile update conflict explains duplicate email or mobile values', async () => {
  profileApi.getProfile.mockResolvedValue({ ...profile, profileCompleted: true })

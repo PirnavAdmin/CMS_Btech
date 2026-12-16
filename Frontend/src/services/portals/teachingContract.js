@@ -20,6 +20,8 @@ export function assessmentOptions(response, assignment) {
     branchId: row.branchId ?? row.BranchId ?? row.branch_id,
     subjectId: row.subjectId ?? row.SubjectId ?? row.subject_id,
     sectionId: row.sectionId ?? row.SectionId ?? row.section_id,
+    maximumMarks: row.maximumMarks ?? row.maxMarks ?? row.MaximumMarks ?? row.max_marks,
+    passingMarks: row.passingMarks ?? row.minimumPassingMarks ?? row.PassingMarks ?? row.passing_marks,
   })).filter(row => positive(row.examId) && ['academicYearId', 'semesterId', 'branchId', 'subjectId', 'sectionId'].every(key => !row[key] || !assignment[key] || same(row[key], assignment[key])))
     .map(row => ({ ...row, examName: row.examName || `Examination ${row.examId}` }))
 }
@@ -265,7 +267,19 @@ export function createTeachingService({ request, getProfile, collegeId, getIdent
       if (!positive(meetingId) || !['ACCEPTED', 'DECLINED', 'TENTATIVE'].includes(String(status || '').toUpperCase())) throw new Error('Choose a valid meeting response.')
       return send(`/api/v1/teaching-faculty/me/meetings/${Number(meetingId)}/response`, 'PATCH', { status: String(status).toUpperCase() })
     },
-    async getPlacements() { return rows(await get('/api/v1/teaching-faculty/me/placements')) },
+    async getPlacements() {
+      const currentCollegeId = collegeId()
+      if (!positive(currentCollegeId)) return []
+      return rows(await get('/api/v1/placements/faculty/drives', { collegeId: currentCollegeId })).map(row => ({
+        ...row,
+        id: row.id ?? row.driveId,
+        driveName: row.driveName || row.name,
+        jobTitle: row.jobTitle || row.role,
+        driveStartAt: row.driveStartAt || row.startDate,
+        driveEndAt: row.driveEndAt || row.endDate,
+        status: row.status || row.driveStatus,
+      }))
+    },
     async getMarks(allocationId, examId) { const a = assignment(allocationId); if (!positive(examId)) return []; return rows(await get('/api/v1/marks', { examId, sectionId: a.sectionId, subjectId: a.subjectId })).filter(r => same(r.subjectId, a.subjectId) && (!r.sectionId || same(r.sectionId, a.sectionId)) && roster(a).some(s => same(s.id, r.studentId))) },
     async saveMark({ allocationId, examId, studentId, marksObtained, maxMarks }) {
       const a = assignment(allocationId)

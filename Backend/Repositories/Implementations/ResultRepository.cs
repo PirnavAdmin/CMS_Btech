@@ -34,6 +34,70 @@ public sealed class ResultRepository : IResultRepository
 
     private MySqlConnection CreateConnection() => _tenantConnections.CreateConnection();
 
+    public async Task GenerateFromApprovedMarksAsync(long studentId, long examId)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        const string sql = @"
+INSERT INTO exam_results
+    (exam_schedule_id, student_id, grade_id, attempt_number, maximum_marks,
+     marks_obtained, percentage, result_status, is_absent, remarks, status,
+     created_at, updated_at)
+SELECT
+    es.exam_schedule_id,
+    sm.student_id,
+    g.grade_id,
+    1,
+    es.maximum_marks,
+    sm.marks_obtained,
+    CASE WHEN es.maximum_marks > 0
+         THEN ROUND(sm.marks_obtained * 100 / es.maximum_marks, 2)
+         ELSE 0 END,
+    CASE WHEN sm.marks_obtained >= es.passing_marks THEN 'PASS' ELSE 'FAIL' END,
+    0,
+    sm.remarks,
+    1,
+    UTC_TIMESTAMP(),
+    UTC_TIMESTAMP()
+FROM student_marks sm
+JOIN students st
+  ON st.student_id = sm.student_id
+ AND st.deleted_at IS NULL
+JOIN exam_schedules es
+  ON es.exam_id = sm.exam_id
+ AND es.subject_id = sm.subject_id
+ AND (es.section_id = sm.section_id OR (es.section_id IS NULL AND sm.section_id IS NULL))
+ AND es.status = 1
+ AND es.deleted_at IS NULL
+LEFT JOIN grades g
+  ON g.college_id = COALESCE(sm.college_id, st.college_id)
+ AND g.status = 1
+ AND g.deleted_at IS NULL
+ AND (sm.marks_obtained * 100 / NULLIF(es.maximum_marks, 0)) BETWEEN g.min_percentage AND g.max_percentage
+WHERE sm.student_id = @studentId
+  AND sm.exam_id = @examId
+  AND sm.workflow_status = 'APPROVED'
+  AND sm.status = 1
+  AND sm.deleted_at IS NULL
+ON DUPLICATE KEY UPDATE
+    grade_id = VALUES(grade_id),
+    maximum_marks = VALUES(maximum_marks),
+    marks_obtained = VALUES(marks_obtained),
+    percentage = VALUES(percentage),
+    result_status = VALUES(result_status),
+    remarks = VALUES(remarks),
+    status = 1,
+    deleted_at = NULL,
+    deleted_by = NULL,
+    updated_at = UTC_TIMESTAMP();";
+
+        await connection.ExecuteAsync(new CommandDefinition(sql,
+            new { studentId, examId }, transaction, cancellationToken: _accessor.HttpContext?.RequestAborted ?? default));
+        await transaction.CommitAsync();
+    }
+
 
     // ============================================================
     // EXISTING - SUBJECT RESULT SQL
@@ -60,8 +124,26 @@ SELECT
         END
     ) AS Percentage,
 
-    g.grade_code AS Grade,
-    g.grade_point AS GradePoint,
+    COALESCE(g.grade_code,
+        CASE
+            WHEN er.percentage >= 90 THEN 'A+'
+            WHEN er.percentage >= 80 THEN 'A'
+            WHEN er.percentage >= 70 THEN 'B'
+            WHEN er.percentage >= 60 THEN 'C'
+            WHEN er.percentage >= 50 THEN 'D'
+            WHEN er.percentage >= 40 THEN 'E'
+            ELSE 'F'
+        END) AS Grade,
+    COALESCE(g.grade_point,
+        CASE
+            WHEN er.percentage >= 90 THEN 10
+            WHEN er.percentage >= 80 THEN 9
+            WHEN er.percentage >= 70 THEN 8
+            WHEN er.percentage >= 60 THEN 7
+            WHEN er.percentage >= 50 THEN 6
+            WHEN er.percentage >= 40 THEN 5
+            ELSE 0
+        END) AS GradePoint,
     er.result_status AS ResultStatus,
     er.is_absent AS IsAbsent,
 
