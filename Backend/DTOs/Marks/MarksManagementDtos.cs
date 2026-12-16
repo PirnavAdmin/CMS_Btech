@@ -80,6 +80,9 @@ public sealed class MarkDto
     public string SubjectName { get; set; } = string.Empty;
     public long? SectionId { get; set; }
     public string? SectionName { get; set; }
+    public string? FacultyName { get; set; }
+    public string? ExamDate { get; set; }
+    public decimal? PassingMarks { get; set; }
     public decimal MaxMarks { get; set; }
     public decimal MarksObtained { get; set; }
     public decimal Percentage { get; set; }
