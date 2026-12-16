@@ -928,6 +928,8 @@ function groupMarkRows(markRows, academic, subjects, allocations, faculty) {
 
   return [...groups.entries()].map(([key, rawMarks]) => {
     const mark = rawMarks[0]
+    const examId = relationId(mark, 'examId')
+    const status = marksStatus(mark)
     const subjectId = relationId(mark, 'subjectId')
     const sectionId = relationId(mark, 'sectionId')
     const section = findById(academic.sections, sectionId, ['id', 'sectionId'])
@@ -1880,6 +1882,23 @@ const entityLabel = (item, keys) =>
 const normalized = value =>
   String(value ?? '').trim().toLowerCase()
 
+function markAcademicFields(mark, exam, lookups) {
+  const fields = {}
+  for (const [key, { rows, names }] of Object.entries(lookups)) {
+    const idKey = `${key}Id`
+    const id = mark[idKey] || exam?.[idKey]
+    const lookup = id && rows.find(item => String(item[idKey] ?? item.id) === String(id))
+    const examMatches = !mark[idKey] || String(mark[idKey]) === String(exam?.[idKey])
+    const existingLabel = typeof mark[key] === 'string' && !/^\d+$/.test(mark[key].trim()) ? mark[key] : ''
+    const displayName = [mark[`${key}Name`], existingLabel, entityLabel(lookup, names), examMatches && exam?.[`${key}Name`]]
+      .find(value => typeof value === 'string' && value.trim())
+    const semester = lookup?.semesterNumber ?? (examMatches ? exam?.semesterNumber : undefined)
+    fields[idKey] = id
+    fields[key] = displayName?.trim() || (key === 'semester' && Number(semester) > 0 ? `Semester ${semester}` : '')
+  }
+  return fields
+}
+
 const hasEnteredMarks = row =>
   row?.studentMarks !== undefined && row?.studentMarks !== null && String(row.studentMarks).trim() !== ''
 
@@ -1993,6 +2012,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
   })
 
   const [draftRows, setDraftRows] = useState([])
+  const [recordExams, setRecordExams] = useState(() => new Map())
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -2070,11 +2090,13 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
         ? await listScopedRecords('exams', { collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId })
         : null
       const examRows = Array.isArray(scopedExams) ? scopedExams : scopedExams?.items ?? scopedExams?.data ?? []
-      const examIds = new Set(scopeMarksExams(examRows, { collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId }).map(exam => String(exam.examId)))
+      const examsById = new Map(scopeMarksExams(examRows, { collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId })
+        .map(exam => [String(exam.examId), exam]))
       const scopedRecords = selectedCollegeId && selectedAcademicYearId
-        ? records.filter(mark => String(mark.collegeId) === String(selectedCollegeId) && examIds.has(String(mark.examId)) && (!ownMarksOnly || (ownerId && String(mark.enteredBy) === ownerId)))
+        ? records.filter(mark => String(mark.collegeId) === String(selectedCollegeId) && examsById.has(String(mark.examId)) && (!ownMarksOnly || (ownerId && String(mark.enteredBy) === ownerId)))
         : []
       const rows = scopedRecords.map(toEntryRow)
+      setRecordExams(examsById)
       setDraftRows(rows)
     } catch (error) {
       setLoadError(error.message || 'Marks could not be loaded.')
@@ -2201,7 +2223,18 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     return () => { active = false }
   }, [ownMarksOnly, selectedCollegeId, selectedAcademicYearId])
 
-  const allRows = draftRows
+  const recordAcademicLookups = useMemo(() => ({
+    course: { rows: academicCourses, names: ['courseName', 'name', 'programName', 'title'] },
+    branch: { rows: branches, names: ['branchName', 'name', 'title'] },
+    semester: { rows: semesters, names: ['semesterName', 'name', 'title'] },
+    section: { rows: sections, names: ['sectionName', 'name', 'section', 'code'] },
+    academicYear: { rows: selectedAcademicYear ? [...academicYears, selectedAcademicYear] : academicYears, names: ['academicYearName', 'name', 'yearName', 'title'] },
+  }), [academicCourses, branches, semesters, sections, academicYears, selectedAcademicYear])
+
+  const allRows = useMemo(() => draftRows.map(row => ({
+    ...row,
+    ...markAcademicFields(row, recordExams.get(String(row.examId)), recordAcademicLookups),
+  })), [draftRows, recordExams, recordAcademicLookups])
 
   const academicOptions = useMemo(
     () => ({
@@ -3531,7 +3564,8 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     }
     try {
       const detail = await marksApi.get(row.markId || row.id)
-      const record = toEntryRow(detail)
+      const record = { ...row, ...toEntryRow(detail) }
+      Object.assign(record, markAcademicFields(record, recordExams.get(String(record.examId)), recordAcademicLookups))
       setEditingId(row.id)
       setModalError('')
       setFieldErrors({})
