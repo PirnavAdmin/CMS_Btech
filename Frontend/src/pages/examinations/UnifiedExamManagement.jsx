@@ -15,6 +15,15 @@ import { showSuccess } from '../../utils/toast'
 import './UnifiedExamManagement.css'
 
 const emptySubject = () => ({ key: crypto.randomUUID(), subjectId: '', faculty: '', maximumMarks: 100, passingMarks: 40, examDate: '', startTime: '', endTime: '', duration: '' })
+const timeOnly = value => String(value || '').trim().slice(0, 5)
+const durationMinutes = (startTime, endTime) => {
+  const start = timeOnly(startTime).split(':').map(Number)
+  const end = timeOnly(endTime).split(':').map(Number)
+  if (start.length !== 2 || end.length !== 2 || start.some(Number.isNaN) || end.some(Number.isNaN)) return ''
+  const startValue = start[0] * 60 + start[1]
+  const endValue = end[0] * 60 + end[1]
+  return endValue > startValue ? endValue - startValue : ''
+}
 const emptyRoomForm = { scheduleId: '', buildingId: '', classroomId: '', students: '', invigilatorFacultyId: '' }
 const examDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 function sessionLabel(session) {
@@ -538,7 +547,8 @@ export default function UnifiedExamManagement() {
     if (!editingSubject.examDate || !editingSubject.startTime || !editingSubject.endTime || editingSubject.endTime <= editingSubject.startTime) { setError('Enter a valid exam date, start time and later end time.'); return }
     if (dateOnly(editingSubject.examDate) < draft.startDate || dateOnly(editingSubject.examDate) > draft.endDate) { setError('Subject exam date must fall within the examination period.'); return }
     if (subjects.some(row => String(row.subjectId) === String(editingSubject.subjectId) && row.key !== editingSubject.key)) { setError('This subject is already added to the examination.'); return }
-    const duration = Math.max(1, Math.round((new Date(`1970-01-01T${editingSubject.endTime}:00`) - new Date(`1970-01-01T${editingSubject.startTime}:00`)) / 60000))
+    const duration = durationMinutes(editingSubject.startTime, editingSubject.endTime)
+    if (!duration) { setError('End time must be later than start time.'); return }
     setSubjects(current => current.some(row => row.key === editingSubject.key) ? current.map(row => row.key === editingSubject.key ? { ...editingSubject, duration, subjectName: selected.name || selected.subjectName, subjectCode: selected.code || selected.subjectCode } : row) : [...current, { ...editingSubject, duration, subjectName: selected.name || selected.subjectName, subjectCode: selected.code || selected.subjectCode }])
     setFieldErrors(current => Object.fromEntries(Object.entries(current).filter(([key]) => key !== 'subjects' && !key.startsWith('subject.'))))
     setEditingSubject(null); setError(''); setConfirmError('')
@@ -607,7 +617,7 @@ export default function UnifiedExamManagement() {
       savedExamId = isEditing ? editingExam.examId : created?.examId ?? created?.data?.examId
       if (!savedExamId) throw new Error('Examination was created, but the server did not return its ID.')
       for (const subject of subjects) {
-        const scheduleBody = { subjectId: requireId(subject.subjectId, 'subject'), sectionId: draft.sectionId ? Number(draft.sectionId) : null, examDate: subject.examDate, startTime: subject.startTime, endTime: subject.endTime, instructions: subject.faculty ? `Faculty: ${subject.faculty}` : null, status }
+        const scheduleBody = { subjectId: requireId(subject.subjectId, 'subject'), sectionId: draft.sectionId ? Number(draft.sectionId) : null, examDate: subject.examDate, startTime: subject.startTime, endTime: subject.endTime, maximumMarks: Number(subject.maximumMarks), passingMarks: Number(subject.passingMarks), instructions: subject.faculty ? `Faculty: ${subject.faculty}` : null, status }
         const scheduleUrl = `exams/${savedExamId}/schedules${subject.scheduleId ? `/${requireId(subject.scheduleId, 'schedule')}` : ''}`
         await call(scheduleUrl, { method: subject.scheduleId ? 'PUT' : 'POST', body: scheduleBody })
       }
@@ -829,9 +839,18 @@ export default function UnifiedExamManagement() {
         const examAllocations = allocations.filter(allocation => examSchedules.some(schedule => String(schedule.scheduleId ?? schedule.examScheduleId) === String(allocation.examScheduleId)) && allocation.status !== false && allocation.status !== 0)
         const allSessionsCovered = examSchedules.length > 0 && examSchedules.every(schedule => {
           const sectionId = String(schedule.sectionId || exam.sectionId || '')
-          const expectedStudents = Number(lookups.sections.find(section => String(section.id ?? section.sectionId) === sectionId)?.capacity || 0)
           const scheduledAllocations = examAllocations.filter(allocation => String(allocation.examScheduleId) === String(schedule.scheduleId ?? schedule.examScheduleId))
-          return expectedStudents > 0 && scheduledAllocations.reduce((total, allocation) => total + Number(allocation.allocatedStudents || 0), 0) >= expectedStudents
+          const allocatedStudents = scheduledAllocations.reduce((total, allocation) => total + Number(allocation.allocatedStudents || 0), 0)
+          const sectionCapacity = Number(lookups.sections.find(section => String(section.id ?? section.sectionId) === sectionId)?.capacity || 0)
+          // Schedules created by older clients may not contain sectionId.
+          // In that case use the capacity of the persisted room allocations
+          // as the minimum known target instead of treating any allocation
+          // as complete.
+          const allocatedRoomCapacity = scheduledAllocations.reduce((total, allocation) => total + Number(allocation.classroomCapacity || 0), 0)
+          const expectedStudents = sectionCapacity > 0 ? sectionCapacity : allocatedRoomCapacity
+          // Older exam schedules may not persist sectionId even though the
+          // allocation already contains the complete section strength.
+          return scheduledAllocations.length > 0 && allocatedStudents > 0 && expectedStudents > 0 && allocatedStudents >= expectedStudents
         })
         const roomStatus = !examAllocations.length ? 'Not Allocated' : allSessionsCovered ? 'Fully Allocated' : 'Partially Allocated'
         const statusLabel = examStatusLabel(exam)
@@ -848,8 +867,8 @@ export default function UnifiedExamManagement() {
       <label>Maximum Marks<input type="number" min="1" value={editingSubject.maximumMarks} onChange={e=>setEditingSubject(v=>({...v,maximumMarks:e.target.value}))}/></label>
       <label>Passing Marks<input type="number" min="0" max={editingSubject.maximumMarks} value={editingSubject.passingMarks} onChange={e=>setEditingSubject(v=>({...v,passingMarks:e.target.value}))}/></label>
       <label>Exam Date<input required type="date" min={draft.startDate} max={draft.endDate} value={editingSubject.examDate} onChange={e=>setEditingSubject(v=>({...v,examDate:e.target.value}))}/></label>
-      <label>Start Time<input required type="time" value={editingSubject.startTime} onChange={e=>setEditingSubject(v=>({...v,startTime:e.target.value}))}/></label><label>End Time<input required type="time" value={editingSubject.endTime} onChange={e=>setEditingSubject(v=>({...v,endTime:e.target.value}))}/></label>
-      <label>Duration (minutes)<input readOnly value={editingSubject.startTime && editingSubject.endTime ? Math.max(0,(new Date(`1970-01-01T${editingSubject.endTime}:00`)-new Date(`1970-01-01T${editingSubject.startTime}:00`))/60000) : ''}/></label>
+      <label>Start Time<input required type="time" value={timeOnly(editingSubject.startTime)} onChange={e=>setEditingSubject(v=>({...v,startTime:e.target.value}))}/></label><label>End Time<input required type="time" value={timeOnly(editingSubject.endTime)} onChange={e=>setEditingSubject(v=>({...v,endTime:e.target.value}))}/></label>
+      <label>Duration (minutes)<input readOnly value={durationMinutes(editingSubject.startTime, editingSubject.endTime)}/></label>
       <footer><button className="uem-primary" type="submit" disabled={!filteredSubjects.length}>Save Subject</button></footer>
     </form></ViewDialog>}
     {roomExam && <ViewDialog title="Allocate Examination Rooms" subtitle={roomExam.examName} icon={FiMapPin} onClose={closeRoomAllocation} showExport={false} busy={roomSaving} maxWidth="720px" className="uem-room-dialog" footerContent={<>

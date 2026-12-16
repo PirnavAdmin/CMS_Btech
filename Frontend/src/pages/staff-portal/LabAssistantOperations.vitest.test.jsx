@@ -48,22 +48,46 @@ function openLab(screenKey) {
   render(<MemoryRouter><LabAssistantOperations screen={screenKey} employee={{ userId: '50', name: 'Sandhya' }} /></MemoryRouter>)
 }
 
+it('hosts preparation and safety as separate sections in one Laboratory Operations page', async () => {
+  openLab('laboratory-operations')
+  expect(await screen.findByRole('heading', { name: 'Practical Support' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: /Safety Inspection/ }))
+  expect(await screen.findByRole('heading', { name: 'Safety Inspection' })).toBeTruthy()
+  expect(screen.getByRole('navigation', { name: 'Laboratory Operations sections' })).toBeTruthy()
+  expect(screen.getByLabelText('Laboratory')).toBeTruthy()
+})
+
 it('submits safety results for the selected assigned lab with the actual photo file', async () => {
   openLab('safety-inspection')
   fireEvent.change(await screen.findByLabelText('Laboratory'), { target: { value: '12' } })
-  fireEvent.change(screen.getByLabelText('Fire extinguisher result'), { target: { value: 'Pass' } })
+  fireEvent.change(screen.getByLabelText('Fire extinguisher result'), { target: { value: 'Issue Found' } })
   fireEvent.change(screen.getByLabelText('Fire extinguisher observation'), { target: { value: 'Pressure checked' } })
   const photo = new File(['photo'], 'inspection.png', { type: 'image/png' })
-  fireEvent.change(screen.getByLabelText('Photo evidence (optional)'), { target: { files: [photo] } })
+  fireEvent.change(screen.getByLabelText('Inspection photo evidence (optional)'), { target: { files: [photo] } })
   fireEvent.click(screen.getByRole('button', { name: 'Submit inspection' }))
   await screen.findByText('Inspection submitted.')
   const [, request] = mocks.request.mock.calls.find(([path]) => path.endsWith('/safety/inspections'))
   expect(request.method).toBe('POST')
   expect(request.body.get('classroomId')).toBe('12')
   expect(request.body.get('period')).toBe('Daily')
-  expect(JSON.parse(request.body.get('results'))).toEqual([{ itemId: 30, status: 'Pass', note: 'Pressure checked' }])
+  expect(JSON.parse(request.body.get('results'))).toEqual([{ itemId: 30, status: 'Attention', note: 'Pressure checked' }])
   expect(request.body.get('photo').name).toBe('inspection.png')
   expect(mocks.request.mock.calls.filter(([path]) => path.includes('/workspace?'))).toHaveLength(2)
+})
+
+it('accepts Not Applicable results and blocks unsupported weekly submissions', async () => {
+  openLab('safety-inspection')
+  fireEvent.change(await screen.findByLabelText('Laboratory'), { target: { value: '12' } })
+  fireEvent.change(screen.getByLabelText('Fire extinguisher result'), { target: { value: 'Not Applicable' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit inspection' }))
+  expect(await screen.findByText('Inspection submitted.')).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Submit inspection' }).disabled).toBe(false))
+
+  fireEvent.change(screen.getByLabelText('Fire extinguisher result'), { target: { value: 'Safe' } })
+  fireEvent.change(screen.getByLabelText('Frequency'), { target: { value: 'Weekly' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit inspection' }))
+  expect(await screen.findByText(/Weekly inspections are not supported/)).toBeTruthy()
+  expect(mocks.request.mock.calls.filter(([path]) => path.endsWith('/safety/inspections'))).toHaveLength(1)
 })
 
 it('records one unit of stock against the server item ID', async () => {
@@ -92,7 +116,7 @@ it('shows today\'s live timetable session and persists its server-configured pre
   expect(screen.getByText(/Room CH-12/)).toBeTruthy()
   expect(screen.getByText('Sample bottles')).toBeTruthy()
   expect(screen.getByRole('link', { name: /View Lab Timetable/ }).getAttribute('href')).toBe('/staff-portal/lab-timetable')
-  expect(screen.getByText('Pending')).toBeTruthy()
+  expect(screen.getByText('Preparation Pending')).toBeTruthy()
 
   fireEvent.click(screen.getByLabelText('Verify microscope'))
   await screen.findByText('Practical preparation saved.')
@@ -100,7 +124,7 @@ it('shows today\'s live timetable session and persists its server-configured pre
     method: 'PUT',
     body: JSON.stringify({ date: today(), checked: ['Verify microscope'], completed: undefined, remarks: '' }),
   }))
-  expect(screen.getByText('Ready')).toBeTruthy()
+  expect(screen.getByText('Preparation Completed')).toBeTruthy()
 })
 
 it('uses the existing maintenance endpoint for an equipment issue from a practical session', async () => {
@@ -134,7 +158,7 @@ it('shows live timetable sessions in daily and weekday-grouped views and explain
 it('shows a live timetable empty state without creating practical records', async () => {
   currentWorkspace = { ...currentWorkspace, timetable: [], practicals: [] }
   openLab('practical-support')
-  await screen.findByRole('heading', { name: 'No practical sessions scheduled today' })
+  await screen.findByRole('heading', { name: 'No practical sessions scheduled' })
   expect(screen.getAllByRole('link', { name: /View Lab Timetable/ })).toHaveLength(1)
   expect(screen.queryByText('Water Quality Practical')).toBeNull()
 })

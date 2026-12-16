@@ -18,6 +18,9 @@
   color: var(--inv-ink);
   font: 13px/1.4 var(--font-family, system-ui);
 }
+.inv-api-chip--connected { color: #176b4b; border-color: #b9dfcd; background: #eaf7ef; }
+.inv-api-chip--partial { color: #875600; border-color: #ead39c; background: #fff7df; }
+.inv-api-chip--unavailable { color: #8b3e32; border-color: #e8b9ae; background: #fff0ed; }
 
 .inventory-page *, .inventory-page *::before, .inventory-page *::after { box-sizing: border-box; }
 .inventory-page :is(a, button, select, .inv-table-scroll):focus-visible {

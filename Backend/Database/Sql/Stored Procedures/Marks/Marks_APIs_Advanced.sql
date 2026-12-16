@@ -19,12 +19,21 @@ USE cms_btech;
 -- Additive columns to the existing student_marks table.
 -- Existing rows are preserved.
 -- ------------------------------------------------------------
-ALTER TABLE student_marks
-    ADD COLUMN IF NOT EXISTS college_id BIGINT NULL AFTER mark_id,
-    ADD COLUMN IF NOT EXISTS exam_id BIGINT NULL AFTER subject_id,
-    ADD COLUMN IF NOT EXISTS section_id BIGINT NULL AFTER exam_id,
-    ADD COLUMN IF NOT EXISTS workflow_status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' AFTER status,
-    ADD COLUMN IF NOT EXISTS version_no INT NOT NULL DEFAULT 1 AFTER workflow_status;
+SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_marks' AND COLUMN_NAME='college_id')=0,
+    'ALTER TABLE student_marks ADD COLUMN college_id BIGINT NULL AFTER mark_id', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_marks' AND COLUMN_NAME='exam_id')=0,
+    'ALTER TABLE student_marks ADD COLUMN exam_id BIGINT NULL AFTER subject_id', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_marks' AND COLUMN_NAME='section_id')=0,
+    'ALTER TABLE student_marks ADD COLUMN section_id BIGINT NULL AFTER exam_id', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_marks' AND COLUMN_NAME='workflow_status')=0,
+    "ALTER TABLE student_marks ADD COLUMN workflow_status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' AFTER status", 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_marks' AND COLUMN_NAME='version_no')=0,
+    'ALTER TABLE student_marks ADD COLUMN version_no INT NOT NULL DEFAULT 1 AFTER workflow_status', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 -- Replace the legacy uniqueness key with an exam-aware key.
 -- Existing legacy rows remain; NULL exam_id values do not collide in MySQL.
@@ -123,14 +132,14 @@ CREATE TABLE IF NOT EXISTS marks_bulk_uploads (
 CREATE TABLE IF NOT EXISTS marks_bulk_upload_errors (
     error_id BIGINT NOT NULL AUTO_INCREMENT,
     upload_id BIGINT NOT NULL,
-    row_number INT NOT NULL,
+    `row_number` INT NOT NULL,
     student_code VARCHAR(50) NULL,
     subject_code VARCHAR(50) NULL,
     error_code VARCHAR(50) NOT NULL,
     message VARCHAR(1000) NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (error_id),
-    KEY idx_marks_bulk_error_upload (upload_id, row_number),
+    KEY idx_marks_bulk_error_upload (upload_id, `row_number`),
     CONSTRAINT fk_marks_bulk_error_upload
         FOREIGN KEY (upload_id) REFERENCES marks_bulk_uploads(upload_id)
         ON DELETE CASCADE
@@ -258,11 +267,12 @@ BEGIN
 
     IF p_section_id IS NOT NULL AND NOT EXISTS (
         SELECT 1
-        FROM student_sections ss
+        FROM student_section_assignments ss
         WHERE ss.student_id = p_student_id
           AND ss.section_id = p_section_id
           AND ss.academic_year_id = v_student_year
-          AND ss.is_active = 1
+          AND ss.status = 1
+          AND ss.removed_at IS NULL
     ) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Student is not assigned to the selected section.';
     END IF;
@@ -526,7 +536,7 @@ BEGIN
     LEFT JOIN subjects sub ON sub.subject_code=t.subject_code AND sub.status=1 AND sub.deleted_at IS NULL;
 
     SELECT
-        t.row_no AS row_number, t.student_code, t.subject_code,
+        t.row_no AS `row_number`, t.student_code, t.subject_code,
         CASE
             WHEN e.exam_id IS NULL THEN 'EXAM_NOT_FOUND'
             WHEN st.student_id IS NULL THEN 'STUDENT_NOT_FOUND'
@@ -619,7 +629,7 @@ BEGIN
     ) j;
 
     INSERT INTO marks_bulk_upload_errors
-    (upload_id,row_number,student_code,subject_code,error_code,message)
+    (upload_id,`row_number`,student_code,subject_code,error_code,message)
     SELECT v_upload_id,t.row_no,t.student_code,t.subject_code,
         CASE
             WHEN st.student_id IS NULL THEN 'STUDENT_NOT_FOUND'
@@ -683,7 +693,7 @@ BEGIN
     JOIN students st ON st.student_code=t.student_code AND st.status=1 AND st.deleted_at IS NULL
     JOIN subjects sub ON sub.subject_code=t.subject_code AND sub.status=1 AND sub.deleted_at IS NULL
     WHERE st.college_id=v_college
-      AND NOT EXISTS (SELECT 1 FROM marks_bulk_upload_errors er WHERE er.upload_id=v_upload_id AND er.row_number=t.row_no);
+      AND NOT EXISTS (SELECT 1 FROM marks_bulk_upload_errors er WHERE er.upload_id=v_upload_id AND er.`row_number`=t.row_no);
 
     INSERT INTO marks_approvals(mark_id,approval_status,created_by)
     SELECT sm.mark_id,'PENDING',p_actor_id
@@ -701,7 +711,7 @@ BEGIN
         JOIN students st ON st.student_id=sm.student_id
         JOIN subjects sub ON sub.subject_id=sm.subject_id
         JOIN tmp_marks_rows t ON t.student_code=st.student_code AND t.subject_code=sub.subject_code
-        LEFT JOIN marks_bulk_upload_errors er ON er.upload_id=v_upload_id AND er.row_number=t.row_no
+        LEFT JOIN marks_bulk_upload_errors er ON er.upload_id=v_upload_id AND er.`row_number`=t.row_no
         SET sm.section_id=p_section_id,
             sm.max_marks=COALESCE(t.max_marks,NULLIF(sub.external_marks,0),NULLIF(sub.internal_marks,0),100),
             sm.marks_obtained=t.marks_obtained,
@@ -713,11 +723,11 @@ BEGIN
             sm.version_no=sm.version_no+1
         WHERE sm.exam_id=p_exam_id
           AND sm.workflow_status IN ('DRAFT','REJECTED')
-          AND er.row_number IS NULL;
+          AND er.`row_number` IS NULL;
     END IF;
 
     UPDATE marks_bulk_uploads u
-    SET valid_rows=(SELECT COUNT(*) FROM tmp_marks_rows t WHERE NOT EXISTS (SELECT 1 FROM marks_bulk_upload_errors e WHERE e.upload_id=u.upload_id AND e.row_number=t.row_no)),
+    SET valid_rows=(SELECT COUNT(*) FROM tmp_marks_rows t WHERE NOT EXISTS (SELECT 1 FROM marks_bulk_upload_errors e WHERE e.upload_id=u.upload_id AND e.`row_number`=t.row_no)),
         rejected_rows=(SELECT COUNT(*) FROM marks_bulk_upload_errors e WHERE e.upload_id=u.upload_id),
         inserted_rows=(SELECT COUNT(*) FROM student_marks sm WHERE sm.exam_id=u.exam_id AND sm.entered_by=p_actor_id AND sm.entered_at>=NOW()-INTERVAL 10 SECOND),
         updated_rows=0
@@ -726,10 +736,10 @@ BEGIN
     SELECT upload_id, total_rows, valid_rows, inserted_rows, updated_rows, rejected_rows
     FROM marks_bulk_uploads WHERE upload_id=v_upload_id;
 
-    SELECT row_number, student_code, subject_code, error_code, message
+    SELECT `row_number`, student_code, subject_code, error_code, message
     FROM marks_bulk_upload_errors
     WHERE upload_id=v_upload_id
-    ORDER BY row_number;
+    ORDER BY `row_number`;
 
     DROP TEMPORARY TABLE IF EXISTS tmp_marks_rows;
 END$$
