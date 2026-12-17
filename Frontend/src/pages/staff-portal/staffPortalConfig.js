@@ -64,7 +64,12 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
   const labStaff = isLabStaff(identity)
   if (labStaff) {
     const permissions = identity.permissions
-    if (!Array.isArray(permissions) || !permissions.length) return LAB_ASSISTANT_NAVIGATION
+    if (!Array.isArray(permissions) || !permissions.length) {
+      const navigation = [...LAB_ASSISTANT_NAVIGATION]
+      const labIndex = navigation.findIndex(item => item.key === 'my-laboratories')
+      navigation.splice(labIndex < 0 ? navigation.length : labIndex, 0, STAFF_NAVIGATION.find(item => item.key === 'my-payroll'))
+      return navigation
+    }
     const allowed = new Set(permissions
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
@@ -77,6 +82,9 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
     const legacySections = ['practical-support', 'safety-inspection'].filter(key => allowed.has(key)
       || allowed.has(`/staff-portal/${key}`))
     const hasUnifiedGrant = allowed.has('laboratory-operations') || allowed.has('/staff-portal/laboratory-operations') || allowed.has('lab_operations')
+    const payrollItem = STAFF_NAVIGATION.find(item => item.key === 'my-payroll')
+    const labIndex = filtered.findIndex(item => item.key === 'my-laboratories')
+    filtered.splice(labIndex < 0 ? filtered.length : labIndex, 0, payrollItem)
     return filtered.map(item => item.key === 'laboratory-operations' && legacySections.length && !hasUnifiedGrant
       ? { ...item, availableSections: legacySections }
       : item)
@@ -91,6 +99,9 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
       : group?.keys?.includes('attendance-leave') ? STAFF_NAVIGATION.slice(0, 2) : STAFF_NAVIGATION.slice(0, 4)
   const keys = new Set(group?.keys || ['tasks', 'notices', 'meetings-events', 'documents'])
   let items = [...common, ...STAFF_NAVIGATION.filter(item => item.key === 'duty-roster' && labStaff), ...Array.from(keys, key => STAFF_NAVIGATION.find(item => item.key === key)).filter(Boolean)]
+  const payrollItem = STAFF_NAVIGATION.find(item => item.key === 'my-payroll')
+  const profileIndex = items.findIndex(item => item.key === 'my-profile')
+  items.splice(profileIndex < 0 ? Math.min(2, items.length) : profileIndex + 1, 0, payrollItem)
   for (const key of keys) {
     if (items.some(item => item.key === key)) continue
     const [label, desc] = extraModules[key] || [key.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), 'Department workspace and assigned responsibilities.']
@@ -104,7 +115,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
     const accountantRole = isAccountantStaff(identity)
-    items = items.filter(item => item.key === 'dashboard' || accountantRole && accountantDemoKeys.has(item.key) || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+    items = items.filter(item => item.key === 'dashboard' || item.key === 'my-payroll' || accountantRole && accountantDemoKeys.has(item.key) || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
       || (item.key === 'my-attendance' && allowed.has('faculty_attendance'))
       || (item.key === 'leave' && allowed.has('faculty_leaves'))
       || (item.key === 'attendance-leave' && (allowed.has('faculty_attendance') || allowed.has('faculty_leaves') || allowed.has('my-attendance') || allowed.has('leave')))
