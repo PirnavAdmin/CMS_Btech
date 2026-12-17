@@ -409,7 +409,7 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       {field('hq', 'Address')}{choice('status', 'Status *', ['Active', 'Inactive'], { required: true })}
     </>}
     {type === 'drive' && <>
-      <div className="placement-company-field">{choice('companyId', 'Company *', data.companies.filter(row => row.status !== 'Inactive' || String(row.id) === String(form.companyId)).map(row => ({ value: row.id, label: row.name })), { required: true, searchable: true, hideSearch: true, hidePlaceholder: true })}
+      <div className="placement-company-field">{choice('companyId', 'Company *', data.companies.filter(row => row.status !== 'Inactive' || String(row.id) === String(form.companyId)).map(row => ({ value: row.id, label: row.name })), { required: true, searchable: true, hidePlaceholder: true })}
         {onAddCompany && <button type="button" onClick={() => onAddCompany(form)}>Add Company</button>}
       </div>
       {field('title', 'Drive Title *', { required: true, maxLength: 200 })}
