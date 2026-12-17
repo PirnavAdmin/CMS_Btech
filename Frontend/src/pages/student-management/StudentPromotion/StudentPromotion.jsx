@@ -20,7 +20,7 @@ import { promotionColumns, promotionHistoryColumns } from '../../../utils/export
 import { hasRole } from '../../../auth/auth'
 import { ROLES } from '../../../auth/roles'
 import { useAcademic } from '../../../context/AcademicContext'
-import { apiAssetUrl, studentPromotionApi } from '../../../api/apiEndpoints'
+import { apiAssetUrl, globalSettingsApi, studentPromotionApi } from '../../../api/apiEndpoints'
 import promotionService from '../../../services/promotionService'
 import studentService from '../../../services/studentService'
 import attendanceService from '../../../services/attendanceService'
@@ -348,6 +348,32 @@ export default function StudentPromotion() {
   const [review, setReview] = useState(null)
   const [confirmRows, setConfirmRows] = useState(null)
   const [, setNotice] = useToastState('', 'success')
+  const [policyCriteria, setPolicyCriteria] = useState({
+    minAttendancePercent: 75,
+    condonationMinPercent: 65,
+    minCreditsForPromotionPercent: 50,
+    maxBacklogsForPromotion: 4,
+  })
+
+  useEffect(() => {
+    if (!selectedCollegeId) return undefined
+    let active = true
+    Promise.allSettled([
+      globalSettingsApi.getAttendancePolicy(selectedCollegeId),
+      globalSettingsApi.getPromotionPolicy(selectedCollegeId),
+    ]).then(([attRes, promoRes]) => {
+      if (!active) return
+      const att = attRes.status === 'fulfilled' ? attRes.value : null
+      const promo = promoRes.status === 'fulfilled' ? promoRes.value : null
+      setPolicyCriteria({
+        minAttendancePercent: Number(att?.minAttendancePercent ?? 75),
+        condonationMinPercent: Number(promo?.condonationMinPercent ?? att?.condonationAttendancePercent ?? 65),
+        minCreditsForPromotionPercent: Number(promo?.minCreditsForPromotionPercent ?? 50),
+        maxBacklogsForPromotion: Number(promo?.maxBacklogsForPromotion ?? 4),
+      })
+    })
+    return () => { active = false }
+  }, [selectedCollegeId])
   const [loading, setLoading] = useState({ masters: false, list: false, promotion: false })
 
   // 5-Row Pagination for Directory and History
@@ -1322,13 +1348,13 @@ export default function StudentPromotion() {
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               <span className="erp-badge" style={{ background: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', fontSize: '11px', padding: '4px 8px', borderRadius: '6px' }}>
-                <strong>Min Attendance:</strong> 75% (&ge;65% with Medical Condonation)
+                <strong>Min Attendance:</strong> {policyCriteria.minAttendancePercent}% (&ge;{policyCriteria.condonationMinPercent}% with Medical Condonation)
               </span>
               <span className="erp-badge" style={{ background: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe', fontSize: '11px', padding: '4px 8px', borderRadius: '6px' }}>
-                <strong>Credit Clearance:</strong> &ge;50% Credits for Cross-Year
+                <strong>Credit Clearance:</strong> &ge;{policyCriteria.minCreditsForPromotionPercent}% Credits for Cross-Year
               </span>
               <span className="erp-badge" style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a', fontSize: '11px', padding: '4px 8px', borderRadius: '6px' }}>
-                <strong>Active Backlogs:</strong> &le;4 for Regular Progression
+                <strong>Active Backlogs:</strong> &le;{policyCriteria.maxBacklogsForPromotion} for Regular Progression
               </span>
             </div>
           </div>
