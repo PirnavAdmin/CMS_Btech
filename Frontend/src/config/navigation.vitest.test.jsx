@@ -42,7 +42,7 @@ test('every visible faculty module has a distinct semantic sidebar icon', () => 
  for (const key of ['announcements', 'materials', 'leave', 'meetings']) {
   expect(facultySidebarIcons[key].type, key).toBe('illustration')
  }
- expect(facultySidebarIcons.payslips).toMatchObject({ type: 'icon', icon: 'wallet-cards' })
+ expect(facultySidebarIcons.payslips).toMatchObject({ type: 'illustration', moduleId: 'faculty_payroll' })
  const signatures = iconConfigs.map(config => {
   if (config.type === 'illustration') {
    const markup = renderToStaticMarkup(<NavigationIcon moduleId={config.moduleId} />)

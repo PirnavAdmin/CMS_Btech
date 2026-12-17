@@ -24,6 +24,7 @@ test('faculty sidebar keeps its established module set', () => {
 })
 test('payslips has one faculty route and is available as a faculty self-service screen', () => {
   assert.equal(facultyNavigation.filter(([key]) => key === 'payslips').length, 1)
+  assert.deepEqual(facultyNavigation.find(([key]) => key === 'payslips'), ['payslips', 'My Payslips'])
   assert.ok(facultyRoutes.some(route => route.path === '/faculty-portal/payslips' && route.screen === 'payslips'))
   assert.equal(canViewScreen('/faculty-portal/payslips', 'faculty', {}), true)
   assert.equal(canViewScreen('/faculty-portal/payslips', 'faculty', { faculty_payroll: { view: true } }), true)

@@ -25,6 +25,7 @@ describe('Faculty Payslips', () => {
 
   it('shows separated, labelled development samples when payroll is unavailable', async () => {
     render(<FacultyPayslips />)
+    expect(screen.getByRole('heading', { name: 'My Payslips' })).toBeTruthy()
     expect(await screen.findByText('Development sample data')).toBeTruthy()
     expect(screen.getByText(/not actual payroll records/i)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Earnings Breakdown' })).toBeTruthy()
