@@ -609,7 +609,7 @@ function IssueSearchPicker({ id, label, placeholder, query, setQuery, items, sel
   </div>
 }
 
-function IssueEditor({ books, borrowers, loans, initialBook, borrowingDays = 14, onSave, ...dialog }) {
+function IssueEditor({ books, borrowers, loans, initialBook, borrowingDays = 14, allowUnenrolled = false, onSave, ...dialog }) {
   const loanDays = Math.min(365, Math.max(1, Number(borrowingDays) || 14))
   const [borrowerQuery, setBorrowerQuery] = useState('')
   const [bookQuery, setBookQuery] = useState('')
@@ -628,6 +628,9 @@ function IssueEditor({ books, borrowers, loans, initialBook, borrowingDays = 14,
     if (borrowed.some(row => same(row.bookId, bookId))) {
       setValidation('This borrower already has an active issue for this book.'); return
     }
+    if (!allowUnenrolled && norm(borrower?.membershipStatus) !== 'active') {
+      setValidation('This college profile is not enrolled in the library yet. Enroll the student or faculty member under Borrowers, then issue the book.'); return
+    }
     if (!borrower || !book || !issueDate || !dueDate || dueDate < issueDate || dueDate > dateOffset(issueDate, loanDays)) {
       setValidation('Choose an available book, an enrolled borrower and a valid due date.'); return
     }
@@ -645,7 +648,7 @@ function IssueEditor({ books, borrowers, loans, initialBook, borrowingDays = 14,
     </div> : <>
       <IssueSearchPicker id="issue-borrower-search" label="Borrower" placeholder="Search students and faculty by name or ID" query={borrowerQuery} setQuery={setBorrowerQuery}
         items={borrowers} selected={borrower} onSelect={row => setBorrowerId(String(row.id))}
-        getPrimary={row => `${row.name} · ${row.type}`} getSecondary={row => [row.code, row.department, row.courseName].filter(Boolean).join(' · ')}
+        getPrimary={row => `${row.name} · ${row.type}`} getSecondary={row => [row.code, row.department, row.courseName, norm(row.membershipStatus) === 'active' ? 'Library member' : 'Not enrolled in library'].filter(Boolean).join(' · ')}
         getSearchValues={row => [row.name, row.code, row.admissionNumber, row.rollNumber, row.department, row.courseName]}
         emptyMessage="No active enrolled student or faculty member matches that search." />
       {borrower && <div className="library-full-field"><Details fields={[[ 'Type', borrower.type ], [ 'Department / Branch', borrower.department ], [ 'Course', borrower.courseName ], [ 'Active Loans', borrowed.length ]]} /></div>}
@@ -850,8 +853,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const lostBookFines = samplePreview ? sampleLostBookFines : fines.filter(row => /lost|replacement/i.test(String(row.fineReason || row.remarks || '')))
   const eligibleBorrowers = borrowers.filter(row => {
     const activeAccount = !['inactive', 'suspended', 'deactivated'].includes(norm(row.accountStatus))
-    if (!activeAccount) return false
-    return samplePreview || norm(row.membershipStatus) === 'active'
+    return activeAccount
   })
   const availableBooks = catalog.filter(row => activeBook(row) && row.availableCopies > 0 && (
     displayData.categories.some(category => same(category.categoryId, row.categoryId) && activeBook(category)) ||
@@ -921,7 +923,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
   const visible = filtered.slice((currentPage - 1) * size, currentPage * size)
   const choose = (setter, value) => { setter(value); setPage(1); setFilters({}) }
   const filter = (key, value) => { setFilters(current => ({ ...current, [key]: value })); setPage(1) }
-  const open = (kind, row) => { setError(''); setModal({ kind, row }) }
+  const open = (kind, row) => { setError(''); setModal({ kind, row }); if (kind === 'issue') reload().catch(() => {}) }
   const close = () => { if (!state.saving) setModal(null) }
   const commit = async (allowed, key, operation, message) => {
     if (!allowed || !writable(key)) return
@@ -1145,6 +1147,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
     </div>
     : tab === 'Issue & Return' && mode === 'Issued Books' && (canCreate || samplePreview) ? row => <div className="library-row-actions"><button className={button} title="Return book" aria-label={`Return ${row.bookTitle}`} disabled={!samplePreview && !writable('issues')} onClick={() => open('return', row)}><FiCornerDownLeft aria-hidden="true" />Return</button><button className={button} title="Renew book" aria-label={`Renew ${row.bookTitle}`} disabled={!samplePreview && !writable('issues')} onClick={() => open('renew', row)}><FiRefreshCw aria-hidden="true" />Renew</button>{!samplePreview && row.overdueDays > Number(data.fineRules?.gracePeriodDays || 0) && !finesByIssue.has(row.id) && canCreate && <button className={button} title="Assess overdue fine" aria-label={`Assess overdue fine for ${row.borrowerName}`} disabled={!writable('fines')} onClick={() => open('assess-overdue', row)}><FiAlertCircle aria-hidden="true" /></button>}{!lostBookFines.some(item => same(item.issueId, row.id)) && <button className={button} title="Assess lost book fine" aria-label={`Assess lost book fine for ${row.borrowerName}`} disabled={!samplePreview && !writable('fines')} onClick={() => open('mark-lost', row)}><FiAlertCircle aria-hidden="true" /></button>}</div>
     : isLostFineView && samplePreview ? row => <button className={button} title="Edit fine" onClick={() => open('edit-lost-fine', row)}><FiEdit2 aria-hidden="true" />Edit Fine</button>
+    : isFines && portalScreen === 'paid-fines' ? row => <button type="button" className={button} title="View payment details" aria-label={`View payment details for ${row.borrowerName}`} onClick={() => open('fine-details', row)}><FiEye aria-hidden="true" />View</button>
     : isFines && canEdit ? row => <div className="library-row-actions">
       {row.balance > 0 && <button className={button} title="Record payment" aria-label={`Record payment for ${row.borrowerName}`} disabled={!writable('fines')} onClick={() => open('payment', row)}><FiDollarSign aria-hidden="true" />Payment</button>}
       {canEdit && <button className={button} title="Waive fine" aria-label={`Waive fine for ${row.borrowerName}`} disabled={!writable('fines') || !(row.balance > 0)} onClick={() => open('waive', row)}><FiXCircle aria-hidden="true" />Waive</button>}
@@ -1323,7 +1326,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
       {error && <p className="library-error" role="alert">{error}</p>}
       <p className="library-hint">Deactivation changes the campus student record, not just library access. The student will no longer be offered for new issues in this portal.</p>
     </ViewDialog>}
-    {modal?.kind === 'issue' && <IssueEditor {...dialog} books={availableBooks} borrowers={eligibleBorrowers} loans={loans} initialBook={modal.row} borrowingDays={data.librarySettings?.borrowingDays}
+    {modal?.kind === 'issue' && <IssueEditor {...dialog} books={availableBooks} borrowers={eligibleBorrowers} loans={loans} initialBook={modal.row} borrowingDays={data.librarySettings?.borrowingDays} allowUnenrolled={samplePreview}
       onSave={body => samplePreview ? saveSampleIssue(body) : commit(canIssue, 'issues', () => call('library/issues', { method: 'POST', body: { collegeId: college(), ...body } }), 'Book issued.')} />}
     {modal?.kind === 'renew' && <RenewEditor {...dialog} row={modal.row} onSave={saveRenewal} />}
     {modal && ['return', 'payment', 'waive', 'archive', 'restore', 'delete'].includes(modal.kind) && <RecordOperation {...dialog} kind={modal.kind} row={modal.row} onSave={saveRecordOperation} />}
@@ -1335,6 +1338,7 @@ function LibraryScreen({ collegeId, academicYearId, academicYearLabel, portalScr
         [ 'Shelf / Rack', modal.row.rack ], [ 'Publisher', modal.row.publisher ], [ 'Edition', modal.row.edition ], [ 'Publication Year', modal.row.publicationYear ],
         [ 'Language', modal.row.language ], [ 'Price', money(modal.row.price) ], [ 'Total Copies', modal.row.totalCopies ], [ 'Available', modal.row.availableCopies ], [ 'Issued', modal.row.issuedCopies ], [ 'Description', modal.row.description ]]} />
     </ViewDialog>}
+    {modal?.kind === 'fine-details' && <ViewDialog title="Fine Payment Details" subtitle={`${modal.row.borrowerName} · ${modal.row.bookTitle}`} onClose={close} showExport={false} maxWidth="640px" className="library-dialog"><Details fields={[[ 'Borrower', modal.row.borrowerName ], [ 'Borrower ID', modal.row.borrowerCode ], [ 'Book', modal.row.bookTitle ], [ 'Fine amount', modal.row.fineLabel ], [ 'Paid amount', modal.row.paidLabel ], [ 'Payment status', modal.row.status ], [ 'Payment date', modal.row.paymentDate || 'Not recorded' ], [ 'Receipt', modal.row.receiptNo || modal.row.receiptNumber || '—' ], [ 'Method', modal.row.paymentMethod || '—' ]]} /></ViewDialog>}
     {modal?.kind === 'borrower' && <ViewDialog title="Borrower Details" subtitle={modal.row.name} icon={FiUsers} onClose={close} showExport={false} maxWidth="1120px" className="library-dialog library-dialog--borrower">
       <Details className="library-details library-details--borrower" fields={[[ 'Borrower ID', modal.row.code ], [ 'Type', modal.row.type ], [ 'Department / Branch', modal.row.department ], [ 'Course', modal.row.courseName ],
         [ 'Status', modal.row.accountStatus ], [ 'Books Issued', modal.row.issued ], [ 'Overdue', modal.row.overdue ]]} />
