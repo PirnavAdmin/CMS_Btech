@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FiAward, FiBarChart2, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiPrinter, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi'
-import { profileApi, studentExaminationApi } from '../../api/apiEndpoints'
+import { academicYearApi, profileApi, studentExaminationApi } from '../../api/apiEndpoints'
 import './student-grades-reports.css'
 
 const text = value => value == null || String(value).trim() === '' ? '—' : String(value)
@@ -44,10 +44,25 @@ export default function StudentGradesReports() {
     setState(current => ({ ...current, loading: true, error: '' }))
     profileApi.getProfile().then(async profile => {
       if (!/^\d+$/.test(String(profile.studentId || '')) || Number(profile.studentId) < 1) throw new Error('Your student record is not linked to this account.')
-      const [rawResults, rawExams] = await Promise.all([studentExaminationApi.getPublishedResults(profile.studentId), studentExaminationApi.getExams().catch(() => [])])
+      const [rawResults, rawExams, academicYears] = await Promise.all([
+        studentExaminationApi.getPublishedResults(profile.studentId),
+        studentExaminationApi.getExams().catch(() => []),
+        academicYearApi.getAll().catch(() => []),
+      ])
       const exams = rowsOf(rawExams)
-      const byId = new Map(exams.map(exam => [idOf(exam), exam]))
-      const results = rowsOf(rawResults).map(result => ({ ...result, exam: byId.get(String(result.examId)) || {} }))
+      const academicYearById = new Map(academicYears.map(year => [String(year.academicYearId ?? year.id ?? year.Id ?? ''), year.academicYearName ?? year.name ?? year.Name ?? '']).filter(([id, name]) => id && name))
+      const byId = new Map(exams.map(exam => [String(exam.examId ?? exam.ExamId ?? exam.id ?? exam.Id ?? ''), exam]).filter(([id]) => id))
+      const results = rowsOf(rawResults).map(result => {
+        const exam = byId.get(String(result.examId ?? result.ExamId ?? '')) || result.exam || result.Exam || {}
+        const yearId = result.academicYearId ?? result.AcademicYearId ?? exam.academicYearId ?? exam.AcademicYearId
+        const academicYearName = [
+          result.academicYearName, result.AcademicYearName, result.academicYear, result.AcademicYear,
+          exam.academicYearName, exam.AcademicYearName, exam.academicYear, exam.AcademicYear,
+          exam.academicYear?.academicYearName, exam.academicYear?.name,
+          academicYearById.get(String(yearId ?? '')), profile.academicYear,
+        ].find(value => value != null && String(value).trim()) || ''
+        return { ...result, exam: { ...exam, academicYearName } }
+      })
         .filter(result => Array.isArray(result.subjects))
         .sort((a, b) => Number(b.examId) - Number(a.examId))
       if (active) setState({ loading: false, profile, results, error: '' })
