@@ -66,6 +66,7 @@ export const API_ENDPOINTS = Object.freeze({
   demoRequests: Object.freeze({
     list: endpoint('/api/v1/demo-requests'),
   }),
+  publicLanding: endpoint('/api/v1/public/landing'),
   subscriptions: Object.freeze({
     list: endpoint('/api/v1/subscriptions'),
     create: endpoint('/api/v1/subscriptions'),
@@ -690,6 +691,15 @@ export const userDirectoryApi = {
   resetPassword: id => request(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/reset-password`), { method: 'POST' }),
   activity: async (id, params = {}) => (await request(withQuery(endpoint(`/api/v1/admin/users/${encodeURIComponent(id)}/activity`), params)))?.data ?? [],
   exportCsv: params => screenExportsApi.download('users', { Format: 'csv', ...params }),
+}
+
+export const publicLandingApi = {
+  get: async () => {
+    const response = await fetch(API_ENDPOINTS.publicLanding, { headers: { Accept: 'application/json' } })
+    if (!response.ok) return null
+    const payload = await response.json().catch(() => null)
+    return payload?.data || null
+  },
 }
 
 export const demoRequestsApi = {
