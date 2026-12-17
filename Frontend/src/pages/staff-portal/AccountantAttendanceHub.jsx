@@ -1,74 +1,74 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarCheck2, CalendarDays, CheckCircle2, CircleHelp, ClipboardList, Plus, X } from 'lucide-react'
+import { accountantApi } from './accountantApi.js'
 import './accountant-attendance-hub.css'
 
-const KEY = 'pirnav_accountant_workspace_demo_v1'
-const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-const todayKey = () => dateKey(new Date())
-const dayOffset = amount => { const date = new Date(); date.setDate(date.getDate() - amount); return dateKey(date) }
-const base = {
-  attendanceRecords: [
-    { id: 'DEMO-ATT-01', date: dayOffset(1), checkIn: '08:57', checkOut: '16:42', status: 'Present', source: 'Sample' },
-    { id: 'DEMO-ATT-02', date: dayOffset(2), checkIn: '09:11', checkOut: '16:38', status: 'Late', source: 'Sample' },
-    { id: 'DEMO-ATT-03', date: dayOffset(3), checkIn: '08:52', checkOut: '16:47', status: 'Present', source: 'Sample' },
-    { id: 'DEMO-ATT-04', date: dayOffset(4), checkIn: '08:59', checkOut: '16:31', status: 'Present', source: 'Sample' },
-  ],
-  leaveBalances: [{ type: 'Casual leave', total: 12, used: 3 }, { type: 'Sick leave', total: 10, used: 1 }, { type: 'Earned leave', total: 15, used: 4 }],
-  leaveRequests: [],
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
+const prettyDate = value => value ? new Intl.DateTimeFormat('en-IN',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date(`${String(value).slice(0,10)}T12:00:00`)) : '?'
+const timeText = value => {
+  if (value === null || value === undefined || value === '') return '\u2014'
+  const raw = String(value)
+  const time = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?$/.exec(raw)
+  if (time) {
+    const hour = Number(time[1])
+    if (hour > 23) return '\u2014'
+    return new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(2000, 0, 1, hour, Number(time[2])))
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '\u2014' : new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).format(date)
 }
-const read = () => { try { const saved = JSON.parse(localStorage.getItem(KEY) || '{}'); return { ...base, attendanceRecords: Array.isArray(saved?.attendanceRecords) ? saved.attendanceRecords : base.attendanceRecords, leaveBalances: Array.isArray(saved?.leaveBalances) ? saved.leaveBalances : base.leaveBalances, leaveRequests: Array.isArray(saved?.leaveRequests) ? saved.leaveRequests : [] } } catch { return base } }
-const write = next => { try { const previous = JSON.parse(localStorage.getItem(KEY) || '{}'); localStorage.setItem(KEY, JSON.stringify({ ...(previous && typeof previous === 'object' ? previous : {}), ...next })) } catch {} }
-const prettyDate = iso => new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${iso}T12:00:00`))
-const prettyTime = time => time ? new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(`2020-01-01T${time}:00`)) : '—'
-const getWorkingDays = (from, to) => { let count = 0; for (const date = new Date(`${from}T12:00:00`); date <= new Date(`${to}T12:00:00`); date.setDate(date.getDate() + 1)) if (date.getDay() !== 0 && date.getDay() !== 6) count += 1; return count }
+const recordsFrom = response => Array.isArray(response) ? response : (response?.records || response?.attendanceRecords || response?.items || [])
+const first = (row,...keys) => keys.map(key=>row?.[key]).find(value=>value!==undefined&&value!==null)
 
-export default function AccountantAttendanceHub({ employee }) {
-  const [data, setData] = useState(read)
-  const [view, setView] = useState('attendance')
-  const [month, setMonth] = useState(todayKey().slice(0, 7))
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ type: 'Casual leave', from: '', to: '', reason: '' })
-  const [message, setMessage] = useState('')
-  const todayRecord = data.attendanceRecords.find(row => row.date === todayKey())
-  const monthRows = useMemo(() => data.attendanceRecords.filter(row => row.date.startsWith(month)).slice().sort((a, b) => b.date.localeCompare(a.date)), [data.attendanceRecords, month])
-  const present = monthRows.filter(row => ['Present', 'Late'].includes(row.status)).length
-  const update = next => { setData(next); write(next) }
-  const punch = kind => {
-    const now = new Date()
-    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-    const existing = data.attendanceRecords.find(row => row.date === todayKey())
-    const record = existing ? { ...existing, [kind]: time } : { id: `DEMO-ATT-${Date.now()}`, date: todayKey(), [kind]: time, status: 'Present', source: 'Local demo' }
-    const next = { ...data, attendanceRecords: existing ? data.attendanceRecords.map(row => row.id === existing.id ? record : row) : [record, ...data.attendanceRecords] }
-    update(next); setMessage(kind === 'checkIn' ? 'Demo check-in saved in this browser.' : 'Demo check-out saved in this browser.')
+export default function AccountantAttendanceHub() {
+  const [view,setView]=useState('attendance'), [month,setMonth]=useState(todayKey().slice(0,7))
+  const [attendance,setAttendance]=useState(null), [requests,setRequests]=useState([]), [balances,setBalances]=useState([]), [types,setTypes]=useState([])
+  const [loading,setLoading]=useState(true), [busy,setBusy]=useState(false), [error,setError]=useState(''), [success,setSuccess]=useState('')
+  const [showForm,setShowForm]=useState(false), [form,setForm]=useState({from:'',to:'',reason:'',balance:''})
+  const loadSequence=useRef(0)
+  const reload = async () => {
+    const sequence=++loadSequence.current
+    setLoading(true); setError('')
+    try {
+      const [attendanceResult, requestResult, balanceResult, typeResult] = await Promise.allSettled([
+        accountantApi.attendanceSelf(month), accountantApi.leaveRequests(), accountantApi.leaveBalances(), accountantApi.leaveTypes(),
+      ])
+      if(sequence!==loadSequence.current)return
+      setAttendance(attendanceResult.status==='fulfilled'?attendanceResult.value:null)
+      setRequests(requestResult.status==='fulfilled'?requestResult.value:[])
+      setBalances(balanceResult.status==='fulfilled'?balanceResult.value:[])
+      setTypes(typeResult.status==='fulfilled'?typeResult.value:[])
+      const failures=[['Attendance',attendanceResult],['Leave requests',requestResult],['Leave balances',balanceResult],['Leave types',typeResult]]
+        .filter(([,result])=>result.status==='rejected')
+        .map(([label,result])=>`${label}: ${result.reason?.message||'request failed'}${result.reason?.status?` (HTTP ${result.reason.status})`:''}`)
+      if(failures.length)setError(`Some staff data could not be loaded. ${failures.join('; ')}`)
+    } catch (e) { if(sequence===loadSequence.current)setError(e?.message || 'Attendance and leave data could not be loaded.') }
+    finally { if(sequence===loadSequence.current)setLoading(false) }
   }
-  const submitLeave = event => {
-    event.preventDefault()
-    if (!form.from || !form.to || form.to < form.from || !form.reason.trim()) return
-    const days = getWorkingDays(form.from, form.to)
-    if (!days) { setMessage('Choose at least one weekday for the sample request.'); return }
-    const request = { id: `DEMO-LV-${Date.now().toString().slice(-6)}`, ...form, days, status: 'Pending' }
-    update({ ...data, leaveRequests: [request, ...data.leaveRequests] })
-    setShowForm(false); setForm({ type: 'Casual leave', from: '', to: '', reason: '' }); setMessage('Sample leave request saved locally; it has not been sent for approval.')
+  useEffect(()=>{ reload() },[month])
+  const attendanceRows=useMemo(()=>recordsFrom(attendance).slice().sort((a,b)=>String(first(b,'attendanceDate','date')).localeCompare(String(first(a,'attendanceDate','date')))),[attendance])
+  const today=attendanceRows.find(row=>String(first(row,'attendanceDate','date')||'').slice(0,10)===todayKey())
+  const usableBalances=balances.filter(row=>String(first(row,'policyId','PolicyId')||'').trim()&&String(first(row,'leaveTypeId','typeId','LeaveTypeId')||'').trim())
+  const selectedBalance=usableBalances.find(row=>String(first(row,'leaveTypeId','typeId','LeaveTypeId'))===String(form.balance))
+  const applyLeave=async event=>{
+    event.preventDefault(); setError(''); setSuccess('')
+    if(!selectedBalance||!form.from||!form.to||form.to<form.from||!form.reason.trim()){setError('Select an available leave type, valid dates, and enter a reason.');return}
+    setBusy(true)
+    try { await accountantApi.createLeaveRequest({ facultyId:Number(first(attendance?.employee,'facultyId','employeeId')||attendance?.facultyId), policyId:String(first(selectedBalance,'policyId','PolicyId')), leaveTypeId:String(first(selectedBalance,'leaveTypeId','typeId','LeaveTypeId')), fromDate:form.from, toDate:form.to, days:0, appliedOn:todayKey(), reason:form.reason.trim() }); setShowForm(false); setForm({from:'',to:'',reason:'',balance:''}); setSuccess('Leave request submitted.'); await reload() }
+    catch(e){setError(e?.message||'Leave request could not be submitted.')} finally{setBusy(false)}
   }
-  const cancelRequest = id => { update({ ...data, leaveRequests: data.leaveRequests.map(row => row.id === id ? { ...row, status: 'Cancelled' } : row) }); setMessage('Sample request cancelled locally.') }
-
+  const punch=async kind=>{setBusy(true);setError('');setSuccess('');try{if(kind==='in')await accountantApi.attendanceCheckIn();else await accountantApi.attendanceCheckOut();setSuccess(kind==='in'?'Check-in recorded.':'Check-out recorded.');await reload()}catch(e){setError(e?.message||'Attendance could not be updated.')}finally{setBusy(false)}}
+  const cancel=async row=>{const id=Number(first(row,'id','leaveRequestId','requestId'));if(!Number.isSafeInteger(id)||id<=0){setError('The API response did not include a valid leave request ID.');return}setBusy(true);setError('');setSuccess('');try{await accountantApi.cancelLeaveRequest(id);setSuccess('Leave request cancelled.');await reload()}catch(e){setError(e?.message||'Leave request could not be cancelled.')}finally{setBusy(false)}}
+  const currentMonth=attendanceRows.filter(row=>String(first(row,'attendanceDate','date')||'').startsWith(month))
+  const present=currentMonth.filter(row=>/present|late/i.test(String(first(row,'status','Status')||''))).length
   return <main className="acct-attendance-hub">
-    <header className="acct-attendance-heading"><div><p>STAFF ACCOUNTANT · STAFF WORKSPACE</p><h1>Attendance & Leave</h1><span>Attendance records and leave requests in one place.</span></div><span className="acct-attendance-demo">DEMO DATA</span></header>
-    <div className="acct-attendance-banner"><CircleHelp size={15} /> Sample attendance, balances and requests are stored in this browser only. No real punch, leave application or approval is submitted.</div>
-    {message && <div className="acct-attendance-message" role="status"><CheckCircle2 size={15} />{message}<button type="button" onClick={() => setMessage('')} aria-label="Dismiss"><X size={15} /></button></div>}
-    <div className="acct-attendance-switch" role="tablist" aria-label="Attendance and leave workspace">
-      <button type="button" role="tab" aria-selected={view === 'attendance'} className={view === 'attendance' ? 'is-active' : ''} onClick={() => setView('attendance')}><CalendarCheck2 size={16} /> Attendance</button>
-      <button type="button" role="tab" aria-selected={view === 'leave'} className={view === 'leave' ? 'is-active' : ''} onClick={() => setView('leave')}><ClipboardList size={16} /> Leave & balances</button>
-    </div>
-    {view === 'attendance' ? <>
-      <section className="acct-attendance-punch"><div><small>Today's attendance · {prettyDate(todayKey())}</small><h2>{employee?.name || 'Staff member'}</h2><span>{todayRecord?.checkIn ? `Checked in at ${prettyTime(todayRecord.checkIn)}` : 'No demo check-in recorded today'}{todayRecord?.checkOut ? ` · Checked out at ${prettyTime(todayRecord.checkOut)}` : ''}</span></div><div className="acct-attendance-buttons"><button type="button" disabled={Boolean(todayRecord?.checkIn)} onClick={() => punch('checkIn')}>Check in</button><button type="button" disabled={!todayRecord?.checkIn || Boolean(todayRecord?.checkOut)} onClick={() => punch('checkOut')}>Check out</button></div></section>
-      <section className="acct-attendance-stats"><article><span>Days recorded this month</span><strong>{monthRows.length}</strong></article><article><span>Present / late</span><strong>{present}</strong></article><article><span>Leave requests this month</span><strong>{data.leaveRequests.filter(row => row.from.startsWith(month) && row.status !== 'Cancelled').length}</strong></article><article><span>Shift hours</span><strong>As assigned</strong></article></section>
-      <section className="acct-attendance-card"><header><div><h2><CalendarDays size={17} /> Attendance register</h2><p>Daily staff attendance · India local time</p></div><label>Month<input type="month" value={month} max={todayKey().slice(0, 7)} onChange={event => setMonth(event.target.value)} /></label></header><div className="acct-attendance-table-wrap"><table><thead><tr><th>Date</th><th>First in</th><th>Last out</th><th>Day status</th><th>Record type</th></tr></thead><tbody>{monthRows.map(row => <tr key={row.id}><td>{prettyDate(row.date)}</td><td>{prettyTime(row.checkIn)}</td><td>{prettyTime(row.checkOut)}</td><td><span className={`acct-attendance-status status-${row.status.toLowerCase()}`}>{row.status}</span></td><td>{row.source === 'Sample' ? 'Sample record' : 'Local demo'}</td></tr>)}</tbody></table>{!monthRows.length && <p className="acct-attendance-empty">No demo attendance records for this month.</p>}</div></section>
-    </> : <>
-      <div className="acct-leave-heading"><div><h2>Leave balances</h2><p>Sample balances only; your institution's approved leave policy takes precedence.</p></div><button type="button" onClick={() => setShowForm(value => !value)}><Plus size={16} /> Apply for leave</button></div>
-      <section className="acct-leave-balances">{data.leaveBalances.map(row => <article key={row.type}><span>{row.type}</span><strong>{Math.max(0, row.total - row.used)} <small>days available</small></strong><div><span>{row.used} used</span><span>{row.total} sample entitlement</span></div><i><b style={{ width: `${Math.min(100, row.used / row.total * 100)}%` }} /></i></article>)}</section>
-      {showForm && <form className="acct-leave-form" onSubmit={submitLeave}><header><h3>New leave request</h3><button type="button" aria-label="Close form" onClick={() => setShowForm(false)}><X size={16} /></button></header><div className="acct-leave-form-grid"><label>Leave type<select value={form.type} onChange={event => setForm({ ...form, type: event.target.value })}>{data.leaveBalances.map(row => <option key={row.type}>{row.type}</option>)}</select></label><label>From<input type="date" min={todayKey()} required value={form.from} onChange={event => setForm({ ...form, from: event.target.value })} /></label><label>To<input type="date" min={form.from || todayKey()} required value={form.to} onChange={event => setForm({ ...form, to: event.target.value })} /></label></div><label>Reason<textarea required rows="3" value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} placeholder="Add a brief reason" /></label><p>Weekday estimate only. Holidays and leave-day rules vary by institutional policy.</p><button type="submit">Save sample request</button></form>}
-      <section className="acct-attendance-card"><header><div><h2><ClipboardList size={17} /> Leave requests</h2><p>Request status and date range</p></div></header><div className="acct-attendance-table-wrap"><table><thead><tr><th>Request</th><th>Leave type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status / action</th></tr></thead><tbody>{data.leaveRequests.map(row => <tr key={row.id}><td>{row.id}</td><td>{row.type}</td><td>{prettyDate(row.from)} – {prettyDate(row.to)}</td><td>{row.days}</td><td>{row.reason}</td><td><span className={`acct-attendance-status status-${row.status.toLowerCase()}`}>{row.status}</span>{row.status === 'Pending' && <button className="acct-leave-cancel" onClick={() => cancelRequest(row.id)}>Cancel</button>}</td></tr>)}</tbody></table>{!data.leaveRequests.length && <p className="acct-attendance-empty">No sample leave requests yet. Use “Apply for leave” to create one.</p>}</div></section>
-    </>}
+    <header className="acct-attendance-heading"><div><p>STAFF ACCOUNTANT ? STAFF WORKSPACE</p><h1>Attendance & Leave</h1><span>Attendance records and leave requests for your signed-in employee profile.</span></div><span className="acct-attendance-demo">LIVE DATA</span></header>
+    <div className="acct-attendance-banner"><CircleHelp size={15}/> Requests use the college-scoped self-service APIs. Your employee account must be linked to a faculty record and active leave policy.</div>
+    {success&&<div className="acct-attendance-message" role="status"><CheckCircle2 size={15}/>{success}<button type="button" onClick={()=>setSuccess('')} aria-label="Dismiss"><X size={15}/></button></div>}
+    {error&&<div className="acct-attendance-banner" role="alert">{error}<button type="button" onClick={reload}>Retry</button></div>}
+    <div className="acct-attendance-switch" role="tablist" aria-label="Attendance and leave workspace"><button type="button" role="tab" aria-selected={view==='attendance'} className={view==='attendance'?'is-active':''} onClick={()=>setView('attendance')}><CalendarCheck2 size={16}/>Attendance</button><button type="button" role="tab" aria-selected={view==='leave'} className={view==='leave'?'is-active':''} onClick={()=>setView('leave')}><ClipboardList size={16}/>Leave</button></div>
+    {loading&&<div className="acct-attendance-card" role="status">Loading attendance and leave records?</div>}
+    {!loading&&view==='attendance'&&<><section className="acct-attendance-punch"><div><small>{attendance?.employee?.fullName||attendance?.employee?.name||'Signed-in employee'}</small><h2>{today?`Today ? ${first(today,'status','Status')||'Attendance recorded'}`:'Today ? no attendance record'}</h2><span>Check-in {timeText(first(today,'checkIn','checkInTime'))} ? Check-out {timeText(first(today,'checkOut','checkOutTime'))}</span></div><div className="acct-attendance-buttons"><button type="button" disabled={busy||attendance?.canPunchToday!==true||!!first(today,'checkIn','checkInTime')} onClick={()=>punch('in')}>Check in</button><button type="button" disabled={busy||attendance?.canPunchToday!==true||!first(today,'checkIn','checkInTime')||!!first(today,'checkOut','checkOutTime')} onClick={()=>punch('out')}>Check out</button></div></section><div className="acct-attendance-stats"><article><span>Days recorded</span><strong>{error.includes('Attendance:')?'—':currentMonth.length}</strong></article><article><span>Present / late</span><strong>{error.includes('Attendance:')?'—':present}</strong></article><article><span>Month</span><strong>{month}</strong></article><article><span>Leave balances</span><strong>{error.includes('Leave balances:')?'—':balances.length}</strong></article></div><section className="acct-attendance-card"><header><h2><CalendarDays size={16}/>Attendance history</h2><input aria-label="Attendance month" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></header>{attendanceRows.length?<div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Date</th><th>Status</th><th>Check-in</th><th>Check-out</th></tr></thead><tbody>{attendanceRows.map((row,i)=><tr key={first(row,'attendanceId','id')||i}><td>{prettyDate(first(row,'attendanceDate','date'))}</td><td>{first(row,'status','Status')||'?'}</td><td>{timeText(first(row,'checkIn','checkInTime'))}</td><td>{timeText(first(row,'checkOut','checkOutTime'))}</td></tr>)}</tbody></table></div>:<p>{error.includes('Attendance:')?'Attendance records could not be loaded.':'No attendance records were returned for this month.'}</p>}</section></>}
+    {!loading&&view==='leave'&&<><section className="acct-attendance-card"><header><h2>Leave balances</h2><button type="button" onClick={()=>setShowForm(v=>!v)} disabled={!usableBalances.length}><Plus size={15}/>Apply for leave</button></header>{balances.length?<div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Leave type</th><th>Entitlement</th><th>Used</th><th>Pending</th><th>Available</th></tr></thead><tbody>{balances.map((row,i)=>{const ent=Number(first(row,'entitlement','totalDays')||0),used=Number(first(row,'used','usedDays')||0),pending=Number(first(row,'pending','pendingDays')||0);return <tr key={first(row,'leaveTypeId','typeId')||i}><td>{first(row,'leaveTypeName','typeName','name')||'Leave'}</td><td>{ent}</td><td>{used}</td><td>{pending}</td><td>{Math.max(0,ent-used-pending)}</td></tr>})}</tbody></table></div>:<p>{error.includes('Leave balances:')?'Leave balances could not be loaded.':'No leave balances are available for this employee.'}</p>}</section>{showForm&&<form className="acct-attendance-card acct-leave-form" onSubmit={applyLeave}><h2>Apply for leave</h2><label>Leave type<select required value={form.balance} onChange={e=>setForm({...form,balance:e.target.value})}><option value="">Select a leave type</option>{usableBalances.map((row,i)=>{const typeId=first(row,'leaveTypeId','typeId','LeaveTypeId');const type=types.find(item=>String(first(item,'leaveTypeId','id','typeId'))===String(typeId));return <option key={typeId||i} value={typeId}>{first(type||row,'name','typeName','leaveTypeName')||`Leave type ${typeId}`}</option>})}</select></label><label>From<input required type="date" value={form.from} onChange={e=>setForm({...form,from:e.target.value})}/></label><label>To<input required type="date" min={form.from||undefined} value={form.to} onChange={e=>setForm({...form,to:e.target.value})}/></label><label>Reason<textarea required maxLength={1000} value={form.reason} onChange={e=>setForm({...form,reason:e.target.value})}/></label><button type="submit" disabled={busy||!selectedBalance}>{busy?'Submitting?':'Submit request'}</button></form>}<section className="acct-attendance-card"><header><h2>Leave requests</h2></header>{requests.length?<div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th/></tr></thead><tbody>{requests.map((row,i)=>{const id=first(row,'id','leaveRequestId','requestId');const status=String(first(row,'status','Status')||'');return <tr key={id||i}><td>{first(row,'leaveTypeName','typeName','leaveType')||'?'}</td><td>{prettyDate(first(row,'fromDate','from'))} ? {prettyDate(first(row,'toDate','to'))}</td><td>{first(row,'days','numberOfDays')??'?'}</td><td>{status}</td><td>{/pending/i.test(status)&&<button type="button" disabled={busy} onClick={()=>cancel(row)}>Cancel</button>}</td></tr>})}</tbody></table></div>:<p>{error.includes('Leave requests:')?'Leave requests could not be loaded.':'No leave requests were returned.'}</p>}</section></>}
   </main>
 }

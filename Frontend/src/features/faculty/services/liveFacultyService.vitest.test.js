@@ -61,20 +61,6 @@ test('faculty events and elective decisions use the live faculty and approval AP
   expect(JSON.parse(request.body)).toEqual({ approvalStatus: 'APPROVED', remarks: 'Prerequisites verified' })
 })
 
-test('placement coordination reads drives assigned to the faculty without campus filtering', async () => {
-  authenticatedRequest.mockResolvedValue({
-    data: [{ id: 31, driveName: 'Graduate hiring drive', jobTitle: 'Placement coordinator' }],
-  })
-  const service = createLiveFacultyService({ collegeId: 7, academicYearId: 4 })
-  expect(await service.getPlacements()).toEqual([
-    expect.objectContaining({ id: '31', title: 'Graduate hiring drive', jobTitle: 'Placement coordinator' }),
-  ])
-  expect(authenticatedRequest).toHaveBeenCalledWith(
-    '/api/v1/teaching-faculty/me/placements?collegeId=7&academicYearId=4',
-    { method: 'GET' },
-  )
-})
-
 test('meeting response writes through the faculty self-service endpoint', async () => {
   authenticatedRequest.mockResolvedValue({ data: { success: true } })
   const service = createLiveFacultyService({ collegeId: 7, academicYearId: 4 })

@@ -89,7 +89,30 @@ public sealed class ResultsAdditionalController(IConfiguration config,IResultSer
  }
  [HttpGet("students/{studentId:long}/transcript")]
  public Task<IActionResult> Transcript(long studentId)=>throw CollegeDataScope.NotImplemented("Official transcript generation");
- [HttpPost("publish")] public Task<IActionResult> Publish([FromBody] JsonElement body)=>throw CollegeDataScope.NotImplemented("Institutional result publication");
+ public sealed record PublishRequest(long ExamId, long? CollegeId);
+
+ [HttpPost("publish")]
+ public async Task<IActionResult> Publish([FromBody] PublishRequest body, CancellationToken ct)
+ {
+  if (CollegeDataScope.HasRole(HttpContext, "STUDENT") ||
+      !(CollegeDataScope.IsSuper(HttpContext) || CollegeDataScope.HasRole(HttpContext, "COLLEGE_ADMIN") ||
+        CollegeDataScope.HasRole(HttpContext, "PRINCIPAL")))
+   throw new ContractException(403, "RESULT_PUBLICATION_FORBIDDEN", "Only authorized administrators can publish examination results.");
+
+  if (body.ExamId <= 0)
+   throw new ContractException(400, "INVALID_EXAM", "Select an examination before publishing.");
+
+  var collegeId = CollegeDataScope.Resolve(HttpContext, body.CollegeId, required: true)!.Value;
+  var actorId = CollegeDataScope.Actor(HttpContext);
+  var factory = HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>();
+  var result = await ResultPublication.PublishAsync(factory, body.ExamId, collegeId, actorId, HttpContext.TraceIdentifier, ct);
+  return Ok(new
+  {
+   success = true,
+   message = result.PublishedCount == 0 ? "Results are already published." : "Examination results published successfully.",
+   data = new { examId = body.ExamId, collegeId, result.PublishedCount, result.StudentCount, result.AlreadyPublishedCount }
+  });
+ }
  [HttpPost] public Task<IActionResult> Import([FromBody] JsonElement body)=>throw CollegeDataScope.NotImplemented("Result sheet import; use the examination result entry workflow");
  [HttpGet("publication-history")] public Task<IActionResult> PublicationHistory()=>throw CollegeDataScope.NotImplemented("Result publication history");
  [HttpGet("{id:long}")] public Task<IActionResult> GetById(long id)=>throw CollegeDataScope.NotImplemented("Supplemental official-result details; use the student/exam result endpoint");

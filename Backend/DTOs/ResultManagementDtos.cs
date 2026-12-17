@@ -22,6 +22,9 @@ public sealed class ResultSubjectDto
     public string ResultStatus { get; set; } = string.Empty;
     public bool IsAbsent { get; set; }
     public bool IsBacklog { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? PublishedAt { get; set; }
 }
 
 public sealed class ResultSummaryDto
@@ -29,6 +32,7 @@ public sealed class ResultSummaryDto
     public long StudentId { get; set; }
     public long ExamId { get; set; }
     public ResultExamContextDto? Exam { get; set; }
+    public DateTime? PublishedAt { get; set; }
     public decimal TotalMaximumMarks { get; set; }
     public decimal TotalMarksObtained { get; set; }
     public decimal Percentage { get; set; }
@@ -42,6 +46,7 @@ public sealed class ResultSummaryDto
 
 public sealed class ResultExamContextDto
 {
+    public string? ExamName { get; set; }
     public long AcademicYearId { get; set; }
     public string? AcademicYearName { get; set; }
     public long SemesterId { get; set; }
