@@ -40,7 +40,7 @@ public sealed class StudentAttendanceController : ControllerBase
         var connectionString = HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString();
 
         if (string.IsNullOrWhiteSpace(connectionString))
-            throw new InvalidOperationException("DefaultConnection is not configured.");
+            throw new InvalidOperationException("Tenant database connection is not resolved.");
 
         return new MySqlConnection(connectionString);
     }
