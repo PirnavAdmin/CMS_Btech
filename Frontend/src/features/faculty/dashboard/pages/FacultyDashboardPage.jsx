@@ -86,7 +86,7 @@ function DashboardContent({ snapshot, facultyName }) {
         {snapshot.upcomingExams.length ? <ul>{snapshot.upcomingExams.map(row => <li key={row.id}><span className="faculty-dashboard-alert-icon"><FiCalendar aria-hidden="true" /></span><span><strong>{row.subjectName}</strong><small>{row.date} · {row.time} · {row.room}</small></span></li>)}</ul> : <FacultyEmptyState title="No upcoming exams" description="Published exam schedules will appear here." />}
       </section>
       <section className="faculty-dashboard-panel"><header><div><p className="faculty-dashboard-eyebrow">CAMPUS CALENDAR</p><h2>Upcoming meetings</h2></div><Link to="/faculty-portal/meetings">View calendar <FiArrowRight aria-hidden="true" /></Link></header>
-        {snapshot.upcomingMeetings.length ? <ul>{snapshot.upcomingMeetings.map(row => <li key={row.id}><span className="faculty-dashboard-alert-icon"><FiClock aria-hidden="true" /></span><span><strong>{row.title}</strong><small>{row.date} · {row.time} · {row.venue}</small></span></li>)}</ul> : <FacultyEmptyState title="No upcoming meetings" description="Meeting invitations will appear here." />}
+        {snapshot.upcomingMeetings.length ? <ul>{snapshot.upcomingMeetings.map(row => <li key={row.id}><span className="faculty-dashboard-alert-icon"><FiClock aria-hidden="true" /></span><span><strong>{row.title}</strong><small>{[row.date, row.time, row.venue].filter(Boolean).join(' · ')}</small></span></li>)}</ul> : <FacultyEmptyState title="No upcoming meetings" description="Scheduled college and faculty meetings will appear here." />}
       </section>
     </div>
 
@@ -101,14 +101,14 @@ function DashboardContent({ snapshot, facultyName }) {
           </li>)}
         </ul> : <FacultyEmptyState title="All caught up" description="There are no pending teaching actions." />}
       </section>
-      <section className="faculty-dashboard-panel faculty-dashboard-shortages">
-        <header><div><p className="faculty-dashboard-eyebrow">STUDENT SUPPORT</p><h2>Attendance alerts</h2></div><Link to="/faculty-portal/attendance">Review <FiArrowRight aria-hidden="true" /></Link></header>
-        {snapshot.shortageAlerts.length ? <ul>
-          {snapshot.shortageAlerts.slice(0, 4).map(student => <li key={student.id}>
-            <span><strong>{student.name}</strong><small>{student.rollNumber} · {student.sectionName}</small></span>
-            <b>{student.attendancePct}%</b>
+      <section className="faculty-dashboard-panel faculty-dashboard-upcoming-classes">
+        <header><div><p className="faculty-dashboard-eyebrow">NEXT CLASSES</p><h2>Upcoming timetable</h2></div><Link to="/faculty-portal/timetable">Full timetable <FiArrowRight aria-hidden="true" /></Link></header>
+        {snapshot.upcomingClasses.length ? <ul>
+          {snapshot.upcomingClasses.map(row => <li key={row.id}>
+            <span className="faculty-dashboard-alert-icon"><FiCalendar aria-hidden="true" /></span>
+            <span><strong>{row.subjectName}</strong><small>{[row.date, row.time, row.sectionName, row.room].filter(Boolean).join(' · ')}</small></span>
           </li>)}
-        </ul> : <FacultyEmptyState title="No attendance alerts" description="Students requiring attendance support will appear here." />}
+        </ul> : <FacultyEmptyState title="No upcoming classes" description="Scheduled classes from your timetable will appear here." />}
       </section>
     </div>
   </div>

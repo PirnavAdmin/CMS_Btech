@@ -8,8 +8,9 @@ const list = value => {
   return value
 }
 const asId = value => String(value ?? '')
-const localDay = () => new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(new Date())
-const todayDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const localDay = (date = new Date()) => new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(date)
+const todayDate = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
 const dateValue = value => {
   if (!value) return ''
   const date = new Date(value)
@@ -17,6 +18,49 @@ const dateValue = value => {
 }
 const displayDate = value => value ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(value)) : 'Date to be announced'
 const byId = rows => [...new Map(rows.map(row => [row.id, row])).values()]
+const timeMinutes = value => {
+  const match = String(value || '').match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i)
+  if (!match) return null
+  let hours = Number(match[1]) % 12
+  if (match[3]?.toUpperCase() === 'PM') hours += 12
+  return hours * 60 + Number(match[2])
+}
+
+export function getUpcomingClasses(weekly = [], now = new Date(), limit = 4) {
+  const today = todayDate(now)
+  const [year, month, day] = today.split('-').map(Number)
+  const base = new Date(Date.UTC(year, month - 1, day))
+  const clockParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now).split(':').map(Number)
+  const currentMinutes = clockParts[0] * 60 + clockParts[1]
+  const candidates = []
+
+  for (const row of weekly) {
+    const rawDay = String(row.day ?? row.dayOfWeek ?? row.day_of_week ?? '').trim().toLowerCase()
+    const targetDay = weekdays.findIndex(value => value.toLowerCase() === rawDay)
+    if (targetDay < 0) continue
+    const start = row.startTime ?? row.start_time ?? String(row.slotTime || '').split(/\s+[–-]\s+/)[0]
+    const startMinute = timeMinutes(start)
+    for (let offset = 0; offset < 14; offset += 1) {
+      const occurrence = new Date(base.getTime() + offset * 86400000)
+      if (occurrence.getUTCDay() !== targetDay || (offset === 0 && startMinute != null && startMinute <= currentMinutes)) continue
+      const date = occurrence.toISOString().slice(0, 10)
+      const end = row.endTime ?? row.end_time
+      candidates.push({
+        ...row,
+        id: `${asId(row.id ?? row.timetableEntryId ?? row.timetable_entry_id)}-${date}`,
+        dateKey: date,
+        date: displayDate(date),
+        time: row.slotTime || [start, end].filter(Boolean).join(' – ') || 'Time to be announced',
+        subjectName: row.subjectName || row.subjectTitle || row.subject || 'Scheduled class',
+        sectionName: row.sectionName || row.section || '',
+        room: row.room || row.roomName || row.classroom || 'Room to be announced',
+        sortTime: startMinute ?? 0,
+      })
+      break
+    }
+  }
+  return candidates.sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.sortTime - b.sortTime).slice(0, limit)
+}
 
 export function useLiveFacultyService() {
   const { selectedCollegeId, selectedAcademicYearId } = useContext(AcademicContext) || {}
@@ -43,7 +87,8 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
   })
   const getTimetable = async () => {
     const weekly = list(await read('timetable'))
-    return { weekly, today: weekly.filter(row => row.day === localDay()) }
+    const today = localDay().toLowerCase()
+    return { weekly, today: weekly.filter(row => String(row.day ?? row.dayOfWeek ?? row.day_of_week ?? '').toLowerCase() === today) }
   }
   const getStudents = async () => {
     const students = list(await read('students')).map(row => ({
@@ -145,13 +190,21 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
         read('events', 'GET', undefined, { includeCampus: false }),
       ])
       return {
-        meetings: list(meetings).map(row => ({
-          ...row,
-          id: asId(row.id ?? row.meetingId),
-          title: row.title || row.meetingTitle || 'Meeting',
-          time: [row.startTime, row.endTime].filter(Boolean).join(' – '),
-          myAttendance: row.invitationStatus || row.myAttendance || 'Awaiting response',
-        })),
+        meetings: list(meetings).map(row => {
+          const startTime = row.startTime ?? row.start_time ?? ''
+          const endTime = row.endTime ?? row.end_time ?? ''
+          return {
+            ...row,
+            id: asId(row.id ?? row.meetingId ?? row.meeting_id),
+            title: row.title || row.meetingTitle || row.meeting_title || 'Meeting',
+            date: row.date || row.meetingDate || row.meeting_date || row.scheduledAt || row.startAt || row.start_at || '',
+            startTime,
+            endTime,
+            time: row.time || [startTime, endTime].filter(Boolean).join(' – '),
+            venue: row.venue || row.location || row.room || '',
+            myAttendance: row.invitationStatus || row.invitation_status || row.myAttendance || 'Awaiting response',
+          }
+        }),
         events: list(events).map(row => ({
           ...row,
           id: asId(row.id ?? row.eventId),
@@ -175,7 +228,7 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
           throw error
         }),
         getTimetable().catch(error => {
-          if (error.status === 403) return { today: [] }
+          if (error.status === 403) return { today: [], weekly: [] }
           throw error
         }),
         this.getExams().catch(() => ({ exams: [], schedule: [] })),
@@ -197,10 +250,10 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
         .map(row => ({ ...row, date: displayDate(row.date) }))
       const upcomingMeetings = meetingsResult.meetings
         .map(row => {
-          const date = dateValue(row.date || row.startAt || row.meetingDate || row.scheduledAt)
-          return { ...row, date, id: asId(row.id ?? row.meetingId), title: row.title || row.meetingTitle || 'Meeting', time: row.time || [row.startTime, row.endTime].filter(Boolean).join(' – ') || 'Time to be announced', venue: row.venue || row.location || 'Venue to be announced' }
+          const date = dateValue(row.date || row.startAt || row.start_at || row.meetingDate || row.meeting_date || row.scheduledAt)
+          return { ...row, date, id: asId(row.id ?? row.meetingId ?? row.meeting_id), title: row.title || row.meetingTitle || row.meeting_title || 'Meeting', time: row.time || [row.startTime || row.start_time, row.endTime || row.end_time].filter(Boolean).join(' – ') || 'Time to be announced', venue: row.venue || row.location || row.room || 'Venue to be announced' }
         })
-        .filter(row => row.date >= today && !/cancel|declined|rejected/i.test(String(row.status || row.invitationStatus || '')))
+        .filter(row => row.date >= today && !/cancel|declined|rejected/i.test(String(row.status || row.invitationStatus || row.invitation_status || '')))
         .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3)
         .map(row => ({ ...row, date: displayDate(row.date) }))
       const pendingActions = assignmentsResult
@@ -216,7 +269,8 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
         .sort((a, b) => a.attendancePct - b.attendancePct).slice(0, 4)
       return {
         faculty, academicYear: summary.academicYear, kpis: summary, todayClasses: timetable.today,
-        pendingActions: [...pendingActions, ...electiveActions], upcomingExams, upcomingMeetings, shortageAlerts,
+        pendingActions: [...pendingActions, ...electiveActions], upcomingExams, upcomingMeetings,
+        upcomingClasses: getUpcomingClasses(timetable.weekly), shortageAlerts,
       }
     },
     async getNotifications() { return list(await read('notifications')).map(row => ({ ...row, read: Boolean(Number(row.read)) })) },

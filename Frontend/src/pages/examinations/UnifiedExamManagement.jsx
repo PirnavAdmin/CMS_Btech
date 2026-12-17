@@ -15,10 +15,21 @@ import { showSuccess } from '../../utils/toast'
 import './UnifiedExamManagement.css'
 
 const emptySubject = () => ({ key: crypto.randomUUID(), subjectId: '', faculty: '', maximumMarks: 100, passingMarks: 40, examDate: '', startTime: '', endTime: '', duration: '' })
-const timeOnly = value => String(value || '').trim().slice(0, 5)
+// Schedule APIs may return HH:mm, HH:mm:ss, or an ISO date-time. Keep the
+// editor's time input and duration calculation consistent for all formats.
+const timeOnly = value => {
+  const text = String(value ?? '').trim()
+  const matches = [...text.matchAll(/(?:^|T|\s)(\d{1,2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?=$|Z|[+-]\d{2}:?\d{2}|\s)/g)]
+  if (matches.length) return matches[matches.length - 1][1].padStart(5, '0')
+  const clock = text.match(/^(\d{1,2}:\d{2})(?::\d{2})?$/)
+  return clock ? clock[1].padStart(5, '0') : ''
+}
 const durationMinutes = (startTime, endTime) => {
-  const start = timeOnly(startTime).split(':').map(Number)
-  const end = timeOnly(endTime).split(':').map(Number)
+  const startTimeValue = timeOnly(startTime)
+  const endTimeValue = timeOnly(endTime)
+  if (!startTimeValue || !endTimeValue) return ''
+  const start = startTimeValue.split(':').map(Number)
+  const end = endTimeValue.split(':').map(Number)
   if (start.length !== 2 || end.length !== 2 || start.some(Number.isNaN) || end.some(Number.isNaN)) return ''
   const startValue = start[0] * 60 + start[1]
   const endValue = end[0] * 60 + end[1]
@@ -494,7 +505,7 @@ export default function UnifiedExamManagement() {
       examDate: dateOnly(row.examDate),
       startTime: row.startTime || '',
       endTime: row.endTime || '',
-      duration: row.duration ?? '',
+      duration: row.duration ?? durationMinutes(row.startTime, row.endTime),
     })))
     setFieldErrors({})
     setError('')
@@ -533,7 +544,13 @@ export default function UnifiedExamManagement() {
   }
   function openSubject(subject = emptySubject()) {
     setSubjectLookup(null)
-    setEditingSubject({ ...subject, key: subject.key || crypto.randomUUID() })
+    setEditingSubject({
+      ...subject,
+      startTime: timeOnly(subject.startTime),
+      endTime: timeOnly(subject.endTime),
+      duration: durationMinutes(subject.startTime, subject.endTime) || subject.duration || '',
+      key: subject.key || crypto.randomUUID(),
+    })
   }
   function removeSubject(subject) {
     if (subject.scheduleId) setRemovedScheduleIds(ids => ids.includes(subject.scheduleId) ? ids : [...ids, subject.scheduleId])
@@ -803,7 +820,7 @@ export default function UnifiedExamManagement() {
       <section className="uem-subject-section">
         <div className="uem-section-heading"><div className="uem-form-section__heading"><div><h2>Allocate Subjects &amp; Set Timetable</h2><p>Add subjects with an individual exam date and time.</p></div></div><button className="erp-btn erp-btn--secondary" type="button" onClick={() => openSubject()} disabled={!canLoadSubjects}><FiPlus aria-hidden="true" />Add Subject</button></div>
         {fieldErrors.subjects && <p className="uem-field-error uem-subject-error" role="alert">{fieldErrors.subjects}</p>}
-        <div className="uem-table-wrap uem-subject-table-wrap"><table><thead><tr><th>Subject</th><th>Code</th><th>Faculty</th><th>Max Marks</th><th>Pass Marks</th><th>Exam Date</th><th>Time</th><th>Duration</th><th>Actions</th></tr></thead><tbody>{subjects.map((row, index) => <Fragment key={row.key}><tr className={fieldErrors[`subject.${index}`] ? 'uem-invalid-row' : ''}><td data-label="Subject">{row.subjectName}</td><td data-label="Code">{row.subjectCode}</td><td data-label="Faculty">{row.faculty || '—'}</td><td data-label="Max Marks">{row.maximumMarks}</td><td data-label="Pass Marks">{row.passingMarks}</td><td data-label="Exam Date">{dateOnly(row.examDate)}</td><td data-label="Time">{row.startTime}–{row.endTime}</td><td data-label="Duration">{row.duration} min</td><td data-label="Actions"><div className="uem-row-actions"><button className="uem-icon-button" type="button" title="Edit subject" aria-label="Edit subject" onClick={() => openSubject(row)}><FiEdit2 /></button><button className="uem-icon-button uem-icon-button--danger" type="button" title="Remove subject" aria-label="Remove subject" onClick={() => removeSubject(row)}><FiTrash2 /></button></div></td></tr>{fieldErrors[`subject.${index}`] && <tr><td colSpan="9" className="uem-field-error uem-subject-row-error" role="alert">{fieldErrors[`subject.${index}`]}</td></tr>}</Fragment>)}{!subjects.length && <tr><td colSpan="9" className="uem-empty"><span className="uem-empty-icon"><FiBookOpen /></span><strong>No subjects added yet</strong><span>Add subjects to build this examination’s timetable.</span></td></tr>}</tbody></table></div>
+        <div className="uem-table-wrap uem-subject-table-wrap"><table><thead><tr><th>Subject</th><th>Code</th><th>Faculty</th><th>Max Marks</th><th>Pass Marks</th><th>Exam Date</th><th>Time</th><th>Duration</th><th>Actions</th></tr></thead><tbody>{subjects.map((row, index) => <Fragment key={row.key}><tr className={fieldErrors[`subject.${index}`] ? 'uem-invalid-row' : ''}><td data-label="Subject">{row.subjectName}</td><td data-label="Code">{row.subjectCode}</td><td data-label="Faculty">{row.faculty || '—'}</td><td data-label="Max Marks">{row.maximumMarks}</td><td data-label="Pass Marks">{row.passingMarks}</td><td data-label="Exam Date">{dateOnly(row.examDate)}</td><td data-label="Time">{timeOnly(row.startTime)}–{timeOnly(row.endTime)}</td><td data-label="Duration">{row.duration || durationMinutes(row.startTime, row.endTime) || '—'} min</td><td data-label="Actions"><div className="uem-row-actions"><button className="uem-icon-button" type="button" title="Edit subject" aria-label="Edit subject" onClick={() => openSubject(row)}><FiEdit2 /></button><button className="uem-icon-button uem-icon-button--danger" type="button" title="Remove subject" aria-label="Remove subject" onClick={() => removeSubject(row)}><FiTrash2 /></button></div></td></tr>{fieldErrors[`subject.${index}`] && <tr><td colSpan="9" className="uem-field-error uem-subject-row-error" role="alert">{fieldErrors[`subject.${index}`]}</td></tr>}</Fragment>)}{!subjects.length && <tr><td colSpan="9" className="uem-empty"><span className="uem-empty-icon"><FiBookOpen /></span><strong>No subjects added yet</strong><span>Add subjects to build this examination’s timetable.</span></td></tr>}</tbody></table></div>
       </section>
       <div className="uem-form-reset-row"><button type="button" className="uem-text-button" onClick={resetForm} disabled={saving}>Reset all fields</button></div>
     </form>
@@ -868,7 +885,7 @@ export default function UnifiedExamManagement() {
       <label>Passing Marks<input type="number" min="0" max={editingSubject.maximumMarks} value={editingSubject.passingMarks} onChange={e=>setEditingSubject(v=>({...v,passingMarks:e.target.value}))}/></label>
       <label>Exam Date<input required type="date" min={draft.startDate} max={draft.endDate} value={editingSubject.examDate} onChange={e=>setEditingSubject(v=>({...v,examDate:e.target.value}))}/></label>
       <label>Start Time<input required type="time" value={timeOnly(editingSubject.startTime)} onChange={e=>setEditingSubject(v=>({...v,startTime:e.target.value}))}/></label><label>End Time<input required type="time" value={timeOnly(editingSubject.endTime)} onChange={e=>setEditingSubject(v=>({...v,endTime:e.target.value}))}/></label>
-      <label>Duration (minutes)<input readOnly value={durationMinutes(editingSubject.startTime, editingSubject.endTime)}/></label>
+      <label>Duration (minutes)<input readOnly value={durationMinutes(editingSubject.startTime, editingSubject.endTime) || editingSubject.duration || ''}/></label>
       <footer><button className="uem-primary" type="submit" disabled={!filteredSubjects.length}>Save Subject</button></footer>
     </form></ViewDialog>}
     {roomExam && <ViewDialog title="Allocate Examination Rooms" subtitle={roomExam.examName} icon={FiMapPin} onClose={closeRoomAllocation} showExport={false} busy={roomSaving} maxWidth="720px" className="uem-room-dialog" footerContent={<>
