@@ -1,61 +1,15 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render as renderReact, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import PayrollWorkspace, { payslipReleased } from '../pages/faculty/PayrollWorkspace'
 import { facultyPayrollApi } from '../api/apiEndpoints'
-const scope=vi.hoisted(()=>({selectedCollegeId:'7',activeDepartments:[{id:2,name:'Chemistry'}],scopeRecords:rows=>rows.filter(row=>row.collegeId===7)}))
+const scope=vi.hoisted(()=>({selectedCollegeId:'7',scopeRecords:rows=>rows.filter(row=>row.collegeId===7)}))
 vi.mock('../layouts/DashboardLayout',()=>({default:({children})=>children}))
 vi.mock('../context/AcademicContext',()=>({useAcademic:()=>scope}))
 vi.mock('../auth/ScreenAccess',()=>({useScreenAccess:()=>({canAction:()=>true})}))
-vi.mock('../services/facultyService',()=>({default:{list:async()=>[
-  { id: 9, collegeId: 7, facultyCode: 'FAC009' }, { id: 10, collegeId: 8, facultyCode: 'FAC010' },
-  { id: 11, collegeId: 7, facultyCode: 'FAC011' }, { id: 12, collegeId: 7, facultyCode: 'FAC012' },
-]}}))
-vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),approve:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
-const render = element => renderReact(<MemoryRouter initialEntries={['/faculty/payroll']}><Routes>
-  <Route path="/faculty/payroll" element={element} />
-  <Route path="/faculty" element={<h1>Faculty Directory</h1>} />
-</Routes></MemoryRouter>)
+vi.mock('../services/facultyService',()=>({default:{list:async()=>[{id:9,collegeId:7,facultyCode:'FAC009'},{id:10,collegeId:8,facultyCode:'FAC010'}]}}))
+vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),process:vi.fn(),confirmPayment:vi.fn(),releaseHold:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
 beforeEach(()=>{vi.clearAllMocks();facultyPayrollApi.getAll.mockResolvedValue([{id:9,payrollId:21,employeeId:'FAC009',fullName:'Faculty One',grossSalary:null,netSalary:null,status:'Draft'},{id:10,payrollId:22,employeeId:'FAC010',fullName:'Other College',netSalary:50000}])})
 afterEach(cleanup)
-test('draft approval sends the payroll revision and navigates after confirmation', async () => {
-  let approve
-  facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft', revisionNo: 3 }])
-  facultyPayrollApi.approve.mockReturnValueOnce(new Promise(resolve => { approve = resolve }))
-  render(<PayrollWorkspace />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
-  expect(facultyPayrollApi.approve).toHaveBeenCalledExactlyOnceWith(21, 3)
-  expect(screen.getByRole('button', { name: 'Approving…' }).disabled).toBe(true)
-  expect(screen.queryByRole('heading', { name: 'Faculty Directory' })).toBeNull()
-  await act(async () => { approve({ payrollId: 21, status: 'Processed', revisionNo: 4 }) })
-  expect(screen.getByRole('heading', { name: 'Faculty Directory' })).toBeTruthy()
-})
-
-test('approval errors keep the payroll directory visible and a refresh uses the new revision', async () => {
-  facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft', revisionNo: 3 }])
-    .mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Processed', revisionNo: 4 }])
-  facultyPayrollApi.approve.mockRejectedValueOnce(new Error('Payroll revision conflict'))
-  render(<PayrollWorkspace />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('Payroll revision conflict')
-  expect(screen.getByRole('heading', { name: 'Faculty Payroll' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh payroll' }))
-  await screen.findByText('Faculty One')
-  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
-  expect(facultyPayrollApi.approve).toHaveBeenCalledTimes(1)
-})
-
-test('payroll details group salary amounts and distinguish missing attendance totals', async () => {
-  facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', department: 'Chemistry', status: 'Draft', grossSalary: 10000, deductions: 0, netSalary: 10000 }])
-  render(<PayrollWorkspace />)
-  fireEvent.click(await screen.findByRole('button', { name: 'View payroll' }))
-  const dialog = within(screen.getByRole('dialog', { name: 'Payroll details' }))
-  expect(dialog.getByRole('heading', { name: 'Salary breakdown' })).toBeTruthy()
-  expect(dialog.getByText('₹0.00')).toBeTruthy()
-  expect(dialog.getByText('Attendance totals are unavailable for this record.')).toBeTruthy()
-  expect(dialog.getByRole('button', { name: /Print/ })).toBeTruthy()
-})
-
 test('creates a salary record for the selected college and month and refreshes the directory', async () => {
   facultyPayrollApi.getSalaryRecords.mockResolvedValueOnce([]).mockResolvedValue([
     { payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft' },
@@ -84,65 +38,7 @@ test('creates a salary record for the selected college and month and refreshes t
   })
 })
 test('payroll uses server values and excludes other college records without invented salary',async()=>{
- render(<PayrollWorkspace/>);await screen.findByText('Faculty One');expect(screen.queryByText('Other College')).toBeNull();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(1);expect(screen.getByRole('heading',{name:'Payroll Directory'})).toBeTruthy();expect(screen.queryByRole('button',{name:/Process payroll/})).toBeNull()
-})
-test('inline payroll filters narrow each other and clear without changing the month', async () => {
-  facultyPayrollApi.getAll.mockResolvedValue([
-    { payrollId: 21, employeeId: 'FAC009', fullName: 'Ananya Raman', department: 'Chemistry', type: 'Teaching', status: 'Draft' },
-    { payrollId: 22, employeeId: 'FAC011', fullName: 'Meera Sen', department: 'Library', type: 'Non-Teaching', status: 'Paid' },
-    { payrollId: 23, employeeId: 'FAC012', fullName: 'Kiran Rao', department: 'Physics', type: 'Teaching', status: 'Hold' },
-    { payrollId: 24, employeeId: 'FAC010', fullName: 'Other College', department: 'External', type: 'Teaching', status: 'Draft' },
-  ])
-  render(<PayrollWorkspace />)
-  await screen.findByText('Ananya Raman')
-  const toolbar = within(screen.getByRole('group', { name: 'Payroll filters' }))
-  const month = toolbar.getByLabelText('Payroll month').value
-
-  fireEvent.click(toolbar.getByRole('button', { name: 'Employee type' }))
-  fireEvent.click(screen.getByRole('option', { name: 'Teaching', exact: true }))
-  fireEvent.click(toolbar.getByRole('button', { name: 'Department' }))
-  expect(screen.queryByRole('option', { name: 'Library' })).toBeNull()
-  expect(screen.queryByRole('option', { name: 'External' })).toBeNull()
-  fireEvent.click(screen.getByRole('option', { name: 'Chemistry' }))
-  fireEvent.click(toolbar.getByRole('button', { name: 'Status' }))
-  expect(screen.getByRole('option', { name: 'Draft' })).toBeTruthy()
-  expect(screen.queryByRole('option', { name: 'Hold' })).toBeNull()
-  fireEvent.click(screen.getByRole('option', { name: 'Draft' }))
-  expect(screen.getByText(/1 of 3 records/)).toBeTruthy()
-
-  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
-  fireEvent.change(toolbar.getByRole('searchbox', { name: 'Search payroll' }), { target: { value: 'FAC011' } })
-  fireEvent.click(toolbar.getByRole('button', { name: 'Status' }))
-  expect(screen.getByRole('option', { name: 'Paid' })).toBeTruthy()
-  expect(screen.queryByRole('option', { name: 'Draft' })).toBeNull()
-  fireEvent.click(screen.getByRole('option', { name: 'Paid' }))
-  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
-  expect(toolbar.getByLabelText('Payroll month').value).toBe(month)
-  expect(screen.getByText('Ananya Raman')).toBeTruthy()
-  expect(facultyPayrollApi.getAll).toHaveBeenCalledTimes(1)
-})
-test('payroll filters stay usable while loading and when the month is empty', async () => {
-  let finish
-  facultyPayrollApi.getAll.mockReturnValue(new Promise(resolve => { finish = resolve }))
-  render(<PayrollWorkspace />)
-  await screen.findByText(/Loading payroll/)
-  const toolbar = within(screen.getByRole('group', { name: 'Payroll filters' }))
-  const search = toolbar.getByRole('searchbox', { name: 'Search payroll' })
-  expect(search.disabled).toBe(false)
-  fireEvent.change(search, { target: { value: 'faculty' } })
-  fireEvent.click(toolbar.getByRole('button', { name: 'Employee type' }))
-  fireEvent.click(screen.getByRole('option', { name: 'Teaching', exact: true }))
-  fireEvent.click(toolbar.getByRole('button', { name: 'Department' }))
-  fireEvent.click(screen.getByRole('option', { name: 'Chemistry' }))
-  fireEvent.click(toolbar.getByRole('button', { name: 'Status' }))
-  fireEvent.click(screen.getByRole('option', { name: 'Draft' }))
-
-  await act(async () => { finish([]) })
-  expect(screen.getByRole('heading', { name: 'No payroll records' })).toBeTruthy()
-  expect(toolbar.getByRole('button', { name: 'Department' }).textContent).toContain('Chemistry')
-  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
-  expect(search.value).toBe('')
-  expect(toolbar.getByRole('button', { name: 'Status' }).disabled).toBe(false)
+ render(<PayrollWorkspace/>);await screen.findByText('Faculty One');expect(screen.queryByText('Other College')).toBeNull();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(1);expect(screen.getByText(/Only saved payroll records/)).toBeTruthy();expect(screen.getByRole('button',{name:'Process payroll'})).toBeTruthy()
 })
 test('failed hold retains dialog and reason; retry uses actual payroll identity',async()=>{
  facultyPayrollApi.hold.mockRejectedValueOnce(new Error('Hold denied')).mockResolvedValue({})

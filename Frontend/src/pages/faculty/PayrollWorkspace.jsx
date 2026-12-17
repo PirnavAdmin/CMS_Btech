@@ -1,11 +1,9 @@
-import { FiCheck, FiCreditCard, FiFileText, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiUsers } from 'react-icons/fi'
+import { FiCreditCard, FiFileText, FiSearch, FiUsers } from 'react-icons/fi'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
-import StatusBadge from '../../components/StatusBadge'
-import SearchableSelect from '../../components/SearchableSelect'
+import FilterPanel from '../../components/FilterPanel'
 import TablePagination from '../../components/TablePagination'
 import { useAcademic } from '../../context/AcademicContext'
 import { useScreenAccess } from '../../auth/ScreenAccess'
@@ -14,113 +12,32 @@ import ExportMenu from '../../components/ExportMenu'
 import './PayrollWorkspace.css'
 import facultyService from '../../services/facultyService'
 import { isRecordActive } from '../../services/academicService'
-import { filterValues, matchingRows } from '../../utils/directoryFilters'
-import { printSingleRecord } from '../../utils/exportUtils'
-import { showError, showSuccess } from '../../utils/toast'
 
-const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
-const monthFormat = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' })
-const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'UTC' })
-const amount = value => value == null || value === '' || !Number.isFinite(Number(value)) ? 'Unavailable' : currency.format(Number(value))
+const amount = value => value == null || value === '' || !Number.isFinite(Number(value)) ? 'Unavailable' : new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR' }).format(Number(value))
 const display = value => value == null || value === '' ? 'Unavailable' : String(value)
 const monthNow = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}` }
-const statusKey = row => String(row?.status ?? '').trim().toLowerCase()
 export function payslipReleased(row, now = new Date()) {
-  if (statusKey(row) !== 'paid') return false
+  if (String(row.status || '').trim().toLowerCase() !== 'paid') return false
   const value = row.payDate ?? row.paymentDate ?? row.paidAt
   if (!value) return false
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? new Date(String(value) + 'T00:00:00') : new Date(value)
   return Number.isFinite(date.getTime()) && date <= now
 }
 const tabs = ['Payroll Processing','Salary Records','Payslips']
-const emptyFilters = { type: '', department: '', status: '' }
-const filterFields = [
-  { key: 'type', label: 'Employee type', placeholder: 'All types' },
-  { key: 'department', label: 'Department', placeholder: 'All departments' },
-  { key: 'status', label: 'Status', placeholder: 'All statuses' },
-]
-const noRecords = []
-const pageSize = 10
-
-function PayrollDetailFields({ fields }) {
-  return <dl className="payroll-detail-fields">
-    {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{display(value)}</dd></div>)}
-  </dl>
-}
-
-function PayrollDetailsDialog({ record, month, onClose }) {
-  const payrollMonth = record.payrollMonth || month
-  const monthDate = new Date(`${payrollMonth}-01T00:00:00`)
-  const period = Number.isFinite(monthDate.getTime()) ? monthFormat.format(monthDate) : payrollMonth
-  const payDate = new Date(`${String(record.scheduledPayday || record.payDate || '').slice(0, 10)}T00:00:00Z`)
-  const employment = [
-    ['Employee code', record.employeeId], ['Department', record.department],
-    ['Payroll month', period], ['Scheduled pay date', Number.isFinite(payDate.getTime()) ? dateFormat.format(payDate) : null],
-  ]
-  const attendance = [
-    ['Working days', record.working], ['Days present', record.present],
-    ['Paid leave', record.paidLeave], ['Loss of pay', record.lop],
-  ].filter(([, value]) => value != null && String(value).trim() !== '')
-  const amounts = [['Gross salary', amount(record.grossSalary)], ['Deductions', amount(record.deductions)], ['Net salary', amount(record.netSalary)]]
-  const print = () => {
-    const sections = [
-      { title: 'Employee and payroll period', rows: [['Employee', record.fullName], ...employment, ['Status', record.status], ...attendance] },
-      { title: 'Salary breakdown', rows: amounts },
-      ...(record.holdReason ? [{ title: 'Payroll hold', rows: [['Reason', record.holdReason]] }] : []),
-    ]
-    try { printSingleRecord({ title: 'Payroll details', sections }) }
-    catch (failure) { showError(failure.message || 'Payroll details could not be printed.') }
-  }
-
-  return <ViewDialog title="Payroll details" subtitle={display(record.fullName)} icon={FiCreditCard}
-    className="payroll-details-dialog" maxWidth="760px" onClose={onClose} showExport={false}
-    footerActions={<button type="button" className="erp-btn erp-btn--secondary" onClick={print}><FiPrinter aria-hidden="true" /> Print / Save PDF</button>}>
-    <section className="payroll-detail-salary" aria-labelledby="payroll-salary-heading">
-      <header><h3 id="payroll-salary-heading">Salary breakdown</h3><StatusBadge value={record.status || 'Unavailable'} tone={record.status ? undefined : 'unknown'} /></header>
-      <PayrollDetailFields fields={amounts} />
-    </section>
-    <div className="payroll-detail-sections">
-      <section aria-labelledby="payroll-employment-heading">
-        <h3 id="payroll-employment-heading">Employment &amp; period</h3>
-        <PayrollDetailFields fields={employment} />
-      </section>
-      <section aria-labelledby="payroll-attendance-heading">
-        <h3 id="payroll-attendance-heading">Attendance</h3>
-        {attendance.length ? <PayrollDetailFields fields={attendance} /> : <p>Attendance totals are unavailable for this record.</p>}
-      </section>
-    </div>
-    {record.holdReason && <section className="payroll-detail-hold"><h3>Hold reason</h3><p>{record.holdReason}</p></section>}
-  </ViewDialog>
-}
-
 export default function PayrollWorkspace() {
-  const { selectedCollegeId, scopeRecords, activeDepartments = [] } = useAcademic(), { canAction } = useScreenAccess()
-  const navigate = useNavigate()
+  const { selectedCollegeId, scopeRecords } = useAcademic(), { canAction } = useScreenAccess()
   const [tab,setTab] = useState(tabs[0]), [month,setMonth] = useState(monthNow)
   const [records,setRecords] = useState([]), [loading,setLoading] = useState(false), [error,setError] = useState('')
-  const [loadedScope, setLoadedScope] = useState('')
   const [members,setMembers] = useState([]), [salary,setSalary] = useState(null), [salaryError,setSalaryError] = useState('')
-  const [query,setQuery] = useState(''), [filters, setFilters] = useState(emptyFilters), [page,setPage] = useState(1)
-  const [selected,setSelected] = useState(null), [hold,setHold] = useState(null), [reason,setReason] = useState(''), [busy,setBusy] = useState(false), [notice,setNotice] = useState('')
-  const [holdError, setHoldError] = useState('')
-  const [approvingId, setApprovingId] = useState(null)
-  const [approvalError, setApprovalError] = useState('')
+  const [query,setQuery] = useState(''), [type,setType] = useState(''), [status,setStatus] = useState(''), [page,setPage] = useState(1)
+  const [selected,setSelected] = useState(null), [hold,setHold] = useState(null), [action,setAction] = useState(null), [reason,setReason] = useState(''), [paymentReference,setPaymentReference] = useState(''), [busy,setBusy] = useState(false), [notice,setNotice] = useState('')
   const generation = useRef(0), lock = useRef(false)
-  const scope = JSON.stringify([selectedCollegeId, month, tab])
-  const scopedRecords = loadedScope === scope ? records : noRecords
-  const directoryLoading = Boolean(selectedCollegeId) && (loadedScope !== scope || loading)
-  const directoryError = loadedScope === scope ? error : ''
-  const ready = Boolean(selectedCollegeId && !directoryLoading && !directoryError)
-  const isSalary = tab === 'Salary Records'
-  const isPayslips = tab === 'Payslips'
   const canHold = canAction('/faculty/payroll','edit')
   const canCreate = canAction('/faculty/payroll','create')
-  const creatingSalary = canCreate && isSalary && salary && salary.collegeId === selectedCollegeId && salary.payrollMonth === month
-  const clearFilters = useCallback(() => { setQuery(''); setFilters(emptyFilters); setPage(1) }, [])
-  useEffect(() => { clearFilters() }, [selectedCollegeId, clearFilters])
+  const creatingSalary = canCreate && tab === 'Salary Records' && salary && salary.collegeId === selectedCollegeId && salary.payrollMonth === month
   const load = useCallback(async () => {
     const version = ++generation.current
-    setLoadedScope(scope); setError(''); setApprovalError(''); setRecords([]); setMembers([]); setSelected(null); setLoading(true)
+    setError(''); setRecords([]); setMembers([]); setSelected(null); setLoading(true)
     try {
       if (!selectedCollegeId) return
       const fetchRows = tab === 'Salary Records' ? facultyPayrollApi.getSalaryRecords : tab === 'Payslips' ? facultyPayrollApi.getPayslips : facultyPayrollApi.getAll
@@ -136,43 +53,10 @@ export default function PayrollWorkspace() {
         .map(row => ({...row, payrollRecordId:tab === 'Payroll Processing' ? row.payrollId : row.payrollId ?? row.id})))
     } catch (failure) { if (version === generation.current) setError(failure.message || 'Payroll could not be loaded.') }
     finally { if (version === generation.current) setLoading(false) }
-  }, [scope, selectedCollegeId, scopeRecords, month, tab])
-  useEffect(() => {
-    let active = true
-    queueMicrotask(() => { if (active) load() })
-    return () => { active = false; generation.current++ }
-  }, [load])
-
-  const term = query.trim().toLowerCase()
-  const hasFilters = Boolean(query || Object.values(filters).some(Boolean))
-  const { rows, options } = useMemo(() => {
-    const valueOf = (record, key) => String(record[key] ?? '').trim()
-    const searched = term ? scopedRecords.filter(row => [row.fullName, row.employeeId, row.department]
-      .join(' ').toLowerCase().includes(term)) : scopedRecords
-    const predicates = Object.fromEntries(Object.entries(filters)
-      .filter(([, value]) => value)
-      .map(([key, value]) => [key, row => valueOf(row, key) === value]))
-    return {
-      rows: matchingRows(searched, predicates),
-      options: Object.fromEntries(filterFields.map(({ key }) => [key,
-        filterValues(searched, predicates, key, row => valueOf(row, key), filters[key]),
-      ])),
-    }
-  }, [scopedRecords, term, filters])
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
-  const current = Math.min(page, pages)
-  const fallbackOptions = {
-    type: ['Teaching', 'Non-Teaching'],
-    department: selectedCollegeId ? [...new Set(activeDepartments.map(row => row.departmentName || row.name).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [],
-    status: isPayslips ? ['Paid'] : ['Draft', 'Processed', 'Paid', 'Hold'],
-  }
-  const noMatches = hasFilters && scopedRecords.length > 0
-  const monthLabel = monthFormat.format(new Date(`${month}-01T00:00:00`))
-  const summary = isPayslips ? [{ label: 'Released', value: ready ? scopedRecords.length : '—' }] : [
-    { label: 'Records', value: ready ? scopedRecords.length : '—' },
-    { label: 'Paid', value: ready ? scopedRecords.filter(row => statusKey(row) === 'paid').length : '—', tone: 'completed' },
-    { label: 'On hold', value: ready ? scopedRecords.filter(row => statusKey(row) === 'hold').length : '—', tone: 'warning' },
-  ]
+  }, [selectedCollegeId, scopeRecords, month, tab])
+  useEffect(() => { const controller = new AbortController(); queueMicrotask(() => { if (!controller.signal.aborted) load() }); return () => controller.abort() }, [load])
+  const rows = useMemo(() => records.filter(row => (!query || [row.fullName,row.employeeId,row.department].join(' ').toLowerCase().includes(query.toLowerCase())) && (!type || row.type === type) && (!status || row.status === status)), [records,query,type,status])
+  const pages = Math.max(1,Math.ceil(rows.length/10)), current = Math.min(page,pages)
   const openSalary = () => {
     setSalaryError('')
     setSalary({ collegeId: selectedCollegeId, payrollMonth: month, facultyId: '', grossSalary: '', deductions: '0', payDate: '' })
@@ -203,7 +87,7 @@ export default function PayrollWorkspace() {
       setSalary(null)
       if (version !== generation.current) return
       setNotice('Salary record created.')
-      clearFilters()
+      setQuery(''); setType(''); setStatus(''); setPage(1)
       await load()
     } catch (failure) {
       if (version === generation.current) setSalaryError(failure.message || 'Salary record could not be saved.')
@@ -215,160 +99,102 @@ export default function PayrollWorkspace() {
   const saveHold = async event => {
     event.preventDefault()
     if (!canHold || lock.current || !hold?.payrollRecordId || !reason.trim()) return
-    lock.current = true; setBusy(true); setHoldError('')
-    const version = generation.current
-    try {
-      await facultyPayrollApi.hold(hold.payrollRecordId, reason.trim())
-      setHold(null)
-      if (version !== generation.current) return
-      setNotice('Payroll placed on hold.')
-      await load()
-    } catch (failure) {
-      if (version === generation.current) setHoldError(failure.message || 'Payroll hold failed.')
-    }
+    lock.current = true; setBusy(true); setError('')
+    try { await facultyPayrollApi.hold(hold.payrollRecordId,reason.trim()); setHold(null); setNotice('Payroll placed on hold.'); await load() }
+    catch (failure) { setError(failure.message || 'Payroll hold failed.') }
     finally { lock.current=false;setBusy(false) }
   }
-  const approvePayroll = async row => {
-    if (!canHold || !ready || tab !== tabs[0] || statusKey(row) !== 'draft' || !row.payrollRecordId || lock.current) return
-    const revisionNo = Number(row.revisionNo)
-    if (!Number.isInteger(revisionNo) || revisionNo < 1) {
-      setApprovalError('Refresh payroll to load the record revision before approving.')
-      return
-    }
-
-    lock.current = true
-    setBusy(true)
-    setApprovingId(row.payrollRecordId)
-    setApprovalError('')
-    const version = generation.current
+  const runAction = async event => {
+    event.preventDefault()
+    if (!canHold || lock.current || !action?.payrollRecordId) return
+    if (action.kind === 'pay' && !paymentReference.trim()) return
+    lock.current = true; setBusy(true); setError('')
     try {
-      const approved = await facultyPayrollApi.approve(row.payrollRecordId, revisionNo)
-      if (version !== generation.current) return
-      if (statusKey(approved) !== 'processed') throw new Error('The server could not confirm approval. Refresh payroll to check the current status.')
-      showSuccess('Payroll approved.')
-      navigate('/faculty')
-    } catch (failure) {
-      if (version === generation.current) setApprovalError(failure.message || 'Payroll approval failed.')
-    } finally {
-      lock.current = false
-      setApprovingId(null)
-      setBusy(false)
-    }
+      const id = action.payrollRecordId, revision = action.revisionNo || 1
+      if (action.kind === 'process') await facultyPayrollApi.process(id, revision)
+      else if (action.kind === 'pay') await facultyPayrollApi.confirmPayment(id, revision, paymentReference)
+      else await facultyPayrollApi.releaseHold(id, revision)
+      setAction(null); setPaymentReference(''); setNotice(action.kind === 'process' ? 'Payroll processed.' : action.kind === 'pay' ? 'Payment confirmed.' : 'Payroll hold released.'); await load()
+    } catch (failure) { setError(failure.message || 'Payroll action failed.') }
+    finally { lock.current=false;setBusy(false) }
   }
-  const changeTab = next => {
-    if (next === tab) return
-    clearFilters(); setNotice(''); setTab(next)
-  }
-  const exportColumns = [
-    { label: 'Employee', value: 'fullName' }, { label: 'Employee code', value: 'employeeId' },
-    { label: 'Department', value: 'department' }, { label: 'Status', value: 'status' },
-    ...[['grossSalary', 'Gross salary'], ['deductions', 'Deductions'], ['netSalary', 'Net salary']]
-      .map(([key, label]) => ({ label, value: row => row[key] ?? 'Unavailable' })),
-  ]
+  const exportColumns = [{label:'Employee',value:'fullName'},{label:'Employee code',value:'employeeId'},{label:'Department',value:'department'},{label:'Status',value:'status'},...['grossSalary','deductions','netSalary'].map(key=>({label:key,value:row=>row[key] == null ? 'Unavailable' : row[key]}))]
+  const details=[['Employee',selected?.fullName],['Employee code',selected?.employeeId],['Department',selected?.department],['Payroll month',selected?.payrollMonth || month],['Status',selected?.status],['Working days',selected?.working],['Present',selected?.present],['Paid leave',selected?.paidLeave],['LOP',selected?.lop],['Gross salary',amount(selected?.grossSalary)],['Deductions',amount(selected?.deductions)],['Net salary',amount(selected?.netSalary)],['Hold reason',selected?.holdReason]]
   return <DashboardLayout><main className="faculty-payroll">
-    <PageHeader title="Faculty Payroll" compactSummary={summary} />
+    <PageHeader title="Faculty Payroll" subtitle="Review payroll, salary records and payslips." compactSummary={[{label:'Records',value:loading || error?'—':rows.length}]} />
+    <nav className="payroll-navigation" aria-label="Payroll sections">
+      {tabs.map((value, index) => {
+        const Icon = [FiCreditCard, FiUsers, FiFileText][index]
+        return <button key={value} type="button" aria-pressed={tab === value} onClick={() => { setTab(value); setPage(1) }}>
+          <Icon aria-hidden="true" />{value}
+        </button>
+      })}
+    </nav>
+    <p className="payroll-notice" role="status">
+      <FiFileText aria-hidden="true" />
+      <span>{tab === 'Salary Records' ? 'Salary records are listed for the selected college and month.' : tab === 'Payslips' ? 'Payslips are released only for paid records with a confirmed payment date that has arrived.' : 'Only saved payroll records are shown. Create a new record from the Salary Records tab.'}</span>
+    </p>
+
     <section className="payroll-directory" aria-labelledby="payroll-directory-title">
-      <nav className="payroll-navigation" aria-label="Payroll sections">
-        {tabs.map((value, index) => {
-          const Icon = [FiCreditCard, FiUsers, FiFileText][index]
-          return <button key={value} type="button" aria-pressed={tab === value} onClick={() => changeTab(value)}>
-            <Icon aria-hidden="true" />{value}
-          </button>
-        })}
-      </nav>
       <header className="payroll-directory-heading">
-        <div>
-          <h2 id="payroll-directory-title">{tab === 'Payroll Processing' ? 'Payroll Directory' : tab}</h2>
-          <p className="payroll-directory-count" role="status">
-            {monthLabel}{ready && ` · ${rows.length}${hasFilters ? ` of ${scopedRecords.length}` : ''} ${rows.length === 1 && !hasFilters ? 'record' : 'records'}`}
-          </p>
-        </div>
-        <div className="payroll-directory-actions">
-          <ExportMenu rows={ready ? rows : noRecords} columns={exportColumns} screen="faculty-payroll" filename={`faculty-payroll-${month}`} title={`Faculty payroll ${month}`} scope="Filtered college records" loading={directoryLoading} />
-          {isSalary && canCreate && selectedCollegeId && <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={openSalary}>
-            <FiPlus aria-hidden="true" /> Add Salary Record
-          </button>}
-        </div>
+        <h2 id="payroll-directory-title">{tab === 'Payroll Processing' ? 'Payroll Directory' : tab}</h2>
+        {tab === 'Salary Records' && canCreate && selectedCollegeId && <button type="button" className="erp-btn erp-btn--primary" disabled={loading || Boolean(error) || busy} onClick={openSalary}>Add Salary Record</button>}
       </header>
 
-      <div className="payroll-filters" role="group" aria-label="Payroll filters">
-        <label className="payroll-filter payroll-filter--search">
-          <span>Search payroll</span>
-          <span className="payroll-search">
-            <FiSearch aria-hidden="true" />
-            <input type="search" placeholder="Employee, ID or department" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} />
-          </span>
-        </label>
-        <label className="payroll-filter payroll-filter--month">
-          <span>Payroll month</span>
-          <input type="month" value={month} onChange={event => {
-            const next = event.target.value
-            if (/^\d{4}-(0[1-9]|1[0-2])$/.test(next) && next !== month) { clearFilters(); setNotice(''); setMonth(next) }
-          }} />
-        </label>
-        {filterFields.map(({ key, label, placeholder }) => {
-          const choices = scopedRecords.length ? options[key] : [...new Set([...fallbackOptions[key], ...options[key]])]
-          return (
-            <div className="payroll-filter" key={key} data-selected={Boolean(filters[key])}>
-              <span aria-hidden="true">{label}</span>
-              <SearchableSelect
-                label={label}
-                value={filters[key]}
-                options={[{ value: '', label: placeholder }, ...choices]}
-                placeholder={placeholder}
-                hideSearch={choices.length < 8}
-                searchPlaceholder={`Search ${label.toLowerCase()}`}
-                minMenuWidth={224}
-                triggerProps={{ title: filters[key] || placeholder, 'aria-description': filters[key] ? `Selected: ${filters[key]}` : placeholder }}
-                onChange={value => { setFilters(current => ({ ...current, [key]: value })); setPage(1) }}
-              />
-            </div>
-          )
-        })}
-        <button type="button" className="payroll-clear" onClick={clearFilters}>
-          <FiRotateCcw aria-hidden="true" /> Clear filters
-        </button>
-      </div>
+      <label className="payroll-month">Payroll month<input type="month" aria-label="Payroll month" value={month} onChange={event=>{ if (event.target.value) { setMonth(event.target.value);setPage(1) } }} /></label>
+      <FilterPanel
+        className="payroll-filters"
+        active={Boolean(type || status)}
+        onClear={() => { setQuery(''); setType(''); setStatus(''); setPage(1) }}
+        search={<label className="payroll-search">
+          <FiSearch aria-hidden="true" />
+          <input type="search" aria-label="Search payroll" placeholder="Search employee or department…" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} />
+        </label>}
+        leadingActions={<ExportMenu rows={rows} columns={exportColumns} screen="faculty-payroll" filename={`faculty-payroll-${month}`} title={`Faculty payroll ${month}`} scope="Filtered college records" />}
+        filters={<>
+          <label>Employee type<select value={type} onChange={event => { setType(event.target.value); setPage(1) }}>
+            <option value="">All types</option><option>Teaching</option><option>Non-Teaching</option>
+          </select></label>
+          <label>Status<select value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}>
+            <option value="">All statuses</option>{['Draft','Processed','Paid','Hold'].map(value => <option key={value}>{value}</option>)}
+          </select></label>
+        </>}
+      />
 
       {notice && <p className="payroll-feedback" role="status">{notice}</p>}
-      {directoryError && <p className="payroll-feedback" role="alert">{directoryError} <button type="button" className="erp-btn erp-btn--secondary" onClick={load}>Retry payroll</button></p>}
-      {ready && approvalError && <div className="payroll-feedback payroll-feedback--error" role="alert">
-        <span>{approvalError}</span><button type="button" className="erp-btn erp-btn--secondary" onClick={load}>Refresh payroll</button>
-      </div>}
+      {error && <p className="payroll-feedback" role="alert">{error} <button type="button" className="erp-btn erp-btn--secondary" onClick={load}>Retry payroll</button></p>}
       {!selectedCollegeId ? <p className="payroll-empty">Select a college to view payroll.</p>
-        : directoryLoading ? <p className="payroll-empty" role="status">Loading payroll…</p>
+        : loading ? <p className="payroll-empty" role="status">Loading payroll…</p>
         : rows.length ? <>
           <div className="payroll-table" role="region" aria-label="Payroll records" tabIndex={0}>
             <table>
-              <thead><tr>{['Employee','Department','Working days','LOP','Gross','Deductions','Net salary','Status','Actions'].map((label, index) => <th key={label} scope="col" className={index >= 2 && index <= 6 ? 'payroll-number' : undefined}>{label}</th>)}</tr></thead>
-              <tbody>{rows.slice((current - 1) * pageSize, current * pageSize).map((row, index) => <tr key={row.payrollRecordId || row.employeeId || index}>
+              <thead><tr>{['Employee','Department','Working days','LOP','Gross','Deductions','Net salary','Status','Actions'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+              <tbody>{rows.slice((current - 1) * 10, current * 10).map((row, index) => <tr key={row.payrollRecordId || row.employeeId || index}>
                 <td><strong>{row.fullName}</strong><small>{row.employeeId}</small></td>
                 <td>{display(row.department)}</td>
-                <td className="payroll-number">{display(row.working)}</td>
-                <td className="payroll-number">{display(row.lop)}</td>
-                <td className="payroll-number">{amount(row.grossSalary)}</td>
-                <td className="payroll-number">{amount(row.deductions)}</td>
-                <td className="payroll-number"><strong>{amount(row.netSalary)}</strong></td>
-                <td><StatusBadge value={display(row.status)} tone={row.status ? undefined : 'unknown'} /></td>
+                <td>{display(row.working)}</td>
+                <td>{display(row.lop)}</td>
+                <td>{amount(row.grossSalary)}</td>
+                <td>{amount(row.deductions)}</td>
+                <td>{amount(row.netSalary)}</td>
+                <td><span className="payroll-status">{display(row.status)}</span></td>
                 <td><div className="payroll-row-actions">
                   <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
-                  {tab === tabs[0] && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
-                    <FiCheck aria-hidden="true" /> {approvingId === row.payrollRecordId ? 'Approving…' : 'Approve'}
-                  </button>}
-                  {tab === 'Payroll Processing' && canHold && row.payrollRecordId && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
+                  {tab === 'Payroll Processing' && canHold && row.payrollRecordId && <>
+                    {row.status === 'Draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => setAction({ ...row, kind:'process' })}>Process payroll</button>}
+                    {row.status === 'Processed' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => { setPaymentReference(''); setAction({ ...row, kind:'pay' }) }}>Confirm payment</button>}
+                    {row.status === 'Hold' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => setAction({ ...row, kind:'release' })}>Release hold</button>}
+                    {row.status !== 'Paid' && row.status !== 'Hold' && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => { setHold(row); setReason(row.holdReason || '') }}>Place hold</button>}
+                  </>}
                 </div></td>
               </tr>)}</tbody>
             </table>
           </div>
           {pages > 1 && <TablePagination page={current} totalPages={pages} onPageChange={setPage} />}
-        </> : !directoryError && <div className="payroll-empty">
-          <span className="payroll-empty-icon"><FiFileText aria-hidden="true" /></span>
-          <h3>{noMatches ? 'No matching records' : isPayslips ? 'No released payslips' : 'No payroll records'}</h3>
-          <p>{noMatches ? 'Try a different search or clear the filters.' : isPayslips
-            ? `Payslips for ${monthLabel} appear after payment is confirmed and the pay date has arrived.`
-            : `There are no saved salary records for ${monthLabel}.`}</p>
-          {noMatches ? <button type="button" className="erp-btn erp-btn--secondary" onClick={clearFilters}>Clear all filters</button>
-            : canCreate && !isPayslips && !isSalary && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => changeTab('Salary Records')}>Go to Salary Records</button>}
+        </> : !error && <div className="payroll-empty">
+          <FiUsers aria-hidden="true" />
+          <h3>{query || type || status ? 'No matching records' : 'No payroll records'}</h3>
+          <p>{query || type || status ? 'Try a different search or filter.' : tab === 'Payslips' ? 'No released payslips for this college and month. Payment must be confirmed and its date must have arrived.' : 'No payroll records returned for this college and month.'}</p>
         </div>}
     </section>
     {creatingSalary && <ViewDialog title="Add Salary Record" subtitle={month} onClose={() => setSalary(null)} busy={busy} showExport={false} hideFooter>
@@ -388,7 +214,12 @@ export default function PayrollWorkspace() {
         </div>
       </form>
     </ViewDialog>}
-    {selected && <PayrollDetailsDialog record={selected} month={month} onClose={() => setSelected(null)} />}
-    {hold && <ViewDialog title="Place payroll on hold" onClose={()=>setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event=>setReason(event.target.value)} /></label>{holdError && <p role="alert">{holdError}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={()=>setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy}>{busy?'Saving…':'Confirm hold'}</button></div></form></ViewDialog>}
+    {selected && <ViewDialog title="Payroll details" subtitle={selected.fullName} onClose={()=>setSelected(null)} showExport={false} footerActions={<button onClick={()=>window.print()}>Print / Save PDF</button>}><dl className="view-modal-fields">{details.map(([label,value])=><div className="view-modal-field" key={label}><dt className="view-modal-label">{label}</dt><dd className="view-modal-value">{display(value)}</dd></div>)}</dl></ViewDialog>}
+    {hold && <ViewDialog title="Place payroll on hold" onClose={()=>setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event=>setReason(event.target.value)} /></label>{error && <p role="alert">{error}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={()=>setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy}>{busy?'Saving…':'Confirm hold'}</button></div></form></ViewDialog>}
+    {action && <ViewDialog title={action.kind === 'pay' ? 'Confirm payroll payment' : action.kind === 'process' ? 'Process payroll' : 'Release payroll hold'} onClose={()=>setAction(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={runAction}>
+      <p>{action.kind === 'pay' ? 'Enter the bank or transaction reference to mark this payroll as paid.' : `Confirm action for ${action.fullName || action.employeeId}.`}</p>
+      {action.kind === 'pay' && <label>Payment reference<input required maxLength="120" value={paymentReference} onChange={event=>setPaymentReference(event.target.value)} /></label>}
+      <div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={()=>setAction(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy || (action.kind === 'pay' && !paymentReference.trim())}>{busy ? 'Saving…' : action.kind === 'pay' ? 'Confirm payment' : 'Confirm'}</button></div>
+    </form></ViewDialog>}
   </main></DashboardLayout>
 }
