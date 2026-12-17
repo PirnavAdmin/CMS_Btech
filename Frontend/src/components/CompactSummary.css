@@ -172,3 +172,41 @@
   letter-spacing: 0.025em;
   font-size: .625rem;
 }
+
+/* Admin modules use several independent KPI card components in addition to
+   CompactSummary. Center each metric card's headings and values consistently. */
+#root .dashboard-layout .page-content :is(
+  [class$="-kpi-card"], [class$="-stat-card"], [class$="-metric-card"],
+  [class$="-kpi"], [class$="-stat"], [class$="-metric"],
+  .erp-kpi-card, .attendance-student-metric, .fm-attendance-kpi,
+  .fm-detail-kpi-box, .fm-collect-student-kpi, .fm-monitor-metric,
+  .module-kpis article, .uem-stat-card, .tt-demo-kpis > *,
+  .tt-dashboard-stats > *, .tt-live-summary > *, .uem-stats > *
+) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+#root .dashboard-layout .page-content :is(
+  [class$="-kpi-card"], [class$="-stat-card"], [class$="-metric-card"],
+  [class$="-kpi"], [class$="-stat"], [class$="-metric"],
+  .erp-kpi-card, .attendance-student-metric, .fm-attendance-kpi,
+  .fm-detail-kpi-box, .fm-collect-student-kpi, .fm-monitor-metric,
+  .module-kpis article, .uem-stat-card, .tt-demo-kpis > *,
+  .tt-dashboard-stats > *, .tt-live-summary > *, .uem-stats > *
+) :is(strong, small, span, dt, dd, h2, h3, h4, p, [class*="label"], [class*="value"], [class*="title"]) {
+  text-align: center !important;
+}
+
+#root .dashboard-layout .page-content .uem-stat-card {
+  flex-direction: column !important;
+  justify-content: center !important;
+}
+
+#root .dashboard-layout .page-content .uem-stat-card > div {
+  justify-items: center !important;
+  width: 100%;
+}

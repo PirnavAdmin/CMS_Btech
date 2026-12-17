@@ -267,9 +267,19 @@ SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
  CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
- SELECT DISTINCT es.exam_schedule_id AS id,e.exam_id AS examId,e.exam_name AS examName,a.subject_id AS subjectId,a.subject_name AS subjectName,a.section_id AS sectionId,a.section_name AS sectionName,DATE_FORMAT(es.exam_date,'%Y-%m-%d') AS date,TIME_FORMAT(es.start_time,'%H:%i') AS startTime,TIME_FORMAT(es.end_time,'%H:%i') AS endTime,es.instructions
+ SELECT DISTINCT es.exam_schedule_id AS id,e.exam_id AS examId,e.exam_name AS examName,a.subject_id AS subjectId,a.subject_name AS subjectName,a.section_id AS sectionId,a.section_name AS sectionName,DATE_FORMAT(es.exam_date,'%Y-%m-%d') AS date,TIME_FORMAT(es.start_time,'%H:%i') AS startTime,TIME_FORMAT(es.end_time,'%H:%i') AS endTime,es.instructions,halls.roomName,halls.classroomName,halls.classroomCode
  FROM vw_tf_self_allocations a JOIN exams e ON e.college_id=a.college_id AND e.academic_year_id=a.academic_year_id AND e.course_id=a.course_id AND e.branch_id=a.branch_id AND e.semester_id=a.semester_id AND e.status=1 AND e.deleted_at IS NULL
- JOIN exam_schedules es ON es.exam_id=e.exam_id AND es.subject_id=a.subject_id AND (es.section_id IS NULL OR es.section_id=a.section_id) AND es.status=1 AND es.deleted_at IS NULL WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY date,startTime,id;
+ JOIN exam_schedules es ON es.exam_id=e.exam_id AND es.subject_id=a.subject_id AND (es.section_id IS NULL OR es.section_id=a.section_id) AND es.status=1 AND es.deleted_at IS NULL
+ LEFT JOIN (
+   SELECT exam_schedule_id,
+     GROUP_CONCAT(DISTINCT COALESCE(NULLIF(classroom_name,''),classroom_code) ORDER BY COALESCE(NULLIF(classroom_name,''),classroom_code) SEPARATOR ', ') AS roomName,
+     GROUP_CONCAT(DISTINCT classroom_name ORDER BY classroom_name SEPARATOR ', ') AS classroomName,
+     GROUP_CONCAT(DISTINCT classroom_code ORDER BY classroom_code SEPARATOR ', ') AS classroomCode
+   FROM vw_exam_hall_allocation_details
+   WHERE status=1
+   GROUP BY exam_schedule_id
+ ) halls ON halls.exam_schedule_id=es.exam_schedule_id
+ WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY date,startTime,id;
 END$$
 
 DROP PROCEDURE IF EXISTS sp_tf_self_meetings$$

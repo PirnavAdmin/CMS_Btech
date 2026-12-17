@@ -19,16 +19,19 @@ namespace BTech.Controllers
         private readonly IEmailService _emailService;
         private readonly ILogger<DemoRequestsController> _logger;
         private readonly string _recipientPath;
+        private readonly IConfiguration _configuration;
 
         public DemoRequestsController(
             ApplicationDbContext db,
             IEmailService emailService,
             IWebHostEnvironment environment,
-            ILogger<DemoRequestsController> logger)
+            ILogger<DemoRequestsController> logger,
+            IConfiguration configuration)
         {
             _db = db;
             _emailService = emailService;
             _logger = logger;
+            _configuration = configuration;
             _recipientPath = Path.Combine(environment.ContentRootPath, "App_Data", "demo-request-recipient");
         }
 
@@ -91,11 +94,40 @@ namespace BTech.Controllers
                 var items = string.Concat(fields.Where(field => !string.IsNullOrWhiteSpace(field.Value))
                     .Select(field => $"<li><strong>{field.Label}:</strong> {HtmlEncoder.Default.Encode(field.Value!)}</li>"));
                 await _emailService.SendEmailAsync(recipient, $"New demo request #{request.DemoRequestId}",
-                    $"<h2>New demo request #{request.DemoRequestId}</h2><ul>{items}</ul>");
+                    $"<h2>New demo request #{request.DemoRequestId}</h2><ul>{items}</ul>" +
+                    $"<p><a href=\"{FrontendLink(request.DemoRequestId, "accepted")}\">Accept demo request</a></p>" +
+                    $"<p><a href=\"{FrontendLink(request.DemoRequestId, "schedule")}\">Schedule demo</a></p>");
             }
             catch (Exception error)
             {
                 _logger.LogWarning("Demo request recipient notification failed. RequestId={RequestId}, ErrorType={ErrorType}", request.DemoRequestId, error.GetType().Name);
+            }
+        }
+
+        private string FrontendLink(long requestId, string action)
+        {
+            var origin = (_configuration["Frontend:BaseUrl"] ?? "http://localhost:5173").TrimEnd('/');
+            return $"{origin}/demo-requests?requestId={requestId}&action={Uri.EscapeDataString(action)}";
+        }
+
+        private async Task NotifyRequesterAcceptedAsync(DemoRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request.Email)) return;
+            try
+            {
+                var schedule = request.DemoDate.HasValue
+                    ? $"<p><strong>Scheduled date:</strong> {request.DemoDate.Value:dd-MM-yyyy}<br/><strong>Scheduled time:</strong> {request.DemoTime?.ToString(@"hh\:mm") ?? "To be confirmed"}</p>"
+                    : "<p>The demo date and time will be shared separately.</p>";
+                await _emailService.SendEmailAsync(
+                    request.Email,
+                    $"Pirnav Digital Campus - Demo request accepted #{request.DemoRequestId}",
+                    $"<h2>Demo request accepted</h2><p>Dear {HtmlEncoder.Default.Encode(request.FullName)},</p>" +
+                    $"<p>Your demo request for <strong>{HtmlEncoder.Default.Encode(request.InstitutionName)}</strong> has been accepted.</p>" +
+                    schedule + "<p>Regards,<br/><strong>Pirnav Digital Campus</strong></p>");
+            }
+            catch (Exception error)
+            {
+                _logger.LogWarning("Demo requester acceptance notification failed. RequestId={RequestId}, ErrorType={ErrorType}", request.DemoRequestId, error.GetType().Name);
             }
         }
 
@@ -482,6 +514,7 @@ Regards,<br/>
             var allowedStatuses = new[]
             {
                 "PENDING",
+                "ACCEPTED",
                 "CONTACTED",
                 "SCHEDULED",
                 "COMPLETED",
@@ -510,6 +543,11 @@ Regards,<br/>
                 DateTime.UtcNow;
 
             await _db.SaveChangesAsync();
+
+            if (newStatus == "ACCEPTED")
+            {
+                await NotifyRequesterAcceptedAsync(demoRequest);
+            }
 
             return Ok(new
             {

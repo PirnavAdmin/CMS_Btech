@@ -20,6 +20,24 @@ const normalize = (data) => ({
   allowSupplementaryWithBacklogs: Boolean(data?.allowSupplementaryWithBacklogs ?? DEFAULTS.allowSupplementaryWithBacklogs),
 })
 
+const numOrBlank = (val) => (val === '' ? '' : Number(val))
+
+const validateExamPolicy = (v) => {
+  if (v.internalPassPercent === '' || !Number.isFinite(Number(v.internalPassPercent)) || v.internalPassPercent < 0 || v.internalPassPercent > 100) {
+    return 'Internal Minimum Pass (%) must be between 0 and 100.'
+  }
+  if (v.externalPassPercent === '' || !Number.isFinite(Number(v.externalPassPercent)) || v.externalPassPercent < 0 || v.externalPassPercent > 100) {
+    return 'External Minimum Pass (%) must be between 0 and 100.'
+  }
+  if (v.overallPassPercent === '' || !Number.isFinite(Number(v.overallPassPercent)) || v.overallPassPercent < 1 || v.overallPassPercent > 100) {
+    return 'Overall Subject Pass (%) must be between 1 and 100.'
+  }
+  if (v.maxGraceMarks === '' || !Number.isFinite(Number(v.maxGraceMarks)) || v.maxGraceMarks < 0 || v.maxGraceMarks > 25) {
+    return 'Maximum Grace Marks must be between 0 and 25.'
+  }
+  return ''
+}
+
 export default function CollegeExamPolicySettings() {
   return (
     <PolicySettingsShell
@@ -30,6 +48,7 @@ export default function CollegeExamPolicySettings() {
       icon={Award}
       defaults={DEFAULTS}
       normalize={normalize}
+      validate={validateExamPolicy}
       loadPolicy={globalSettingsApi.getExamPolicy}
       savePolicy={globalSettingsApi.saveExamPolicy}
       saveLabel="Save Exam Policy"
@@ -39,21 +58,21 @@ export default function CollegeExamPolicySettings() {
           <label htmlFor="exam-internal-pass">
             <span>Internal Minimum Pass (%) *</span>
             <input id="exam-internal-pass" type="number" min={0} max={100} value={values.internalPassPercent}
-              onChange={e => setValues(prev => ({ ...prev, internalPassPercent: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, internalPassPercent: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Minimum mid-term / internal marks % required.</small>
           </label>
 
           <label htmlFor="exam-external-pass">
             <span>External Minimum Pass (%) *</span>
             <input id="exam-external-pass" type="number" min={0} max={100} value={values.externalPassPercent}
-              onChange={e => setValues(prev => ({ ...prev, externalPassPercent: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, externalPassPercent: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Minimum semester-end external exam % required.</small>
           </label>
 
           <label htmlFor="exam-overall-pass">
             <span>Overall Subject Pass (%) *</span>
             <input id="exam-overall-pass" type="number" min={1} max={100} value={values.overallPassPercent}
-              onChange={e => setValues(prev => ({ ...prev, overallPassPercent: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, overallPassPercent: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Combined internal + external minimum pass percentage.</small>
           </label>
 
@@ -71,7 +90,7 @@ export default function CollegeExamPolicySettings() {
           <label htmlFor="exam-grace-marks">
             <span>Maximum Grace Marks</span>
             <input id="exam-grace-marks" type="number" min={0} max={25} value={values.maxGraceMarks}
-              onChange={e => setValues(prev => ({ ...prev, maxGraceMarks: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, maxGraceMarks: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Maximum moderation / grace marks permitted per subject or semester.</small>
           </label>
 
