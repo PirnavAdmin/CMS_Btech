@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using BTech.DTOs.Electives;
+using BTech.MultiTenancy;
 using BTech.Repositories.Interfaces;
 using Dapper;
 using MySqlConnector;
@@ -9,34 +10,15 @@ namespace BTech.Repositories
     public class StudentElectiveSelectionRepository
         : IStudentElectiveSelectionRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<StudentElectiveSelectionRepository> _logger;
 
         public StudentElectiveSelectionRepository(
-            IConfiguration configuration,
+            ITenantConnectionFactory tenantConnections,
             ILogger<StudentElectiveSelectionRepository> logger)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
-        }
-
-        // ============================================================
-        // DATABASE CONNECTION
-        // ============================================================
-
-        private MySqlConnection CreateConnection()
-        {
-            var connectionString =
-                _configuration.GetConnectionString(
-                    "DefaultConnection");
-
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                throw new InvalidOperationException(
-                    "DefaultConnection is missing from appsettings.json.");
-            }
-
-            return new MySqlConnection(connectionString);
         }
 
         // ============================================================
@@ -50,9 +32,7 @@ namespace BTech.Repositories
             CreateStudentElectiveSelectionDto request,
             long createdBy)
         {
-            await using var connection = CreateConnection();
-
-            await connection.OpenAsync();
+            await using var connection = await _tenantConnections.OpenConnectionForCollegeAsync(collegeId);
 
             var parameters = new
             {
@@ -93,9 +73,7 @@ namespace BTech.Repositories
                 long collegeId,
                 long studentId)
         {
-            await using var connection = CreateConnection();
-
-            await connection.OpenAsync();
+            await using var connection = await _tenantConnections.OpenConnectionForCollegeAsync(collegeId);
 
             var parameters = new
             {
