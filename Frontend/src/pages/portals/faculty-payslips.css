@@ -3,7 +3,7 @@
 .fp-heading-controls{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .fp-heading-controls>label,.fp-filters>label:not(.fp-search){display:grid;gap:5px;color:var(--text-secondary);font-size:11px;font-weight:650}
 .fp-heading-controls select,.fp-filters select{height:36px;min-width:140px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text-primary);font:inherit;font-size:12px}
-.fp-heading-controls .fw-button{min-height:36px}
+#root .faculty-portal-shell .fw-payslips .fp-heading-controls>.fp-latest-pdf-button{box-sizing:border-box;flex:0 0 140px!important;width:140px!important;min-width:140px!important;max-width:140px!important;height:36px!important;min-height:36px!important;max-height:36px!important;padding:0 5px!important;border-radius:8px;font-size:11px;justify-content:center;gap:5px;white-space:nowrap;box-shadow:0 4px 10px color-mix(in srgb,var(--brand) 15%,transparent)}
 .fp-sample-banner,.fp-feedback{display:flex;align-items:center;justify-content:space-between;gap:11px;padding:10px 13px;border:1px solid var(--border);border-radius:9px;background:var(--surface);font-size:11px}
 .fp-sample-banner{justify-content:flex-start;border-color:#d1a14a;background:color-mix(in srgb,#e5b959 12%,var(--surface));color:var(--text-primary)}
 .fp-sample-banner>svg{flex:0 0 auto;color:#a87418}.fp-sample-banner>div{display:grid;gap:3px}.fp-sample-banner span{color:var(--text-secondary)}

@@ -39,8 +39,8 @@ describe('Faculty Payslips', () => {
     render(<FacultyPayslips />)
     await screen.findByText('Development sample data')
     const monthSelect = screen.getByLabelText('Filter by month')
-    const firstMonth = monthSelect.querySelectorAll('option')[1].value
-    fireEvent.change(monthSelect, { target: { value: firstMonth } })
+    const sampleMonth = createDevelopmentPayslips(new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1)[0].payrollMonth
+    fireEvent.change(monthSelect, { target: { value: sampleMonth } })
     const table = screen.getByRole('table')
     expect(within(table).getAllByRole('row')).toHaveLength(2)
     const year = screen.getByLabelText('Financial year')
