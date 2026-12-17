@@ -146,6 +146,7 @@ SELECT
         END) AS GradePoint,
     er.result_status AS ResultStatus,
     er.is_absent AS IsAbsent,
+    er.published_at AS PublishedAt,
 
     CASE
         WHEN er.result_status IN ('FAIL', 'ABSENT')
@@ -215,13 +216,15 @@ ORDER BY
             return null;
 
         var exam = await c.QuerySingleOrDefaultAsync<ResultExamContextDto>("""
-            SELECT e.academic_year_id AS AcademicYearId, ay.academic_year_name AS AcademicYearName,
+            SELECT e.exam_name AS ExamName, e.academic_year_id AS AcademicYearId,
+                   ay.academic_year_name AS AcademicYearName,
                    e.semester_id AS SemesterId, sem.semester_number AS SemesterNumber,
                    sem.semester_name AS SemesterName,
                    et.type_code AS ExamTypeCode, et.type_name AS ExamTypeName,
                    e.start_date AS StartDate, e.end_date AS EndDate
             FROM exams e
             LEFT JOIN academicyears ay ON ay.academic_year_id = e.academic_year_id
+                AND (ay.college_id IS NULL OR ay.college_id = e.college_id)
             LEFT JOIN semesters sem ON sem.semester_id = e.semester_id
             LEFT JOIN exam_types et ON et.exam_type_id = e.exam_type_id AND et.college_id = e.college_id
             WHERE e.exam_id = @ExamId AND e.deleted_at IS NULL
@@ -271,6 +274,8 @@ ORDER BY
                 x => x.IsBacklog);
 
 
+        var publishedAt = subjects.Max(subject => subject.PublishedAt);
+
         return new ResultSummaryDto
         {
             StudentId =
@@ -280,6 +285,7 @@ ORDER BY
                 examId,
 
             Exam = exam,
+            PublishedAt = publishedAt.HasValue ? DateTime.SpecifyKind(publishedAt.Value, DateTimeKind.Utc) : null,
 
             TotalMaximumMarks =
                 totalMaximum,

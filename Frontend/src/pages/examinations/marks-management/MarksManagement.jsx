@@ -16,7 +16,7 @@ import ViewDialogImports_default from '../../../components/ViewDialog'
 import { useAcademic as AcademicContextImports_useAcademic } from '../../../context/AcademicContext'
 import { getAccessToken, getUserRole as authImports_getUserRole } from '../../../auth/auth'
 import { createOrVerifyMark, importVerifiedMarks, marksWorkflowPayload as marksWorkflowImports_marksWorkflowPayload, marksSaveErrorMessage, resolveAuthorizedMarksExam, scopeMarksExams, clearMarksAssessmentDependents } from '../../../utils/marksWorkflow'
-import { list as listScopedRecords } from '../../../services/scopedModulesService'
+import { call as callScopedModule, list as listScopedRecords } from '../../../services/scopedModulesService'
 import { showError as toastImports_showError, showSuccess as toastImports_showSuccess } from '../../../utils/toast'
 import eventBusImports_default, { ERP_EVENTS as eventBusImports_ERP_EVENTS } from '../../../services/eventBus'
 import { teachingService } from '../../../services/portals/teachingService'
@@ -53,13 +53,13 @@ function ReviewResultLink({ examId, studentId, iconOnly = false }) {
   return <MarksLink className="erp-btn erp-btn--secondary" to={to}>Review results</MarksLink>
 }
 
-function usePublishedMarks(enabled, collegeId, academicYearId) {
+function usePublishedMarks(enabled, collegeId, academicYearId, revision) {
   const [publication, setPublication] = reactImports_useState({ scope: '', keys: null, error: '' })
   const scope = collegeId + ':' + academicYearId
   reactImports_useEffect(() => {
     if (!enabled || !collegeId || !academicYearId) return
     let active = true
-    listScopedRecords('results', { academicYearId }).then(rows => {
+    listScopedRecords('results', { collegeId, academicYearId }).then(rows => {
       if (!active) return
       const keys = new Set(rows.filter(row => String(row.collegeId) === String(collegeId) && String(row.academicYearId) === String(academicYearId))
         .flatMap(row => (row.records || []).map(subject => [row.examId, row.studentId, subject.subjectId].join(':'))))
@@ -68,18 +68,18 @@ function usePublishedMarks(enabled, collegeId, academicYearId) {
       if (active) setPublication({ scope, keys: null, error: error.message || 'Publication status could not be loaded.' })
     })
     return () => { active = false }
-  }, [enabled, scope, collegeId, academicYearId])
+  }, [enabled, scope, collegeId, academicYearId, revision])
   return enabled && publication.scope === scope ? publication : { keys: null, error: '' }
 }
 
 const isOfficiallyPublished = (row, keys) => keys?.has([row.examId, row.studentId, row.subjectId].join(':'))
 
-function hasMarksReviewerRole() {
+function hasMarksReviewerRole(allowed = ['SUPERADMIN', 'COLLEGEADMIN', 'PRINCIPAL', 'HOD']) {
   try {
     const payload = getAccessToken()?.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/')
     const claims = JSON.parse(atob(payload))
     const roles = [claims.role, claims.roles, claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role']].flat()
-    return roles.some(role => ['SUPERADMIN', 'COLLEGEADMIN', 'PRINCIPAL', 'HOD'].includes(String(role).toUpperCase().replace(/[ _-]/g, '')))
+    return roles.some(role => allowed.includes(String(role).toUpperCase().replace(/[ _-]/g, '')))
   } catch {
     return false
   }
@@ -1162,7 +1162,15 @@ function MarksReviewWorkspace({ mode }) {
   const forbidden = role === 'student' || (mode === 'publish' && !canViewPublishResults)
   const { selectedCollegeId, selectedAcademicYearId } = academic
   const ownerId = role === 'faculty' ? currentUser().id : null
-  const publication = usePublishedMarks(canReviewResults && !forbidden, selectedCollegeId, selectedAcademicYearId)
+  const canPublish = mode === 'publish' && !forbidden && canAction('/results', 'create') &&
+    hasMarksReviewerRole(['SUPERADMIN', 'COLLEGEADMIN', 'PRINCIPAL'])
+  const [publicationRevision, setPublicationRevision] = useState(0)
+  const [publishTarget, setPublishTarget] = useState(null)
+  const [publishError, setPublishError] = useState('')
+  const [publishing, setPublishing] = useState(false)
+  const publishInFlight = useRef(false)
+  const publication = usePublishedMarks((canReviewResults || mode === 'publish') && !forbidden && canAction('/results', 'view'),
+    selectedCollegeId, selectedAcademicYearId, publicationRevision)
   const historyRequest = useRef(0)
 
   const [markRows, setMarkRows] = useState([])
@@ -1476,6 +1484,28 @@ function MarksReviewWorkspace({ mode }) {
     }
   }
 
+  const publishExam = async () => {
+    if (!canPublish || !publishTarget || publishInFlight.current) return
+    publishInFlight.current = true
+    setPublishing(true)
+    setPublishError('')
+    try {
+      const response = await callScopedModule('results/publish', {
+        method: 'POST',
+        query: { collegeId: selectedCollegeId },
+        body: { examId: Number(publishTarget.examId), collegeId: Number(selectedCollegeId) },
+      })
+      showSuccess(response.message || 'Examination results published successfully.')
+      setPublishTarget(null)
+      setPublicationRevision(revision => revision + 1)
+    } catch (error) {
+      setPublishError(error.backendMessage || error.message || 'Results could not be published. Try again.')
+    } finally {
+      setPublishing(false)
+      publishInFlight.current = false
+    }
+  }
+
   const statusTag = status => <StatusBadge value={status === 'Pending' ? 'Submitted' : status} />
   const detailHistory = selected?.history || []
   const approvedEvent = actorFromHistory(detailHistory, 'APPROVED')
@@ -1538,6 +1568,8 @@ function MarksReviewWorkspace({ mode }) {
     submittedAtLabel: row.submittedAtLabel,
   }))
 
+  const selectedExamForPublication = filters.exam && batches.find(batch =>
+    toId(batch.examId) === toId(filters.exam) && batch.status === 'Approved')
   const compactReview = mode === 'publish' || mode === 'submitted'
   const tableTitle = { publish: 'Results by assessment', submitted: 'Submitted Marks', approval: 'Approval Queue' }[mode]
 
@@ -1565,13 +1597,26 @@ function MarksReviewWorkspace({ mode }) {
                   <p className="erp-card-subtitle">{rows.length} matching {rows.length === 1 ? 'submission' : 'submissions'}</p>
                 </div>
               </header>}
+              {canPublish && <div className="marks-workflow-handoff">
+                <span>{!filters.exam ? 'Select an examination to publish its results.' : !selectedExamForPublication
+                  ? 'No approved results are ready to publish for this examination.'
+                  : 'Publish approved results for the selected examination.'}</span>
+                <button type="button" className="erp-btn erp-btn--primary"
+                  disabled={!selectedCollegeId || !selectedExamForPublication || loading || publishing}
+                  onClick={() => {
+                    setPublishError('')
+                    setPublishTarget(selectedExamForPublication)
+                  }}>
+                  Publish Exam Results
+                </button>
+              </div>}
               <div className="marks-review-toolbar">
                 <FilterPanel
                   className="marks-approval-filter-panel"
                   heading={compactReview && (
                     <header className="marks-review-table-heading">
                       <h2 id="marks-review-heading" className="erp-card-title">{tableTitle}</h2>
-                      <p>{rows.length} {rows.length === 1 ? 'submission' : 'submissions'}{mode === 'publish' && ' · Preview only'}</p>
+                      <p>{rows.length} {rows.length === 1 ? 'submission' : 'submissions'}</p>
                     </header>
                   )}
                   activeCount={activeFilterCount}
@@ -1790,6 +1835,28 @@ function MarksReviewWorkspace({ mode }) {
                 ) : (
                   <p className="marks-approval-history-empty">No approval history is available from the backend.</p>
                 )}
+              </ViewDialog>
+            )}
+
+            {publishTarget && (
+              <ViewDialog
+                title="Publish Exam Results"
+                subtitle={publishTarget.exam}
+                onClose={() => setPublishTarget(null)}
+                busy={publishing}
+                maxWidth="480px"
+                showExport={false}
+                footerContent={(
+                  <>
+                    <button type="button" className="erp-btn erp-btn--secondary" disabled={publishing}
+                      onClick={() => setPublishTarget(null)}>Cancel</button>
+                    <button type="button" className="erp-btn erp-btn--primary" disabled={publishing || !canPublish}
+                      onClick={publishExam}>{publishing ? 'Publishing…' : 'Confirm Publish'}</button>
+                  </>
+                )}
+              >
+                <p>Publish all recorded marks for this examination across its subjects and sections. Every recorded mark must be approved. Students will be able to view their own results.</p>
+                {publishError && <p className="marks-approval-error" role="alert">{publishError}</p>}
               </ViewDialog>
             )}
 
