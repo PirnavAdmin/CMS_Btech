@@ -28,7 +28,7 @@ import * as pageDependency15 from '../../utils/toast'
 import * as pageDependency16 from '../../services/eventBus'
 import * as pageDependency17 from '../../context/AcademicContext'
 import * as pageDependency18 from 'react-router-dom'
-import * as pageDependency19 from '../../components/FilterPanel'
+import { filterValues, matchingRows } from '../../utils/directoryFilters'
 import * as pageDependency20 from '../../components/StatusBadge'
 import * as pageDependency22 from '../../components/InfoCard'
 import * as pageDependency24 from '../../utils/academicYearUtils'
@@ -1133,7 +1133,6 @@ const { Link, Navigate, useLocation, useNavigate } = pageDependency18
 const { FiAlertCircle, FiArrowLeft, FiBriefcase, FiCheckCircle, FiChevronDown, FiChevronLeft, FiChevronRight, FiChevronUp, FiEdit2, FiEye, FiFilter, FiPlus, FiSearch, FiUser, FiUsers, FiClock, FiBookOpen, FiMapPin, FiX, FiTrash2, FiFileText, FiCalendar, FiBarChart2, FiTrendingUp, FiGrid } = pageDependency4
 const DashboardLayout = pageDependency8.default
 const ExportMenu = pageDependency9.default
-const FilterPanel = pageDependency19.default
 const StatusBadge = pageDependency20.default
 const TablePagination = pageDependency11.default
 const SearchableSelect = pageDependency0.default
@@ -1148,8 +1147,14 @@ const { localAttendanceDate, attendanceStatusLabel, normalizeAttendanceRow, comb
 const { showSuccess, showError } = pageDependency15
 
 const PAGE_SIZE = 5
+const directoryFilterFields = [
+  { key: 'department', label: 'Department', all: 'All departments' },
+  { key: 'designation', label: 'Designation', all: 'All designations' },
+  { key: 'employmentType', label: 'Employment type', all: 'All types' },
+  { key: 'employmentStatus', label: 'Employment status', all: 'All statuses' },
+]
+const emptyDirectoryFilters = { department: '', designation: '', employmentType: '', employmentStatus: '' }
 const WORKLOAD_LIMITS = { under: 12, normal: 20 }
-const statuses = ['Working', 'On Leave', 'Resigned', 'Retired']
 const teachingDesignations = []
 const nonTeachingDesignations = []
 const designations = []
@@ -2606,7 +2611,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const [faculty, setFaculty] = useCollegeState([])
   const [loadingFaculty, setLoadingFaculty] = useState(true)
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState({ department: '', designation: '', employmentType: '', employmentStatus: '' })
+  const [filters, setFilters] = useState(emptyDirectoryFilters)
   const [page, setPage] = useState(1)
   const [designationCatalog, setDesignationCatalog] = useState([])
 
@@ -2840,9 +2845,9 @@ function FacultyManagementWorkspace({ staffType = null }) {
 
   const teachingFaculty = useMemo(() => faculty.filter(f => employeeCategoryOf(f) === 'Teaching'), [faculty])
   const nonTeachingFaculty = useMemo(() => faculty.filter(f => employeeCategoryOf(f) === 'Non-Teaching'), [faculty])
-  const activeCategory = staffType || selectedCategory || 'Teaching'
+  const directoryCategory = ['Teaching', 'Non-Teaching'].includes(categoryParam) ? categoryParam : null
+  const activeCategory = staffType || directoryCategory || selectedCategory || 'Teaching'
   const categoryFaculty = activeCategory === 'Non-Teaching' ? nonTeachingFaculty : teachingFaculty
-  const currentDesignations = useMemo(() => getDesignationOptions(activeCategory, designationCatalog), [activeCategory, designationCatalog])
 
   const listed = faculty.find(item => (String(item.id) === String(targetId) || String(item.facultyId) === String(targetId) || String(item.employeeId) === String(targetId)) && (!staffType || employeeCategoryOf(item) === staffType))
   // The directory route must never render an old detail record. This can occur
@@ -2850,15 +2855,34 @@ function FacultyManagementWorkspace({ staffType = null }) {
   const selectedCandidate = targetId ? (detail && String(detail.id) === String(targetId) ? { ...listed, ...detail, assignments: (detail?.assignments && detail.assignments.length) ? detail.assignments : (listed?.assignments || []) } : listed) : null
   const selected = selectedCandidate && (!staffType || employeeCategoryOf(selectedCandidate) === staffType) ? selectedCandidate : null
   const assignedFaculty = faculty.find(item => String(item.id) === String(assignmentId) || String(item.facultyId) === String(assignmentId))
-  const departments = [...new Set(departmentOptions.map(item => item.label).filter(Boolean))]
-  const filtered = useMemo(() => categoryFaculty.filter(item => {
-    const displayCode = formatFacultyDisplayCode(item, collegeOptions, faculty)
-    return [item.fullName, item.employeeId, displayCode, item.email, item.mobile, item.department, item.designation].join(' ').toLowerCase().includes(query.trim().toLowerCase()) && Object.entries(filters).every(([key, value]) => !value || item[key] === value)
-  }).sort((a,b) => sort === 'name' ? a.fullName.localeCompare(b.fullName) : String(a.employeeId).localeCompare(String(b.employeeId), undefined, { numeric:true })), [categoryFaculty, query, filters, collegeOptions, faculty, sort])
+  const departmentNames = useMemo(() => new Map(departmentOptions.map(({ value, label }) => [String(value), label])), [departmentOptions])
+  const directoryDepartment = useCallback(item => String(departmentNames.get(String(item.departmentId || item.department)) || item.department || '').trim(), [departmentNames])
+  const searchTerm = query.trim().toLowerCase()
+  const { filtered, directoryOptions } = useMemo(() => {
+    const valueOf = (item, key) => key === 'department' ? directoryDepartment(item) : String(item[key] ?? '').trim()
+    const searched = searchTerm ? categoryFaculty.filter(item => {
+      const displayCode = formatFacultyDisplayCode(item, collegeOptions, faculty)
+      return [item.fullName, item.employeeId, displayCode, item.email, item.mobile, directoryDepartment(item), item.designation]
+        .join(' ').toLowerCase().includes(searchTerm)
+    }) : categoryFaculty
+    const predicates = Object.fromEntries(Object.entries(filters)
+      .filter(([, value]) => value)
+      .map(([key, value]) => [key, item => valueOf(item, key) === value]))
+
+    return {
+      filtered: matchingRows(searched, predicates).sort((a, b) => sort === 'name'
+        ? a.fullName.localeCompare(b.fullName)
+        : String(a.employeeId).localeCompare(String(b.employeeId), undefined, { numeric: true })),
+      directoryOptions: Object.fromEntries(directoryFilterFields.map(({ key }) => [key,
+        filterValues(searched, predicates, key, item => valueOf(item, key), filters[key]),
+      ])),
+    }
+  }, [categoryFaculty, searchTerm, directoryDepartment, filters, collegeOptions, faculty, sort])
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
   const active = Boolean(query || Object.values(filters).some(Boolean))
-  const clear = () => { setQuery(''); setFilters({ department: '', designation: '', employmentType: '', employmentStatus: '' }); setPage(1) }
+  const clear = useCallback(() => { setQuery(''); setFilters(emptyDirectoryFilters); setPage(1) }, [])
+  useEffect(() => { clear() }, [activeCategory, selectedCollegeId, clear])
   const back = (cat) => {
     setDetail(null)
     setAssignmentId(null)
@@ -3144,9 +3168,11 @@ function FacultyManagementWorkspace({ staffType = null }) {
     )
   } else {
     // Directory View for the selected category (Teaching or Non-Teaching)
-    const isCategoryDirectory = categoryParam === 'Teaching' || categoryParam === 'Non-Teaching'
+    const isCategoryDirectory = Boolean(directoryCategory)
+    const isStaffDirectory = activeCategory === 'Non-Teaching'
+    const directoryNoun = isStaffDirectory ? 'staff' : 'faculty'
     const summary = [
-      { label: selectedCategory === 'Non-Teaching' ? 'Total Staff' : 'Total Faculty', value: categoryFaculty.length },
+      { label: isStaffDirectory ? 'Total Staff' : 'Total Faculty', value: categoryFaculty.length },
       { label: 'Working', value: categoryFaculty.filter(row => row.employmentStatus === 'Working').length, tone: 'active' },
       { label: 'On Leave', value: categoryFaculty.filter(row => row.employmentStatus === 'On Leave').length, tone: 'danger' },
       { label: 'Permanent', value: categoryFaculty.filter(row => row.employmentType === 'Permanent').length, tone: 'upcoming' }
@@ -3158,7 +3184,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
         </button>}
         <ReferencePageHeader
           title="Faculty & Staff Management"
-          subtitle="Choose a workspace to manage teaching faculty or non-teaching staff."
+          subtitle={isCategoryDirectory ? undefined : 'Choose a workspace to manage teaching faculty or non-teaching staff.'}
           compactSummary={isCategoryDirectory ? summary : undefined}
         />
         {!isCategoryDirectory ? <section className="fm-directory-category-cards" aria-label="Faculty category configuration">
@@ -3187,32 +3213,52 @@ function FacultyManagementWorkspace({ staffType = null }) {
 
           <header className="fm-section-bar">
             <div>
-              <p className="fm-eyebrow">{selectedCategory === 'Non-Teaching' ? 'NON-TEACHING STAFF DIRECTORY' : 'TEACHING FACULTY DIRECTORY'}</p>
-              <p className="fm-muted">{filtered.length} {selectedCategory === 'Non-Teaching' ? 'staff' : 'faculty'} records</p>
+              <p className="fm-eyebrow">{isStaffDirectory ? 'NON-TEACHING STAFF DIRECTORY' : 'TEACHING FACULTY DIRECTORY'}</p>
+              <p className="fm-muted" role="status">{filtered.length}{active && ` of ${categoryFaculty.length}`} {directoryNoun} {categoryFaculty.length === 1 ? 'record' : 'records'}</p>
             </div>
             <div className="fm-actions">{directoryActions}</div>
           </header>
-          <FilterPanel active={active} onClear={clear} leadingActions={<label>Sort by<select aria-label="Sort employees" value={sort} onChange={event => { setSort(event.target.value); setPage(1) }}><option value="name">Employee name</option><option value="id">Employee ID</option></select></label>}>
-            <div className="faculty-filters">
-              <label className="faculty-search">
-                <FiSearch />
-                <input
-                  aria-label={`Search ${selectedCategory.toLowerCase()}`}
-                  value={query}
-                  onChange={event => { setQuery(event.target.value); setPage(1) }}
-                  placeholder={`Search ${selectedCategory === 'Non-Teaching' ? 'staff' : 'faculty'} by name, employee ID, email or mobile`}
+          <div className="faculty-directory-filters" role="group" aria-label="Directory filters">
+            <label className="faculty-directory-filter faculty-directory-filter--search">
+              <span className="faculty-directory-filter-label">Search {directoryNoun}</span>
+              <span className="faculty-search">
+                <FiSearch aria-hidden="true" />
+                <input type="search" value={query} placeholder="Name, ID, email or mobile" onChange={event => { setQuery(event.target.value); setPage(1) }} />
+              </span>
+            </label>
+            {directoryFilterFields.map(({ key, label, all }) => (
+              <div className="faculty-directory-filter" key={key} data-selected={Boolean(filters[key])}>
+                <span className="faculty-directory-filter-label" aria-hidden="true">{label}</span>
+                <SearchableSelect
+                  label={label}
+                  value={filters[key]}
+                  options={[{ value: '', label: all }, ...directoryOptions[key]]}
+                  placeholder={all}
+                  hideSearch={directoryOptions[key].length < 8}
+                  searchPlaceholder={`Search ${label.toLowerCase()}`}
+                  minMenuWidth={224}
+                  triggerProps={{ title: filters[key] || all, 'aria-description': filters[key] ? `Selected: ${filters[key]}` : all }}
+                  disabled={!directoryOptions[key].length}
+                  onChange={value => { setFilters(old => ({ ...old, [key]: value })); setPage(1) }}
                 />
-              </label>
-              {[['department', 'Department', departments], ['designation', 'Designation', currentDesignations], ['employmentType', 'Employment Type', employmentTypes], ['employmentStatus', 'Employment Status', statuses]].map(([key, label, options]) => (
-                <SearchableSelect key={key} label={label} value={filters[key]} options={options} placeholder={label} onChange={value => { setFilters(old => ({ ...old, [key]: value })); setPage(1) }} />
-              ))}
-            </div>
-          </FilterPanel>
+              </div>
+            ))}
+            <label className="faculty-directory-filter faculty-directory-filter--sort">
+              <span className="faculty-directory-filter-label">Sort by</span>
+              <select aria-label="Sort employees" value={sort} onChange={event => { setSort(event.target.value); setPage(1) }}>
+                <option value="name">Employee name</option>
+                <option value="id">Employee ID</option>
+              </select>
+            </label>
+            <button className="faculty-directory-filter-reset" type="button" onClick={clear} disabled={!active}>
+              <pageDependency4.FiRotateCcw aria-hidden="true" /> Clear filters
+            </button>
+          </div>
           {filtered.length ? (
             <>
               <div className={`faculty-table-wrap faculty-table-wrap--${activeCategory === 'Non-Teaching' ? 'non-teaching' : 'teaching'}`}>
                 <table>
-                  <caption className="fm-sr-only">{selectedCategory} directory and records</caption>
+                  <caption className="fm-sr-only">{activeCategory} directory and records</caption>
                   <thead>
                     <tr>
                       {['Employee ID', 'Name', 'Department', 'Designation', 'Experience', 'Employment Type', 'Status', 'Completion', 'Actions'].map(label => (
@@ -3241,7 +3287,7 @@ function FacultyManagementWorkspace({ staffType = null }) {
                             </div>
                           </div>
                         </td>
-                        <td className="fm-department" title={departmentOptions.find(d => String(d.value) === String(item.departmentId || item.department))?.label || item.department || ''}>{departmentOptions.find(d => String(d.value) === String(item.departmentId || item.department))?.label || item.department || '—'}</td>
+                        <td className="fm-department" title={directoryDepartment(item)}>{directoryDepartment(item) || '—'}</td>
                         <td className="fm-designation" title={item.designation || ''}>{item.designation || '—'}</td>
                         <td>{years(item.experience)}</td>
                         <td>{item.employmentType || '—'}</td>
@@ -3304,8 +3350,9 @@ function FacultyManagementWorkspace({ staffType = null }) {
             </>
           ) : (
             <EmptyState
-              title={categoryFaculty.length ? `No ${selectedCategory === 'Non-Teaching' ? 'staff' : 'faculty'} found` : `No ${selectedCategory === 'Non-Teaching' ? 'non-teaching staff' : 'teaching faculty'} records available`}
-              description={`Add ${selectedCategory === 'Non-Teaching' ? 'staff members' : 'faculty members'} to start managing records.`}
+              title={categoryFaculty.length ? `No ${directoryNoun} match your filters` : `No ${directoryNoun} records available`}
+              description={categoryFaculty.length ? 'Try a different search or clear the filters.' : undefined}
+              action={active ? <button type="button" className="fm-button secondary" onClick={clear}>Clear all filters</button> : undefined}
             />
           )}
         </section>}

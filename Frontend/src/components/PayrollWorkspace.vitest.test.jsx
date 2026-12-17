@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import PayrollWorkspace, { payslipReleased } from '../pages/faculty/PayrollWorkspace'
 import { facultyPayrollApi } from '../api/apiEndpoints'
-const scope=vi.hoisted(()=>({selectedCollegeId:'7',scopeRecords:rows=>rows.filter(row=>row.collegeId===7)}))
+const scope=vi.hoisted(()=>({selectedCollegeId:'7',activeDepartments:[{id:2,name:'Chemistry'}],scopeRecords:rows=>rows.filter(row=>row.collegeId===7)}))
 vi.mock('../layouts/DashboardLayout',()=>({default:({children})=>children}))
 vi.mock('../context/AcademicContext',()=>({useAcademic:()=>scope}))
 vi.mock('../auth/ScreenAccess',()=>({useScreenAccess:()=>({canAction:()=>true})}))
-vi.mock('../services/facultyService',()=>({default:{list:async()=>[{id:9,collegeId:7,facultyCode:'FAC009'},{id:10,collegeId:8,facultyCode:'FAC010'}]}}))
+vi.mock('../services/facultyService',()=>({default:{list:async()=>[
+  { id: 9, collegeId: 7, facultyCode: 'FAC009' }, { id: 10, collegeId: 8, facultyCode: 'FAC010' },
+  { id: 11, collegeId: 7, facultyCode: 'FAC011' }, { id: 12, collegeId: 7, facultyCode: 'FAC012' },
+]}}))
 vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
 beforeEach(()=>{vi.clearAllMocks();facultyPayrollApi.getAll.mockResolvedValue([{id:9,payrollId:21,employeeId:'FAC009',fullName:'Faculty One',grossSalary:null,netSalary:null,status:'Draft'},{id:10,payrollId:22,employeeId:'FAC010',fullName:'Other College',netSalary:50000}])})
 afterEach(cleanup)
@@ -38,7 +41,65 @@ test('creates a salary record for the selected college and month and refreshes t
   })
 })
 test('payroll uses server values and excludes other college records without invented salary',async()=>{
- render(<PayrollWorkspace/>);await screen.findByText('Faculty One');expect(screen.queryByText('Other College')).toBeNull();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(1);expect(screen.getByText(/Only saved payroll records/)).toBeTruthy();expect(screen.queryByRole('button',{name:/Process payroll/})).toBeNull()
+ render(<PayrollWorkspace/>);await screen.findByText('Faculty One');expect(screen.queryByText('Other College')).toBeNull();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(1);expect(screen.getByRole('heading',{name:'Payroll Directory'})).toBeTruthy();expect(screen.queryByRole('button',{name:/Process payroll/})).toBeNull()
+})
+test('inline payroll filters narrow each other and clear without changing the month', async () => {
+  facultyPayrollApi.getAll.mockResolvedValue([
+    { payrollId: 21, employeeId: 'FAC009', fullName: 'Ananya Raman', department: 'Chemistry', type: 'Teaching', status: 'Draft' },
+    { payrollId: 22, employeeId: 'FAC011', fullName: 'Meera Sen', department: 'Library', type: 'Non-Teaching', status: 'Paid' },
+    { payrollId: 23, employeeId: 'FAC012', fullName: 'Kiran Rao', department: 'Physics', type: 'Teaching', status: 'Hold' },
+    { payrollId: 24, employeeId: 'FAC010', fullName: 'Other College', department: 'External', type: 'Teaching', status: 'Draft' },
+  ])
+  render(<PayrollWorkspace />)
+  await screen.findByText('Ananya Raman')
+  const toolbar = within(screen.getByRole('group', { name: 'Payroll filters' }))
+  const month = toolbar.getByLabelText('Payroll month').value
+
+  fireEvent.click(toolbar.getByRole('button', { name: 'Employee type' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Teaching', exact: true }))
+  fireEvent.click(toolbar.getByRole('button', { name: 'Department' }))
+  expect(screen.queryByRole('option', { name: 'Library' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'External' })).toBeNull()
+  fireEvent.click(screen.getByRole('option', { name: 'Chemistry' }))
+  fireEvent.click(toolbar.getByRole('button', { name: 'Status' }))
+  expect(screen.getByRole('option', { name: 'Draft' })).toBeTruthy()
+  expect(screen.queryByRole('option', { name: 'Hold' })).toBeNull()
+  fireEvent.click(screen.getByRole('option', { name: 'Draft' }))
+  expect(screen.getByText(/1 of 3 records/)).toBeTruthy()
+
+  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
+  fireEvent.change(toolbar.getByRole('searchbox', { name: 'Search payroll' }), { target: { value: 'FAC011' } })
+  fireEvent.click(toolbar.getByRole('button', { name: 'Status' }))
+  expect(screen.getByRole('option', { name: 'Paid' })).toBeTruthy()
+  expect(screen.queryByRole('option', { name: 'Draft' })).toBeNull()
+  fireEvent.click(screen.getByRole('option', { name: 'Paid' }))
+  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
+  expect(toolbar.getByLabelText('Payroll month').value).toBe(month)
+  expect(screen.getByText('Ananya Raman')).toBeTruthy()
+  expect(facultyPayrollApi.getAll).toHaveBeenCalledTimes(1)
+})
+test('payroll filters stay usable while loading and when the month is empty', async () => {
+  let finish
+  facultyPayrollApi.getAll.mockReturnValue(new Promise(resolve => { finish = resolve }))
+  render(<PayrollWorkspace />)
+  await screen.findByText(/Loading payroll/)
+  const toolbar = within(screen.getByRole('group', { name: 'Payroll filters' }))
+  const search = toolbar.getByRole('searchbox', { name: 'Search payroll' })
+  expect(search.disabled).toBe(false)
+  fireEvent.change(search, { target: { value: 'faculty' } })
+  fireEvent.click(toolbar.getByRole('button', { name: 'Employee type' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Teaching', exact: true }))
+  fireEvent.click(toolbar.getByRole('button', { name: 'Department' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Chemistry' }))
+  fireEvent.click(toolbar.getByRole('button', { name: 'Status' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Draft' }))
+
+  await act(async () => { finish([]) })
+  expect(screen.getByRole('heading', { name: 'No payroll records' })).toBeTruthy()
+  expect(toolbar.getByRole('button', { name: 'Department' }).textContent).toContain('Chemistry')
+  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
+  expect(search.value).toBe('')
+  expect(toolbar.getByRole('button', { name: 'Status' }).disabled).toBe(false)
 })
 test('failed hold retains dialog and reason; retry uses actual payroll identity',async()=>{
  facultyPayrollApi.hold.mockRejectedValueOnce(new Error('Hold denied')).mockResolvedValue({})
