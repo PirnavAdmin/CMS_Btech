@@ -12,6 +12,7 @@ export const facultyNavigation = [
   ['announcements', 'Announcements'],
   ['materials', 'Study Materials'],
   ['leave', 'Leave Management'],
+  ['payslips', 'Payslips'],
   ['meetings', 'Meetings & Events'],
   ['exams', 'Exams'],
   ['electives', 'Elective Approvals'],
@@ -41,7 +42,7 @@ export const portalHome = (role, isNonTeaching = false) => {
   return role === 'faculty' ? '/faculty-portal/dashboard' : role === 'student' ? '/student-portal/dashboard' : '/dashboard'
 }
 // Visible teaching workspace entries; account actions remain in the navbar.
-export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'meetings'])
+export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'meetings'])
 
 export const facultySidebarIcons = Object.freeze({
   dashboard: { type: 'illustration', moduleId: 'dashboard' },
@@ -57,6 +58,7 @@ export const facultySidebarIcons = Object.freeze({
   announcements: { type: 'illustration', moduleId: 'announcements' },
   materials: { type: 'illustration', moduleId: 'courses' },
   leave: { type: 'illustration', moduleId: 'timetable' },
+  payslips: { type: 'icon', icon: 'wallet-cards', color: '#2d8a72' },
   meetings: { type: 'illustration', moduleId: 'faculty_leaves' },
   exams: { type: 'icon', icon: 'file-pen-line', color: '#4f79bf' },
   electives: { type: 'icon', icon: 'medal', color: '#9265b4' },

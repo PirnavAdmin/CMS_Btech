@@ -19,6 +19,7 @@ export const facultyRoutes = [
   { path: '/faculty-portal/notifications', screen: 'notifications', title: 'Notifications', phase: 'E' },
   { path: '/faculty-portal/materials', screen: 'materials', title: 'Study Materials', phase: 'E' },
   { path: '/faculty-portal/leave', screen: 'leave', title: 'Leave Management', phase: 'E' },
+  { path: '/faculty-portal/payslips', screen: 'payslips', title: 'Payslips', phase: 'E' },
 ]
 
 export const facultyRouteByPath = Object.fromEntries(
