@@ -1,6 +1,5 @@
 export const facultyRoutes = [
   { path: '/faculty-portal/events', screen: 'events', title: 'Campus Events', phase: 'D' },
-  { path: '/faculty-portal/placements', screen: 'placements', title: 'Placement Coordination', phase: 'D' },
   { path: '/faculty-portal/dashboard', screen: 'dashboard', title: 'Dashboard', phase: 'A' },
   { path: '/faculty-portal/students', screen: 'students', title: 'My Students', phase: 'B' },
   { path: '/faculty-portal/subjects', screen: 'subjects', title: 'My Subjects', phase: 'B' },
@@ -27,4 +26,4 @@ export const facultyRouteByPath = Object.fromEntries(
 )
 
 // Keep the established teaching workflows active when the generic workspace evolves.
-export const restoredFacultyScreens = ['attendance', 'my-attendance', 'marks', 'leave', 'placements', 'library']
+export const restoredFacultyScreens = ['attendance', 'my-attendance', 'marks', 'leave', 'library']

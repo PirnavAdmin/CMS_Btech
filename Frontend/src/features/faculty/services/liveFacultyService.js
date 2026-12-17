@@ -132,13 +132,6 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
         registered: ['REGISTERED', 'APPROVED', 'CONFIRMED', 'PAID'].includes(String(row.registrationStatus || '').toUpperCase()),
       }))
     },
-    async getPlacements() {
-      return list(await read('placements', 'GET', undefined, { includeCampus: false })).map(row => ({
-        ...row,
-        id: asId(row.id ?? row.driveId),
-        title: row.title || row.driveName || 'Placement update',
-      }))
-    },
     updateElectiveApproval(id, status, remarks = '') {
       if (!/^\d+$/.test(String(id)) || !['Approved', 'Rejected'].includes(status)) throw new Error('Choose a valid elective selection and decision.')
       return authenticatedRequest(`${API_BASE_URL}/api/v1/electives/selections/${encodeURIComponent(id)}/approval`, {

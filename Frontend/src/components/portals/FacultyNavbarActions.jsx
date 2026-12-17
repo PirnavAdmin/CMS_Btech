@@ -29,7 +29,7 @@ function readLocalState(key) {
   } catch (error) {
     const message = error instanceof SyntaxError
       ? 'Saved notification read states could not be parsed.'
-      : 'Browser storage is unavailable; read status for meetings, events, and placements may not persist.'
+      : 'Browser storage is unavailable; read status for meetings and events may not persist.'
     return { ids: new Set(), error: message }
   }
 }
@@ -50,7 +50,7 @@ function makeItem(kind, id, title, preview, category, date, data, read = false, 
   }
 }
 
-function buildFeed({ system, announcements, meetingsAndEvents, placements, localReadIds }) {
+function buildFeed({ system, announcements, meetingsAndEvents, localReadIds }) {
   const items = []
   for (const row of system) {
     const date = row.date && row.timestamp ? `${row.date}T${row.timestamp}:00` : row.date || row.createdAt
@@ -71,11 +71,6 @@ function buildFeed({ system, announcements, meetingsAndEvents, placements, local
     const id = row.id ?? row.eventId
     const date = row.startAt || row.date || row.createdAt
     items.push(makeItem('event', id, row.title || row.eventName, row.description || row.type, 'Event', date, row, localReadIds.has(`event:${id}`)))
-  }
-  for (const row of placements) {
-    const id = row.id ?? row.driveId
-    const date = row.driveStartAt || row.createdAt
-    items.push(makeItem('placement', id, row.title || row.driveName, row.jobTitle || row.description, 'Placement coordination', date, row, localReadIds.has(`placement:${id}`)))
   }
   return items.sort((left, right) => (Date.parse(right.date) || 0) - (Date.parse(left.date) || 0))
 }
@@ -227,7 +222,6 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
     system: [],
     announcements: [],
     meetingsAndEvents: { meetings: [], events: [] },
-    placements: [],
   })
   const reloadNotifications = useRef(null)
 
@@ -272,7 +266,6 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
       system: [],
       announcements: [],
       meetingsAndEvents: { meetings: [], events: [] },
-      placements: [],
     }
 
     const load = async () => {
@@ -283,7 +276,6 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
           liveService.getNotifications(),
           announcementsApi.list({ collegeId: notificationCollegeId, page: 1, pageSize: 50 }),
           liveService.getMeetingsAndEvents(),
-          liveService.getPlacements(),
         ])
         const failures = []
         let nextSourceData = sourceData.current
@@ -301,7 +293,6 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
         accept(1, 'Announcements', Array.isArray, (current, value) => ({ ...current, announcements: value }))
         accept(2, 'Meetings and events', value => Array.isArray(value?.meetings) && Array.isArray(value?.events),
           (current, value) => ({ ...current, meetingsAndEvents: value }))
-        accept(3, 'Placement coordination', Array.isArray, (current, value) => ({ ...current, placements: value }))
         sourceData.current = nextSourceData
         const localState = readLocalState(localReadKey)
         const nextFeed = buildFeed({ ...sourceData.current, localReadIds: localState.ids })

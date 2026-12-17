@@ -31,7 +31,7 @@ export default function AcademicPortal({ role }) {
   if (role === 'student' && title && !isPortalPreview()) return <PortalLayout title={title}>{screen === 'dashboard' ? <LiveStudentDashboard /> : screen === 'subjects' ? <MyAcademics /> : <LiveStudentModule screen={screen} title={title} />}</PortalLayout>
   if (screen === 'syllabus') return <PortalLayout title={title}><main className="portal-page"><SyllabusPortalView role={role} /></main></PortalLayout>
   if (!title) return <Navigate to={`/${role}-portal/dashboard`} replace />
-  if (role === 'faculty' && ['events', 'placements', 'materials'].includes(screen)) return <FacultyCampusPage key={screen} screen={screen} />
+  if (role === 'faculty' && ['events', 'materials'].includes(screen)) return <FacultyCampusPage key={screen} screen={screen} />
   if (role === 'faculty' && screen === 'attendance') return <FacultyAttendancePage />
   if (role === 'faculty' && screen === 'my-attendance') return <FacultySelfAttendancePage />
   if (role === 'faculty' && screen === 'profile') return <PortalLayout title={title}><FacultyProfile /></PortalLayout>
