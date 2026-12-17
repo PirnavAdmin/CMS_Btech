@@ -427,8 +427,8 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       <p className="placement-hint placement-full">{old ? 'Manage course, branch and academic criteria in Eligibility rules.' : 'The drive is saved as a draft. Configure eligibility rules next.'}</p>
     </>}
     {type === 'application' && <>
-      {choice('driveId', 'Drive *', [...data.drives].sort((a, b) => Number(b.driveStatus === 'REGISTRATION_OPEN') - Number(a.driveStatus === 'REGISTRATION_OPEN')).map(row => ({ value: row.id, label: `${row.title} · ${row.company || row.companyId} (${row.status || label(row.driveStatus)})` })), { required: true, disabled: Boolean(old), searchable: true, hideSearch: true })}
-      {choice('studentId', 'Student *', data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` })), { required: true, disabled: Boolean(old), searchable: true, hideSearch: true })}
+      {choice('driveId', 'Drive *', [...data.drives].sort((a, b) => Number(b.driveStatus === 'REGISTRATION_OPEN') - Number(a.driveStatus === 'REGISTRATION_OPEN')).map(row => ({ value: row.id, label: `${row.title} · ${row.company || row.companyId} (${row.status || label(row.driveStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
+      {choice('studentId', 'Student *', data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` })), { required: true, disabled: Boolean(old), searchable: true })}
       <section className="placement-application-summary placement-full" aria-label="Application details">
         <div className="placement-application-summary__heading"><h3>Application details</h3><p>Details are filled from the selected student and drive.</p></div>
         <dl className="placement-details">
