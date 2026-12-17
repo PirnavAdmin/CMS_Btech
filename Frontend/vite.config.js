@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
 
   const baseUrl = (
     env.VITE_API_BASE_URL ||
-    'https://flash-aluminium-cal-smooth.trycloudflare.com'
+    'https://localhost:7174'
   )
     .trim()
     .replace(/\/+$/, '')

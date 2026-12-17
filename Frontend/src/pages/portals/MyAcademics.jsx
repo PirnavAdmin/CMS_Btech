@@ -212,7 +212,9 @@ export default function MyAcademics() {
       <h2 id="academic-overview-title"><FiUser aria-hidden="true" /> Student Academic Overview</h2>
       <div className="my-academics-overview-grid"><div className="my-academics-person"><div><strong>{text(profile.fullName)}</strong><dl><Detail label="Registration number" value={profile.registrationNumber} /><Detail label="Roll number" value={profile.rollNumber} /><Detail label="Admission number" value={profile.admissionNumber} /></dl></div></div>
         <dl><Detail label="Course" value={profile.course} /><Detail label="Department" value={profile.department} /><Detail label="Branch" value={profile.branch} /><Detail label="Academic year" value={academicOverview?.academicYearName || profile.academicYear || profile.academicYearName} /></dl>
-        <dl><Detail label="Current semester" value={currentSemesterName} /><Detail label="Section" value={subjects.sectionPending ? 'Assignment pending' : profile.section || profile.sectionName} /><Detail label="Admission year" value={profile.admissionYear} /><Detail label="Status" value={profile.academicStatus} /></dl>
+        <dl><Detail label="Current semester" value={currentSemesterName} /><Detail label="Section" value={subjects.sectionPending ? 'Assignment pending' : profile.section || profile.sectionName} />
+          <Detail label="Admission year" value={profile.admissionYear || profile.admissionDate?.match(/^\d{4}(?=-)/)?.[0]} />
+          <Detail label="Status" value={profile.academicStatus} /></dl>
       </div>
     </section>
     <section className="my-academics-metrics" aria-label="Academic summary">
