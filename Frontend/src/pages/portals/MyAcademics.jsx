@@ -179,8 +179,12 @@ export default function MyAcademics() {
   const profile = state.profile
   const currentResult = currentSemesterResult(history.rows, scope)
   const academicOverview = subjects.overview
-  const duration = academicNumber(academicOverview?.courseDurationYears ?? profile.courseDurationYears)
-  const totalSemesters = academicNumber(academicOverview?.courseTotalSemesters ?? profile.courseTotalSemesters)
+  const admissionDateYear = /^([1-9]\d{3})-\d{2}-\d{2}(?:T|$)/.exec(profile.admissionDate || '')?.[1]
+  const admissionYear = academicOverview?.admissionYear || profile.admissionYear || admissionDateYear
+  const duration = academicNumber(academicOverview?.courseDurationYears) || academicNumber(profile.courseDurationYears)
+  const totalSemesters = academicNumber(academicOverview?.courseTotalSemesters) || academicNumber(profile.courseTotalSemesters)
+  const sectionName = academicOverview?.sectionName ||
+    (subjects.sectionPending ? 'Assignment pending' : profile.section || profile.sectionName)
   const promotedSemester = /promoted to (Semester [1-9]\d*)/i.exec(subjects.sectionPending?.title || '')?.[1]
   const currentSemesterName = academicOverview?.semesterName || promotedSemester ||
     (subjects.sectionPending ? null : profile.semester || profile.semesterName)
@@ -212,7 +216,7 @@ export default function MyAcademics() {
       <h2 id="academic-overview-title"><FiUser aria-hidden="true" /> Student Academic Overview</h2>
       <div className="my-academics-overview-grid"><div className="my-academics-person"><div><strong>{text(profile.fullName)}</strong><dl><Detail label="Registration number" value={profile.registrationNumber} /><Detail label="Roll number" value={profile.rollNumber} /><Detail label="Admission number" value={profile.admissionNumber} /></dl></div></div>
         <dl><Detail label="Course" value={profile.course} /><Detail label="Department" value={profile.department} /><Detail label="Branch" value={profile.branch} /><Detail label="Academic year" value={academicOverview?.academicYearName || profile.academicYear || profile.academicYearName} /></dl>
-        <dl><Detail label="Current semester" value={currentSemesterName} /><Detail label="Section" value={subjects.sectionPending ? 'Assignment pending' : profile.section || profile.sectionName} /><Detail label="Admission year" value={profile.admissionYear} /><Detail label="Status" value={profile.academicStatus} /></dl>
+        <dl><Detail label="Current semester" value={currentSemesterName} /><Detail label="Section" value={sectionName} /><Detail label="Admission year" value={admissionYear} /><Detail label="Status" value={profile.academicStatus} /></dl>
       </div>
     </section>
     <section className="my-academics-metrics" aria-label="Academic summary">

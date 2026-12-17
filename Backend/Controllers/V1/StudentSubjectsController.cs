@@ -188,14 +188,32 @@ public sealed class StudentSubjectsController(
                 });
 
             var studentId = studentIds[0];
+            string? admissionYear = null;
+            if (includeOverview)
+            {
+                admissionYear = await connection.QuerySingleOrDefaultAsync<string>(new CommandDefinition("""
+                    SELECT COALESCE(NULLIF(TRIM(ay.academic_year_name), ''),
+                                    CAST(YEAR(sa.AdmissionDate) AS CHAR))
+                    FROM students st
+                    JOIN studentadmissions sa ON sa.AdmissionId = st.admission_id AND sa.IsDeleted = 0
+                        AND (sa.AcademicCollegeId = @CollegeId OR sa.AcademicCollegeId IS NULL)
+                    LEFT JOIN academicyears ay ON ay.academic_year_id = sa.AcademicYearId
+                        AND (ay.college_id = @CollegeId OR ay.college_id IS NULL)
+                    WHERE st.student_id = @StudentId AND st.college_id = @CollegeId
+                    """, new { StudentId = studentId, CollegeId = collegeId }, transaction, cancellationToken: cancellationToken));
+            }
+
             var semester = await connection.QuerySingleOrDefaultAsync<AcademicScope>(new CommandDefinition("""
-                SELECT s.section_id AS SectionId, y.academic_year_id AS AcademicYearId,
+                SELECT s.section_id AS SectionId, s.section_name AS SectionName,
+                       y.academic_year_id AS AcademicYearId,
                        y.academic_year_name AS AcademicYearName, sem.semester_id AS SemesterId,
                        sem.semester_number AS SemesterNumber, sem.semester_name AS SemesterName,
                        sem.start_date AS SemesterStartDate, sem.end_date AS SemesterEndDate,
                        c.course_id AS CourseId, b.branch_id AS BranchId,
                        c.duration_years AS CourseDurationYears, c.total_semesters AS CourseTotalSemesters
                 FROM student_section_assignments a
+                JOIN students st ON st.student_id = a.student_id AND st.college_id = @CollegeId
+                    AND st.academic_year_id = a.academic_year_id
                 JOIN sections s ON s.section_id = a.section_id AND s.academic_year_id = a.academic_year_id
                     AND s.college_id = @CollegeId AND s.status = 1 AND s.is_archived = 0 AND s.deleted_at IS NULL
                 JOIN academicyears y ON y.academic_year_id = a.academic_year_id
@@ -232,7 +250,11 @@ public sealed class StudentSubjectsController(
                         WHERE recent.student_id = st.student_id
                           AND (recent.college_id = @CollegeId OR recent.college_id IS NULL)
                           AND recent.to_academic_year_id = st.academic_year_id
-                          AND COALESCE(recent.to_branch_id, recent.from_branch_id) = st.branch_id
+                          AND (COALESCE(recent.to_branch_id, recent.from_branch_id) IS NULL
+                               OR COALESCE(recent.to_branch_id, recent.from_branch_id) = st.branch_id)
+                          AND (COALESCE(recent.to_course_id, recent.from_course_id) IS NULL
+                               OR COALESCE(st.course_id, b.course_id) IS NULL
+                               OR COALESCE(recent.to_course_id, recent.from_course_id) = COALESCE(st.course_id, b.course_id))
                           AND recent.promotion_status = 'APPROVED' AND recent.is_active = 1 AND recent.deleted_at IS NULL
                           AND (recent.effective_date IS NULL OR recent.effective_date <= UTC_TIMESTAMP())
                         ORDER BY recent.promotion_id DESC
@@ -251,17 +273,27 @@ public sealed class StudentSubjectsController(
                 if (!includeOverview)
                     return Conflict(new { success = false, code, message });
 
+                var sectionName = semester?.SectionName;
                 await transaction.CommitAsync(cancellationToken);
                 return Ok(new
                 {
                     success = true,
-                    code,
+                    code = string.IsNullOrWhiteSpace(sectionName) ? code : "ACADEMIC_SETUP_INCOMPLETE",
                     message,
                     data = Array.Empty<SubjectRow>(),
-                    academicOverview = new { overview.AcademicYearName, overview.CourseDurationYears, overview.CourseTotalSemesters, semesterName }
+                    academicOverview = new
+                    {
+                        academicYearName = semester?.AcademicYearName ?? overview.AcademicYearName,
+                        courseDurationYears = semester?.CourseDurationYears ?? overview.CourseDurationYears,
+                        courseTotalSemesters = semester?.CourseTotalSemesters ?? overview.CourseTotalSemesters,
+                        semesterName = semesterName ?? semester?.SemesterName,
+                        sectionName,
+                        admissionYear
+                    }
                 });
             }
 
+            semester.AdmissionYear = admissionYear;
             var response = await read(connection, transaction, studentId, collegeId, semester);
             await transaction.CommitAsync(cancellationToken);
             return response;
@@ -277,8 +309,10 @@ public sealed class StudentSubjectsController(
     private sealed class AcademicScope
     {
         public long SectionId { get; set; }
+        public string? SectionName { get; set; }
         public long AcademicYearId { get; set; }
         public string? AcademicYearName { get; set; }
+        public string? AdmissionYear { get; set; }
         public long? SemesterId { get; set; }
         public int? SemesterNumber { get; set; }
         public string? SemesterName { get; set; }

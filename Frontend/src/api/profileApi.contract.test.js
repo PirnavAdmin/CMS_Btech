@@ -45,3 +45,13 @@ test('profile GET preserves an absent backend completion status as unknown', asy
     assert.equal(profile.profileCompleted, undefined)
   } finally { globalThis.fetch = originalFetch }
 })
+
+test('profile responses preserve explicit completion flags from either envelope level', async () => {
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => Response.json({ success: true, profileCompleted: true, data: { userId: 41 } })
+    assert.equal((await profileApi.updateProfile({})).profileCompleted, true)
+    globalThis.fetch = async () => Response.json({ success: true, profileCompleted: true, data: { userId: 41, profileCompleted: false } })
+    assert.equal((await profileApi.getProfile()).profileCompleted, false)
+  } finally { globalThis.fetch = originalFetch }
+})

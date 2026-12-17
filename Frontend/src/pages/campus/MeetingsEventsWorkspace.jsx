@@ -387,6 +387,7 @@ function Workspace({ academic }) {
       {(detail.kind === 'announcement'
         ? [
             ['Category', detail.category],
+            ...(detail.referenceNo ? [['Reference No.', detail.referenceNo]] : []),
             ['Target Audience', detail.audienceLabel || detail.targetAudience],
             ['Publish Date & Time', dateTime(detail.publishedOn)],
             ['Valid Till', dateTime(detail.validTill)],
@@ -428,7 +429,7 @@ function RecordCell({ field, row, icon: Icon, onView }) {
   if (field === 'status') return <StatusBadge status={row.status} />
   if (field === 'title' || field === 'studentName') return <button className="meetings-record" type="button" onClick={() => onView(row)}>
     <span className="meetings-record__icon"><Icon aria-hidden="true" /></span>
-    <span>{text(row[field])}{row.category && row.kind === 'meeting' && <small>{row.category}</small>}</span>
+    <span>{text(row[field])}{row.category && row.kind === 'meeting' && <small>{row.category}</small>}{row.kind === 'announcement' && row.isImportant && <small>Important</small>}</span>
   </button>
   if (field === 'start' || field === 'registeredAt') return <>
     <span>{dateTime(row[field])}</span>
@@ -626,15 +627,35 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
         <div className="meetings-full">{field('title', 'Announcement / Holiday Title *', { required: true, maxLength: 220, placeholder: 'e.g. Sankranti Holidays / End-Sem Lab Schedule' })}</div>
         <label>Category *<select value={form.category || 'General'} onChange={event => {
           const next = event.target.value
-          setForm(current => ({
-            ...current,
-            category: next,
-            examScheduleId: next === 'Examination' ? current.examScheduleId : '',
-            referenceNo: current.category === 'Examination' && next !== 'Examination' ? '' : current.referenceNo,
-            isHoliday: next === 'Holiday' ? true : current.isHoliday,
-            isImportant: next === 'Important' ? true : current.isImportant,
-            holidayDate: next === 'Holiday' && !current.holidayDate ? (current.publishedOn || localNowMinute()).slice(0, 10) : current.holidayDate,
-          }))
+          setForm(current => {
+            const defaultDay = (current.publishedOn || localNowMinute()).slice(0, 10)
+            const prevAutoValidTill = (current.holidayEndDate || current.holidayDate) ? `${current.holidayEndDate || current.holidayDate}T23:59` : ''
+            if (next === 'Holiday') {
+              const nextHolidayDate = current.holidayDate || defaultDay
+              const shouldAutoSync = !current.validTill || current.validTill === prevAutoValidTill
+              return {
+                ...current,
+                category: next,
+                examScheduleId: '',
+                referenceNo: current.category === 'Examination' ? '' : current.referenceNo,
+                isHoliday: true,
+                holidayDate: nextHolidayDate,
+                validTill: shouldAutoSync ? `${current.holidayEndDate || nextHolidayDate}T23:59` : current.validTill,
+              }
+            }
+            const leavingHoliday = current.category === 'Holiday'
+            return {
+              ...current,
+              category: next,
+              examScheduleId: next === 'Examination' ? current.examScheduleId : '',
+              referenceNo: current.category === 'Examination' && next !== 'Examination' ? '' : current.referenceNo,
+              isHoliday: leavingHoliday ? false : current.isHoliday,
+              holidayDate: leavingHoliday ? '' : current.holidayDate,
+              holidayEndDate: leavingHoliday ? '' : current.holidayEndDate,
+              validTill: leavingHoliday && current.validTill === prevAutoValidTill ? '' : current.validTill,
+              isImportant: next === 'Important' ? true : current.isImportant,
+            }
+          })
         }}>{announcementCategories.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
         <label>Target Audience *<select value={form.targetAudience || 'ALL'} onChange={event => {
           const aud = event.target.value
@@ -688,12 +709,63 @@ function ActivityEditor({ editor, onClose, onSave, busy: saving, departments, ro
           </div>
         </div>
         <div className="meetings-full meetings-toggle-row">
-          <label className="meetings-checkbox"><input type="checkbox" checked={Boolean(form.isHoliday) || form.category === 'Holiday'} onChange={event => setForm(current => ({ ...current, isHoliday: event.target.checked, holidayDate: event.target.checked && !current.holidayDate ? (current.publishedOn || localNowMinute()).slice(0, 10) : current.holidayDate }))} /><span>Mark as Campus Holiday (highlights on Calendar)</span></label>
-          <label className="meetings-checkbox"><input type="checkbox" checked={Boolean(form.isImportant)} onChange={event => set('isImportant', event.target.checked)} /><span>Pin as Important Notice</span></label>
+          <label className="meetings-checkbox"><input type="checkbox" checked={Boolean(form.isHoliday) || form.category === 'Holiday'} onChange={event => {
+            const checked = event.target.checked
+            setForm(current => {
+              const prevAutoValidTill = (current.holidayEndDate || current.holidayDate) ? `${current.holidayEndDate || current.holidayDate}T23:59` : ''
+              if (checked) {
+                const nextHolidayDate = current.holidayDate || (current.publishedOn || localNowMinute()).slice(0, 10)
+                const shouldAutoSync = !current.validTill || current.validTill === prevAutoValidTill
+                return {
+                  ...current,
+                  isHoliday: true,
+                  holidayDate: nextHolidayDate,
+                  validTill: shouldAutoSync ? `${current.holidayEndDate || nextHolidayDate}T23:59` : current.validTill,
+                }
+              }
+              return {
+                ...current,
+                isHoliday: false,
+                category: current.category === 'Holiday' ? 'General' : current.category,
+                holidayDate: '',
+                holidayEndDate: '',
+                validTill: current.validTill === prevAutoValidTill ? '' : current.validTill,
+              }
+            })
+          }} /><span>Mark as Campus Holiday (highlights on Calendar)</span></label>
+          <label className="meetings-checkbox"><input type="checkbox" checked={Boolean(form.isImportant)} onChange={event => {
+            const checked = event.target.checked
+            setForm(current => ({ ...current, isImportant: checked, priority: checked ? 'High' : (current.priority === 'High' ? 'Medium' : current.priority) }))
+          }} /><span>Pin as Important Notice</span></label>
         </div>
         {showHolidayDates && <>
-          {field('holidayDate', 'Holiday Date *', { type: 'date', required: true })}
-          {field('holidayEndDate', 'Holiday End Date (If Multi-Day)', { type: 'date', min: form.holidayDate })}
+          <label>Holiday Date *<input type="date" required value={form.holidayDate ?? ''} onChange={event => {
+            const nextDate = event.target.value
+            setForm(current => {
+              const prevAutoValidTill = (current.holidayEndDate || current.holidayDate) ? `${current.holidayEndDate || current.holidayDate}T23:59` : ''
+              const nextEnd = current.holidayEndDate && nextDate && current.holidayEndDate < nextDate ? '' : current.holidayEndDate
+              const shouldAutoSync = !current.validTill || current.validTill === prevAutoValidTill
+              return {
+                ...current,
+                holidayDate: nextDate,
+                holidayEndDate: nextEnd,
+                validTill: shouldAutoSync && nextDate ? `${nextEnd || nextDate}T23:59` : current.validTill,
+              }
+            })
+          }} aria-invalid={Boolean(errors.holidayDate)} aria-describedby={errors.holidayDate ? 'activity-holidayDate-error' : undefined} />{errors.holidayDate && <small id="activity-holidayDate-error" role="alert">{errors.holidayDate}</small>}</label>
+          <label>Holiday End Date (If Multi-Day)<input type="date" min={form.holidayDate} value={form.holidayEndDate ?? ''} onChange={event => {
+            const nextEnd = event.target.value
+            setForm(current => {
+              const prevAutoValidTill = (current.holidayEndDate || current.holidayDate) ? `${current.holidayEndDate || current.holidayDate}T23:59` : ''
+              const shouldAutoSync = !current.validTill || current.validTill === prevAutoValidTill
+              const targetDay = nextEnd || current.holidayDate
+              return {
+                ...current,
+                holidayEndDate: nextEnd,
+                validTill: shouldAutoSync && targetDay ? `${targetDay}T23:59` : current.validTill,
+              }
+            })
+          }} aria-invalid={Boolean(errors.holidayEndDate)} aria-describedby={errors.holidayEndDate ? 'activity-holidayEndDate-error' : undefined} />{errors.holidayEndDate && <small id="activity-holidayEndDate-error" role="alert">{errors.holidayEndDate}</small>}</label>
         </>}
         {form.targetAudience === 'STUDENTS' ? <>
           <label>Course (Optional)<select value={form.courseId || ''} onChange={event => setForm(current => ({ ...current, courseId: event.target.value, branchId: '', semesterId: '' }))}><option value="">All Courses</option>{(academics?.courses || []).map(item => <option key={item.courseId || item.id} value={item.courseId || item.id}>{item.name || item.courseName}</option>)}</select></label>

@@ -22,6 +22,9 @@ foreach (var v in new[] { "6123456789", "7123456789", "8123456789", "+9198765432
     Check(Complete(mobile: v), "Valid Indian mobile");
 Check(Complete(name: " Test Employee ", email: " employee+test@example.org ", house: " 12/A "), "Trimmed required values");
 Check(EmployeeProfileCompletion.AppliesTo(["College Admin"]), "Admin uses employee rule");
+Check(EmployeeProfileCompletion.IsComplete("Test Admin", "admin@example.org", "9876543210", null, ["super_admin"]), "Super Admin can complete setup without an address");
+Check(EmployeeProfileCompletion.IsComplete("Test Admin", "admin@example.org", "9876543210", null, ["College Admin"]), "College Admin can complete setup without an address");
+Check(!EmployeeProfileCompletion.IsComplete("Test Admin", "admin@example.org", null, null, ["super_admin"]), "Super Admin still needs a valid mobile number");
 Check(EmployeeProfileCompletion.AppliesTo(["FACULTY", "STAFF"]), "Employees use employee rule");
 Check(!EmployeeProfileCompletion.AppliesTo(["Student"]), "Student rule preserved");
 Check(!EmployeeProfileCompletion.AppliesTo(["STUDENT", "FACULTY"]), "Student mixed-role behavior preserved");

@@ -44,10 +44,10 @@
 .acct-statement-cards .acct-table th:first-child{width:68%}
 .acct-statement-cards .acct-table th:nth-child(2),.acct-statement-cards .acct-table td:nth-child(2){text-align:right}
 .acct-statement-cards .acct-table tfoot th{background:var(--surface-soft);color:var(--text-primary);font-weight:800}
-.acct-statement-spacer td{height:48px;background:var(--surface)}
+.acct-statement-cards .acct-table tbody{height:100%}
 .acct-statement-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,.36fr);align-items:center;gap:14px;padding:3px 0}
 .acct-statement-summary span{gap:3px}
-@media(max-width:700px){.acct-two-col.acct-statement-cards{grid-template-columns:minmax(0,1fr)}.acct-statement-cards .acct-table{min-width:0}.acct-statement-cards .acct-table td:first-child{white-space:normal;overflow-wrap:anywhere}.acct-statement-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.acct-two-col.acct-statement-cards{grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr}.acct-statement-cards .acct-table{min-width:0}.acct-statement-cards .acct-table td:first-child{white-space:normal;overflow-wrap:anywhere}.acct-statement-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.acct-statement-summary{grid-template-columns:1fr}}
 .acct-workflow-tabs{display:flex;gap:6px;overflow:auto;margin:0 0 14px;padding:5px;border:1px solid var(--border);border-radius:10px;background:var(--surface);scrollbar-width:thin}.acct-workflow-tabs button{flex:0 0 auto;border:0;border-radius:7px;padding:9px 12px;background:transparent;color:var(--text-secondary);font:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}.acct-workflow-tabs button:hover{background:var(--surface-soft);color:var(--text-primary)}.acct-workflow-tabs button.is-active{background:#0f8f87;color:#fff;box-shadow:0 2px 5px #0b766c25}
 .acct-profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.acct-profile-grid>div{display:grid;gap:5px;padding:14px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}.acct-profile-grid small{color:var(--text-muted);font-size:10px}.acct-profile-grid strong{color:var(--text-primary);font-size:12px;overflow-wrap:anywhere}@media(max-width:720px){.acct-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
