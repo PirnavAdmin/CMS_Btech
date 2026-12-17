@@ -16,13 +16,17 @@ const render = element => renderReact(<MemoryRouter initialEntries={['/faculty/p
   <Route path="/faculty/payroll" element={element} />
   <Route path="/faculty" element={<h1>Faculty Directory</h1>} />
 </Routes></MemoryRouter>)
-beforeEach(()=>{vi.clearAllMocks();facultyPayrollApi.getAll.mockResolvedValue([{id:9,payrollId:21,employeeId:'FAC009',fullName:'Faculty One',grossSalary:null,netSalary:null,status:'Draft'},{id:10,payrollId:22,employeeId:'FAC010',fullName:'Other College',netSalary:50000}])})
+const openProcessing = () => {
+  render(<PayrollWorkspace />)
+  fireEvent.click(screen.getByRole('button', { name: 'Payroll Processing' }))
+}
+beforeEach(()=>{vi.resetAllMocks();facultyPayrollApi.getSalaryRecords.mockResolvedValue([]);facultyPayrollApi.getAll.mockResolvedValue([{id:9,payrollId:21,employeeId:'FAC009',fullName:'Faculty One',grossSalary:null,netSalary:null,status:'Draft'},{id:10,payrollId:22,employeeId:'FAC010',fullName:'Other College',netSalary:50000}])})
 afterEach(cleanup)
 test('draft approval sends the payroll revision and navigates after confirmation', async () => {
   let approve
   facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft', revisionNo: 3 }])
   facultyPayrollApi.approve.mockReturnValueOnce(new Promise(resolve => { approve = resolve }))
-  render(<PayrollWorkspace />)
+  openProcessing()
   fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
   expect(facultyPayrollApi.approve).toHaveBeenCalledExactlyOnceWith(21, 3)
   expect(screen.getByRole('button', { name: 'Approving…' }).disabled).toBe(true)
@@ -35,7 +39,7 @@ test('approval errors keep the payroll directory visible and a refresh uses the 
   facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft', revisionNo: 3 }])
     .mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Processed', revisionNo: 4 }])
   facultyPayrollApi.approve.mockRejectedValueOnce(new Error('Payroll revision conflict'))
-  render(<PayrollWorkspace />)
+  openProcessing()
   fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Payroll revision conflict')
   expect(screen.getByRole('heading', { name: 'Faculty Payroll' })).toBeTruthy()
@@ -47,7 +51,7 @@ test('approval errors keep the payroll directory visible and a refresh uses the 
 
 test('payroll details group salary amounts and distinguish missing attendance totals', async () => {
   facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', department: 'Chemistry', status: 'Draft', grossSalary: 10000, deductions: 0, netSalary: 10000 }])
-  render(<PayrollWorkspace />)
+  openProcessing()
   fireEvent.click(await screen.findByRole('button', { name: 'View payroll' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Payroll details' }))
   expect(dialog.getByRole('heading', { name: 'Salary breakdown' })).toBeTruthy()
@@ -57,25 +61,33 @@ test('payroll details group salary amounts and distinguish missing attendance to
 })
 
 test('creates a salary record for the selected college and month and refreshes the directory', async () => {
-  facultyPayrollApi.getSalaryRecords.mockResolvedValueOnce([]).mockResolvedValue([
-    { payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft' },
-  ])
+  facultyPayrollApi.getSalaryRecords.mockResolvedValue([])
   facultyPayrollApi.createSalary.mockRejectedValueOnce(new Error('Save unavailable')).mockResolvedValue({ payrollId: 21 })
   render(<PayrollWorkspace />)
-  await screen.findByText('Faculty One')
+  const sections = within(screen.getByRole('navigation', { name: 'Payroll sections' }))
+  expect(sections.getAllByRole('button').map(button => button.textContent.trim())).toEqual(['Salary Records', 'Payroll Processing', 'Payslips'])
+  expect(sections.getByRole('button', { name: 'Salary Records', pressed: true })).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Payroll month'), { target: { value: '2026-11' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Salary Records' }))
   await screen.findByText('No payroll records')
   fireEvent.click(screen.getByRole('button', { name: 'Add Salary Record' }))
   const form = within(screen.getByRole('dialog'))
   expect(form.queryByRole('option', { name: 'FAC010' })).toBeNull()
   fireEvent.change(form.getByLabelText('Faculty member'), { target: { value: '9' } })
   fireEvent.change(form.getByLabelText('Gross salary (INR)'), { target: { value: '50000' } })
-  fireEvent.change(form.getByLabelText('Deductions (INR)'), { target: { value: '1000' } })
+  const deductions = form.getByLabelText('Deductions (INR)')
+  fireEvent.change(deductions, { target: { value: '50001' } })
   fireEvent.change(form.getByLabelText('Pay date'), { target: { value: '2026-11-30' } })
+  fireEvent.click(form.getByRole('button', { name: 'Save Salary Record' }))
+  expect(form.getByText('Deductions cannot exceed gross salary.')).toBeTruthy()
+  expect(deductions.getAttribute('aria-invalid')).toBe('true')
+  expect(document.activeElement).toBe(deductions)
+  expect(facultyPayrollApi.createSalary).not.toHaveBeenCalled()
+  fireEvent.change(deductions, { target: { value: '1000' } })
+  expect(form.getByLabelText('Net salary').textContent).toBe('₹49,000.00')
   fireEvent.click(form.getByRole('button', { name: 'Save Salary Record' }))
   await form.findByText('Save unavailable')
   expect(form.getByLabelText('Gross salary (INR)').value).toBe('50000')
+  facultyPayrollApi.getSalaryRecords.mockResolvedValue([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft' }])
   fireEvent.click(form.getByRole('button', { name: 'Save Salary Record' }))
   await screen.findByText('Salary record created.')
   await screen.findByText('Faculty One')
@@ -84,7 +96,7 @@ test('creates a salary record for the selected college and month and refreshes t
   })
 })
 test('payroll uses server values and excludes other college records without invented salary',async()=>{
- render(<PayrollWorkspace/>);await screen.findByText('Faculty One');expect(screen.queryByText('Other College')).toBeNull();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(1);expect(screen.getByRole('heading',{name:'Payroll Directory'})).toBeTruthy();expect(screen.queryByRole('button',{name:/Process payroll/})).toBeNull()
+ openProcessing();await screen.findByText('Faculty One');expect(screen.queryByText('Other College')).toBeNull();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(1);expect(screen.getByRole('heading',{name:'Payroll Directory'})).toBeTruthy();expect(screen.queryByRole('button',{name:/Process payroll/})).toBeNull()
 })
 test('inline payroll filters narrow each other and clear without changing the month', async () => {
   facultyPayrollApi.getAll.mockResolvedValue([
@@ -93,7 +105,7 @@ test('inline payroll filters narrow each other and clear without changing the mo
     { payrollId: 23, employeeId: 'FAC012', fullName: 'Kiran Rao', department: 'Physics', type: 'Teaching', status: 'Hold' },
     { payrollId: 24, employeeId: 'FAC010', fullName: 'Other College', department: 'External', type: 'Teaching', status: 'Draft' },
   ])
-  render(<PayrollWorkspace />)
+  openProcessing()
   await screen.findByText('Ananya Raman')
   const toolbar = within(screen.getByRole('group', { name: 'Payroll filters' }))
   const month = toolbar.getByLabelText('Payroll month').value
@@ -124,7 +136,7 @@ test('inline payroll filters narrow each other and clear without changing the mo
 test('payroll filters stay usable while loading and when the month is empty', async () => {
   let finish
   facultyPayrollApi.getAll.mockReturnValue(new Promise(resolve => { finish = resolve }))
-  render(<PayrollWorkspace />)
+  openProcessing()
   await screen.findByText(/Loading payroll/)
   const toolbar = within(screen.getByRole('group', { name: 'Payroll filters' }))
   const search = toolbar.getByRole('searchbox', { name: 'Search payroll' })
@@ -146,10 +158,10 @@ test('payroll filters stay usable while loading and when the month is empty', as
 })
 test('failed hold retains dialog and reason; retry uses actual payroll identity',async()=>{
  facultyPayrollApi.hold.mockRejectedValueOnce(new Error('Hold denied')).mockResolvedValue({})
- render(<PayrollWorkspace/>);await screen.findByText('Faculty One');fireEvent.click(screen.getByRole('button',{name:'Place hold'}));let dialog=screen.getByRole('dialog');fireEvent.change(within(dialog).getByLabelText('Hold reason'),{target:{value:'Verify payroll'}});fireEvent.submit(within(dialog).getByRole('button',{name:'Confirm hold'}).closest('form'));await within(dialog).findByText('Hold denied');expect(within(dialog).getByLabelText('Hold reason').value).toBe('Verify payroll');fireEvent.submit(within(dialog).getByRole('button',{name:'Confirm hold'}).closest('form'));await screen.findByText('Payroll placed on hold.');expect(facultyPayrollApi.hold).toHaveBeenLastCalledWith(21,'Verify payroll')
+ openProcessing();await screen.findByText('Faculty One');fireEvent.click(screen.getByRole('button',{name:'Place hold'}));let dialog=screen.getByRole('dialog');fireEvent.change(within(dialog).getByLabelText('Hold reason'),{target:{value:'Verify payroll'}});fireEvent.submit(within(dialog).getByRole('button',{name:'Confirm hold'}).closest('form'));await within(dialog).findByText('Hold denied');expect(within(dialog).getByLabelText('Hold reason').value).toBe('Verify payroll');fireEvent.submit(within(dialog).getByRole('button',{name:'Confirm hold'}).closest('form'));await screen.findByText('Payroll placed on hold.');expect(facultyPayrollApi.hold).toHaveBeenLastCalledWith(21,'Verify payroll')
 })
 test('payroll failure provides retry without fallback records',async()=>{
- facultyPayrollApi.getAll.mockRejectedValueOnce(new Error('Payroll offline'));render(<PayrollWorkspace/>);await screen.findByRole('alert');expect(screen.queryByText('Faculty One')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Retry payroll'}));await screen.findByText('Faculty One')
+ facultyPayrollApi.getAll.mockRejectedValueOnce(new Error('Payroll offline'));openProcessing();await screen.findByRole('alert');expect(screen.queryByText('Faculty One')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Retry payroll'}));await screen.findByText('Faculty One')
 })
 
 
@@ -165,9 +177,9 @@ test('payslip release requires payment, a valid payment date and arrival of payd
 
 test('payslips exclude unpaid records and records without confirmed payment dates',async()=>{
  facultyPayrollApi.getPayslips.mockResolvedValue([{id:21,employeeId:'FAC009',fullName:'Unpaid salary',status:'Draft'},{id:22,employeeId:'FAC009',fullName:'Missing date',status:'Paid'},{id:23,employeeId:'FAC009',fullName:'Released salary',status:'Paid',paymentDate:'2020-01-01'}]);
- render(<PayrollWorkspace/>);await screen.findByText('Faculty One');fireEvent.click(screen.getByRole('button',{name:'Payslips'}));await screen.findByText('Released salary');expect(screen.queryByText('Unpaid salary')).toBeNull();expect(screen.queryByText('Missing date')).toBeNull();expect(screen.queryByRole('button',{name:'Place hold'})).toBeNull();
+ render(<PayrollWorkspace/>);fireEvent.click(screen.getByRole('button',{name:'Payslips'}));await screen.findByText('Released salary');expect(screen.queryByText('Unpaid salary')).toBeNull();expect(screen.queryByText('Missing date')).toBeNull();expect(screen.queryByRole('button',{name:'Place hold'})).toBeNull();
 });
 
 test('processing excludes directory members without a saved payroll ID',async()=>{
- facultyPayrollApi.getAll.mockResolvedValue([{id:9,employeeId:'FAC009',fullName:'Not created',status:null}]);render(<PayrollWorkspace/>);await screen.findByText('No payroll records');expect(screen.queryByText('Not created')).toBeNull();
+ facultyPayrollApi.getAll.mockResolvedValue([{id:9,employeeId:'FAC009',fullName:'Not created',status:null}]);openProcessing();await screen.findByText('No payroll records');expect(screen.queryByText('Not created')).toBeNull();
 });

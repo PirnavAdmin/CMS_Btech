@@ -1,4 +1,4 @@
-import { FiCheck, FiCreditCard, FiFileText, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiUsers } from 'react-icons/fi'
+import { FiAlertCircle, FiCheck, FiCreditCard, FiFileText, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiUsers } from 'react-icons/fi'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import DashboardLayout from '../../layouts/DashboardLayout'
@@ -32,7 +32,17 @@ export function payslipReleased(row, now = new Date()) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? new Date(String(value) + 'T00:00:00') : new Date(value)
   return Number.isFinite(date.getTime()) && date <= now
 }
-const tabs = ['Payroll Processing','Salary Records','Payslips']
+const tabs = [
+  { label: 'Salary Records', icon: FiUsers },
+  { label: 'Payroll Processing', icon: FiCreditCard },
+  { label: 'Payslips', icon: FiFileText },
+]
+const salaryFields = [
+  { name: 'grossSalary', label: 'Gross salary (INR)' },
+  { name: 'deductions', label: 'Deductions (INR)' },
+]
+const maxSalaryAmount = 9999999999.99
+const isSalaryAmount = value => /^\d+(\.\d{1,2})?$/.test(value) && Number(value) <= maxSalaryAmount
 const emptyFilters = { type: '', department: '', status: '' }
 const filterFields = [
   { key: 'type', label: 'Employee type', placeholder: 'All types' },
@@ -41,6 +51,98 @@ const filterFields = [
 ]
 const noRecords = []
 const pageSize = 10
+
+function SalaryRecordDialog({ salary, members, monthLabel, busy, error, onChange, onSave, onClose }) {
+  const facultyRef = useRef(null)
+  const [submitted, setSubmitted] = useState(false)
+  const validGross = isSalaryAmount(salary.grossSalary)
+  const validDeductions = isSalaryAmount(salary.deductions)
+  const gross = Number(salary.grossSalary)
+  const deductions = Number(salary.deductions)
+  const minimumDate = `${salary.payrollMonth}-01`
+  const errors = {}
+
+  if (!members.some(member => String(member.facultyId || member.id) === salary.facultyId)) {
+    errors.facultyId = 'Select a faculty member.'
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(salary.payDate)) errors.payDate = 'Enter a valid pay date.'
+  else if (salary.payDate < minimumDate) errors.payDate = 'Choose a date on or after the start of the payroll month.'
+  const amountError = `Enter an amount from ₹0 to ${amount(maxSalaryAmount)} with up to two decimal places.`
+  if (!validGross) errors.grossSalary = amountError
+  if (!validDeductions) errors.deductions = amountError
+  else if (validGross && deductions > gross) errors.deductions = 'Deductions cannot exceed gross salary.'
+
+  const fieldError = name => submitted && errors[name]
+  const fieldProps = name => ({
+    name,
+    required: true,
+    value: salary[name],
+    onChange,
+    'aria-invalid': fieldError(name) ? true : undefined,
+    'aria-describedby': fieldError(name) ? `salary-${name}-error` : undefined,
+  })
+  const renderError = name => fieldError(name) && <span className="payroll-salary-field-error" id={`salary-${name}-error`}>{errors[name]}</span>
+  const net = validGross && validDeductions && deductions <= gross ? gross - deductions : null
+
+  const submit = event => {
+    event.preventDefault()
+    if (busy || !members.length) return
+    const invalidField = Object.keys(errors)[0]
+    if (invalidField) {
+      setSubmitted(true)
+      event.currentTarget.elements.namedItem(invalidField)?.focus()
+      return
+    }
+    onSave()
+  }
+
+  return <ViewDialog title="Add Salary Record" subtitle={`Payroll month · ${monthLabel}`}
+    icon={FiCreditCard} className="payroll-salary-dialog" maxWidth="640px" initialFocusRef={facultyRef}
+    onClose={onClose} busy={busy} showExport={false}
+    footerContent={<div className="payroll-salary-actions">
+      <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
+      <button type="submit" form="payroll-salary-form" className="erp-btn erp-btn--primary" disabled={busy || !members.length}>
+        {!busy && <FiCheck aria-hidden="true" />}{busy ? 'Saving…' : 'Save Salary Record'}
+      </button>
+    </div>}>
+    <form id="payroll-salary-form" className="payroll-salary-form" noValidate onSubmit={submit} aria-busy={busy}>
+      <fieldset disabled={busy || !members.length} className="payroll-salary-fields">
+        <div className="payroll-salary-field">
+          <label htmlFor="salary-faculty">Faculty member</label>
+          <select id="salary-faculty" ref={facultyRef} {...fieldProps('facultyId')}>
+            <option value="" disabled>Select faculty member</option>
+            {members.map(member => {
+              const id = member.facultyId || member.id
+              const name = member.fullName || member.facultyName
+              const code = member.facultyCode || member.employeeId
+              return <option key={id} value={id}>{name && code ? `${name} (${code})` : name || code || id}</option>
+            })}
+          </select>
+          {renderError('facultyId')}
+        </div>
+        <div className="payroll-salary-field">
+          <label htmlFor="salary-pay-date">Pay date</label>
+          <input id="salary-pay-date" type="date" min={minimumDate} {...fieldProps('payDate')} />
+          {renderError('payDate')}
+        </div>
+        {salaryFields.map(({ name, label }) => <div className="payroll-salary-field" key={name}>
+          <label htmlFor={`salary-${name}`}>{label}</label>
+          <div className="payroll-salary-amount">
+            <span aria-hidden="true">₹</span>
+            <input id={`salary-${name}`} type="text" inputMode="decimal" placeholder="0.00" {...fieldProps(name)} />
+          </div>
+          {renderError(name)}
+        </div>)}
+      </fieldset>
+      {!members.length && <p className="payroll-salary-message"><FiAlertCircle aria-hidden="true" />No active faculty members are available for this college.</p>}
+      <div className="payroll-salary-preview">
+        <div><label htmlFor="salary-net">Net salary</label><span>Gross salary less deductions</span></div>
+        <output id="salary-net" htmlFor="salary-grossSalary salary-deductions" aria-live="off">{net === null ? '—' : amount(net)}</output>
+      </div>
+      {error && <p className="payroll-salary-message payroll-salary-message--error" role="alert"><FiAlertCircle aria-hidden="true" />{error}</p>}
+    </form>
+  </ViewDialog>
+}
 
 function PayrollDetailFields({ fields }) {
   return <dl className="payroll-detail-fields">
@@ -96,7 +198,7 @@ function PayrollDetailsDialog({ record, month, onClose }) {
 export default function PayrollWorkspace() {
   const { selectedCollegeId, scopeRecords, activeDepartments = [] } = useAcademic(), { canAction } = useScreenAccess()
   const navigate = useNavigate()
-  const [tab,setTab] = useState(tabs[0]), [month,setMonth] = useState(monthNow)
+  const [tab,setTab] = useState('Salary Records'), [month,setMonth] = useState(monthNow)
   const [records,setRecords] = useState([]), [loading,setLoading] = useState(false), [error,setError] = useState('')
   const [loadedScope, setLoadedScope] = useState('')
   const [members,setMembers] = useState([]), [salary,setSalary] = useState(null), [salaryError,setSalaryError] = useState('')
@@ -112,6 +214,7 @@ export default function PayrollWorkspace() {
   const directoryError = loadedScope === scope ? error : ''
   const ready = Boolean(selectedCollegeId && !directoryLoading && !directoryError)
   const isSalary = tab === 'Salary Records'
+  const isProcessing = tab === 'Payroll Processing'
   const isPayslips = tab === 'Payslips'
   const canHold = canAction('/faculty/payroll','edit')
   const canCreate = canAction('/faculty/payroll','create')
@@ -131,12 +234,12 @@ export default function PayrollWorkspace() {
       if (version !== generation.current) return
       setMembers(scopedMembers.filter(isRecordActive))
       setRecords(scoped
-        .filter(row => tab !== 'Payroll Processing' || row.payrollId != null)
+        .filter(row => !isProcessing || row.payrollId != null)
         .filter(row => tab !== 'Payslips' || payslipReleased(row))
-        .map(row => ({...row, payrollRecordId:tab === 'Payroll Processing' ? row.payrollId : row.payrollId ?? row.id})))
+        .map(row => ({...row, payrollRecordId:isProcessing ? row.payrollId : row.payrollId ?? row.id})))
     } catch (failure) { if (version === generation.current) setError(failure.message || 'Payroll could not be loaded.') }
     finally { if (version === generation.current) setLoading(false) }
-  }, [scope, selectedCollegeId, scopeRecords, month, tab])
+  }, [scope, selectedCollegeId, scopeRecords, month, tab, isProcessing])
   useEffect(() => {
     let active = true
     queueMicrotask(() => { if (active) load() })
@@ -181,19 +284,11 @@ export default function PayrollWorkspace() {
     const { name, value } = event.target
     setSalary(current => ({ ...current, [name]: value }))
   }
-  const saveSalary = async event => {
-    event.preventDefault()
+  const saveSalary = async () => {
     if (!creatingSalary || lock.current) return
     const facultyId = Number(salary.facultyId)
     const grossSalary = Number(salary.grossSalary)
     const deductions = Number(salary.deductions)
-    if (!members.some(member => Number(member.facultyId || member.id) === facultyId) ||
-        !salary.payDate || salary.payDate < `${month}-01` ||
-        [salary.grossSalary, salary.deductions].some(value => !/^\d+(\.\d{1,2})?$/.test(value) || Number(value) > 9999999999.99) ||
-        deductions > grossSalary) {
-      setSalaryError('Select a faculty member and enter a valid payday and amounts. Deductions cannot exceed gross salary.')
-      return
-    }
     lock.current = true
     setBusy(true)
     setSalaryError('')
@@ -229,7 +324,7 @@ export default function PayrollWorkspace() {
     finally { lock.current=false;setBusy(false) }
   }
   const approvePayroll = async row => {
-    if (!canHold || !ready || tab !== tabs[0] || statusKey(row) !== 'draft' || !row.payrollRecordId || lock.current) return
+    if (!canHold || !ready || !isProcessing || statusKey(row) !== 'draft' || !row.payrollRecordId || lock.current) return
     const revisionNo = Number(row.revisionNo)
     if (!Number.isInteger(revisionNo) || revisionNo < 1) {
       setApprovalError('Refresh payroll to load the record revision before approving.')
@@ -269,16 +364,15 @@ export default function PayrollWorkspace() {
     <PageHeader title="Faculty Payroll" compactSummary={summary} />
     <section className="payroll-directory" aria-labelledby="payroll-directory-title">
       <nav className="payroll-navigation" aria-label="Payroll sections">
-        {tabs.map((value, index) => {
-          const Icon = [FiCreditCard, FiUsers, FiFileText][index]
-          return <button key={value} type="button" aria-pressed={tab === value} onClick={() => changeTab(value)}>
-            <Icon aria-hidden="true" />{value}
+        {tabs.map(({ label, icon: Icon }) => (
+          <button key={label} type="button" aria-pressed={tab === label} onClick={() => changeTab(label)}>
+            <Icon aria-hidden="true" />{label}
           </button>
-        })}
+        ))}
       </nav>
       <header className="payroll-directory-heading">
         <div>
-          <h2 id="payroll-directory-title">{tab === 'Payroll Processing' ? 'Payroll Directory' : tab}</h2>
+          <h2 id="payroll-directory-title">{isProcessing ? 'Payroll Directory' : tab}</h2>
           <p className="payroll-directory-count" role="status">
             {monthLabel}{ready && ` · ${rows.length}${hasFilters ? ` of ${scopedRecords.length}` : ''} ${rows.length === 1 && !hasFilters ? 'record' : 'records'}`}
           </p>
@@ -352,10 +446,10 @@ export default function PayrollWorkspace() {
                 <td><StatusBadge value={display(row.status)} tone={row.status ? undefined : 'unknown'} /></td>
                 <td><div className="payroll-row-actions">
                   <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
-                  {tab === tabs[0] && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
+                  {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
                     <FiCheck aria-hidden="true" /> {approvingId === row.payrollRecordId ? 'Approving…' : 'Approve'}
                   </button>}
-                  {tab === 'Payroll Processing' && canHold && row.payrollRecordId && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
+                  {isProcessing && canHold && row.payrollRecordId && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
                 </div></td>
               </tr>)}</tbody>
             </table>
@@ -371,23 +465,8 @@ export default function PayrollWorkspace() {
             : canCreate && !isPayslips && !isSalary && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => changeTab('Salary Records')}>Go to Salary Records</button>}
         </div>}
     </section>
-    {creatingSalary && <ViewDialog title="Add Salary Record" subtitle={month} onClose={() => setSalary(null)} busy={busy} showExport={false} hideFooter>
-      <form className="payroll-hold-form payroll-salary-form" onSubmit={saveSalary}>
-        <label>Faculty member<select name="facultyId" required value={salary.facultyId} onChange={changeSalary}>
-          <option value="">Select faculty member</option>
-          {members.map(member => <option key={member.facultyId || member.id} value={member.facultyId || member.id}>{member.fullName || member.facultyName || member.facultyCode}{member.fullName && member.facultyCode ? ` (${member.facultyCode})` : ''}</option>)}
-        </select></label>
-        {!members.length && <p>No faculty members found for this college.</p>}
-        <label>Gross salary (INR)<input name="grossSalary" type="number" required min="0" max="9999999999.99" step="0.01" value={salary.grossSalary} onChange={changeSalary} /></label>
-        <label>Deductions (INR)<input name="deductions" type="number" required min="0" max="9999999999.99" step="0.01" value={salary.deductions} onChange={changeSalary} /></label>
-        <label>Pay date<input name="payDate" type="date" required min={`${month}-01`} value={salary.payDate} onChange={changeSalary} /></label>
-        {salaryError && <p role="alert">{salaryError}</p>}
-        <div className="payroll-row-actions">
-          <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => setSalary(null)}>Cancel</button>
-          <button type="submit" className="erp-btn erp-btn--primary" disabled={busy || !members.length}>{busy ? 'Saving…' : 'Save Salary Record'}</button>
-        </div>
-      </form>
-    </ViewDialog>}
+    {creatingSalary && <SalaryRecordDialog salary={salary} members={members} monthLabel={monthLabel}
+      busy={busy} error={salaryError} onChange={changeSalary} onSave={saveSalary} onClose={() => setSalary(null)} />}
     {selected && <PayrollDetailsDialog record={selected} month={month} onClose={() => setSelected(null)} />}
     {hold && <ViewDialog title="Place payroll on hold" onClose={()=>setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event=>setReason(event.target.value)} /></label>{holdError && <p role="alert">{holdError}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={()=>setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy}>{busy?'Saving…':'Confirm hold'}</button></div></form></ViewDialog>}
   </main></DashboardLayout>
