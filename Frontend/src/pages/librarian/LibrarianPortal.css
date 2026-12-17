@@ -1243,6 +1243,50 @@
 .librarian-faculty-directory-table th:nth-child(4) { width: 12%; }
 .librarian-faculty-directory-table th:nth-child(5) { width: 18%; }
 .librarian-faculty-directory-table .librarian-faculty-actions { flex-wrap: wrap; }
+/* Keep the reconciliation and borrower directories inside their content panel. */
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table { width: 100%; min-width: 0; overflow-x: hidden; }
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th,
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table td { padding-inline: clamp(4px, .65vw, 10px); overflow-wrap: anywhere; }
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(1) { width: 19% !important; }
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(2) { width: 12% !important; }
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(3) { width: 13% !important; }
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(4),
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(5),
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(6),
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(7) { width: 9% !important; }
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(8) { width: 8% !important; }
+#root .librarian-records-page .librarian-stock-desktop-table .librarian-local-table th:nth-child(9) { width: 8% !important; }
+#root .librarian-shell .librarian-student-directory-table,
+#root .librarian-shell .librarian-faculty-directory-table { min-width: 0; overflow-x: hidden; }
+#root .librarian-shell .librarian-student-directory-table table,
+#root .librarian-shell .librarian-faculty-directory-table table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(1) { width: 24% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(2) { width: 18% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(3) { width: 10% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(4) { width: 17% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(5) { width: 12% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(6) { width: 19% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(1),
+#root .librarian-shell .librarian-student-directory-table td:nth-child(1) { width: 15% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(2),
+#root .librarian-shell .librarian-student-directory-table td:nth-child(2) { width: 13% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(3),
+#root .librarian-shell .librarian-student-directory-table td:nth-child(3) { width: 15% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(4),
+#root .librarian-shell .librarian-student-directory-table td:nth-child(4) { width: 8% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(5),
+#root .librarian-shell .librarian-student-directory-table td:nth-child(5) { width: 11% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(6),
+#root .librarian-shell .librarian-student-directory-table td:nth-child(6) { width: 13% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(7),
+#root .librarian-shell .librarian-student-directory-table td:nth-child(7) { width: 7% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(8),
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) { width: 18% !important; }
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) { display: table-cell; white-space: nowrap; }
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > button,
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > select { width: auto; min-width: 0; }
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > button.librarian-icon-button { width: 32px; min-width: 32px; padding: 6px; }
 @media (max-width: 640px) {
   #root .librarian-shell .portal-workspace { padding: 10px 10px 16px; }
   .librarian-toolbar__search-row { align-items: stretch; }
@@ -1658,4 +1702,29 @@
 @media (max-width: 640px) {
   #root .librarian-shell .portal-workspace > .app-breadcrumb { flex-wrap: wrap; }
 }
+
+/* Final directory sizing wins over legacy fixed-width table rules above. */
+#root .librarian-shell .librarian-stock-desktop-table .librarian-local-table table,
+#root .librarian-shell .librarian-student-directory-table table,
+#root .librarian-shell .librarian-faculty-directory-table table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
+#root .librarian-shell .librarian-stock-desktop-table .librarian-local-table { width: 100%; min-width: 0; overflow-x: hidden; }
+#root .librarian-shell .librarian-student-directory-table,
+#root .librarian-shell .librarian-faculty-directory-table { min-width: 0; overflow-x: hidden; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(1), #root .librarian-shell .librarian-student-directory-table td:nth-child(1) { width: 15% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(2), #root .librarian-shell .librarian-student-directory-table td:nth-child(2) { width: 13% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(3), #root .librarian-shell .librarian-student-directory-table td:nth-child(3) { width: 15% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(4), #root .librarian-shell .librarian-student-directory-table td:nth-child(4) { width: 8% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(5), #root .librarian-shell .librarian-student-directory-table td:nth-child(5) { width: 11% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(6), #root .librarian-shell .librarian-student-directory-table td:nth-child(6) { width: 13% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(7), #root .librarian-shell .librarian-student-directory-table td:nth-child(7) { width: 7% !important; }
+#root .librarian-shell .librarian-student-directory-table th:nth-child(8), #root .librarian-shell .librarian-student-directory-table td:nth-child(8) { width: 18% !important; }
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > button,
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > select { width: auto; min-width: 0; }
+#root .librarian-shell .librarian-student-directory-table td:nth-child(8) > button.librarian-icon-button { width: 32px; min-width: 32px; padding: 6px; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(1) { width: 24% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(2) { width: 18% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(3) { width: 10% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(4) { width: 17% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(5) { width: 12% !important; }
+#root .librarian-shell .librarian-faculty-directory-table th:nth-child(6) { width: 19% !important; }
 
