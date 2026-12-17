@@ -4,7 +4,7 @@ import { useAcademic } from '../../context/AcademicContext.jsx'
 import { announcementsApi } from '../../api/apiEndpoints.js'
 import { list } from '../../services/scopedModulesService.js'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiDollarSign, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiRepeat, FiSearch, FiSettings, FiSliders, FiTag, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
+import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiDollarSign, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiRepeat, FiSearch, FiSettings, FiSliders, FiTag, FiUser, FiUserCheck, FiUsers, FiX, FiCreditCard } from 'react-icons/fi'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../auth/auth.js'
 import ThemeColorPicker from '../../components/ThemeColorPicker.jsx'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
@@ -21,6 +21,7 @@ const groups = [
   { label: 'Inventory', items: [['inventory', 'Inventory', FiLayers], ['stock-verification', 'Stock Verification', FiCheckSquare]] },
   { label: 'Account', items: [['notifications', 'Notifications', FiBell], ['settings', 'Library Settings', FiSliders], ['profile', 'My Profile', FiUserCheck]] },
   { label: 'My workday', items: [['daily-attendance', 'Daily Attendance', FiCalendar]] },
+  { label: 'My employment', items: [['my-payroll', 'Salary & Payslips', FiCreditCard]] },
   { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiBarChart2]] },
 ]
 const librarianIconModules = {
@@ -29,6 +30,7 @@ const librarianIconModules = {
   'faculty-accounts': 'workspace_faculty', 'pending-fines': 'fee_management', 'paid-fines': 'workspace_student_fees',
   'fine-rules': 'academic_settings', inventory: 'workspace_academic_structure', 'stock-verification': 'workspace_certificates',
   'daily-attendance': 'workspace_attendance', notifications: 'workspace_administration', settings: 'librarian_settings',
+  'my-payroll': 'fee_management',
   profile: 'librarian_profile', reports: 'results',
 }
 const librarianGroupIcons = {
