@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiAward, FiBarChart2, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiPrinter, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi'
+import { FiAward, FiBarChart2, FiCheckCircle, FiDownload, FiEye, FiFileText, FiInfo, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi'
 import { academicYearApi, profileApi, studentExaminationApi } from '../../api/apiEndpoints'
 import { downloadStudentGradeReport } from './studentGradeReportPdf'
 import './student-grades-reports.css'
@@ -94,9 +94,6 @@ function ResultDetails({ result, exam, onClose, onDownload, download }) {
     <footer>
       <span>Internal and external marks are not shown separately.</span>
       <div className="sgr-report-actions">
-        <button type="button" className="sgr-button" onClick={() => window.dispatchEvent(new Event('student-result-print'))}>
-          <FiPrinter aria-hidden="true" /> Print
-        </button>
         <DownloadReportButton result={result} download={download} onDownload={onDownload} />
       </div>
     </footer>
@@ -119,7 +116,6 @@ export default function StudentGradesReports() {
   const [type, setType] = useState('')
   const [filters, setFilters] = useState({ query: '', year: '', semester: '', type: '' })
   const [selected, setSelected] = useState(null)
-  const [printRequested, setPrintRequested] = useState(false)
   const downloadInProgress = useRef(false)
   const [download, setDownload] = useState({ examId: null, error: '' })
 
@@ -153,18 +149,6 @@ export default function StudentGradesReports() {
     }).catch(error => { if (active) setState({ loading: false, profile: null, results: [], error: error.message || 'Unable to load published results.' }) })
     return () => { active = false }
   }, [retry])
-
-  useEffect(() => {
-    if (!selected || !printRequested) return undefined
-    const timer = window.setTimeout(() => { window.print(); setPrintRequested(false) }, 120)
-    return () => window.clearTimeout(timer)
-  }, [selected, printRequested])
-
-  useEffect(() => {
-    const print = () => setPrintRequested(true)
-    window.addEventListener('student-result-print', print)
-    return () => window.removeEventListener('student-result-print', print)
-  }, [])
 
   const years = options(state.results, 'academicYearName')
   const semesters = options(state.results, 'semesterName')
@@ -237,13 +221,10 @@ export default function StudentGradesReports() {
         </section>
       ) : <>
         {tab === 'reports' && <section className="sgr-chart"><div className="sgr-chart-title"><div><h2>Performance overview</h2><p>Percentage for each published examination</p></div></div>{filtered.length ? <div className="sgr-bars" role="img" aria-label="Published result percentages"><div className="sgr-axis"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>{filtered.slice().reverse().map(result => { const pct = Math.max(0, Math.min(100, number(result.percentage) || 0)); return <div className="sgr-bar-column" key={result.examId}><span>{fmt(pct)}%</span><div className="sgr-bar-track"><i style={{ height: `${pct}%` }} /></div><small>{text(result.exam?.examName || result.exam?.name || `Exam ${result.examId}`)}</small></div> })}</div> : <p className="sgr-empty">No results match these filters.</p>}</section>}
-        <section className="sgr-table-card"><header><div><h2>{tab === 'subject' ? 'Subject-wise Marks' : tab === 'semester' ? 'Semester-wise Marks' : 'Published Grade Reports'}</h2><p>{tab === 'subject' ? 'Published marks by subject' : 'Only published examination results are shown'}</p></div><button className="sgr-button" onClick={() => { if (filtered[0]) { setSelected(filtered[0]); setPrintRequested(true) } }}><FiPrinter /> Print</button></header><div className="sgr-table-wrap"><table><thead>{tab === 'subject' ? <tr><th>Subject</th><th>Code</th><th>Examination</th><th>Academic Year</th><th>Semester</th><th>Internal</th><th>External</th><th>Total</th><th>Maximum</th><th>Grade</th><th>Action</th></tr> : <tr><th>Academic Year</th><th>Semester</th><th>Examination</th><th>Result Date</th><th>Total Marks</th><th>Obtained</th><th>Percentage</th><th>Grade</th><th>Status</th><th>Action</th></tr>}</thead><tbody>{tab === 'subject' ? subjects.map((subject, index) => <tr key={`${subject.examId}-${subject.subjectId}-${index}`}><td>{text(subject.subjectName)}</td><td>{text(subject.subjectCode)}</td><td>{text(subject.exam?.examName || subject.exam?.name || `Exam ${subject.examId}`)}</td><td>{text(subject.exam?.academicYearName)}</td><td>{text(subject.exam?.semesterName)}</td><td>—</td><td>—</td><td>{subject.isAbsent ? 'Absent' : fmt(subject.marksObtained)}</td><td>{fmt(subject.maximumMarks)}</td><td>{text(subject.grade)}</td><td><button className="sgr-button sgr-button--small" onClick={() => setSelected(state.results.find(result => String(result.examId) === String(subject.examId)))}><FiEye /> View</button></td></tr>) : reportRows.map(result => <tr key={result.examId}><td>{text(result.exam?.academicYearName)}</td><td>{text(result.exam?.semesterName)}</td><td>{text(result.exam?.examName || result.exam?.name || `Exam ${result.examId}`)}</td><td>{formatResultDate(result.publishedAt)}</td><td>{fmt(result.totalMaximumMarks)}</td><td>{fmt(result.totalMarksObtained)}</td><td>{number(result.percentage) == null ? '—' : `${fmt(result.percentage)}%`}</td><td>{text(result.overallGrade)}</td><td><Status value={result.resultStatus} /></td><td><button className="sgr-button sgr-button--small" onClick={() => setSelected(result)}><FiEye /> View</button></td></tr>)}</tbody></table></div><footer>Showing {tab === 'subject' ? subjects.length : reportRows.length} published {tab === 'subject' ? 'subject records' : 'results'}</footer></section>
+        <section className="sgr-table-card"><header><div><h2>{tab === 'subject' ? 'Subject-wise Marks' : tab === 'semester' ? 'Semester-wise Marks' : 'Published Grade Reports'}</h2><p>{tab === 'subject' ? 'Published marks by subject' : 'Only published examination results are shown'}</p></div></header><div className="sgr-table-wrap"><table><thead>{tab === 'subject' ? <tr><th>Subject</th><th>Code</th><th>Examination</th><th>Academic Year</th><th>Semester</th><th>Internal</th><th>External</th><th>Total</th><th>Maximum</th><th>Grade</th><th>Action</th></tr> : <tr><th>Academic Year</th><th>Semester</th><th>Examination</th><th>Result Date</th><th>Total Marks</th><th>Obtained</th><th>Percentage</th><th>Grade</th><th>Status</th><th>Action</th></tr>}</thead><tbody>{tab === 'subject' ? subjects.map((subject, index) => <tr key={`${subject.examId}-${subject.subjectId}-${index}`}><td>{text(subject.subjectName)}</td><td>{text(subject.subjectCode)}</td><td>{text(subject.exam?.examName || subject.exam?.name || `Exam ${subject.examId}`)}</td><td>{text(subject.exam?.academicYearName)}</td><td>{text(subject.exam?.semesterName)}</td><td>—</td><td>—</td><td>{subject.isAbsent ? 'Absent' : fmt(subject.marksObtained)}</td><td>{fmt(subject.maximumMarks)}</td><td>{text(subject.grade)}</td><td><button className="sgr-button sgr-button--small" onClick={() => setSelected(state.results.find(result => String(result.examId) === String(subject.examId)))}><FiEye /> View</button></td></tr>) : reportRows.map(result => <tr key={result.examId}><td>{text(result.exam?.academicYearName)}</td><td>{text(result.exam?.semesterName)}</td><td>{text(result.exam?.examName || result.exam?.name || `Exam ${result.examId}`)}</td><td>{formatResultDate(result.publishedAt)}</td><td>{fmt(result.totalMaximumMarks)}</td><td>{fmt(result.totalMarksObtained)}</td><td>{number(result.percentage) == null ? '—' : `${fmt(result.percentage)}%`}</td><td>{text(result.overallGrade)}</td><td><Status value={result.resultStatus} /></td><td><button className="sgr-button sgr-button--small" onClick={() => setSelected(result)}><FiEye /> View</button></td></tr>)}</tbody></table></div><footer>Showing {tab === 'subject' ? subjects.length : reportRows.length} published {tab === 'subject' ? 'subject records' : 'results'}</footer></section>
       </>}
       <aside className="sgr-note"><FiInfo /><div><strong>Important Information</strong><ul><li>Only examination results published for your student account are displayed.</li><li>Result dates reflect publication. Internal and external marks are not shown separately.</li><li>Contact the examination office if a published record appears incorrect.</li></ul></div></aside>
     </>}
-    <ResultDetails result={selected} exam={selected?.exam} download={download} onDownload={downloadReport} onClose={() => {
-      setSelected(null)
-      setPrintRequested(false)
-    }} />
+    <ResultDetails result={selected} exam={selected?.exam} download={download} onDownload={downloadReport} onClose={() => setSelected(null)} />
   </main>
 }
