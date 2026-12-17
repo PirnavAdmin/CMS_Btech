@@ -1555,6 +1555,7 @@ function Login() {
 
   // OTP Flow States: 'login' | 'request_otp' | 'verify_otp' | 'success'
   const [viewMode, setViewMode] = useState('login')
+  const [landing, setLanding] = useState(null)
   const [otpContact, setOtpContact] = useState('')
   const [contactError, setContactError] = useToastState('', 'error')
   const [otpContactTouched, setOtpContactTouched] = useState(false)
@@ -1671,16 +1672,25 @@ function Login() {
     }
   }
 
+  useEffect(() => {
+    let mounted = true
+    apiEndpointsImports_publicLandingApi.get().then(data => { if (mounted && data) setLanding(data) }).catch(() => {})
+    return () => { mounted = false }
+  }, [])
+
+  const collegeName = landing?.collegeName || 'Pirnav Engineering College'
+  const productName = landing?.product?.name || 'College Management System'
+
   return (
     <main className="admin-login pirnav-login">
-      <section className="login-intro pirnav-login__campus" aria-label="Pirnav Engineering College digital campus">
-        <img className="pirnav-login__campus-image" src={campusHero} alt="Pirnav Engineering College campus" />
+      <section className="login-intro pirnav-login__campus" aria-label={`${collegeName} digital campus`}>
+        <img className="pirnav-login__campus-image" src={campusHero} alt={`${collegeName} campus`} />
         <div className="pirnav-login__campus-shade" />
         <div className="login-intro__pattern" aria-hidden="true" />
         <div className="login-intro__content">
-          <header className="brand"><span className="brand__mark"><FiBookOpen /></span><span className="brand__name"><strong>Pirnav Engineering College</strong><small>Digital Campus Management Portal</small></span></header>
-          <div className="intro-copy"><p className="eyebrow">Connected Academic Experience</p><h1>Welcome to Pirnav Engineering College</h1><p>A connected digital campus for academics, communication, examinations and college services.</p><div className="pirnav-campus-cards"><article><FiCalendar /><span><small>Academic Calendar</small><strong>View your academic calendar</strong></span></article><article><FiBell /><span><small>Campus Announcements</small><strong>Campus news and notices</strong></span></article><article><FiFileText /><span><small>Examinations</small><strong>Schedules and services online</strong></span></article></div></div>
-          <p className="copyright">Pirnav Engineering College <span>|</span> College Management System</p>
+          <header className="brand"><span className="brand__mark"><FiBookOpen /></span><span className="brand__name"><strong>{collegeName}</strong><small>Digital Campus Management Portal</small></span></header>
+          <div className="intro-copy"><p className="eyebrow">Connected Academic Experience</p><h1>Welcome to {collegeName}</h1><p>A connected digital campus for academics, communication, examinations and college services.</p><div className="pirnav-campus-cards"><article><FiCalendar /><span><small>Academic Calendar</small><strong>View your academic calendar</strong></span></article><article><FiBell /><span><small>Campus Announcements</small><strong>Campus news and notices</strong></span></article><article><FiFileText /><span><small>Examinations</small><strong>Schedules and services online</strong></span></article></div></div>
+          <p className="copyright">{collegeName} <span>|</span> {productName}</p>
         </div>
       </section>
 
@@ -1691,7 +1701,7 @@ function Login() {
         </div>
         {viewMode === 'login' && (
           <form className="login-form" onSubmit={handleSubmit} noValidate>
-            <div className="pirnav-form-brand"><span><FiBookOpen /></span><div><strong>Pirnav Engineering College</strong><small>Digital Campus Management Portal</small></div></div>
+            <div className="pirnav-form-brand"><span><FiBookOpen /></span><div><strong>{collegeName}</strong><small>Digital Campus Management Portal</small></div></div>
             <header>
               <p className="pirnav-greeting"><span className="pirnav-greeting-initial">{greetingParts[0][0]}</span>{greetingParts[0].slice(1)} <span className="pirnav-greeting-initial">{greetingParts[1][0]}</span>{greetingParts[1].slice(1)} <span className="pirnav-greeting-icon">{greetingIcon}</span></p>
               <h2 id="login-title">Welcome back</h2>
@@ -1773,7 +1783,7 @@ function Login() {
             <button className="sign-in-button" type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
               {isSubmitting ? 'Signing in...' : 'Login to Digital Campus'}
             </button>
-            <p className="access-note">© {new Date().getFullYear()} Pirnav Engineering College. All rights reserved.</p>
+            <p className="access-note">© {new Date().getFullYear()} {collegeName}. All rights reserved.</p>
           </form>
         )}
 
