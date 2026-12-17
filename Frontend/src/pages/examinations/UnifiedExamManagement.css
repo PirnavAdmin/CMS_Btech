@@ -174,9 +174,9 @@
 .uem-primary:focus-visible, .uem-secondary:focus-visible, .uem-icon-button:focus-visible, .uem-add-subject:focus-visible { outline: 3px solid var(--brand-soft); outline-offset: 2px; }
 .uem-primary:disabled, .uem-secondary:disabled { cursor: not-allowed; opacity: .55; box-shadow: none; }
 .uem-status { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 99px; background: var(--surface-soft); color: var(--text-muted); font-size: .7rem; font-weight: 750; white-space: nowrap; }
-.uem-status--active, .uem-status.fully-allocated { background: var(--success-soft); color: var(--success); }
+.uem-status--active, .uem-status.room-allocated { background: var(--success-soft); color: var(--success); }
 .uem-status--draft, .uem-status.not-allocated { background: var(--surface-soft); color: var(--text-muted); }
-.uem-status.partially-allocated { background: var(--warning-soft); color: var(--warning); }
+.uem-status.unavailable { background: var(--warning-soft); color: var(--warning); }
 .uem-alert, .uem-success, .uem-note { padding: 11px 14px; border-radius: 9px; font-size: .83rem; line-height: 1.5; }
 .uem-alert { margin: 0; border: 1px solid var(--danger-border); background: var(--danger-soft); color: var(--danger); }
 .uem-success { margin: 0; border: 1px solid var(--success-border); background: var(--success-soft); color: var(--success); }
