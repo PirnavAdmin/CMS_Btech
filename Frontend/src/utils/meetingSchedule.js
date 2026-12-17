@@ -18,6 +18,9 @@ export function validateActivity(form, kind) {
     if (form.holidayDate && form.holidayEndDate && form.holidayEndDate < form.holidayDate) {
       errors.holidayEndDate = 'Holiday end date must be on or after holiday date.'
     }
+    if (isHoliday && form.holidayDate && form.validTill && form.validTill.slice(0, 10) < form.holidayDate) {
+      errors.validTill = 'Valid till cannot be earlier than the holiday date.'
+    }
     return errors
   }
   if (!form.start || !Number.isFinite(new Date(form.start).getTime())) errors.start = 'Select a start date and time.'
