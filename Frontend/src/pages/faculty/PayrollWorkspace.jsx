@@ -350,6 +350,21 @@ export default function PayrollWorkspace() {
       setBusy(false)
     }
   }
+  const confirmPayment = async row => {
+    if (!canHold || !ready || !isProcessing || statusKey(row) !== 'processed' || !row.payrollRecordId || lock.current) return
+    const paymentReference = window.prompt('Enter payment reference:', '')?.trim()
+    if (!paymentReference) return
+    const revisionNo = Number(row.revisionNo)
+    if (!Number.isInteger(revisionNo) || revisionNo < 1) { setApprovalError('Refresh payroll to load the record revision before confirming payment.'); return }
+    lock.current = true; setBusy(true); setApprovingId(row.payrollRecordId); setApprovalError('')
+    try {
+      const paid = await facultyPayrollApi.confirmPayment(row.payrollRecordId, revisionNo, paymentReference)
+      if (statusKey(paid) !== 'paid') throw new Error('The server could not confirm payment. Refresh payroll to check the current status.')
+      showSuccess('Payment confirmed.')
+      await load()
+    } catch (failure) { setApprovalError(failure.message || 'Payment confirmation failed.') }
+    finally { lock.current = false; setApprovingId(null); setBusy(false) }
+  }
   const changeTab = next => {
     if (next === tab) return
     clearFilters(); setNotice(''); setTab(next)
@@ -449,6 +464,7 @@ export default function PayrollWorkspace() {
                   {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
                     <FiCheck aria-hidden="true" /> {approvingId === row.payrollRecordId ? 'Approving…' : 'Approve'}
                   </button>}
+                  {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'processed' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => confirmPayment(row)}><FiCheck aria-hidden="true" /> Confirm Payment</button>}
                   {isProcessing && canHold && row.payrollRecordId && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
                 </div></td>
               </tr>)}</tbody>
