@@ -12,7 +12,7 @@ import Sidebar from '../components/Sidebar'
 import ThemeColorPicker from '../components/ThemeColorPicker'
 import ModulePageTransition from '../components/ModulePageTransition.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
-import AcademicContextSelect from '../components/AcademicContextSelect'
+import { HeaderInstitutionSelectors } from '../components/AcademicContextSelect'
 import HeaderAcademicYear from '../components/HeaderAcademicYear'
 import HeaderNotifications from '../components/HeaderNotifications'
 import { feeBreadcrumbs } from '../utils/feeNavigation'
@@ -202,7 +202,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
     '/department-management': 'Departments', '/semester-management': 'Semesters', '/section-management': 'Sections',
     '/student-management/admissions': 'Student Admissions',
     '/student-management/profiles': 'Student Profiles', '/student-management/promotions': 'Student Promotions',
-  })[pathname] || (pathname.startsWith('/settings/number-series/') ? 'Number Series Configuration' : pathname.startsWith('/settings/number-series') ? 'ID & Number Series' : pathname.startsWith('/settings/') ? 'Settings Configuration' : pathname.startsWith('/semester-management') ? 'Semesters' : pathname.startsWith('/section-management') ? 'Sections' : pathname.startsWith('/student-management/admissions') ? 'Student Admissions' : pathname.startsWith('/student-management/profiles') ? 'Student Profiles' : pathname.startsWith('/student-management/promotions') ? 'Student Promotions' : pathname.startsWith('/faculty/') ? pathname.startsWith('/faculty/attendance') ? 'Faculty Attendance' : 'Faculty Management' : pathname.startsWith('/courses') ? 'Courses' : pathname.startsWith('/branches') ? 'Branches' : 'Digital Campus'))
+  })[pathname] || (pathname === '/settings/branding' ? 'Portal & Sidebar Branding' : pathname.startsWith('/settings/number-series/') ? 'Number Series Configuration' : pathname.startsWith('/settings/number-series') ? 'ID & Number Series' : pathname.startsWith('/settings/') ? 'Settings Configuration' : pathname.startsWith('/semester-management') ? 'Semesters' : pathname.startsWith('/section-management') ? 'Sections' : pathname.startsWith('/student-management/admissions') ? 'Student Admissions' : pathname.startsWith('/student-management/profiles') ? 'Student Profiles' : pathname.startsWith('/student-management/promotions') ? 'Student Promotions' : pathname.startsWith('/faculty/') ? pathname.startsWith('/faculty/attendance') ? 'Faculty Attendance' : 'Faculty Management' : pathname.startsWith('/courses') ? 'Courses' : pathname.startsWith('/branches') ? 'Branches' : 'Digital Campus'))
   const breadcrumbSection = platformPage ? 'Platform' : pathname === '/library' ? 'Campus Services' : ['/user-access', '/roles-designations', '/demo-requests', '/subscriptions'].includes(pathname) ? 'Platform' : isMarksWorkspace ? 'Exams & Results' : (userRole === 'admin' && adminWorkspaceForModule(findModuleForPath(pathname)?.id)?.label) || (['My Profile', 'Settings'].includes(pageName) ? 'Account' : pageName === 'Overview' ? 'Digital Campus' : pageName.startsWith('Student ') ? 'Student Management' : pageName.startsWith('Faculty ') ? 'Faculty' : 'Academic Configuration')
   const financeBreadcrumbs = feeBreadcrumbs(pathname)?.map(crumb => ({ ...crumb, label: ({ 'Fee Structures': 'Fee Plans', 'Student Accounts': 'Student Fees', 'Create Fee Structure': 'Create Fee Plan', 'Edit Fee Structure': 'Edit Fee Plan', 'Structure Details': 'Fee Plan Details' })[crumb.label] || crumb.label }))
 
@@ -414,10 +414,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
 
           <div className="dashboard-header__actions">
           {showAdminHeaderContext && <div className="dashboard-header__academic-context" data-no-print>
-            <div className="dashboard-header__context-selectors" role="group" aria-label="Institution and campus">
-              <AcademicContextSelect kind="college" compact />
-              <AcademicContextSelect kind="campus" compact />
-            </div>
+            <HeaderInstitutionSelectors />
             <HeaderAcademicYear />
           </div>}
           <HeaderNotifications />

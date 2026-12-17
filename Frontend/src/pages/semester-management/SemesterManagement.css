@@ -1,15 +1,80 @@
+.semester-management {
+  --semester-accent: #3574df;
+  --semester-accent-text: color-mix(in srgb, var(--semester-accent) 42%, var(--text-primary));
+  --semester-outline: color-mix(in srgb, var(--semester-accent) 48%, var(--border));
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  container: semester-management / inline-size;
+}
+.semester-management [data-schedule-tone] {
+  --schedule-ink: color-mix(in srgb, var(--schedule-accent) 42%, var(--text-primary));
+  --schedule-edge: color-mix(in srgb, var(--schedule-accent) 35%, var(--border));
+  --schedule-tint: color-mix(in srgb, var(--schedule-accent) 12%, var(--surface));
+}
+.semester-management [data-schedule-tone="all"] { --schedule-accent: var(--semester-accent); }
+.semester-management [data-schedule-tone="active"] { --schedule-accent: #198b70; }
+.semester-management [data-schedule-tone="upcoming"] { --schedule-accent: #be7a1c; }
+.semester-management [data-schedule-tone="completed"] { --schedule-accent: #7854d1; }
+.semester-management [data-schedule-tone="unscheduled"] { --schedule-accent: #bb4c76; }
+.semester-management > .semester-heading {
+  margin: 0;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--semester-outline);
+  border-radius: 12px;
+  background: linear-gradient(112deg, color-mix(in srgb, var(--semester-accent) 19%, var(--surface)), var(--surface) 76%);
+}
+.semester-heading .erp-page-header__title { display: flex; align-items: center; gap: 9px; font-size: clamp(17px, 2.3cqi, 25px); line-height: 1.2; }
+.semester-heading__icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: color-mix(in srgb, var(--semester-accent) 22%, var(--surface)); color: var(--semester-accent-text); font-size: 19px; }
+.semester-heading .erp-btn { border-color: var(--semester-outline); color: var(--semester-accent-text); }
+.semester-overview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.semester-overview button {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: 2px 8px;
+  padding: 8px 24px 8px 10px;
+  border: 1px solid var(--schedule-edge);
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--schedule-tint), var(--surface));
+  color: var(--schedule-ink);
+  text-align: start;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 650;
+  cursor: pointer;
+}
+.semester-overview button:hover, .semester-overview button[aria-pressed="true"] { border-color: var(--schedule-accent); background: color-mix(in srgb, var(--schedule-accent) 19%, var(--surface)); }
+.semester-overview button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--schedule-accent); }
+.semester-overview button strong { grid-column: 2; font-size: 20px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.semester-overview__icon { display: grid; place-items: center; grid-row: span 2; width: 30px; height: 30px; border-radius: 7px; background: color-mix(in srgb, var(--schedule-accent) 23%, var(--surface)); color: var(--schedule-ink); font-size: 15px; }
+.semester-overview__selection { position: absolute; inset-block-start: 7px; inset-inline-end: 7px; width: 13px; height: 13px; color: var(--schedule-ink); }
 .semester-directory {
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--semester-accent) 20%, var(--border));
   border-radius: 10px;
   background: var(--surface);
   overflow: hidden;
 }
 .semester-filters {
-  display: grid;
-  grid-template-columns: minmax(240px, 2fr) repeat(3, minmax(135px, 1fr));
-  gap: 10px;
-  padding: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 7px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--semester-accent) 4%, var(--surface));
 }
+.semester-filters > label { flex: 1 1 132px; }
+.semester-filters > label:first-child { flex: 2 1 240px; }
+.semester-search-field { position: relative; display: block; }
+.semester-search-field svg { position: absolute; top: 50%; inset-inline-start: 9px; transform: translateY(-50%); color: var(--semester-accent-text); pointer-events: none; }
+.semester-filters .semester-search-field input { padding-inline-start: 30px; }
 .semester-filters label, .semester-date-form label {
   display: grid;
   gap: 4px;
@@ -18,6 +83,7 @@
   font-weight: 600;
 }
 .semester-filters input, .semester-filters select, .semester-date-form input {
+  box-sizing: border-box;
   width: 100%;
   min-height: 36px;
   padding: 6px 10px;
@@ -26,17 +92,40 @@
   color: var(--text-primary);
   background: var(--surface);
 }
-.semester-note { margin: 0; padding: 6px 12px 12px; font-size: .85rem; color: var(--text-secondary); }
-.semester-table-scroll { overflow-x: auto; }
-.semester-directory table { width: 100%; border-collapse: collapse; font-size: .85rem; text-align: left; }
-.semester-directory th, .semester-directory td { padding: 8px 12px; border-top: 1px solid var(--border); white-space: nowrap; }
-.semester-directory thead { background: var(--surface-alt, var(--surface)); }
+.semester-filters .semester-clear { min-height: 36px; white-space: nowrap; }
+.semester-note { margin: 0; padding: 20px 12px; text-align: center; font-size: .85rem; color: var(--text-secondary); }
+.semester-table-scroll { overflow: auto; max-height: min(56dvh, 620px); overscroll-behavior: contain; }
+.semester-overview button:focus-visible, .semester-table-scroll:focus-visible { outline: 2px solid var(--semester-accent-text); outline-offset: -2px; }
+.semester-directory table { width: 100%; min-width: 940px; border-collapse: separate; border-spacing: 0; font-size: .84rem; text-align: start; }
+.semester-directory th, .semester-directory td { padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.semester-directory :is(th, td):not(:nth-child(2), :nth-child(3)) { white-space: nowrap; }
+.semester-directory tbody tr { --row-surface: var(--surface); }
+.semester-directory tbody tr:nth-child(even) { --row-surface: color-mix(in srgb, var(--semester-accent) 3%, var(--surface)); }
+.semester-directory tbody tr:is(:hover,:focus-within) { --row-surface: color-mix(in srgb, var(--schedule-accent) 9%, var(--surface)); }
+.semester-directory tbody :is(th, td) { background: var(--row-surface); }
+.semester-directory tbody th[scope="row"] { box-shadow: inset 3px 0 var(--schedule-edge); }
+.semester-directory thead th { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--semester-accent) 11%, var(--surface)); color: var(--semester-accent-text); font-size: 11px; }
+.semester-directory :is(th,td):last-child { position: sticky; inset-inline-end: 0; text-align: end; box-shadow: -1px 0 var(--border); }
+.semester-directory td:last-child { z-index: 1; }
+.semester-directory thead th:last-child { z-index: 3; }
+.semester-directory time { font-variant-numeric: tabular-nums; }
+.semester-directory .semester-status { background: var(--schedule-tint); color: var(--schedule-ink); }
 .semester-directory .erp-btn { min-height: 30px; padding: 4px 9px; font-size: .8rem; }
-.semester-status { display: inline-block; border: 1px solid var(--border); border-radius: 20px; padding: 2px 8px; }
-.semester-success { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 12px 0; padding: 8px 11px; border: 1px solid color-mix(in srgb, var(--primary, #6c5874) 22%, white); border-radius: 8px; background: color-mix(in srgb, var(--primary, #6c5874) 7%, white); color: var(--text-primary, #302b35); font-size: .84rem; }
-.semester-success button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 1.1rem; line-height: 1; }
-.semester-form-error { color: #a12d3a; font-size: .85rem; }
+.semester-directory tbody .erp-btn { border-color: var(--schedule-edge); color: var(--schedule-ink); }
+.semester-directory tbody .erp-btn:hover { background: var(--schedule-tint); border-color: var(--schedule-accent); }
+.semester-directory .semester-clear { min-height: 36px; }
+.semester-directory__footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 7px 10px; font-size: 12px; color: var(--text-secondary); }
+.semester-directory__footer .table-pagination { padding: 0; margin: 0; }
+.semester-success { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 10px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--success) 10%, var(--surface)); color: var(--text-primary); font-size: .84rem; }
+.semester-success button { display: grid; place-items: center; min-width: 30px; min-height: 30px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.semester-form-error { color: var(--danger); font-size: .85rem; }
 .semester-date-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .semester-date-form p { grid-column: 1 / -1; margin: 0; }
-@media (max-width: 850px) { .semester-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 500px) { .semester-filters, .semester-date-form { grid-template-columns: minmax(0, 1fr); } }
+@container semester-management (max-width: 680px) { .semester-overview { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container semester-management (max-width: 425px) {
+  .semester-heading__icon { width: 30px; height: 30px; font-size: 15px; }
+  .semester-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .semester-overview > button:first-child { grid-column: 1 / -1; }
+  .semester-table-scroll { max-height: min(60dvh, 530px); }
+}
+@media (max-width: 500px) { .semester-date-form { grid-template-columns: minmax(0, 1fr); } }

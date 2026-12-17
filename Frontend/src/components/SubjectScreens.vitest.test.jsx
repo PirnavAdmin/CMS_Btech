@@ -49,6 +49,27 @@ test('subject list opens details above the directory and cancels cleanly', async
   expect(within(dialog).getByText('Academic Mapping')).toBeTruthy()
   fireEvent(dialog, new Event('cancel', { cancelable: true })); expect(screen.queryByRole('dialog')).toBeNull()
 })
+test('the directory shows academic year and semester in the same column', async () => {
+  subjectService.getSubjects.mockResolvedValue([
+    { ...subject, semesterName: 'Semester 1', semesterNumber: 1 },
+    { ...subject, id: '6', subjectCode: 'UN10', subjectName: 'Unmapped Subject', semesterId: '42' },
+  ])
+  mount()
+  const table = within(await screen.findByRole('table', { name: 'Subjects' }))
+  const header = table.getByRole('columnheader', { name: 'Academic Year & Semester' })
+  const subjectRow = table.getByRole('rowheader', { name: /Programming/ }).closest('tr')
+  const academicTerm = within(subjectRow.cells[header.cellIndex])
+
+  expect(await academicTerm.findByText('2026-2027')).toBeTruthy()
+  expect(academicTerm.getByText('Semester 1')).toBeTruthy()
+  expect(academicTerm.getByText('1st Year')).toBeTruthy()
+  expect(table.queryByRole('columnheader', { name: 'Semester' })).toBeNull()
+  expect(within(subjectRow).getByRole('button', { name: 'View CS101' })).toBeTruthy()
+  const unmappedRow = table.getByRole('rowheader', { name: /Unmapped Subject/ }).closest('tr')
+  const unmappedTerm = within(unmappedRow.cells[header.cellIndex])
+  expect(unmappedTerm.getByText('Semester unavailable')).toBeTruthy()
+  expect(unmappedTerm.queryByText(/Year$/)).toBeNull()
+})
 test('add subject validates mapping before leaving the first step and retains the directory', async () => {
   mount(); fireEvent.click(await screen.findByRole('button', { name: 'Add Subject' }))
   const dialog = await screen.findByRole('dialog', { name: 'Add Subject' })
@@ -125,8 +146,8 @@ test('subject creation preserves engineering fields and uses the existing create
 
 test('common subject editor creates one master and maps selected active branches using the authenticated college scope', async () => {
   academicService.getBranches.mockResolvedValue([
-    { id: '3', collegeId: 7, courseId: '2', name: 'CSE', status: 'Active' },
-    { id: '9', collegeId: 7, courseId: '2', name: 'ECE', status: 'Active' },
+    { id: '3', collegeId: 7, courseId: '2', departmentId: '8', departmentName: 'Engineering', name: 'CSE', status: 'Active' },
+    { id: '9', collegeId: 7, courseId: '2', departmentId: '8', departmentName: 'Engineering', name: 'ECE', status: 'Active' },
   ])
   academicService.getSemesters.mockResolvedValue([
     { id: '4', collegeId: 7, courseId: '2', branchId: '3', academicYearId: '1', name: 'Semester 1', semesterNumber: 1 },
@@ -137,20 +158,14 @@ test('common subject editor creates one master and maps selected active branches
   const dialog = await screen.findByRole('dialog', { name: 'Add Common Subject' })
   const form = within(dialog)
 
-  await waitFor(() => expect(form.getByLabelText('Program').options.length).toBeGreaterThan(1))
+  await waitFor(() => expect(form.getByLabelText('Course').options.length).toBeGreaterThan(1))
+  fireEvent.change(form.getByLabelText('Course'), { target: { value: '2' } })
+  fireEvent.click(form.getByRole('button', { name: /Continue/ }))
   await waitFor(() => expect(form.getByLabelText('Common Teaching Department').options.length).toBeGreaterThan(1))
+  await waitFor(() => expect(form.getByLabelText('Department').options.length).toBeGreaterThan(1))
   fireEvent.change(form.getByLabelText('Common Teaching Department'), { target: { value: '25' } })
-  fireEvent.change(form.getByLabelText('Program'), { target: { value: '2' } })
-  await waitFor(() => expect(form.getByLabelText('CSE').checked).toBe(true))
-  expect(form.getByLabelText('ECE').checked).toBe(true)
-  expect(form.getByText('2 selected')).toBeTruthy()
+  fireEvent.change(form.getByLabelText('Department'), { target: { value: '8' } })
   expect(form.getByLabelText('Regulation').disabled).toBe(true)
-
-  fireEvent.click(form.getByRole('radio', { name: 'Selected Branches / Degree Groups' }))
-  fireEvent.click(form.getByRole('button', { name: 'Clear All' }))
-  fireEvent.click(form.getByLabelText('CSE'))
-  expect(form.getByText('1 selected')).toBeTruthy()
-  await waitFor(() => expect(Array.from(form.getByLabelText('Semester').options).some(option => option.value === '4')).toBe(true))
   fireEvent.change(form.getByLabelText('Semester'), { target: { value: '4' } })
   fireEvent.click(form.getByRole('button', { name: /Continue/ }))
 
@@ -159,7 +174,16 @@ test('common subject editor creates one master and maps selected active branches
   fireEvent.change(form.getByLabelText('Credits'), { target: { value: '4' } })
   fireEvent.click(form.getByRole('button', { name: /Continue/ }))
 
-  expect(form.getByText('One subject master will be created and mapped to 1 applicable branch/group semester.')).toBeTruthy()
+  await waitFor(() => expect(form.getByLabelText('CSE').checked).toBe(true))
+  expect(form.getByLabelText('ECE').checked).toBe(true)
+  expect(form.getByText('2 selected')).toBeTruthy()
+  fireEvent.click(form.getByRole('radio', { name: 'Selected Branches' }))
+  fireEvent.click(form.getByRole('button', { name: 'Clear All' }))
+  fireEvent.click(form.getByLabelText('CSE'))
+  expect(form.getByText('1 selected')).toBeTruthy()
+  fireEvent.click(form.getByRole('button', { name: /Continue/ }))
+
+  expect(form.getByText(/One subject master will be created and mapped to 1 applicable branches\./)).toBeTruthy()
   fireEvent.click(form.getByRole('button', { name: 'Create Common Subject' }))
   await waitFor(() => expect(subjectService.createCommonSubject).toHaveBeenCalledWith(expect.objectContaining({
     collegeId: 7, academicYearId: 1, teachingDepartmentId: 25, courseId: 2, semesterNumber: 1, semesterIds: [4], subjectCode: 'COM101', subjectName: 'Common Programming',
@@ -168,12 +192,14 @@ test('common subject editor creates one master and maps selected active branches
   expect(await screen.queryByRole('dialog')).toBeNull()
 })
 
-test('subject directory shows and filters common subjects with branch details', async () => {
+test('the directory shows both subject mappings and filters with the simplified toolbar', async () => {
   const common = {
     ...subject,
     id: '12',
     subjectCode: 'COM101',
     subjectName: 'Common Foundations',
+    subjectType: 'Practical',
+    status: 'Inactive',
     isCommonSubject: true,
     applicableBranches: [
       { branchId: '3', branchName: 'CSE' },
@@ -181,6 +207,14 @@ test('subject directory shows and filters common subjects with branch details', 
     ],
     applicableBranchCount: 2,
   }
+  academicService.getAcademicYears.mockResolvedValueOnce([
+    { id: '1', name: '2026-2027', status: 'Active' },
+    { id: '9', name: '2027-2028', status: 'Upcoming' },
+  ])
+  academicService.getBranches.mockResolvedValueOnce([
+    { id: '3', courseId: '2', name: 'CSE', departmentId: '31', departmentName: 'Computing' },
+    { id: '9', courseId: '2', name: 'ECE', departmentId: '32', departmentName: 'Electronics' },
+  ])
   subjectService.getSubjects.mockResolvedValue([subject, common])
   mount()
   expect(await screen.findByRole('button', { name: 'View COM101' })).toBeTruthy()
@@ -190,9 +224,23 @@ test('subject directory shows and filters common subjects with branch details', 
   expect(screen.getAllByTitle('CSE, ECE').length).toBeGreaterThan(0)
 
   fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
-  fireEvent.change(screen.getByLabelText('Applicability'), { target: { value: 'common' } })
+  const toolbar = within(screen.getByRole('group', { name: 'Subject directory filters' }))
+  expect(toolbar.queryByLabelText('Applicability')).toBeNull()
+  expect(toolbar.queryByLabelText('Elective Classification')).toBeNull()
+  expect(toolbar.queryByLabelText('Status')).toBeNull()
+  expect(screen.queryByText('Selected filters')).toBeNull()
+  expect(toolbar.getByRole('option', { name: '2026-2027' })).toBeTruthy()
+  expect(toolbar.queryByRole('option', { name: '2027-2028' })).toBeNull()
+  fireEvent.change(toolbar.getByLabelText('Course'), { target: { value: '2' } })
+  await toolbar.findByRole('option', { name: 'Computing' })
+  fireEvent.change(toolbar.getByLabelText('Department'), { target: { value: '31' } })
+  expect(toolbar.getByRole('option', { name: 'CSE' })).toBeTruthy()
+  expect(toolbar.queryByRole('option', { name: 'ECE' })).toBeNull()
+  fireEvent.change(toolbar.getByLabelText('Subject Type'), { target: { value: 'Practical' } })
   expect(screen.getByRole('button', { name: 'View COM101' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'View CS101' })).toBeNull()
+  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
+  expect(screen.getByRole('button', { name: 'View CS101' })).toBeTruthy()
 })
 
 test('common subject applicability can remove an unused branch mapping while keeping one master', async () => {

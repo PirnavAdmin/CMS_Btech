@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, test, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react'
 import { FacultyDailyAttendance } from '../pages/faculty/FacultyManagement'
 import facultyService from '../services/facultyService'
 import { facultyLeaveApi } from '../api/apiEndpoints'
@@ -60,6 +60,28 @@ test('missing marks stay unmarked and pending checkout is labeled', async () => 
   mount()
   await screen.findAllByText('Not checked out', { selector: 'td' })
   expect(screen.getByText('Not Marked', { selector: 'span.fm-monitor-status' })).toBeTruthy()
+})
+
+test('status shortcuts filter the register and export, and period navigation respects today', async () => {
+  mount()
+  await screen.findByText('9:12 AM')
+  const next = screen.getByRole('button', { name: 'Next period' })
+  expect(next.disabled).toBe(true)
+  const present = screen.getByRole('button', { name: 'Filter by Present' })
+  fireEvent.click(present)
+  expect(present.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByLabelText('Attendance export').textContent).not.toContain('Staff One')
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Present filter' }))
+  expect(screen.getByLabelText('Attendance export').textContent).toContain('Staff One')
+
+  const previous = new Date(date + 'T00:00:00')
+  previous.setDate(previous.getDate() - 1)
+  fireEvent.click(screen.getByRole('button', { name: 'Previous period' }))
+  await waitFor(() => expect(facultyService.getDailyAttendance).toHaveBeenLastCalledWith({ date: localAttendanceDate(previous) }))
+  expect(next.disabled).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+  await waitFor(() => expect(facultyService.getDailyAttendance).toHaveBeenLastCalledWith({ date }))
+  expect(next.disabled).toBe(true)
 })
 
 test('category updates roster, available departments, summary and export', async () => {

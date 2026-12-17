@@ -165,3 +165,36 @@
   .librarian-attendance__summary article strong { font-size: 21px; }
   .librarian-attendance__leave-notice { gap: 8px; margin: 10px 14px; padding: 9px 11px; }
 }
+
+/* Use the same compact summary strip as the library record screens. */
+.librarian-attendance__intro .librarian-attendance__summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: none;
+}
+.librarian-attendance__intro .librarian-attendance__summary article {
+  min-width: 0; min-height: 46px; gap: 2px; padding: 5px 8px;
+  border: 0; border-right: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none;
+}
+.librarian-attendance__intro .librarian-attendance__summary article:last-child { border-right: 0; }
+.librarian-attendance__intro .librarian-attendance__summary article span { font-size: 9px; line-height: 1.15; }
+.librarian-attendance__intro .librarian-attendance__summary article strong { font-size: 16px; line-height: 1.1; }
+.librarian-attendance__intro .librarian-attendance__summary article small { font-size: 9px; line-height: 1.1; }
+@media (max-width: 850px) {
+  .librarian-attendance__intro .librarian-attendance__summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .librarian-attendance__intro .librarian-attendance__summary article:nth-child(2) { border-right: 0; }
+  .librarian-attendance__intro .librarian-attendance__summary article:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
+}
+
+/* Keep the page title and compact monthly totals aligned without forcing a full-width second row. */
+#root .librarian-shell .librarian-attendance__intro {
+  grid-template-columns: minmax(220px, .72fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 14px;
+}
+#root .librarian-shell .librarian-attendance__intro > .erp-page-header { grid-column: 1; width: 100%; align-items: flex-start; }
+#root .librarian-shell .librarian-attendance__intro > .librarian-attendance__summary { grid-column: 2; width: 100%; }
+@media (max-width: 1100px) {
+  #root .librarian-shell .librarian-attendance__intro { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 8px; }
+  #root .librarian-shell .librarian-attendance__intro > .erp-page-header,
+  #root .librarian-shell .librarian-attendance__intro > .librarian-attendance__summary { grid-column: 1; }
+}

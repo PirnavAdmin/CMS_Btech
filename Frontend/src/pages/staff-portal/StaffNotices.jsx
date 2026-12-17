@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FiAlertTriangle, FiBell, FiCalendar, FiCheck, FiClock, FiMail, FiPaperclip, FiSearch, FiShield, FiStar, FiTool, FiUser, FiX } from 'react-icons/fi'
+import { FiAlertTriangle, FiBell, FiCalendar, FiCheck, FiClock, FiMail, FiPaperclip, FiRefreshCw, FiSearch, FiShield, FiStar, FiTool, FiUser, FiX } from 'react-icons/fi'
 import { announcementsApi } from '../../api/apiEndpoints'
+import AnnouncementPdfDownload from '../../components/AnnouncementPdfDownload'
 import { getAccessToken } from '../../auth/auth'
 import './staff-notices.css'
 
@@ -38,6 +39,8 @@ const mapNotice = row => {
     holidaySpan,
     referenceNo: row.referenceNo || '',
     attachment: row.referenceNo ? `Circular ${row.referenceNo}` : '',
+    pdfAttachment: row.pdfAttachment,
+    collegeId: row.collegeId,
     summary: String(row.description || '').slice(0, 180),
     body: row.description || '',
     pinned: Boolean(row.isImportant),
@@ -65,6 +68,7 @@ export default function StaffNotices() {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(null)
   const [toast, setToast] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
 
   const showToast = (m) => { setToast(m); setTimeout(() => setToast(''), 2600) }
 
@@ -99,8 +103,17 @@ export default function StaffNotices() {
       }
     }
     load()
-    return () => { active = false }
-  }, [])
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') load()
+    }
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      active = false
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
+  }, [refreshKey])
 
   const categories = useMemo(() => ['All', ...new Set(notices.map(n => n.category).filter(Boolean))], [notices])
 
@@ -157,6 +170,7 @@ export default function StaffNotices() {
           <button type="button" className="nt-link" onClick={markAll} disabled={stats.unread === 0}><FiCheck /> Mark all read</button>
         </div>
         <div className="nt-filters">
+          <button type="button" className="nt-refresh" onClick={() => setRefreshKey(value => value + 1)} disabled={loading} aria-label="Refresh notices" title="Refresh notices"><FiRefreshCw className={loading ? 'nt-refreshing' : ''} /> Refresh</button>
           <label className="nt-search"><FiSearch aria-hidden="true" /><input placeholder="Search notices or circular no." aria-label="Search notices" value={q} onChange={(e) => setQ(e.target.value)} /></label>
           <select aria-label="Category filter" value={category} onChange={(e) => setCategory(e.target.value)}>{categories.map((c) => <option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}</select>
           <select aria-label="Priority filter" value={priority} onChange={(e) => setPriority(e.target.value)}><option value="All">All priorities</option><option>High</option><option>Normal</option><option>Info</option></select>
@@ -197,6 +211,7 @@ export default function StaffNotices() {
             <div className="nt-meta"><span><FiUser /> {open.author}</span><span><FiCalendar /> Published {open.date}</span><span>{open.audience}</span>{open.holidaySpan && <span>{open.holidaySpan}</span>}</div>
             <p className="nt-body">{open.body}</p>
             {open.attachment && <p className="nt-file-info"><FiPaperclip /> {open.attachment}</p>}
+            <AnnouncementPdfDownload id={open.id} collegeId={open.collegeId} file={open.pdfAttachment} />
             <div className="nt-actions"><button type="button" onClick={() => setOpen(null)}>Close</button></div>
           </div>
         </div>

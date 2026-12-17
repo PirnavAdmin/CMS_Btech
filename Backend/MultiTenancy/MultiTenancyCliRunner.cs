@@ -9,6 +9,7 @@ public static class MultiTenancyCliRunner
         "--initialize-master",
         "--inspect-tenancy",
         "--provision-tenant",
+        "--deploy-tenant-schema",
         "--sync-tenant-schemas",
         "--migrate-all-tenants",
         "--migrate-shared-to-tenants",
@@ -23,6 +24,23 @@ public static class MultiTenancyCliRunner
     {
         using var scope = rootServices.CreateScope();
         var sp = scope.ServiceProvider;
+
+        if (HasFlag(args, "--deploy-tenant-schema"))
+        {
+            try
+            {
+                var deploymentArgs = SingleTenantSchemaDeploymentRules.ParseArguments(args);
+                var deployment = await sp.GetRequiredService<TenantSchemaDeploymentService>().DeploySingleTenantAsync(
+                    deploymentArgs.CollegeId, deploymentArgs.ScriptPaths, deploymentArgs.DryRun);
+                Console.WriteLine(JsonSerializer.Serialize(deployment, new JsonSerializerOptions { WriteIndented = true }));
+                return deployment.Success ? 0 : 1;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FileNotFoundException or DirectoryNotFoundException)
+            {
+                Console.Error.WriteLine($"Single-tenant schema deployment rejected: {ex.Message}");
+                return 1;
+            }
+        }
 
         if (HasFlag(args, "--initialize-master"))
         {

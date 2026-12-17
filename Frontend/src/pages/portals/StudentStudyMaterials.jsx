@@ -10,7 +10,7 @@ const tabs = [
   { id: 'ebooks', label: 'E-Books', icon: FiFileText },
   { id: 'reference', label: 'Reference Materials', icon: FiCalendar },
 ]
-const columns = ['#', 'Subject', 'Subject Code', 'Material Title', 'Material Type', 'Description', 'Uploaded By', 'Upload Date', 'File Format', 'Action']
+const columns = ['Subject', 'Subject Code', 'Material Title', 'Material Type', 'Description', 'Uploaded By', 'Upload Date', 'File Format', 'Action']
 const filterOptions = [
   ['academicYear', 'Academic year', 'Academic Year'],
   ['semester', 'Semester', 'Semester'],
@@ -124,7 +124,6 @@ export default function StudentStudyMaterials() {
           </select>
         </label>
       })}
-      <button className="ssm-search-button" type="submit" disabled={!current?.rows}><FiSearch aria-hidden="true" /> Search</button>
       <button className="ssm-clear-button" type="reset" disabled={!current?.rows}>Clear</button>
     </form>
 
@@ -137,9 +136,9 @@ export default function StudentStudyMaterials() {
 
     {downloadError && <p role="alert">{downloadError}</p>}
     <section className="ssm-panel" role="tabpanel" aria-label={activeTab.label}>
-      <div className="ssm-table-scroll"><table><thead><tr>{columns.map(column => <th key={column}>{column}</th>)}</tr></thead>
-        <tbody>{visible.length ? visible.map((row, index) => <tr key={row.materialId}>
-          <td>{offset + index + 1}</td><td>{row.subjectName}</td><td>{row.subjectCode}</td><td>{row.title}</td>
+      <div className="ssm-table-scroll"><table className="ssm-materials-table"><thead><tr>{columns.map(column => <th key={column}>{column}</th>)}</tr></thead>
+        <tbody>{visible.length ? visible.map(row => <tr key={row.materialId}>
+          <td>{row.subjectName}</td><td>{row.subjectCode}</td><td>{row.title}</td>
           <td>{row.type}</td><td>{row.description || '—'}</td><td>{row.uploadedBy}</td><td>{row.uploadedAt}</td><td>{row.format || '—'}</td>
           <td><button className="ssm-clear-button" type="button" onClick={() => download(row)} disabled={downloading !== null}><FiDownload aria-hidden="true" /> {downloading === row.materialId ? 'Downloading…' : 'Download'}</button></td>
         </tr>) : <tr><td colSpan={columns.length}>

@@ -583,6 +583,27 @@
       "kind": "screen-or-redirect"
     },
     {
+      "moduleId": "inventory",
+      "moduleName": "Inventory Management",
+      "route": "/inventory/*",
+      "component": "InventoryManagement",
+      "componentFile": "src/pages/inventory/InventoryManagement.jsx",
+      "source": "src/App.jsx:247",
+      "permission": "inventory",
+      "roles": [
+        "admin"
+      ],
+      "guard": "PortalRoute → ProtectedRoute → ScreenPermissionBoundary",
+      "scope": "college",
+      "dependencies": [
+        "college"
+      ],
+      "icon": "boxes",
+      "uiPattern": "List / Workspace",
+      "redirect": null,
+      "kind": "screen-or-redirect"
+    },
+    {
       "moduleId": "results",
       "moduleName": "Grades & Results",
       "route": "/results",

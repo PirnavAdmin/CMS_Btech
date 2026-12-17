@@ -21,8 +21,21 @@ const row={id:41,sessionId:41,collegeId:7,academicYearId:1,courseId:2,branchId:3
 beforeEach(()=>{vi.clearAllMocks();fixture.edit=true;fixture.role='admin';fixture.year='1';attendanceService.getSessions.mockResolvedValue([row]);attendanceService.getSessionStudents.mockResolvedValue([{studentId:11,name:'Asha',status:'Present'},{studentId:12,name:'Bina',status:'Absent'}]);attendanceService.getStudentsForAttendance.mockResolvedValue([])})
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
 const mount=(path='/student-management/attendance')=>render(<MemoryRouter initialEntries={[path]}><Attendance/></MemoryRouter>)
-test('student register loads real scope, filters dates/status and exports the same matching rows',async()=>{
- mount();await screen.findByRole('button',{name:'View session details'});expect(attendanceService.getSessions).toHaveBeenCalledWith({collegeId:'7',academicYearId:'1'});fireEvent.click(screen.getByRole('button',{name:/Filters/}));fireEvent.change(screen.getByLabelText('Attendance from date'),{target:{value:'2026-11-06'}});expect(screen.queryByRole('button',{name:'View session details'})).toBeNull();expect(screen.getByLabelText('Attendance Register export').textContent).toBe('[]');fireEvent.change(screen.getByLabelText('Attendance from date'),{target:{value:'2026-11-01'}});fireEvent.change(screen.getByLabelText('Session status'),{target:{value:'OPEN'}});expect(screen.queryByRole('button',{name:'View session details'})).toBeNull()
+test('student register shows all dates and filters the table and export by session status', async () => {
+ attendanceService.getSessions.mockResolvedValue([row, { ...row, id: 42, sessionId: 42, date: '2026-11-06', sessionStatus: 'OPEN' }])
+ mount()
+ await screen.findAllByRole('button', { name: 'View session details' })
+ expect(attendanceService.getSessions).toHaveBeenCalledWith({ collegeId: '7', academicYearId: '1' })
+ fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+ const filters = screen.getByRole('group', { name: 'Attendance filters' })
+ expect(filters.querySelector('input[type="date"]')).toBeNull()
+ expect(screen.getAllByRole('button', { name: 'View session details' })).toHaveLength(2)
+ fireEvent.change(within(filters).getByLabelText('Session status'), { target: { value: 'OPEN' } })
+ expect(screen.getAllByRole('button', { name: 'View session details' })).toHaveLength(1)
+ const exported = () => JSON.parse(screen.getByLabelText('Attendance Register export').textContent)
+ expect(exported().map(session => session.date)).toEqual(['2026-11-06'])
+ fireEvent.click(within(filters).getByRole('button', { name: 'Clear Filters' }))
+ expect(exported()).toHaveLength(2)
 })
 test('student attendance read errors clear stale rows and offer retry',async()=>{
  attendanceService.getSessions.mockRejectedValueOnce(Error('Attendance offline')).mockResolvedValue([row]);mount();await screen.findByText('Attendance offline');expect(screen.queryByRole('button',{name:'View session details'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Retry attendance'}));await screen.findByRole('button',{name:'View session details'})
@@ -96,6 +109,32 @@ test('keeps unsaved marks when a session change or close is canceled', async () 
  expect(screen.queryByRole('dialog', { name: 'Record Student Attendance' })).toBeNull()
  expect(document.body.style.overflow).toBe('')
  expect(attendanceService.recordAttendance).not.toHaveBeenCalled()
+})
+
+test('marks missing students in a completed session while preserving saved marks', async () => {
+ const date = row.date
+ attendanceService.getSessions.mockResolvedValue([{ ...row, facultyId: 9 }])
+ attendanceService.getSessionStudents.mockResolvedValue([
+  { studentId: 11, attendanceDetailId: 50, name: 'Asha', status: 'Present' },
+  { studentId: 12, name: 'Bina', status: 'Unmarked' },
+ ])
+ attendanceService.recordAttendance.mockResolvedValue({ attendanceSessionId: 41 })
+ mount('/student-management/attendance/take')
+ const editor = within(await screen.findByRole('dialog', { name: 'Record Student Attendance' }))
+ for (const [name, value] of [['branch','3'], ['semester','4'], ['section','5'], ['subject','6'], ['faculty','9']]) {
+  fireEvent.change(editor.getByLabelText('Attendance ' + name), { target: { value } })
+ }
+ fireEvent.change(editor.getByLabelText(/^Session Date/), { target: { value: date } })
+ const missing = within(await editor.findByRole('radiogroup', { name: 'Bina' }))
+ expect(editor.queryByRole('radiogroup', { name: 'Asha' })).toBeNull()
+ fireEvent.click(missing.getByRole('radio', { name: 'Absent' }))
+ fireEvent.click(editor.getByRole('button', { name: 'Save Attendance' }))
+ const review = within(await screen.findByRole('dialog', { name: 'Review Attendance' }))
+ fireEvent.click(review.getByRole('button', { name: 'Confirm & Save' }))
+ await waitFor(() => expect(attendanceService.recordAttendance).toHaveBeenCalledWith(expect.objectContaining({
+  resumeSessionId: 41,
+  records: [expect.objectContaining({ studentId: 11, status: 'Present' }), expect.objectContaining({ studentId: 12, status: 'Absent' })],
+ })))
 })
 
 test('daily report groups actual sessions and student export uses the selected identity',async()=>{

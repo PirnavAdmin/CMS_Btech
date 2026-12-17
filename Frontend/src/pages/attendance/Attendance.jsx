@@ -127,8 +127,7 @@ function Attendance() {
   const [filterSemesterId, setFilterSemesterId] = useState('')
   const [filterSectionId, setFilterSectionId] = useState('')
   const [filterSubjectId, setFilterSubjectId] = useState('')
-  const [filterDate, setFilterDate] = useState('')
-  const [fromDate,setFromDate]=useState(''),[toDate,setToDate]=useState(''),[sessionStatus,setSessionStatus]=useState('')
+  const [sessionStatus, setSessionStatus] = useState('')
   const [showRegisterFilters, setShowRegisterFilters] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 5
@@ -625,7 +624,9 @@ function Attendance() {
       setSelectedStudents([])
       const draft = pendingDraftMarks.current
       pendingDraftMarks.current = null
-      const canApplyDraft = draft && (!existing || String(existing.sessionStatus).toUpperCase() === 'OPEN')
+      const existingStatus = String(existing?.sessionStatus || '').toUpperCase()
+      const canApplyDraft = draft && (!existing || existingStatus === 'OPEN' ||
+        (existingStatus === 'COMPLETED' && originalRoster.current.some(row => !row.attendanceDetailId)))
       setMarkingStudents(canApplyDraft ? originalRoster.current.map(row => {
         const status = draft.get(String(row.studentId))
         return status && !row.attendanceDetailId ? { ...row, status } : row
@@ -650,7 +651,9 @@ function Attendance() {
   const { academicYearId, courseId, branchId, semesterId, sectionId, date, subjectId, facultyId, timetableEntryId } = takeScope
   const rosterScope = useMemo(() => ({ academicYearId, courseId, branchId, semesterId, sectionId, date, subjectId, facultyId, timetableEntryId }),
     [academicYearId, courseId, branchId, semesterId, sectionId, date, subjectId, facultyId, timetableEntryId])
-  const lockedSession = loadedSession && String(loadedSession.sessionStatus).toUpperCase() !== 'OPEN'
+  const loadedStatus = String(loadedSession?.sessionStatus || '').toUpperCase()
+  const completingMissingMarks = loadedStatus === 'COMPLETED' && originalRoster.current.some(row => !row.attendanceDetailId)
+  const lockedSession = loadedSession && loadedStatus !== 'OPEN' && !completingMissingMarks
   const missingSessionDetails = [!subjectId && 'a subject', !facultyId && 'a faculty in-charge'].filter(Boolean).join(' and ')
 
   useEffect(()=>{
@@ -760,6 +763,7 @@ function Attendance() {
         subjectCode: takeScope.subjectCode || '',
         faculty: takeScope.faculty,
         facultyId: Number(takeScope.facultyId),
+        ...(completingMissingMarks ? { resumeSessionId: loadedSession.id || loadedSession.sessionId } : {}),
         records: markingStudents,
       })
 
@@ -771,7 +775,6 @@ function Attendance() {
       setFilterQuery('')
       setFilterCourseId(String(takeScope.courseId))
       setFilterBranchId(String(takeScope.branchId))
-      setFilterDate(takeScope.date)
       setCurrentPage(1)
       setActiveTab('register')
       setTakeEditorOpen(false)
@@ -797,13 +800,12 @@ function Attendance() {
       const matchScope = !filterCourseId || String(s.courseId) === String(filterCourseId) || scopedSectionIds.has(String(s.sectionId))
       const matchBranch = !filterBranchId || String(s.branchId) === String(filterBranchId) || scopedSectionIds.has(String(s.sectionId))
       const matchSemester = !filterSemesterId || String(s.semesterId) === String(filterSemesterId)
-      const matchDate = (!filterDate || s.date === filterDate) && (!fromDate || s.date>=fromDate) && (!toDate || s.date<=toDate) && (!fromDate || !toDate || fromDate<=toDate)
       const matchStatus=activeTab !== 'register' || !sessionStatus || String(s.sessionStatus).toUpperCase()===sessionStatus
       const ownClass = !isFaculty || (ownFacultyId && (String(s.facultyId) === ownFacultyId || ownAssignments.some(row => String(row.sectionId) === String(s.sectionId) && String(row.subjectId) === String(s.subjectId))))
       const matchDetail = (!filterSectionId || String(s.sectionId) === filterSectionId) && (!filterSubjectId || String(s.subjectId) === filterSubjectId)
-      return ownClass && matchDetail && matchQuery && matchScope && matchBranch && matchSemester && matchDate && matchStatus
+      return ownClass && matchDetail && matchQuery && matchScope && matchBranch && matchSemester && matchStatus
     })
-  }, [sessions, registerSections, filterQuery, studentQuery, activeTab, isFaculty, ownFacultyId, ownAssignments, filterCourseId, filterBranchId, filterSemesterId, filterSectionId, filterSubjectId, filterDate,fromDate,toDate,sessionStatus])
+  }, [sessions, registerSections, filterQuery, studentQuery, activeTab, isFaculty, ownFacultyId, ownAssignments, filterCourseId, filterBranchId, filterSemesterId, filterSectionId, filterSubjectId, sessionStatus])
 
   const paginatedSessions = useMemo(() => {
     const start = (currentPage - 1) * pageSize
@@ -815,12 +817,14 @@ function Attendance() {
     if (activeTab === 'register' && currentPage > totalPages) setCurrentPage(totalPages)
   }, [activeTab, currentPage, totalPages])
 
-  const hasRegisterFilters = Boolean(filterCourseId || filterBranchId || filterSemesterId || filterSectionId || filterSubjectId || filterDate || fromDate || toDate || sessionStatus)
+  const registerFilterCount = [filterCourseId, filterBranchId, filterSemesterId, filterSectionId, filterSubjectId,
+    activeTab === 'register' && sessionStatus].filter(Boolean).length
+  const hasRegisterFilters = registerFilterCount > 0
   const clearRegisterFilters = () => {
     setFilterCourseId('')
     setFilterBranchId('')
     setFilterSemesterId(''); setFilterSectionId(''); setFilterSubjectId('')
-    setFilterDate('');setFromDate('');setToDate('');setSessionStatus('')
+    setSessionStatus('')
     setCurrentPage(1)
   }
 
@@ -976,7 +980,7 @@ function Attendance() {
                     onClick={() => setShowRegisterFilters(value => !value)}
                   >
                     <FiFilter aria-hidden="true" /> Filters
-                    {hasRegisterFilters && <span className="attendance-filter-count" aria-label="Filters applied">{[filterCourseId, filterBranchId, filterDate, fromDate, toDate, sessionStatus].filter(Boolean).length}</span>}
+                    {hasRegisterFilters && <span className="attendance-filter-count" aria-label="Filters applied">{registerFilterCount}</span>}
                     {showRegisterFilters ? <FiChevronUp aria-hidden="true" /> : <FiChevronDown aria-hidden="true" />}
                   </button>
                   {activeTab === 'reports' && <ExportMenu
@@ -1008,10 +1012,10 @@ function Attendance() {
                 </div>
               </div>
               {showRegisterFilters && <div id="attendance-register-filters" className="attendance-register-filters">
-                <div className="attendance-register-filter-fields">
+                <div className="attendance-register-filter-fields" role="group" aria-label="Attendance filters" tabIndex={0}>
                   <div className="attendance-register-field">
                     <label htmlFor="attendance-filter-course">Course</label>
-                    <ProjectSelect id="attendance-filter-course" aria-label="Course" value={filterCourseId} onChange={(e) => {
+                    <ProjectSelect id="attendance-filter-course" aria-label="Course" className="erp-select" value={filterCourseId} onChange={(e) => {
                       setFilterCourseId(e.target.value)
                       setFilterBranchId(''); setFilterSemesterId(''); setFilterSectionId(''); setFilterSubjectId('')
                       setCurrentPage(1)
@@ -1022,7 +1026,7 @@ function Attendance() {
                   </div>
                   <div className="attendance-register-field">
                     <label htmlFor="attendance-filter-branch">Branch</label>
-                    <ProjectSelect id="attendance-filter-branch" aria-label="Branch" value={filterBranchId} disabled={!filterCourseId} onChange={(e) => {
+                    <ProjectSelect id="attendance-filter-branch" aria-label="Branch" className="erp-select" value={filterBranchId} disabled={!filterCourseId} onChange={(e) => {
                       setFilterBranchId(e.target.value); setFilterSemesterId(''); setFilterSectionId(''); setFilterSubjectId('')
                       setCurrentPage(1)
                     }}>
@@ -1048,19 +1052,6 @@ function Attendance() {
                       {[...new Map(sessions.filter(row => row.subjectId && (!filterSemesterId || String(row.semesterId) === filterSemesterId) && (!filterSectionId || String(row.sectionId) === filterSectionId)).map(row => [row.subjectId, row.subject])).entries()].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>
                   </label>}
-                  {[
-                    ['Date', 'Attendance date', filterDate, setFilterDate],
-                    ['From date', 'Attendance from date', fromDate, setFromDate],
-                    ['To date', 'Attendance to date', toDate, setToDate],
-                  ].map(([label, accessibleLabel, value, setDate]) => (
-                    <label className="attendance-register-field" key={label}>
-                      <span>{label}</span>
-                      <input aria-label={accessibleLabel} type="date" className="erp-input" value={value} onChange={event => {
-                        setDate(event.target.value)
-                        setCurrentPage(1)
-                      }} />
-                    </label>
-                  ))}
                   {activeTab === 'register' && <div className="attendance-register-field">
                     <label htmlFor="attendance-filter-status">Session status</label>
                     <select id="attendance-filter-status" className="erp-select" value={sessionStatus} onChange={event => {
@@ -1071,12 +1062,12 @@ function Attendance() {
                       {['OPEN', 'COMPLETED', 'CANCELLED'].map(value => <option key={value}>{value}</option>)}
                     </select>
                   </div>}
+                  {hasRegisterFilters && <button type="button" className="attendance-clear-filters" onClick={clearRegisterFilters}>Clear Filters</button>}
                 </div>
-                {hasRegisterFilters && <button type="button" className="attendance-clear-filters" onClick={clearRegisterFilters}>Clear Filters</button>}
               </div>}
             </div>
 
-        {masterError && <p role="alert">{masterError} <button type="button" onClick={()=>setMasterAttempt(value=>value+1)}>Retry academic options</button></p>}{loadError && <p role="alert">{loadError} <button type="button" onClick={()=>loadSessions()}>Retry attendance</button></p>}{profileError && <p role="alert">{profileError} <button type="button" onClick={loadProfiles}>Retry student profiles</button></p>}{fromDate && toDate && fromDate>toDate && <p role="alert">End date must be on or after start date.</p>}
+        {masterError && <p role="alert">{masterError} <button type="button" onClick={()=>setMasterAttempt(value=>value+1)}>Retry academic options</button></p>}{loadError && <p role="alert">{loadError} <button type="button" onClick={()=>loadSessions()}>Retry attendance</button></p>}{profileError && <p role="alert">{profileError} <button type="button" onClick={loadProfiles}>Retry student profiles</button></p>}
         {/* Tab Navigation */}
         <nav className="attendance-tabs" aria-label="Student attendance sections">
           <button
@@ -1309,6 +1300,7 @@ function Attendance() {
                 summary={markSummary}
                 selected={selectedStudents}
                 sessionStatus={lockedSession ? String(loadedSession.sessionStatus) : ''}
+                completingMissingMarks={completingMissingMarks}
                 missingSessionDetails={missingSessionDetails}
                 busy={savingSession}
                 dirty={dirty}
@@ -1392,7 +1384,9 @@ function Attendance() {
                   ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
                 </dl>
               </section>
-              <p className="attendance-review-note"><FiCheckCircle aria-hidden="true" /> Attendance will be recorded for the selected roster and session.</p>
+              <p className="attendance-review-note"><FiCheckCircle aria-hidden="true" /> {completingMissingMarks
+                ? 'Only missing marks will be saved to the existing session.'
+                : 'Attendance will be recorded for the selected roster and session.'}</p>
             </div>
           </ViewDialog>
         )}

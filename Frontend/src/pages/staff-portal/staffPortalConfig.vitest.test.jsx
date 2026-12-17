@@ -37,10 +37,17 @@ describe('designation and department portal scoping', () => {
     })
     expect(navigation.map(item => item.key)).toEqual([
       'dashboard', 'duty-roster', 'my-laboratories', 'lab-timetable', 'equipment-inventory',
-      'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection',
+      'maintenance-requests', 'stock-management', 'laboratory-operations',
     ])
     expect(getStaffPortalNavigation({ designation: 'Non-Teaching Staff', assignedRole: 'LAB_ASSISTANT' })
       .some(item => item.key === 'my-laboratories')).toBe(true)
+  })
+
+  it('keeps both legacy practical and safety routes available through Laboratory Operations', () => {
+    expect(getStaffPortalNavigation({ designation: 'Lab Assistant', permissions: ['safety-inspection'] })
+      .find(item => item.key === 'laboratory-operations')?.availableSections).toEqual(['safety-inspection'])
+    expect(getStaffPortalNavigation({ designation: 'Lab Assistant', permissions: ['practical-support'] })
+      .find(item => item.key === 'laboratory-operations')?.availableSections).toEqual(['practical-support'])
   })
 
   it('honors assigned module permissions and employee-specific department data', () => {

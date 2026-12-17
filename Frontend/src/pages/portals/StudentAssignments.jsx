@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { API_BASE_URL, authenticatedRequest, blobRequest } from '../../api/apiEndpoints'
 import { PortalDialog } from '../../components/portals/PortalUI'
 import { showSuccess } from '../../utils/toast'
-import { FiBookOpen, FiCalendar, FiCheckCircle, FiClock, FiFileText, FiSearch } from 'react-icons/fi'
+import { FiBookOpen, FiCalendar, FiCheckCircle, FiClock, FiFileText } from 'react-icons/fi'
 import './student-assignments.css'
 
 const endpoint = API_BASE_URL + '/api/v1/student-portal/assignments'
-const assignmentColumns = ['#', 'Subject', 'Assignment Title']
+const assignmentColumns = ['Subject', 'Assignment Title']
 const columns = [...assignmentColumns, 'Description', 'Instructions', 'Due Date', 'Max Marks', 'Status', 'Action']
 const submittedColumns = [...assignmentColumns, 'Submitted Date', 'Marks Obtained', 'Teacher Feedback', 'Submitted PDF', 'Action']
 const pageSize = 10
@@ -155,9 +155,8 @@ export default function StudentAssignments() {
       <div><h1>Assignments</h1><p>Review work assigned by your faculty.</p></div>
     </header>
     <form className="sassign-filters" onSubmit={event => { event.preventDefault(); setQuery(search.trim().toLowerCase()); setPage(1) }}>
-      <label className="sassign-search"><FiSearch aria-hidden="true" /><span className="sr-only">Search assignments</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by subject or assignment title" /></label>
+      <label className="sassign-search"><span className="sr-only">Search assignments</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by subject or assignment title" /></label>
       <label className="sassign-subject"><span className="sr-only">Filter by subject</span><FiBookOpen aria-hidden="true" /><select value={subject} onChange={event => { setSubject(event.target.value); setPage(1) }}><option value="">All Subjects</option>{[...new Set(rows.map(row => row.subjectName).filter(Boolean))].map(name => <option key={name}>{name}</option>)}</select></label>
-      <button type="submit" className="sassign-primary">Search</button>
       <button type="button" className="sassign-clear" onClick={() => { setSearch(''); setQuery(''); setSubject(''); setPage(1) }}>Clear</button>
     </form>
     <section className="sassign-summary" aria-label="Assignment summary">
@@ -179,11 +178,11 @@ export default function StudentAssignments() {
             : <p role="status">{tabRows.length ? 'No assignments match these filters.'
               : submittedOnly ? 'You have not submitted any assignments yet.'
                 : 'No assignments have been published for you.'}</p>}
-        </div></td></tr> : matched.slice(offset, offset + pageSize).map((row, index) => {
+        </div></td></tr> : matched.slice(offset, offset + pageSize).map(row => {
           const restriction = submissionRestriction(row, today)
           const submittedAssignment = isSubmitted(row)
           return <tr className="sassign-assignment-row" key={row.id}>
-            <td>{offset + index + 1}</td><td>{row.subjectName}</td><td>{row.title}</td>
+            <td>{row.subjectName}</td><td>{row.title}</td>
             {submittedOnly ? <>
               <td>{submittedDate(row.submittedAt)}</td>
               <td>{row.marksObtained == null ? 'Awaiting grading' : `${row.marksObtained} / ${row.maxMarks}`}</td>
@@ -216,6 +215,7 @@ export default function StudentAssignments() {
       </nav></footer>
     </section>
     {selected && <PortalDialog title={dialog.mode === 'submit' ? `Submit PDF for ${selected.title}` : selected.title} onClose={() => { if (!submitting) setDialog(null) }}>
+      <div className="sassign-dialog-content">
       <p>{selected.subjectName} · {selected.facultyName}</p>
       <h3>Description</h3>
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
@@ -250,6 +250,7 @@ export default function StudentAssignments() {
         </button>
         {submissionError && <p role="alert">{submissionError}</p>}
       </form>}
+      </div>
     </PortalDialog>}
   </main>
 }

@@ -67,8 +67,12 @@ namespace BTech.DTOs.Profile
         public string? Status { get; set; }
         public string? RegistrationNumber { get; set; }
         public string? AdmissionNumber { get; set; }
+        public DateTime? AdmissionDate { get; set; }
+        public DateTime? CreatedAt { get; set; }
         public string? RollNumber { get; set; }
         public string? CourseName { get; set; }
+        public int? CourseDurationYears { get; set; }
+        public int? CourseTotalSemesters { get; set; }
         public string? BranchName { get; set; }
         public string? AcademicYearName { get; set; }
         public string? SemesterName { get; set; }

@@ -7,13 +7,12 @@ export const facultyNavigation = [
   ['my-attendance', 'My Attendance'],
   ['marks', 'Marks Entry'],
   ['timetable', 'My Timetable'],
+  ['assignments', 'Assignments'],
   ['library', 'Library'],
   ['announcements', 'Announcements'],
-  ['assignments', 'Assignments'],
   ['materials', 'Study Materials'],
   ['leave', 'Leave Management'],
   ['meetings', 'Meetings & Events'],
-  ['placements', 'Placement Coordination'],
   ['exams', 'Exams'],
   ['electives', 'Elective Approvals'],
   ['documents', 'Documents'],
@@ -35,7 +34,6 @@ export const studentNavigation = [
   ['fees', 'Fee Management'],
   ['library', 'Library'],
   ['profile', 'My Profile'],
-  ['settings', 'Settings'],
 ]
 
 export const portalHome = (role, isNonTeaching = false) => {
@@ -43,7 +41,7 @@ export const portalHome = (role, isNonTeaching = false) => {
   return role === 'faculty' ? '/faculty-portal/dashboard' : role === 'student' ? '/student-portal/dashboard' : '/dashboard'
 }
 // Visible teaching workspace entries; account actions remain in the navbar.
-export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'meetings', 'placements'])
+export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'meetings'])
 
 export const facultySidebarIcons = Object.freeze({
   dashboard: { type: 'illustration', moduleId: 'dashboard' },
@@ -60,7 +58,6 @@ export const facultySidebarIcons = Object.freeze({
   materials: { type: 'illustration', moduleId: 'courses' },
   leave: { type: 'illustration', moduleId: 'timetable' },
   meetings: { type: 'illustration', moduleId: 'faculty_leaves' },
-  placements: { type: 'illustration', moduleId: 'workspace_faculty' },
   exams: { type: 'icon', icon: 'file-pen-line', color: '#4f79bf' },
   electives: { type: 'icon', icon: 'medal', color: '#9265b4' },
   documents: { type: 'illustration', moduleId: 'workspace_academic_structure' },

@@ -29,6 +29,9 @@ public sealed class ResultService : IResultService
                 "StudentId and ExamId must be greater than zero.");
         }
 
+        await _repository.GenerateFromApprovedMarksAsync(
+            request.StudentId,
+            request.ExamId);
 
         var result =
             await _repository.GetAsync(
@@ -247,6 +250,8 @@ public sealed class ResultService : IResultService
                 await _repository.GetGradeRuleAsync(
                     request.ExamId,
                     subjectPercentage);
+
+            expectedGrade ??= DefaultGradeRule(subjectPercentage);
 
 
             if (expectedGrade is null)
@@ -639,6 +644,17 @@ public sealed class ResultService : IResultService
             Validations =
                 validations
         };
+    }
+
+    private static GradeRuleDto DefaultGradeRule(decimal percentage)
+    {
+        if (percentage >= 90) return new() { GradeCode = "A+", GradePoint = 10, IsPass = true };
+        if (percentage >= 80) return new() { GradeCode = "A", GradePoint = 9, IsPass = true };
+        if (percentage >= 70) return new() { GradeCode = "B", GradePoint = 8, IsPass = true };
+        if (percentage >= 60) return new() { GradeCode = "C", GradePoint = 7, IsPass = true };
+        if (percentage >= 50) return new() { GradeCode = "D", GradePoint = 6, IsPass = true };
+        if (percentage >= 40) return new() { GradeCode = "E", GradePoint = 5, IsPass = true };
+        return new() { GradeCode = "F", GradePoint = 0, IsPass = false };
     }
 
 

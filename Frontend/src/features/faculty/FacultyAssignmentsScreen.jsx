@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiArchive, FiDownload, FiEdit2, FiFileText, FiPlus, FiRefreshCw, FiSearch, FiSend, FiTrash2, FiX } from 'react-icons/fi'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { FiArchive, FiChevronDown, FiDownload, FiEdit2, FiFileText, FiFilter, FiPlus, FiRefreshCw, FiSearch, FiSend, FiTrash2, FiX } from 'react-icons/fi'
 import { PortalDialog, Status } from '../../components/portals/PortalUI.jsx'
 import { TableActionButton, TableActionsGroup } from '../../components/TableActionButton.jsx'
 import { useLiveFacultyService } from './services/liveFacultyService.js'
@@ -72,8 +72,12 @@ function AssignmentForm({ initial, onClose, onSave, subjectAllocations, students
   const initialSection = sections.find(row => row.id === initial?.allocationId) || sections[0] || subjectAllocations[0]
   const [sectionId, setSectionId] = useState(initialSection.sectionId)
   const allocation = subjectAllocations.find(row => row.subjectId === subjectId && String(row.semesterId) === semesterId && row.sectionId === sectionId) || initialSection
-  const [form, setForm] = useState(() => initial ? { ...normalizedInitial, studentIds: [...normalizedInitial.studentIds] } : {
-    title: '', description: '', instructions: '', type: 'Individual', startDate: isoToday(), dueDate: '', submissionDeadline: '', maxMarks: 20,
+  const [form, setForm] = useState(() => initial ? {
+    ...normalizedInitial,
+    submissionDeadline: normalizedInitial.submissionDeadline || normalizedInitial.dueDate || '',
+    studentIds: [...normalizedInitial.studentIds],
+  } : {
+    title: '', description: '', instructions: '', type: 'Individual', startDate: isoToday(), submissionDeadline: '', maxMarks: 20,
     priority: 'Medium', difficulty: 'Intermediate', status: 'Draft', academicYear: allocation.academicYear,
     allowResubmission: true, referenceFiles: [], studentIds: [], submissions: {},
   })
@@ -91,12 +95,15 @@ function AssignmentForm({ initial, onClose, onSave, subjectAllocations, students
   }
   const submit = event => {
     event.preventDefault()
-    const submissionDeadline = form.submissionDeadline || form.dueDate
-    if (!allocation || !form.title.trim() || !form.startDate || !form.dueDate || !submissionDeadline || !form.studentIds.length) { setError('Complete the assignment details and select at least one student.'); return }
-    if (form.dueDate < form.startDate || submissionDeadline < form.startDate) { setError('The due date and submission deadline must be on or after the start date.'); return }
-    if (form.dueDate > submissionDeadline) { setError('The submission deadline must be on or after the due date.'); return }
+    const { startDate, submissionDeadline } = form
+    if (!allocation || !form.title.trim() || !startDate || !submissionDeadline || !form.studentIds.length) { setError('Complete the assignment details and select at least one student.'); return }
+    if (submissionDeadline < startDate) { setError('The submission deadline must be on or after the start date.'); return }
     if (!Number.isFinite(Number(form.maxMarks)) || Number(form.maxMarks) < 1 || Number(form.maxMarks) > 1000) { setError('Maximum marks must be between 1 and 1000.'); return }
-    onSave({ ...form, allocationId: allocation.id, academicYear: allocation.academicYear, title: form.title.trim(), description: form.description.trim(), instructions: form.instructions.trim(), maxMarks: Number(form.maxMarks), submissionDeadline })
+    const savedDueDate = initial?.dueDate
+    const keepSavedDueDate = initial?.submissionDeadline && savedDueDate !== initial.submissionDeadline
+      && savedDueDate >= startDate && savedDueDate <= submissionDeadline
+    const dueDate = keepSavedDueDate ? savedDueDate : submissionDeadline
+    onSave({ ...form, allocationId: allocation.id, academicYear: allocation.academicYear, title: form.title.trim(), description: form.description.trim(), instructions: form.instructions.trim(), maxMarks: Number(form.maxMarks), dueDate })
   }
   return <PortalDialog title={initial ? 'Edit assignment' : 'Create assignment'} onClose={onClose}>
     <form className="fw-form fw-assignment-form" onSubmit={submit}>
@@ -108,16 +115,17 @@ function AssignmentForm({ initial, onClose, onSave, subjectAllocations, students
         <label className="fw-field"><span>Assignment title</span><input required maxLength={120} value={form.title} onChange={set('title')} /></label>
         <label className="fw-field"><span>Assignment type</span><select value={form.type} onChange={set('type')}>{TYPES.map(type => <option key={type}>{type}</option>)}</select></label>
         <label className="fw-field"><span>Start date</span><input required type="date" value={form.startDate} onChange={set('startDate')} /></label>
-        <label className="fw-field"><span>Due date</span><input required type="date" min={form.startDate} value={form.dueDate} onChange={set('dueDate')} /></label>
-        <label className="fw-field"><span>Submission deadline</span><input required type="date" min={form.startDate} value={form.submissionDeadline || form.dueDate} onChange={set('submissionDeadline')} /></label>
+        <label className="fw-field"><span>Submission deadline</span><input required type="date" min={form.startDate} value={form.submissionDeadline} onChange={set('submissionDeadline')} /></label>
         <label className="fw-field"><span>Maximum marks</span><input required type="number" min="1" max="1000" value={form.maxMarks} onChange={set('maxMarks')} /></label>
         <label className="fw-field"><span>Priority</span><select value={form.priority} onChange={set('priority')}><option>Low</option><option>Medium</option><option>High</option></select></label>
         <label className="fw-field"><span>Difficulty</span><select value={form.difficulty} onChange={set('difficulty')}><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
         <label className="fw-field"><span>Status</span><select value={form.status} onChange={set('status')}><option>Draft</option><option>Published</option><option>Closed</option><option>Archived</option></select></label>
         <label className="fw-field fw-assignment-wide"><span>Description</span><textarea rows="2" maxLength={1000} value={form.description} onChange={set('description')} /></label>
         <label className="fw-field fw-assignment-wide"><span>Instructions</span><textarea rows="2" maxLength={1000} value={form.instructions} onChange={set('instructions')} /></label>
-        <label className="fw-field"><span>Reference files <small>PDF, DOC, PPT, ZIP and other files up to 5 MB</small></span><input type="file" multiple onChange={addReferenceFiles} disabled={saving} /></label>
-        <label className="fw-field fw-assignment-toggle"><span>Allow resubmission</span><input type="checkbox" checked={form.allowResubmission} onChange={event => setForm(current => ({ ...current, allowResubmission: event.target.checked }))} /></label>
+        <div className="fw-assignment-options">
+          <label className="fw-field fw-assignment-reference"><span>Reference files <small>PDF, DOC, PPT, ZIP and other files up to 5 MB</small></span><input type="file" multiple onChange={addReferenceFiles} disabled={saving} /></label>
+          <label className="fw-field fw-assignment-toggle"><span>Allow resubmission</span><input type="checkbox" checked={form.allowResubmission} onChange={event => setForm(current => ({ ...current, allowResubmission: event.target.checked }))} /></label>
+        </div>
       </div>
       {!!form.referenceFiles.length && <div className="fw-assignment-files">{form.referenceFiles.map((file, index) => <span key={`${file.name}-${index}`}><button type="button" disabled={!file.id} onClick={() => onDownload(file)}>{file.name}</button><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setForm(current => ({ ...current, referenceFiles: current.referenceFiles.filter((_, itemIndex) => itemIndex !== index) }))}><FiX /></button></span>)}</div>}
       <fieldset className="fw-assignment-roster"><legend>Assign students <small>{form.studentIds.length} selected of {roster.length}</small></legend>
@@ -238,6 +246,8 @@ function AssignmentWorkspace({ service, initial }) {
   const [criteria, setCriteria] = useState(initial.criteria)
   const [criteriaDraft, setCriteriaDraft] = useState(initial.criteria)
   const [tab, setTab] = useState('assignments')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filtersId = useId()
   const [query, setQuery] = useState('')
   const [subjectFilter, setSubjectFilter] = useState('')
   const [branchFilter, setBranchFilter] = useState('')
@@ -246,8 +256,7 @@ function AssignmentWorkspace({ service, initial }) {
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [submissionFilter, setSubmissionFilter] = useState('')
-  const [fromDate, setFromDate] = useState('')
-  const [toDate, setToDate] = useState('')
+  const filterCount = [query, subjectFilter, branchFilter, semesterFilter, sectionFilter, typeFilter, statusFilter, submissionFilter].filter(Boolean).length
   const [submissionAssignment, setSubmissionAssignment] = useState('')
   const [studentQuery, setStudentQuery] = useState('')
   const [selectedStudentId, setSelectedStudentId] = useState('')
@@ -329,8 +338,8 @@ function AssignmentWorkspace({ service, initial }) {
       && (!sectionFilter || String(allocation?.sectionId ?? '') === sectionFilter)
       && (!typeFilter || row.type === typeFilter)
       && (!statusFilter || row.status === statusFilter)
-      && submissionMatch && (!fromDate || row.dueDate >= fromDate) && (!toDate || row.dueDate <= toDate)
-  }), [assignments, query, subjectFilter, branchFilter, semesterFilter, sectionFilter, typeFilter, statusFilter, submissionFilter, fromDate, toDate])
+      && submissionMatch
+  }), [assignments, query, subjectFilter, branchFilter, semesterFilter, sectionFilter, typeFilter, statusFilter, submissionFilter])
   const reportRows = useMemo(() => allReportRows.filter(row => filteredAssignments.some(assignment => assignment.id === row.assignment.id)), [allReportRows, filteredAssignments])
   const submissions = useMemo(() => allReportRows.filter(row => (!submissionAssignment || row.assignment.id === submissionAssignment) && (!submissionFilter || visibleState(row.submission) === submissionFilter) && (!query || `${row.student.name} ${row.student.rollNumber} ${row.assignment.title}`.toLowerCase().includes(query.toLowerCase()))), [allReportRows, submissionAssignment, submissionFilter, query])
   const metrics = useMemo(() => ({
@@ -356,7 +365,7 @@ function AssignmentWorkspace({ service, initial }) {
     if (row.submission.evaluatedAt && row.submission.marks !== '') { total.evaluated++; total.marks += Number(row.submission.marks); total.max += Number(row.assignment.maxMarks) }
     return total
   }, { received: 0, submitted: 0, pending: 0, late: 0, evaluated: 0, marks: 0, max: 0 })
-  const clearFilters = () => { setQuery(''); setSubjectFilter(''); setBranchFilter(''); setSemesterFilter(''); setSectionFilter(''); setTypeFilter(''); setStatusFilter(''); setSubmissionFilter(''); setFromDate(''); setToDate('') }
+  const clearFilters = () => { setQuery(''); setSubjectFilter(''); setBranchFilter(''); setSemesterFilter(''); setSectionFilter(''); setTypeFilter(''); setStatusFilter(''); setSubmissionFilter('') }
   const saveCriteria = () => {
     if (!canEdit) return
     const thresholds = Object.keys(DEFAULT_GRADING).map(key => criteriaDraft[key] === '' ? NaN : Number(criteriaDraft[key]))
@@ -466,24 +475,36 @@ function AssignmentWorkspace({ service, initial }) {
   ]
 
   return <div className="fw-assignments-page">
-    <header className="fw-heading fw-assignment-heading"><div><p className="portal-eyebrow">TEACHING WORKSPACE</p><h1>Assignments</h1><p>Manage coursework, submissions and student performance.</p></div><div className="fw-heading-actions"><button className="fw-button" disabled={!canExport || saving} title="Download filtered performance as CSV" onClick={() => exportReport(reportRows, 'assignment-performance')}><FiDownload /> CSV report</button><button className="fw-button" disabled={!canExport || saving} title="Download filtered performance as Excel" onClick={() => exportReport(reportRows, 'assignment-performance', true)}><FiDownload /> Excel report</button><button className="fw-button" disabled={!canCreate || saving || !subjectAllocations.length} onClick={() => { setError(''); setFormTarget({}) }}><FiPlus /> New assignment</button></div></header>
+    <header className="fw-heading fw-assignment-heading">
+      <div><p className="portal-eyebrow">TEACHING WORKSPACE</p><h1>Assignments</h1><p>Manage coursework, submissions and student performance.</p></div>
+      <div className="fw-heading-actions">
+        <button className="fw-button" disabled={!canExport || saving} title="Download filtered performance as CSV" onClick={() => exportReport(reportRows, 'assignment-performance')}><FiDownload /> CSV report</button>
+        <button className="fw-button" disabled={!canExport || saving} title="Download filtered performance as Excel" onClick={() => exportReport(reportRows, 'assignment-performance', true)}><FiDownload /> Excel report</button>
+        {tab === 'assignments' && <>
+          <button type="button" className="fw-button fw-assignment-filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersId} onClick={() => setFiltersOpen(open => !open)}>
+            <FiFilter aria-hidden="true" /> Filters
+            {filterCount > 0 && <span className="fw-assignment-filter-count" title={`${filterCount} active filters`}>{filterCount}</span>}
+            <FiChevronDown className="fw-assignment-filter-chevron" aria-hidden="true" />
+          </button>
+          {filterCount > 0 && <button type="button" className="fw-button" onClick={clearFilters}>Clear filters</button>}
+        </>}
+        <button className="fw-button" disabled={!canCreate || saving || !subjectAllocations.length} onClick={() => { setError(''); setFormTarget({}) }}><FiPlus /> New assignment</button>
+      </div>
+    </header>
     {error && <p className="fw-inline-error" role="alert">{error}</p>}{notice && <p className="fw-inline-success" role="status">{notice}</p>}
     <section className="fw-assignment-summary" aria-label="Assignment dashboard statistics">{summary.map(([label, value], index) => <SummaryCard key={label} label={label} value={value} tone={index === 4 && value ? 'is-warning' : ''} />)}</section>
     <div className="fw-tabs fw-assignment-tabs" role="tablist" aria-label="Assignment views">{[['assignments', 'Assignments'], ['submissions', 'Student submissions'], ['students', 'Student performance']].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-active' : ''} onClick={() => selectTab(key)}>{label}</button>)}</div>
 
     {tab === 'assignments' && <section className="fw-card fw-assignment-library">
-      <div className="fw-assignment-filters">
-        <label className="fw-search"><FiSearch /><input aria-label="Search assignments" placeholder="Search assignment, student or roll number" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <div id={filtersId} className="fw-assignment-filters fw-assignment-filters--inline" role="group" aria-label="Assignment filters" hidden={!filtersOpen}>
+        <label className="fw-search"><FiSearch aria-hidden="true" /><input aria-label="Search assignments" placeholder="Search assignments" value={query} onChange={event => setQuery(event.target.value)} /></label>
         <label className="fw-field"><span>Subject</span><select aria-label="Filter subject" value={subjectFilter} onChange={event => { setSubjectFilter(event.target.value); setBranchFilter(''); setSemesterFilter(''); setSectionFilter('') }}><option value="">All subjects</option>{assignedSubjects.map(row => <option key={row.id} value={row.id}>{row.subjectCode || row.subjectName}</option>)}</select></label>
         <label className="fw-field"><span>Branch</span><select aria-label="Filter branch" value={branchFilter} onChange={event => { setBranchFilter(event.target.value); setSemesterFilter(''); setSectionFilter('') }}><option value="">All branches</option>{assignedBranches.map(row => <option key={row.id} value={row.id}>{row.branchName || row.branchCode || row.branchId}</option>)}</select></label>
         <label className="fw-field"><span>Semester</span><select aria-label="Filter semester" value={semesterFilter} onChange={event => { setSemesterFilter(event.target.value); setSectionFilter('') }}><option value="">All semesters</option>{assignedSemesters.map(row => <option key={row.id} value={row.id}>{row.semesterName || row.semesterNumber || row.semesterId}</option>)}</select></label>
         <label className="fw-field"><span>Section</span><select aria-label="Filter section" value={sectionFilter} onChange={event => setSectionFilter(event.target.value)}><option value="">All sections</option>{assignedSections.map(row => <option key={row.id} value={row.id}>{row.sectionName || row.sectionCode || row.sectionId}</option>)}</select></label>
         <label className="fw-field"><span>Type</span><select aria-label="Filter assignment type" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="">All types</option>{TYPES.map(type => <option key={type}>{type}</option>)}</select></label>
-        <label className="fw-field"><span>Status</span><select aria-label="Filter assignment status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="">All statuses</option>{['Draft', 'Published', 'Closed', 'Archived'].map(status => <option key={status}>{status}</option>)}</select></label>
-        <label className="fw-field"><span>Submission</span><select aria-label="Filter submission status" value={submissionFilter} onChange={event => setSubmissionFilter(event.target.value)}><option value="">All submissions</option>{[...SUBMISSION_STATES, 'Evaluated'].map(status => <option key={status}>{status}</option>)}</select></label>
-        <label className="fw-field"><span>Due from</span><input aria-label="Due date from" type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} /></label>
-        <label className="fw-field"><span>Due to</span><input aria-label="Due date to" type="date" value={toDate} onChange={event => setToDate(event.target.value)} /></label>
-        {(query || subjectFilter || branchFilter || semesterFilter || sectionFilter || typeFilter || statusFilter || submissionFilter || fromDate || toDate) && <button className="fw-button fw-assignment-clear" onClick={clearFilters}>Clear filters</button>}
+        <label className="fw-field fw-assignment-status-filter"><span>Status</span><select aria-label="Filter assignment status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="">All statuses</option>{['Draft', 'Published', 'Closed', 'Archived'].map(status => <option key={status}>{status}</option>)}</select></label>
+        <label className="fw-field fw-assignment-status-filter"><span>Submission</span><select aria-label="Filter submission status" value={submissionFilter} onChange={event => setSubmissionFilter(event.target.value)}><option value="">All submissions</option>{[...SUBMISSION_STATES, 'Evaluated'].map(status => <option key={status}>{status}</option>)}</select></label>
       </div>
       {filteredAssignments.length ? <div className="fw-assignment-table-scroll"><table className="fw-assignment-table fw-assignment-list-table"><caption className="fw-assignment-sr-only">Assignment management and submission tracking</caption><thead><tr><th>Assignment</th><th>Subject · semester · section</th><th>Due / deadline</th><th>Students</th><th>Submitted</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         {filteredAssignments.map(assignment => {

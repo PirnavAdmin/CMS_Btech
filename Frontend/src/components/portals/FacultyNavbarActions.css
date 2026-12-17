@@ -52,3 +52,123 @@
 /* Open toward the page so the notification panel stays inside the viewport. */
 #root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel { left:auto; right:0; }
 @media(max-width:600px) { #root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel { left:-100px; right:auto; width:260px; max-width:calc(100vw - 24px); } }
+
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-navbar-icon { position: relative; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-badge { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 999px; background: var(--danger, #c2413b); color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel { display: flex; flex-direction: column; width: 380px; max-height: min(72vh, 620px); }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel > header { flex: 0 0 auto; gap: 12px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel > header p { margin: 2px 0 0; color: var(--text-muted); font-size: 11px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-tools { display: flex; align-items: center; gap: 5px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel .faculty-notifications-tools button { flex: 0 0 28px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel .faculty-notifications-tools svg { width: 15px; height: 15px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border)); border-radius: 7px; background: color-mix(in srgb, var(--danger) 8%, var(--surface)); color: var(--danger); font-size: 11px; line-height: 1.5; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-error button { flex: 0 0 auto; width: auto; height: auto; min-height: 24px; padding: 3px 7px; border: 1px solid currentColor; background: transparent; color: inherit; font-size: 10px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-storage-warning { margin: 8px 12px 0; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-state { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 110px; color: var(--text-secondary); font-size: 12px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-state svg { width: 15px; height: 15px; animation: faculty-notifications-spin 1s linear infinite; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) 8px; align-items: start; gap: 10px; width: 100%; margin: 0; padding: 12px 13px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: var(--surface); color: var(--text-primary); box-shadow: none; font-family: var(--font-family); text-align: left; cursor: pointer; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item:hover { background: var(--surface-soft); }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item.is-unread { background: color-mix(in srgb, var(--brand) 5%, var(--surface)); }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item-icon svg { width: 15px; height: 15px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item-content { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item-content strong { overflow: hidden; color: var(--text-primary); font-size: 12px; font-weight: 650; line-height: 1.45; text-overflow: ellipsis; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item-content small { color: var(--text-muted); font-size: 10px; line-height: 1.4; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-item-content > span { display: -webkit-box; overflow: hidden; color: var(--text-secondary); font-size: 11px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notification-unread-dot { width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--brand); }
+#root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel .faculty-notifications-empty { flex: 1; }
+.portal-dialog.faculty-notification-dialog {
+  --notification-padding: clamp(16px, 4vw, 28px);
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(820px, calc(100dvh - 32px));
+  padding: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  font-family: var(--font-family);
+}
+.faculty-notification-dialog[open] { display: flex; flex-direction: column; }
+.portal-dialog.faculty-notification-dialog::backdrop { background: rgb(9 18 32 / 60%); backdrop-filter: blur(5px); }
+.portal-dialog.faculty-notification-dialog > header {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin: 0;
+  gap: 12px;
+  padding: 16px var(--notification-padding);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--brand) 5%, var(--surface));
+}
+.faculty-notification-dialog > header h2 {
+  font-size: clamp(1.05rem, 3vw, 1.35rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  max-height: 26dvh;
+  overflow: auto;
+}
+.faculty-notification-dialog .portal-dialog-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 1.2rem;
+}
+.portal-dialog.faculty-notification-dialog > header > button {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-primary);
+}
+.faculty-notification-detail {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-height: 0;
+  padding: 18px var(--notification-padding) var(--notification-padding);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.faculty-notification-detail-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; font-size: .8rem; color: var(--text-secondary); }
+.faculty-notification-read { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+.faculty-notification-read[data-read="true"] { background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success); }
+.faculty-notification-detail dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.faculty-notification-detail dl > div { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
+.faculty-notification-detail dt { display: flex; align-items: center; gap: 7px; color: var(--text-secondary); font-size: .75rem; }
+.faculty-notification-detail dt svg { flex-shrink: 0; color: var(--brand); font-size: .9rem; }
+.faculty-notification-detail dd { margin: 3px 0 0 1.34rem; overflow-wrap: anywhere; color: var(--text-primary); font-size: .88rem; font-weight: 650; }
+.faculty-notification-message { padding: 14px 16px; border: 1px solid var(--border); border-inline-start: 3px solid var(--brand); border-radius: 10px; }
+.faculty-notification-detail h3 { margin: 0 0 6px; color: var(--text-primary); font-size: .9rem; }
+.faculty-notification-message p { margin: 0; font-size: .9rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.faculty-notification-attachments h3 span { color: var(--text-secondary); font-weight: 500; }
+.faculty-notification-attachments ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.faculty-notification-attachments li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+.faculty-notification-attachments li > svg { color: var(--brand); }
+.faculty-notification-attachments small { color: var(--text-secondary); }
+.faculty-notification-attachments a,
+.faculty-notification-detail-error button { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; color: var(--brand); font-weight: 650; }
+.faculty-notification-detail-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
+.faculty-notification-detail-error p { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.faculty-notification-dialog :is(button, a):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (max-width: 420px) {
+  .faculty-notification-detail dl { grid-template-columns: 1fr; }
+}
+@keyframes faculty-notifications-spin { to { transform: rotate(360deg); } }
+@media(max-width:600px) {
+  #root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-panel { right: 0; left: auto; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 94px); }
+}
+@media (prefers-reduced-motion: reduce) { #root :is(.portal-shell, .faculty-portal-shell) .faculty-notifications-state svg { animation: none; } }

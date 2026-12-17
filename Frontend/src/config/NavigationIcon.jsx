@@ -1,4 +1,4 @@
-import ModuleIcon from './ModuleIcon.jsx'
+﻿import ModuleIcon from './ModuleIcon.jsx'
 import dashboard from '../assets/inter-reference/dashboard.png'
 import students from '../assets/inter-reference/total-students.png'
 import faculty from '../assets/inter-reference/teaching-staff.png'
@@ -11,9 +11,12 @@ import examinations from '../assets/inter-reference/create-exam.png'
 import certificates from '../assets/inter-reference/certificates.png'
 import announcements from '../assets/inter-reference/announcements.svg'
 import sprite from '../assets/inter-reference/management-icons-sprite.png'
+import libraryProfile from '../assets/inter-reference/library-profile.svg'
+import librarySettings from '../assets/inter-reference/library-settings.svg'
+import inventory from '../assets/inventory-sidebar-icon.png'
 
 // These are the actual active CMS Inter sidebar illustrations, not generated substitutes.
-const pictures = { workspace_dashboard: dashboard, dashboard, students, workspace_students: students, student_profiles: students, workspace_faculty: faculty, faculty_directory: faculty, workspace_attendance: attendance, student_attendance: attendance, workspace_fees: fees, fee_management: fees, fee_structures: fees, workspace_subjects: subjects, subjects, timetable, academic_year_configuration: academicYearConfiguration, workspace_exams: examinations, examinations, certificates, workspace_certificates: certificates, announcements }
+const pictures = { workspace_dashboard: dashboard, dashboard, students, workspace_students: students, student_profiles: students, workspace_faculty: faculty, faculty_directory: faculty, workspace_attendance: attendance, student_attendance: attendance, workspace_fees: fees, fee_management: fees, fee_structures: fees, workspace_subjects: subjects, subjects, timetable, academic_year_configuration: academicYearConfiguration, workspace_exams: examinations, examinations, certificates, workspace_certificates: certificates, announcements, inventory, workspace_inventory: inventory, librarian_profile: libraryProfile, librarian_settings: librarySettings }
 const positions = {
   workspace_academic_structure: '100% 100%', academic_structure: '100% 100%',
   workspace_academic: '0% 0%', departments: '0% 0%',
@@ -35,3 +38,4 @@ export default function NavigationIcon({ moduleId, icon }) {
   if (positions[moduleId]) return <span className="reference-nav-icon reference-nav-icon--sprite" aria-hidden="true" style={{ backgroundImage: `url(${sprite})`, backgroundPosition: positions[moduleId] }} />
   return <ModuleIcon icon={icon} className={moduleId === 'syllabus_management' ? 'syllabus-management-nav-icon' : undefined} />
 }
+

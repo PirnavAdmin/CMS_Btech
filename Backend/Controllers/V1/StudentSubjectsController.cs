@@ -15,9 +15,49 @@ public sealed class StudentSubjectsController(
     ILogger<StudentSubjectsController> logger) : ControllerBase
 {
     [HttpGet]
-    public Task<IActionResult> Get(CancellationToken cancellationToken)
+    public Task<IActionResult> Get(CancellationToken cancellationToken, [FromQuery] int? semesterNumber = null,
+        [FromQuery] bool includeOverview = false)
         => ReadCurrentAcademicScope(async (connection, transaction, studentId, collegeId, semester) =>
         {
+            var configuredSemesters = (await connection.QueryAsync<SemesterOption>(new CommandDefinition("""
+                SELECT semester_id AS SemesterId, semester_number AS SemesterNumber, semester_name AS SemesterName
+                FROM semesters
+                WHERE academic_year_id=@AcademicYearId AND course_id=@CourseId AND branch_id=@BranchId
+                  AND status=1 AND is_archived=0 AND semester_number>0
+                ORDER BY semester_number
+                """, new { semester.AcademicYearId, semester.CourseId, semester.BranchId },
+                transaction, cancellationToken: cancellationToken))).ToDictionary(option => option.SemesterNumber);
+
+            var plannedSemesters = Math.Max(semester.CourseTotalSemesters ?? 0, configuredSemesters.Keys.DefaultIfEmpty().Max());
+            if (semesterNumber.HasValue && (semesterNumber.Value <= 0 || semesterNumber.Value > plannedSemesters))
+                return BadRequest(new { success = false, code = "INVALID_SEMESTER_NUMBER",
+                    message = "Choose a semester from your program." });
+
+            if (semesterNumber.HasValue && semesterNumber > semester.SemesterNumber)
+                return Ok(new { success = true, data = Array.Empty<SubjectRow>(), count = 0,
+                    semesterStatus = "upcoming", currentSemesterName = semester.SemesterName });
+
+            if (semesterNumber.HasValue && semesterNumber != semester.SemesterNumber)
+            {
+                if (!configuredSemesters.TryGetValue(semesterNumber.Value, out var selected))
+                    return Ok(new { success = true, data = Array.Empty<SubjectRow>(), count = 0, semesterStatus = "unconfigured" });
+
+                var curriculum = (await connection.QueryAsync<SubjectRow>(new CommandDefinition("""
+                    SELECT sub.subject_id AS SubjectId, sub.subject_code AS SubjectCode,
+                           sub.subject_name AS SubjectName, sub.subject_type AS SubjectType,
+                           sub.elective_type AS ElectiveType, sub.credits AS Credits
+                    FROM subject_semesters mapping
+                    JOIN subjects sub ON sub.subject_id=mapping.subject_id AND sub.college_id=@CollegeId
+                        AND sub.status=1 AND sub.deleted_at IS NULL
+                    WHERE mapping.semester_id=@SemesterId AND mapping.course_id=@CourseId
+                      AND mapping.branch_id=@BranchId AND mapping.status=1
+                    ORDER BY sub.subject_code, sub.subject_id
+                    """, new { CollegeId = collegeId, selected.SemesterId, semester.CourseId, semester.BranchId },
+                    transaction, cancellationToken: cancellationToken))).AsList();
+
+                return Ok(new { success = true, data = curriculum, count = curriculum.Count, semesterStatus = "curriculum" });
+            }
+
             var subjects = (await connection.QueryAsync<SubjectRow>(new CommandDefinition("""
                 SELECT sub.subject_id AS SubjectId, sub.subject_code AS SubjectCode,
                        sub.subject_name AS SubjectName, sub.subject_type AS SubjectType,
@@ -60,8 +100,14 @@ public sealed class StudentSubjectsController(
                 semester.AcademicYearId
             }, transaction, cancellationToken: cancellationToken))).AsList();
 
-            return Ok(new { success = true, data = subjects, count = subjects.Count, academicScope = semester });
-        }, cancellationToken);
+            var semesterOptions = Enumerable.Range(1, plannedSemesters)
+                .Select(number => new
+                {
+                    semesterNumber = number,
+                    semesterName = configuredSemesters.TryGetValue(number, out var option) ? option.SemesterName : $"Semester {number}"
+                });
+            return Ok(new { success = true, data = subjects, count = subjects.Count, academicScope = semester, semesterOptions });
+        }, cancellationToken, includeOverview && !semesterNumber.HasValue);
 
     [HttpGet("/api/v1/results/student/me/internal-marks")]
     public Task<IActionResult> GetInternalMarks(CancellationToken cancellationToken)
@@ -102,7 +148,7 @@ public sealed class StudentSubjectsController(
 
     private async Task<IActionResult> ReadCurrentAcademicScope(
         Func<MySqlConnection, MySqlTransaction, long, long, AcademicScope, Task<IActionResult>> read,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool includeOverview = false)
     {
         if (!CollegeDataScope.HasRole(HttpContext, "STUDENT"))
             return Forbid();
@@ -147,7 +193,8 @@ public sealed class StudentSubjectsController(
                        y.academic_year_name AS AcademicYearName, sem.semester_id AS SemesterId,
                        sem.semester_number AS SemesterNumber, sem.semester_name AS SemesterName,
                        sem.start_date AS SemesterStartDate, sem.end_date AS SemesterEndDate,
-                       c.course_id AS CourseId, b.branch_id AS BranchId
+                       c.course_id AS CourseId, b.branch_id AS BranchId,
+                       c.duration_years AS CourseDurationYears, c.total_semesters AS CourseTotalSemesters
                 FROM student_section_assignments a
                 JOIN sections s ON s.section_id = a.section_id AND s.academic_year_id = a.academic_year_id
                     AND s.college_id = @CollegeId AND s.status = 1 AND s.is_archived = 0 AND s.deleted_at IS NULL
@@ -167,12 +214,53 @@ public sealed class StudentSubjectsController(
                 """, new { StudentId = studentId, CollegeId = collegeId }, transaction, cancellationToken: cancellationToken));
 
             if (semester?.SemesterId is null || semester.CourseId is null || semester.BranchId is null)
-                return Conflict(new
+            {
+                var overview = await connection.QuerySingleAsync<AcademicScope>(new CommandDefinition("""
+                    SELECT st.academic_year_id AS AcademicYearId, ay.academic_year_name AS AcademicYearName,
+                           c.duration_years AS CourseDurationYears, c.total_semesters AS CourseTotalSemesters,
+                           CASE WHEN p.to_semester > p.from_semester AND p.is_final = 0
+                                  AND COALESCE(p.promotion_type, '') NOT IN ('GRADUATION', 'ELIGIBILITY_REVIEW')
+                                THEN p.to_semester END AS SemesterNumber
+                    FROM students st
+                    LEFT JOIN academicyears ay ON ay.academic_year_id = st.academic_year_id
+                        AND (ay.college_id = @CollegeId OR ay.college_id IS NULL) AND ay.deleted_at IS NULL
+                    LEFT JOIN branches b ON b.branch_id = st.branch_id AND b.deleted_at IS NULL
+                    LEFT JOIN courses c ON c.course_id = COALESCE(st.course_id, b.course_id)
+                        AND c.college_id = @CollegeId AND c.deleted_at IS NULL
+                    LEFT JOIN student_promotions p ON p.promotion_id = (
+                        SELECT recent.promotion_id FROM student_promotions recent
+                        WHERE recent.student_id = st.student_id
+                          AND (recent.college_id = @CollegeId OR recent.college_id IS NULL)
+                          AND recent.to_academic_year_id = st.academic_year_id
+                          AND COALESCE(recent.to_branch_id, recent.from_branch_id) = st.branch_id
+                          AND recent.promotion_status = 'APPROVED' AND recent.is_active = 1 AND recent.deleted_at IS NULL
+                          AND (recent.effective_date IS NULL OR recent.effective_date <= UTC_TIMESTAMP())
+                        ORDER BY recent.promotion_id DESC
+                        LIMIT 1
+                    )
+                    WHERE st.student_id = @StudentId AND st.college_id = @CollegeId
+                    """, new { StudentId = studentId, CollegeId = collegeId }, transaction, cancellationToken: cancellationToken));
+
+                var promoted = overview.SemesterNumber is > 0;
+                var code = promoted ? "PROMOTED_SECTION_ASSIGNMENT_REQUIRED" : "ACADEMIC_ASSIGNMENT_REQUIRED";
+                var semesterName = promoted ? $"Semester {overview.SemesterNumber}" : null;
+                var message = promoted
+                    ? $"Congratulations! You have been promoted to {semesterName}."
+                    : "No active section with a valid semester is assigned to your student record. Contact your college administrator.";
+
+                if (!includeOverview)
+                    return Conflict(new { success = false, code, message });
+
+                await transaction.CommitAsync(cancellationToken);
+                return Ok(new
                 {
-                    success = false,
-                    code = "ACADEMIC_ASSIGNMENT_REQUIRED",
-                    message = "No active section with a valid semester is assigned to your student record. Contact your college administrator."
+                    success = true,
+                    code,
+                    message,
+                    data = Array.Empty<SubjectRow>(),
+                    academicOverview = new { overview.AcademicYearName, overview.CourseDurationYears, overview.CourseTotalSemesters, semesterName }
                 });
+            }
 
             var response = await read(connection, transaction, studentId, collegeId, semester);
             await transaction.CommitAsync(cancellationToken);
@@ -198,6 +286,15 @@ public sealed class StudentSubjectsController(
         public DateTime? SemesterEndDate { get; set; }
         public long? CourseId { get; set; }
         public long? BranchId { get; set; }
+        public int? CourseDurationYears { get; set; }
+        public int? CourseTotalSemesters { get; set; }
+    }
+
+    private sealed class SemesterOption
+    {
+        public long SemesterId { get; set; }
+        public int SemesterNumber { get; set; }
+        public string SemesterName { get; set; } = "";
     }
 
     private sealed class SubjectRow

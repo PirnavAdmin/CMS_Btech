@@ -92,10 +92,6 @@ public sealed class TeachingFacultySelfController(ITeachingFacultyService servic
     public async Task<IActionResult> Events([FromQuery] long? campusId,[FromQuery] long? academicYearId)
         => ToResponse(await service.Events(campusId, academicYearId));
 
-    [HttpGet("placements")]
-    public async Task<IActionResult> Placements([FromQuery] long? campusId,[FromQuery] long? academicYearId)
-        => ToResponse(await service.Placements(campusId, academicYearId));
-
     [HttpGet("materials")]
     public async Task<IActionResult> Materials([FromQuery] long? campusId,[FromQuery] long? academicYearId)
         => ToResponse(await service.Materials(campusId, academicYearId));

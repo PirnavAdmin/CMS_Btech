@@ -95,7 +95,7 @@ async function mount() {
 function openCreate() { fireEvent.click(screen.getByRole('button', { name: /new assignment/i })) }
 function fillRequiredAssignment(title = 'Graph Traversal Lab') {
   fireEvent.change(screen.getByLabelText('Assignment title'), { target: { value: title } })
-  fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '2026-12-20' } })
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-12-14' } })
   fireEvent.change(screen.getByLabelText('Submission deadline'), { target: { value: '2026-12-22' } })
   const rosterFilter = screen.getByLabelText('Find students to assign')
   fireEvent.change(rosterFilter, { target: { value: '23CSE001' } })
@@ -114,12 +114,14 @@ test('assignment CRUD, publishing, search and filters use API data', async () =>
   await mount()
   expect(screen.getByText('Data Structures Problem Set')).toBeTruthy()
   expect(screen.getByText('4', { selector: '.fw-assignment-stat strong' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
   fireEvent.change(screen.getByLabelText('Search assignments'), { target: { value: 'Relational Database' } })
   expect(screen.getByText('Relational Database Design')).toBeTruthy()
   expect(screen.queryByText('Data Structures Problem Set')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
 
   openCreate()
+  expect(within(screen.getByRole('dialog')).queryByLabelText('Due date')).toBeNull()
   fillRequiredAssignment()
   fireEvent.change(screen.getByLabelText(/Reference files/), { target: { files: [new File(['brief'], 'lab-brief.pdf', { type: 'application/pdf' })] } })
   await waitFor(() => expect(screen.getByText('lab-brief.pdf')).toBeTruthy())
@@ -130,14 +132,20 @@ test('assignment CRUD, publishing, search and filters use API data', async () =>
   const savedNew = records
   expect(savedNew).toHaveLength(5)
   expect(savedNew[0].referenceFiles[0].name).toBe('lab-brief.pdf')
-  expect(api.saveAssignment).toHaveBeenCalledWith(null, expect.objectContaining({ status: 'Draft' }))
+  expect(api.saveAssignment).toHaveBeenCalledWith(null, expect.objectContaining({
+    status: 'Draft', dueDate: '2026-12-22', submissionDeadline: '2026-12-22',
+  }))
   expect(api.changeAssignmentStatus).toHaveBeenCalledWith('new', 'Published')
   expect(api.uploadAssignmentFile.mock.invocationCallOrder[0]).toBeLessThan(api.changeAssignmentStatus.mock.invocationCallOrder[0])
 
   fireEvent.click(screen.getByRole('button', { name: 'Edit Graph Traversal Lab' }))
   fireEvent.change(screen.getByLabelText('Assignment title'), { target: { value: 'Graph Traversal Lab Updated' } })
+  fireEvent.change(screen.getByLabelText('Submission deadline'), { target: { value: '2026-12-23' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
   await screen.findByText('Graph Traversal Lab Updated')
+  expect(api.saveAssignment).toHaveBeenCalledWith('new', expect.objectContaining({
+    dueDate: '2026-12-23', submissionDeadline: '2026-12-23',
+  }))
 
   fireEvent.click(screen.getByRole('button', { name: 'Delete Graph Traversal Lab Updated' }))
   fireEvent.click(screen.getByRole('button', { name: 'Delete assignment' }))
@@ -145,19 +153,41 @@ test('assignment CRUD, publishing, search and filters use API data', async () =>
   expect(records).toHaveLength(4)
 })
 
-test('subject, semester, section, year, type, status, submission, and due-date filters work', async () => {
+test('assignment filters work when the inline toolbar is expanded', async () => {
   await mount()
+  fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
   const expectVisible = title => expect(screen.getByText(title)).toBeTruthy()
   const expectHidden = title => expect(screen.queryByText(title)).toBeNull()
   const clear = () => { const button = screen.queryByRole('button', { name: 'Clear filters' }); if (button) fireEvent.click(button) }
   fireEvent.change(screen.getByLabelText('Filter subject'), { target: { value: 'sub-cs302' } }); expectVisible('ER Modelling Case Study'); expectHidden('Cloud Architecture Mini Project'); clear()
   fireEvent.change(screen.getByLabelText('Filter semester'), { target: { value: '5' } }); expectVisible('Cloud Architecture Mini Project'); expectHidden('Relational Database Design'); clear()
   fireEvent.change(screen.getByLabelText('Filter section'), { target: { value: 'cse-3b' } }); expectVisible('Relational Database Design'); expectHidden('Data Structures Problem Set'); clear()
-  fireEvent.change(screen.getByLabelText('Filter academic year'), { target: { value: screen.getByLabelText('Filter academic year').querySelector('option:nth-child(2)').value } }); expectVisible('Cloud Architecture Mini Project'); expectVisible('Relational Database Design'); clear()
   fireEvent.change(screen.getByLabelText('Filter assignment type'), { target: { value: 'Case Study' } }); expectVisible('ER Modelling Case Study'); expectHidden('Data Structures Problem Set'); clear()
   fireEvent.change(screen.getByLabelText('Filter assignment status'), { target: { value: 'Draft' } }); expectVisible('Cloud Architecture Mini Project'); expectHidden('Relational Database Design'); clear()
   fireEvent.change(screen.getByLabelText('Filter submission status'), { target: { value: 'Late' } }); expectVisible('Data Structures Problem Set'); expectHidden('Cloud Architecture Mini Project'); clear()
-  fireEvent.change(screen.getByLabelText('Due date from'), { target: { value: '2026-12-01' } }); fireEvent.change(screen.getByLabelText('Due date to'), { target: { value: '2026-12-12' } }); expectVisible('Data Structures Problem Set'); expectHidden('ER Modelling Case Study')
+})
+
+test('assignment filters start collapsed and preserve their values when toggled', async () => {
+  await mount()
+  const toggle = screen.getByRole('button', { name: 'Filters' })
+  expect(toggle.previousElementSibling).toBe(screen.getByRole('button', { name: 'Excel report' }))
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('textbox', { name: 'Search assignments' })).toBeNull()
+  expect(screen.queryByRole('combobox', { name: 'Filter assignment status' })).toBeNull()
+
+  fireEvent.click(toggle)
+  const toolbar = within(screen.getByRole('group', { name: 'Assignment filters' }))
+  expect(toolbar.queryByLabelText('Due date from')).toBeNull()
+  expect(toolbar.queryByLabelText('Due date to')).toBeNull()
+  fireEvent.change(toolbar.getByRole('combobox', { name: 'Filter assignment status' }), { target: { value: 'Draft' } })
+  fireEvent.click(toggle)
+  expect(screen.queryByRole('group', { name: 'Assignment filters' })).toBeNull()
+  expect(screen.queryByText('Relational Database Design')).toBeNull()
+
+  fireEvent.click(toggle)
+  expect(toolbar.getByRole('combobox', { name: 'Filter assignment status' }).value).toBe('Draft')
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  expect(screen.getByText('Relational Database Design')).toBeTruthy()
 })
 
 test('retrying a failed attachment resumes the saved draft before publishing', async () => {

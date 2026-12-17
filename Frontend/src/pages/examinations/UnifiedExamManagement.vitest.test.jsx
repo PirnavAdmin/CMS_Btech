@@ -6,7 +6,7 @@ import { showSuccess } from '../../utils/toast'
 
 vi.mock('../../layouts/DashboardLayout', () => ({ default: ({ children }) => <>{children}</> }))
 vi.mock('../../components/PageHeader', () => ({ default: ({ title, subtitle, primaryAction }) => <header><h1>{title}</h1><p>{subtitle}</p>{primaryAction}</header> }))
-vi.mock('../../components/ViewDialog', () => ({ default: ({ title, subtitle, children, footerContent, onClose }) => <section role="dialog" aria-label={title}><header><h2>{title}</h2><p>{subtitle}</p><button type="button" aria-label="Close details" onClick={onClose}>Close</button></header><div>{children}</div>{footerContent && <footer>{footerContent}</footer>}</section> }))
+vi.mock('../../components/ViewDialog', () => ({ default: ({ title, subtitle, children, footerContent, onClose, role = 'dialog', maxWidth }) => <section role={role} aria-label={title} style={{ maxWidth }}><header><h2>{title}</h2><p>{subtitle}</p><button type="button" aria-label="Close details" onClick={onClose}>Close</button></header><div>{children}</div>{footerContent && <footer>{footerContent}</footer>}</section> }))
 vi.mock('../../context/AcademicContext', () => {
   const academic = { selectedCollegeId: 8, selectedAcademicYearId: 1, currentAcademicYear: { id: 1, name: '2026–27', collegeId: 8, isCurrent: true }, academicYears: [], loading: false }
   return { useAcademic: () => academic }
@@ -20,9 +20,9 @@ vi.mock('../../services/scopedModulesService', async importOriginal => {
 })
 
 const lookups = {
-  courses: [{ id: 2, name: 'BTech' }],
+  courses: [{ id: 2, name: 'BTech', durationYears: 4 }],
   branches: [{ id: 3, courseId: 2, name: 'Computer Science' }],
-  semesters: [{ id: 4, courseId: 2, branchId: 3, name: 'Semester 1' }],
+  semesters: [{ id: 4, courseId: 2, branchId: 3, semesterNumber: 1, yearNumber: 1, name: 'Semester 1' }],
   sections: [],
   subjects: [{ id: 5, courseId: 2, branchId: 3, semesterId: 4, name: 'Data Structures', code: 'CS101' }],
   classrooms: [],
@@ -49,6 +49,57 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
+test('confirms examination deletion, supports retry, and returns to the last valid page', async () => {
+  const exam = { examId: 9, examName: 'English Examination', examCode: 'ENG-9', branchName: 'Chemistry', semesterName: 'Semester 1', status: true }
+  let examinations = [
+    ...Array.from({ length: 8 }, (_, index) => ({ examId: index + 1, examName: `Examination ${index + 1}` })),
+    exam,
+  ]
+  list.mockImplementation(async path => path === 'exams' ? examinations : [])
+  let rejectDeletion
+  let finishDeletion
+  call.mockImplementation(async (path, options) => {
+    if (path !== 'exams/9' || options?.method !== 'DELETE') return { data: [] }
+    if (!rejectDeletion) return new Promise((_, reject) => { rejectDeletion = reject })
+    return new Promise(resolve => {
+      finishDeletion = () => {
+        examinations = examinations.filter(row => row.examId !== exam.examId)
+        resolve({ success: true })
+      }
+    })
+  })
+  const deleteCalls = () => call.mock.calls.filter(([path, options]) => path === 'exams/9' && options?.method === 'DELETE')
+  render(<UnifiedExamManagement />)
+  await screen.findByText('Examination 1')
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+  const openDelete = () => fireEvent.click(screen.getByRole('button', { name: 'Delete examination English Examination' }))
+  const confirmation = () => within(screen.getByRole('alertdialog', { name: 'Delete examination?' }))
+  openDelete()
+  expect(confirmation().getByText('ENG-9')).toBeTruthy()
+  expect(confirmation().getByText('Chemistry')).toBeTruthy()
+  fireEvent.click(confirmation().getByRole('button', { name: 'Keep examination' }))
+  expect(deleteCalls()).toHaveLength(0)
+
+  openDelete()
+  fireEvent.click(confirmation().getByRole('button', { name: 'Delete examination' }))
+  const busyButton = confirmation().getByRole('button', { name: 'Deleting…' })
+  expect(busyButton.disabled).toBe(true)
+  expect(confirmation().getByRole('button', { name: 'Keep examination' }).disabled).toBe(true)
+  fireEvent.click(busyButton)
+  expect(deleteCalls()).toEqual([['exams/9', { method: 'DELETE', query: { collegeId: 8 } }]])
+  rejectDeletion(new Error('The server could not delete this examination.'))
+  expect((await confirmation().findByRole('alert')).textContent).toContain('The server could not delete this examination.')
+  expect(screen.getByText('English Examination', { selector: 'td strong' })).toBeTruthy()
+
+  fireEvent.click(confirmation().getByRole('button', { name: 'Delete examination' }))
+  finishDeletion()
+  await screen.findByText('English Examination was deleted.')
+  await screen.findByText('Showing 1–8 of 8 examinations')
+  await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Delete examination?' })).toBeNull())
+  expect(screen.queryByRole('button', { name: 'Delete examination English Examination' })).toBeNull()
+  expect(deleteCalls()).toHaveLength(2)
+})
+
 test('offers only the current year of the selected college', async () => {
   call.mockImplementation(async (path, options = {}) => {
     if (path === 'exams/lookups') return { data: { ...lookups, academicYears: [{ id: 1, name: '2026–27' }, { id: 2, name: '2027–28' }, { id: 3, name: 'Other college year' }] } }
@@ -61,6 +112,113 @@ test('offers only the current year of the selected college', async () => {
   expect(year.value).toBe('1')
   expect(within(year).getAllByRole('option')).toHaveLength(1)
   expect(within(year).getByRole('option', { name: '2026–27' }).value).toBe('1')
+})
+
+test('allocates, edits, and removes a room from the compact allocation dialog', async () => {
+  const session = { examScheduleId: 50, subjectName: 'English', examDate: '2026-12-15', startTime: '10:00:00', endTime: '12:00:00' }
+  const blocked = { ...session, examHallAllocationId: 99, classroomId: 91, status: true }
+  let saved = []
+  call.mockImplementation(async (path, options = {}) => {
+    if (path === 'exams/lookups') return { data: { ...lookups, classrooms: [
+      { id: 90, name: 'Science Hall', buildingBlock: 'Science Block', capacity: 60 },
+      { id: 91, name: 'Lecture Hall', buildingBlock: 'Science Block', capacity: 50 },
+    ] } }
+    if (path === 'exam-schedules/hall-allocations' && options.method === 'POST') {
+      saved = [{ ...session, ...options.body, examHallAllocationId: 100, classroomName: 'Science Hall', classroomCapacity: 60 }]
+    }
+    if (path === 'exam-schedules/hall-allocations/100' && options.method === 'PUT') saved = [{ ...saved[0], ...options.body }]
+    if (path === 'exam-schedules/hall-allocations/100' && options.method === 'DELETE') saved = []
+    return { data: [] }
+  })
+  list.mockImplementation(async path => {
+    if (path === 'exams') return [{ examId: 10, examName: 'English Examination', examCode: 'ENG-1' }]
+    if (path === 'exams/10/schedules') return [session]
+    if (path === 'exam-schedules/hall-allocations') return [blocked, ...saved]
+    if (path === 'exam-schedules/examinations/10/hall-allocations') return saved
+    return []
+  })
+
+  render(<UnifiedExamManagement />)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Allocate rooms' }).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Allocate rooms' }))
+  const dialog = screen.getByRole('dialog', { name: 'Allocate Examination Rooms' })
+  const form = within(dialog)
+  expect(dialog.style.maxWidth).toBe('720px')
+  expect(form.getByLabelText('Subject session').value).toBe('50')
+  expect(form.queryByLabelText('Room Capacity')).toBeNull()
+  expect(form.getByText('1 unavailable')).toBeTruthy()
+  expect(form.queryByRole('option', { name: /Lecture Hall/ })).toBeNull()
+  await form.findByText('No rooms allocated yet.')
+
+  const room = form.getByLabelText('Room / Hall')
+  fireEvent.change(room, { target: { value: '90' } })
+  const students = form.getByLabelText('Number of Students')
+  expect(students.max).toBe('60')
+  fireEvent.change(students, { target: { value: '30' } })
+  fireEvent.click(form.getByRole('button', { name: 'Allocate Room' }))
+  fireEvent.click(await form.findByRole('button', { name: 'Edit Science Hall allocation' }))
+  expect(students.value).toBe('30')
+  expect(room.value).toBe('90')
+  expect(document.activeElement).toBe(room)
+  fireEvent.change(students, { target: { value: '28' } })
+  fireEvent.click(form.getByRole('button', { name: 'Update Allocation' }))
+  await form.findByText('28 students allocated')
+
+  fireEvent.click(await form.findByRole('button', { name: 'Remove Science Hall allocation' }))
+  const warning = within(screen.getByRole('alertdialog', { name: 'Remove room allocation?' }))
+  fireEvent.click(warning.getByRole('button', { name: 'Keep allocation' }))
+  expect(call).not.toHaveBeenCalledWith('exam-schedules/hall-allocations/100', expect.objectContaining({ method: 'DELETE' }))
+  fireEvent.click(form.getByRole('button', { name: 'Remove Science Hall allocation' }))
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove allocation' }))
+  expect(await form.findByText('No rooms allocated yet.')).toBeTruthy()
+})
+
+test('shows all and only the years in the saved course duration, even with sparse semester setup', async () => {
+  call.mockImplementation(async path => {
+    if (path === 'courses/20') return { data: { courseId: 20, durationYears: 4 } }
+    if (path !== 'exams/lookups') return { data: [] }
+    return { data: {
+      ...lookups,
+      courses: [{ id: 2, name: 'BSc', durationYears: 3 }, { id: 20, name: 'Engineering' }],
+      branches: [...lookups.branches, { id: 30, courseId: 2, name: 'Electronics' }, { id: 31, courseId: 20, name: 'Mechanical' }],
+      semesters: [
+        ...lookups.semesters,
+        { id: 7, courseId: 2, branchId: 3, semesterNumber: 3, yearNumber: 3, name: 'Semester 3' },
+        { id: 8, courseId: 2, branchId: 3, semesterNumber: 7, yearNumber: 4, name: 'Outdated semester' },
+        { id: 9, courseId: 20, branchId: 31, semesterNumber: 3, name: 'Mechanical semester' },
+      ],
+    } }
+  })
+  render(<UnifiedExamManagement />)
+  await screen.findByRole('heading', { name: 'All Examinations' })
+  fireEvent.click(screen.getByRole('button', { name: 'Create Examination' }))
+  const form = within(screen.getByRole('dialog', { name: 'Create Examination' }))
+  const course = form.getByLabelText(/Course/)
+  const department = form.getByLabelText(/Department/)
+  const year = form.getByLabelText('Year')
+  const semester = form.getByLabelText(/Semester/)
+  const change = (field, value) => fireEvent.change(field, { target: { value } })
+  const options = field => [...field.options].slice(1).map(option => option.textContent)
+
+  expect(year.disabled).toBe(true)
+  change(course, '2')
+  expect(year.disabled).toBe(true)
+  change(department, '3')
+  expect(options(year)).toEqual(['1st Year', '2nd Year', '3rd Year'])
+  change(semester, '4')
+  change(year, '3')
+  expect(semester.value).toBe('')
+  expect(options(semester)).toEqual(['Semester 3'])
+
+  change(department, '30')
+  expect(year.value).toBe('')
+  expect(options(year)).toEqual(['1st Year', '2nd Year', '3rd Year'])
+  expect(options(semester)).toEqual([])
+  change(course, '20')
+  expect(year.disabled).toBe(true)
+  change(department, '31')
+  await waitFor(() => expect(options(year)).toEqual(['1st Year', '2nd Year', '3rd Year', '4th Year']))
+  expect(year.value).toBe('')
 })
 
 test('shows each section once from the selected academic scope', async () => {

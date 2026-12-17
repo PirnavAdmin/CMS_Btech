@@ -371,10 +371,12 @@ button.btn-primary:hover,
 }
 
 /* Compact faculty-module summary strips. */
-.faculty-payroll .fp-summary,
-.flm-page .flm-summary {
+.faculty-payroll .fp-summary {
   width: 320px !important;
   flex-basis: 320px !important;
+}
+.faculty-payroll .fp-summary,
+.flm-page .flm-summary {
   border-radius: 9px !important;
 }
 .faculty-payroll .fp-summary > div,

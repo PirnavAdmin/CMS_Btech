@@ -3,7 +3,8 @@ import GlobalSettings from '../settings/GlobalSettings.jsx'
 import { showWarning as toastImports_showWarning } from '../../utils/toast'
 import useToastStateImports_default from '../../hooks/useToastState'
 import { useEffect as reactImports_useEffect, useRef as reactImports_useRef, useState as reactImports_useState } from 'react'
-import { FiEdit2, FiMail, FiMapPin, FiPhone, FiShield, FiUser, FiX } from 'react-icons/fi'
+import { FiActivity, FiBookOpen, FiChevronDown, FiClock, FiEdit2, FiHash, FiLogOut, FiMapPin, FiShield, FiUser, FiX } from 'react-icons/fi'
+import StatusBadge from '../../components/StatusBadge'
 import DashboardLayoutImports_default from '../../layouts/DashboardLayout'
 import { API_BASE_URL as apiEndpointsImports_API_BASE_URL, lookupIndianPincode as apiEndpointsImports_lookupIndianPincode, profileApi as apiEndpointsImports_profileApi } from '../../api/apiEndpoints'
 import { getDepartments as collegeApiImports_getDepartments } from '../../auth/collegeApi'
@@ -12,6 +13,7 @@ import { accessGovernance } from '../../services/accessGovernanceService.js'
 import { ROLES as rolesImports_ROLES } from '../../auth/roles'
 import { Navigate as react_router_domImports_Navigate, useSearchParams as react_router_domImports_useSearchParams, useNavigate as react_router_domImports_useNavigate } from 'react-router-dom'
 import './MyProfile.css'
+import './AccountProfile.css'
 
 // MyProfile screen and private helpers.
 const MyProfileScreen = (() => {
@@ -93,11 +95,52 @@ const validate = (form, addressOptional = false) => {
   return errors
 }
 
-function DetailSection({ icon: Icon, title, children, className = '' }) { return <div className={`profile-preview-group ${className}`}><header><span><Icon /></span><div><h2>{title}</h2><p>Saved information from your account</p></div></header><div className="profile-detail-grid">{children}</div></div> }
-function Detail({ label, value, wide = false }) { const email = label === 'Email Address'; return <div className={`${wide ? 'profile-detail wide' : 'profile-detail'}${email ? ' profile-detail-email' : ''}`}><span>{label}</span><strong title={display(value)}>{display(value)}</strong></div> }
-function AddressCard({ title, houseNumber, address, city, district, state, pincode }) { return <article className="profile-address-card"><header><FiMapPin/><h3>{title}</h3></header><dl className="profile-address-primary"><div><dt>House No</dt><dd>{display(houseNumber)}</dd></div><div><dt>Address</dt><dd>{display(address)}</dd></div></dl><dl><div><dt>City / Block</dt><dd>{display(city)}</dd></div><div><dt>District</dt><dd>{display(district)}</dd></div><div><dt>State</dt><dd>{display(state)}</dd></div><div><dt>PIN Code</dt><dd>{display(pincode)}</dd></div></dl></article> }
+const roleName = (role) => {
+  const name = String(role ?? '').trim()
+  return /^[A-Z][A-Z_]+$/.test(name) && name.includes('_')
+    ? name.split('_').filter(Boolean).map(word => word[0] + word.slice(1).toLowerCase()).join(' ')
+    : name
+}
 
-function MyProfile({ layout: Layout = DashboardLayout } = {}) {
+function DetailSection({ icon: Icon, title, children, fullWidth = false }) {
+  return (
+    <section className={`account-profile-panel${fullWidth ? ' account-profile-panel--full' : ''}`}>
+      <header><span><Icon aria-hidden="true" /></span><h2>{title}</h2></header>
+      {children}
+    </section>
+  )
+}
+
+function Detail({ label, value, wide = false, icon: Icon }) {
+  const missing = display(value) === '-'
+  return (
+    <div className={wide ? 'account-profile-field--wide' : undefined}>
+      <dt>{Icon && <Icon aria-hidden="true" />}{label}</dt>
+      <dd className={missing ? 'account-profile-missing' : undefined}>{missing ? 'Not provided' : value}</dd>
+    </div>
+  )
+}
+
+function AddressCard({ title, houseNumber, address, city, district, state, pincode }) {
+  const fields = [
+    { label: 'House Number', value: houseNumber },
+    { label: 'PIN Code', value: pincode },
+    { label: 'Address', value: address, wide: true },
+    { label: 'City / Block', value: city },
+    { label: 'District', value: district },
+    { label: 'State', value: state },
+  ].filter(field => display(field.value) !== '-')
+
+  return (
+    <section className="account-profile-address">
+      <h3>{title}</h3>
+      {fields.length ? <dl className="account-profile-fields">{fields.map(field => <Detail key={field.label} {...field} />)}</dl>
+        : <p className="account-profile-missing">Not provided</p>}
+    </section>
+  )
+}
+
+function MyProfile({ layout: Layout = DashboardLayout, showLogout = false } = {}) {
   const [queryParams] = useSearchParams()
   const navigate = useNavigate()
   const forceProfileSetup = queryParams.get('setup') === '1' || queryParams.get('profileSetup') === '1'
@@ -114,6 +157,8 @@ function MyProfile({ layout: Layout = DashboardLayout } = {}) {
   const [loading, setLoading] = useState(true)
   const [feedback, setFeedback] = useToastState(null, 'success')
   const [editOpen, setEditOpen] = useState(false)
+  const [detailsExpanded, setDetailsExpanded] = useState(true)
+  const [setupDismissed, setSetupDismissed] = useState(false)
   const [editForm, setEditForm] = useState(emptyForm)
   const [errors, setErrors] = useState(emptyErrors)
   const [saving, setSaving] = useState(false)
@@ -161,8 +206,17 @@ function MyProfile({ layout: Layout = DashboardLayout } = {}) {
   }, [feedback, setFeedback])
 
   const openEdit = () => { setEditForm({ ...emptyForm, fullName: profile.fullName || '', email: profile.email || '', mobile: profile.mobile || '', dateOfBirth: profile.dateOfBirth ? String(profile.dateOfBirth).slice(0, 10) : '', gender: profile.gender || '', departmentId: profile.departmentId || '', designation: profile.designation || '', collegeType: profile.collegeType || '', universityName: profile.universityName || '', collegeEmail: profile.collegeEmail || '', collegeMobile: profile.collegeMobile || '', collegePhone: profile.collegePhone || '', collegeAddressLine1: profile.collegeAddressLine1 || '', collegeAddressLine2: profile.collegeAddressLine2 || '', collegeCity: profile.collegeCity || '', collegeDistrict: profile.collegeDistrict || '', collegeState: profile.collegeState || '', collegeCountry: profile.collegeCountry || '', collegePincode: profile.collegePincode || '', collegeWebsite: profile.collegeWebsite || '', houseNumber: profile.houseNumber || '', address: profile.address || '', permanentHouseNumber: profile.permanentHouseNumber || '', permanentAddress: profile.permanentAddress || '', sameAsCurrentAddress: false, pincode: profile.pincode || profile.postalCode || '', city: profile.city || '', district: profile.district || '', state: profile.state || '', permanentPincode: profile.permanentPincode || '', permanentCity: profile.permanentCity || '', permanentDistrict: profile.permanentDistrict || '', permanentState: profile.permanentState || '', bio: profile.bio || '' }); setErrors({}); setPincodeStatus({ current: '', permanent: '' }); setFeedback(null); setEditOpen(true) }
-  useEffect(() => { if (mandatorySetup && profile && !editOpen) openEdit() }, [mandatorySetup, profile, editOpen])
-  const closeEdit = () => { if (!saving && !mandatorySetup) { setEditOpen(false); setErrors({}); setPincodeStatus({ current: '', permanent: '' }); setEditForm(emptyForm) } }
+  useEffect(() => {
+    if (mandatorySetup && profile && !editOpen && !setupDismissed) openEdit()
+  }, [mandatorySetup, profile, editOpen, setupDismissed])
+  const closeEdit = () => {
+    if (saving) return
+    if (mandatorySetup) setSetupDismissed(true)
+    setEditOpen(false)
+    setErrors({})
+    setPincodeStatus({ current: '', permanent: '' })
+    setEditForm(emptyForm)
+  }
   useEffect(() => {
     if (!editOpen) return undefined
     closeButtonRef.current?.focus()
@@ -171,7 +225,7 @@ function MyProfile({ layout: Layout = DashboardLayout } = {}) {
     document.querySelectorAll('.profile-edit-dialog input[name="fullName"]').forEach((input) => { input.readOnly = false; input.removeAttribute('aria-readonly') })
     window.addEventListener('keydown', onKeyDown)
     return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', onKeyDown) }
-  }, [editOpen, saving])
+  }, [editOpen, saving, mandatorySetup])
   const update = async (event) => { const name = event.target.name, pinField=['pincode','permanentPincode'].includes(name), value = event.target.type === 'checkbox' ? event.target.checked : name === 'mobile' || pinField ? event.target.value.replace(/\D/g, '').slice(0, pinField ? 6 : 10) : event.target.value; let next = { ...editForm, [name]: value }; if (name === 'sameAsCurrentAddress') { next = value ? { ...next, permanentHouseNumber: next.houseNumber, permanentAddress: next.address, permanentPincode: next.pincode, permanentCity: next.city, permanentDistrict: next.district, permanentState: next.state } : { ...next, permanentHouseNumber: '', permanentAddress: '', permanentPincode: '', permanentCity: '', permanentDistrict: '', permanentState: '' }; setPincodeStatus(current => ({ ...current, permanent: '' })) } if(next.sameAsCurrentAddress){const map={houseNumber:'permanentHouseNumber',address:'permanentAddress',pincode:'permanentPincode',city:'permanentCity',district:'permanentDistrict',state:'permanentState'};if(map[name])next[map[name]]=value} setEditForm(next); setErrors(validate(next, addressOptional)); setFeedback(null); if (pinField) { const key=name === 'pincode'?'current':'permanent'; setPincodeStatus(current=>({...current,[key]:''})); if (/^\d{6}$/.test(value)) { setPincodeStatus(current=>({...current,[key]:'Finding location...'})); try { const location = await lookupIndianPincode(value); setEditForm((current) => name === 'pincode' ? ({ ...current, ...location, ...(current.sameAsCurrentAddress ? { permanentPincode:value, permanentCity:location.city || '', permanentDistrict:location.district || '', permanentState:location.state || '' } : {}) }) : ({ ...current, permanentCity:location.city || '', permanentDistrict:location.district || '', permanentState:location.state || '' })); setPincodeStatus(current=>({...current,[key]:'City, district and state filled automatically.'})) } catch (error) { setPincodeStatus(current=>({...current,[key]:error.message || 'PIN lookup failed. Enter the location manually.'})) } } } }
   const save = async (event) => {
     event.preventDefault(); const nextErrors = validate(editForm, addressOptional); setErrors(nextErrors); if (saving) return; if (Object.keys(nextErrors).length) { const field = Object.keys(nextErrors)[0]; setFeedback({ type: 'error', message: `${profileFieldLabel(field)}: ${nextErrors[field]}` }); return }
@@ -218,51 +272,97 @@ function MyProfile({ layout: Layout = DashboardLayout } = {}) {
   }
   const logout = () => { signOut(); navigate('/login', { replace: true }) }
 
-  if (loading) return <Layout title="My Profile"><main className="profile-page" data-export-record><div className="profile-state"><span className="profile-spinner" /><h2>Loading your profile</h2><p>Please wait while we retrieve your information.</p></div></main></Layout>
+  if (loading) return <Layout title="My Profile"><main className="profile-page" data-export-record><div className="profile-state" role="status"><span className="profile-spinner" aria-hidden="true" /><h2>Loading your profile</h2></div></main></Layout>
   if (!profile) return <Layout title="My Profile"><main className="profile-page" data-export-record><div className="profile-state error"><section className="profile-error-card" role="alert"><h2>Profile unavailable</h2><p>{feedback?.message || 'Unable to load profile information.'}</p><button type="button" className="profile-button" onClick={loadProfile}>Try Again</button></section></div></main></Layout>
 
-  return <Layout title="My Profile"><main className="profile-page" data-export-record>
-    <header className="profile-heading"><div><p className="profile-eyebrow">{isStudent ? 'Student dashboard' : 'Account'}</p><h1>My Profile</h1><p>{isStudent ? 'View your personal details and current academic information.' : 'Review your saved identity and account information.'}</p></div>{mandatorySetup ? <button type="button" className="profile-button profile-setup-logout" onClick={logout}>Log out</button> : <button type="button" className="profile-button" onClick={openEdit}><FiEdit2 className="module-action-icon module-action-icon--edit" /> Edit Profile</button>}</header>
+  const role = isStudent ? 'Student' : roleName(profile.role)
+  const photo = profilePhotoUrl(profile.profileImagePath)
+  const status = display(profile.status)
+
+  return <Layout title="My Profile"><main className="profile-page account-profile" data-export-record>
+    <header className="account-profile-heading">
+      <h1>My Profile</h1>
+      <div className="account-profile-actions">
+        {mandatorySetup ? <>
+          <button type="button" className="profile-button profile-setup-logout" onClick={logout}>Log out</button>
+          <button type="button" className="profile-button" onClick={openEdit}>Complete profile</button>
+        </> : <>
+          {showLogout && <button type="button" className="profile-button secondary profile-signout" onClick={logout}><FiLogOut aria-hidden="true" /> Sign out</button>}
+          <button type="button" className="profile-button" onClick={openEdit}><FiEdit2 aria-hidden="true" /> Edit Profile</button>
+        </>}
+      </div>
+    </header>
     {mandatorySetup && <div className="profile-feedback" role="status">Complete your profile setup to continue. Your college, department, role, and permissions remain managed by your administrator.</div>}
     {feedback && <div className={`profile-feedback ${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>{feedback.message}</div>}
-    <section className="profile-overview">
-      <div className="profile-identity">
-        <div className="profile-avatar" aria-hidden="true">{profile.profileImagePath ? <img src={profilePhotoUrl(profile.profileImagePath)} alt="" /> : initials(profile.fullName)}</div>
-        <div><h2 className="profile-name">{display(profile.fullName)}</h2><p className="profile-email">{display(profile.email)}</p><span className="profile-role"><FiShield /> {isStudent ? 'Student' : display(profile.role)}</span></div>
+    <section className="account-profile-summary" aria-labelledby="account-profile-name">
+      <div className="account-profile-banner">
+        <div className="account-profile-avatar" aria-hidden="true">
+          {initials(profile.fullName)}
+          {photo && <img key={photo} src={photo} alt="" onError={event => { event.currentTarget.hidden = true }} />}
+        </div>
+        <div className="account-profile-identity">
+          <h2 className="profile-name" id="account-profile-name">{display(profile.fullName)}</h2>
+          {display(profile.email) !== '-' && <p>{profile.email}</p>}
+          {role && <span className="account-profile-role"><FiShield aria-hidden="true" />{role}</span>}
+        </div>
       </div>
-      {!isSuperAdmin && <dl className="profile-facts"><div><dt>{isStudent ? 'Admission Number' : 'Employee ID'}</dt><dd>{display(isStudent ? profile.admissionNumber || profile.identifier : profile.identifier || profile.id)}</dd></div><div><dt>{isStudent ? 'Course / Branch' : 'Last Login'}</dt><dd>{display(isStudent ? [profile.course, profile.branch].filter(Boolean).join(' - ') : formatLastLogin(profile.lastLoginAt))}</dd></div><div><dt>Account Status</dt><dd className="profile-status"><i /> {display(profile.status)}</dd></div></dl>}
+      <div className="account-profile-summary-footer">
+        {!isSuperAdmin && <dl className="account-profile-facts">
+          <Detail icon={FiHash} label={isStudent ? 'Admission Number' : 'Employee ID'} value={isStudent ? profile.admissionNumber || profile.identifier : profile.identifier || profile.id} />
+          <Detail icon={isStudent ? FiBookOpen : FiClock} label={isStudent ? 'Course / Branch' : 'Last Login'} value={isStudent ? [profile.course, profile.branch].filter(Boolean).join(' - ') : formatLastLogin(profile.lastLoginAt)} />
+          <div>
+            <dt><FiActivity aria-hidden="true" />Account Status</dt>
+            {status === '-' ? <dd className="account-profile-missing">Not provided</dd> : <dd><StatusBadge value={status} /></dd>}
+          </div>
+        </dl>}
+        <button type="button" className="account-profile-toggle" aria-controls="profile-details" aria-expanded={detailsExpanded} onClick={() => setDetailsExpanded(expanded => !expanded)}>
+          {detailsExpanded ? 'Hide details' : 'Show details'} <FiChevronDown aria-hidden="true" />
+        </button>
+      </div>
     </section>
-    <section className="profile-preview-section profile-details-card">
-      {isSuperAdmin ? (
-        <DetailSection icon={FiUser} title="Personal Information" className="profile-superadmin-details">
+    <div id="profile-details" className="account-profile-details" hidden={!detailsExpanded}>
+      <DetailSection icon={FiUser} title="Personal Information" fullWidth={isSuperAdmin}>
+        <dl className="account-profile-fields">
           <Detail label="Full Name" value={profile.fullName} />
           <Detail label="Email Address" value={profile.email} />
           <Detail label="Mobile Number" value={profile.mobile} />
           <Detail label="Gender" value={profile.gender} />
-          <Detail label="ID" value={profile.identifier || profile.id} />
-          <Detail label="Role" value={profile.role} />
+          {isSuperAdmin ? <>
+            <Detail label="ID" value={profile.identifier || profile.id} />
+            <Detail label="Role" value={role} />
+          </> : <Detail label="Date of Birth" value={formatDateOnly(profile.dateOfBirth)} />}
+        </dl>
+      </DetailSection>
+      {!isSuperAdmin && <>
+        <DetailSection icon={isStudent ? FiBookOpen : FiShield} title={isStudent ? 'Academic Information' : 'Institutional Details'}>
+          <dl className="account-profile-fields">
+            {isStudent ? <>
+              <Detail label="Admission Number" value={profile.admissionNumber || profile.identifier} />
+              <Detail label="Registration Number" value={profile.registrationNumber} />
+              <Detail label="Roll Number" value={profile.rollNumber} />
+              <Detail label="Department" value={profile.department} />
+              <Detail label="Course" value={profile.course || profile.designation} />
+              <Detail label="Branch" value={profile.branch} />
+              <Detail label="Academic Year" value={profile.academicYear || profile.batch} />
+              <Detail label="Semester / Section" value={[profile.semester, profile.section && `Section ${profile.section}`].filter(Boolean).join(' - ')} />
+            </> : <>
+              <Detail label="Employee ID" value={profile.identifier || profile.id} />
+              <Detail label="Assigned Role" value={role} />
+              <Detail label="Department" value={profile.department} />
+              <Detail label="Designation / Course" value={profile.designation} />
+            </>}
+          </dl>
         </DetailSection>
-      ) : (
-        <>
-          <DetailSection icon={FiUser} title="Personal Information">
-            <Detail label="Full Name" value={profile.fullName} />
-            <Detail label="Email Address" value={profile.email} />
-            <Detail label="Mobile Number" value={profile.mobile} />
-            <Detail label="Gender" value={profile.gender} />
-            <Detail label="Date of Birth" value={formatDateOnly(profile.dateOfBirth)} />
-          </DetailSection>
-          <DetailSection icon={FiShield} title={isStudent ? 'Academic Information' : 'Institutional Details'}>
-            {isStudent ? <><Detail label="Admission Number" value={profile.admissionNumber || profile.identifier} /><Detail label="Registration Number" value={profile.registrationNumber} /><Detail label="Roll Number" value={profile.rollNumber} /><Detail label="Department" value={profile.department} /><Detail label="Course" value={profile.course || profile.designation} /><Detail label="Branch" value={profile.branch} /><Detail label="Academic Year" value={profile.academicYear || profile.batch} /><Detail label="Semester / Section" value={[profile.semester, profile.section && `Section ${profile.section}`].filter(Boolean).join(' - ')} /></> : <><Detail label="Employee ID" value={profile.identifier || profile.id} /><Detail label="Assigned Role" value={profile.role} /><Detail label="Department" value={profile.department} /><Detail label="Designation / Course" value={profile.designation} /></>}
-          </DetailSection>
-          <DetailSection icon={FiMapPin} title="Address & Bio">
-            <AddressCard title="Current Address" houseNumber={profile.houseNumber} address={profile.address} city={profile.city} district={profile.district} state={profile.state} pincode={profile.pincode || profile.postalCode}/>
-            <AddressCard title="Permanent Address" houseNumber={profile.permanentHouseNumber} address={profile.permanentAddress} city={profile.permanentCity} district={profile.permanentDistrict} state={profile.permanentState} pincode={profile.permanentPincode}/>
-            <Detail label="About Me" value={profile.bio} wide />
-          </DetailSection>
-        </>
-      )}
-    </section>
-    {editOpen && <div className={`profile-modal${isSuperAdmin ? ' profile-superadmin-modal' : ''}`} onMouseDown={(event) => event.target === event.currentTarget && closeEdit()}><section data-no-export className="profile-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-edit-title"><header><div><p className="profile-eyebrow">Account</p><h2 id="profile-edit-title">{mandatorySetup ? 'Complete Your Profile' : 'Edit Profile'}</h2><span>{mandatorySetup ? 'Please complete your profile to continue using the college management system.' : 'Update your personal, institutional, contact, and address information.'}</span></div><button ref={closeButtonRef} hidden={mandatorySetup} type="button" className="profile-modal-close" onClick={closeEdit} aria-label="Close edit profile dialog"><FiX /></button></header><form onSubmit={save} noValidate><fieldset><legend>Personal Information</legend><div className="profile-edit-grid"><label><span>Full Name <b className="profile-required">*</b></span><input name="fullName" value={editForm.fullName} onChange={update} aria-invalid={Boolean(errors.fullName)} />{errors.fullName && <small role="alert">{errors.fullName}</small>}</label><label><span>Email Address <b className="profile-required">*</b></span><input name="email" type="email" value={editForm.email} onChange={update} aria-invalid={Boolean(errors.email)} />{errors.email && <small role="alert">{errors.email}</small>}</label><label><span>Mobile Number <b className="profile-required">*</b></span><input name="mobile" inputMode="numeric" value={editForm.mobile} onChange={update} aria-invalid={Boolean(errors.mobile)} />{errors.mobile && <small role="alert">{errors.mobile}</small>}</label><label>Gender<ProjectSelect name="gender" value={editForm.gender} onChange={update}><option value="">Select gender</option><option>Female</option><option>Male</option><option>Non-binary</option><option>Prefer not to say</option></ProjectSelect></label><label>Date of Birth<input name="dateOfBirth" type="date" value={editForm.dateOfBirth} onChange={update} aria-invalid={Boolean(errors.dateOfBirth)} />{errors.dateOfBirth && <small role="alert">{errors.dateOfBirth}</small>}</label></div></fieldset><fieldset><legend>Assigned Organization</legend><div className="profile-edit-grid"><p className="profile-readonly-note">College: {display(profile.collegeName)} · Role: {display(profile.role)}. College name, role, and identity are system-managed; complete the college details below.</p><label><span>College Type</span><input name="collegeType" value={editForm.collegeType} onChange={update} placeholder="e.g. Engineering" /></label><label><span>University Name</span><input name="universityName" value={editForm.universityName} onChange={update} placeholder="Enter university name" /></label><label><span>College Email</span><input type="email" name="collegeEmail" value={editForm.collegeEmail} onChange={update} placeholder="Enter official email" /></label><label><span>College Mobile</span><input name="collegeMobile" value={editForm.collegeMobile} onChange={update} placeholder="Enter mobile number" /></label><label><span>College Phone</span><input name="collegePhone" value={editForm.collegePhone} onChange={update} placeholder="Enter phone number" /></label><label><span>Website</span><input name="collegeWebsite" value={editForm.collegeWebsite} onChange={update} placeholder="https://" /></label><label className="profile-edit-wide"><span>Address Line 1</span><input name="collegeAddressLine1" value={editForm.collegeAddressLine1} onChange={update} placeholder="College street address" /></label><label className="profile-edit-wide"><span>Address Line 2</span><input name="collegeAddressLine2" value={editForm.collegeAddressLine2} onChange={update} placeholder="Area / landmark (optional)" /></label><label><span>City</span><input name="collegeCity" value={editForm.collegeCity} onChange={update} /></label><label><span>District</span><input name="collegeDistrict" value={editForm.collegeDistrict} onChange={update} /></label><label><span>State</span><input name="collegeState" value={editForm.collegeState} onChange={update} /></label><label><span>Country</span><input name="collegeCountry" value={editForm.collegeCountry} onChange={update} /></label><label><span>PIN Code</span><input name="collegePincode" value={editForm.collegePincode} onChange={update} placeholder="Enter PIN code" /></label><label><span>Department</span><ProjectSelect name="departmentId" value={editForm.departmentId} onChange={update}><option value="">Select department</option>{departments.map((row) => { const id = row.departmentId ?? row.id ?? row.DepartmentId; const name = row.departmentName ?? row.name ?? row.DepartmentName; return <option key={id} value={id}>{name}</option> })}</ProjectSelect></label><label><span>{isStudent ? 'Course' : 'Designation'}</span>{isStudent ? <input name="designation" value={editForm.designation} onChange={update} placeholder="Enter course" /> : <ProjectSelect name="designation" value={editForm.designation} onChange={update} disabled={!designationOptions.length}><option value="">Select designation</option>{designationOptions.map(value => <option key={value} value={value}>{value}</option>)}</ProjectSelect>}</label></div></fieldset><fieldset><legend>Address &amp; Bio</legend><div className="profile-edit-grid"><div className="profile-address-heading profile-edit-wide">Current Address</div><label><span>House No {!addressOptional && <b className="profile-required">*</b>}</span><input name="houseNumber" value={editForm.houseNumber} onChange={update} aria-invalid={Boolean(errors.houseNumber)} placeholder="Enter house number" />{errors.houseNumber && <small role="alert">{errors.houseNumber}</small>}</label><label className="profile-edit-wide"><span>Address {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><textarea name="address" value={editForm.address} onChange={update} placeholder="Enter street, locality and landmark" /></label><label><span>PIN Code {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="pincode" inputMode="numeric" value={editForm.pincode} onChange={update} aria-invalid={Boolean(errors.pincode)} placeholder="Enter 6-digit PIN code" />{errors.pincode && <small role="alert">{errors.pincode}</small>}{pincodeStatus.current && <small className="profile-pin-status">{pincodeStatus.current}</small>}</label><label><span>City / Block {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="city" value={editForm.city} onChange={update} placeholder="Enter city or block" /></label><label><span>District {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="district" value={editForm.district} onChange={update} placeholder="Enter district" /></label><label><span>State {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="state" value={editForm.state} onChange={update} placeholder="Enter state" /></label><div className="profile-address-heading profile-edit-wide">Permanent Address</div><label className="profile-same-address profile-edit-wide"><input type="checkbox" name="sameAsCurrentAddress" checked={editForm.sameAsCurrentAddress} onChange={update} /><span>Same as Current Address</span></label><label><span>House No {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentHouseNumber" value={editForm.permanentHouseNumber} onChange={update} placeholder="Enter permanent house number" /></label><label className="profile-edit-wide"><span>Address {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><textarea name="permanentAddress" value={editForm.permanentAddress} onChange={update} placeholder="Enter permanent address" /></label><label><span>PIN Code {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentPincode" inputMode="numeric" value={editForm.permanentPincode} onChange={update} aria-invalid={Boolean(errors.permanentPincode)} placeholder="Enter 6-digit PIN code" />{errors.permanentPincode && <small role="alert">{errors.permanentPincode}</small>}{pincodeStatus.permanent && <small className="profile-pin-status">{pincodeStatus.permanent}</small>}</label><label><span>City / Block {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentCity" value={editForm.permanentCity} onChange={update} placeholder="Enter city or block" /></label><label><span>District {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentDistrict" value={editForm.permanentDistrict} onChange={update} placeholder="Enter district" /></label><label><span>State {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentState" value={editForm.permanentState} onChange={update} placeholder="Enter state" /></label><label className="profile-edit-wide">About Me<textarea name="bio" value={editForm.bio} onChange={update} placeholder="Tell us about yourself" /></label></div></fieldset><div className="profile-readonly-note"><FiShield /> Employee ID, role, status, last login, and other system-managed details cannot be edited.</div>{feedback?.type === 'error' && <p className="profile-form-error" role="alert">{feedback.message}</p>}<footer><button type="button" className="profile-button secondary" onClick={closeEdit} disabled={saving}>Cancel</button><button type="submit" className="profile-button" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button></footer></form></section></div>}
+        <DetailSection icon={FiMapPin} title="Address & Bio" fullWidth>
+          <div className="account-profile-addresses">
+            <AddressCard title="Current Address" houseNumber={profile.houseNumber} address={profile.address} city={profile.city} district={profile.district} state={profile.state} pincode={profile.pincode || profile.postalCode} />
+            <AddressCard title="Permanent Address" houseNumber={profile.permanentHouseNumber} address={profile.permanentAddress} city={profile.permanentCity} district={profile.permanentDistrict} state={profile.permanentState} pincode={profile.permanentPincode} />
+            <dl className="account-profile-bio"><Detail label="About Me" value={profile.bio} /></dl>
+          </div>
+        </DetailSection>
+      </>}
+    </div>
+    {editOpen && <div className={`profile-modal${isSuperAdmin ? ' profile-superadmin-modal' : ''}`} onMouseDown={(event) => event.target === event.currentTarget && closeEdit()}><section data-no-export className="profile-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-edit-title"><header><div><p className="profile-eyebrow">Account</p><h2 id="profile-edit-title">{mandatorySetup ? 'Complete Your Profile' : 'Edit Profile'}</h2><span>{mandatorySetup ? 'Please complete your profile to continue using the college management system.' : 'Update your personal, institutional, contact, and address information.'}</span></div><button ref={closeButtonRef} disabled={saving} type="button" className="profile-modal-close" onClick={closeEdit} aria-label="Close edit profile dialog"><FiX /></button></header><form onSubmit={save} noValidate><fieldset><legend>Personal Information</legend><div className="profile-edit-grid"><label><span>Full Name <b className="profile-required">*</b></span><input name="fullName" value={editForm.fullName} onChange={update} aria-invalid={Boolean(errors.fullName)} />{errors.fullName && <small role="alert">{errors.fullName}</small>}</label><label><span>Email Address <b className="profile-required">*</b></span><input name="email" type="email" value={editForm.email} onChange={update} aria-invalid={Boolean(errors.email)} />{errors.email && <small role="alert">{errors.email}</small>}</label><label><span>Mobile Number <b className="profile-required">*</b></span><input name="mobile" inputMode="numeric" value={editForm.mobile} onChange={update} aria-invalid={Boolean(errors.mobile)} />{errors.mobile && <small role="alert">{errors.mobile}</small>}</label><label>Gender<ProjectSelect name="gender" value={editForm.gender} onChange={update}><option value="">Select gender</option><option>Female</option><option>Male</option><option>Non-binary</option><option>Prefer not to say</option></ProjectSelect></label><label>Date of Birth<input name="dateOfBirth" type="date" value={editForm.dateOfBirth} onChange={update} aria-invalid={Boolean(errors.dateOfBirth)} />{errors.dateOfBirth && <small role="alert">{errors.dateOfBirth}</small>}</label></div></fieldset><fieldset><legend>Assigned Organization</legend><div className="profile-edit-grid"><p className="profile-readonly-note">College: {display(profile.collegeName)} · Role: {display(profile.role)}. College name, role, and identity are system-managed; complete the college details below.</p><label><span>College Type</span><input name="collegeType" value={editForm.collegeType} onChange={update} placeholder="e.g. Engineering" /></label><label><span>University Name</span><input name="universityName" value={editForm.universityName} onChange={update} placeholder="Enter university name" /></label><label><span>College Email</span><input type="email" name="collegeEmail" value={editForm.collegeEmail} onChange={update} placeholder="Enter official email" /></label><label><span>College Mobile</span><input name="collegeMobile" value={editForm.collegeMobile} onChange={update} placeholder="Enter mobile number" /></label><label><span>College Phone</span><input name="collegePhone" value={editForm.collegePhone} onChange={update} placeholder="Enter phone number" /></label><label><span>Website</span><input name="collegeWebsite" value={editForm.collegeWebsite} onChange={update} placeholder="https://" /></label><label className="profile-edit-wide"><span>Address Line 1</span><input name="collegeAddressLine1" value={editForm.collegeAddressLine1} onChange={update} placeholder="College street address" /></label><label className="profile-edit-wide"><span>Address Line 2</span><input name="collegeAddressLine2" value={editForm.collegeAddressLine2} onChange={update} placeholder="Area / landmark (optional)" /></label><label><span>City</span><input name="collegeCity" value={editForm.collegeCity} onChange={update} /></label><label><span>District</span><input name="collegeDistrict" value={editForm.collegeDistrict} onChange={update} /></label><label><span>State</span><input name="collegeState" value={editForm.collegeState} onChange={update} /></label><label><span>Country</span><input name="collegeCountry" value={editForm.collegeCountry} onChange={update} /></label><label><span>PIN Code</span><input name="collegePincode" value={editForm.collegePincode} onChange={update} placeholder="Enter PIN code" /></label><label><span>Department</span><ProjectSelect name="departmentId" value={editForm.departmentId} onChange={update}><option value="">Select department</option>{departments.map((row) => { const id = row.departmentId ?? row.id ?? row.DepartmentId; const name = row.departmentName ?? row.name ?? row.DepartmentName; return <option key={id} value={id}>{name}</option> })}</ProjectSelect></label><label><span>{isStudent ? 'Course' : 'Designation'}</span>{isStudent ? <input name="designation" value={editForm.designation} onChange={update} placeholder="Enter course" /> : <ProjectSelect name="designation" value={editForm.designation} onChange={update} disabled={!designationOptions.length}><option value="">Select designation</option>{designationOptions.map(value => <option key={value} value={value}>{value}</option>)}</ProjectSelect>}</label></div></fieldset><fieldset><legend>Address &amp; Bio</legend><div className="profile-edit-grid"><div className="profile-address-heading profile-edit-wide">Current Address</div><label><span>House No {!addressOptional && <b className="profile-required">*</b>}</span><input name="houseNumber" value={editForm.houseNumber} onChange={update} aria-invalid={Boolean(errors.houseNumber)} placeholder="Enter house number" />{errors.houseNumber && <small role="alert">{errors.houseNumber}</small>}</label><label className="profile-edit-wide"><span>Address {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><textarea name="address" value={editForm.address} onChange={update} placeholder="Enter street, locality and landmark" /></label><label><span>PIN Code {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="pincode" inputMode="numeric" value={editForm.pincode} onChange={update} aria-invalid={Boolean(errors.pincode)} placeholder="Enter 6-digit PIN code" />{errors.pincode && <small role="alert">{errors.pincode}</small>}{pincodeStatus.current && <small className="profile-pin-status">{pincodeStatus.current}</small>}</label><label><span>City / Block {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="city" value={editForm.city} onChange={update} placeholder="Enter city or block" /></label><label><span>District {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="district" value={editForm.district} onChange={update} placeholder="Enter district" /></label><label><span>State {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="state" value={editForm.state} onChange={update} placeholder="Enter state" /></label><div className="profile-address-heading profile-edit-wide">Permanent Address</div><label className="profile-same-address profile-edit-wide"><input type="checkbox" name="sameAsCurrentAddress" checked={editForm.sameAsCurrentAddress} onChange={update} /><span>Same as Current Address</span></label><label><span>House No {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentHouseNumber" value={editForm.permanentHouseNumber} onChange={update} placeholder="Enter permanent house number" /></label><label className="profile-edit-wide"><span>Address {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><textarea name="permanentAddress" value={editForm.permanentAddress} onChange={update} placeholder="Enter permanent address" /></label><label><span>PIN Code {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentPincode" inputMode="numeric" value={editForm.permanentPincode} onChange={update} aria-invalid={Boolean(errors.permanentPincode)} placeholder="Enter 6-digit PIN code" />{errors.permanentPincode && <small role="alert">{errors.permanentPincode}</small>}{pincodeStatus.permanent && <small className="profile-pin-status">{pincodeStatus.permanent}</small>}</label><label><span>City / Block {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentCity" value={editForm.permanentCity} onChange={update} placeholder="Enter city or block" /></label><label><span>District {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentDistrict" value={editForm.permanentDistrict} onChange={update} placeholder="Enter district" /></label><label><span>State {!addressOptional && <b className="profile-required" aria-hidden="true">*</b>}</span><input name="permanentState" value={editForm.permanentState} onChange={update} placeholder="Enter state" /></label><label className="profile-edit-wide">About Me<textarea name="bio" value={editForm.bio} onChange={update} placeholder="Tell us about yourself" /></label></div></fieldset><div className="profile-readonly-note"><FiShield /> Employee ID, role, status, last login, and other system-managed details cannot be edited.</div>{feedback?.type === 'error' && <p className="profile-form-error" role="alert">{feedback.message}</p>}<footer><button type="button" className="profile-button secondary" onClick={closeEdit} disabled={saving}>Cancel</button><button type="submit" className="profile-button" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button></footer></form></section></div>}
   </main></Layout>
 }
 

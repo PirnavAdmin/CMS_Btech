@@ -469,10 +469,10 @@ public sealed class ExamManagementRepository
 
         const string sql = """
             INSERT INTO exam_schedules
-                (exam_id, subject_id, section_id, classroom_id, exam_date, start_time, end_time,
+                (exam_id, subject_id, section_id, classroom_id, exam_date, start_time, end_time, maximum_marks, passing_marks,
                  reporting_time, instructions, status, created_at, created_by, updated_at, updated_by)
             VALUES
-                (@ExamId, @SubjectId, @SectionId, @ClassroomId, @ExamDate, @StartTime, @EndTime,
+                (@ExamId, @SubjectId, @SectionId, @ClassroomId, @ExamDate, @StartTime, @EndTime, @MaximumMarks, @PassingMarks,
                  @ReportingTime, @Instructions, @Status, UTC_TIMESTAMP(), @Actor, UTC_TIMESTAMP(), @Actor);
             SELECT LAST_INSERT_ID();
             """;
@@ -486,6 +486,8 @@ public sealed class ExamManagementRepository
             ExamDate = request.ExamDate.Date,
             StartTime = context.StartTime,
             EndTime = context.EndTime,
+            request.MaximumMarks,
+            request.PassingMarks,
             ReportingTime = context.ReportingTime,
             Instructions = request.NormalizedInstructions,
             Status = Status(request.Status),
@@ -513,6 +515,8 @@ public sealed class ExamManagementRepository
                    exam_date=@ExamDate,
                    start_time=@StartTime,
                    end_time=@EndTime,
+                   maximum_marks=@MaximumMarks,
+                   passing_marks=@PassingMarks,
                    reporting_time=@ReportingTime,
                    instructions=@Instructions,
                    status=COALESCE(@Status,status),
@@ -531,6 +535,8 @@ public sealed class ExamManagementRepository
             ExamDate = request.ExamDate.Date,
             StartTime = context.StartTime,
             EndTime = context.EndTime,
+            request.MaximumMarks,
+            request.PassingMarks,
             ReportingTime = context.ReportingTime,
             Instructions = request.NormalizedInstructions,
             Status = request.Status.HasValue ? (byte?)(request.Status.Value ? 1 : 0) : null,
@@ -686,7 +692,7 @@ public sealed class ExamManagementRepository
              WHERE deleted_at IS NULL AND is_archived=0
              ORDER BY start_date DESC;
 
-            SELECT course_id AS id, course_code AS code, course_name AS name
+            SELECT course_id AS id, course_code AS code, course_name AS name, duration_years AS durationYears
               FROM courses
              WHERE deleted_at IS NULL AND status=1 AND (@CollegeId IS NULL OR college_id=@CollegeId)
              ORDER BY course_name;
@@ -696,7 +702,7 @@ public sealed class ExamManagementRepository
              WHERE deleted_at IS NULL AND status=1 AND (@CourseId IS NULL OR course_id=@CourseId)
              ORDER BY branch_name;
 
-            SELECT semester_id AS id, semester_number AS semesterNumber, semester_name AS name,
+            SELECT semester_id AS id, semester_number AS semesterNumber, year_number AS yearNumber, semester_name AS name,
                    course_id AS courseId, branch_id AS branchId, academic_year_id AS academicYearId
               FROM semesters
              WHERE status=1 AND is_archived=0

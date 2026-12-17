@@ -29,7 +29,33 @@ public sealed class StudentExaminationsController(IConfiguration configuration) 
         if (studentIds.Count != 1)
             throw new ContractException(404, "STUDENT_RECORD_UNAVAILABLE", "Your account is not linked to one active student record.");
 
-        var rows = await connection.QueryAsync(new CommandDefinition("""
+        var hasHallAllocations = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_schema=DATABASE() AND table_name='exam_hall_allocations'
+            )
+            """, cancellationToken: cancellationToken));
+
+        // Older tenant schemas can still use the classroom set on the schedule.
+        const string allocatedHallScope = """
+            FROM exam_hall_allocations ha
+            JOIN classrooms hall ON hall.classroom_id=ha.classroom_id
+              AND hall.college_id=@collegeId AND hall.status=1 AND hall.deleted_at IS NULL
+            WHERE ha.exam_schedule_id=es.exam_schedule_id AND ha.status=1 AND ha.deleted_at IS NULL
+            """;
+        var allocatedHallNames = hasHallAllocations ? $"""
+            (SELECT GROUP_CONCAT(
+                DISTINCT COALESCE(NULLIF(TRIM(hall.classroom_name), ''), NULLIF(TRIM(hall.classroom_code), ''))
+                ORDER BY hall.classroom_name, hall.classroom_code SEPARATOR ', ')
+             {allocatedHallScope})
+            """ : "NULL";
+        var allocatedHallCodes = hasHallAllocations ? $"""
+            (SELECT GROUP_CONCAT(DISTINCT NULLIF(TRIM(hall.classroom_code), '')
+                ORDER BY hall.classroom_name, hall.classroom_code SEPARATOR ', ')
+             {allocatedHallScope})
+            """ : "NULL";
+
+        var rows = await connection.QueryAsync(new CommandDefinition($"""
             WITH current_section AS (
                 SELECT s.section_id, s.academic_year_id, s.course_id, s.branch_id, s.semester_id,
                        s.section_code, s.section_name
@@ -45,9 +71,12 @@ public sealed class StudentExaminationsController(IConfiguration configuration) 
                    e.semester_id AS semesterId, sem.semester_name AS semesterName,
                    ay.academic_year_name AS academicYearName, sec.section_code AS sectionCode,
                    sec.section_name AS sectionName, sub.subject_name AS subjectName, sub.subject_code AS subjectCode,
-                   cr.classroom_name AS classroomName, cr.classroom_code AS classroomCode,
+                   COALESCE(NULLIF(TRIM(cr.classroom_name), ''), NULLIF(TRIM(cr.classroom_code), ''),
+                            {allocatedHallNames}) AS classroomName,
+                   COALESCE(NULLIF(TRIM(cr.classroom_code), ''), {allocatedHallCodes}) AS classroomCode,
                    es.exam_date AS examDate, es.start_time AS startTime, es.end_time AS endTime,
-                   es.reporting_time AS reportingTime, es.instructions, es.status AS statusValue
+                   TIME_FORMAT(es.reporting_time, '%H:%i:%s') AS reportingTime,
+                   es.instructions, es.status AS statusValue
             FROM current_section sec
             JOIN exams e ON e.college_id=@collegeId AND e.academic_year_id=sec.academic_year_id
               AND e.course_id=sec.course_id AND e.branch_id=sec.branch_id AND e.semester_id=sec.semester_id

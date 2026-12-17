@@ -8,6 +8,7 @@ import { SettingsConfiguration } from './pages/settings/SettingsConfiguration.js
 import { PlatformSettings } from './pages/settings/GlobalSettings.jsx'
 import { NumberSeriesManagement, NumberSeriesEdit } from './pages/settings/NumberSeriesManagement.jsx'
 import CollegePolicySettings from './pages/settings/CollegePolicySettings.jsx'
+import CollegeBrandingSettings from './pages/settings/CollegeBrandingSettings.jsx'
 import CollegeExamPolicySettings from './pages/settings/CollegeExamPolicySettings.jsx'
 import CollegeFeePolicySettings from './pages/settings/CollegeFeePolicySettings.jsx'
 import CollegePromotionPolicySettings from './pages/settings/CollegePromotionPolicySettings.jsx'
@@ -57,6 +58,7 @@ import CreditsManagement from './pages/credits-management/CreditsManagement'
 import TimetableManagement from './pages/timetable/TimetableManagement'
 import ElectiveManagement from './pages/elective-management/ElectiveManagement'
 const SyllabusManagement = lazy(() => import('./pages/syllabus-management/SyllabusManagement.jsx'))
+const InventoryManagement = lazy(() => import('./pages/inventory/InventoryManagement.jsx'))
 import './styles/erp-theme.css'
 import {
   GradeResultManagement,
@@ -244,6 +246,7 @@ export default function App() {
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
               <Route path="/library" element={<LibraryWorkspace />} />
+              <Route path="/inventory/*" element={<ScreenPermissionBoundary><InventoryManagement /></ScreenPermissionBoundary>} />
               <Route path="/meetings-events" element={<MeetingsEventsWorkspace />} />
               <Route path="/placement" element={<PlacementWorkspace />} />
               <Route path="/results" element={<ResultGeneration />} />
@@ -264,6 +267,7 @@ export default function App() {
               <Route path="/settings/promotion-policy" element={<CollegePromotionPolicySettings />} />
               <Route path="/settings/hall-ticket-policy" element={<CollegeHallTicketPolicySettings />} />
               <Route path="/settings/notification-policy" element={<CollegeNotificationPolicySettings />} />
+              <Route path="/settings/branding" element={<CollegeBrandingSettings />} />
 
               {/* Faculty demo module */}
               <Route path="/faculty/*" element={<FacultyManagement />} />

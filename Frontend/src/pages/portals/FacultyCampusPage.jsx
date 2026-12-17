@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FiCalendar, FiBriefcase, FiBookOpen, FiSearch, FiPlus, FiMapPin } from 'react-icons/fi'
+import { FiCalendar, FiBookOpen, FiSearch, FiPlus, FiMapPin } from 'react-icons/fi'
 import { TableActionButton, TableActionsGroup } from '../../components/TableActionButton.jsx'
 import FacultyPortalLayout from '../../features/faculty/components/FacultyPortalLayout.jsx'
 import { Field, PortalDialog, Feedback } from '../../components/portals/PortalUI.jsx'
@@ -22,14 +22,13 @@ function useLocal(key, initial) {
 }
 const metadata = {
   events: ['Meetings & Events', 'Your campus gatherings, faculty responsibilities and meeting follow-ups.', FiCalendar],
-  placements: ['Placement Coordination', 'Prepare your mentees and coordinate with the placement cell.', FiBriefcase],
   materials: ['Study Materials', 'Organise subject resources and prepare links for your assigned classes.', FiBookOpen],
 }
 const SummaryTarget = createContext(null)
 export default function FacultyCampusPage({ screen }) {
   const [summaryTarget, setSummaryTarget] = useState(null)
   const [title, description, Icon] = metadata[screen]
-  return <FacultyPortalLayout title={title}><main className="portal-page fc-page"><header className="fc-heading"><div><h1><Icon aria-hidden="true" />{title}</h1><p>{description}</p></div><div className="fc-summary-anchor" ref={setSummaryTarget} /></header>{screen === 'materials' && <div className="fc-sample" role="note">Sample records for workflow testing. Changes are saved in this browser for your account; they are not sent to the college system.</div>}<SummaryTarget.Provider value={summaryTarget}>{screen === 'events' ? <Events /> : screen === 'placements' ? <Placements /> : <Materials />}</SummaryTarget.Provider></main></FacultyPortalLayout>
+  return <FacultyPortalLayout title={title}><main className="portal-page fc-page"><header className="fc-heading"><div><h1><Icon aria-hidden="true" />{title}</h1><p>{description}</p></div><div className="fc-summary-anchor" ref={setSummaryTarget} /></header>{screen === 'materials' && <div className="fc-sample" role="note">Sample records for workflow testing. Changes are saved in this browser for your account; they are not sent to the college system.</div>}<SummaryTarget.Provider value={summaryTarget}>{screen === 'events' ? <Events /> : <Materials />}</SummaryTarget.Provider></main></FacultyPortalLayout>
 }
 function Summary({ items }) { const target = useContext(SummaryTarget); const summary = <div className="fc-summary" aria-label="Workspace summary">{items.map(([label, value]) => <div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>; return target ? createPortal(summary, target) : summary }
 function Pager({ page, count, setPage, total }) { return <footer className="fc-pager"><span>{total} matching records</span><nav aria-label="Workspace table pages"><button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span>{page} / {count}</span><button disabled={page === count} onClick={() => setPage(page + 1)}>Next</button></nav></footer> }
@@ -89,47 +88,7 @@ function Events() {
     </PortalDialog>}
   </>
 }
-function Placements() {
-  const { data = [], error, loading } = usePortalData(teachingService, 'getPlacements')
-  const [tab, setTab] = useState('drives'), [query, setQuery] = useState(''), [selected, setSelected] = useState(null)
-  const drives = (data || []).filter(row => row && row.id != null)
-  const filtered = drives.filter(row => `${row.driveName || ''} ${row.jobTitle || ''} ${row.venue || ''}`.toLowerCase().includes(query.toLowerCase()))
-  const fmt = value => value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
-  return <>
-    <Summary items={[["Drives", drives.length], ['Upcoming', drives.filter(row => row.driveStartAt && new Date(row.driveStartAt) >= new Date()).length], ['In progress', drives.filter(row => String(row.status).toUpperCase() === 'ONGOING').length], ['Completed', drives.filter(row => String(row.status).toUpperCase() === 'COMPLETED').length]]} />
-    <Feedback error={error} />
-    <section className="fc-card">
-      <div className="fc-toolbar">
-        <div className="fc-toolbar-controls">
-          <div className="fc-tabs">{[['drives', 'Placement drives'], ['mentoring', 'Student mentoring']].map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
-          <button disabled title="Mentoring records are not provided by this endpoint">Export mentoring</button>
-        </div>
-        <label className="fc-search"><FiSearch /><input aria-label="Search placement records" placeholder="Search drive or role..." value={query} onChange={e => setQuery(e.target.value)} /></label>
-      </div>
-      {tab === 'drives' ? <>
-        <div className="fc-table-wrap fc-placement-table">
-          <table>
-            <thead><tr>{['Drive / Role', 'Start', 'End', 'Venue', 'Status', 'Action'].map(label => <th key={label}>{label}</th>)}</tr></thead>
-            <tbody>{filtered.map(row => <tr key={row.id}>
-              <td><strong>{row.driveName || 'Untitled drive'}</strong><small>{row.jobTitle || ''}</small></td>
-              <td>{fmt(row.driveStartAt)}</td><td>{fmt(row.driveEndAt)}</td><td>{row.venue || '—'}</td>
-              <td><span className="fc-pill">{row.status || '—'}</span></td>
-              <td><TableActionsGroup><TableActionButton type="view" ariaLabel={`View placement drive ${row.driveName || 'Untitled drive'}`} onClick={() => setSelected(row)} /></TableActionsGroup></td>
-            </tr>)}</tbody>
-          </table>
-          {loading ? <p className="fc-empty" role="status">Loading placement drives…</p> : !filtered.length && <p className="fc-empty">{error ? 'Placement drives could not be loaded.' : 'No placement drives available.'}</p>}
-        </div>
-        <p className="fc-footnote">Drive records are provided by the placement cell.</p>
-      </> : <div className="fc-table-wrap fc-placement-table"><p className="fc-empty">Student mentoring assignments are not included in the Placement Coordination API.</p></div>}
-    </section>
-    {selected && <PortalDialog title={selected.driveName || 'Drive details'} onClose={() => setSelected(null)}>
-      <p><strong>{selected.jobTitle || 'Role not provided'}</strong></p>
-      <p>{fmt(selected.driveStartAt)} – {fmt(selected.driveEndAt)}</p>
-      <p>{selected.venue || 'Venue not provided'}</p>
-      <p>Status: {selected.status || 'Not provided'}</p>
-    </PortalDialog>}
-  </>
-}function Materials() {
+function Materials() {
   const [resources, saveResources] = useLocal('materials', initialResources), [query, setQuery] = useState(''), [subject, setSubject] = useState('All'), [open, setOpen] = useState(false), [notice, setNotice] = useState(''), [error, setError] = useState(''), [page, setPage] = useState(1)
   const blank = { title: '', subject: 'Electrical Circuits', section: 'Section A', type: 'Reading', url: '', note: '' }, [form, setForm] = useState(blank)
   const filtered = resources.filter(row => (subject === 'All' || row.subject === subject) && `${row.title} ${row.subject}`.toLowerCase().includes(query.toLowerCase()))

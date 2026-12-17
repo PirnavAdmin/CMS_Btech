@@ -4,8 +4,8 @@ import { profileApi } from '../../api/apiEndpoints.js'
 import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi.js'
 import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
-import { Activity, BookOpen, BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, FileSearch, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
+import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
+import { BookOpen, BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, Clock3, FileSearch, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
 import pirnavLogo from '../../assets/pirnav.png'
 import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
@@ -96,8 +96,10 @@ const labNavigationIconModules = {
 const labSidebarImageIcons = {
   'equipment-inventory': labEquipmentInventoryIcon,
   'safety-inspection': labSafetyInspectionIcon,
+  'laboratory-operations': labSafetyInspectionIcon,
 }
 const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
+
 export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION[0], group: 'Main menu', iconEmoji: '\u{1F4CA}' },
   { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
@@ -108,8 +110,7 @@ export const LAB_ASSISTANT_NAVIGATION = [
   { key: 'equipment-inventory', label: 'Equipment & Inventory', path: '/staff-portal/equipment-inventory', icon: FiTool, iconEmoji: '\u{1F6E0}\uFE0F', tone: 'orange', desc: 'Equipment register and availability.', group: 'Laboratory operations', dropdownGroup: 'Inventory' },
   { key: 'maintenance-requests', label: 'Maintenance Requests', path: '/staff-portal/maintenance-requests', icon: FiTool, iconEmoji: '\u{1F527}', tone: 'pink', desc: 'Report and track equipment maintenance.', group: 'Laboratory operations', dropdownGroup: 'Inventory' },
   { key: 'stock-management', label: 'Stock Management', path: '/staff-portal/stock-management', icon: FiPackage, iconEmoji: '\u{1F4E6}', tone: 'gold', desc: 'Consumables, stock levels and requests.', group: 'Laboratory operations', dropdownGroup: 'Inventory' },
-  { key: 'practical-support', label: 'Practical Session Support', path: '/staff-portal/practical-support', icon: FiClipboard, iconEmoji: '\u{1F9F0}', tone: 'cyan', desc: 'Session preparation and completion checklists.', group: 'Laboratory operations' },
-  { key: 'safety-inspection', label: 'Safety Inspection', path: '/staff-portal/safety-inspection', icon: FiShield, iconEmoji: '\u{1F6E1}\uFE0F', tone: 'green', desc: 'Laboratory safety inspection checklist.', group: 'Laboratory operations' },
+  { key: 'laboratory-operations', label: 'Laboratory Operations', path: '/staff-portal/laboratory-operations', icon: FiTool, iconEmoji: '\u{1F9EA}', tone: 'green', desc: 'Prepare practical sessions and complete laboratory safety inspections.', group: 'Laboratory operations' },
   { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts', iconEmoji: '\u{1F4E3}', group: 'Resources' },
 ]
 
@@ -278,6 +279,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </label>}
           {filteredSidebarNavigation.map((item, index) => {
             const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
+            const SidebarIcon = item.sidebarIcon
             if (labAssistantWorkspace && item.dropdownGroup) {
               const dropdownItems = filteredSidebarNavigation.filter(entry => entry.dropdownGroup === item.dropdownGroup)
               if (item.key !== dropdownItems[0]?.key) return null
@@ -286,12 +288,12 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               const groupId = `lab-sidebar-${item.dropdownGroup.toLowerCase()}`
               return <div className="lab-sidebar-dropdown" key={groupId}>
                 <button type="button" className={`lab-sidebar-dropdown__toggle${currentGroupScreen ? ' is-current' : ''}`} aria-expanded={expanded} aria-controls={`${groupId}-links`} onClick={() => setSidebarDropdowns(value => ({ ...value, [item.dropdownGroup]: !(value[item.dropdownGroup] ?? currentGroupScreen) }))}>
-                  <NavigationIcon moduleId="workspace_campus" /><span>{item.dropdownGroup}</span><FiChevronDown className="lab-sidebar-dropdown__chevron" aria-hidden="true" />
+                  <img className="reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--inventory" src={labEquipmentInventoryIcon} alt="" /><span>{item.dropdownGroup}</span><FiChevronDown className="lab-sidebar-dropdown__chevron" aria-hidden="true" />
                 </button>
                 <div className="lab-sidebar-dropdown__links" id={`${groupId}-links`} hidden={!expanded}>
                   {dropdownItems.map(entry => {
                     return <NavLink key={entry.key} to={entry.path} onClick={() => { setOpen(false); setQuery(''); setSidebarQuery('') }} title={collapsed ? entry.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${entry.tone} ${isActive || currentScreen === entry.key ? 'active' : ''}`}>
-                      <NavigationIcon moduleId={labNavigationIconModules[entry.key]} /><span>{entry.label}</span>
+                      {labSidebarImageIcons[entry.key] ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${entry.key}`} src={labSidebarImageIcons[entry.key]} alt="" /> : <NavigationIcon moduleId={labNavigationIconModules[entry.key]} />}<span>{entry.label}</span>
                     </NavLink>
                   })}
                 </div>
@@ -309,10 +311,10 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                 title={collapsed ? item.label : undefined}
                 className={({ isActive }) => {
                   const isMatch = isActive || currentScreen === (item.activeKey || item.key) || (item.key === 'my-profile' && currentScreen === 'profile') || (item.key === 'my-attendance' && currentScreen === 'attendance')
-                  return `sidebar-link sidebar-link--${item.tone} ${accountantWorkspace ? `sidebar-link--accountant-${item.key}` : ''} ${isMatch ? 'active' : ''}`
+                  return `sidebar-link sidebar-link--${item.tone} ${item.key === 'laboratory-operations' ? 'lab-operations-link' : ''} ${accountantWorkspace ? `sidebar-link--accountant-${item.key}` : ''} ${isMatch ? 'active' : ''}`
                 }}
               >
-                {labAssistantWorkspace && labSidebarImageIcons[item.key] ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${item.key}`} src={labSidebarImageIcons[item.key]} alt="" /> : labAssistantWorkspace ? <NavigationIcon moduleId={labNavigationIconModules[item.key]} /> : item.iconEmoji ? <span className="reference-nav-icon staff-sidebar-emoji" aria-hidden="true">{item.iconEmoji}</span> : <Icon aria-hidden="true" />}
+                {labAssistantWorkspace && SidebarIcon ? <span className={`reference-nav-icon staff-sidebar-icon staff-sidebar-icon--${item.tone} staff-sidebar-icon--${item.key}`}><SidebarIcon /></span> : labAssistantWorkspace && labSidebarImageIcons[item.key] ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${item.key}`} src={labSidebarImageIcons[item.key]} alt="" /> : labAssistantWorkspace ? <NavigationIcon moduleId={labNavigationIconModules[item.key]} /> : item.iconEmoji ? <span className="reference-nav-icon staff-sidebar-emoji" aria-hidden="true">{item.iconEmoji}</span> : <Icon aria-hidden="true" />}
                 <span>{item.label}</span>
               </NavLink>
             </Fragment>

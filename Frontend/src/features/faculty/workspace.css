@@ -3664,6 +3664,7 @@
 #root .faculty-portal-shell .fw-material-table-file-content > strong {
   display: -webkit-box;
   overflow: hidden;
+  text-align: left;
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 750;
@@ -3674,12 +3675,28 @@
 }
 
 #root .faculty-portal-shell .fw-material-table-file-content .fw-material-file-meta {
-  flex-wrap: nowrap;
+  text-align: left;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
+#root .faculty-portal-shell .fw-material-table-file-content .fw-material-type {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  box-sizing: border-box;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 #root .faculty-portal-shell .fw-material-table-file-content .fw-material-file-meta > span:not(.fw-material-type) {
+  min-width: 0;
   max-width: min(230px, 18vw);
+  line-height: 1.35;
 }
 
 #root .faculty-portal-shell .fw-material-table-subject {

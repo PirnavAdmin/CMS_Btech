@@ -6,6 +6,13 @@ import { useAcademic } from '../context/AcademicContext'
 import { normalizeAcademicYear } from '../utils/academicYearUtils'
 import './AcademicContextSelect.css'
 
+export function HeaderInstitutionSelectors() {
+  return <div className="dashboard-header__context-selectors" role="group" aria-label="Institution and campus">
+    <AcademicContextSelect kind="college" compact />
+    <AcademicContextSelect kind="campus" compact />
+  </div>
+}
+
 export default function AcademicContextSelect({ kind, compact = false, activeOnly = false }) {
   const context = useAcademic()
   const [applying, setApplying] = useState(false)
@@ -45,7 +52,7 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
 
   const value = isCollege ? context.selectedCollegeId : isCampus ? context.selectedCampusId : context.selectedAcademicYearId
   const selected = items.find(item => idOf(item) === String(value))
-  const disabled = context.loading || applying || !items.length || (isCollege && Boolean(selected) && items.length <= 1)
+  const disabled = context.loading || applying || !items.length || (!compact && isCollege && Boolean(selected) && items.length === 1)
   const selectedLabel = selected
     ? nameOf(selected)
     : context.loading
@@ -91,6 +98,8 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
     : inlineStatus && unavailable && (!isCampus || context.selectedCollegeId)
       ? (isCampus ? 'No active campuses' : 'No colleges available')
       : selectedLabel
+
+  if (compact && isCampus && !items.length) return null
 
   return <div className={`workspace-context-select workspace-context-select--${kind}${compact ? ' workspace-context-select--compact' : ''}${disabled ? ' is-disabled' : ''}${error || context.error ? ' has-notice' : ''}`}>
     {compact ? <SearchableSelect

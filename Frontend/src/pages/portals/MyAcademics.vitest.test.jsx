@@ -14,11 +14,17 @@ vi.mock('./campusDownloads', () => ({ downloadText: vi.fn() }))
 
 beforeEach(() => {
   profileApi.getProfile.mockResolvedValue({
+    admissionDate: '2023-08-01T00:00:00',
     fullName: 'Asha', registrationNumber: 'REG-01', course: 'BTech', department: 'Computing', academicYear: '2026-2027',
   })
   authenticatedRequest.mockResolvedValue({ success: true, data: [] })
 })
 afterEach(() => { cleanup(); vi.resetAllMocks() })
+
+test('shows the admission year from the admission date', async () => {
+  render(<MemoryRouter><MyAcademics /></MemoryRouter>)
+  expect(await screen.findByText('2023')).toBeTruthy()
+})
 
 test('shows the academic profile and a genuine empty subject list', async () => {
   render(<MemoryRouter><MyAcademics /></MemoryRouter>)

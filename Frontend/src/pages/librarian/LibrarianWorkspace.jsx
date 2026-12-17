@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { Children, useCallback, useState } from 'react'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FiAlertCircle, FiBookOpen, FiCheck, FiCheckCircle, FiClock, FiEdit2, FiEye, FiFilter, FiLayers, FiPlus, FiRefreshCw, FiSearch, FiTrash2, FiUsers, FiX } from 'react-icons/fi'
+import { FiAlertCircle, FiBookOpen, FiCheck, FiCheckCircle, FiChevronDown, FiClock, FiEdit2, FiEye, FiFilter, FiLayers, FiPlus, FiRefreshCw, FiSearch, FiTrash2, FiUsers, FiX } from 'react-icons/fi'
+import { announcementsApi } from '../../api/apiEndpoints.js'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { MyProfile } from '../profile/MyProfile.jsx'
 import TablePagination from '../../components/TablePagination.jsx'
 import { call, dateOnly, list, record, unwrap } from '../../services/scopedModulesService.js'
 import useScopedModule from '../../services/useScopedModule.js'
+import { loadLibrarianNotificationFeed } from './librarianNotifications.js'
 import './LibrarianPortal.css'
+import { useLibrarianRefreshRegistration } from './LibrarianRefreshContext.jsx'
 
 const directory = {
   'book-categories': {
@@ -52,6 +55,12 @@ const request = (path, collegeId, options = {}) =>
   call('library/' + path, { ...options, query: { collegeId } })
 
 async function loadWorkspace({ collegeId, area }) {
+  if (area === 'notifications') {
+    return loadLibrarianNotificationFeed(
+      () => list('library/notifications', { collegeId }),
+      () => announcementsApi.list({ collegeId, page: 1, pageSize: 200 }),
+    )
+  }
   if (area === 'faculty-accounts') {
     const directoryRows = await list('library/members/faculty', { collegeId })
     return { items: directoryRows.map(row => ({
@@ -175,12 +184,12 @@ function Table({ items, columns, actions, emptyTitle = 'No records found', empty
   </table>{totalPages > 1 && <TablePagination page={Math.min(page, totalPages)} totalPages={totalPages} onPageChange={setPage} />}</div>
 }
 
-function PageHeading({ title, action }) {
-  return <header className="librarian-content-heading"><h1>{title}</h1>{action}</header>
+function PageHeading({ title }) {
+  return <header className="librarian-content-heading"><h1>{title}</h1></header>
 }
 
-function MetricCards({ items }) {
-  return <div className="librarian-inventory-summary">{items.map(([name, value, Icon = FiLayers]) => <article key={name}><span><Icon aria-hidden="true" />{name}</span><strong>{value ?? '—'}</strong></article>)}</div>
+function MetricCards({ items, className = '' }) {
+  return <div className={`librarian-inventory-summary${className ? ` ${className}` : ''}`}>{items.map(([name, value, Icon = FiLayers]) => <article key={name}><span><Icon aria-hidden="true" />{name}</span><strong>{value ?? '—'}</strong></article>)}</div>
 }
 
 function Dialog({ title, description, onClose, children, danger = false }) {
@@ -197,8 +206,11 @@ function Dialog({ title, description, onClose, children, danger = false }) {
   </div>
 }
 
-function Toolbar({ query, onQuery, placeholder, children }) {
-  return <div className="librarian-toolbar"><label className="librarian-search-field"><FiSearch aria-hidden="true" /><input type="search" value={query} onChange={event => onQuery(event.target.value)} placeholder={placeholder || 'Search records'} aria-label={placeholder || 'Search records'} /></label>{children}</div>
+function Toolbar({ query, onQuery, placeholder, filters, actions }) {
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const hasFilters = Children.count(filters) > 0
+  const useDisclosure = Children.count(filters) > 1
+  return <div className="librarian-toolbar"><div className="librarian-toolbar__search-row"><label className="librarian-search-field"><FiSearch aria-hidden="true" /><input type="search" value={query} onChange={event => onQuery(event.target.value)} placeholder={placeholder || 'Search records'} aria-label={placeholder || 'Search records'} /></label>{hasFilters && (useDisclosure ? <button type="button" className="librarian-filters-trigger" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><FiFilter aria-hidden="true" />Filters<FiChevronDown className={filtersOpen ? 'is-open' : ''} aria-hidden="true" /></button> : <div className="librarian-toolbar__single-filter">{filters}</div>)}{actions && <div className="librarian-toolbar-actions">{actions}</div>}</div>{useDisclosure && <div className={`librarian-filters-panel${filtersOpen ? ' is-open' : ''}`} hidden={!filtersOpen}>{filters}</div>}</div>
 }
 
 function Field({ field, value, change, disabled, readOnly = false, screen }) {
@@ -206,16 +218,16 @@ function Field({ field, value, change, disabled, readOnly = false, screen }) {
   const [placeholder, help] = screen === 'authors-publishers' && key === 'name'
     ? ['e.g. Thomas H. Cormen', 'Enter the name as it appears in the publication.']
     : fieldExamples[key] || ['', '']
-  if (Array.isArray(type)) return <label><span>{label}</span><select value={value ?? ''} disabled={disabled} onChange={e => change(key, e.target.value)}>
+  if (Array.isArray(type)) return <label><span>{label}</span><select aria-label={label} value={value ?? ''} disabled={disabled} onChange={e => change(key, e.target.value)}>
     {type.map(option => <option key={option}>{option}</option>)}
   </select>{help && <small className="librarian-field-help">{help}</small>}</label>
 
   const numeric = type === 'number' || type === 'decimal'
   const checkbox = type === 'checkbox'
   return <label className={checkbox ? 'librarian-record-form__checkbox' : type === 'optional' ? 'librarian-record-form__wide' : undefined}>
-    {checkbox ? <><span>{label}</span><input type="checkbox" checked={isChecked(value)} disabled={disabled} onChange={e => change(key, e.target.checked)} /></> : <>
+    {checkbox ? <><span>{label}</span><input aria-label={label} type="checkbox" checked={isChecked(value)} disabled={disabled} onChange={e => change(key, e.target.checked)} /></> : <>
       <span>{label}</span>
-      <input type={numeric ? 'number' : type === 'optional' ? 'text' : type} value={value ?? ''} required={type !== 'optional'} disabled={disabled} readOnly={readOnly}
+      <input aria-label={label} type={numeric ? 'number' : type === 'optional' ? 'text' : type} value={value ?? ''} required={type !== 'optional'} disabled={disabled} readOnly={readOnly}
         maxLength={numeric ? undefined : minOrLength} min={numeric ? minOrLength : undefined} max={max} placeholder={placeholder || undefined}
         step={type === 'decimal' ? '0.01' : undefined} onChange={e => change(key, e.target.value)} />
     </>}
@@ -256,23 +268,23 @@ function InventoryForm({ initial, books, disabled, save, cancel }) {
     save({ ...values, bookId: Number(values.bookId), accessionNo: values.accessionNo.trim(), shelfLocation: values.shelfLocation.trim() || null, remarks: values.remarks.trim() || null })
   }
   return <form className="librarian-record-form" onSubmit={submit}>
-    <label>Catalog book<select name="bookId" value={values.bookId} onChange={change} required disabled={disabled}><option value="">Select a book</option>{books.map(book => <option key={book.bookId ?? book.id} value={book.bookId ?? book.id}>{book.title} · {book.accessionNo || book.isbn || `Book ${book.bookId ?? book.id}`}</option>)}</select><small className="librarian-field-help">Choose the title already in the catalog; one title can have many physical copies.</small></label>
-    <label>Copy accession number<input name="accessionNo" value={values.accessionNo} onChange={change} required maxLength={50} disabled={disabled} placeholder="e.g. LIB-2026-001" /><small className="librarian-field-help">Enter the unique number printed on this physical copy.</small></label>
-    <label>Shelf / rack location<input name="shelfLocation" value={values.shelfLocation} onChange={change} maxLength={100} disabled={disabled} placeholder="e.g. CS-A12" /><small className="librarian-field-help">Use the location label printed on your shelves.</small></label>
-    <label>Condition<select name="condition" value={values.condition} onChange={change} disabled={disabled}>{conditions.map(value => <option key={value}>{value}</option>)}</select><small className="librarian-field-help">Choose Available only after confirming the copy can be borrowed.</small></label>
-    <label className="librarian-record-form__wide">Notes<textarea name="remarks" value={values.remarks} onChange={change} maxLength={500} rows="3" disabled={disabled} placeholder="e.g. Cover repaired on 4 Dec 2026" /><small className="librarian-field-help">Record a short, factual note about this copy.</small></label>
+    <label>Catalog book<select aria-label="Catalog book" name="bookId" value={values.bookId} onChange={change} required disabled={disabled}><option value="">Select a book</option>{books.map(book => <option key={book.bookId ?? book.id} value={book.bookId ?? book.id}>{book.title} · {book.accessionNo || book.isbn || `Book ${book.bookId ?? book.id}`}</option>)}</select><small className="librarian-field-help">Choose the title already in the catalog; one title can have many physical copies.</small></label>
+    <label>Copy accession number<input aria-label="Copy accession number" name="accessionNo" value={values.accessionNo} onChange={change} required maxLength={50} disabled={disabled} placeholder="e.g. LIB-2026-001" /><small className="librarian-field-help">Enter the unique number printed on this physical copy.</small></label>
+    <label>Shelf / rack location<input aria-label="Shelf / rack location" name="shelfLocation" value={values.shelfLocation} onChange={change} maxLength={100} disabled={disabled} placeholder="e.g. CS-A12" /><small className="librarian-field-help">Use the location label printed on your shelves.</small></label>
+    <label>Condition<select aria-label="Condition" name="condition" value={values.condition} onChange={change} disabled={disabled}>{conditions.map(value => <option key={value}>{value}</option>)}</select><small className="librarian-field-help">Choose Available only after confirming the copy can be borrowed.</small></label>
+    <label className="librarian-record-form__wide">Notes<textarea aria-label="Notes" name="remarks" value={values.remarks} onChange={change} maxLength={500} rows="3" disabled={disabled} placeholder="e.g. Cover repaired on 4 Dec 2026" /><small className="librarian-field-help">Record a short, factual note about this copy.</small></label>
     <div className="librarian-modal-actions librarian-record-form__wide"><button type="button" disabled={disabled} onClick={cancel}>Cancel</button><button type="submit" className="is-primary" disabled={disabled || !books.length}><FiCheck />Save copy</button></div>
     {!books.length && <p className="librarian-inline-error librarian-record-form__wide">Add a book to the catalog before registering individual copies.</p>}
   </form>
 }
 
 function ProfileContent({ children }) {
-  return children
+  return <div className="librarian-profile-workspace">{children}</div>
 }
 
 export default function LibrarianWorkspace({ screen }) {
   const { selectedCollegeId } = useAcademic()
-  if (screen === 'profile') return <MyProfile layout={ProfileContent} />
+  if (screen === 'profile') return <MyProfile layout={ProfileContent} showLogout />
   return <LibraryRecords key={selectedCollegeId} screen={screen} collegeId={selectedCollegeId} />
 }
 
@@ -280,7 +292,9 @@ function LibraryRecords({ screen, collegeId }) {
   const navigate = useNavigate()
   const basePath = window.location.pathname.startsWith('/staff-portal') ? '/staff-portal' : '/faculty-portal'
   const { canAction } = useScreenAccess()
-  const { data, state, reload, mutate, clearSaveError } = useScopedModule(loadWorkspace, { collegeId, area: screen, enabled: Number(collegeId) > 0 }, empty)
+  const { data, state, reload, quietReload, mutate, clearSaveError } = useScopedModule(loadWorkspace, { collegeId, area: screen, enabled: Number(collegeId) > 0 }, empty)
+  const refreshWorkspace = useCallback(() => reload().catch(() => {}), [reload])
+  useLibrarianRefreshRegistration(['settings', 'fine-rules'].includes(screen) ? null : refreshWorkspace)
   const [editor, setEditor] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [reservationDelete, setReservationDelete] = useState(null)
@@ -300,7 +314,43 @@ function LibraryRecords({ screen, collegeId }) {
     if (await mutate(() => request(path, collegeId, { method, body }))) {
       close?.()
       setNotice(message)
+      if (screen === 'notifications') window.dispatchEvent(new Event('librarian-notifications-updated'))
     }
+  }
+  const markNotificationRead = async row => {
+    setNotice('')
+    const success = row.source === 'announcement'
+      ? await mutate(() => announcementsApi.markRead(row.sourceId, { collegeId }))
+      : await mutate(() => request(`notifications/${row.sourceId}/read`, collegeId, { method: 'PATCH' }))
+    if (success) {
+      setNotice('Notification marked as read.')
+      window.dispatchEvent(new Event('librarian-notifications-updated'))
+    }
+  }
+  const markAllNotificationsRead = async () => {
+    const unread = items.filter(row => !Number(row.isRead))
+    const operations = []
+    if (unread.some(row => row.source === 'library') && permitted('edit')) {
+      operations.push(['Library notifications', () => request('notifications/mark-all-read', collegeId, { method: 'POST' })])
+    }
+    if (unread.some(row => row.source === 'announcement')) {
+      operations.push(['Admin announcements', () => announcementsApi.markAllRead({ collegeId })])
+    }
+    if (!operations.length) return
+
+    setNotice('')
+    const success = await mutate(async () => {
+      const results = await Promise.allSettled(operations.map(([, operation]) => operation()))
+      const failures = results.flatMap((result, index) => result.status === 'rejected'
+        ? [`${operations[index][0]}: ${result.reason?.message || 'Could not mark notifications as read.'}`]
+        : [])
+      if (results.some(result => result.status === 'fulfilled')) {
+        window.dispatchEvent(new Event('librarian-notifications-updated'))
+      }
+      if (failures.length) throw new Error(failures.join('; '))
+    })
+    if (success) setNotice('All notifications marked as read.')
+    else await reload().catch(() => {})
   }
   const openRecord = async (row, edit = false) => {
     clearSaveError(); setNotice(''); setActionError(''); setDetailLoading(true)
@@ -312,6 +362,11 @@ function LibraryRecords({ screen, collegeId }) {
     finally { setDetailLoading(false) }
   }
   const busy = state.loading || state.saving
+  useEffect(() => {
+    if (screen !== 'notifications') return undefined
+    const timer = window.setInterval(() => { quietReload().catch(() => {}) }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [screen, quietReload])
   const items = data.items || []
   const definition = directory[screen]
   const config = configuration[screen]
@@ -329,10 +384,8 @@ function LibraryRecords({ screen, collegeId }) {
     const pageRows = filtered.slice((Math.min(memberPage, pageCount) - 1) * pageSize, Math.min(memberPage, pageCount) * pageSize)
     headingSummary = <MetricCards items={[["College student profiles", items.length], ['Library memberships', items.filter(row => row.membership).length, FiUsers], ['Active memberships', items.filter(row => row.membership?.membershipStatus === 'Active').length, FiCheckCircle], ['Active loans', items.reduce((sum, row) => sum + row.activeLoans, 0), FiBookOpen]]} />
     content = <>
-      <Toolbar query={search} onQuery={value => { setSearch(value); setMemberPage(1) }} placeholder="Search student name, ID, or department">
-        <label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter student directory" value={filter} onChange={event => { setFilter(event.target.value); setMemberPage(1) }}><option value="">All students</option><option>Active</option><option>Inactive</option><option>Active loans</option></select></label>
-      </Toolbar>
-      {filtered.length ? <><div className="librarian-local-table librarian-student-directory-table"><table><thead><tr><th>Student</th><th className="is-centered">Student ID</th><th>Department / branch</th><th className="is-centered">Active loans</th><th className="is-centered">Campus profile</th><th className="is-centered">Library membership</th><th className="is-centered">Borrow limit</th><th className="is-centered">Action</th></tr></thead><tbody>{pageRows.map(row => <tr key={row.studentId}><td>{row.name}</td><td className="is-centered">{row.studentCode}</td><td>{display(row.department)}</td><td className="is-centered">{row.activeLoans}</td><td className="is-centered"><span className={statusClass(row.campusStatus)}>{row.campusStatus}</span></td><td className="is-centered"><span className={statusClass(row.membership?.membershipStatus || 'Not enrolled')}>{row.membership?.membershipStatus || 'Not enrolled'}</span></td><td className="is-centered">{row.membership ? <input aria-label={`${row.name} borrow limit`} type="number" min="1" max="50" value={studentBorrowLimits[row.studentId] ?? row.membership.borrowLimit} disabled={busy || !permitted('edit')} onChange={event => setStudentBorrowLimits(current => ({ ...current, [row.studentId]: event.target.value }))} onBlur={event => { const value = Number(event.target.value); if (value >= 1 && value <= 50 && value !== Number(row.membership.borrowLimit)) write(`memberships/${row.membership.membershipId}/status`, 'PATCH', { membershipStatus: row.membership.membershipStatus, borrowLimit: value }, 'Borrow limit updated.') }} /> : '—'}</td><td className="is-centered">{row.membership ? <select aria-label={`${row.name} library membership status`} value={row.membership.membershipStatus} disabled={busy || !permitted('edit')} onChange={event => write(`memberships/${row.membership.membershipId}/status`, 'PATCH', { membershipStatus: event.target.value }, 'Library membership updated.')}><option>Active</option><option>Suspended</option><option>Inactive</option></select> : <button type="button" className="librarian-primary-button" disabled={busy || !permitted('create') || row.campusStatus !== 'Active'} onClick={() => write('memberships', 'POST', { collegeId: Number(collegeId), memberType: 'Student', profileId: Number(row.studentId), membershipStatus: 'Active' }, 'Student enrolled for library membership.') }><FiPlus />Enroll</button>}</td></tr>)}</tbody></table></div><TablePagination page={Math.min(memberPage, pageCount)} totalPages={pageCount} onPageChange={setMemberPage} /></> : <div className="librarian-empty"><FiBookOpen aria-hidden="true" /><strong>{search || filter ? 'No matching students' : 'No student profiles found'}</strong><span>{search || filter ? 'Clear the search or filter to see more profiles.' : 'The selected college directory returned no student profiles.'}</span></div>}
+      <Toolbar query={search} onQuery={value => { setSearch(value); setMemberPage(1) }} placeholder="Search student name, ID, or department" filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter student directory" value={filter} onChange={event => { setFilter(event.target.value); setMemberPage(1) }}><option value="">All students</option><option>Active</option><option>Inactive</option><option>Active loans</option></select></label>} />
+      {filtered.length ? <><div className="librarian-local-table librarian-student-directory-table"><table><thead><tr><th>Student</th><th className="is-centered">Student ID</th><th>Department / branch</th><th className="is-centered">Active loans</th><th className="is-centered">Campus profile</th><th className="is-centered">Library membership</th><th className="is-centered">Borrow limit</th><th className="is-centered">Action</th></tr></thead><tbody>{pageRows.map(row => <tr key={row.studentId}><td>{row.name}</td><td className="is-centered">{row.studentCode}</td><td>{display(row.department)}</td><td className="is-centered">{row.activeLoans}</td><td className="is-centered"><span className={statusClass(row.campusStatus)}>{row.campusStatus}</span></td><td className="is-centered"><span className={statusClass(row.membership?.membershipStatus || 'Not enrolled')}>{row.membership?.membershipStatus || 'Not enrolled'}</span></td><td className="is-centered">{row.membership ? <input className="librarian-borrow-limit-input" aria-label={`${row.name} borrow limit`} type="number" min="1" max="50" value={studentBorrowLimits[row.studentId] ?? row.membership.borrowLimit} disabled={busy || !permitted('edit')} onChange={event => setStudentBorrowLimits(current => ({ ...current, [row.studentId]: event.target.value }))} onBlur={event => { const value = Number(event.target.value); if (value >= 1 && value <= 50 && value !== Number(row.membership.borrowLimit)) write(`memberships/${row.membership.membershipId}/status`, 'PATCH', { membershipStatus: row.membership.membershipStatus, borrowLimit: value }, 'Borrow limit updated.') }} /> : '—'}</td><td className="is-centered">{row.membership ? <select aria-label={`${row.name} library membership status`} value={row.membership.membershipStatus} disabled={busy || !permitted('edit')} onChange={event => write(`memberships/${row.membership.membershipId}/status`, 'PATCH', { membershipStatus: event.target.value }, 'Library membership updated.')}><option>Active</option><option>Suspended</option><option>Inactive</option></select> : <button type="button" className="librarian-primary-button" disabled={busy || !permitted('create') || row.campusStatus !== 'Active'} onClick={() => write('memberships', 'POST', { collegeId: Number(collegeId), memberType: 'Student', profileId: Number(row.studentId), membershipStatus: 'Active' }, 'Student enrolled for library membership.') }><FiPlus />Enroll</button>}</td></tr>)}</tbody></table></div><TablePagination page={Math.min(memberPage, pageCount)} totalPages={pageCount} onPageChange={setMemberPage} /></> : <div className="librarian-empty"><FiBookOpen aria-hidden="true" /><strong>{search || filter ? 'No matching students' : 'No student profiles found'}</strong><span>{search || filter ? 'Clear the search or filter to see more profiles.' : 'The selected college directory returned no student profiles.'}</span></div>}
     </>  } else if (screen === 'faculty-accounts') {
     const filtered = items.filter(row => [row.name, row.employeeId, row.department, row.membershipStatus].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())) && (!filter || row.membershipStatus === filter))
     const enrolled = items.filter(row => Number(row.accountId) > 0)
@@ -356,9 +409,7 @@ function LibraryRecords({ screen, collegeId }) {
         ))}
       </div>
     content = <div className="librarian-faculty-membership">
-      <Toolbar query={search} onQuery={val => { setSearch(val); setFacultyPage(1) }} placeholder="Search faculty name, employee ID, or department">
-        <label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter faculty membership" value={filter} onChange={event => { setFilter(event.target.value); setFacultyPage(1) }}><option value="">All faculty</option><option>Not enrolled</option><option>Active</option><option>Suspended</option><option>Inactive</option></select></label>
-      </Toolbar>
+      <Toolbar query={search} onQuery={val => { setSearch(val); setFacultyPage(1) }} placeholder="Search faculty name, employee ID, or department" filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter faculty membership" value={filter} onChange={event => { setFilter(event.target.value); setFacultyPage(1) }}><option value="">All faculty</option><option>Not enrolled</option><option>Active</option><option>Suspended</option><option>Inactive</option></select></label>} />
       {visibleFaculty.length ? <>
         <div className="librarian-local-table librarian-faculty-directory-table"><table><thead><tr><th>Faculty Name / Employee ID</th><th>Department</th><th className="is-centered">Library Membership</th><th className="is-centered">Borrow Limit</th><th className="is-centered">Actions</th></tr></thead><tbody>{visibleFaculty.map(row => <tr key={row.id}>
           <td><div className="librarian-faculty-identity"><strong title={row.name}>{row.name}</strong><div className="librarian-faculty-id-row"><span className="librarian-faculty-id" title={row.employeeId}>{row.employeeId}</span>{!row.directoryLinked && <em className="librarian-faculty-unlinked">Unlinked</em>}</div></div></td>
@@ -409,10 +460,7 @@ function LibraryRecords({ screen, collegeId }) {
     }
     headingSummary = <MetricCards items={screen === 'book-categories' ? [['Total categories', items.length], ['Active categories', items.filter(row => Number(row.status)).length, FiCheckCircle], ['Inactive categories', items.filter(row => !Number(row.status)).length, FiX]] : screen === 'authors-publishers' ? [['Total records', items.length], ['Authors', items.filter(row => row.type === 'Author').length, FiBookOpen], ['Publishers', items.filter(row => row.type === 'Publisher').length, FiLayers]] : [['Faculty memberships', items.length], ['Active', items.filter(row => row.membershipStatus === 'Active').length, FiCheckCircle], ['Suspended / inactive', items.filter(row => row.membershipStatus !== 'Active').length, FiAlertCircle]]} />
     content = <>
-      <Toolbar query={search} onQuery={setSearch} placeholder={screen === 'authors-publishers' ? 'Search names or associated books' : screen === 'faculty-accounts' ? 'Search name, employee ID, or department' : 'Search category name or code'}>
-        <label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter records" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All records</option>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
-        {permitted('create') && <button type="button" className="librarian-primary-button" disabled={busy} onClick={beginCreate}><FiPlus />{screen === 'faculty-accounts' ? 'Enroll Faculty' : `Add ${screen === 'book-categories' ? 'category' : 'record'}`}</button>}
-      </Toolbar>
+      <Toolbar query={search} onQuery={setSearch} placeholder={screen === 'authors-publishers' ? 'Search names or associated books' : screen === 'faculty-accounts' ? 'Search name, employee ID, or department' : 'Search category name or code'} filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter records" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All records</option>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>} actions={permitted('create') && <button type="button" className="librarian-primary-button" disabled={busy} onClick={beginCreate}><FiPlus />{screen === 'faculty-accounts' ? 'Enroll Faculty' : `Add ${screen === 'book-categories' ? 'category' : 'record'}`}</button>} />
       <Table items={filtered.map(row => ({ ...row, id: row[id] || row.employeeId }))} columns={columns}
         emptyTitle={search || filter ? 'No matching records' : `No ${title.toLowerCase()} yet`}
         emptyDescription={search || filter ? 'Clear or adjust the search and filters.' : screen === 'faculty-accounts' ? 'No faculty memberships yet. Select Enroll Faculty and copy the employee ID, official name, and department from your college Faculty Directory.' : 'Add your first record to get started.'}
@@ -423,7 +471,7 @@ function LibraryRecords({ screen, collegeId }) {
         </div>} />
       {editor && <Dialog title={screen === 'faculty-accounts' ? (editor[id] ? 'Edit faculty membership' : 'Enroll faculty for library membership') : `${editor[id] ? 'Edit' : 'Add'} ${screen === 'book-categories' ? 'category' : 'author or publisher'}`} description={screen === 'book-categories' ? 'Use a short code and clear name so books can be organized consistently.' : screen === 'authors-publishers' ? 'Maintain the contributor details shown in your library catalog.' : 'Copy the employee ID, official name, and department from the college Faculty Directory. Choose a membership status and approved library borrowing limit.'} onClose={closeEditor}>
         {actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}{state.saveError && <p className="librarian-inline-error" role="alert">{state.saveError}</p>}
-        <RecordForm key={editor[id] ?? 'new'} fields={fields} initial={editor} disabled={busy} cancel={closeEditor} save={saveEditor} dialog screen={screen} submitLabel={screen === 'faculty-accounts' ? (editor[id] ? 'Save membership' : 'Enroll faculty') : editor[id] ? 'Save changes' : 'Add record'} readOnlyFields={screen === 'faculty-accounts' && editor[id] ? ['employeeId', 'name', 'department'] : []} />
+        <RecordForm key={editor[id] ?? 'new'} fields={fields} initial={editor} disabled={busy} cancel={closeEditor} save={saveEditor} dialog screen={screen} submitLabel={screen === 'book-categories' ? 'Save' : screen === 'faculty-accounts' ? (editor[id] ? 'Save membership' : 'Enroll faculty') : editor[id] ? 'Save changes' : 'Add record'} readOnlyFields={screen === 'faculty-accounts' && editor[id] ? ['employeeId', 'name', 'department'] : []} />
       </Dialog>}
       {deleteTarget && <Dialog danger title="Delete this record?" description={`${deleteTarget.categoryName || deleteTarget.name || deleteTarget.employeeId} will be permanently removed from this college’s library directory.`} onClose={() => setDeleteTarget(null)}>
         {state.saveError && <p className="librarian-inline-error" role="alert">{state.saveError}</p>}
@@ -457,10 +505,7 @@ function LibraryRecords({ screen, collegeId }) {
     const counts = conditions.map(condition => [condition, items.filter(row => row.condition === condition).length, condition === 'Available' ? FiCheckCircle : condition === 'Damaged' || condition === 'Lost' ? FiAlertCircle : FiLayers])
     headingSummary = <MetricCards items={counts} />
     content = <>
-      <Toolbar query={search} onQuery={setSearch} placeholder="Search accession, title, author, or shelf">
-        <label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter by copy condition" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All conditions</option>{conditions.map(value => <option key={value}>{value}</option>)}</select></label>
-        {permitted('create') && <button type="button" className="librarian-primary-button" disabled={busy || !(data.books || []).length} onClick={() => { setActionError(''); setEditor({ condition: 'Available' }) }}><FiPlus />Add copy</button>}
-      </Toolbar>
+      <Toolbar query={search} onQuery={setSearch} placeholder="Search accession, title, author, or shelf" filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter by copy condition" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All conditions</option>{conditions.map(value => <option key={value}>{value}</option>)}</select></label>} actions={permitted('create') && <button type="button" className="librarian-primary-button" disabled={busy || !(data.books || []).length} onClick={() => { setActionError(''); setEditor({ condition: 'Available' }) }}><FiPlus />Add copy</button>} />
       {screen === 'inventory' && <section className="librarian-inventory-catalog"><div className="librarian-settings-panel__heading"><h2>Catalog stock</h2></div>
         <Table items={(data.books || []).filter(book => !search.trim() || [book.title, book.author, book.categoryName, book.isbn].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(book => ({ ...book, id: book.bookId }))}
           columns={ [['title', 'Book title'], ['author', 'Author'], ['categoryName', 'Category'], ['totalCopies', 'Catalog copies'], ['availableCopies', 'Available']] }
@@ -488,7 +533,7 @@ function LibraryRecords({ screen, collegeId }) {
     const filtered = items.filter(row => (!filter || row.status === filter) && (!search.trim() || [row.bookTitle, row.memberName, row.memberType, row.accessionNo].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))))
     headingSummary = <MetricCards items={['Pending', 'Approved', 'Rejected'].map(status => [status, items.filter(row => row.status === status).length, status === 'Pending' ? FiClock : status === 'Approved' ? FiCheckCircle : FiX])} />
     content = <>
-      <Toolbar query={search} onQuery={setSearch} placeholder="Search book, accession, or member"><label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter reservation status" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All statuses</option>{['Pending', 'Approved', 'Rejected', 'Cancelled', 'Fulfilled'].map(value => <option key={value}>{value}</option>)}</select></label></Toolbar>
+      <Toolbar query={search} onQuery={setSearch} placeholder="Search book, accession, or member" filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter reservation status" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All statuses</option>{['Pending', 'Approved', 'Rejected', 'Cancelled', 'Fulfilled'].map(value => <option key={value}>{value}</option>)}</select></label>} />
       <Table items={filtered.map(row => ({ ...row, id: row.reservationId }))}
       columns={ [['id', 'Reservation ID'], ['bookTitle', 'Book'], ['memberName', 'Member'], ['requestDate', 'Requested', dateOnly], ['status', 'Status']] }
       emptyTitle={search || filter ? 'No matching requests' : 'No reservation requests'} emptyDescription={search || filter ? 'Clear or adjust your search and status filter.' : 'New requests will appear here when a member reserves a book.'}
@@ -507,32 +552,33 @@ function LibraryRecords({ screen, collegeId }) {
     </>
   } else if (screen === 'notifications') {
     const unread = items.filter(row => !Number(row.isRead))
+    const unreadAnnouncements = unread.filter(row => row.notificationSource === 'announcement')
+    const unreadLibrary = unread.filter(row => row.notificationSource === 'library')
     const filtered = items.filter(row => (!filter || (filter === 'Unread' ? !Number(row.isRead) : Boolean(Number(row.isRead)))) && (!search.trim() || [row.title, row.detail, row.notificationType].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))))
     headingSummary = <MetricCards items={ [['All notifications', items.length, FiLayers], ['Unread', unread.length, FiAlertCircle], ['Read', items.length - unread.length, FiCheckCircle]] } />
     content = <>
-      <Toolbar query={search} onQuery={setSearch} placeholder="Search notification title or details"><label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter notifications" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All notifications</option><option>Unread</option><option>Read</option></select></label>
-        <div className="librarian-toolbar-actions">{permitted('edit') && <button type="button" className="librarian-secondary-button" disabled={busy || !unread.length} onClick={() => write('notifications/mark-all-read', 'POST', undefined, 'All notifications marked as read.')}><FiCheck />Mark all read</button>}</div>
-      </Toolbar>
-      <Table items={filtered.map(row => ({ ...row, id: row.notificationId }))}
-        columns={ [['title', 'Title'], ['detail', 'Details'], ['createdAt', 'Date', dateOnly], ['isRead', 'Status', value => <span className={statusClass(Number(value) ? 'Read' : 'Unread')}>{Number(value) ? 'Read' : 'Unread'}</span>]] }
+      {data.notificationErrors?.length > 0 && <p className="librarian-inline-error" role="alert">{data.notificationErrors.join(' ')}</p>}
+      <Toolbar query={search} onQuery={setSearch} placeholder="Search announcements and library activity" filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter notifications" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All notifications</option><option>Unread</option><option>Read</option></select></label>} actions={(unreadAnnouncements.length > 0 || (unreadLibrary.length > 0 && permitted('edit'))) && <button type="button" className="librarian-secondary-button" disabled={busy} onClick={() => void markAllNotificationsRead()}><FiCheck />Mark all read</button>} />
+      <Table items={filtered}
+        columns={ [['source', 'Source', value => value === 'announcement' ? 'Admin announcement' : 'Library'], ['title', 'Title'], ['detail', 'Details'], ['createdAt', 'Date', dateOnly], ['isRead', 'Status', value => <span className={statusClass(Number(value) ? 'Read' : 'Unread')}>{Number(value) ? 'Read' : 'Unread'}</span>]] }
         emptyTitle={search || filter ? 'No matching notifications' : 'No notifications'} emptyDescription={search || filter ? 'Clear or adjust your search and status filter.' : 'New library notifications will appear here.'}
-        actions={permitted('edit') && (row => !Number(row.isRead) && <button type="button" className="librarian-icon-button" aria-label={`Mark ${row.title} as read`} title="Mark read" disabled={busy} onClick={() => write('notifications/' + row.id + '/read', 'PATCH', undefined, 'Notification marked as read.')}><FiCheck /></button>)} />
+        actions={row => !Number(row.isRead) && (row.source === 'announcement' || permitted('edit')) && <button type="button" className="librarian-icon-button" aria-label={`Mark ${row.title} as read`} title="Mark read" disabled={busy} onClick={() => void markNotificationRead(row)}><FiCheck /></button>} />
     </>
   } else if (screen === 'stock-verification' && data.details) {
     const metrics = [['totalTitles', 'Catalog titles'], ['catalogTotalCopies', 'Catalog copies'], ['catalogAvailableCopies', 'Catalog available'], ['totalRegisteredCopies', 'Registered copies'], ['availableCopies', 'Tracked available'], ['damagedCopies', 'Damaged'], ['lostCopies', 'Lost'], ['missingCopies', 'Missing'], ['withdrawnCopies', 'Withdrawn']]
     const mismatches = (data.stockRows || []).filter(row => row.status === 'Review')
     const metricItems = metrics.map(([key, caption], index) => [caption, data.details[key], [FiBookOpen, FiLayers, FiCheckCircle, FiCheckCircle, FiCheckCircle, FiAlertCircle, FiAlertCircle, FiAlertCircle, FiX][index]])
-    headingSummary = <MetricCards items={[metricItems[0], metricItems[1], metricItems[3]]} />
+    headingSummary = null
     const filteredStockRows = (data.stockRows || []).filter(row =>
       (!search.trim() || [row.title, row.author, row.category, row.status].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))) &&
       (!filter || row.status === filter)
     )
-    content = <><div className="librarian-stock-overview"><div><strong>{mismatches.length ? `${mismatches.length} to review` : 'In balance'}</strong></div><button type="button" className="librarian-primary-button" onClick={() => navigate(`${basePath}/add-book`)}><FiPlus />Add catalog book</button></div><MetricCards items={metricItems.filter((_, index) => ![0, 1, 3].includes(index))} /><section className="librarian-inventory-catalog"><h2>Title-by-title reconciliation</h2>{(data.stockRows || []).length ? <><Toolbar query={search} onQuery={value => { setSearch(value); setFilter('') }} placeholder="Search title, author, category, or check"><label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter stock check" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All checks</option><option value="Review">To review</option><option value="Matched">Matched</option></select></label></Toolbar><div className="librarian-stock-desktop-table"><Table items={filteredStockRows} columns={ [['title', 'Book title'], ['author', 'Author'], ['category', 'Category'], ['catalogTotal', 'Catalog copies'], ['catalogAvailable', 'Catalog available'], ['trackedTotal', 'Registered copies'], ['trackedAvailable', 'Tracked available'], ['status', 'Check']] } emptyTitle="No matching books" emptyDescription="Clear or adjust your search and check filter." actions={row => <button type="button" className="librarian-secondary-button" onClick={() => setDetail({ stockReview: row })}>Review</button>} /></div><div className="librarian-stock-mobile-list">{filteredStockRows.map(row => <article key={row.id}><div className="librarian-stock-mobile-list__heading"><div><strong>{row.title}</strong><span>{row.author} · {row.category}</span></div><span className={statusClass(row.status)}>{row.status}</span></div><div className="librarian-stock-mobile-list__counts"><span>Catalog<strong>{row.catalogTotal}</strong></span><span>Available<strong>{row.catalogAvailable}</strong></span><span>Registered<strong>{row.trackedTotal}</strong></span><span>Tracked available<strong>{row.trackedAvailable}</strong></span></div><button type="button" className="librarian-secondary-button" onClick={() => setDetail({ stockReview: row })}>Review copy records</button></article>)}</div></> : <div className="librarian-stock-empty"><FiBookOpen /><h3>No catalog books to review</h3><p>Add a book with its total physical copy count. Then return here to register and review each copy.</p><button type="button" className="librarian-primary-button" onClick={() => navigate(`${basePath}/add-book`)}><FiPlus />Add first book</button></div>}</section>{detail?.stockReview && <Dialog title={`Review ${detail.stockReview.title}`} description="Compare the catalog quantity with registered copy records, then update the actual copies in Inventory." onClose={() => setDetail(null)}><MetricCards items={[["Catalog copies", detail.stockReview.catalogTotal], ["Catalog available", detail.stockReview.catalogAvailable], ["Registered copies", detail.stockReview.trackedTotal], ["Tracked available", detail.stockReview.trackedAvailable]]} /><Table items={detail.stockReview.copies || []} columns={ [['accessionNo', 'Accession'], ['shelfLocation', 'Shelf / rack'], ['condition', 'Condition'], ['remarks', 'Notes']] } emptyTitle="No individual copies registered" emptyDescription="Register each physical copy here, using its accession number and shelf location." actions={permitted('edit') && (copy => <button type="button" className="librarian-icon-button" aria-label={`Edit ${copy.accessionNo}`} title="Edit copy" onClick={async () => { try { const result = record(unwrap(await request(`inventory/${copy.inventoryId}`, collegeId))); setDetail(null); setEditor(result); setActionError('') } catch (reason) { setActionError(reason?.message || 'The copy details could not be loaded.') } }}><FiEdit2 /></button>)} />{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}<div className="librarian-modal-actions"><button type="button" onClick={() => setDetail(null)}>Close</button>{permitted('create') && <button type="button" className="is-primary" onClick={() => { setEditor({ bookId: detail.stockReview.id, condition: 'Available' }); setDetail(null); setActionError('') }}><FiPlus />Register physical copy</button>}</div></Dialog>}{editor && <Dialog title={`${editor.inventoryId ? 'Edit' : 'Register'} physical copy`} description="Save the real accession number and shelf details so this copy appears in Inventory and reconciliation." onClose={() => setEditor(null)}>{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}{state.saveError && <p className="librarian-inline-error" role="alert">{state.saveError}</p>}<InventoryForm key={editor.inventoryId ?? 'verification-copy'} initial={editor} books={data.books || []} disabled={busy} cancel={() => setEditor(null)} save={values => write(editor.inventoryId ? `inventory/${editor.inventoryId}` : 'inventory', editor.inventoryId ? 'PUT' : 'POST', { ...values, collegeId: Number(collegeId) }, editor.inventoryId ? 'Copy updated.' : 'Physical copy registered.', () => setEditor(null))} /></Dialog>}</>
+    content = <><div className="librarian-stock-overview"><div><span>Stock check</span><strong>{mismatches.length ? `${mismatches.length} to review` : 'In balance'}</strong></div><button type="button" className="librarian-primary-button" onClick={() => navigate(`${basePath}/add-book`)}><FiPlus />Add catalog book</button></div><MetricCards className="librarian-stock-metrics" items={metricItems} /><section className="librarian-inventory-catalog"><h2>Title-by-title reconciliation</h2>{(data.stockRows || []).length ? <><Toolbar query={search} onQuery={value => { setSearch(value); setFilter('') }} placeholder="Search title, author, category, or check" filters={<label className="librarian-filter-field"><FiFilter aria-hidden="true" /><select aria-label="Filter stock check" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All checks</option><option value="Review">To review</option><option value="Matched">Matched</option></select></label>} /><div className="librarian-stock-desktop-table"><Table items={filteredStockRows} columns={ [['title', 'Book title'], ['author', 'Author'], ['category', 'Category'], ['catalogTotal', 'Catalog copies'], ['catalogAvailable', 'Catalog available'], ['trackedTotal', 'Registered copies'], ['trackedAvailable', 'Tracked available'], ['status', 'Check']] } emptyTitle="No matching books" emptyDescription="Clear or adjust your search and check filter." actions={row => <button type="button" className="librarian-secondary-button" onClick={() => setDetail({ stockReview: row })}>Review</button>} /></div><div className="librarian-stock-mobile-list">{filteredStockRows.map(row => <article key={row.id}><div className="librarian-stock-mobile-list__heading"><div><strong>{row.title}</strong><span>{row.author} · {row.category}</span></div><span className={statusClass(row.status)}>{row.status}</span></div><div className="librarian-stock-mobile-list__counts"><span>Catalog<strong>{row.catalogTotal}</strong></span><span>Available<strong>{row.catalogAvailable}</strong></span><span>Registered<strong>{row.trackedTotal}</strong></span><span>Tracked available<strong>{row.trackedAvailable}</strong></span></div><button type="button" className="librarian-secondary-button" onClick={() => setDetail({ stockReview: row })}>Review copy records</button></article>)}</div></> : <div className="librarian-stock-empty"><FiBookOpen /><h3>No catalog books to review</h3><p>Add a book with its total physical copy count. Then return here to register and review each copy.</p><button type="button" className="librarian-primary-button" onClick={() => navigate(`${basePath}/add-book`)}><FiPlus />Add first book</button></div>}</section>{detail?.stockReview && <Dialog title={`Review ${detail.stockReview.title}`} description="Compare the catalog quantity with registered copy records, then update the actual copies in Inventory." onClose={() => setDetail(null)}><MetricCards items={[["Catalog copies", detail.stockReview.catalogTotal], ["Catalog available", detail.stockReview.catalogAvailable], ["Registered copies", detail.stockReview.trackedTotal], ["Tracked available", detail.stockReview.trackedAvailable]]} /><Table items={detail.stockReview.copies || []} columns={ [['accessionNo', 'Accession'], ['shelfLocation', 'Shelf / rack'], ['condition', 'Condition'], ['remarks', 'Notes']] } emptyTitle="No individual copies registered" emptyDescription="Register each physical copy here, using its accession number and shelf location." actions={permitted('edit') && (copy => <button type="button" className="librarian-icon-button" aria-label={`Edit ${copy.accessionNo}`} title="Edit copy" onClick={async () => { try { const result = record(unwrap(await request(`inventory/${copy.inventoryId}`, collegeId))); setDetail(null); setEditor(result); setActionError('') } catch (reason) { setActionError(reason?.message || 'The copy details could not be loaded.') } }}><FiEdit2 /></button>)} />{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}<div className="librarian-modal-actions"><button type="button" onClick={() => setDetail(null)}>Close</button>{permitted('create') && <button type="button" className="is-primary" onClick={() => { setEditor({ bookId: detail.stockReview.id, condition: 'Available' }); setDetail(null); setActionError('') }}><FiPlus />Register physical copy</button>}</div></Dialog>}{editor && <Dialog title={`${editor.inventoryId ? 'Edit' : 'Register'} physical copy`} description="Save the real accession number and shelf details so this copy appears in Inventory and reconciliation." onClose={() => setEditor(null)}>{actionError && <p className="librarian-inline-error" role="alert">{actionError}</p>}{state.saveError && <p className="librarian-inline-error" role="alert">{state.saveError}</p>}<InventoryForm key={editor.inventoryId ?? 'verification-copy'} initial={editor} books={data.books || []} disabled={busy} cancel={() => setEditor(null)} save={values => write(editor.inventoryId ? `inventory/${editor.inventoryId}` : 'inventory', editor.inventoryId ? 'PUT' : 'POST', { ...values, collegeId: Number(collegeId) }, editor.inventoryId ? 'Copy updated.' : 'Physical copy registered.', () => setEditor(null))} /></Dialog>}</>
   }
 
   return <main className="librarian-records-page">
     <div className={`librarian-page-intro${headingSummary ? ' librarian-page-intro--with-summary' : ''}`}>
-      <PageHeading title={title} action={<button type="button" className="librarian-refresh-button" disabled={busy} onClick={() => reload().catch(() => {})}><FiRefreshCw className={state.loading ? 'is-spinning' : ''} />Refresh</button>} />
+      <PageHeading title={title} />
       {headingSummary}
     </div>
     {state.waitingForContext ? <div className="librarian-state-card"><FiAlertCircle /><strong>Select a college</strong><p>Choose an authorized college to load its library records.</p></div> : <>

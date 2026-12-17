@@ -1,6 +1,22 @@
 /* Active reference: shared/layouts/DashboardLayout/DashboardLayout.css. */
 .sidebar { position:fixed; inset:0 auto 0 0; z-index:60; width:var(--sidebar-width); height:100vh; height:100dvh; max-height:100dvh; box-sizing:border-box; display:flex; flex-direction:column; color:var(--cms-text-secondary); background:var(--sidebar-bg); border-right:1px solid var(--border); backdrop-filter:blur(12px); transition:width .25s ease,transform .25s ease,visibility 0s linear .25s; }
 .sidebar-brand { height:var(--header-height); min-height:var(--header-height); flex:0 0 var(--header-height); box-sizing:border-box; display:flex; align-items:center; gap:9px; padding:8px; border-bottom:1px solid var(--border); }
+.sidebar-brand__trigger { flex:1; min-width:0; display:flex; align-items:center; gap:9px; padding:2px 4px; border:0; border-radius:10px; background:transparent; text-align:left; cursor:pointer; transition:background .16s ease; }
+.sidebar-brand__trigger:hover { background:var(--cms-hover); }
+.sidebar-brand__trigger:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+.sidebar-brand-modal__backdrop { position:fixed; inset:0; z-index:1200; display:grid; place-items:center; padding:16px; background:rgba(15,23,42,.45); backdrop-filter:blur(3px); }
+.sidebar-brand-modal { position:relative; width:min(440px,100%); background:var(--surface,#fff); border:1px solid var(--border); border-radius:16px; padding:20px; box-shadow:0 20px 50px rgba(15,23,42,.22); display:grid; gap:16px; }
+.sidebar-brand-modal__close { position:absolute; top:12px; right:12px; width:30px; height:30px; border:1px solid var(--border); border-radius:8px; background:var(--surface-soft); color:var(--text-secondary); display:grid; place-items:center; cursor:pointer; }
+.sidebar-brand-modal__hero { display:flex; align-items:center; gap:14px; padding-right:28px; }
+.sidebar-brand-modal__logo { width:64px; height:64px; flex:0 0 64px; border-radius:14px; display:grid; place-items:center; background:linear-gradient(140deg,var(--brand-solid),var(--brand)); color:#fff; font-size:26px; font-weight:800; overflow:hidden; border:1px solid var(--border); }
+.sidebar-brand-modal__logo img { width:100%; height:100%; object-fit:contain; padding:4px; background:#fff; }
+.sidebar-brand-modal__logo svg { width:36px; height:36px; }
+.sidebar-brand-modal__text { display:grid; gap:4px; min-width:0; }
+.sidebar-brand-modal__text h2 { margin:0; font-size:17px; line-height:1.3; font-weight:700; color:var(--text-primary); overflow-wrap:anywhere; }
+.sidebar-brand-modal__text .is-subtitle { margin:0; font-size:12px; font-weight:600; color:var(--text-secondary); }
+.sidebar-brand-modal__text .is-tagline { margin:0; font-size:11px; font-weight:600; letter-spacing:.04em; color:var(--text-muted); }
+.sidebar-brand-modal__code { display:inline-block; width:fit-content; margin-top:2px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--surface-soft); border:1px solid var(--border); color:var(--text-secondary); }
+.sidebar-brand-modal__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; padding-top:4px; border-top:1px solid var(--border); }
 .sidebar-brand__mark { display:grid; place-items:center; flex:0 0 38px; width:38px; height:38px; border-radius:11px; color:#fff; background:linear-gradient(140deg,var(--brand-solid),var(--brand)); box-shadow:0 3px 9px color-mix(in srgb,var(--brand) 24%,transparent); }
 .sidebar-brand__mark svg { width:29px; height:29px; }
 .sidebar-brand__mark img { box-sizing:border-box; width:100%; height:100%; padding:3px; border-radius:inherit; background:var(--surface); object-fit:contain; }

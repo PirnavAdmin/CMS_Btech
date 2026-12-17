@@ -335,6 +335,13 @@ public sealed class ModulePermissionMiddleware
                 granted = 1;
             if (roleCodes.Contains("LIBRARIAN") && module == "library")
                 granted = 1;
+            // Faculty mentoring is a self-service, college-scoped read endpoint.
+            // It uses the faculty assignment scope in the stored procedure rather
+            // than the placement administration permission matrix.
+            if (roleCodes.Contains("FACULTY") && module == "placement" &&
+                path.StartsWith("/api/v1/teaching-faculty/me/placement-mentoring", StringComparison.OrdinalIgnoreCase) &&
+                (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method)))
+                granted = 1;
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Method={Method}, Path={Path}, CorrelationId={CorrelationId}",
@@ -419,7 +426,7 @@ public sealed class ModulePermissionMiddleware
                 "exams" or "exam-schedules" => "examinations",
                 "electives" => "electives",
                 "meetings" or "events" => "meetings_events",
-                "placements" => "placement",
+                "placements" or "placement-mentoring" => "placement",
                 _ => null
             };
         }
@@ -441,7 +448,8 @@ public sealed class ModulePermissionMiddleware
             "credits" or "credit-configurations" or "credit-registrations" => "credits",
             "timetables" or "timetable-entries" or "timetable-management" => "timetable",
             "library" => "library",
-            "placements" => "placement",
+            "inventory" => "inventory_management",
+                "placements" or "placement-mentoring" => "placement",
             "meetings" or "events" => "meetings_events",
             "student-portal" when p == "/api/v1/student-portal/events" ||
                 p.StartsWith("/api/v1/student-portal/events/", StringComparison.Ordinal) => "notifications",
@@ -535,7 +543,7 @@ public sealed class ModulePermissionMiddleware
             (p.EndsWith("/activate", StringComparison.Ordinal) || p.EndsWith("/deactivate", StringComparison.Ordinal))) return "edit";
         if ((method.Equals("PATCH", StringComparison.OrdinalIgnoreCase) || method.Equals("POST", StringComparison.OrdinalIgnoreCase)) &&
             p.StartsWith("/api/v1/announcements", StringComparison.Ordinal) &&
-            (p.EndsWith("/read", StringComparison.Ordinal) || p.EndsWith("/read-all", StringComparison.Ordinal)))
+            (p.EndsWith("/read", StringComparison.Ordinal) || p.EndsWith("/unread", StringComparison.Ordinal) || p.EndsWith("/read-all", StringComparison.Ordinal)))
             return "view";
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
             (p.EndsWith("/resend-invitation", StringComparison.Ordinal) ||

@@ -6,7 +6,7 @@ import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
   { match: /accountant|accounts/i, keys: ['student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'] },
-  { match: /system\s*administrator/i, keys: ['tasks', 'notices', 'meetings-events', 'system-management', 'network-monitoring', 'it-assets', 'maintenance-requests'] },
+  { match: /system\s*administrator/i, keys: ['duty-roster', 'tasks', 'notices', 'meetings-events', 'system-management', 'network-monitoring', 'it-assets', 'maintenance-requests'] },
   { match: /network\s*(assistant|administrator)/i, keys: ['network-support', 'equipment-inventory', 'maintenance-requests'] },
 ]
 
@@ -23,7 +23,7 @@ const icons = STAFF_NAVIGATION
 const accountantDemoKeys = new Set(['student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'])
 const labAttendanceLeave = { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
   path: '/staff-portal/attendance-leave', desc: 'Review your attendance, balances and leave requests.' }
-const labOperationKeys = new Set(['dashboard', ...LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key)
+const labOperationKeys = new Set(['dashboard', 'duty-roster', ...LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key)
   .filter(key => key !== 'documents' && key !== 'notices')])
 
 export const isLabStaff = identity => isLabAssistantIdentity(identity.designation, identity.assignedRole)
@@ -68,10 +68,18 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
     const allowed = new Set(permissions
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
-    return LAB_ASSISTANT_NAVIGATION.filter(item => item.key === 'dashboard'
+    const filtered = LAB_ASSISTANT_NAVIGATION.filter(item => item.key === 'dashboard'
       || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+      || item.key === 'laboratory-operations' && (allowed.has('practical-support') || allowed.has('safety-inspection')
+        || allowed.has('/staff-portal/practical-support') || allowed.has('/staff-portal/safety-inspection'))
       || item.key === 'attendance-leave' && (allowed.has('my-attendance') || allowed.has('leave') || allowed.has('faculty_attendance') || allowed.has('faculty_leaves'))
       || allowed.has('lab_operations') && labOperationKeys.has(item.key))
+    const legacySections = ['practical-support', 'safety-inspection'].filter(key => allowed.has(key)
+      || allowed.has(`/staff-portal/${key}`))
+    const hasUnifiedGrant = allowed.has('laboratory-operations') || allowed.has('/staff-portal/laboratory-operations') || allowed.has('lab_operations')
+    return filtered.map(item => item.key === 'laboratory-operations' && legacySections.length && !hasUnifiedGrant
+      ? { ...item, availableSections: legacySections }
+      : item)
   }
   const group = labStaff
     ? { keys: LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key) }

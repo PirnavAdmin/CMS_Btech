@@ -1,0 +1,117 @@
+@baseUrl = http://localhost:5084
+@token = REPLACE_WITH_ADMIN_ACCESS_TOKEN
+@collegeId = 133
+@itemId = REPLACE_WITH_ITEM_ID
+@categoryId = REPLACE_WITH_CATEGORY_ID
+@sourceLocationId = REPLACE_WITH_SOURCE_LOCATION_ID
+@destinationLocationId = REPLACE_WITH_DESTINATION_LOCATION_ID
+@receiveRequestId = 1d5f8d05-6499-4a41-9878-a26af76273c1
+@transferRequestId = 5c76087e-16ca-4c70-a7a5-04c7dc858d84
+
+# Add X-Campus-Id: <authorized-campus-id> to each request when campus mode is enabled.
+# Use a fresh request ID for each new stock movement. Reuse the ID to retry the same movement.
+
+### Create category
+POST {{baseUrl}}/api/v1/inventory/categories?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "code": "IT", "name": "IT Equipment" }
+
+### List categories
+GET {{baseUrl}}/api/v1/inventory/categories?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+
+### Create location
+POST {{baseUrl}}/api/v1/inventory/locations?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "code": "MAIN-STORE", "name": "Main Store" }
+
+### List locations
+GET {{baseUrl}}/api/v1/inventory/locations?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+
+### Create an item
+POST {{baseUrl}}/api/v1/inventory/items?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "itemCode": "IT-MON-24",
+  "name": "24-inch Monitor",
+  "itemType": "ASSET",
+  "categoryId": {{categoryId}},
+  "unit": "piece",
+  "reorderLevel": 2,
+  "description": "Computer lab monitor"
+}
+
+### Search active items
+GET {{baseUrl}}/api/v1/inventory/items?collegeId={{collegeId}}&search=Monitor&isActive=true&page=1&pageSize=25
+Authorization: Bearer {{token}}
+
+### Item details
+GET {{baseUrl}}/api/v1/inventory/items/{{itemId}}?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+
+### Update item details
+PUT {{baseUrl}}/api/v1/inventory/items/{{itemId}}?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "itemCode": "IT-MON-24",
+  "name": "24-inch Monitor",
+  "itemType": "ASSET",
+  "categoryId": {{categoryId}},
+  "unit": "piece",
+  "reorderLevel": 3,
+  "description": "Monitors for the computer labs"
+}
+
+### Activate item. Use false when stock has reached zero and the item should be retired.
+PATCH {{baseUrl}}/api/v1/inventory/items/{{itemId}}/status?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "isActive": true }
+
+### Receive 12 monitors into the main store
+POST {{baseUrl}}/api/v1/inventory/movements?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "requestId": "{{receiveRequestId}}",
+  "itemId": {{itemId}},
+  "movementType": "RECEIVE",
+  "quantity": 12,
+  "toLocationId": {{sourceLocationId}},
+  "referenceNumber": "DEMO-GRN-001",
+  "remarks": "Initial sample receipt"
+}
+
+### Transfer 3 monitors to the computer lab
+POST {{baseUrl}}/api/v1/inventory/movements?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "requestId": "{{transferRequestId}}",
+  "itemId": {{itemId}},
+  "movementType": "TRANSFER",
+  "quantity": 3,
+  "fromLocationId": {{sourceLocationId}},
+  "toLocationId": {{destinationLocationId}},
+  "referenceNumber": "DEMO-TRF-001"
+}
+
+### Stock movements
+GET {{baseUrl}}/api/v1/inventory/movements?collegeId={{collegeId}}&itemId={{itemId}}&page=1&pageSize=25
+Authorization: Bearer {{token}}
+
+### Dashboard totals
+GET {{baseUrl}}/api/v1/inventory/dashboard-summary?collegeId={{collegeId}}
+Authorization: Bearer {{token}}
