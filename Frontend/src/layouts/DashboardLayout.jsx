@@ -199,6 +199,7 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
     '/library': 'Library Management', '/placement': 'Placements', '/meetings-events': 'Meetings & Events', '/user-access': 'User Access Management', '/dashboard': 'Overview', '/academic-structure': 'Program Configuration', '/my-profile': 'My Profile', '/settings': 'Settings',
     '/college-institution-management': accountAccess?.isSuperAdmin === true ? 'Organizations' : 'College Profile', '/college-profile': 'College Profile', '/campus-management': 'Campus Management', '/academic-year-management': 'Academic Years', '/roles-designations': 'Permissions', '/demo-requests': 'Demo Requests', '/subscriptions': 'Subscriptions',
     '/student-management/attendance': 'Student Attendance',
+    '/results': 'Grades & Results',
     '/department-management': 'Departments', '/semester-management': 'Semesters', '/section-management': 'Sections',
     '/student-management/admissions': 'Student Admissions',
     '/student-management/profiles': 'Student Profiles', '/student-management/promotions': 'Student Promotions',

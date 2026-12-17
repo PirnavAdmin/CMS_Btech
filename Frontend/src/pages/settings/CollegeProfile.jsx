@@ -108,17 +108,30 @@ export default function CollegeProfile({ EditForm }) {
   </main></DashboardLayout>
 }
 
+const campusTypes = ['Main', 'Branch', 'City Campus', 'Residential', 'Research', 'Satellite']
+
 const campusFields = [
-  ['name', 'Campus Name', 150], ['code', 'Campus Code', 50],
-  ['campusType', 'Campus Type', 50], ['address', 'Address', 255],
+  ['name', 'Campus Name *', 150], ['code', 'Campus Code *', 50],
+  ['campusType', 'Campus Type', 50, 'select'], ['address', 'Address', 255],
   ['city', 'City', 100], ['district', 'District', 100], ['state', 'State', 100],
-  ['postalCode', 'Postal Code', 20], ['email', 'Email', 150, 'email'],
-  ['phoneNumber', 'Phone Number', 20, 'tel'],
+  ['postalCode', 'Postal Code', 6], ['email', 'Email', 150, 'email'],
+  ['phoneNumber', 'Phone Number', 10, 'tel'],
 ]
+
+function validateCampusValues(fields) {
+  const errors = {}
+  if (!fields.name || fields.name.length < 2) errors.name = 'Enter a valid campus name (at least 2 characters).'
+  if (!fields.code || !/^[A-Za-z0-9_-]{2,50}$/.test(fields.code)) errors.code = 'Campus code must be 2–50 letters, numbers, hyphens, or underscores.'
+  if (fields.postalCode && !/^\d{6}$/.test(fields.postalCode)) errors.postalCode = 'Postal code must be 6 digits.'
+  if (fields.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) errors.email = 'Enter a valid email address.'
+  if (fields.phoneNumber && !/^\d{10}$/.test(fields.phoneNumber)) errors.phoneNumber = 'Phone number must be 10 digits.'
+  return errors
+}
 
 function AddCampusDialog({ collegeId, isSuperAdmin, onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [values, setValues] = useState(() => Object.fromEntries(campusFields.map(([key]) => [key, ''])))
   const [pinStatus, setPinStatus] = useState('')
 
@@ -150,8 +163,10 @@ function AddCampusDialog({ collegeId, isSuperAdmin, onClose, onSaved }) {
     if (busy) return
     const data = new FormData(event.currentTarget)
     const fields = Object.fromEntries(campusFields.map(([key]) => [key, String(values[key] || '').trim() || null]))
-    if (!fields.name || !fields.code) {
-      setError('Enter the campus name and code.')
+    const nextErrors = validateCampusValues(fields)
+    setFieldErrors(nextErrors)
+    if (Object.keys(nextErrors).length) {
+      setError(Object.values(nextErrors)[0])
       return
     }
     setBusy(true)
@@ -166,18 +181,35 @@ function AddCampusDialog({ collegeId, isSuperAdmin, onClose, onSaved }) {
     }
   }
   return <ViewDialog title="Add Campus" onClose={onClose} showExport={false} busy={busy}
-    footerActions={<><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" form="campus-create-form" className="erp-btn erp-btn--primary" disabled={busy}>{busy ? 'Saving…' : 'Save Campus'}</button></>}>
-    <form id="campus-create-form" className="college-campus-form" onSubmit={save}>
+    footerContent={<><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" form="campus-create-form" className="erp-btn erp-btn--primary" disabled={busy}>{busy ? 'Saving…' : 'Save Campus'}</button></>}>
+    <form id="campus-create-form" className="college-campus-form" onSubmit={save} noValidate>
       {error && <p role="alert">{error}</p>}
       {campusFields.map(([key, label, maxLength, type = 'text']) => <label key={key}>
-        {label}<input name={key} type={type} inputMode={key === 'postalCode' ? 'numeric' : undefined}
-          maxLength={key === 'postalCode' ? 6 : maxLength} value={values[key] || ''}
-          onChange={event => {
-            const nextValue = key === 'postalCode' ? event.target.value.replace(/\D/g, '').slice(0, 6) : event.target.value
-            setValues(current => ({ ...current, [key]: nextValue }))
-            if (key === 'postalCode') setPinStatus(nextValue.length === 6 ? 'Looking up PIN code…' : '')
-          }}
-          required={key === 'name' || key === 'code'} />
+        {label}
+        {type === 'select' ? (
+          <select name={key} aria-label={label.replace(' *', '')} value={values[key] || ''} onChange={event => {
+            setValues(current => ({ ...current, [key]: event.target.value }))
+            setFieldErrors(current => ({ ...current, [key]: '' }))
+          }}>
+            <option value="">Select campus type</option>
+            {campusTypes.map(item => <option key={item} value={item}>{item}</option>)}
+          </select>
+        ) : (
+          <input name={key} aria-label={label.replace(' *', '')} type={type} inputMode={key === 'postalCode' || key === 'phoneNumber' ? 'numeric' : undefined}
+            maxLength={maxLength} value={values[key] || ''}
+            placeholder={key === 'phoneNumber' ? '10-digit mobile / phone' : key === 'postalCode' ? '6-digit PIN code' : key === 'code' ? 'e.g. MAIN-01' : undefined}
+            onChange={event => {
+              let nextValue = event.target.value
+              if (key === 'postalCode') nextValue = nextValue.replace(/\D/g, '').slice(0, 6)
+              if (key === 'phoneNumber') nextValue = nextValue.replace(/\D/g, '').slice(0, 10)
+              setValues(current => ({ ...current, [key]: nextValue }))
+              setFieldErrors(current => ({ ...current, [key]: '' }))
+              if (key === 'postalCode') setPinStatus(nextValue.length === 6 ? 'Looking up PIN code…' : '')
+            }}
+            required={key === 'name' || key === 'code'}
+            aria-invalid={Boolean(fieldErrors[key])} />
+        )}
+        {fieldErrors[key] && <small className="college-campus-field-error" role="alert">{fieldErrors[key]}</small>}
         {key === 'postalCode' && pinStatus && <small className="college-campus-pin-status" role="status">{pinStatus}</small>}
       </label>)}
       <label className="college-campus-main"><input name="isMainCampus" type="checkbox" /> Main campus</label>
