@@ -761,6 +761,7 @@ export default function StudentProfile() {
   const tableRef = useRef(null);
   const directorySequence = useRef(0);
   const previousScope = useRef(`${selectedCollegeId}:${selectedAcademicYearId}`);
+  const [configuredBranches, setConfiguredBranches] = useState([]);
   const load = async () => {
     const requestId = ++directorySequence.current;
     setLoading(true);
@@ -768,7 +769,7 @@ export default function StudentProfile() {
     const rawParam = new URLSearchParams(window.location.search).get("studentId");
     const requestedId = rawParam && rawParam !== "undefined" && rawParam !== "null" ? rawParam : null;
     try {
-      const [directory, profile, admissions] = await Promise.allSettled([
+      const [directory, profile, admissions, branchRows] = await Promise.allSettled([
         studentProfilesApi.getAll({ collegeId: selectedCollegeId }),
         requestedId
           ? Promise.all([
@@ -777,8 +778,12 @@ export default function StudentProfile() {
             ])
           : Promise.resolve(null),
         studentAdmissionApi.getAll({ collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId }),
+        branchApi.getAll().catch(() => []),
       ]);
       if (requestId !== directorySequence.current) return;
+      if (branchRows.status === "fulfilled" && Array.isArray(branchRows.value)) {
+        setConfiguredBranches(branchRows.value);
+      }
       let rawDirectoryRows =
         directory.status === "fulfilled" && Array.isArray(directory.value)
           ? directory.value.map(row => ({ ...profileFromApi(row), completion: isApiResult(directory.value) ? calculateCompletion(completionSchemas.studentProfile, row) : null, exportVerified: isApiResult(directory.value) }))
@@ -972,6 +977,17 @@ export default function StudentProfile() {
 
   const availableBranches = useMemo(() => {
     const map = new Map();
+    configuredBranches.forEach((b) => {
+      if (b?.status === 0 || b?.isActive === false) return;
+      const rawName = b?.branchName || b?.name || b?.branchCode;
+      if (!rawName) return;
+      const label = shortLabel(rawName);
+      if (!label) return;
+      const key = label;
+      if (!map.has(key)) {
+        map.set(key, { key, label, count: 0 });
+      }
+    });
     scopedStudents.forEach((s) => {
       const b = s.academic?.branch || s.academic?.branchName;
       if (!b) return;
@@ -982,7 +998,7 @@ export default function StudentProfile() {
       map.set(key, existing);
     });
     return Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [scopedStudents]);
+  }, [configuredBranches, scopedStudents]);
 
   const MAX_VISIBLE_BRANCH_TABS = 5;
   const isBranchMoreActive = useMemo(() => {
@@ -1857,7 +1873,7 @@ export default function StudentProfile() {
             )}
 
             <div className="sa-quick-filter-bar">
-              <div className="sa-status-tabs" role="tablist" aria-label="Filter by branch">
+              <div className="sa-status-tabs" role="group" aria-label="Filter by branch">
                 <button
                   type="button"
                   className={`sa-status-tab ${branchTab === 'ALL' ? 'is-active' : ''}`}
@@ -1869,46 +1885,26 @@ export default function StudentProfile() {
                 >
                   All ({scopedStudents.length})
                 </button>
-                {visibleBranchTabs.map(b => (
-                  <button
-                    key={b.key}
-                    type="button"
-                    className={`sa-status-tab ${branchTab === b.key ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setBranchTab(b.key);
-                      setFilters(prev => ({ ...prev, branch: b.key }));
+                <div className="sa-branch-more-wrap">
+                  <select
+                    aria-label="Filter by branch"
+                    className={`sa-status-tab sa-branch-more-select ${branchTab !== 'ALL' ? 'is-active' : ''}`}
+                    value={branchTab}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setBranchTab(val);
+                      setFilters(prev => ({ ...prev, branch: val }));
                       setPage(1);
                     }}
                   >
-                    {b.label} ({b.count})
-                  </button>
-                ))}
-                {moreBranchTabs.length > 0 && (
-                  <div className="sa-branch-more-wrap">
-                    <select
-                      aria-label="More branches"
-                      className={`sa-status-tab sa-branch-more-select ${isBranchMoreActive ? 'is-active' : ''}`}
-                      value={isBranchMoreActive ? branchTab : ''}
-                      onChange={e => {
-                        const val = e.target.value;
-                        if (val) {
-                          setBranchTab(val);
-                          setFilters(prev => ({ ...prev, branch: val }));
-                          setPage(1);
-                        }
-                      }}
-                    >
-                      <option value="" disabled>
-                        {isBranchMoreActive ? `Branch: ${branchTab}` : `More Branches (${moreBranchTabs.length}) ▾`}
+                    <option value="ALL">All Branches ({scopedStudents.length})</option>
+                    {availableBranches.map(b => (
+                      <option key={b.key} value={b.key}>
+                        {b.label} ({b.count})
                       </option>
-                      {moreBranchTabs.map(b => (
-                        <option key={b.key} value={b.key}>
-                          {b.label} ({b.count})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                    ))}
+                  </select>
+                </div>
               </div>
               {!showFilterDrawer && activeFilterCount > 0 && (
                 <div className="sp-filter-chips-row" style={{ width: '100%', marginTop: '6px', paddingTop: '6px' }}>

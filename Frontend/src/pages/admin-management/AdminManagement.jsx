@@ -7021,6 +7021,7 @@ function RolesAndDesignationsWorkspace() {
                       type="text"
                       required
                       maxLength={100}
+                      autoComplete="off"
                       id="access-role-name" aria-label="Role Name" value={editingRole.name}
                       onChange={(e) => handleRoleNameChange(e.target.value)}
                       placeholder="e.g. Examination Controller, Librarian, HOD"
@@ -7059,6 +7060,7 @@ function RolesAndDesignationsWorkspace() {
                       type="text"
                       required
                       maxLength={50}
+                      autoComplete="off"
                       id="access-role-code" aria-label="Role Code" value={editingRole.code}
                       onChange={(e) => handleRoleCodeChange(e.target.value)}
                       placeholder="e.g. EXAM_CONTROLLER"
