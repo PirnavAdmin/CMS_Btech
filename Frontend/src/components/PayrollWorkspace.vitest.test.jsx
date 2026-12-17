@@ -11,7 +11,7 @@ vi.mock('../services/facultyService',()=>({default:{list:async()=>[
   { id: 9, collegeId: 7, facultyCode: 'FAC009' }, { id: 10, collegeId: 8, facultyCode: 'FAC010' },
   { id: 11, collegeId: 7, facultyCode: 'FAC011' }, { id: 12, collegeId: 7, facultyCode: 'FAC012' },
 ]}}))
-vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),approve:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
+vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),approve:vi.fn(),confirmPayment:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
 const render = element => renderReact(<MemoryRouter initialEntries={['/faculty/payroll']}><Routes>
   <Route path="/faculty/payroll" element={element} />
   <Route path="/faculty" element={<h1>Faculty Directory</h1>} />
@@ -58,6 +58,61 @@ test('payroll details group salary amounts and distinguish missing attendance to
   expect(dialog.getByText('₹0.00')).toBeTruthy()
   expect(dialog.getByText('Attendance totals are unavailable for this record.')).toBeTruthy()
   expect(dialog.getByRole('button', { name: /Print/ })).toBeTruthy()
+})
+
+test('payment confirmation requires a reference and preserves it for retry', async () => {
+  const row = { payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Processed', revisionNo: 3, netSalary: 10000 }
+  facultyPayrollApi.getAll.mockResolvedValue([row])
+  let finishPayment
+  facultyPayrollApi.confirmPayment.mockRejectedValueOnce(new Error('Payment service unavailable'))
+    .mockReturnValueOnce(new Promise(resolve => { finishPayment = resolve }))
+  openProcessing()
+  const open = await screen.findByRole('button', { name: 'Confirm Payment' })
+  const actions = within(open.closest('td'))
+  expect(actions.getAllByRole('button').map(button => button.textContent.trim())).toEqual(['View payroll', 'Confirm Payment', 'Place hold'])
+  fireEvent.click(open)
+  let dialog = within(screen.getByRole('dialog', { name: 'Confirm payroll payment' }))
+  expect(dialog.getByText('₹10,000.00')).toBeTruthy()
+  expect(document.activeElement).toBe(dialog.getByRole('textbox', { name: 'Payment reference' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+  expect(facultyPayrollApi.confirmPayment).not.toHaveBeenCalled()
+
+  fireEvent.click(open)
+  dialog = within(screen.getByRole('dialog', { name: 'Confirm payroll payment' }))
+  const input = dialog.getByRole('textbox', { name: 'Payment reference' })
+  const submit = dialog.getByRole('button', { name: 'Confirm payment' })
+  fireEvent.change(input, { target: { value: '   ' } })
+  expect(submit.disabled).toBe(true)
+  fireEvent.change(input, { target: { value: ' BANK-42 ' } })
+  fireEvent.click(submit)
+  await dialog.findByText('Payment service unavailable')
+  expect(input.value).toBe(' BANK-42 ')
+  fireEvent.click(submit)
+  expect(dialog.getByRole('button', { name: 'Confirming…' }).disabled).toBe(true)
+  fireEvent.submit(input.form)
+  expect(facultyPayrollApi.confirmPayment.mock.calls).toEqual([[21, 3, 'BANK-42'], [21, 3, 'BANK-42']])
+
+  facultyPayrollApi.getAll.mockResolvedValue([{ ...row, status: 'Paid', revisionNo: 4 }])
+  await act(async () => { finishPayment({ status: 'Paid' }) })
+  expect(await screen.findByText('Payment confirmed.')).toBeTruthy()
+  expect(screen.getByText('Paid', { selector: 'span' })).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('an unconfirmed payment response requires a refresh before another submission', async () => {
+  facultyPayrollApi.getAll.mockResolvedValue([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Processed', revisionNo: 3 }])
+  facultyPayrollApi.confirmPayment.mockResolvedValue({ status: 'Processed' })
+  openProcessing()
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm Payment' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Confirm payroll payment' }))
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Payment reference' }), { target: { value: 'BANK-42' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Confirm payment' }))
+  expect((await dialog.findByRole('alert')).textContent).toContain('The server could not confirm payment')
+  expect(dialog.queryByRole('button', { name: 'Confirm payment' })).toBeNull()
+  fireEvent.click(dialog.getByRole('button', { name: 'Refresh payroll' }))
+  await screen.findByRole('button', { name: 'Confirm Payment' })
+  expect(facultyPayrollApi.confirmPayment).toHaveBeenCalledTimes(1)
+  expect(facultyPayrollApi.getAll).toHaveBeenCalledTimes(2)
 })
 
 test('creates a salary record for the selected college and month and refreshes the directory', async () => {

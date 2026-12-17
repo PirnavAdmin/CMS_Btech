@@ -342,6 +342,16 @@ public sealed class ModulePermissionMiddleware
                 path.StartsWith("/api/v1/teaching-faculty/me/placement-mentoring", StringComparison.OrdinalIgnoreCase) &&
                 (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method)))
                 granted = 1;
+            // Faculty payslip access is self-service. The controller passes the
+            // actor's user ID to sp_payroll_read for non-admins, restricting rows
+            // to the authenticated faculty member. Do not grant payroll writes or
+            // access to the administrative payroll endpoints here.
+            if (roleCodes.Contains("FACULTY") &&
+                !roleCodes.Overlaps(new[] { "SUPER_ADMIN", "COLLEGE_ADMIN", "PRINCIPAL", "HOD" }) &&
+                module == "faculty_payroll" &&
+                HttpMethods.IsGet(context.Request.Method) &&
+                path.Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase))
+                granted = 1;
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Method={Method}, Path={Path}, CorrelationId={CorrelationId}",
