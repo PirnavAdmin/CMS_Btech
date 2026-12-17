@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { FiArrowRight, FiAward, FiBarChart2, FiBookOpen, FiCalendar, FiDownload, FiSearch, FiUser } from 'react-icons/fi'
 import { API_BASE_URL, authenticatedRequest, profileApi, studentAttendanceApi, studentExaminationApi } from '../../api/apiEndpoints'
 import { downloadText } from './campusDownloads'
-import { academicHistory, academicNumber, currentSemesterAttendance, currentSemesterResult } from './studentAcademicSummary.js'
+import { academicHistory, academicNumber, currentSemesterAttendance, currentSemesterResult, needsResultExamMetadata, withResultExamMetadata } from './studentAcademicSummary.js'
 import './my-academics.css'
 
 const text = value => value == null || String(value).trim() === '' ? '—' : String(value)
@@ -72,19 +72,22 @@ export default function MyAcademics() {
     let active = true
     setSubjects({ loading: true, rows: [], semesterName: '', error: '' })
     setInternalMarks({ bySubject: new Map(), error: '' })
-    authenticatedRequest(`${API_BASE_URL}/api/v1/student-portal/subjects`, { suppressApiFailureNotice: true })
+    authenticatedRequest(`${API_BASE_URL}/api/v1/student-portal/subjects?includeOverview=true`, { suppressApiFailureNotice: true })
       .then(response => {
         if (!Array.isArray(response?.data)) throw new Error('Missing subject list')
         if (!active) return
+        const sectionPending = sectionAssignmentNotice({ code: response.code, backendMessage: response.message })
         setSubjects({
           loading: false,
+          sectionPending,
+          overview: response.academicOverview ?? response.academicScope,
           rows: response.data,
           semesterName: response.academicScope?.semesterName,
           scope: response.academicScope,
           semesterOptions: Array.isArray(response.semesterOptions) ? response.semesterOptions : [],
           error: '',
         })
-        if (!response.data.length) return
+        if (sectionPending || !response.data.length) return
         authenticatedRequest(`${API_BASE_URL}/api/v1/results/student/me/internal-marks`, { suppressApiFailureNotice: true })
           .then(marks => {
             if (!Array.isArray(marks?.data)) throw new Error('Missing internal marks')
@@ -155,9 +158,18 @@ export default function MyAcademics() {
     setHistory({ rows: [], state: studentId ? 'loading' : 'idle' })
     if (!studentId) return
     let active = true
-    studentExaminationApi.getPublishedResults(studentId).then(results => {
+    studentExaminationApi.getPublishedResults(studentId).then(async results => {
       if (!Array.isArray(results)) throw new Error('Invalid results response')
-      if (active) setHistory({ rows: academicHistory(results), state: 'ready' })
+      if (!active) return
+      const needsMetadata = needsResultExamMetadata(results)
+      const exams = needsMetadata ? await studentExaminationApi.getExams().catch(() => []) : []
+      const records = withResultExamMetadata(results, Array.isArray(exams) ? exams : [])
+      if (active) setHistory({
+        rows: academicHistory(records),
+        hasPublishedExams: records.length > 0,
+        missingExamMetadata: needsResultExamMetadata(records),
+        state: 'ready',
+      })
     }).catch(() => { if (active) setHistory({ rows: [], state: 'error' }) })
     return () => { active = false }
   }, [studentId, historyAttempt])
@@ -166,8 +178,12 @@ export default function MyAcademics() {
   if (state.error) return <main className="my-academics"><div role="alert" className="my-academics-alert">{state.error} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div></main>
   const profile = state.profile
   const currentResult = currentSemesterResult(history.rows, scope)
-  const duration = academicNumber(scope?.courseDurationYears)
-  const totalSemesters = academicNumber(scope?.courseTotalSemesters)
+  const academicOverview = subjects.overview
+  const duration = academicNumber(academicOverview?.courseDurationYears ?? profile.courseDurationYears)
+  const totalSemesters = academicNumber(academicOverview?.courseTotalSemesters ?? profile.courseTotalSemesters)
+  const promotedSemester = /promoted to (Semester [1-9]\d*)/i.exec(subjects.sectionPending?.title || '')?.[1]
+  const currentSemesterName = academicOverview?.semesterName || promotedSemester ||
+    (subjects.sectionPending ? null : profile.semester || profile.semesterName)
   const subjectsLoaded = !subjects.loading && !subjects.error && !subjects.sectionPending
   const alternate = semesterSubjects?.semesterNumber === requestedSemester && semesterSubjects.attempt === semesterAttempt
     ? semesterSubjects : null
@@ -195,8 +211,8 @@ export default function MyAcademics() {
     <section className="my-academics-card my-academics-overview" aria-labelledby="academic-overview-title">
       <h2 id="academic-overview-title"><FiUser aria-hidden="true" /> Student Academic Overview</h2>
       <div className="my-academics-overview-grid"><div className="my-academics-person"><div><strong>{text(profile.fullName)}</strong><dl><Detail label="Registration number" value={profile.registrationNumber} /><Detail label="Roll number" value={profile.rollNumber} /><Detail label="Admission number" value={profile.admissionNumber} /></dl></div></div>
-        <dl><Detail label="Course" value={profile.course} /><Detail label="Department" value={profile.department} /><Detail label="Branch" value={profile.branch} /><Detail label="Academic year" value={profile.academicYear} /></dl>
-        <dl><Detail label="Current semester" value={profile.semester} /><Detail label="Section" value={profile.section} /><Detail label="Admission year" value={profile.admissionYear} /><Detail label="Status" value={profile.academicStatus} /></dl>
+        <dl><Detail label="Course" value={profile.course} /><Detail label="Department" value={profile.department} /><Detail label="Branch" value={profile.branch} /><Detail label="Academic year" value={academicOverview?.academicYearName || profile.academicYear || profile.academicYearName} /></dl>
+        <dl><Detail label="Current semester" value={currentSemesterName} /><Detail label="Section" value={subjects.sectionPending ? 'Assignment pending' : profile.section || profile.sectionName} /><Detail label="Admission year" value={profile.admissionYear} /><Detail label="Status" value={profile.academicStatus} /></dl>
       </div>
     </section>
     <section className="my-academics-metrics" aria-label="Academic summary">
@@ -225,7 +241,7 @@ export default function MyAcademics() {
             }}>
               {semesterOptions.length ? semesterOptions.map(option =>
                 <option key={option.semesterNumber} value={option.semesterNumber}>{option.semesterName}</option>
-              ) : <option value={semesterValue}>{subjects.semesterName || profile.semester || 'Semester'}</option>}
+              ) : <option value={semesterValue}>{currentSemesterName || 'Semester'}</option>}
             </select>
           </label>
           <label><span className="my-academics-sr">Subject type</span><select value={selectedType} onChange={event => setTypeFilter(event.target.value)} disabled={!availableTypes.length}>
@@ -279,6 +295,8 @@ export default function MyAcademics() {
           </tr>) : <tr><td colSpan={7} className="my-academics-empty">
             {history.state === 'loading' ? <span role="status">Loading published semester results…</span>
               : history.state === 'error' ? <span role="alert">Could not load semester history. <button type="button" onClick={() => setHistoryAttempt(value => value + 1)}>Retry results</button></span>
+              : history.missingExamMetadata ? 'Published results are available in Grades & Reports. Some exam records are missing semester or exam type details.'
+              : history.hasPublishedExams ? 'Published exam results are available in Grades & Reports. No end-semester result is available yet.'
               : 'No published semester results yet.'}
           </td></tr>}</tbody>
         </table></div>
