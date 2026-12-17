@@ -12,6 +12,8 @@ public interface IResultRepository
         long studentId,
         long examId);
 
+    Task GenerateFromApprovedMarksAsync(long studentId, long examId);
+
     Task<IReadOnlyList<ResultSummaryDto>>
         GetStudentResultsAsync(
             long studentId);

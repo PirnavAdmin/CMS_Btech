@@ -192,12 +192,14 @@ test('common subject editor creates one master and maps selected active branches
   expect(await screen.queryByRole('dialog')).toBeNull()
 })
 
-test('subject directory shows and filters common subjects with branch details', async () => {
+test('the directory shows both subject mappings and filters with the simplified toolbar', async () => {
   const common = {
     ...subject,
     id: '12',
     subjectCode: 'COM101',
     subjectName: 'Common Foundations',
+    subjectType: 'Practical',
+    status: 'Inactive',
     isCommonSubject: true,
     applicableBranches: [
       { branchId: '3', branchName: 'CSE' },
@@ -205,6 +207,14 @@ test('subject directory shows and filters common subjects with branch details', 
     ],
     applicableBranchCount: 2,
   }
+  academicService.getAcademicYears.mockResolvedValueOnce([
+    { id: '1', name: '2026-2027', status: 'Active' },
+    { id: '9', name: '2027-2028', status: 'Upcoming' },
+  ])
+  academicService.getBranches.mockResolvedValueOnce([
+    { id: '3', courseId: '2', name: 'CSE', departmentId: '31', departmentName: 'Computing' },
+    { id: '9', courseId: '2', name: 'ECE', departmentId: '32', departmentName: 'Electronics' },
+  ])
   subjectService.getSubjects.mockResolvedValue([subject, common])
   mount()
   expect(await screen.findByRole('button', { name: 'View COM101' })).toBeTruthy()
@@ -214,9 +224,23 @@ test('subject directory shows and filters common subjects with branch details', 
   expect(screen.getAllByTitle('CSE, ECE').length).toBeGreaterThan(0)
 
   fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
-  fireEvent.change(screen.getByLabelText('Applicability'), { target: { value: 'common' } })
+  const toolbar = within(screen.getByRole('group', { name: 'Subject directory filters' }))
+  expect(toolbar.queryByLabelText('Applicability')).toBeNull()
+  expect(toolbar.queryByLabelText('Elective Classification')).toBeNull()
+  expect(toolbar.queryByLabelText('Status')).toBeNull()
+  expect(screen.queryByText('Selected filters')).toBeNull()
+  expect(toolbar.getByRole('option', { name: '2026-2027' })).toBeTruthy()
+  expect(toolbar.queryByRole('option', { name: '2027-2028' })).toBeNull()
+  fireEvent.change(toolbar.getByLabelText('Course'), { target: { value: '2' } })
+  await toolbar.findByRole('option', { name: 'Computing' })
+  fireEvent.change(toolbar.getByLabelText('Department'), { target: { value: '31' } })
+  expect(toolbar.getByRole('option', { name: 'CSE' })).toBeTruthy()
+  expect(toolbar.queryByRole('option', { name: 'ECE' })).toBeNull()
+  fireEvent.change(toolbar.getByLabelText('Subject Type'), { target: { value: 'Practical' } })
   expect(screen.getByRole('button', { name: 'View COM101' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'View CS101' })).toBeNull()
+  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
+  expect(screen.getByRole('button', { name: 'View CS101' })).toBeTruthy()
 })
 
 test('common subject applicability can remove an unused branch mapping while keeping one master', async () => {

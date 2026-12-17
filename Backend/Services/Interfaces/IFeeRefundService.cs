@@ -1,0 +1,10 @@
+using BTech.DTOs.Fees;
+
+namespace BTech.Services.Interfaces;
+
+public interface IFeeRefundService
+{
+    Task<PagedResult<FeeRefundRequestDto>> ListAsync(FeeRefundRequestQuery query, long collegeId);
+    Task<FeeRefundRequestDetailsDto?> GetAsync(long refundRequestId, long collegeId);
+    Task<FeeRefundRequestDto> CreateAsync(FeeRefundRequestCreateRequest request, long actorId, long collegeId);
+}

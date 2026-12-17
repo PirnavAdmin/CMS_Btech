@@ -254,9 +254,10 @@ SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
  CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
- SELECT DISTINCT e.exam_id AS examId,e.exam_name AS examName,e.exam_code AS examCode,e.exam_type_id AS examTypeId,et.type_name AS examTypeName,e.academic_year_id AS academicYearId,e.semester_id AS semesterId,e.branch_id AS branchId,a.section_id AS sectionId,a.subject_id AS subjectId,a.subject_name AS subjectName,a.section_name AS sectionName,DATE_FORMAT(e.start_date,'%Y-%m-%d') AS startDate,DATE_FORMAT(e.end_date,'%Y-%m-%d') AS endDate
+ SELECT DISTINCT e.exam_id AS examId,e.exam_name AS examName,e.exam_code AS examCode,e.exam_type_id AS examTypeId,et.type_name AS examTypeName,e.academic_year_id AS academicYearId,e.semester_id AS semesterId,e.branch_id AS branchId,a.section_id AS sectionId,a.subject_id AS subjectId,a.subject_name AS subjectName,a.section_name AS sectionName,es.maximum_marks AS maximumMarks,es.passing_marks AS passingMarks,DATE_FORMAT(e.start_date,'%Y-%m-%d') AS startDate,DATE_FORMAT(e.end_date,'%Y-%m-%d') AS endDate
  FROM vw_tf_self_allocations a JOIN exams e ON e.college_id=a.college_id AND e.academic_year_id=a.academic_year_id AND e.course_id=a.course_id AND e.branch_id=a.branch_id AND e.semester_id=a.semester_id AND e.status=1 AND e.deleted_at IS NULL
  JOIN exam_types et ON et.exam_type_id=e.exam_type_id AND et.college_id=e.college_id AND et.status=1 AND et.deleted_at IS NULL
+ LEFT JOIN exam_schedules es ON es.exam_id=e.exam_id AND es.subject_id=a.subject_id AND (es.section_id IS NULL OR es.section_id=a.section_id) AND es.status=1 AND es.deleted_at IS NULL
  WHERE a.faculty_id=v_faculty AND a.college_id=p_college AND a.academic_year_id=v_year AND (p_campus IS NULL OR a.campus_id=p_campus) ORDER BY startDate,examId;
 END$$
 
@@ -277,7 +278,7 @@ SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT;
  CALL sp_tf_self_owner(p_user,p_college,v_faculty);
- SELECT m.meeting_id AS id,m.title,m.meeting_type AS type,m.description,DATE_FORMAT(m.meeting_date,'%Y-%m-%d') AS date,TIME_FORMAT(m.start_time,'%H:%i') AS startTime,TIME_FORMAT(m.end_time,'%H:%i') AS endTime,m.venue,m.status,p.invitation_status AS invitationStatus FROM meetings m JOIN meeting_participants p ON p.meeting_id=m.meeting_id AND p.user_id=p_user WHERE m.college_id=p_college AND m.deleted_at IS NULL ORDER BY m.meeting_date DESC,m.start_time;
+ SELECT m.meeting_id AS id,m.title,m.meeting_type AS type,m.description,DATE_FORMAT(m.meeting_date,'%Y-%m-%d') AS date,TIME_FORMAT(m.start_time,'%H:%i') AS startTime,TIME_FORMAT(m.end_time,'%H:%i') AS endTime,m.venue,m.status,p.invitation_status AS invitationStatus FROM meetings m LEFT JOIN meeting_participants p ON p.meeting_id=m.meeting_id AND p.user_id=p_user WHERE m.college_id=p_college AND m.deleted_at IS NULL AND m.status<>'CANCELLED' AND (p.user_id IS NOT NULL OR NOT EXISTS(SELECT 1 FROM meeting_participants all_participants WHERE all_participants.meeting_id=m.meeting_id)) ORDER BY m.meeting_date DESC,m.start_time;
 END$$
 
 DROP PROCEDURE IF EXISTS sp_tf_self_meeting_response$$

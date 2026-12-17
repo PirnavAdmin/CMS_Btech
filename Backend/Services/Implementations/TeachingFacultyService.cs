@@ -269,8 +269,6 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
 
     public Task<TeachingFacultyResult> Respond(long id,MeetingResponse request) => Write("sp_tf_self_meeting_response",new {p_id=id,p_status=request.Status?.Trim().ToUpperInvariant()});
     public Task<TeachingFacultyResult> Events(long? campusId,long? academicYearId) => Read("sp_tf_self_events",new {p_campus=campusId,p_year=academicYearId});
-    public Task<TeachingFacultyResult> Placements(long? campusId,long? academicYearId) => Read("sp_tf_self_placements",new {p_campus=campusId,p_year=academicYearId});
-
     public Task<TeachingFacultyResult> Materials(long? campusId,long? academicYearId) => Run("sp_tf_self_materials",async args => {
         var rows = (await repository.ListAsync<MaterialRow>("sp_tf_self_materials",args,Cancellation)).ToList();
         return Ok(new { success=true,data=rows.GroupBy(r=>r.Id).Select(g=>new { id=g.Key.ToString(), subjectId=g.First().SubjectId.ToString(),g.First().SubjectName,g.First().SubjectCode,g.First().Title,g.First().FileName,g.First().FileSize,g.First().Type,g.First().UploadedAt,g.First().DownloadsCount,visibleSections=g.Select(r=>r.SectionId.ToString()).Distinct().ToArray() }).ToArray() });

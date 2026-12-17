@@ -7,7 +7,7 @@ vi.mock('../layouts/DashboardLayout',()=>({default:({children})=>children}))
 vi.mock('../context/AcademicContext',()=>({useAcademic:()=>scope}))
 vi.mock('../auth/ScreenAccess',()=>({useScreenAccess:()=>({canAction:()=>true})}))
 vi.mock('../services/facultyService',()=>({default:{list:async()=>[{id:9,collegeId:7,facultyCode:'FAC009'},{id:10,collegeId:8,facultyCode:'FAC010'}]}}))
-vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
+vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),process:vi.fn(),confirmPayment:vi.fn(),releaseHold:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
 beforeEach(()=>{vi.clearAllMocks();facultyPayrollApi.getAll.mockResolvedValue([{id:9,payrollId:21,employeeId:'FAC009',fullName:'Faculty One',grossSalary:null,netSalary:null,status:'Draft'},{id:10,payrollId:22,employeeId:'FAC010',fullName:'Other College',netSalary:50000}])})
 afterEach(cleanup)
 test('creates a salary record for the selected college and month and refreshes the directory', async () => {
@@ -38,7 +38,7 @@ test('creates a salary record for the selected college and month and refreshes t
   })
 })
 test('payroll uses server values and excludes other college records without invented salary',async()=>{
- render(<PayrollWorkspace/>);await screen.findByText('Faculty One');expect(screen.queryByText('Other College')).toBeNull();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(1);expect(screen.getByText(/Only saved payroll records/)).toBeTruthy();expect(screen.queryByRole('button',{name:/Process payroll/})).toBeNull()
+ render(<PayrollWorkspace/>);await screen.findByText('Faculty One');expect(screen.queryByText('Other College')).toBeNull();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(1);expect(screen.getByText(/Only saved payroll records/)).toBeTruthy();expect(screen.getByRole('button',{name:'Process payroll'})).toBeTruthy()
 })
 test('failed hold retains dialog and reason; retry uses actual payroll identity',async()=>{
  facultyPayrollApi.hold.mockRejectedValueOnce(new Error('Hold denied')).mockResolvedValue({})

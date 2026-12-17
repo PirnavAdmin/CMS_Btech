@@ -34,6 +34,7 @@ export default function SearchableSelect({
   placeholder = 'Select an option',
   searchPlaceholder = 'Search...',
   hideSearch = true,
+  minMenuWidth = 0,
   disabled = false,
   loading = false,
   error = false,
@@ -86,7 +87,7 @@ export default function SearchableSelect({
       const viewportWidth = viewport?.width || window.innerWidth
       setMenuStyle(selectPlacement(rect, {
         top: viewportTop, left: viewportLeft, height: viewportHeight, width: viewportWidth,
-      }, window.innerHeight, menuPlacement))
+      }, window.innerHeight, menuPlacement, minMenuWidth))
     }
     const onScroll = event => {
       if (!menuRef.current?.contains(event.target)) position()
@@ -102,7 +103,7 @@ export default function SearchableSelect({
       window.visualViewport?.removeEventListener('resize', position)
       window.visualViewport?.removeEventListener('scroll', position)
     }
-  }, [open, options, query, loading, menuPlacement])
+  }, [open, options, query, loading, menuPlacement, minMenuWidth])
 
   useEffect(() => {
     if (!open) return undefined
@@ -139,11 +140,16 @@ export default function SearchableSelect({
   }, [open])
 
   useEffect(() => {
-    if (open && inputRef.current) {
-      const frame = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
-      return () => cancelAnimationFrame(frame)
-    }
-  }, [open])
+    if (!open || disabled) return
+    const frame = requestAnimationFrame(() => {
+      const option = menuRef.current?.querySelector('[role="option"][aria-selected="true"]:not(:disabled)')
+        || menuRef.current?.querySelector('[role="option"]:not(:disabled)')
+      const target = inputRef.current || option
+      target?.focus({ preventScroll: true })
+      if (target === option) option?.scrollIntoView?.({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open, disabled])
 
   const handleSelect = (next) => {
     setOpen(false)
@@ -162,7 +168,7 @@ export default function SearchableSelect({
     if (['ArrowDown', 'Enter', ' '].includes(event.key)) {
       event.preventDefault()
       setQuery('')
-      setOpen((current) => !current)
+      setOpen(current => event.key === 'ArrowDown' || !current)
     }
     if (event.key === 'Escape') {
       if (open) {
@@ -191,7 +197,7 @@ export default function SearchableSelect({
       const current = buttons.indexOf(document.activeElement)
       const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : event.key === 'ArrowDown' ? (current + 1) % buttons.length : (current <= 0 ? buttons.length - 1 : current - 1)
       buttons[index]?.focus({ preventScroll: true })
-      buttons[index]?.scrollIntoView({ block: 'nearest' })
+      buttons[index]?.scrollIntoView?.({ block: 'nearest' })
     }} style={{ position: 'fixed', top: menuStyle.top, bottom: menuStyle.bottom, left: menuStyle.left, width: menuStyle.width, maxHeight: menuStyle.maxHeight, zIndex: 4000 }}>
       {!hideSearch && <label className="searchable-select__search">
         <FiSearch aria-hidden="true" className="search-icon" />
@@ -268,12 +274,12 @@ export default function SearchableSelect({
   )
 }
 
-function selectPlacement(rect, viewport, windowHeight, placement = 'auto') {
+function selectPlacement(rect, viewport, windowHeight, placement = 'auto', minWidth = 0) {
   const padding = 8, gap = 4
   const below = Math.max(0, viewport.top + viewport.height - rect.bottom - padding - gap)
   const above = Math.max(0, rect.top - viewport.top - padding - gap)
   const opensAbove = placement !== 'bottom' && below < 140 && above > below
-  const width = Math.min(rect.width, Math.max(0, viewport.width - padding * 2))
+  const width = Math.min(Math.max(rect.width, minWidth), Math.max(0, viewport.width - padding * 2))
   return {
     top: opensAbove ? undefined : Math.round(rect.bottom + gap),
     bottom: opensAbove ? Math.round(windowHeight - rect.top + gap) : undefined,

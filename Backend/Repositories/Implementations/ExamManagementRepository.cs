@@ -469,10 +469,10 @@ public sealed class ExamManagementRepository
 
         const string sql = """
             INSERT INTO exam_schedules
-                (exam_id, subject_id, section_id, classroom_id, exam_date, start_time, end_time,
+                (exam_id, subject_id, section_id, classroom_id, exam_date, start_time, end_time, maximum_marks, passing_marks,
                  reporting_time, instructions, status, created_at, created_by, updated_at, updated_by)
             VALUES
-                (@ExamId, @SubjectId, @SectionId, @ClassroomId, @ExamDate, @StartTime, @EndTime,
+                (@ExamId, @SubjectId, @SectionId, @ClassroomId, @ExamDate, @StartTime, @EndTime, @MaximumMarks, @PassingMarks,
                  @ReportingTime, @Instructions, @Status, UTC_TIMESTAMP(), @Actor, UTC_TIMESTAMP(), @Actor);
             SELECT LAST_INSERT_ID();
             """;
@@ -486,6 +486,8 @@ public sealed class ExamManagementRepository
             ExamDate = request.ExamDate.Date,
             StartTime = context.StartTime,
             EndTime = context.EndTime,
+            request.MaximumMarks,
+            request.PassingMarks,
             ReportingTime = context.ReportingTime,
             Instructions = request.NormalizedInstructions,
             Status = Status(request.Status),
@@ -513,6 +515,8 @@ public sealed class ExamManagementRepository
                    exam_date=@ExamDate,
                    start_time=@StartTime,
                    end_time=@EndTime,
+                   maximum_marks=@MaximumMarks,
+                   passing_marks=@PassingMarks,
                    reporting_time=@ReportingTime,
                    instructions=@Instructions,
                    status=COALESCE(@Status,status),
@@ -531,6 +535,8 @@ public sealed class ExamManagementRepository
             ExamDate = request.ExamDate.Date,
             StartTime = context.StartTime,
             EndTime = context.EndTime,
+            request.MaximumMarks,
+            request.PassingMarks,
             ReportingTime = context.ReportingTime,
             Instructions = request.NormalizedInstructions,
             Status = request.Status.HasValue ? (byte?)(request.Status.Value ? 1 : 0) : null,

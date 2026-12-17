@@ -20,6 +20,7 @@ const fixture = vi.hoisted(() => ({
   },
   allowAction: true,
   facultyRows: [],
+  scopeRecords: rows => rows,
 }))
 
 vi.mock('../../layouts/DashboardLayout', () => ({ default: ({ children }) => children }))
@@ -29,7 +30,7 @@ vi.mock('../../context/AcademicContext', () => ({
     collegeAccess: fixture.access,
     selectedCollegeId: '118',
     selectedAcademicYearId: '2',
-    scopeRecords: rows => rows,
+    scopeRecords: fixture.scopeRecords,
   }),
 }))
 vi.mock('../../auth/collegeApi', async original => ({
@@ -61,8 +62,8 @@ vi.mock('../../hooks/useCollegeState', async () => {
   return { default: useState }
 })
 vi.mock('../../components/ExportMenu', () => ({ default: () => <button type="button">Export</button>, PrintDetailsButton: () => null }))
-vi.mock('../../components/SearchableSelect', () => ({
-  default: props => <select {...props} />,
+vi.mock('../../components/SearchableSelect', async original => ({
+  ...await original(),
   ProjectSelect: props => <select {...props} />,
 }))
 vi.mock('../../services/academicService', () => ({ default: { getDepartments: async () => [] } }))
@@ -230,6 +231,42 @@ beforeEach(() => {
 })
 
 afterEach(cleanup)
+
+test.each(['Teaching', 'Non-Teaching'])('%s directory filters use matching records and stay in sync with search', async category => {
+  fixture.facultyRows = [
+    { id: '1', collegeId: 118, employeeCategory: category, fullName: 'Ananya Raman', departmentId: '2', department: 'Old department label', designation: 'Coordinator', employmentType: 'Permanent', employmentStatus: 'Working' },
+    { id: '2', collegeId: 118, employeeCategory: category, fullName: 'Kiran Rao', department: 'Chemistry', designation: 'Assistant', employmentType: 'Contract', employmentStatus: 'On Leave' },
+    { id: '3', collegeId: 118, employeeCategory: category, fullName: 'Meera Sen', departmentId: '2', designation: 'Assistant', employmentType: 'Visiting', employmentStatus: 'Working' },
+  ]
+  render(<MemoryRouter initialEntries={['/faculty?category=' + category]}>
+    <Routes><Route path="/faculty/*" element={<FacultyManagement />} /></Routes>
+  </MemoryRouter>)
+
+  const toolbar = within(await screen.findByRole('group', { name: 'Directory filters' }))
+  const department = toolbar.getByRole('button', { name: 'Department' })
+  fireEvent.keyDown(department, { key: 'ArrowDown' })
+  const departmentOptions = within(screen.getByRole('listbox', { name: 'Department' }))
+  await waitFor(() => expect(document.activeElement).toBe(departmentOptions.getByRole('option', { name: 'All departments' })))
+  fireEvent.keyDown(document.activeElement, { key: 'End' })
+  expect(document.activeElement).toBe(departmentOptions.getByRole('option', { name: 'Library' }))
+  fireEvent.click(document.activeElement)
+  expect(screen.queryByRole('button', { name: 'View details for Kiran Rao' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'View details for Meera Sen' })).toBeTruthy()
+
+  fireEvent.click(toolbar.getByRole('button', { name: 'Employment type' }))
+  expect(screen.queryByRole('option', { name: 'Contract' })).toBeNull()
+  fireEvent.click(screen.getByRole('option', { name: 'Permanent' }))
+  fireEvent.click(toolbar.getByRole('button', { name: 'Designation' }))
+  expect(screen.queryByRole('option', { name: 'Assistant' })).toBeNull()
+  fireEvent.click(screen.getByRole('option', { name: 'Coordinator' }))
+
+  fireEvent.click(toolbar.getByRole('button', { name: 'Clear filters' }))
+  fireEvent.change(toolbar.getByRole('searchbox'), { target: { value: 'Kiran' } })
+  fireEvent.click(toolbar.getByRole('button', { name: 'Employment status' }))
+  expect(screen.getByRole('option', { name: 'On Leave' })).toBeTruthy()
+  expect(screen.queryByRole('option', { name: 'Working' })).toBeNull()
+  expect(facultyService.list).toHaveBeenCalledTimes(1)
+})
 
 test('Non-Teaching and Teaching directories render compact icon resend button with no overflowing text and trigger resend with cooldown', async () => {
   render(

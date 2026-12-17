@@ -42,7 +42,7 @@ public sealed class InventoryService(IInventoryRepository repository, IConfigura
     public Task<InventoryDashboardDto> GetDashboardAsync(HttpContext context, CancellationToken ct)
         => repository.GetDashboardAsync(ResolveScope(context), ct);
 
-    private InventoryScope ResolveScope(HttpContext context)
+    internal InventoryScope ResolveScope(HttpContext context)
     {
         if (!CollegeDataScope.IsSuper(context) &&
             (!CollegeDataScope.HasRole(context, "COLLEGE_ADMIN") || CollegeDataScope.HasRole(context, "STUDENT")))

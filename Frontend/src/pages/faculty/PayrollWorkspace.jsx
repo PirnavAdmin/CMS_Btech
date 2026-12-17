@@ -30,7 +30,7 @@ export default function PayrollWorkspace() {
   const [records,setRecords] = useState([]), [loading,setLoading] = useState(false), [error,setError] = useState('')
   const [members,setMembers] = useState([]), [salary,setSalary] = useState(null), [salaryError,setSalaryError] = useState('')
   const [query,setQuery] = useState(''), [type,setType] = useState(''), [status,setStatus] = useState(''), [page,setPage] = useState(1)
-  const [selected,setSelected] = useState(null), [hold,setHold] = useState(null), [reason,setReason] = useState(''), [busy,setBusy] = useState(false), [notice,setNotice] = useState('')
+  const [selected,setSelected] = useState(null), [hold,setHold] = useState(null), [action,setAction] = useState(null), [reason,setReason] = useState(''), [paymentReference,setPaymentReference] = useState(''), [busy,setBusy] = useState(false), [notice,setNotice] = useState('')
   const generation = useRef(0), lock = useRef(false)
   const canHold = canAction('/faculty/payroll','edit')
   const canCreate = canAction('/faculty/payroll','create')
@@ -104,6 +104,20 @@ export default function PayrollWorkspace() {
     catch (failure) { setError(failure.message || 'Payroll hold failed.') }
     finally { lock.current=false;setBusy(false) }
   }
+  const runAction = async event => {
+    event.preventDefault()
+    if (!canHold || lock.current || !action?.payrollRecordId) return
+    if (action.kind === 'pay' && !paymentReference.trim()) return
+    lock.current = true; setBusy(true); setError('')
+    try {
+      const id = action.payrollRecordId, revision = action.revisionNo || 1
+      if (action.kind === 'process') await facultyPayrollApi.process(id, revision)
+      else if (action.kind === 'pay') await facultyPayrollApi.confirmPayment(id, revision, paymentReference)
+      else await facultyPayrollApi.releaseHold(id, revision)
+      setAction(null); setPaymentReference(''); setNotice(action.kind === 'process' ? 'Payroll processed.' : action.kind === 'pay' ? 'Payment confirmed.' : 'Payroll hold released.'); await load()
+    } catch (failure) { setError(failure.message || 'Payroll action failed.') }
+    finally { lock.current=false;setBusy(false) }
+  }
   const exportColumns = [{label:'Employee',value:'fullName'},{label:'Employee code',value:'employeeId'},{label:'Department',value:'department'},{label:'Status',value:'status'},...['grossSalary','deductions','netSalary'].map(key=>({label:key,value:row=>row[key] == null ? 'Unavailable' : row[key]}))]
   const details=[['Employee',selected?.fullName],['Employee code',selected?.employeeId],['Department',selected?.department],['Payroll month',selected?.payrollMonth || month],['Status',selected?.status],['Working days',selected?.working],['Present',selected?.present],['Paid leave',selected?.paidLeave],['LOP',selected?.lop],['Gross salary',amount(selected?.grossSalary)],['Deductions',amount(selected?.deductions)],['Net salary',amount(selected?.netSalary)],['Hold reason',selected?.holdReason]]
   return <DashboardLayout><main className="faculty-payroll">
@@ -166,7 +180,12 @@ export default function PayrollWorkspace() {
                 <td><span className="payroll-status">{display(row.status)}</span></td>
                 <td><div className="payroll-row-actions">
                   <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
-                  {tab === 'Payroll Processing' && canHold && row.payrollRecordId && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || row.status === 'Paid'} onClick={() => { setHold(row); setReason(row.holdReason || '') }}>Place hold</button>}
+                  {tab === 'Payroll Processing' && canHold && row.payrollRecordId && <>
+                    {row.status === 'Draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => setAction({ ...row, kind:'process' })}>Process payroll</button>}
+                    {row.status === 'Processed' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => { setPaymentReference(''); setAction({ ...row, kind:'pay' }) }}>Confirm payment</button>}
+                    {row.status === 'Hold' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => setAction({ ...row, kind:'release' })}>Release hold</button>}
+                    {row.status !== 'Paid' && row.status !== 'Hold' && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => { setHold(row); setReason(row.holdReason || '') }}>Place hold</button>}
+                  </>}
                 </div></td>
               </tr>)}</tbody>
             </table>
@@ -197,5 +216,10 @@ export default function PayrollWorkspace() {
     </ViewDialog>}
     {selected && <ViewDialog title="Payroll details" subtitle={selected.fullName} onClose={()=>setSelected(null)} showExport={false} footerActions={<button onClick={()=>window.print()}>Print / Save PDF</button>}><dl className="view-modal-fields">{details.map(([label,value])=><div className="view-modal-field" key={label}><dt className="view-modal-label">{label}</dt><dd className="view-modal-value">{display(value)}</dd></div>)}</dl></ViewDialog>}
     {hold && <ViewDialog title="Place payroll on hold" onClose={()=>setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event=>setReason(event.target.value)} /></label>{error && <p role="alert">{error}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={()=>setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy}>{busy?'Saving…':'Confirm hold'}</button></div></form></ViewDialog>}
+    {action && <ViewDialog title={action.kind === 'pay' ? 'Confirm payroll payment' : action.kind === 'process' ? 'Process payroll' : 'Release payroll hold'} onClose={()=>setAction(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={runAction}>
+      <p>{action.kind === 'pay' ? 'Enter the bank or transaction reference to mark this payroll as paid.' : `Confirm action for ${action.fullName || action.employeeId}.`}</p>
+      {action.kind === 'pay' && <label>Payment reference<input required maxLength="120" value={paymentReference} onChange={event=>setPaymentReference(event.target.value)} /></label>}
+      <div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={()=>setAction(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy || (action.kind === 'pay' && !paymentReference.trim())}>{busy ? 'Saving…' : action.kind === 'pay' ? 'Confirm payment' : 'Confirm'}</button></div>
+    </form></ViewDialog>}
   </main></DashboardLayout>
 }

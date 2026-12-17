@@ -3,7 +3,7 @@ import ViewDialog from '../../components/ViewDialog'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FiPlus, FiSearch, FiBookOpen, FiTrash2, FiX, FiChevronDown, FiLayers, FiAlertCircle, FiCheckCircle, FiShare2 } from 'react-icons/fi'
+import { FiPlus, FiSearch, FiBookOpen, FiTrash2, FiRotateCcw, FiChevronDown, FiLayers, FiAlertCircle, FiCheckCircle, FiShare2 } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import EmptyState from '../../components/EmptyState'
 import ExportMenu from '../../components/ExportMenu'
@@ -23,6 +23,7 @@ import { classificationOf, enrichSubject } from '../../utils/subjectDirectory'
 import { calculateCompletion, completionSchemas } from '../../utils/recordCompletion'
 import { CompletionIndicator, ResumeSetupAction } from '../../components/RecordCompletion'
 import { subjectTypeOptions } from '../../utils/subjectTypes'
+import { isSectionYearActive as isActiveAcademicYear } from '../../utils/sectionMappingOptions'
 import { downloadServerExport, exportToCsv } from '../../utils/exportUtils'
 import './SubjectManagement.css'
 
@@ -131,6 +132,14 @@ function useSubjectMapping(collegeId, needsBranches, needsSemesters, needsCommon
 }
 
 const ELECTIVE_TYPES = ['Elective', 'Core Subject']
+const emptyDirectoryFilters = { search: '', academicYearId: '', courseId: '', departmentId: '', branchId: '', level: '', semesterId: '', subjectType: '' }
+const dependentDirectoryFilters = {
+  academicYearId: { level: '', semesterId: '' },
+  courseId: { departmentId: '', branchId: '', level: '', semesterId: '' },
+  departmentId: { branchId: '', level: '', semesterId: '' },
+  branchId: { level: '', semesterId: '' },
+  level: { semesterId: '' },
+}
 const formatSubjectType = value => String(value ?? '').trim().toLowerCase().replace(/\b\w/g, character => character.toUpperCase())
 const blank = () => ({ academicYearId: '', departmentId: '', courseId: '', branchId: '', semesterId: '', subjectCode: '', subjectName: '', subjectType: '', electiveType: 'Core Subject', credits: '', status: 'Active', lectureHours: '', tutorialHours: '', practicalHours: '', internalMarks: '', externalMarks: '' })
 const blankMultiSubject = (id = 1) => ({
@@ -196,7 +205,7 @@ export default function SubjectManagement() {
   const { scopeRecords, selectedCollegeId, selectedAcademicYearId, selectedAcademicYear, selectedCollege } = useAcademic()
   const [subjects, setSubjects] = useState([]), [loading, setLoading] = useState(true), [loadError, setLoadError] = useState('')
   const [page, setPage] = useState(1)
-  const [filters, updateFilters] = useState({ search: '', academicYearId: '', courseId: '', departmentId: '', branchId: '', level: '', semesterId: '', subjectType: '', electiveType: '', status: '', applicability: 'all' })
+  const [filters, updateFilters] = useState(emptyDirectoryFilters)
   const [form, setForm] = useState(blank), [editing, setEditing] = useState(null), [editorOpen, setEditorOpen] = useState(false), [editorMode, setEditorMode] = useState('single'), [saving, setSaving] = useState(false), [recentId, setRecentId] = useState('')
   const [commonConfig, setCommonConfig] = useState({ branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '', academicDepartmentId: '' })
   const [returnToElectives, setReturnToElectives] = useState(false)
@@ -221,8 +230,9 @@ export default function SubjectManagement() {
   const semesters = (courseId, branchId) => masters.semesters.filter(s => key(s.courseId) === key(courseId) && key(s.branchId) === key(branchId))
   const semestersForYear = (courseId, branchId, yearId) => semesters(courseId, branchId)
     .filter(row => !row.academicYearId || key(row.academicYearId) === '0' || key(row.academicYearId) === key(yearId))
-  const filterSemesters = filters.academicYearId
-    ? semestersForYear(filters.courseId, filters.branchId, filters.academicYearId)
+  const directoryYearId = filters.academicYearId || selectedAcademicYearId
+  const filterSemesters = directoryYearId
+    ? semestersForYear(filters.courseId, filters.branchId, directoryYearId)
     : semesters(filters.courseId, filters.branchId)
   const formSemesters = editorHasBranch ? semestersForYear(form.courseId, form.branchId, form.academicYearId) : []
   const commonBranchOptions = branches(form.courseId)
@@ -240,6 +250,7 @@ export default function SubjectManagement() {
   const mappingSemesterNumber = mappingSemester ? semNo(mappingSemester) : 0
   const mappingBranchOptions = mappingSubject ? branches(mappingSubject.courseId).filter(branch => masters.semesters.some(row => key(row.branchId) === key(branch.id) && key(row.courseId) === key(mappingSubject.courseId) && (!row.academicYearId || key(row.academicYearId) === '0' || key(row.academicYearId) === key(mappingSubject.academicYearId)) && semNo(row) === mappingSemesterNumber)) : []
   const departmentOptions = [...new Map(masters.branches.filter(branch => (!filters.courseId || key(branch.courseId) === key(filters.courseId)) && branch.departmentId != null && (branch.departmentName || branch.department)).map(branch => [key(branch.departmentId), { id: key(branch.departmentId), name: branch.departmentName || branch.department }])).values()]
+  const directoryBranches = branches(filters.courseId).filter(branch => !filters.departmentId || key(branch.departmentId) === key(filters.departmentId))
   const commonSelectedBranchIds = commonConfig.branchMode === 'all'
     ? commonApplicableBranchOptions.map(branch => key(branch.id))
     : commonConfig.branchIds.map(key).filter(id => commonApplicableBranchOptions.some(branch => key(branch.id) === id))
@@ -321,20 +332,27 @@ export default function SubjectManagement() {
     })
   }, [subjects, scopeRecords, selectedAcademicYearId, selectedCollegeId, masters.courses, masters.branches])
 
-  const records = useMemo(() => scopedSubjects.filter(s => {
+  const records = useMemo(() => {
     const q = filters.search.trim().toLowerCase()
-    const subjectBranches = subjectBranchDetails(s, masters.branches)
-    const common = isCommonSubject(s, masters.branches)
-    const mappedBranchIds = new Set(subjectBranches.map(branch => branch.id))
-    const matchesDepartment = !filters.departmentId || masters.branches.some(branch => mappedBranchIds.has(key(branch.id)) && key(branch.departmentId) === key(filters.departmentId))
-    return (!q || `${s.subjectCode} ${s.subjectName}`.toLowerCase().includes(q)) && (!filters.academicYearId || key(s.academicYearId) === key(filters.academicYearId)) && (!filters.courseId || key(s.courseId) === key(filters.courseId)) && matchesDepartment && (!filters.branchId || subjectBranches.some(branch => branch.id === key(filters.branchId))) && (!filters.semesterId || key(s.semesterId) === key(filters.semesterId)) && (!filters.level || subjectLevel(s) === filters.level) && (!filters.subjectType || s.subjectType === filters.subjectType) && (!filters.electiveType || classificationOf(s) === filters.electiveType) && (!filters.status || s.status === filters.status) && (filters.applicability === 'all' || (filters.applicability === 'common' ? common : !common))
-  }).sort((left, right) => key(left.id) === key(recentId) ? -1 : key(right.id) === key(recentId) ? 1 : 0), [scopedSubjects, filters, recentId, masters.semesters, masters.branches])
+    const departmentBranchIds = new Set(masters.branches.filter(branch => key(branch.departmentId) === key(filters.departmentId)).map(branch => key(branch.id)))
+    return scopedSubjects.filter(s => {
+      const matchesMapping = (!filters.branchId && !filters.departmentId) || subjectBranchDetails(s, masters.branches).some(branch =>
+        (!filters.branchId || branch.id === key(filters.branchId)) &&
+        (!filters.departmentId || departmentBranchIds.has(branch.id)))
+      return (!q || `${s.subjectCode} ${s.subjectName}`.toLowerCase().includes(q)) &&
+        (!filters.academicYearId || key(s.academicYearId) === key(filters.academicYearId)) &&
+        (!filters.courseId || key(s.courseId) === key(filters.courseId)) && matchesMapping &&
+        (!filters.semesterId || key(s.semesterId) === key(filters.semesterId)) &&
+        (!filters.level || subjectLevel(s) === filters.level) &&
+        (!filters.subjectType || s.subjectType === filters.subjectType)
+    }).sort((left, right) => key(left.id) === key(recentId) ? -1 : key(right.id) === key(recentId) ? 1 : 0)
+  }, [scopedSubjects, filters, recentId, masters.semesters, masters.branches])
   const totalPages = Math.max(1, Math.ceil(records.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
   const paginatedRecords = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const kpis = useMemo(() => ({ total: records.length, active: records.filter(s => String(s.status).toLowerCase() === 'active').length, theory: records.filter(s => /theory/i.test(s.subjectType)).length, lab: records.filter(s => /lab|practical/i.test(s.subjectType)).length, credits: records.reduce((n, s) => n + Number(s.credits || 0), 0), common: records.filter(s => isCommonSubject(s, masters.branches)).length }), [records, masters.branches])
-  const changeFilter = (field, value) => setFilters(old => field === 'courseId' ? { ...old, courseId: value, departmentId: '', branchId: '', level: '', semesterId: '' } : field === 'departmentId' ? { ...old, departmentId: value, branchId: '', level: '', semesterId: '' } : field === 'branchId' ? { ...old, branchId: value, level: '', semesterId: '' } : field === 'level' ? { ...old, level: value, semesterId: '' } : { ...old, [field]: value })
-  const clearFilters = () => setFilters({ search: '', academicYearId: '', courseId: '', departmentId: '', branchId: '', level: '', semesterId: '', subjectType: '', electiveType: '', status: '', applicability: 'all' })
+  const changeFilter = (field, value) => setFilters(old => old[field] === value ? old : { ...old, [field]: value, ...dependentDirectoryFilters[field] })
+  const clearFilters = () => setFilters(emptyDirectoryFilters)
   const changeForm = (field, value) => {
     if (editorMode === 'common' && field === 'courseId') setCommonConfig(current => ({ ...current, branchIds: [], regulationId: '' }))
     if (editorMode === 'common' && field === 'academicYearId') setCommonConfig(current => ({ ...current, regulationId: '' }))
@@ -507,18 +525,24 @@ export default function SubjectManagement() {
     finally { setStatusSaving(false) }
   }
   const columns = [{ label: 'Subject Code', value: 'subjectCode' }, { label: 'Subject Name', value: 'subjectName' }, { label: 'Academic Year', value: s => mapping(s).year }, { label: 'Course', value: s => mapping(s).course }, { label: 'Branch', value: s => mapping(s).branch }, { label: 'Applicability', value: s => isCommonSubject(s, masters.branches) ? 'Common' : 'Branch-specific' }, { label: 'Applicable Branch Count', value: s => { const details = subjectBranchDetails(s, masters.branches); return isCommonSubject(s, masters.branches) ? details.length || Number(s.applicableBranchCount) || 0 : 1 } }, { label: 'Applicable Branches', value: s => subjectBranchDetails(s, masters.branches).map(branch => branch.name).join(', ') || s.branch || '' }, { label: 'Academic Level', value: subjectLevel }, { label: 'Semester', value: s => mapping(s).semester }, { label: 'Subject Type', value: s => formatSubjectType(s.subjectType) }, { label: 'Credits', value: 'credits' }, { label: 'Status', value: 'status' }]
-  const activeFilters = [
-    filters.academicYearId && { label: 'Academic year', value: masters.years.find(row => key(row.id) === key(filters.academicYearId))?.name || filters.academicYearId, field: 'academicYearId' },
-    filters.courseId && { label: 'Course', value: masters.courses.find(row => key(row.id) === key(filters.courseId))?.name || filters.courseId, field: 'courseId' },
-    filters.departmentId && { label: 'Department', value: departmentOptions.find(row => key(row.id) === key(filters.departmentId))?.name || filters.departmentId, field: 'departmentId' },
-    filters.branchId && { label: 'Branch', value: masters.branches.find(row => key(row.id) === key(filters.branchId))?.name || filters.branchId, field: 'branchId' },
-    filters.level && { label: 'Academic level', value: filters.level, field: 'level' },
-    filters.semesterId && { label: 'Semester', value: (() => { const semester = masters.semesters.find(row => key(row.id) === key(filters.semesterId)); return semester ? semester.semesterName || semester.name || `Semester ${semNo(semester)}` : filters.semesterId })(), field: 'semesterId' },
-    filters.subjectType && { label: 'Subject type', value: formatSubjectType(filters.subjectType), field: 'subjectType' },
-    filters.electiveType && { label: 'Elective classification', value: filters.electiveType, field: 'electiveType' },
-    filters.status && { label: 'Status', value: filters.status, field: 'status' },
-    filters.applicability && filters.applicability !== 'all' && { label: 'Applicability', value: filters.applicability === 'common' ? 'Common subjects' : 'Branch-specific subjects', field: 'applicability' },
-  ].filter(Boolean)
+  const hasFilters = Object.values(filters).some(Boolean)
+  const directoryFields = [
+    { field: 'academicYearId', label: 'Academic Year', placeholder: 'All active years', options: masters.years.filter(isActiveAcademicYear) },
+    { field: 'courseId', label: 'Course', placeholder: 'All courses', options: scopedCourses },
+    { field: 'departmentId', label: 'Department', placeholder: 'All departments', options: departmentOptions, requiredValue: filters.courseId },
+    { field: 'branchId', label: 'Branch', placeholder: 'All branches', options: directoryBranches, requiredValue: filters.courseId },
+    { field: 'level', label: 'Academic Level', placeholder: 'All levels', options: levels(filterSemesters), requiredValue: filters.branchId },
+    { field: 'semesterId', label: 'Semester', placeholder: 'All semesters', options: getSemestersForAcademicLevel(filterSemesters, filters.level), requiredValue: filters.level },
+    { field: 'subjectType', label: 'Subject Type', placeholder: 'All types', options: types },
+  ]
+  const downloadDirectory = async exportOptions => {
+    if (filters.departmentId || filters.level) return exportToCsv(exportOptions)
+    const file = await subjectService.exportSubjects({
+      search: filters.search.trim(), academicYearId: directoryYearId,
+      courseId: filters.courseId, branchId: filters.branchId, semesterId: filters.semesterId, subjectType: filters.subjectType,
+    })
+    return downloadServerExport(file, 'subject-directory')
+  }
   const detailSections = s => { const m = mapping(s); return [{ title: 'Subject Information', rows: [['Subject Code', s.subjectCode], ['Subject Name', s.subjectName], ['Subject Type', formatSubjectType(s.subjectType)], ['Elective Type', s.electiveType], ['Credits', s.credits], ['Status', s.status]] }, { title: 'Academic Mapping', rows: [['Academic Year', m.year], ['Course', m.course], ['Common or Branch-Specific', m.common ? 'Common subject' : 'Branch-specific subject'], ['Applicable Branch Count', m.common ? m.applicable.length || Number(s.applicableBranchCount) || 0 : 1], ['Applicable Branches', m.branchNames || m.branch], ['Academic Level', subjectLevel(s)], ['Semester', m.semester]] }, { title: 'Academic Configuration', rows: [['Lecture Hours', s.lectureHours], ['Tutorial Hours', s.tutorialHours], ['Practical Hours', s.practicalHours], ['Internal Marks', s.internalMarks], ['External Marks', s.externalMarks]].filter(([, v]) => v !== '' && v != null) }].filter(x => x.rows.length) }
   const editor = editorOpen && <ViewDialog title={editing ? 'Edit Subject' : editorMode === 'multiple' ? 'Add Multiple Subjects' : editorMode === 'common' ? 'Add Common Subject' : 'Add Subject'} subtitle={editorMode === 'multiple' ? 'Configure shared academic mapping, then create multiple subjects for the semester.' : editorMode === 'common' ? 'Create one subject definition and review its branch applicability.' : 'Map the subject to its academic program, then complete its details and workload.'} icon={editorMode === 'multiple' ? FiLayers : editorMode === 'common' ? FiShare2 : FiBookOpen} onClose={closeEditor} busy={saving} showExport={false} hideFooter maxWidth={editorMode === 'common' ? '1080px' : editorMode === 'multiple' ? '920px' : '860px'} className={`subject-editor-dialog ${editorMode === 'common' ? 'subject-editor-dialog--common' : ''}`}>{saveError && <p role="alert" className="sm-error">{saveError}</p>}<Editor
             form={form}
@@ -587,14 +611,9 @@ export default function SubjectManagement() {
             </div>
           </div>
           <FilterPanel
-            active={activeFilters.length > 0}
-            activeCount={activeFilters.length}
-            appliedFilters={[]}
-            onClear={clearFilters}
-            hideClear
             className="sm-filter-panel"
             leadingActions={(
-              <ExportMenu rows={records} columns={columns} filename="subject-directory" title="Subject Directory" scope="All matching subjects" onDownload={async exportOptions => filters.departmentId || (filters.applicability && filters.applicability !== 'all') ? exportToCsv(exportOptions) : downloadServerExport(await subjectService.exportSubjects({ search: filters.search, academicYearId: filters.academicYearId, courseId: filters.courseId, branchId: filters.branchId, semesterId: filters.semesterId, subjectType: filters.subjectType, electiveType: filters.electiveType, status: filters.status }), 'subject-directory')} />
+              <ExportMenu rows={records} columns={columns} filename="subject-directory" title="Subject Directory" scope="All matching subjects" onDownload={downloadDirectory} loading={loading} unavailable={loadError || (!records.length ? 'No matching subjects to export.' : '')} />
             )}
             actions={(
               <div className="sm-header-actions-group">
@@ -610,36 +629,14 @@ export default function SubjectManagement() {
               </label>
             )}
             filters={(
-              <div className="sm-filter-content">
-                {activeFilters.length > 0 && (
-                  <div className="sm-filter-summary" aria-label="Selected filters">
-                    <div className="sm-filter-summary__heading">
-                      <strong>Selected filters</strong>
-                      <span>{activeFilters.length} applied</span>
-                    </div>
-                    <div className="sm-filter-chips">
-                      {activeFilters.map(filter => (
-                        <button key={filter.field} type="button" className="sm-filter-chip" title={`${filter.label}: ${filter.value} · click to remove`} onClick={() => changeFilter(filter.field, '')} aria-label={`Remove ${filter.label} filter`}>
-                          <span><small>{filter.label}</small><strong>{filter.value}</strong></span>
-                          <FiX aria-hidden="true" />
-                        </button>
-                      ))}
-                      <button type="button" className="sm-filter-clear" onClick={clearFilters}>Clear filters</button>
-                    </div>
-                  </div>
-                )}
-                <div className="sm-filter-grid">
-                  <Select label="Academic Year" value={filters.academicYearId} options={masters.years} onChange={v => changeFilter('academicYearId', v)} />
-                  <Select label="Course" value={filters.courseId} options={scopedCourses} onChange={v => changeFilter('courseId', v)} />
-                  <Select label="Department" value={filters.departmentId} options={departmentOptions} onChange={v => changeFilter('departmentId', v)} disabled={!filters.courseId || !departmentOptions.length} />
-                  <Select label="Branch" value={filters.branchId} options={branches(filters.courseId)} onChange={v => changeFilter('branchId', v)} disabled={!filters.courseId} />
-                  <Select label="Academic Level" value={filters.level} options={levels(filterSemesters)} onChange={v => changeFilter('level', v)} disabled={!filters.branchId} />
-                  <Select label="Semester" value={filters.semesterId} options={getSemestersForAcademicLevel(filterSemesters, filters.level)} onChange={v => changeFilter('semesterId', v)} disabled={!filters.level} semester />
-                  <Select label="Subject Type" value={filters.subjectType} options={types} onChange={v => changeFilter('subjectType', v)} />
-                  <Select label="Applicability" value={filters.applicability || 'all'} options={[{ id: 'all', name: 'All Subjects' }, { id: 'common', name: 'Common Subjects' }, { id: 'branch-specific', name: 'Branch-Specific Subjects' }]} onChange={v => changeFilter('applicability', v)} />
-                  <Select label="Elective Classification" value={filters.electiveType} options={ELECTIVE_TYPES} onChange={v => changeFilter('electiveType', v)} />
-                  <Select label="Status" value={filters.status} options={['Active', 'Inactive']} onChange={v => changeFilter('status', v)} />
-                </div>
+              <div className="sm-filter-grid" role="group" aria-label="Subject directory filters">
+                {directoryFields.map(({ field, label, placeholder, options, requiredValue }) => (
+                  <DirectoryFilter key={field} label={label} placeholder={placeholder} options={options} value={filters[field]}
+                    disabled={requiredValue === '' || (!options.length && !filters[field])} onChange={value => changeFilter(field, value)} />
+                ))}
+                <button type="button" className="sm-filter-clear" disabled={!hasFilters} onClick={clearFilters}>
+                  <FiRotateCcw aria-hidden="true" /> Clear filters
+                </button>
               </div>
             )}
           />
@@ -656,8 +653,8 @@ export default function SubjectManagement() {
             ) : !records.length ? (
               <EmptyState
                 title="No subjects found."
-                message={activeFilters.length || filters.search ? 'Try changing the search or clearing the filters.' : 'Subjects for this academic year will appear here.'}
-                action={activeFilters.length || filters.search ? <button type="button" className="sm-btn sm-btn--secondary" onClick={clearFilters}>Clear filters</button> : null}
+                description={hasFilters ? 'Try changing the search or clearing the filters.' : 'Subjects for this academic year will appear here.'}
+                action={hasFilters ? <button type="button" className="sm-btn sm-btn--secondary" onClick={clearFilters}>Clear all filters</button> : null}
               />
             ) : (
               <table className="sm-table" role="table" aria-label="Subjects">
@@ -804,6 +801,18 @@ export function SubjectDetailsPage() {
   return <><SubjectManagement />{subject && !loading && !error ? <Details subject={subject} sections={sections} close={() => navigate(returnTo)} edit={canAction('/subject-management','edit') ? edit : null} manageMappings={canAction('/subject-management','edit') && isCommonSubject(subject) ? manageMappings : null} /> : <ViewDialog title="Subject Details" onClose={() => navigate(returnTo)} showExport={false}><div role={error ? 'alert' : 'status'}>{error || 'Loading subject details...'}{error && <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry details</button>}</div></ViewDialog>}</>
 
 }
+function DirectoryFilter({ label, value, placeholder, options, onChange, disabled }) {
+  const selected = options.find(option => key(option.value ?? option.id ?? option) === key(value))
+  const selectedLabel = selected?.label ?? selected?.name ?? selected
+  return <div className="sm-directory-filter" data-selected={Boolean(value)}>
+    <span aria-hidden="true">{label}</span>
+    <SearchableSelect label={label} value={value} placeholder={placeholder} onChange={onChange} disabled={disabled}
+      options={[{ value: '', label: placeholder }, ...options]} hideSearch={options.length < 8} minMenuWidth={224}
+      searchPlaceholder={`Search ${label.toLowerCase()}`}
+      triggerProps={{ title: selectedLabel || placeholder, 'aria-description': selectedLabel || placeholder }} />
+  </div>
+}
+
 function Select({ label, value, options, onChange, disabled, semester = false, hideSearch = true, placeholder = label }) { return <SearchableSelect placement="bottom" hideSearch={hideSearch} label={label} value={value} options={options} onChange={onChange} placeholder={placeholder} disabled={disabled} getOptionLabel={semester ? s => s.semesterName || s.name || `Semester ${semNo(s)}` : undefined} /> }
 function Field({ label, children }) { return <div className="sm-field"><label>{label}</label>{children}</div> }
 function Input({ label, value, change, type = 'text', disabled = false, error = null, placeholder }) {

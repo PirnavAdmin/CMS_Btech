@@ -16,10 +16,11 @@ test('settings container accepts existing configuration access without granting 
 })
 
 test('employees can open only their own known workspace screens without admin permissions', () => {
-  for (const screen of ['dashboard', 'students', 'subjects', 'attendance', 'my-attendance', 'marks', 'timetable', 'materials', 'leave', 'events', 'placements', 'profile', 'notifications']) {
+  for (const screen of ['dashboard', 'students', 'subjects', 'attendance', 'my-attendance', 'marks', 'timetable', 'materials', 'leave', 'events', 'profile', 'notifications']) {
     assert.equal(canViewScreen(`/faculty-portal/${screen}`, 'faculty', {}), true)
     assert.equal(canViewScreen(`/faculty-portal/${screen}`, 'staff', {}), false)
   }
+  assert.equal(canViewScreen('/faculty-portal/placements', 'faculty', {}), false)
   for (const screen of ['dashboard', 'my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave']) {
     assert.equal(canViewScreen(`/staff-portal/${screen}`, 'staff', {}), true)
     assert.equal(canViewScreen(`/staff-portal/${screen}`, 'faculty', {}), false)

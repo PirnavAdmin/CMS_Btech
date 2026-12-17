@@ -1,4 +1,4 @@
-import { isSectionAssignmentPending, sectionPendingTitle, sectionPendingDetail } from './studentAcademicStatus.js'
+import { sectionAssignmentNotice } from './studentAcademicStatus.js'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { authenticatedRequest, API_BASE_URL, profileApi } from '../../api/apiEndpoints.js'
 import { syllabusApi } from '../../services/syllabusApi.js'
@@ -78,7 +78,7 @@ function StudentSyllabusDashboard() {
       })
       setState({ loading: false, profile, subjects, scope, syllabi: Array.isArray(syllabi) ? syllabi : [], error: '' })
     } catch (error) {
-      const sectionPending = isSectionAssignmentPending(error)
+      const sectionPending = sectionAssignmentNotice(error)
       setState(current => ({ ...current, loading: false, subjects: [], scope: null, syllabi: [],
         sectionPending, error: sectionPending ? '' : friendlyError(error) }))
     }
@@ -115,12 +115,16 @@ function StudentSyllabusDashboard() {
       if (!latest) return []
       const documents = value(latest.record, 'documents', 'files')
       if (!Array.isArray(documents)) return []
-      const files = new Map()
+      let latestFile
       for (const document of documents) {
         const documentId = String(value(document, 'documentId', 'id', 'fileId'))
-        if (documentId && !files.has(documentId)) files.set(documentId, { id: documentId, document, record: latest.record })
+        if (!documentId) continue
+        const uploadedAt = Date.parse(value(document, 'createdAt', 'updatedAt')) || 0
+        if (latestFile && (latestFile.uploadedAt > uploadedAt ||
+            (latestFile.uploadedAt === uploadedAt && latestFile.id.localeCompare(documentId, 'en', { numeric: true }) >= 0))) continue
+        latestFile = { id: documentId, document, record: latest.record, uploadedAt }
       }
-      return files.size ? [{ id, subject, files: [...files.values()], publishedAt: latest.publishedAt }] : []
+      return latestFile ? [{ id, subject, files: [latestFile], publishedAt: latest.publishedAt }] : []
     }).sort((a, b) => b.publishedAt - a.publishedAt)
   }, [subjects, state.syllabi, state.scope])
 
@@ -193,7 +197,7 @@ function StudentSyllabusDashboard() {
       <header className="portal-syllabus-panel-heading"><h2 id="portal-syllabus-semester-title"><Layers3 size={18} />{syllabusHeading}</h2></header>
       {state.loading ? <p className="portal-syllabus-empty" role="status">Loading your academic syllabus…</p>
         : state.error ? <div className="portal-syllabus-feedback" role="alert">{state.error}<button type="button" onClick={load}><RefreshCw size={14} /> Retry</button></div>
-        : state.sectionPending ? <div className="portal-syllabus-empty" role="status"><strong>{sectionPendingTitle}</strong><p>{sectionPendingDetail}</p></div>
+        : state.sectionPending ? <div className="portal-syllabus-empty" role="status"><strong>{state.sectionPending.title}</strong><p>{state.sectionPending.detail}</p></div>
         : !rows.length ? <p className="portal-syllabus-empty">{subjects.length
           ? 'No published syllabus files are available for this semester yet.'
           : 'No subjects are assigned to this semester yet.'}</p>

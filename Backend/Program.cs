@@ -531,6 +531,17 @@ builder.Services.AddScoped<
     IFeeCollectionService,
     FeeCollectionService>();
 
+builder.Services.AddScoped<IFeeRefundRepository, FeeRefundRepository>();
+builder.Services.AddScoped<IFeeRefundService, FeeRefundService>();
+builder.Services.AddScoped<BTech.Repositories.Interfaces.IFeeConcessionRepository, BTech.Repositories.Implementations.FeeConcessionRepository>();
+builder.Services.AddScoped<BTech.Services.Fees.FeeConcessionService>();
+builder.Services.AddScoped<BTech.Repositories.Interfaces.IFinanceVendorRepository, BTech.Repositories.Implementations.FinanceVendorRepository>();
+builder.Services.AddScoped<BTech.Repositories.Interfaces.IExpenseRequestRepository, BTech.Repositories.Implementations.ExpenseRequestRepository>();
+builder.Services.AddScoped<BTech.Services.Fees.FinanceVendorService>();
+builder.Services.AddScoped<BTech.Services.Fees.ExpenseRequestService>();
+builder.Services.AddScoped<BTech.Repositories.Interfaces.IStaffFinanceRequestRepository, BTech.Repositories.Implementations.StaffFinanceRequestRepository>();
+builder.Services.AddScoped<BTech.Services.Fees.StaffFinanceRequestService>();
+
 
 
 
