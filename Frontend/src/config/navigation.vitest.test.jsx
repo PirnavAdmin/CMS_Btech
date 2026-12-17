@@ -13,7 +13,7 @@ import { authAccessApi } from '../api/apiEndpoints'
 const session = vi.hoisted(() => ({ role: 'admin', token: 'test-token', academic: { selectedCollege: { id: '7', name: 'Test College' }, selectedCollegeId: '7', colleges: [], loading: false } }))
 vi.mock('../auth/auth', async original => ({ ...await original(), getUserRole: () => session.role, getAccessToken: () => session.token }))
 vi.mock('../context/AcademicContext', () => ({ useAcademic: () => session.academic }))
-vi.mock('../api/apiEndpoints', () => ({ authAccessApi: { get: vi.fn() }, platformLogoUrl: '', platformLogoUpdated: 'platform-logo-updated' }))
+vi.mock('../api/apiEndpoints', () => ({ authAccessApi: { get: vi.fn() }, profileApi: { getProfile: vi.fn(async () => ({})) }, platformLogoUrl: '', platformLogoUpdated: 'platform-logo-updated' }))
 vi.mock('../auth/collegeApi', () => ({ collegeLogoValue: () => '', cacheCollegeLogo: vi.fn(), fetchCollegeLogo: vi.fn(), getCollegeById: vi.fn(async () => ({})), getCollegeLogoEndpoint: () => '', getCollegeLogoUrl: () => '', getColleges: vi.fn(async () => []), isBackendCollegeLogo: () => false, readCachedCollegeLogo: () => '', unwrapCollegeRecord: value => value }))
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-theme') })
 let generation = 0
@@ -42,6 +42,7 @@ test('every visible faculty module has a distinct semantic sidebar icon', () => 
  for (const key of ['announcements', 'materials', 'leave', 'meetings']) {
   expect(facultySidebarIcons[key].type, key).toBe('illustration')
  }
+ expect(facultySidebarIcons.payslips).toMatchObject({ type: 'illustration', moduleId: 'faculty_payroll' })
  const signatures = iconConfigs.map(config => {
   if (config.type === 'illustration') {
    const markup = renderToStaticMarkup(<NavigationIcon moduleId={config.moduleId} />)

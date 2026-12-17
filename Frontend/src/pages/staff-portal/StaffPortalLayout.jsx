@@ -35,6 +35,7 @@ export const STAFF_NAVIGATION = [
   { key: 'notices', label: 'Announcements', path: '/staff-portal/notices', icon: FiBell, tone: 'gold', desc: 'Official administrative circulars, drills and department memos.' },
   { key: 'meetings-events', label: 'Campus Calendar', path: '/staff-portal/meetings-events', icon: FiUsers, tone: 'teal', desc: 'Staff meetings, safety workshops and campus activities.' },
   { key: 'documents', label: 'Documents', path: '/staff-portal/documents', icon: FiFileText, tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
+  { key: 'my-payroll', label: 'My Payroll & Payslips', path: '/staff-portal/my-payroll', icon: ReceiptText, tone: 'teal', desc: 'View your own payroll summaries, payment history and payslips.', group: 'My Employment' },
   { key: 'student-accounts', label: 'Student Accounts', path: '/staff-portal/student-accounts', icon: FiUsers, tone: 'teal', desc: 'Review student fee balances, programs and account activity.' },
   { key: 'staff-accounts', label: 'Staff Accounts', path: '/staff-portal/staff-accounts', icon: FiUsers, tone: 'teal', desc: 'Review staff salary, deductions, advances and reimbursements.' },
   { key: 'fee-collection', label: 'Fee Collection', path: '/staff-portal/fee-collection', icon: IndianRupee, tone: 'teal', desc: 'Record a demonstration payment and issue a local sample receipt.' },
@@ -85,6 +86,7 @@ const accountantStudentScreens = new Set([
 ])
 const labNavigationIconModules = {
   dashboard: 'workspace_dashboard',
+  'my-payroll': 'faculty_payroll',
   'attendance-leave': 'workspace_attendance',
   'duty-roster': 'timetable',
   'my-laboratories': 'workspace_academic_structure',

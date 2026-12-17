@@ -12,10 +12,70 @@
   display: contents;
 }
 
+.sla-page > [role="tabpanel"] { display: contents; }
+.sla-page > [role="tabpanel"][hidden] { display: none !important; }
+.sla-page > [role="tabpanel"] > .sa-page,
+.sla-page > [role="tabpanel"] > .sl-root--embedded { display: contents; }
+
 .sla-heading { order: 0; margin: 0; }
 .sla-heading h1 { margin: 0; font-size: clamp(23px, 2vw, 29px); line-height: 1.2; letter-spacing: -.03em; }
 .sla-heading p:not(.sla-eyebrow) { margin: 4px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
 .sla-eyebrow { margin: 0 0 3px; color: var(--brand); font-size: 10px; font-weight: 750; letter-spacing: .11em; }
+
+.sla-tabs { display: flex; width: fit-content; max-width: 100%; gap: 5px; padding: 5px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+.sla-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.sla-tabs button svg { width: 17px; height: 17px; }
+.sla-tabs button:hover { color: #087f78; background: color-mix(in srgb, #0f9d91 7%, var(--surface)); }
+.sla-tabs button.is-active { border-color: color-mix(in srgb, #0f9d91 30%, var(--border)); background: color-mix(in srgb, #0f9d91 14%, var(--surface)); color: #07877f; }
+
+.sla-payslip { display: grid; gap: 14px; min-width: 0; }
+.sla-payslip-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding: 4px 2px 3px; }
+.sla-payslip-heading h2 { margin: 0; color: var(--text-primary); font-size: clamp(20px, 2vw, 25px); line-height: 1.2; letter-spacing: -.025em; }
+.sla-payslip-heading p:not(.sla-payslip-eyebrow) { margin: 5px 0 0; color: var(--text-secondary); font-size: 12px; }
+.sla-payslip-eyebrow { margin: 0 0 4px; color: #07877f; font-size: 9px; font-weight: 800; letter-spacing: .11em; }
+.sla-payslip-controls { display: flex; align-items: flex-end; gap: 9px; }
+.sla-payslip-controls label { display: grid; gap: 5px; color: var(--text-secondary); font-size: 10px; font-weight: 650; }
+.sla-payslip-controls input,.sla-payslip-controls select { min-height: 38px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); font: inherit; font-size: 11px; }
+.sla-payslip-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 0 13px; border: 1px solid #07877f; border-radius: 8px; background: #0f8f87; color: #fff; font: inherit; font-size: 11px; font-weight: 750; cursor: pointer; }
+.sla-payslip-primary:hover:not(:disabled) { background: #087c75; }
+.sla-payslip-primary:disabled { opacity: .58; cursor: not-allowed; }
+.sla-payslip-primary svg { width: 15px; height: 15px; }
+.sla-payslip-demo,.sla-payslip-released,.sla-payslip-feedback { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, #d39a2b 25%, var(--border)); border-radius: 9px; background: color-mix(in srgb, #e0a62c 10%, var(--surface)); color: var(--text-secondary); font-size: 11px; line-height: 1.45; }
+.sla-payslip-released { border-color: color-mix(in srgb, #0f9d91 25%, var(--border)); background: color-mix(in srgb, #0f9d91 8%, var(--surface)); }
+.sla-payslip-released svg { flex: 0 0 auto; color: #07877f; }
+.sla-payslip-feedback { border-color: var(--border); background: var(--surface); }
+.sla-payslip-employee { display: grid; gap: 10px; padding: 13px 15px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.sla-payslip-employee h3 { margin: 0; color: var(--text-primary); font-size: 13px; }
+.sla-payslip-employee dl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin: 0; }
+.sla-payslip-employee dl > div { display: grid; gap: 4px; min-width: 0; padding: 8px 9px; border-radius: 7px; background: var(--surface-soft); }
+.sla-payslip-employee dt { color: var(--text-muted); font-size: 9px; }
+.sla-payslip-employee dd { margin: 0; color: var(--text-primary); font-size: 10px; font-weight: 700; overflow-wrap: anywhere; }
+.sla-payslip-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+.sla-payslip-stat { display: grid; align-content: space-between; gap: 11px; min-width: 0; min-height: 88px; padding: 12px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(22, 35, 58, .035); }
+.sla-payslip-stat span { color: var(--text-secondary); font-size: 10px; font-weight: 650; }
+.sla-payslip-stat strong { overflow-wrap: anywhere; color: var(--text-primary); font-size: clamp(14px, 1.35vw, 18px); font-weight: 800; }
+.sla-payslip-stat--net { border-top: 3px solid #0f8f87; }
+.sla-payslip-stat--net strong { color: #07877f; }
+.sla-payslip-actions,.sla-payslip-detail { display: grid; gap: 14px; padding: 15px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); box-shadow: 0 5px 17px rgba(22, 35, 58, .045); }
+.sla-payslip-actions { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.sla-payslip-actions > div:first-child,.sla-payslip-detail > header > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sla-payslip-icon { display: grid; flex: 0 0 38px; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: color-mix(in srgb, #0f9d91 12%, var(--surface)); color: #07877f; }
+.sla-payslip-icon svg { width: 18px; height: 18px; }
+.sla-payslip-actions h3,.sla-payslip-detail h3 { margin: 0; color: var(--text-primary); font-size: 14px; }
+.sla-payslip-actions p,.sla-payslip-detail header p { margin: 3px 0 0; color: var(--text-secondary); font-size: 10px; }
+.sla-payslip-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.sla-payslip-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.sla-payslip-buttons button:hover:not(:disabled) { border-color: #0f9d91; color: #087f78; }
+.sla-payslip-buttons button:disabled { opacity: .6; cursor: not-allowed; }
+.sla-payslip-buttons button svg { width: 15px; height: 15px; }
+.sla-payslip-detail { gap: 12px; }
+.sla-payslip-detail > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 11px; border-bottom: 1px solid var(--border); }
+.sla-payslip-detail > header > strong { color: #07877f; font-size: 18px; }
+.sla-payslip-detail dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; margin: 0; }
+.sla-payslip-detail dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; padding: 10px 2px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.sla-payslip-detail dt { color: var(--text-secondary); font-size: 10px; }
+.sla-payslip-detail dd { margin: 0; color: var(--text-primary); font-size: 11px; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.sla-payslip-detail > p { margin: 0; color: #9a6a12; font-size: 10px; }
 
 .sla-page > * { grid-column: 1 / -1; min-width: 0; }
 .sla-page > .sa-page > *,
@@ -199,4 +259,37 @@
   #root .staff-portal-shell .staff-portal-workspace .sla-page .sl-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #root .staff-portal-shell .staff-portal-workspace .sla-page .sl-search { grid-column: 1 / -1; }
   .sla-page .sl-balance-table { min-width: 0; }
+}
+
+@media (max-width: 1050px) {
+  .sla-payslip-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sla-payslip-employee dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 700px) {
+  .sla-tabs { width: 100%; }
+  .sla-tabs button { flex: 1 1 0; gap: 6px; min-height: 39px; padding: 0 8px; font-size: 11px; }
+  .sla-payslip { gap: 10px; }
+  .sla-payslip-heading { align-items: stretch; flex-direction: column; gap: 11px; }
+  .sla-payslip-controls { align-items: stretch; }
+  .sla-payslip-controls { flex-wrap: wrap; }
+  .sla-payslip-controls label { flex: 1 1 125px; min-width: 0; }
+  .sla-payslip-controls input,.sla-payslip-controls select { width: 100%; box-sizing: border-box; }
+  .sla-payslip-controls > .sla-payslip-primary { flex: 0 0 auto; align-self: flex-end; padding: 0 9px; font-size: 10px; }
+  .sla-payslip-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .sla-payslip-employee dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sla-payslip-stat { min-height: 72px; padding: 10px; }
+  .sla-payslip-stat strong { font-size: 15px; }
+  .sla-payslip-actions { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .sla-payslip-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sla-payslip-buttons button { padding: 0 7px; font-size: 10px; }
+  .sla-payslip-detail { padding: 12px; }
+  .sla-payslip-detail dl { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 390px) {
+  .sla-tabs button { gap: 4px; padding: 0 5px; font-size: 10px; }
+  .sla-tabs button svg { width: 15px; height: 15px; }
+  .sla-payslip-controls { flex-direction: column; align-items: stretch; }
+  .sla-payslip-controls > .sla-payslip-primary { align-self: stretch; }
 }
