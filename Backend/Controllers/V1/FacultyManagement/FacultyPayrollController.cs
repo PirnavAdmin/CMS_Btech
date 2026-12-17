@@ -19,14 +19,25 @@ public sealed class FacultyPayrollController : ControllerBase
     private long? College(long? id=null)=>CollegeDataScope.Resolve(HttpContext,id);
     private long? Own()=>Admin()?null:CollegeDataScope.Actor(HttpContext);
     private static DateTime Month(string? month)=>DateTime.TryParseExact(month??DateTime.UtcNow.ToString("yyyy-MM"),"yyyy-MM",CultureInfo.InvariantCulture,DateTimeStyles.None,out var d)?d.Date:throw new ArgumentException("month must be yyyy-MM.");
-    private async Task<List<dynamic>> Read(string? month,string view,long? id=null)
+    private async Task<List<dynamic>> Read(string? month,string view,long? id=null,bool allowAllMonths=false)
     {
         await using var c=Db();await c.OpenAsync();
-        return (await c.QueryAsync("sp_payroll_read",new {p_college=College(),p_own_user=Own(),p_month=id.HasValue?(DateTime?)null:Month(month),p_id=id,p_view=view},commandType:CommandType.StoredProcedure)).ToList();
+        DateTime? pMonth = id.HasValue || allowAllMonths ? null : Month(month);
+        return (await c.QueryAsync("sp_payroll_read",new {p_college=College(),p_own_user=Own(),p_month=pMonth,p_id=id,p_view=view},commandType:CommandType.StoredProcedure)).ToList();
     }
-    private async Task<IActionResult> List(string? month,string view,string message)
+    private async Task<IActionResult> List(string? month,string view,string message,int? year=null,bool all=false)
     {
-        try{return Ok(new{success=true,message,data=await Read(month,view)});}
+        try
+        {
+            var allowAll = all || year.HasValue || string.Equals(month,"all",StringComparison.OrdinalIgnoreCase);
+            var rows = await Read(allowAll ? null : month, view, null, allowAll);
+            if(year.HasValue)
+            {
+                var prefix = $"{year.Value:D4}-";
+                rows = rows.Where(r => ((string?)r.payrollMonth ?? "").StartsWith(prefix, StringComparison.Ordinal)).ToList();
+            }
+            return Ok(new{success=true,message,data=rows});
+        }
         catch(ArgumentException ex){return BadRequest(new{success=false,message=ex.Message});}
         catch(MySqlException ex){return Error(ex);}
     }
@@ -46,8 +57,69 @@ public sealed class FacultyPayrollController : ControllerBase
         catch(ArgumentException ex){return BadRequest(new{success=false,message=ex.Message});}
         catch(MySqlException ex){return Error(ex);}
     }
-    [HttpGet("salary-records")] public Task<IActionResult> SalaryRecords([FromQuery]string? month)=>List(month,"SALARY","Salary records retrieved successfully.");
-    [HttpGet("payslips")] public Task<IActionResult> Payslips([FromQuery]string? month)=>List(month,"PAYSLIPS","Payslips retrieved successfully.");
+    [HttpGet("salary-records")] public Task<IActionResult> SalaryRecords([FromQuery]string? month,[FromQuery]int? year,[FromQuery]bool all=false)=>List(month,"SALARY","Salary records retrieved successfully.",year,all);
+    [HttpGet("payslips")] public Task<IActionResult> Payslips([FromQuery]string? month,[FromQuery]int? year,[FromQuery]bool all=false)=>List(month,"PAYSLIPS","Payslips retrieved successfully.",year,all);
+    [HttpGet("my-summary")]
+    public async Task<IActionResult> MySummary([FromQuery]string? month,[FromQuery]int? year)
+    {
+        try
+        {
+            var actorId = CollegeDataScope.Actor(HttpContext);
+            var collegeId = College();
+            await using var c = Db(); await c.OpenAsync();
+            var allPayslips = (await c.QueryAsync("sp_payroll_read",
+                new { p_college = collegeId, p_own_user = actorId, p_month = (DateTime?)null, p_id = (long?)null, p_view = "PAYSLIPS" },
+                commandType: CommandType.StoredProcedure)).ToList();
+
+            var nextScheduled = await c.QuerySingleOrDefaultAsync<DateTime?>(
+                @"SELECT MIN(p.scheduled_payday)
+                  FROM faculty_payroll p
+                  JOIN faculty f ON f.faculty_id = p.faculty_id
+                  WHERE f.user_id = @UserId
+                    AND f.deleted_at IS NULL
+                    AND (@CollegeId IS NULL OR f.college_id = @CollegeId)
+                    AND p.scheduled_payday >= CURDATE()",
+                new { UserId = actorId, CollegeId = collegeId });
+
+            var latestPayslip = allPayslips.FirstOrDefault();
+            if (!nextScheduled.HasValue && latestPayslip is not null && DateTime.TryParse((string?)latestPayslip.scheduledPayday, CultureInfo.InvariantCulture, DateTimeStyles.None, out var lastPayday))
+            {
+                var nextMonth = lastPayday.AddMonths(1);
+                nextScheduled = new DateTime(nextMonth.Year, nextMonth.Month, Math.Min(lastPayday.Day, DateTime.DaysInMonth(nextMonth.Year, nextMonth.Month)));
+            }
+
+            var currentMonthKey = DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            var currentMonthPayslip = allPayslips.FirstOrDefault(r => string.Equals((string?)r.payrollMonth, currentMonthKey, StringComparison.Ordinal));
+
+            IEnumerable<dynamic> filtered = allPayslips;
+            if (!string.IsNullOrWhiteSpace(month) && !string.Equals(month, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                var m = Month(month).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                filtered = filtered.Where(r => string.Equals((string?)r.payrollMonth, m, StringComparison.Ordinal));
+            }
+            else if (year.HasValue)
+            {
+                var prefix = $"{year.Value:D4}-";
+                filtered = filtered.Where(r => ((string?)r.payrollMonth ?? "").StartsWith(prefix, StringComparison.Ordinal));
+            }
+
+            return Ok(new
+            {
+                success = true,
+                message = "My payroll summary retrieved successfully.",
+                data = new
+                {
+                    currentMonthSalary = currentMonthPayslip,
+                    lastPaidSalary = latestPayslip,
+                    paymentStatus = (string?)(currentMonthPayslip?.status ?? latestPayslip?.status),
+                    nextExpectedSalaryDate = nextScheduled?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    payslips = filtered.ToList()
+                }
+            });
+        }
+        catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
+        catch (MySqlException ex) { return Error(ex); }
+    }
     [HttpGet("{payrollId:long}")]
     public async Task<IActionResult> GetById(long payrollId)
     {

@@ -40,6 +40,7 @@ function downloadPayslipPdf(row) {
   const fields = [
     ['Employee', row.fullName], ['Employee ID', row.employeeId], ['Designation', row.designation], ['Department', row.department],
     ['Pay period', formatMonth(row.payrollMonth)], ['Payment status', row.status], ['Payment date', row.paidAt ? formatDate(row.paidAt) : missing],
+    ['Payment reference', row.paymentReference ?? missing],
     ['Basic salary', row.basicSalary ?? missing], ['HRA', row.hra ?? missing], ['Other allowances', row.otherAllowances ?? missing],
     ['Gross salary', row.grossSalary], ['PF', row.pf ?? missing], ['Professional tax', row.professionalTax ?? missing],
     ['Other deductions', row.otherDeductions ?? missing], ['Total deductions', row.deductions], ['Net pay', row.netSalary],
@@ -80,7 +81,7 @@ function PayslipDetails({ row, onClose }) {
     ['Employee information', [['Employee', row.fullName], ['Employee ID', row.employeeId], ['Designation', row.designation], ['Department', row.department], ['Pay period', formatMonth(row.payrollMonth)]], false],
     ['Earnings', [['Basic salary', row.basicSalary], ['HRA', row.hra], ['Other allowances', row.otherAllowances], ['Gross salary', row.grossSalary]], true],
     ['Deductions and net pay', [['PF', row.pf], ['Professional tax', row.professionalTax], ['Other deductions', row.otherDeductions], ['Total deductions', row.deductions], ['Net pay', row.netSalary]], true],
-    ['Payment', [['Payment status', row.status], ['Payment date', row.paidAt ? formatDate(row.paidAt) : null]], false],
+    ['Payment', [['Payment status', row.status], ['Payment date', row.paidAt ? formatDate(row.paidAt) : null], ['Payment reference', row.paymentReference]], false],
   ]
   return <div className="sp-payroll-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <section className="sp-payroll-dialog" role="dialog" aria-modal="true" aria-labelledby="sp-payroll-dialog-title">
@@ -97,8 +98,9 @@ function PayslipDetails({ row, onClose }) {
 export default function StaffPayroll({ employee }) {
   const [selectedYear, setSelectedYear] = useState(currentYear)
   const [selectedMonth, setSelectedMonth] = useState('all')
-  const sampleMode = import.meta.env.DEV
+  const sampleMode = false
   const [recordsByYear, setRecordsByYear] = useState({})
+  const [summaryData, setSummaryData] = useState(null)
   const [loadingYears, setLoadingYears] = useState({})
   const [errorsByYear, setErrorsByYear] = useState({})
   const [selectedPayslip, setSelectedPayslip] = useState(null)
@@ -109,24 +111,30 @@ export default function StaffPayroll({ employee }) {
   const loadYear = useCallback(async year => {
     setLoadingYears(previous => ({ ...previous, [year]: true }))
     setErrorsByYear(previous => ({ ...previous, [year]: '' }))
-    const settled = await Promise.allSettled(monthQuery(year).map(month => facultyPayrollApi.getPayslips({ month })))
-    const succeeded = settled.filter(result => result.status === 'fulfilled')
-    const failed = settled.filter(result => result.status === 'rejected')
-    const records = succeeded.flatMap(result => Array.isArray(result.value) ? result.value : [])
-    const unique = [...new Map(records.map(row => [String(row.payrollId ?? row.id), row])).values()]
-      .sort((left, right) => String(right.payrollMonth || '').localeCompare(String(left.payrollMonth || '')))
-    setRecordsByYear(previous => ({ ...previous, [year]: unique }))
-    setErrorsByYear(previous => ({ ...previous, [year]: succeeded.length ? failed.length ? `${failed.length} month${failed.length === 1 ? '' : 's'} could not be loaded. The list may be incomplete.` : '' : errorText(failed[0]?.reason) }))
-    setLoadingYears(previous => ({ ...previous, [year]: false }))
+    try {
+      const summary = await facultyPayrollApi.getMySummary({ year })
+      const records = Array.isArray(summary?.payslips) ? summary.payslips : []
+      const unique = [...new Map(records.map(row => [String(row.payrollId ?? row.id), row])).values()]
+        .sort((left, right) => String(right.payrollMonth || '').localeCompare(String(left.payrollMonth || '')))
+      setRecordsByYear(previous => ({ ...previous, [year]: unique }))
+      if (year === currentYear) setSummaryData(summary)
+      else setSummaryData(prev => prev ?? summary)
+    } catch (error) {
+      setRecordsByYear(previous => ({ ...previous, [year]: [] }))
+      setErrorsByYear(previous => ({ ...previous, [year]: errorText(error) }))
+    } finally {
+      setLoadingYears(previous => ({ ...previous, [year]: false }))
+    }
   }, [])
 
-  useEffect(() => { if (!sampleMode) loadYear(currentYear) }, [loadYear, sampleMode])
-  useEffect(() => { if (!sampleMode && selectedYear !== currentYear && !recordsByYear[selectedYear] && !loadingYears[selectedYear]) loadYear(selectedYear) }, [loadYear, sampleMode, selectedYear, recordsByYear, loadingYears])
+  useEffect(() => { loadYear(currentYear) }, [loadYear])
+  useEffect(() => { if (selectedYear !== currentYear && !recordsByYear[selectedYear] && !loadingYears[selectedYear]) loadYear(selectedYear) }, [loadYear, selectedYear, recordsByYear, loadingYears])
 
   const currentYearRows = recordsByYear[currentYear] || []
   const dashboardRows = sampleMode ? samplePayslips : currentYearRows
-  const currentMonthRecord = dashboardRows.find(row => String(row.payrollMonth) === currentMonth)
-  const lastPaidRecord = dashboardRows[0]
+  const currentMonthRecord = summaryData?.currentMonthSalary || dashboardRows.find(row => String(row.payrollMonth) === currentMonth)
+  const lastPaidRecord = summaryData?.lastPaidSalary || dashboardRows[0]
+  const nextExpectedSalaryDate = summaryData?.nextExpectedSalaryDate || null
   const selectedRows = sampleMode ? samplePayslips.filter(row => String(row.payrollMonth).startsWith(`${selectedYear}-`)) : recordsByYear[selectedYear] || []
   const visibleRows = useMemo(() => selectedRows.filter(row => selectedMonth === 'all' || String(row.payrollMonth).endsWith(`-${selectedMonth}`)), [selectedRows, selectedMonth])
 
@@ -164,8 +172,8 @@ export default function StaffPayroll({ employee }) {
     <section className="sp-payroll-summary" aria-label="Payroll summary">
       <SummaryCard icon={Wallet} label="Current Month Salary" value={formatMoney(currentMonthRecord?.netSalary)} note={currentMonthRecord ? `${sampleMode ? 'Sample net pay' : 'Net pay'} · ${formatMonth(currentMonthRecord.payrollMonth)}` : 'No released payslip for this month'} loading={!sampleMode && Boolean(loadingYears[currentYear])} />
       <SummaryCard icon={Banknote} label="Last Paid Salary" value={formatMoney(lastPaidRecord?.netSalary)} note={lastPaidRecord ? `${sampleMode ? 'Sample net pay' : 'Net pay'} · ${formatMonth(lastPaidRecord.payrollMonth)}` : `No paid payslip returned for ${currentYear}`} loading={!sampleMode && Boolean(loadingYears[currentYear])} />
-      <SummaryCard icon={FileText} label="Payment Status" value={currentMonthRecord?.status || 'No payment record'} note={sampleMode ? 'Sample status' : 'The self-service API returns released payslips only'} loading={!sampleMode && Boolean(loadingYears[currentYear])} />
-      <SummaryCard icon={CalendarClock} label="Next Expected Salary Date" value="Not available" note="Not provided by payroll API" loading={false} />
+      <SummaryCard icon={FileText} label="Payment Status" value={summaryData?.paymentStatus || currentMonthRecord?.status || 'No payment record'} note={sampleMode ? 'Sample status' : 'Latest released payroll status'} loading={!sampleMode && Boolean(loadingYears[currentYear])} />
+      <SummaryCard icon={CalendarClock} label="Next Expected Salary Date" value={nextExpectedSalaryDate ? formatDate(nextExpectedSalaryDate) : 'Not scheduled'} note={nextExpectedSalaryDate ? 'Scheduled payday from payroll' : 'No upcoming payday scheduled yet'} loading={!sampleMode && Boolean(loadingYears[currentYear])} />
     </section>
 
     <section className="sp-payroll-panel" aria-labelledby="sp-payslips-title">
