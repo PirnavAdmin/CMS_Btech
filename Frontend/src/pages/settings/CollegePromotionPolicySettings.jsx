@@ -20,6 +20,24 @@ const normalize = (data) => ({
   allowProvisionalPromotion: Boolean(data?.allowProvisionalPromotion ?? DEFAULTS.allowProvisionalPromotion),
 })
 
+const numOrBlank = (val) => (val === '' ? '' : Number(val))
+
+const validatePromotionPolicy = (v) => {
+  if (v.condonationMinPercent === '' || !Number.isFinite(Number(v.condonationMinPercent)) || v.condonationMinPercent < 0 || v.condonationMinPercent > 100) {
+    return 'Condonation Minimum Attendance (%) must be between 0 and 100.'
+  }
+  if (v.condonationFeeAmount === '' || !Number.isFinite(Number(v.condonationFeeAmount)) || v.condonationFeeAmount < 0 || v.condonationFeeAmount > 50000) {
+    return 'Condonation Fee Amount must be between ₹0 and ₹50,000.'
+  }
+  if (v.maxBacklogsForPromotion === '' || !Number.isFinite(Number(v.maxBacklogsForPromotion)) || v.maxBacklogsForPromotion < 0 || v.maxBacklogsForPromotion > 40) {
+    return 'Max Active Backlogs for Year Promotion must be between 0 and 40.'
+  }
+  if (v.minCreditsForPromotionPercent === '' || !Number.isFinite(Number(v.minCreditsForPromotionPercent)) || v.minCreditsForPromotionPercent < 0 || v.minCreditsForPromotionPercent > 100) {
+    return 'Minimum Credits Required for Promotion (%) must be between 0 and 100.'
+  }
+  return ''
+}
+
 export default function CollegePromotionPolicySettings() {
   return (
     <PolicySettingsShell
@@ -30,6 +48,7 @@ export default function CollegePromotionPolicySettings() {
       icon={GraduationCap}
       defaults={DEFAULTS}
       normalize={normalize}
+      validate={validatePromotionPolicy}
       loadPolicy={globalSettingsApi.getPromotionPolicy}
       savePolicy={globalSettingsApi.savePromotionPolicy}
       saveLabel="Save Promotion Policy"
@@ -39,28 +58,28 @@ export default function CollegePromotionPolicySettings() {
           <label htmlFor="promo-condonation-min">
             <span>Condonation Minimum Attendance (%) *</span>
             <input id="promo-condonation-min" type="number" min={0} max={100} value={values.condonationMinPercent}
-              onChange={e => setValues(prev => ({ ...prev, condonationMinPercent: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, condonationMinPercent: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Students between this % and eligibility % may apply for condonation approval.</small>
           </label>
 
           <label htmlFor="promo-condonation-fee">
             <span>Condonation Fee Amount (₹) *</span>
             <input id="promo-condonation-fee" type="number" min={0} max={50000} step="0.01" value={values.condonationFeeAmount}
-              onChange={e => setValues(prev => ({ ...prev, condonationFeeAmount: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, condonationFeeAmount: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Standard fee collected when approving attendance condonation.</small>
           </label>
 
           <label htmlFor="promo-max-backlogs">
             <span>Max Active Backlogs for Year Promotion *</span>
             <input id="promo-max-backlogs" type="number" min={0} max={40} value={values.maxBacklogsForPromotion}
-              onChange={e => setValues(prev => ({ ...prev, maxBacklogsForPromotion: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, maxBacklogsForPromotion: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Maximum uncleared subjects allowed to promote to the next academic year.</small>
           </label>
 
           <label htmlFor="promo-min-credits">
             <span>Minimum Credits Required for Promotion (%) *</span>
             <input id="promo-min-credits" type="number" min={0} max={100} value={values.minCreditsForPromotionPercent}
-              onChange={e => setValues(prev => ({ ...prev, minCreditsForPromotionPercent: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, minCreditsForPromotionPercent: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Minimum percentage of cumulative credits earned (e.g. 50% as per university norms).</small>
           </label>
 

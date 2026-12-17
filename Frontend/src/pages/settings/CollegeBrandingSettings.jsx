@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlignCenter, AlignLeft, AlignRight, ArrowLeft, ImagePlus, RotateCcw, Save } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, ArrowLeft, RotateCcw, Save } from 'lucide-react'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import { useAcademic } from '../../context/AcademicContext'
 import {
@@ -45,34 +45,11 @@ export default function CollegeBrandingSettings() {
 
   const [draft, setDraft] = useState(() => readCollegeBranding(selectedCollegeId, collegeName))
   const [notice, setNotice] = useState(null)
-  const fileInputRef = useRef(null)
 
   useEffect(() => {
     setDraft(readCollegeBranding(selectedCollegeId, collegeName))
     setNotice(null)
   }, [selectedCollegeId, collegeName])
-
-  const handleLogoUpload = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setNotice({ type: 'error', text: 'Please select a PNG, JPG, SVG, or WebP image.' })
-      return
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      setNotice({ type: 'error', text: 'Logo image must be 2 MB or smaller.' })
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setDraft(prev => ({ ...prev, logoDataUrl: reader.result }))
-        setNotice(null)
-      }
-    }
-    reader.readAsDataURL(file)
-    event.target.value = ''
-  }
 
   const handleSave = (event) => {
     event.preventDefault()
@@ -168,34 +145,10 @@ export default function CollegeBrandingSettings() {
 
       <div className="branding-grid">
         <section className="branding-section-card">
-          <h2>Sidebar Logo</h2>
-          <p className="branding-section-card__sub">Replaces the top-left initial badge ({collegeInitial}) with your college logo image.</p>
-          <div className="branding-logo-row">
-            <div className="branding-logo-box">
-              {draft.logoDataUrl ? <img src={draft.logoDataUrl} alt="Uploaded sidebar logo" /> : <span>{collegeInitial}</span>}
-            </div>
-            <div className="branding-upload-controls">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".png,.jpg,.jpeg,.svg,.webp"
-                hidden
-                onChange={handleLogoUpload}
-              />
-              <button type="button" className="erp-btn erp-btn--secondary" onClick={() => fileInputRef.current?.click()}>
-                <ImagePlus size={15} aria-hidden="true" /> Upload Logo
-              </button>
-              {draft.logoDataUrl && (
-                <button
-                  type="button"
-                  className="erp-btn erp-btn--secondary"
-                  onClick={() => setDraft(prev => ({ ...prev, logoDataUrl: '' }))}
-                >
-                  Remove Logo
-                </button>
-              )}
-            </div>
-          </div>
+          <h2>Sidebar Logo Size</h2>
+          <p className="branding-section-card__sub">
+            College logo image is managed in <Link to="/college-profile">College Profile</Link>. Adjust how it appears in the top-left sidebar here.
+          </p>
           <div className="branding-range-row">
             <label htmlFor="branding-logo-size">Logo Size ({draft.logoSize}px)</label>
             <input
@@ -226,17 +179,23 @@ export default function CollegeBrandingSettings() {
           return (
             <section className="branding-section-card" key={line.key}>
               <h2>{line.title}</h2>
-              <p className="branding-section-card__sub">{line.subtitle}</p>
-              <div className="branding-field">
-                <label htmlFor={`branding-${line.key}-text`}>Display Text</label>
-                <input
-                  id={`branding-${line.key}-text`}
-                  type="text"
-                  value={draft[textKey]}
-                  placeholder={line.placeholder}
-                  onChange={(e) => setDraft(prev => ({ ...prev, [textKey]: e.target.value }))}
-                />
-              </div>
+              <p className="branding-section-card__sub">
+                {line.key === 'firstLine'
+                  ? <>College name is managed in <Link to="/college-profile">College Profile</Link>. Customize its sidebar typography below.</>
+                  : line.subtitle}
+              </p>
+              {line.key !== 'firstLine' && (
+                <div className="branding-field">
+                  <label htmlFor={`branding-${line.key}-text`}>Display Text</label>
+                  <input
+                    id={`branding-${line.key}-text`}
+                    type="text"
+                    value={draft[textKey]}
+                    placeholder={line.placeholder}
+                    onChange={(e) => setDraft(prev => ({ ...prev, [textKey]: e.target.value }))}
+                  />
+                </div>
+              )}
               <div className="branding-controls-row">
                 <div className="branding-field" style={{ marginBottom: 0 }}>
                   <label htmlFor={`branding-${line.key}-size`}>Size (px)</label>
