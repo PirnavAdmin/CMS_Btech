@@ -1,5 +1,5 @@
 import { calculateCompletion, completionSchemas } from '../../../utils/recordCompletion'
-import { CompletionIndicator, CompletionSummary, ResumeSetupAction } from '../../../components/RecordCompletion'
+import { CompletionSummary } from '../../../components/RecordCompletion'
 import StudentDocumentActions from '../../../components/StudentDocumentActions'
 import { resetAdmissionAcademicDependents } from '../../../utils/admissionAcademicMapping'
 import eventBus, { ERP_EVENTS } from '../../../services/eventBus'
@@ -1640,6 +1640,7 @@ export default function StudentProfile() {
                   className={`export-button sp-filter-btn ${showFilterDrawer || activeFilterCount > 0 ? 'is-active' : ''}`}
                   onClick={() => setShowFilterDrawer(v => !v)}
                   aria-expanded={showFilterDrawer}
+                  aria-controls={showFilterDrawer ? 'student-profile-filters' : undefined}
                   title="Toggle Advanced Filters"
                 >
                   <FiFilter aria-hidden="true" />
@@ -1653,7 +1654,7 @@ export default function StudentProfile() {
             </header>
 
             {showFilterDrawer && (
-              <div className="sp-filter-drawer-panel" role="region" aria-label="Student Filters">
+              <div id="student-profile-filters" className="sp-filter-drawer-panel" role="region" aria-label="Student Filters">
                 <div className="sp-filter-drawer-header">
                   <div className="sp-filter-drawer-title">
                     <FiFilter aria-hidden="true" />
@@ -1684,7 +1685,7 @@ export default function StudentProfile() {
                   </div>
                 </div>
 
-                <div className="sp-filter-drawer-grid">
+                <div className="sp-filter-drawer-grid" role="group" aria-label="Filter options" tabIndex={0}>
                   <div className="sp-filter-group">
                     <label htmlFor="sp-filter-branch">Branch / Specialization</label>
                     <select
@@ -2003,7 +2004,6 @@ export default function StudentProfile() {
                     <th style={{ minWidth: "200px" }}>Academic & Section</th>
                     <th style={{ minWidth: "160px" }}>Contact</th>
                     <th className="table-center" style={{ minWidth: "110px", width: "110px" }}>Status</th>
-                    <th>Completion</th>
                     <th className="table-center" style={{ minWidth: "100px", width: "100px" }}>Actions</th>
                   </tr>
                 </thead>
@@ -2083,7 +2083,6 @@ export default function StudentProfile() {
                         <td className="table-center">
                           <StatusBadge value={status(student.status)} />
                         </td>
-                        <td><CompletionIndicator completion={student.completion} /></td>
                         <td className="table-center">
                           <div className="table-actions-cell table-actions-group">
                             <button
