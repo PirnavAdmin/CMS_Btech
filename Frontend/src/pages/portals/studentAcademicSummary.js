@@ -1,42 +1,12 @@
 const finalExamTypes = new Set([
   'END_SEM', 'END_SEM_EXAMINATION', 'END_SEMESTER', 'END_SEMESTER_EXAM', 'END_SEMESTER_EXAMINATION',
-  'SEMESTER_END', 'SEMESTER_END_EXAM', 'SEMESTER_END_EXAMINATION', 'SEMESTER', 'SEMESTER_EXAM',
-  'SEMESTER_EXAMINATION', 'FINAL_SEMESTER', 'FINAL_SEMESTER_EXAM', 'FINAL_SEMESTER_EXAMINATION',
+  'SEMESTER_END', 'SEMESTER_END_EXAM', 'SEMESTER_END_EXAMINATION', 'SEMESTER_EXAMINATION', 'FINAL_SEMESTER_EXAMINATION',
 ])
 
 const key = value => String(value ?? '').trim()
 const sameId = (a, b) => Boolean(key(a) && key(a) === key(b))
 const termKey = (year, semester) => `${key(year)}:${key(semester)}`
-const examType = value => key(value).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
-const hasExamType = exam => Boolean(key(exam?.examTypeCode) || key(exam?.examTypeName))
-const hasTerm = exam => Boolean(exam?.academicYearId && exam?.semesterId)
-
-export const needsResultExamMetadata = results =>
-  results.some(({ exam }) => !hasTerm(exam) || !hasExamType(exam))
-
-export function withResultExamMetadata(results, exams) {
-  const catalog = new Map(exams.map(exam => [key(exam.examId ?? exam.id), exam]))
-  return results.map(result => {
-    const fallback = catalog.get(key(result.examId))
-    if (!fallback) return result
-    const exam = result.exam || {}
-    const type = hasExamType(exam) ? exam : fallback
-    return {
-      ...result,
-      exam: {
-        academicYearId: exam.academicYearId || fallback.academicYearId,
-        academicYearName: exam.academicYearName || fallback.academicYearName || fallback.academicYear,
-        semesterId: exam.semesterId || fallback.semesterId,
-        semesterNumber: exam.semesterNumber ?? fallback.semesterNumber,
-        semesterName: exam.semesterName || fallback.semesterName,
-        examTypeCode: type.examTypeCode,
-        examTypeName: type.examTypeName,
-        startDate: exam.startDate || exam.examStartDate || fallback.startDate || fallback.examStartDate,
-        endDate: exam.endDate || exam.examEndDate || fallback.endDate || fallback.examEndDate,
-      },
-    }
-  })
-}
+const examType = value => key(value).toUpperCase().replace(/[^A-Z0-9]+/g, '_')
 
 export const academicNumber = value => {
   if (!key(value)) return null
@@ -56,11 +26,11 @@ export function academicHistory(results) {
   const terms = new Map()
   for (const result of results) {
     const exam = result.exam
-    if (!hasTerm(exam) || !Array.isArray(result.subjects) || !result.subjects.length) continue
+    if (!exam?.academicYearId || !exam?.semesterId || !Array.isArray(result.subjects) || !result.subjects.length) continue
     if (!finalExamTypes.has(examType(exam.examTypeCode)) && !finalExamTypes.has(examType(exam.examTypeName))) continue
 
     const term = termKey(exam.academicYearId, exam.semesterId)
-    const date = key(exam.endDate || exam.examEndDate || exam.startDate || exam.examStartDate || result.publishedAt).slice(0, 10)
+    const date = key(exam.endDate || exam.examEndDate || exam.startDate || exam.examStartDate).slice(0, 10)
     const previous = terms.get(term)
     if (previous && (previous.date > date || (previous.date === date && Number(previous.examId) >= Number(result.examId)))) continue
     const subjects = [...new Map(result.subjects.filter(subject => key(subject.subjectId)).map(subject => [key(subject.subjectId), subject])).values()]

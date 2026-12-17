@@ -15,8 +15,7 @@ public sealed class StudentSubjectsController(
     ILogger<StudentSubjectsController> logger) : ControllerBase
 {
     [HttpGet]
-    public Task<IActionResult> Get(CancellationToken cancellationToken, [FromQuery] int? semesterNumber = null,
-        [FromQuery] bool includeOverview = false)
+    public Task<IActionResult> Get(CancellationToken cancellationToken, [FromQuery] int? semesterNumber = null)
         => ReadCurrentAcademicScope(async (connection, transaction, studentId, collegeId, semester) =>
         {
             var configuredSemesters = (await connection.QueryAsync<SemesterOption>(new CommandDefinition("""
@@ -107,7 +106,7 @@ public sealed class StudentSubjectsController(
                     semesterName = configuredSemesters.TryGetValue(number, out var option) ? option.SemesterName : $"Semester {number}"
                 });
             return Ok(new { success = true, data = subjects, count = subjects.Count, academicScope = semester, semesterOptions });
-        }, cancellationToken, includeOverview && !semesterNumber.HasValue);
+        }, cancellationToken);
 
     [HttpGet("/api/v1/results/student/me/internal-marks")]
     public Task<IActionResult> GetInternalMarks(CancellationToken cancellationToken)
@@ -148,7 +147,7 @@ public sealed class StudentSubjectsController(
 
     private async Task<IActionResult> ReadCurrentAcademicScope(
         Func<MySqlConnection, MySqlTransaction, long, long, AcademicScope, Task<IActionResult>> read,
-        CancellationToken cancellationToken, bool includeOverview = false)
+        CancellationToken cancellationToken)
     {
         if (!CollegeDataScope.HasRole(HttpContext, "STUDENT"))
             return Forbid();
@@ -215,50 +214,34 @@ public sealed class StudentSubjectsController(
 
             if (semester?.SemesterId is null || semester.CourseId is null || semester.BranchId is null)
             {
-                var overview = await connection.QuerySingleAsync<AcademicScope>(new CommandDefinition("""
-                    SELECT st.academic_year_id AS AcademicYearId, ay.academic_year_name AS AcademicYearName,
-                           c.duration_years AS CourseDurationYears, c.total_semesters AS CourseTotalSemesters,
-                           CASE WHEN p.to_semester > p.from_semester AND p.is_final = 0
-                                  AND COALESCE(p.promotion_type, '') NOT IN ('GRADUATION', 'ELIGIBILITY_REVIEW')
-                                THEN p.to_semester END AS SemesterNumber
-                    FROM students st
-                    LEFT JOIN academicyears ay ON ay.academic_year_id = st.academic_year_id
-                        AND (ay.college_id = @CollegeId OR ay.college_id IS NULL) AND ay.deleted_at IS NULL
-                    LEFT JOIN branches b ON b.branch_id = st.branch_id AND b.deleted_at IS NULL
-                    LEFT JOIN courses c ON c.course_id = COALESCE(st.course_id, b.course_id)
-                        AND c.college_id = @CollegeId AND c.deleted_at IS NULL
-                    LEFT JOIN student_promotions p ON p.promotion_id = (
-                        SELECT recent.promotion_id FROM student_promotions recent
-                        WHERE recent.student_id = st.student_id
-                          AND (recent.college_id = @CollegeId OR recent.college_id IS NULL)
-                          AND recent.to_academic_year_id = st.academic_year_id
-                          AND COALESCE(recent.to_branch_id, recent.from_branch_id) = st.branch_id
-                          AND recent.promotion_status = 'APPROVED' AND recent.is_active = 1 AND recent.deleted_at IS NULL
-                          AND (recent.effective_date IS NULL OR recent.effective_date <= UTC_TIMESTAMP())
-                        ORDER BY recent.promotion_id DESC
-                        LIMIT 1
-                    )
-                    WHERE st.student_id = @StudentId AND st.college_id = @CollegeId
+                var promotedSemester = await connection.ExecuteScalarAsync<int?>(new CommandDefinition("""
+                    SELECT CASE WHEN p.to_semester > p.from_semester AND p.is_final = 0
+                                    AND COALESCE(p.promotion_type, '') NOT IN ('GRADUATION', 'ELIGIBILITY_REVIEW')
+                                THEN p.to_semester END
+                    FROM student_promotions p
+                    JOIN students st ON st.student_id = p.student_id AND st.college_id = @CollegeId
+                      AND st.academic_year_id = p.to_academic_year_id
+                      AND st.branch_id = COALESCE(p.to_branch_id, p.from_branch_id)
+                    WHERE p.student_id = @StudentId AND (p.college_id = @CollegeId OR p.college_id IS NULL)
+                      AND p.promotion_status = 'APPROVED' AND p.is_active = 1 AND p.deleted_at IS NULL
+                      AND (p.effective_date IS NULL OR p.effective_date <= UTC_TIMESTAMP())
+                    ORDER BY p.promotion_id DESC
+                    LIMIT 1
                     """, new { StudentId = studentId, CollegeId = collegeId }, transaction, cancellationToken: cancellationToken));
 
-                var promoted = overview.SemesterNumber is > 0;
-                var code = promoted ? "PROMOTED_SECTION_ASSIGNMENT_REQUIRED" : "ACADEMIC_ASSIGNMENT_REQUIRED";
-                var semesterName = promoted ? $"Semester {overview.SemesterNumber}" : null;
-                var message = promoted
-                    ? $"Congratulations! You have been promoted to {semesterName}."
-                    : "No active section with a valid semester is assigned to your student record. Contact your college administrator.";
+                if (promotedSemester is > 0)
+                    return Conflict(new
+                    {
+                        success = false,
+                        code = "PROMOTED_SECTION_ASSIGNMENT_REQUIRED",
+                        message = $"Congratulations! You have been promoted to Semester {promotedSemester.Value}."
+                    });
 
-                if (!includeOverview)
-                    return Conflict(new { success = false, code, message });
-
-                await transaction.CommitAsync(cancellationToken);
-                return Ok(new
+                return Conflict(new
                 {
-                    success = true,
-                    code,
-                    message,
-                    data = Array.Empty<SubjectRow>(),
-                    academicOverview = new { overview.AcademicYearName, overview.CourseDurationYears, overview.CourseTotalSemesters, semesterName }
+                    success = false,
+                    code = "ACADEMIC_ASSIGNMENT_REQUIRED",
+                    message = "No active section with a valid semester is assigned to your student record. Contact your college administrator."
                 });
             }
 
