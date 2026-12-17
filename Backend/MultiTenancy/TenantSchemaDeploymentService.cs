@@ -7,20 +7,26 @@ namespace BTech.MultiTenancy;
 
 public sealed record SchemaSyncOutcome(long CollegeId, string DatabaseName, bool Success, int ScriptsApplied, string? ErrorMessage = null);
 
-public sealed class TenantSchemaDeploymentService
+public sealed partial class TenantSchemaDeploymentService
 {
     private readonly IMasterConnectionFactory _masterFactory;
     private readonly ITenantCatalogService _catalogService;
     private readonly ILogger<TenantSchemaDeploymentService> _logger;
+    private readonly MultiTenancySettings _settings;
+    private readonly IHostEnvironment _environment;
 
     public TenantSchemaDeploymentService(
         IMasterConnectionFactory masterFactory,
         ITenantCatalogService catalogService,
-        ILogger<TenantSchemaDeploymentService> logger)
+        ILogger<TenantSchemaDeploymentService> logger,
+        Microsoft.Extensions.Options.IOptions<MultiTenancySettings> settings,
+        IHostEnvironment environment)
     {
         _masterFactory = masterFactory;
         _catalogService = catalogService;
         _logger = logger;
+        _settings = settings.Value;
+        _environment = environment;
     }
 
     public async Task<IReadOnlyList<SchemaSyncOutcome>> SyncAllActiveTenantsAsync(

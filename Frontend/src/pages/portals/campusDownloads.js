@@ -1,8 +1,4 @@
 const csvCell = value => `"${String(value ?? '').replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`
-export function mentoringCsv(students, notes) {
-  return [['Roll number', 'Student', 'Branch', 'CGPA', 'Preparation', 'Mentoring notes'], ...students.map(row => [row.roll, row.name, row.branch, row.cgpa, notes[row.id]?.status || 'Not started', notes[row.id]?.note || ''])].map(row => row.map(csvCell).join(',')).join('\r\n')
-}
-const ical = value => String(value || '').replaceAll('\\', '\\\\').replaceAll('\n', '\\n').replaceAll(';', '\\;').replaceAll(',', '\\,')
 export function eventCalendar(event) {
   const date = event.date.replaceAll('-', '')
   const match = String(event.time || '').match(/^(?:(\d{1,2}):(\d{2})\s*(AM|PM)|(\d{1,2}):(\d{2}))$/i)

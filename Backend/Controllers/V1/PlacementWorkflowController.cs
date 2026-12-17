@@ -99,6 +99,10 @@ public sealed class PlacementWorkflowController : ControllerBase
 
     [HttpGet("interviews")]
     public Task<IActionResult> InterviewList([FromQuery] long? collegeId=null,[FromQuery] long? driveId=null,[FromQuery] string? status=null,[FromQuery] DateTime? from=null,[FromQuery] DateTime? to=null,[FromQuery] int page=1,[FromQuery] int pageSize=50)=>Execute("List interviews",collegeId,u=>_service.InterviewList(u,collegeId,driveId,status,from,to,page,pageSize,Ct));
+    [HttpGet("faculty/drives")]
+    public Task<IActionResult> FacultyDrives([FromQuery] long? collegeId=null)=>Execute("List faculty placement drives",collegeId,u=>_service.FacultyDrives(u,collegeId,Ct));
+    [HttpGet("faculty/interviews")]
+    public Task<IActionResult> FacultyInterviewList([FromQuery] long? collegeId=null)=>Execute("List faculty interviews",collegeId,u=>_service.FacultyInterviewList(u,collegeId,Ct));
     [HttpGet("applications/{applicationId:long}/interviews")]
     public Task<IActionResult> Interviews(long applicationId,[FromQuery] long? collegeId=null)=>Execute("List application interviews",collegeId,u=>_service.Interviews(u,collegeId,applicationId,Ct));
     [HttpGet("interviews/{interviewId:long}")]

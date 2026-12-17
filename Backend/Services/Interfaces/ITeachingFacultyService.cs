@@ -21,7 +21,6 @@ public interface ITeachingFacultyService
     Task<TeachingFacultyResult> Meetings();
     Task<TeachingFacultyResult> Respond(long id,MeetingResponse request);
     Task<TeachingFacultyResult> Events(long? campusId,long? academicYearId);
-    Task<TeachingFacultyResult> Placements(long? campusId,long? academicYearId);
     Task<TeachingFacultyResult> Materials(long? campusId,long? academicYearId);
     Task<TeachingFacultyResult> Upload(MaterialUpload form);
     Task<TeachingFacultyResult> Edit(long id,MaterialEdit form);

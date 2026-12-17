@@ -89,6 +89,7 @@ public sealed class MarkDto
     public string? Grade { get; set; }
     public string? Remarks { get; set; }
     public string WorkflowStatus { get; set; } = "DRAFT";
+    public DateTime? SubmittedAt { get; set; }
     public int VersionNo { get; set; }
     public long? EnteredBy { get; set; }
     public DateTime EnteredAt { get; set; }

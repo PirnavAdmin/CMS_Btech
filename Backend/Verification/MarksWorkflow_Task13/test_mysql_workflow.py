@@ -80,6 +80,8 @@ def setup_database():
     patch = (ROOT / "Database/MarksWorkflow_Task13/01_Marks_Workflow_Update.sql").read_text()
     sql(patch)
     sql(patch)  # Verify deployment is repeatable.
+    admin_review = (ROOT / "Database/Sql/Marks/Marks_Admin_Review.sql").read_text()
+    sql(admin_review)
     # Keep fixture IDs isolated. FK checks are disabled ONLY during synthetic setup.
     seed = ["SET FOREIGN_KEY_CHECKS=0;"]
     seed.append("INSERT INTO roles(role_id,role_code,role_name) VALUES(1,'FACULTY','Faculty'),"
@@ -204,9 +206,19 @@ class WorkflowTests(unittest.TestCase):
         sql(workflow("approve",actor=103))
         self.deny_unchanged(workflow("approve",actor=103),30004)
 
-    def test_self_review_even_for_administrator(self):
-        sql(workflow(actor=107))
-        self.deny_unchanged(workflow("approve",actor=107),30002)
+    def test_college_admin_can_approve_and_reject_own_submissions(self):
+        sql(workflow(ids=(1,2), actor=107))
+        pending = sql("CALL sp_marks_approval_pending_for_actor(1,NULL,NULL,107,1,0);").stdout
+        self.assertTrue(pending.startswith("1001\t1\tSUBMITTED"), pending)
+        sql("CALL sp_marks_approval_decide(1001,'APPROVED',NULL,2,107,1,0);")
+        sql(workflow("reject", ids=(2,), actor=107, remarks="Correct the marks"))
+        history = sql("SELECT to_status,action_by FROM marks_approval_history WHERE to_status IN ('APPROVED','REJECTED') ORDER BY mark_id;").stdout.splitlines()
+        self.assertEqual(["APPROVED\t107", "REJECTED\t107"], history)
+
+    def test_hod_cannot_review_marks_they_entered(self):
+        sql(workflow())
+        sql("UPDATE student_marks SET entered_by=103 WHERE mark_id=1;")
+        self.deny_unchanged(workflow("approve", actor=103), 30002)
 
     def test_submitted_and_approved_marks_are_locked(self):
         sql(workflow())

@@ -5,6 +5,7 @@ public interface IPlacementService
     Task<object> Lookups(long userId,long? collegeId,CancellationToken ct);
     Task<object> Dashboard(long userId,long? collegeId,CancellationToken ct);
     Task<List<PlacementDriveDto>> Drives(long userId,long? collegeId,long? companyId,long? academicYearId,string? status,string? search,int page,int pageSize,CancellationToken ct);
+    Task<List<PlacementDriveDto>> FacultyDrives(long userId,long? collegeId,CancellationToken ct);
     Task<PlacementDriveDto> Drive(long userId,long? collegeId,long id,CancellationToken ct);
     Task<PlacementDriveDto> CreateDrive(long userId,long? collegeId,SavePlacementDriveRequest r,CancellationToken ct);
     Task<PlacementDriveDto> UpdateDrive(long userId,long? collegeId,long id,SavePlacementDriveRequest r,CancellationToken ct);
@@ -26,6 +27,7 @@ public interface IPlacementService
     Task<PlacementApplicationDto> SetApplicationStatus(long userId,long? collegeId,long id,PlacementStatusRequest r,CancellationToken ct);
     Task<List<PlacementInterviewDto>> Interviews(long userId,long? collegeId,long applicationId,CancellationToken ct);
     Task<List<PlacementInterviewDto>> InterviewList(long userId,long? collegeId,long? driveId,string? status,DateTime? from,DateTime? to,int page,int pageSize,CancellationToken ct);
+    Task<List<PlacementInterviewDto>> FacultyInterviewList(long userId,long? collegeId,CancellationToken ct);
     Task<PlacementInterviewDto> Interview(long userId,long? collegeId,long id,CancellationToken ct);
     Task<PlacementInterviewDto> CreateInterview(long userId,long? collegeId,long applicationId,SavePlacementInterviewRequest r,CancellationToken ct);
     Task<PlacementInterviewDto> UpdateInterview(long userId,long? collegeId,long id,SavePlacementInterviewRequest r,CancellationToken ct);

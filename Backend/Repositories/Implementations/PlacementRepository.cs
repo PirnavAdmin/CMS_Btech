@@ -36,6 +36,18 @@ public sealed class PlacementRepository : IPlacementRepository
         await tx.CommitAsync(ct);
         return data;
     }
+
+    public async Task<T> RunFacultyReadAsync<T>(long userId,long? requestedCollegeId,Func<PlacementSession,PlacementActor,Task<T>> action,CancellationToken ct)
+    {
+        await using var c=_tenantConnections.CreateConnection();
+        await c.OpenAsync(ct);
+        await using var tx=await c.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct);
+        var s=new PlacementSession(c,tx,ct);
+        var actor=await s.AuthorizeAsync(userId,requestedCollegeId,true);
+        var data=await action(s,actor);
+        await tx.CommitAsync(ct);
+        return data;
+    }
 }
 
 public sealed class PlacementSession
@@ -49,14 +61,14 @@ public sealed class PlacementSession
     private async Task<List<T>> Rows<T>(string sql,object? args=null)=>(await _c.QueryAsync<T>(Cmd(sql,args))).AsList();
     private Task<int> Exec(string sql,object? args=null)=>_c.ExecuteAsync(Cmd(sql,args));
     private Task<long> Scalar(string sql,object? args=null)=>_c.ExecuteScalarAsync<long>(Cmd(sql,args));
-    public async Task<PlacementActor> AuthorizeAsync(long userId,long? requestedCollegeId)
+    public async Task<PlacementActor> AuthorizeAsync(long userId,long? requestedCollegeId,bool facultyRead=false)
     {
         if(userId<=0)throw new PlacementApiException(401,"A valid authenticated user identifier is required.");
         var user=await One<PlacementUser>("SELECT user_id UserId,college_id CollegeId FROM users WHERE user_id=@userId AND status=1 AND deleted_at IS NULL",new{userId});
         if(user is null)throw new PlacementApiException(401,"The authenticated user is inactive or does not exist.");
         var roles=await Rows<string>("SELECT r.role_code FROM user_roles ur JOIN roles r ON r.role_id=ur.role_id WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL AND r.status=1 AND r.deleted_at IS NULL",new{userId});
         bool super=PlacementAccessRules.IsSuperAdmin(roles);
-        if(!PlacementAccessRules.CanManage(roles))
+        if(!PlacementAccessRules.CanManage(roles) && !(facultyRead && roles.Any(r=>string.Equals(r,"FACULTY",StringComparison.OrdinalIgnoreCase))))
             throw new PlacementApiException(403,"Placement staff or administrator access is required.");
         var collegeId=requestedCollegeId ?? user.CollegeId;
         if(collegeId is null or <=0)throw new PlacementApiException(400,"Provide a positive collegeId query parameter.");
@@ -122,6 +134,7 @@ public sealed class PlacementSession
     public Task<List<PlacementApplicationDto>> Applications(long collegeId,long? driveId,long? studentId,string? status,int skip,int size)=>Rows<PlacementApplicationDto>($"SELECT {ApplicationColumns} FROM placement_applications x JOIN placement_drives d ON d.drive_id=x.drive_id WHERE d.college_id=@collegeId AND d.deleted_at IS NULL AND x.deleted_at IS NULL AND (@driveId IS NULL OR x.drive_id=@driveId) AND (@studentId IS NULL OR x.student_id=@studentId) AND (@status IS NULL OR x.application_status=@status) ORDER BY x.applied_at DESC,x.application_id DESC LIMIT @size OFFSET @skip",new{collegeId,driveId,studentId,status,skip,size});
     public Task<List<PlacementInterviewDto>> Interviews(long applicationId)=>Rows<PlacementInterviewDto>($"SELECT {InterviewColumns} FROM placement_interviews x WHERE x.application_id=@applicationId AND x.deleted_at IS NULL ORDER BY x.round_number",new{applicationId});
     public Task<List<PlacementInterviewDto>> InterviewList(long collegeId,long? driveId,string? status,DateTime? from,DateTime? to,int skip,int size)=>Rows<PlacementInterviewDto>($"SELECT {InterviewColumns} FROM placement_interviews x JOIN placement_applications a ON a.application_id=x.application_id JOIN placement_drives d ON d.drive_id=a.drive_id WHERE d.college_id=@collegeId AND d.deleted_at IS NULL AND a.deleted_at IS NULL AND x.deleted_at IS NULL AND (@driveId IS NULL OR d.drive_id=@driveId) AND (@status IS NULL OR x.interview_status=@status) AND (@from IS NULL OR x.scheduled_at>=@from) AND (@to IS NULL OR x.scheduled_at<=@to) ORDER BY x.scheduled_at,x.interview_id LIMIT @size OFFSET @skip",new{collegeId,driveId,status,from,to,skip,size});
+    public Task<List<PlacementInterviewDto>> FacultyInterviewList(long collegeId,long facultyUserId)=>Rows<PlacementInterviewDto>($"SELECT {InterviewColumns} FROM placement_interviews x JOIN placement_applications a ON a.application_id=x.application_id JOIN placement_drives d ON d.drive_id=a.drive_id WHERE d.college_id=@collegeId AND x.interviewer_user_id=@facultyUserId AND d.deleted_at IS NULL AND a.deleted_at IS NULL AND x.deleted_at IS NULL ORDER BY x.scheduled_at,x.interview_id",new{collegeId,facultyUserId});
     public Task<List<PlacementSelectionDto>> Selections(long collegeId,long? driveId,long? studentId,string? status,int skip,int size)=>Rows<PlacementSelectionDto>($"SELECT {SelectionColumns} FROM placement_selections x JOIN placement_applications a ON a.application_id=x.application_id JOIN placement_drives d ON d.drive_id=a.drive_id WHERE d.college_id=@collegeId AND d.deleted_at IS NULL AND a.deleted_at IS NULL AND x.deleted_at IS NULL AND (@driveId IS NULL OR a.drive_id=@driveId) AND (@studentId IS NULL OR a.student_id=@studentId) AND (@status IS NULL OR x.selection_status=@status) ORDER BY x.decision_at DESC,x.selection_id DESC LIMIT @size OFFSET @skip",new{collegeId,driveId,studentId,status,skip,size});
     public Task<PlacementSelectionDto?> ApplicationSelection(long applicationId)=>One<PlacementSelectionDto>($"SELECT {SelectionColumns} FROM placement_selections x WHERE x.application_id=@applicationId AND x.deleted_at IS NULL",new{applicationId});
     public async Task<bool> AlreadyPlaced(long studentId,long? excludedApplicationId=null)=>await Scalar("SELECT COUNT(*) FROM placement_selections s JOIN placement_applications a ON a.application_id=s.application_id WHERE a.student_id=@studentId AND s.selection_status='SELECTED' AND s.offer_status NOT IN ('DECLINED','EXPIRED','REVOKED') AND s.deleted_at IS NULL AND a.deleted_at IS NULL AND (@excludedApplicationId IS NULL OR a.application_id<>@excludedApplicationId)",new{studentId,excludedApplicationId})>0;

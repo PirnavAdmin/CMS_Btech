@@ -121,12 +121,6 @@ const PORTAL_CATALOG_META = {
     category: 'Campus & Coordination',
     description: 'View academic meetings, workshops, and institutional event calendars.',
   },
-  placement: {
-    id: 'placement',
-    name: 'Placement Coordination',
-    category: 'Campus & Coordination',
-    description: 'View placement drives, eligibility lists, and training schedules.',
-  },
 }
 
 const buildPortalList = (entries) =>
@@ -170,7 +164,6 @@ export const FACULTY_PORTAL_MODULES = buildPortalList([
   { id: 'marks', category: 'Faculty Portal — Attendance & Evaluations', name: 'Marks Entry' },
   { id: 'results', category: 'Faculty Portal — Attendance & Evaluations', name: 'Grades & Results' },
   { id: 'meetings_events', category: 'Faculty Portal — Campus & Coordination', name: 'Meetings & Events' },
-  { id: 'placement', category: 'Faculty Portal — Campus & Coordination', name: 'Placement Coordination' },
 ])
 
 export const LIBRARIAN_PORTAL_MODULES = buildPortalList([

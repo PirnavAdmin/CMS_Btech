@@ -4,6 +4,7 @@ import './FilterPanel.css'
 
 export default function FilterPanel({
   children,
+  heading,
   search,
   filters,
   appliedFilters = [],
@@ -56,6 +57,7 @@ export default function FilterPanel({
   return (
     <section className={`filter-disclosure ${open ? 'open' : ''} ${className}`}>
       <div className="filter-disclosure__bar">
+        {heading}
         <div className="filter-disclosure__search">{searchNode}</div>
         {leadingActions}
         {renderActions ? renderActions(filterToggle, clearButton) : <>{filterToggle}{actions}</>}
