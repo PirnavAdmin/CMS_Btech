@@ -92,22 +92,6 @@ public sealed class TeachingFacultySelfController(ITeachingFacultyService servic
     public async Task<IActionResult> Events([FromQuery] long? campusId,[FromQuery] long? academicYearId)
         => ToResponse(await service.Events(campusId, academicYearId));
 
-    [HttpGet("placements")]
-    public async Task<IActionResult> Placements([FromQuery] long? campusId,[FromQuery] long? academicYearId)
-        => ToResponse(await service.Placements(campusId, academicYearId));
-
-    [HttpGet("placement-mentoring")]
-    public async Task<IActionResult> PlacementMentoring([FromQuery] long? campusId,[FromQuery] long? academicYearId)
-        => ToResponse(await service.PlacementMentoring(campusId, academicYearId));
-
-    [HttpPatch("placement-mentoring/{studentId:long}/status")]
-    public async Task<IActionResult> UpdatePlacementMentoringStatus(long studentId,[FromBody] PlacementMentoringStatusRequest request)
-        => ToResponse(await service.UpdatePlacementMentoringStatus(studentId, request.Status));
-
-    [HttpGet("placement-mentoring/export")]
-    public async Task<IActionResult> ExportPlacementMentoring()
-        => ToResponse(await service.ExportPlacementMentoring());
-
     [HttpGet("materials")]
     public async Task<IActionResult> Materials([FromQuery] long? campusId,[FromQuery] long? academicYearId)
         => ToResponse(await service.Materials(campusId, academicYearId));
