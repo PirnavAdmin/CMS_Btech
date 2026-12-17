@@ -45,6 +45,22 @@ test('dashboard normalizes database-style meeting fields and shows scheduled mee
   expect(snapshot.upcomingMeetings).toEqual([expect.objectContaining({ id: '31', title: 'Department Review', time: '10:30 – 11:15', venue: 'Board Room' })])
 })
 
+test('faculty dashboard fetches an allocated room when the schedule response omits it', async () => {
+  profileApi.getProfile.mockResolvedValue({ fullName: 'Faculty member' })
+  authenticatedRequest.mockImplementation(async url => {
+    if (url.includes('/dashboard?')) return { data: { myStudents: 1, academicYear: '2026-27' } }
+    if (url.includes('/exam-schedules?')) return { data: [{ id: 45, examName: 'Mid Term', date: '2999-01-01', startTime: '09:00', endTime: '12:00' }] }
+    if (url.includes('/exam-schedules/hall-allocations?')) return { data: [{ exam_schedule_id: 45, classroom_name: 'Engineering Block · Room 204', classroom_code: 'EB-204', status: 1 }] }
+    return { data: [] }
+  })
+
+  const snapshot = await createLiveFacultyService({ collegeId: 7, academicYearId: 4 }).getDashboardSnapshot()
+
+  expect(authenticatedRequest).toHaveBeenCalledWith('/api/v1/teaching-faculty/me/exam-schedules?collegeId=7&academicYearId=4', { method: 'GET' })
+  expect(authenticatedRequest).toHaveBeenCalledWith('/api/v1/exam-schedules/hall-allocations?examScheduleId=45', { method: 'GET' })
+  expect(snapshot.upcomingExams).toEqual([expect.objectContaining({ id: '45', room: 'Engineering Block · Room 204' })])
+})
+
 test('material upload sends the actual file and section IDs as multipart data', async () => {
   authenticatedRequest.mockResolvedValue({ data: { id: '22' } })
   const file = new File(['content'], 'notes.pdf')

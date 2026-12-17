@@ -18,6 +18,21 @@ const dateValue = value => {
 }
 const displayDate = value => value ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(value)) : 'Date to be announced'
 const byId = rows => [...new Map(rows.map(row => [row.id, row])).values()]
+const examRoomName = row => {
+  const room = [row.room, row.roomName, row.room_name, row.classroomName, row.classroom_name,
+    row.classroomCode, row.classroom_code, row.venue, row.classroom]
+    .find(value => value !== undefined && value !== null && value !== '')
+  if (Array.isArray(room)) {
+    const names = room.map(value => typeof value === 'object'
+      ? value.classroomName || value.classroom_name || value.roomName || value.room_name || value.classroomCode || value.classroom_code || value.roomCode || value.name
+      : value).filter(Boolean)
+    return names.join(', ') || 'Room to be announced'
+  }
+  if (room && typeof room === 'object') {
+    return room.classroomName || room.classroom_name || room.roomName || room.room_name || room.classroomCode || room.classroom_code || room.roomCode || room.name || 'Room to be announced'
+  }
+  return String(room || 'Room to be announced')
+}
 const timeMinutes = value => {
   const match = String(value || '').match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i)
   if (!match) return null
@@ -240,14 +255,32 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
       if (!summary) throw new Error('Faculty dashboard data is unavailable.')
       const today = todayDate()
       const examNames = new Map(examsResult.exams.map(row => [asId(row.id), row.name || row.examName || 'Examination']))
-      const upcomingExams = examsResult.schedule
+      const upcomingSchedules = examsResult.schedule
         .map(row => {
           const date = dateValue(row.examDate || row.scheduledDate || row.date || row.startDate)
-          return { ...row, date, id: asId(row.id ?? row.examScheduleId ?? row.scheduleId), subjectName: row.subjectName || row.examName || examNames.get(asId(row.examId)) || 'Examination', time: row.time || [row.startTime, row.endTime].filter(Boolean).join(' – ') || 'Time to be announced', room: row.room || row.roomName || row.venue || 'Room to be announced' }
+          return { ...row, date, id: asId(row.id ?? row.examScheduleId ?? row.exam_schedule_id ?? row.scheduleId ?? row.schedule_id), subjectName: row.subjectName || row.subject_name || row.examName || row.exam_name || examNames.get(asId(row.examId ?? row.exam_id)) || 'Examination', time: row.time || [row.startTime || row.start_time, row.endTime || row.end_time].filter(Boolean).join(' – ') || 'Time to be announced', room: examRoomName(row) }
         })
         .filter(row => row.date >= today && !/draft|cancel|unpublished/i.test(String(row.status || row.publicationStatus || '')))
         .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3)
-        .map(row => ({ ...row, date: displayDate(row.date) }))
+      const upcomingExams = await Promise.all(upcomingSchedules.map(async row => {
+        if (row.room === 'Room to be announced' && row.id) {
+          try {
+            const query = new URLSearchParams({ examScheduleId: row.id })
+            const response = await authenticatedRequest(`${API_BASE_URL}/api/v1/exam-schedules/hall-allocations?${query}`, { method: 'GET' })
+            const allocations = response?.data?.data ?? response?.data
+            if (Array.isArray(allocations)) {
+              const names = [...new Set(allocations
+                .filter(allocation => ![false, 0, '0', 'Inactive', 'INACTIVE'].includes(allocation.status))
+                .map(examRoomName)
+                .filter(name => name !== 'Room to be announced'))]
+              if (names.length) row.room = names.join(', ')
+            }
+          } catch {
+            // The schedule remains visible; its room label stays in the fallback state.
+          }
+        }
+        return { ...row, date: displayDate(row.date) }
+      }))
       const upcomingMeetings = meetingsResult.meetings
         .map(row => {
           const date = dateValue(row.date || row.startAt || row.start_at || row.meetingDate || row.meeting_date || row.scheduledAt)
