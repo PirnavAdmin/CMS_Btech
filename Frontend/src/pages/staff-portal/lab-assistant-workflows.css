@@ -39,7 +39,7 @@
 .la-weekly-sessions .la-records-header h2{font-size:14px}
 .la-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-top:1px solid var(--border);color:var(--text-secondary);font-size:10px}
 .la-pagination>div{display:flex;gap:6px}.la-pagination button{padding:6px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-primary);font:inherit;cursor:pointer}.la-pagination button:disabled{opacity:.45;cursor:not-allowed}
-.la-practical-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:min-content;align-content:start;align-items:start;gap:var(--staff-card-gap, 12px)}
+.la-practical-list{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:min-content;align-content:start;align-items:start;gap:var(--staff-card-gap, 12px)}
 .la-practical{display:grid;align-self:start;align-content:start;height:fit-content;gap:10px;padding:14px}
 .la-practical > .la-button{justify-self:start}
 .la-practical>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
