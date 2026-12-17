@@ -256,6 +256,7 @@ export const API_ENDPOINTS = Object.freeze({
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
     payslips: endpoint('/api/v1/faculty-payroll/payslips'),
+    process: id => endpoint('/api/v1/faculty-payroll/' + id + '/process'),
     hold: id => endpoint('/api/v1/faculty-payroll/' + id + '/hold'),
     export: endpoint('/api/v1/faculty-payroll/export'),
   }),
@@ -2311,6 +2312,7 @@ export const facultyPayrollApi = {
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
   getPayslips: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.payslips, params))),
+  approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
   hold: async (id, reason) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason }),
   export: async params => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params)),
 }

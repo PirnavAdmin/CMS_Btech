@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as renderReact, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import PayrollWorkspace, { payslipReleased } from '../pages/faculty/PayrollWorkspace'
 import { facultyPayrollApi } from '../api/apiEndpoints'
 const scope=vi.hoisted(()=>({selectedCollegeId:'7',activeDepartments:[{id:2,name:'Chemistry'}],scopeRecords:rows=>rows.filter(row=>row.collegeId===7)}))
@@ -10,9 +11,51 @@ vi.mock('../services/facultyService',()=>({default:{list:async()=>[
   { id: 9, collegeId: 7, facultyCode: 'FAC009' }, { id: 10, collegeId: 8, facultyCode: 'FAC010' },
   { id: 11, collegeId: 7, facultyCode: 'FAC011' }, { id: 12, collegeId: 7, facultyCode: 'FAC012' },
 ]}}))
-vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
+vi.mock('../api/apiEndpoints',()=>({facultyPayrollApi:{getAll:vi.fn(),getSalaryRecords:vi.fn(),createSalary:vi.fn(),getPayslips:vi.fn(),approve:vi.fn(),hold:vi.fn(),export:vi.fn()}}))
+const render = element => renderReact(<MemoryRouter initialEntries={['/faculty/payroll']}><Routes>
+  <Route path="/faculty/payroll" element={element} />
+  <Route path="/faculty" element={<h1>Faculty Directory</h1>} />
+</Routes></MemoryRouter>)
 beforeEach(()=>{vi.clearAllMocks();facultyPayrollApi.getAll.mockResolvedValue([{id:9,payrollId:21,employeeId:'FAC009',fullName:'Faculty One',grossSalary:null,netSalary:null,status:'Draft'},{id:10,payrollId:22,employeeId:'FAC010',fullName:'Other College',netSalary:50000}])})
 afterEach(cleanup)
+test('draft approval sends the payroll revision and navigates after confirmation', async () => {
+  let approve
+  facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft', revisionNo: 3 }])
+  facultyPayrollApi.approve.mockReturnValueOnce(new Promise(resolve => { approve = resolve }))
+  render(<PayrollWorkspace />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+  expect(facultyPayrollApi.approve).toHaveBeenCalledExactlyOnceWith(21, 3)
+  expect(screen.getByRole('button', { name: 'Approving…' }).disabled).toBe(true)
+  expect(screen.queryByRole('heading', { name: 'Faculty Directory' })).toBeNull()
+  await act(async () => { approve({ payrollId: 21, status: 'Processed', revisionNo: 4 }) })
+  expect(screen.getByRole('heading', { name: 'Faculty Directory' })).toBeTruthy()
+})
+
+test('approval errors keep the payroll directory visible and a refresh uses the new revision', async () => {
+  facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft', revisionNo: 3 }])
+    .mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Processed', revisionNo: 4 }])
+  facultyPayrollApi.approve.mockRejectedValueOnce(new Error('Payroll revision conflict'))
+  render(<PayrollWorkspace />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Payroll revision conflict')
+  expect(screen.getByRole('heading', { name: 'Faculty Payroll' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh payroll' }))
+  await screen.findByText('Faculty One')
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  expect(facultyPayrollApi.approve).toHaveBeenCalledTimes(1)
+})
+
+test('payroll details group salary amounts and distinguish missing attendance totals', async () => {
+  facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', department: 'Chemistry', status: 'Draft', grossSalary: 10000, deductions: 0, netSalary: 10000 }])
+  render(<PayrollWorkspace />)
+  fireEvent.click(await screen.findByRole('button', { name: 'View payroll' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Payroll details' }))
+  expect(dialog.getByRole('heading', { name: 'Salary breakdown' })).toBeTruthy()
+  expect(dialog.getByText('₹0.00')).toBeTruthy()
+  expect(dialog.getByText('Attendance totals are unavailable for this record.')).toBeTruthy()
+  expect(dialog.getByRole('button', { name: /Print/ })).toBeTruthy()
+})
+
 test('creates a salary record for the selected college and month and refreshes the directory', async () => {
   facultyPayrollApi.getSalaryRecords.mockResolvedValueOnce([]).mockResolvedValue([
     { payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft' },
