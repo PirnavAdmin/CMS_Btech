@@ -65,7 +65,10 @@ export class AuthRequestError extends Error {
 export const API_ENDPOINTS = Object.freeze({
   demoRequests: Object.freeze({
     list: endpoint('/api/v1/demo-requests'),
+    status: id => endpoint(`/api/v1/demo-requests/${id}/status`),
+    schedule: id => endpoint(`/api/v1/demo-requests/${id}/schedule`),
   }),
+  publicLanding: endpoint('/api/v1/public/landing'),
   subscriptions: Object.freeze({
     list: endpoint('/api/v1/subscriptions'),
     create: endpoint('/api/v1/subscriptions'),
@@ -256,6 +259,7 @@ export const API_ENDPOINTS = Object.freeze({
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
     payslips: endpoint('/api/v1/faculty-payroll/payslips'),
+    mySummary: endpoint('/api/v1/faculty-payroll/my-summary'),
     process: id => endpoint('/api/v1/faculty-payroll/' + id + '/process'),
     confirmPayment: id => endpoint('/api/v1/faculty-payroll/' + id + '/confirm-payment'),
     hold: id => endpoint('/api/v1/faculty-payroll/' + id + '/hold'),
@@ -691,6 +695,15 @@ export const userDirectoryApi = {
   exportCsv: params => screenExportsApi.download('users', { Format: 'csv', ...params }),
 }
 
+export const publicLandingApi = {
+  get: async () => {
+    const response = await fetch(API_ENDPOINTS.publicLanding, { headers: { Accept: 'application/json' } })
+    if (!response.ok) return null
+    const payload = await response.json().catch(() => null)
+    return payload?.data || null
+  },
+}
+
 export const demoRequestsApi = {
   getRecipient: async () => (await request(endpoint('/api/v1/demo-requests/recipient')))?.data?.email ?? '',
   saveRecipient: async email => (await request(endpoint('/api/v1/demo-requests/recipient'), {
@@ -703,6 +716,12 @@ export const demoRequestsApi = {
     if (!rows) throw new Error('The demo request list returned an unexpected response.')
     return rows
   },
+  updateStatus: async (id, payload) => (await request(API_ENDPOINTS.demoRequests.status(id), {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }))?.data,
+  schedule: async (id, payload) => (await request(API_ENDPOINTS.demoRequests.schedule(id), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }))?.data,
 }
 
 export const subscriptionsApi = {
@@ -2315,6 +2334,7 @@ export const facultyPayrollApi = {
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
   getPayslips: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.payslips, params))),
+  getMySummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.mySummary, params))),
   approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
   confirmPayment: async (id, revisionNo, paymentReference) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPayment(requiredId(id, 'Payroll ID')), 'POST', { revisionNo, paymentReference })),
   hold: async (id, reason) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason }),

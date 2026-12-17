@@ -1,4 +1,4 @@
-import { studentFeeAccounts, semesterFeeGroups, sumFeeRows, feePrincipalBalance } from '../../utils/studentFeeAccounts'
+import { studentFeeAccounts, semesterFeeGroups, sumFeeRows, feeNumber, feePrincipalBalance } from '../../utils/studentFeeAccounts'
 import { calculateCourseBatch } from '../../utils/courseDuration'
 import { calculateCompletion, completionSchemas } from '../../utils/recordCompletion'
 import { CompletionIndicator, CompletionSummary, ResumeSetupAction } from '../../components/RecordCompletion'
@@ -5151,12 +5151,42 @@ export const FeeManagementModule = (() => {
   // OFFICIAL ERP STUDENT FEE RECEIPT MODAL
   // ==========================================================================
   function StudentReceiptModal({ receipt, student, academic, onClose }) {
-    if (!hasOfficialFeeReceipt(receipt)) return <FeeDialog title="Payment acknowledged" close={onClose}><p>An official receipt was not returned. Check payment history for the receipt.</p></FeeDialog>;
-    const collegeName = academic?.collegeName || academic?.currentCollege?.name || "College unavailable";
+    const official = hasOfficialFeeReceipt(receipt);
+    const collegeId = receipt?.collegeId ?? academic?.selectedCollegeId;
+    const studentId = Number(receipt?.studentId);
+    const selectedCollege = academic?.selectedCollege ?? academic?.currentCollege;
+    const receiptCollege = String(collegeId) === String(academic?.selectedCollegeId)
+      ? selectedCollege
+      : academic?.colleges?.find(college => String(college.id ?? college.collegeId) === String(collegeId));
+    const collegeName = receipt?.collegeName || receiptCollege?.collegeName || receiptCollege?.name || "College unavailable";
+    const savedBalance = feeNumber(receipt?.balanceAmount) ?? feeNumber(receipt?.remainingBalance);
+    const needsBalance = official && savedBalance === null && Number.isSafeInteger(studentId) && studentId > 0 &&
+      Boolean(collegeId) && String(collegeId) === String(academic?.selectedCollegeId);
+    const [balanceLookup, setBalanceLookup] = useState(null);
+    const [balanceAttempt, setBalanceAttempt] = useState(0);
+    const lookupKey = JSON.stringify([collegeId, studentId, receipt?.receiptId, receipt?.receiptNumber, balanceAttempt]);
+
+    useEffect(() => {
+      if (!needsBalance) return undefined;
+      let active = true;
+      feeCollectionApi.allPending({ studentId, collegeId }).then(rows => {
+        if (!active) return;
+        const valid = Array.isArray(rows) && rows.every(row => Number(row.studentId) === studentId &&
+          (row.collegeId == null || String(row.collegeId) === String(collegeId)));
+        // The pending register returns only positive balances, so a successful empty result is zero.
+        const balance = valid ? (rows.length ? sumFeeRows(rows, 'balanceAmount') : 0) : null;
+        setBalanceLookup({ key: lookupKey, balance });
+      }).catch(() => { if (active) setBalanceLookup({ key: lookupKey, balance: null }); });
+      return () => { active = false; };
+    }, [needsBalance, lookupKey, studentId, collegeId]);
+
+    if (!official) return <FeeDialog title="Payment acknowledged" close={onClose}><p>An official receipt was not returned. Check payment history for the receipt.</p></FeeDialog>;
     const amountVal = receipt?.totalAmount ?? receipt?.feeAmount;
-    const balanceVal = receipt?.balanceAmount ?? receipt?.remainingBalance;
+    const balanceLoading = needsBalance && balanceLookup?.key !== lookupKey;
+    const balanceVal = savedBalance ?? (balanceLookup?.key === lookupKey ? balanceLookup.balance : null);
+    const balanceName = savedBalance === null ? 'Current Remaining Fee' : 'Remaining Fee';
     const amountLabel = feeAmountReported(amountVal) ? feeMoney(amountVal) : "Unavailable";
-    const balanceLabel = feeAmountReported(balanceVal) ? feeMoney(balanceVal) : "Unavailable";
+    const balanceLabel = balanceLoading ? 'Loading…' : balanceVal === null ? 'Unavailable' : feeMoney(balanceVal);
     const amountWords = feeAmountReported(amountVal) ? inrWords(Number(amountVal)) : "Unavailable";
     const receiptNum = receipt?.receiptNumber || ('ID ' + receipt.receiptId);
     const dateStr = receipt?.issuedAt || receipt?.paymentDate || 'Not provided';
@@ -5174,12 +5204,12 @@ export const FeeManagementModule = (() => {
           ["Transaction Ref", receipt?.transactionReference || "—"],
           ["Amount Paid", amountLabel],
           ["Amount in Words", amountWords],
-          ["Remaining Balance", balanceLabel],
+          [balanceName, balanceLabel],
           ["Collected By", receipt?.issuedByName || "Unavailable"],
         ];
         printSingleRecord({
           title: `Fee Receipt - ${receiptNum}`,
-          sections: [{ title: "Receipt Details", rows }],
+          sections: [{ title: collegeName, rows }],
           receipt: true,
         });
       } catch {
@@ -5188,19 +5218,16 @@ export const FeeManagementModule = (() => {
     };
 
     return (
-      <FeeDialog
+      <SharedFeeDialog
         title={`Receipt Preview — ${receiptNum}`}
-        close={onClose}
-        wide
-        footer={
-          <>
-            <button type="button" className="erp-btn erp-btn--secondary" onClick={onClose}>
-              Close
-            </button>
-            <button type="button" className="erp-btn erp-btn--primary" disabled={!canPrintFeeReceipt(receipt)} onClick={handlePrint}>
-              <FiPrinter /> Print Receipt
-            </button>
-          </>
+        onClose={onClose}
+        showExport={false}
+        maxWidth="760px"
+        className="fm-receipt-preview-dialog"
+        footerActions={
+          <button type="button" className="erp-btn erp-btn--primary" disabled={balanceLoading || !canPrintFeeReceipt(receipt)} onClick={handlePrint}>
+            <FiPrinter aria-hidden="true" /> Print Receipt
+          </button>
         }
       >
         <div className="fm-receipt-wrap">
@@ -5283,8 +5310,9 @@ export const FeeManagementModule = (() => {
                 <strong>{receipt?.paymentMode || "Unavailable"}</strong>
               </div>
               <div className="fm-collect-calc-item">
-                <span>Remaining Balance</span>
-                <strong style={{ color: balanceVal > 0 ? "#b45309" : "#059669" }}>{balanceLabel}</strong>
+                <span>{balanceName}</span>
+                <strong aria-live="polite" style={{ color: balanceVal === null ? undefined : balanceVal > 0 ? "#b45309" : "#059669" }}>{balanceLabel}</strong>
+                {needsBalance && !balanceLoading && balanceVal === null && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setBalanceAttempt(value => value + 1)}>Retry balance</button>}
               </div>
             </div>
 
@@ -5300,7 +5328,7 @@ export const FeeManagementModule = (() => {
             </div>
           </div>
         </div>
-      </FeeDialog>
+      </SharedFeeDialog>
     );
   }
 
@@ -6931,6 +6959,7 @@ export const FeeManagementModule = (() => {
               path={path}
               element={
                 <StudentFees
+                  key={academic.selectedCollegeId}
                   view={view}
                   academic={academic}
                   ledgers={ledgers}
@@ -6948,6 +6977,7 @@ export const FeeManagementModule = (() => {
               path="accounts/:studentId"
               element={
                 <StudentFeeDetails
+                  key={academic.selectedCollegeId}
                   academic={academic}
                   state={state}
                   ledgers={ledgers}
@@ -6959,6 +6989,7 @@ export const FeeManagementModule = (() => {
               path="ledger/:assignmentId"
               element={
                 <StudentFeeDetails
+                  key={academic.selectedCollegeId}
                   academic={academic}
                   state={state}
                   ledgers={ledgers}
