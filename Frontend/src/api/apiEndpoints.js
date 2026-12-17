@@ -1,4 +1,4 @@
-﻿import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
+import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
@@ -26,7 +26,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://flash-aluminium-cal-smooth.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://gossip-blatancy-engulf.ngrok-free.dev'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -256,6 +256,8 @@ export const API_ENDPOINTS = Object.freeze({
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
     payslips: endpoint('/api/v1/faculty-payroll/payslips'),
+    process: id => endpoint('/api/v1/faculty-payroll/' + id + '/process'),
+    confirmPayment: id => endpoint('/api/v1/faculty-payroll/' + id + '/confirm-payment'),
     hold: id => endpoint('/api/v1/faculty-payroll/' + id + '/hold'),
     export: endpoint('/api/v1/faculty-payroll/export'),
   }),
@@ -812,7 +814,7 @@ export async function login({ identifier, password, rememberMe = false }) {
     })
   } catch {
     notifyApiUnavailable()
-    throw new AuthRequestError('Weâ€™re having trouble signing you in right now. Please try again shortly.')
+    throw new AuthRequestError('We’re having trouble signing you in right now. Please try again shortly.')
   }
   const body = await readBody(response)
   authResponseDiagnostic('login response', response, body)
@@ -822,11 +824,11 @@ export async function login({ identifier, password, rememberMe = false }) {
       ? 'The email, mobile number, or password is incorrect.'
       : response.status === 429
         ? 'Too many sign-in attempts. Please wait a moment and try again.'
-        : 'We couldnâ€™t sign you in right now. Please try again.'
+        : 'We couldn’t sign you in right now. Please try again.'
     throw new AuthRequestError(message, response.status || 400)
   }
   const data = body?.data
-  if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldnâ€™t complete sign in. Please try again.')
+  if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldn’t complete sign in. Please try again.')
 
   const session = normalizeLoginSession(body)
   const claims = decodeAccessClaims(session.accessToken)
@@ -861,23 +863,26 @@ const normalizeProfile = (source) => {
     lastLoginAt,
     createdAt: data.createdAt ?? data.CreatedAt ?? '', updatedAt: data.updatedAt ?? data.UpdatedAt ?? '',
     status: data.status ?? (data.accountStatus === 1 || data.accountStatus === undefined ? 'Active' : 'Inactive'), academicStatus: data.status ?? '',
-    accountStatus: data.accountStatus ?? 1, collegeId: data.collegeId ?? '', mustChangePassword: Boolean(data.mustChangePassword), profileCompleted: data.profileCompleted !== false,
+    accountStatus: data.accountStatus ?? 1, collegeId: data.collegeId ?? '', mustChangePassword: Boolean(data.mustChangePassword),
     registrationNumber: data.registrationNumber ?? application.registrationNumber ?? application.number ?? '', admissionNumber: data.admissionNumber ?? application.admissionNumber ?? '', admissionDate: data.admissionDate ?? data.AdmissionDate ?? application.admissionDate ?? application.AdmissionDate ?? '',
     rollNumber: data.rollNumber ?? academic.rollNumber ?? '', course: data.course ?? data.courseName ?? academic.course ?? '', branch: data.branch ?? data.branchName ?? academic.branch ?? '',
     academicYear: data.academicYear ?? data.academicYearName ?? academic.academicYear ?? '', semester: data.semester ?? data.semesterName ?? academic.semester ?? '', section: data.section ?? data.sectionName ?? academic.section ?? '', batch: data.batch ?? academic.batch ?? '',
   }
 }
 
+const profileCompletion = response => [response?.data?.profileCompleted, response?.data?.isProfileCompleted, response?.profileCompleted]
+  .find(value => typeof value === 'boolean')
+
 export const profileApi = {
   getProfile: async () => {
     const response = await request(API_ENDPOINTS.profile.get)
-    if (!response?.data) throw new Error('We couldnâ€™t load your profile right now. Please try again.')
+    if (!response?.data) throw new Error('We couldn’t load your profile right now. Please try again.')
     const profile = normalizeProfile(response.data)
     if (profile.profileImagePath) {
       try { const key = studentPhotoCacheKey(); if (key) localStorage.setItem(key, profile.profileImagePath) }
       catch { /* Continue using the server response when storage is unavailable. */ }
     }
-    return { ...profile, profileImagePath: profile.profileImagePath || cachedStudentPhoto(), profileCompleted: response.data.profileCompleted ?? response.data.isProfileCompleted }
+    return { ...profile, profileImagePath: profile.profileImagePath || cachedStudentPhoto(), profileCompleted: profileCompletion(response) }
   },
   updateProfile: async (profile, { clearBlankAddresses = false } = {}) => {
     const addressValue = (value) => String(value || '').trim() || (clearBlankAddresses ? '' : null)
@@ -921,8 +926,7 @@ export const profileApi = {
         aboutMe: String(profile.bio || profile.aboutMe || '').trim() || null,
       }),
     })
-    const data = response?.data || {}
-    return { ...normalizeProfile(data), profileCompleted: data.profileCompleted ?? data.isProfileCompleted }
+    return { ...normalizeProfile(response?.data), profileCompleted: profileCompletion(response) }
   },
   uploadPhoto: async file => {
     const form = new FormData()
@@ -2311,6 +2315,8 @@ export const facultyPayrollApi = {
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
   getPayslips: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.payslips, params))),
+  approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
+  confirmPayment: async (id, revisionNo, paymentReference) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPayment(requiredId(id, 'Payroll ID')), 'POST', { revisionNo, paymentReference })),
   hold: async (id, reason) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason }),
   export: async params => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params)),
 }

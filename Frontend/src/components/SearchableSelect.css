@@ -64,22 +64,21 @@
 }
 
 .searchable-select__search .search-icon {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
+  flex-shrink: 0;
   pointer-events: none;
   color: var(--ss-text-muted);
 }
 
 .searchable-select__search input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   border: none;
   outline: none;
   background: transparent;
   color: var(--ss-text);
   font: inherit;
-  padding-left: 32px; /* space for icon */
+  padding: 0;
 }
 
 .searchable-select__search input::placeholder {

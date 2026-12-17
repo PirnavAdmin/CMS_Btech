@@ -87,8 +87,8 @@ function PlacementContent({ academic }) {
       (!filters.branchId || String(row.branchId) === filters.branchId || row.eligibleBranches?.some(id => String(id) === filters.branchId)) &&
       (!filters.date || placementLocalInput(rowDate).slice(0, 10) === filters.date) && (!filters.round || row.roundName === filters.round) &&
       (!filters.batch || String(row.batch ?? '') === filters.batch) && (!filters.eligibility || row.eligibilityStatus === filters.eligibility) &&
-      (!filters.status || String(tab === 'offers' ? row.offerStatus : row.status) === filters.status) &&
-      (!filters.placementStatus || String(row.placementStatus) === filters.placementStatus)
+      (!filters.status || status(tab === 'offers' ? row.offerStatus : row.status) === status(filters.status)) &&
+      (!filters.placementStatus || status(row.placementStatus) === status(filters.placementStatus))
   })
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pages)
@@ -349,6 +349,7 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       employmentType: type === 'drive' && !old ? (row.employmentType || 'FULL_TIME') : row.employmentType,
       driveType: type === 'drive' && !old ? (row.driveType || 'ON_CAMPUS') : row.driveType,
       currencyCode: type === 'drive' && !old ? (row.currencyCode || 'INR') : row.currencyCode,
+      status: type === 'company' && !old ? (row.status || 'Active') : row.status,
       selectionStatus: type === 'offer' && !old ? (row.selectionStatus || 'SELECTED') : row.selectionStatus,
       roundNumber: type === 'interview' && !old && !row.roundNumber && initApp ? String((initRounds.length ? Math.max(...initRounds) : 0) + 1) : row.roundNumber,
       venue: type === 'interview' && !old && !row.venue && initDrive?.venue ? initDrive.venue : row.venue,
@@ -408,7 +409,7 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       {field('hq', 'Address')}{choice('status', 'Status *', ['Active', 'Inactive'], { required: true })}
     </>}
     {type === 'drive' && <>
-      <div className="placement-company-field">{choice('companyId', 'Company *', data.companies.filter(row => row.status !== 'Inactive' || String(row.id) === String(form.companyId)).map(row => ({ value: row.id, label: row.name })), { required: true, searchable: true, hideSearch: true, hidePlaceholder: true })}
+      <div className="placement-company-field">{choice('companyId', 'Company *', data.companies.filter(row => row.status !== 'Inactive' || String(row.id) === String(form.companyId)).map(row => ({ value: row.id, label: row.name })), { required: true, searchable: true, hidePlaceholder: true })}
         {onAddCompany && <button type="button" onClick={() => onAddCompany(form)}>Add Company</button>}
       </div>
       {field('title', 'Drive Title *', { required: true, maxLength: 200 })}
@@ -426,8 +427,8 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       <p className="placement-hint placement-full">{old ? 'Manage course, branch and academic criteria in Eligibility rules.' : 'The drive is saved as a draft. Configure eligibility rules next.'}</p>
     </>}
     {type === 'application' && <>
-      {choice('driveId', 'Drive *', [...data.drives].sort((a, b) => Number(b.driveStatus === 'REGISTRATION_OPEN') - Number(a.driveStatus === 'REGISTRATION_OPEN')).map(row => ({ value: row.id, label: `${row.title} · ${row.company || row.companyId} (${row.status || label(row.driveStatus)})` })), { required: true, disabled: Boolean(old), searchable: true, hideSearch: true })}
-      {choice('studentId', 'Student *', data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` })), { required: true, disabled: Boolean(old), searchable: true, hideSearch: true })}
+      {choice('driveId', 'Drive *', [...data.drives].sort((a, b) => Number(b.driveStatus === 'REGISTRATION_OPEN') - Number(a.driveStatus === 'REGISTRATION_OPEN')).map(row => ({ value: row.id, label: `${row.title} · ${row.company || row.companyId} (${row.status || label(row.driveStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
+      {choice('studentId', 'Student *', data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` })), { required: true, disabled: Boolean(old), searchable: true })}
       <section className="placement-application-summary placement-full" aria-label="Application details">
         <div className="placement-application-summary__heading"><h3>Application details</h3><p>Details are filled from the selected student and drive.</p></div>
         <dl className="placement-details">
@@ -449,23 +450,29 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       {field('remarks', 'Remarks', { maxLength: 2000, placeholder: 'Optional recruiter / TPO notes' })}
       <label className="placement-full">Cover Letter<textarea rows={3} maxLength={10000} placeholder="Optional applicant cover letter..." value={form.coverLetter || ''} onChange={event => setForm(current => ({ ...current, coverLetter: event.target.value }))} /></label>
     </>}
-    {type === 'interview' && <>
-      {choice('applicationId', 'Application *', data.applications.filter(row => !finalApplication(row) || row.id === form.applicationId).map(row => ({ value: row.id, label: `${row.studentName || row.studentId} · ${row.role} · ${row.companyName || row.companyId} (${label(row.applicationStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
+    {type === 'interview' && (() => {
+      const interviewApps = data.applications.filter(row => !finalApplication(row) || row.id === form.applicationId)
+      return <>
+      {choice('applicationId', 'Application *', interviewApps.map(row => ({ value: row.id, label: `${row.studentName || row.studentId} · ${row.role} · ${row.companyName || row.companyId} (${label(row.applicationStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
       {field('roundNumber', 'Round Number *', { type: 'number', min: 1, step: 1, required: true, disabled: Boolean(old) })}
       {field('roundName', 'Round Name *', { required: true, maxLength: 150 })}{choice('interviewRoundType', 'Round Type *', ['APTITUDE', 'CODING', 'GROUP_DISCUSSION', 'TECHNICAL', 'HR', 'MANAGERIAL', 'OTHER'], { required: true })}
       {field('scheduledAt', 'Date & Time *', { type: 'datetime-local', required: true, fallbackDate: interviewDrive ? placementLocalInput(interviewDrive.driveStartAt) : '', presets: [{ label: '09:30 AM', time: '09:30', days: 1 }, { label: '11:00 AM', time: '11:00', days: 1 }, { label: '02:00 PM', time: '14:00', days: 1 }, { label: '04:00 PM', time: '16:00', days: 1 }], hint: interviewDrive ? `Drive window: ${placementDateLabel(interviewDrive.driveStartAt)}${interviewDrive.driveEndAt ? ` to ${placementDateLabel(interviewDrive.driveEndAt)}` : ''}` : '' })}{choice('interviewMode', 'Interview Mode *', ['ONLINE', 'OFFLINE', 'TELEPHONE'], { required: true })}
-      {field('venue', 'Venue', { required: form.interviewMode === 'OFFLINE', maxLength: 250 })}{field('meetingUrl', 'Meeting URL', { type: 'url', required: form.interviewMode === 'ONLINE' })}
+      {field('venue', 'Venue', { required: form.interviewMode === 'OFFLINE', maxLength: 250, placeholder: form.interviewMode === 'OFFLINE' ? 'Required for Offline interviews' : 'Optional' })}{field('meetingUrl', 'Meeting URL', { type: 'url', required: form.interviewMode === 'ONLINE', placeholder: form.interviewMode === 'ONLINE' ? 'Required for Online interviews' : 'Optional' })}
       {field('interviewerName', 'Interviewer', { maxLength: 150 })}
+      {!interviewApps.length && <p className="placement-hint placement-full">No active applications available yet. Submit an eligible student application in the Applications tab first.</p>}
       {selectedApplication && <p className="placement-hint placement-full">{selectedApplication.studentName} · {selectedApplication.role} · {selectedApplication.status}</p>}
-    </>}
-    {type === 'offer' && <>
-      {choice('applicationId', 'Application *', data.applications.filter(row => !finalApplication(row)).map(row => ({ value: row.id, label: `${row.studentName || row.studentId} · ${row.companyName || row.companyId} · ${row.role} (${label(row.applicationStatus)})` })), { required: true, searchable: true })}
+    </>})()}
+    {type === 'offer' && (() => {
+      const offerApps = data.applications.filter(row => !finalApplication(row))
+      return <>
+      {choice('applicationId', 'Application *', offerApps.map(row => ({ value: row.id, label: `${row.studentName || row.studentId} · ${row.companyName || row.companyId} · ${row.role} (${label(row.applicationStatus)})` })), { required: true, searchable: true })}
       {choice('selectionStatus', 'Selection Decision *', ['SELECTED', 'REJECTED', 'ON_HOLD'], { required: true })}
-      {field('role', 'Offered Job Title', { required: form.selectionStatus === 'SELECTED', maxLength: 150 })}{field('offeredCtc', 'Offered Annual CTC (₹)', { type: 'number', min: 0, step: '.01', hint: placementLpaHint(form.offeredCtc) })}
+      {field('role', form.selectionStatus === 'SELECTED' ? 'Offered Job Title *' : 'Offered Job Title', { required: form.selectionStatus === 'SELECTED', maxLength: 150 })}{field('offeredCtc', 'Offered Annual CTC (₹)', { type: 'number', min: 0, step: '.01', hint: placementLpaHint(form.offeredCtc) })}
       {field('monthlyStipend', 'Monthly Stipend (₹)', { type: 'number', min: 0, step: '.01' })}{field('location', 'Job Location', { maxLength: 250 })}
-      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local' })}{field('remarks', 'Remarks', { maxLength: 2000 })}
+      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local', presets: [{ label: '09:30 AM', time: '09:30', days: 7 }, { label: '10:00 AM', time: '10:00', days: 7 }] })}{field('remarks', 'Remarks', { maxLength: 2000 })}
+      {!offerApps.length && <p className="placement-hint placement-full">No pending applications available yet. Submit an eligible student application and complete interview rounds first.</p>}
       {selectedApplication && <p className="placement-hint placement-full">{canFinalizeSelection(selectedApplication, data.interviews) ? 'All interview rounds are completed and passed — ready to record selection.' : `Current status is ${label(selectedApplication.applicationStatus)}. Marking Selected requires at least one completed and passed interview round.`}</p>}
-    </>}
+    </>})()}
   </PlacementForm>
 }
 
@@ -740,8 +747,9 @@ function PlacementAction({ dialog, data, scope, run, allowed, busy, onClose }) {
     </>}
     {operation === 'selection' && <>
       {choice('selectionStatus', 'Decision *', ['SELECTED', 'REJECTED', 'ON_HOLD'])}{field('role', 'Offered Job Title', { required: form.selectionStatus === 'SELECTED', maxLength: 150 })}
-      {field('offeredCtc', 'Offered Annual CTC (₹)', { type: 'number', min: 0, step: '.01', hint: placementLpaHint(form.offeredCtc) })}{field('location', 'Job Location', { maxLength: 250 })}
-      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local', presets: [{ label: '09:30 AM', time: '09:30', days: 7 }, { label: '10:00 AM', time: '10:00', days: 7 }] })}{field('remarks', 'Remarks', { maxLength: 2000 })}
+      {field('offeredCtc', 'Offered Annual CTC (₹)', { type: 'number', min: 0, step: '.01', hint: placementLpaHint(form.offeredCtc) })}{field('monthlyStipend', 'Monthly Stipend (₹)', { type: 'number', min: 0, step: '.01' })}
+      {field('location', 'Job Location', { maxLength: 250 })}{field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local', presets: [{ label: '09:30 AM', time: '09:30', days: 7 }, { label: '10:00 AM', time: '10:00', days: 7 }] })}
+      {field('remarks', 'Remarks', { maxLength: 2000 })}
       <p className="placement-hint placement-full">{selectionReady ? 'All interview rounds are completed and passed — ready to record selection.' : `Current status is ${label(row.applicationStatus)}. Marking Selected requires at least one completed and passed interview round.`}</p>
     </>}
     {operation === 'offer' && <>

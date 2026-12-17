@@ -7,13 +7,13 @@ import ProtectedRoute from '../components/ProtectedRoute'
 import PortalRoute, { RoleDashboard } from '../components/portals/PortalRoute'
 import { ROLES } from './roles'
 import { signIn } from './auth'
-import { profileApi } from '../api/apiEndpoints'
+import { authAccessApi, profileApi } from '../api/apiEndpoints'
 
 vi.mock('../layouts/DashboardLayout', () => ({ default: ({ children }) => <>{children}</> }))
-vi.mock('../api/apiEndpoints', async original => ({ ...await original(), profileApi: { getProfile: vi.fn(), updateProfile: vi.fn(), uploadPhoto: vi.fn() } }))
+vi.mock('../api/apiEndpoints', async original => ({ ...await original(), authAccessApi: { get: vi.fn() }, profileApi: { getProfile: vi.fn(), updateProfile: vi.fn(), uploadPhoto: vi.fn() } }))
 vi.mock('./collegeApi', async original => ({ ...await original(), getDepartments: vi.fn(async () => ({ data: [] })) }))
 const profile = { id: 41, identifier: 'ADMIN-41', fullName: 'College Administrator', email: 'admin@example.edu', mobile: '9876543210', houseNumber: '12', address: 'Campus Road', pincode: '560001', city: 'Bengaluru', district: 'Bengaluru Urban', state: 'Karnataka', permanentHouseNumber: '12', permanentAddress: 'Campus Road', permanentPincode: '560001', permanentCity: 'Bengaluru', permanentDistrict: 'Bengaluru Urban', permanentState: 'Karnataka', dateOfBirth: '1990-01-01', collegeId: 7, collegeName: 'Test College', role: 'College Admin', profileCompleted: false }
-beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); profileApi.getProfile.mockReset().mockResolvedValue({ ...profile }); profileApi.updateProfile.mockReset().mockResolvedValue({ ...profile, profileCompleted: true }) })
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); authAccessApi.get.mockReset().mockResolvedValue(undefined); profileApi.getProfile.mockReset().mockResolvedValue({ ...profile }); profileApi.updateProfile.mockReset().mockResolvedValue({ ...profile, profileCompleted: true }) })
 afterEach(cleanup)
 const mount = (path = '/my-profile?profileSetup=1') => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/my-profile" element={<MyProfile />} /><Route path="/dashboard" element={<h1>Dashboard reached</h1>} /><Route path="/login" element={<h1>Sign in</h1>} /></Routes></MemoryRouter>)
 
@@ -132,7 +132,33 @@ test('missing backend completion status keeps mandatory setup open after a succe
  localStorage.setItem('btech-profile-completed', 'false')
  const statusUnknown = { ...profile }; delete statusUnknown.profileCompleted
  profileApi.getProfile.mockReset().mockResolvedValueOnce(statusUnknown).mockResolvedValueOnce(statusUnknown)
+ profileApi.updateProfile.mockResolvedValueOnce(statusUnknown)
  mount(); await screen.findByRole('dialog'); expect(screen.getByRole('heading', { name: 'Complete Your Profile' })).toBeTruthy(); fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })); await waitFor(() => expect(screen.getAllByText(/setup completion could not be confirmed/i).length).toBeGreaterThan(0)); expect(screen.getByRole('dialog')).toBeTruthy(); expect(screen.queryByRole('heading', { name: 'Dashboard reached' })).toBeNull(); expect(localStorage.getItem('btech-profile-completed')).toBe('false')
+})
+
+test('accepts confirmed completion from the save response when the profile readback omits the flag', async () => {
+ localStorage.setItem('btech-authenticated', 'true')
+ const { profileCompleted, ...readback } = profile
+ profileApi.getProfile.mockResolvedValueOnce(profile).mockResolvedValueOnce(readback)
+ mount()
+ await screen.findByRole('dialog')
+ fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+ await screen.findByRole('heading', { name: 'Dashboard reached' })
+ expect(localStorage.getItem('btech-profile-completed')).toBe('true')
+})
+
+test('a Super Admin can finish setup when the server access record confirms completion', async () => {
+ localStorage.setItem('btech-authenticated', 'true')
+ const superAdmin = { ...profile, role: 'SUPER_ADMIN' }
+ profileApi.getProfile.mockResolvedValue(superAdmin)
+ profileApi.updateProfile.mockResolvedValueOnce(superAdmin)
+ authAccessApi.get.mockResolvedValueOnce({ isSuperAdmin: true, profileCompleted: false })
+   .mockResolvedValueOnce({ isSuperAdmin: true, profileCompleted: true })
+ mount('/my-profile')
+ await screen.findByRole('dialog')
+ fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+ await screen.findByRole('heading', { name: 'Dashboard reached' })
+ expect(localStorage.getItem('btech-profile-completed')).toBe('true')
 })
 
 test('mandatory setup keeps logout available', async () => {
