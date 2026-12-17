@@ -43,6 +43,24 @@ function sessionLabel(session) {
   return [Number.isFinite(date.valueOf()) && examDateFormat.format(date), time].filter(Boolean).join(' · ')
 }
 const allocationRoomName = row => row.classroomName || row.roomName || row.roomNumber || 'Room'
+const isActive = row => !['false', '0', 'inactive'].includes(String(row.statusValue ?? row.status).toLowerCase())
+const sessionId = row => String(row.examScheduleId ?? row.scheduleId ?? '')
+const timetableLabel = exam => `Subject timetable for ${exam.examName || exam.examId || exam.id}`
+
+function sessionCoverage(schedule, allocations) {
+  const assigned = allocations.filter(row => isActive(row) && sessionId(row) === sessionId(schedule))
+    .reduce((total, row) => total + (Number(row.allocatedStudents ?? row.studentCount) || 0), 0)
+  const count = schedule.enrolledStudentCount
+  const enrolled = count == null || count === '' ? null : Number(count)
+  return { assigned, enrolled: Number.isSafeInteger(enrolled) && enrolled >= 0 ? enrolled : null }
+}
+
+function roomAllocationStatus(schedules, allocations, unavailable) {
+  if (unavailable) return 'Unavailable'
+  const scheduleIds = new Set(schedules.map(sessionId).filter(Boolean))
+  return allocations.some(row => isActive(row) && scheduleIds.has(sessionId(row))) ? 'Room Allocated' : 'Not Allocated'
+}
+
 const day = () => new Date().toISOString().slice(0, 10)
 function studyYear(semester) {
   const year = Number(semester.yearNumber)
@@ -192,7 +210,7 @@ export default function UnifiedExamManagement() {
       const scheduleGroups = await Promise.all(normalizedExams.map(async exam => {
         const examId = exam.examId ?? exam.id
         if (!examId) return []
-        const examSchedules = await related('Subject timetable for ' + (exam.examName || examId), () => list(`exams/${requireId(examId, 'examination')}/schedules`, { collegeId }), [])
+        const examSchedules = await related(timetableLabel(exam), () => list(`exams/${requireId(examId, 'examination')}/schedules`, { collegeId }), [])
         return examSchedules.map(schedule => {
           const scheduleId = schedule.scheduleId ?? schedule.examScheduleId ?? schedule.id
           const subjectId = schedule.subjectId ?? schedule.subject?.subjectId ?? schedule.subject?.id
@@ -291,7 +309,7 @@ export default function UnifiedExamManagement() {
   const examPage = Math.min(requestedExamPage, examPageCount)
   const visibleExams = filteredExams.slice((examPage - 1) * examPageSize, examPage * examPageSize)
   const upcoming = exams.filter(exam => dateOnly(exam.startDate) >= day()).length
-  const roomCount = allocations.filter(row => row.status !== false && row.status !== 0).length
+  const roomCount = allocations.filter(isActive).length
   const appliedFilterCount = [statusFilter, examTypeFilter, academicYearFilter].filter(value => value !== 'all').length
   const summaryValue = value => loadError ? '—' : loading ? '…' : value
   const examExportColumns = [
@@ -315,8 +333,7 @@ export default function UnifiedExamManagement() {
   const currentRoomList = roomAllocationList?.examId === roomExamId && roomAllocationList?.revision === allocationRevision ? roomAllocationList : null
   const roomAllocations = currentRoomList?.rows ?? []
   const roomListReady = Boolean(currentRoomList && !currentRoomList.error)
-  const allocatedStudentCount = roomAllocations.filter(row => String(row.examScheduleId) === roomForm.scheduleId)
-    .reduce((total, row) => total + Number(row.allocatedStudents || 0), 0)
+  const selectedSessionCoverage = selectedRoomSchedule && sessionCoverage(selectedRoomSchedule, roomAllocations)
   const roomBuildings = [...new Set(lookups.classrooms.map(room => String(room.buildingBlock || room.building || '').trim()).filter(Boolean))]
   const roomAvailability = useMemo(() => {
     if (!selectedRoomSchedule || !roomExam) return []
@@ -853,25 +870,12 @@ export default function UnifiedExamManagement() {
       {loadError ? <div className="uem-load-error" role="alert"><FiAlertCircle className="uem-load-error__icon" aria-hidden="true" /><div className="uem-load-error__copy"><strong>Unable to load examinations</strong><p>We couldn't fetch examination records. Please try again.</p></div><button type="button" className="uem-load-error__retry" onClick={reload} disabled={loading}>{loading ? 'Retrying…' : 'Retry'}</button></div> : <>
       <div className="uem-table-wrap uem-exam-table-wrap"><table><thead><tr><th>Exam Name</th><th>Department</th><th>Semester</th><th>Subjects</th><th>Start Date</th><th>End Date</th><th>Room Allocation</th><th>Status</th><th>Actions</th></tr></thead><tbody>{loading ? <tr><td colSpan="9" className="uem-empty">Loading examinations…</td></tr> : visibleExams.map(exam => {
         const examSchedules = schedules.filter(row => String(row.examId) === String(exam.examId))
-        const examAllocations = allocations.filter(allocation => examSchedules.some(schedule => String(schedule.scheduleId ?? schedule.examScheduleId) === String(allocation.examScheduleId)) && allocation.status !== false && allocation.status !== 0)
-        const allSessionsCovered = examSchedules.length > 0 && examSchedules.every(schedule => {
-          const sectionId = String(schedule.sectionId || exam.sectionId || '')
-          const scheduledAllocations = examAllocations.filter(allocation => String(allocation.examScheduleId) === String(schedule.scheduleId ?? schedule.examScheduleId))
-          const allocatedStudents = scheduledAllocations.reduce((total, allocation) => total + Number(allocation.allocatedStudents || 0), 0)
-          const sectionCapacity = Number(lookups.sections.find(section => String(section.id ?? section.sectionId) === sectionId)?.capacity || 0)
-          // Schedules created by older clients may not contain sectionId.
-          // In that case use the capacity of the persisted room allocations
-          // as the minimum known target instead of treating any allocation
-          // as complete.
-          const allocatedRoomCapacity = scheduledAllocations.reduce((total, allocation) => total + Number(allocation.classroomCapacity || 0), 0)
-          const expectedStudents = sectionCapacity > 0 ? sectionCapacity : allocatedRoomCapacity
-          // Older exam schedules may not persist sectionId even though the
-          // allocation already contains the complete section strength.
-          return scheduledAllocations.length > 0 && allocatedStudents > 0 && expectedStudents > 0 && allocatedStudents >= expectedStudents
-        })
-        const roomStatus = !examAllocations.length ? 'Not Allocated' : allSessionsCovered ? 'Fully Allocated' : 'Partially Allocated'
+        const roomStatus = roomAllocationStatus(examSchedules, allocations,
+          relatedLoadErrors.includes('Room allocations') || relatedLoadErrors.includes(timetableLabel(exam)))
         const statusLabel = examStatusLabel(exam)
-        return <tr key={exam.examId}><td data-label="Exam Name" className="uem-exam-name-cell"><strong>{exam.examName}</strong><small>{exam.examCode}</small></td><td data-label="Department">{exam.branchName || '—'}</td><td data-label="Semester">{exam.semesterName || '—'}</td><td data-label="Subjects"><span className="uem-count-chip">{examSchedules.length}</span></td><td data-label="Start Date">{dateOnly(exam.startDate)}</td><td data-label="End Date">{dateOnly(exam.endDate)}</td><td data-label="Room Allocation"><span className={`uem-status ${roomStatus.toLowerCase().replaceAll(' ', '-')}`}>{roomStatus}</span></td><td data-label="Status"><span className={`uem-status ${['active', 'scheduled'].includes(statusLabel.toLowerCase()) ? 'uem-status--active' : statusLabel.toLowerCase() === 'draft' ? 'uem-status--draft' : ''}`}>{statusLabel}</span></td><td data-label="Actions"><div className="uem-row-actions"><button className="uem-icon-button" type="button" title="View examination" aria-label="View examination" onClick={() => setViewingExam(exam)}><FiEye /></button><button className="uem-icon-button" type="button" title="Edit examination" aria-label="Edit examination" onClick={() => openEditExam(exam)} disabled={!canEdit}><FiEdit2 /></button><button className="uem-icon-button uem-icon-button--allocate" type="button" title={!examSchedules.length ? 'Add and save a subject timetable before allocating rooms' : 'Allocate rooms'} aria-label="Allocate rooms" onClick={() => openRoomAllocation(exam, examSchedules)} disabled={!examSchedules.length}><FiMapPin /></button><button className="uem-icon-button uem-icon-button--danger" type="button" title="Delete examination" aria-label={`Delete examination ${exam.examName}`} onClick={() => openDeleteExam(exam)} disabled={!canDelete || deletingExam}><FiTrash2 /></button></div></td></tr>
+        return <tr key={exam.examId}><td data-label="Exam Name" className="uem-exam-name-cell"><strong>{exam.examName}</strong><small>{exam.examCode}</small></td><td data-label="Department">{exam.branchName || '—'}</td><td data-label="Semester">{exam.semesterName || '—'}</td><td data-label="Subjects"><span className="uem-count-chip">{examSchedules.length}</span></td><td data-label="Start Date">{dateOnly(exam.startDate)}</td><td data-label="End Date">{dateOnly(exam.endDate)}</td>
+          <td data-label="Room Allocation"><span className={`uem-status ${roomStatus.toLowerCase().replaceAll(' ', '-')}`}>{roomStatus}</span></td>
+          <td data-label="Status"><span className={`uem-status ${['active', 'scheduled'].includes(statusLabel.toLowerCase()) ? 'uem-status--active' : statusLabel.toLowerCase() === 'draft' ? 'uem-status--draft' : ''}`}>{statusLabel}</span></td><td data-label="Actions"><div className="uem-row-actions"><button className="uem-icon-button" type="button" title="View examination" aria-label="View examination" onClick={() => setViewingExam(exam)}><FiEye /></button><button className="uem-icon-button" type="button" title="Edit examination" aria-label="Edit examination" onClick={() => openEditExam(exam)} disabled={!canEdit}><FiEdit2 /></button><button className="uem-icon-button uem-icon-button--allocate" type="button" title={!examSchedules.length ? 'Add and save a subject timetable before allocating rooms' : 'Allocate rooms'} aria-label="Allocate rooms" onClick={() => openRoomAllocation(exam, examSchedules)} disabled={!examSchedules.length}><FiMapPin /></button><button className="uem-icon-button uem-icon-button--danger" type="button" title="Delete examination" aria-label={`Delete examination ${exam.examName}`} onClick={() => openDeleteExam(exam)} disabled={!canDelete || deletingExam}><FiTrash2 /></button></div></td></tr>
       })}{!loading && !filteredExams.length && <tr><td colSpan="9" className="uem-empty"><span className="uem-empty-icon"><FiClipboard /></span><strong>No matching examinations</strong><span>Adjust your filters or create an examination.</span></td></tr>}</tbody></table></div>
       <div className="uem-pagination"><span>Showing {filteredExams.length ? (examPage - 1) * examPageSize + 1 : 0}–{Math.min(examPage * examPageSize, filteredExams.length)} of {filteredExams.length} examinations</span><div><button type="button" aria-label="Previous page" onClick={() => setExamPage(Math.max(1, examPage - 1))} disabled={examPage <= 1}><FiChevronLeft />Previous</button><span>Page <strong>{examPage}</strong> of <strong>{examPageCount}</strong></span><button type="button" aria-label="Next page" onClick={() => setExamPage(Math.min(examPageCount, examPage + 1))} disabled={examPage >= examPageCount}>Next<FiChevronRight /></button></div></div>
       </>}
@@ -907,7 +911,9 @@ export default function UnifiedExamManagement() {
               </select></label>
               {selectedRoomSchedule && <div className="uem-room-session">
                 <span>{sessionLabel(selectedRoomSchedule) || 'Session time unavailable'}</span>
-                {roomListReady && <strong>{allocatedStudentCount} {allocatedStudentCount === 1 ? 'student' : 'students'} allocated</strong>}
+                {roomListReady && <strong>{selectedSessionCoverage.enrolled === null
+                  ? `${selectedSessionCoverage.assigned} seats assigned · enrollment unavailable`
+                  : `${selectedSessionCoverage.assigned} of ${selectedSessionCoverage.enrolled} seats assigned`}</strong>}
               </div>}
               <label>Building<select value={roomForm.buildingId} onChange={event => changeRoomField('buildingId', event.target.value)} disabled={!selectedRoomSchedule}>
                 <option value="">All buildings</option>{roomBuildings.map(building => <option key={building} value={building}>{building}</option>)}
