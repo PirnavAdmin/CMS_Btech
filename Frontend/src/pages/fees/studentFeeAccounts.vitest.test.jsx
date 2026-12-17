@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { studentFeeAccounts, semesterFeeGroups, feePrincipalBalance } from '../../utils/studentFeeAccounts'
 import { FeeManagementModule } from './FeeManagement'
@@ -58,6 +58,36 @@ test('directory opens all student semesters and saved integration components in 
   expect(dialog.getByText('REC-12')).toBeTruthy()
   expect(dialog.getByRole('button', { name: 'Collect Payment' })).toBeTruthy()
 })
+
+test.each([[null, [obligation(1, 4), obligation(2, 5)], '₹1,800.00'], [null, [], '₹0.00'], [0, [], '₹0.00']])(
+  'receipt previews and prints the college and remaining fee with saved balance %s', async (balanceAmount, outstanding, formattedBalance) => {
+    feeCollectionApi.allPending.mockResolvedValueOnce([obligation(1, 4)]).mockResolvedValue(outstanding)
+    feeCollectionApi.allHistory.mockResolvedValue([{ paymentId: 10, studentId: 7, receiptId: 12, feeAmount: 100 }])
+    feeCollectionApi.receipt.mockResolvedValue({ receiptId: 12, receiptNumber: 'REC-12', studentId: 7, studentName: student.name,
+      issuedAt: '2026-12-17', totalAmount: 100, paymentMode: 'CASH', balanceAmount })
+    const academic = { selectedCollegeId: '9', selectedCollege: { id: 9, name: 'Test College' } }
+    const documentWrite = vi.fn()
+    const print = vi.fn()
+    const popup = vi.spyOn(window, 'open').mockReturnValue({
+      document: { readyState: 'complete', body: { setAttribute: vi.fn() }, open: vi.fn(), write: documentWrite, close: vi.fn(), title: '' },
+      addEventListener: vi.fn(), focus: vi.fn(), print,
+    })
+    try {
+      render(<MemoryRouter><FeeManagementModule.StudentFees academic={academic} masters={{ years: [], courses: [], branches: [], semesters: [] }} students={[student]} ledgers={[]} /></MemoryRouter>)
+      fireEvent.click(await screen.findByRole('button', { name: 'Print receipt for Student A' }))
+      const dialog = within(await screen.findByRole('dialog', { name: 'Receipt Preview — REC-12' }))
+      const label = balanceAmount === null ? 'Current Remaining Fee' : 'Remaining Fee'
+      expect(dialog.getByRole('heading', { name: 'Test College' })).toBeTruthy()
+      await waitFor(() => expect(dialog.getByText(label).nextElementSibling.textContent).toBe(formattedBalance))
+      if (balanceAmount === null) expect(feeCollectionApi.allPending).toHaveBeenCalledWith({ studentId: 7, collegeId: '9' })
+      else expect(feeCollectionApi.allPending).toHaveBeenCalledTimes(1)
+      fireEvent.click(dialog.getByRole('button', { name: 'Print Receipt' }))
+      expect(print).toHaveBeenCalledOnce()
+      expect(documentWrite.mock.calls[0][0]).toContain('Test College')
+      expect(documentWrite.mock.calls[0][0]).toContain(`<th scope="row">${label}</th><td>${formattedBalance}</td>`)
+    } finally { popup.mockRestore() }
+  },
+)
 
 test('empty accounts keep directory headers, and other-college obligations never create student rows', async () => {
   feeCollectionApi.allPending.mockResolvedValue([{ ...obligation(1, 4), studentId: 99, studentName: 'Other college' }])

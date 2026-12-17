@@ -71,11 +71,11 @@ public sealed class TenantMigrationService
         bool dryRun,
         CancellationToken cancellationToken = default)
     {
-        var defaultConnStr = _configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("DefaultConnection is required as migration source.");
-        var sourceDb = new MySqlConnectionStringBuilder(defaultConnStr).Database;
+        var sourceConnStr = _configuration.GetConnectionString("MigrationSourceConnection")
+            ?? throw new InvalidOperationException("ConnectionStrings:MigrationSourceConnection is required as migration source.");
+        var sourceDb = new MySqlConnectionStringBuilder(sourceConnStr).Database;
 
-        await using var sourceConn = new MySqlConnection(defaultConnStr);
+        await using var sourceConn = new MySqlConnection(sourceConnStr);
         await sourceConn.OpenAsync(cancellationToken);
 
         var targetColleges = await LoadSourceCollegesAsync(sourceConn, collegeId, allColleges, cancellationToken);

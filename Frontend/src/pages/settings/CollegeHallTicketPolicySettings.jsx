@@ -18,6 +18,21 @@ const normalize = (data) => ({
   certificateSignatoryTitle: String(data?.certificateSignatoryTitle ?? DEFAULTS.certificateSignatoryTitle),
 })
 
+const numOrBlank = (val) => (val === '' ? '' : Number(val))
+
+const validateHallTicketPolicy = (v) => {
+  if (v.allowedFeeDueGraceAmount === '' || !Number.isFinite(Number(v.allowedFeeDueGraceAmount)) || v.allowedFeeDueGraceAmount < 0 || v.allowedFeeDueGraceAmount > 100000) {
+    return 'Allowed Fee Due Grace Amount must be between ₹0 and ₹1,00,000.'
+  }
+  if (!String(v.hallTicketSignatoryTitle || '').trim()) {
+    return 'Hall Ticket / Grade Memo Signatory Title is required.'
+  }
+  if (!String(v.certificateSignatoryTitle || '').trim()) {
+    return 'Bonafide / TC / Study Certificate Signatory Title is required.'
+  }
+  return ''
+}
+
 export default function CollegeHallTicketPolicySettings() {
   return (
     <PolicySettingsShell
@@ -28,6 +43,7 @@ export default function CollegeHallTicketPolicySettings() {
       icon={FileCheck2}
       defaults={DEFAULTS}
       normalize={normalize}
+      validate={validateHallTicketPolicy}
       loadPolicy={globalSettingsApi.getHallTicketPolicy}
       savePolicy={globalSettingsApi.saveHallTicketPolicy}
       saveLabel="Save Clearance Policy"
@@ -49,7 +65,7 @@ export default function CollegeHallTicketPolicySettings() {
           <label className="ns-form-wide" htmlFor="ht-fee-grace">
             <span>Allowed Fee Due Grace Amount (₹)</span>
             <input id="ht-fee-grace" type="number" min={0} max={100000} step="0.01" value={values.allowedFeeDueGraceAmount}
-              onChange={e => setValues(prev => ({ ...prev, allowedFeeDueGraceAmount: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, allowedFeeDueGraceAmount: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Dues up to this amount still allow hall ticket download (0 = strict clearance).</small>
           </label>
 

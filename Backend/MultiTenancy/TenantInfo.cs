@@ -28,3 +28,8 @@ public sealed class TenantSuspendedException : InvalidOperationException
 {
     public TenantSuspendedException(string message) : base(message) { }
 }
+
+public sealed class TenantAccessDeniedException : UnauthorizedAccessException
+{
+    public TenantAccessDeniedException(string message) : base(message) { }
+}

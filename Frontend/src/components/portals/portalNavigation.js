@@ -6,14 +6,15 @@ export const facultyNavigation = [
   ['attendance', 'Student Attendance'],
   ['my-attendance', 'My Attendance'],
   ['marks', 'Marks Entry'],
+  ['exams', 'Exams'],
   ['timetable', 'My Timetable'],
   ['assignments', 'Assignments'],
   ['library', 'Library'],
   ['announcements', 'Announcements'],
   ['materials', 'Study Materials'],
   ['leave', 'Leave Management'],
+  ['payslips', 'My Payslips'],
   ['meetings', 'Meetings & Events'],
-  ['exams', 'Exams'],
   ['electives', 'Elective Approvals'],
   ['documents', 'Documents'],
   ['notifications', 'Notifications'],
@@ -41,7 +42,7 @@ export const portalHome = (role, isNonTeaching = false) => {
   return role === 'faculty' ? '/faculty-portal/dashboard' : role === 'student' ? '/student-portal/dashboard' : '/dashboard'
 }
 // Visible teaching workspace entries; account actions remain in the navbar.
-export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'meetings'])
+export const facultySidebarKeys = new Set(['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'meetings', 'exams'])
 
 export const facultySidebarIcons = Object.freeze({
   dashboard: { type: 'illustration', moduleId: 'dashboard' },
@@ -51,14 +52,15 @@ export const facultySidebarIcons = Object.freeze({
   attendance: { type: 'illustration', moduleId: 'workspace_attendance' },
   'my-attendance': { type: 'illustration', moduleId: 'faculty_attendance' },
   assignments: { type: 'illustration', moduleId: 'student_admissions' },
-  marks: { type: 'illustration', moduleId: 'examinations' },
+  marks: { type: 'icon', icon: 'chart-no-axes-column', color: '#d68536' },
   timetable: { type: 'illustration', moduleId: 'academic_year_configuration' },
   library: { type: 'illustration', moduleId: 'library' },
   announcements: { type: 'illustration', moduleId: 'announcements' },
   materials: { type: 'illustration', moduleId: 'courses' },
   leave: { type: 'illustration', moduleId: 'timetable' },
+  payslips: { type: 'illustration', moduleId: 'faculty_payroll' },
   meetings: { type: 'illustration', moduleId: 'faculty_leaves' },
-  exams: { type: 'icon', icon: 'file-pen-line', color: '#4f79bf' },
+  exams: { type: 'illustration', moduleId: 'workspace_exams' },
   electives: { type: 'icon', icon: 'medal', color: '#9265b4' },
   documents: { type: 'illustration', moduleId: 'workspace_academic_structure' },
   notifications: { type: 'icon', icon: 'bell', color: '#bf8037' },

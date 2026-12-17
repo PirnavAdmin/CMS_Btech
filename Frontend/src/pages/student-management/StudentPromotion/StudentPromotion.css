@@ -1125,7 +1125,7 @@
 }
 
 .student-promotion .p-scope .erp-form-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.45fr) auto;
   gap: 8px;
 }
 
@@ -1208,8 +1208,18 @@
   .student-promotion .p-header-actions { width: 100%; justify-content: space-between; }
 }
 
-.student-promotion .promotion-configuration-fields { border: 0; margin: 0; padding: 0; min-width: 0; align-items: start; }
-.student-promotion .promotion-load { align-self: start; justify-self: start; margin-top: 16px; min-height: 40px; white-space: nowrap; }
+.student-promotion .promotion-configuration-fields {
+  width: min(100%, 1100px);
+  min-width: 0;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  align-items: end;
+}
+.student-promotion .promotion-configuration-fields .searchable-select__trigger { min-height: 40px; }
+.student-promotion .promotion-load { justify-self: end; min-height: 40px; white-space: nowrap; }
+.student-promotion .promotion-type-help { grid-column: 1 / -1; color: var(--text-secondary); text-align: end; font-size: 11px; }
+.student-promotion .promotion-type-help:empty { display: none; }
 .student-promotion .p-scope > h2 { margin: 0 0 10px; font-size: 16px; }
 .student-promotion .p-tabs { width: fit-content; max-width: 100%; flex-wrap: wrap; padding: 0; border: 0; background: transparent; }
 .student-promotion .p-tabs button { min-height: 36px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); }

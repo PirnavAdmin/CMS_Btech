@@ -16,6 +16,7 @@ import SyllabusPortalView from '../../pages/portals/SyllabusPortalView.jsx'
 import FacultyAssignmentsScreen from './FacultyAssignmentsScreen.jsx'
 import FacultyAnnouncementsPage from './FacultyAnnouncementsPage.jsx'
 import MyProfile from '../../pages/profile/MyProfile.jsx'
+import FacultyPayslips from '../../pages/portals/FacultyPayslips.jsx'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const safeText = value => String(value ?? '')
@@ -1158,6 +1159,7 @@ function UnavailableScreen({ screen }) {
 
 export default function FacultyWorkspacePage() {
   const { screen = 'dashboard' } = useParams()
+  if (screen === 'payslips') return <FacultyPortalLayout title="Payslips"><main className="portal-page fw-page"><FacultyPayslips /></main></FacultyPortalLayout>
   if (screen === 'announcements') return <FacultyPortalLayout title="Announcements"><main className="portal-page fw-page"><FacultyAnnouncementsPage /></main></FacultyPortalLayout>
   if (screen === 'syllabus') return <FacultyPortalLayout title="Syllabus Library"><main className="portal-page fw-page"><SyllabusPortalView role="faculty" /></main></FacultyPortalLayout>
   if (screen === 'assignments') return <FacultyPortalLayout title="Assignments"><main className="portal-page fw-page fw-assignment-page-shell"><FacultyAssignmentsScreen /></main></FacultyPortalLayout>

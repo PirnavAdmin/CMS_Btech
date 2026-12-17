@@ -24,7 +24,7 @@ export default function StudentExaminationResults() {
   const [params] = useSearchParams()
   const academic = useAcademic()
   if (pathname.replace(/\/$/, '') === '/results' && !linkedId(params.get('examId')) && !linkedId(params.get('studentId'))) {
-    return <DashboardLayout><main className="student-exam-results">
+    return <DashboardLayout><main className="student-exam-results student-exam-results--register">
       <PageHeader title="Grades & Results" />
       <ResultsRegister key={academic.selectedCollegeId} collegeId={academic.selectedCollegeId} collegeLoading={academic.loading} />
     </main></DashboardLayout>

@@ -32,6 +32,7 @@ export default function PolicySettingsShell({
   normalize,
   loadPolicy,
   savePolicy,
+  validate,
   saveLabel,
   entityName,
   renderFields,
@@ -84,6 +85,12 @@ export default function PolicySettingsShell({
   const handleSave = async (event) => {
     event.preventDefault()
     if (!collegeId || saving) return
+    const validationError = typeof validate === 'function' ? validate(values) : ''
+    if (validationError) {
+      setError(validationError)
+      showError(validationError)
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -163,7 +170,7 @@ export default function PolicySettingsShell({
               </div>
             )}
 
-            <form onSubmit={handleSave}>
+            <form onSubmit={handleSave} noValidate>
               <fieldset className="ns-form-grid ns-form-editable" disabled={!canEdit || saving}>
                 {renderFields({ values, setValues, disabled: !canEdit || saving })}
               </fieldset>

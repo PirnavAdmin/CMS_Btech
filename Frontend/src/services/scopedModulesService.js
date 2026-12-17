@@ -182,6 +182,7 @@ export async function loadLibrary(scope) {
       accession: issue?.accession, bookTitle: issue?.bookTitle, category: issue?.category,
       overdueDays: issue?.overdueDays, dueDate: issue?.dueDate,
       assessedDate: dateOnly(row.assessedDate), amount: Number(row.fineAmount), paidAmount: Number(row.paidAmount),
+      paymentDate: dateOnly(row.paymentDate || row.paidDate),
       balance: Number(row.balance), status: statusLabel(row.status),
     }
   })

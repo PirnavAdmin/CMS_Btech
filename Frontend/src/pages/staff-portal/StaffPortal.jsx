@@ -17,6 +17,7 @@ import StaffDocuments from './StaffDocuments.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
 import SystemAdministration from './SystemAdministration.jsx'
+import StaffPayroll from './StaffPayroll.jsx'
 import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isLabStaff } from './staffPortalConfig.js'
 
 const MODULE_COPY = {
@@ -143,6 +144,7 @@ export default function StaffPortal() {
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
       {currentNav.key === 'documents' && !isAccountant && <StaffDocuments />}
+      {currentNav.key === 'my-payroll' && <StaffPayroll employee={identity} />}
       {currentNav.key === 'system-management' && <SystemAdministration identity={identity} />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations
         key={`${currentNav.key}:${screen}`}

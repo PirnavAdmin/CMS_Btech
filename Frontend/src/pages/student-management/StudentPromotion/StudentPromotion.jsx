@@ -286,7 +286,6 @@ export default function StudentPromotion() {
   const {
     activeAcademicYears,
     selectedCollegeId,
-    selectedCollege,
     selectedAcademicYearId: contextAcademicYearId,
     activeCourses,
     loading: academicLoading,
@@ -307,7 +306,6 @@ export default function StudentPromotion() {
   const [promotionResult, setPromotionResult] = useState(null)
   const promotionBusyRef = useRef(false)
   const [students, setStudents] = useState([])
-  const [isDemoMode, setIsDemoMode] = useState(false)
   const [history, setHistory] = useCollegeState([])
   const [historyError, setHistoryError] = useState('')
 
@@ -341,7 +339,7 @@ export default function StudentPromotion() {
   const scopeKey = [selectedCollegeId, courseId, selectedBranchId, selectedAcademicYearId, selectedSemesterNumber].join('|')
   const currentScope = useRef(scopeKey)
   currentScope.current = scopeKey
-  const scopeReady = isDemoMode || (Boolean(loadedScope) && loadedScope === scopeKey)
+  const scopeReady = Boolean(loadedScope) && loadedScope === scopeKey
 
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState([])
@@ -441,7 +439,7 @@ export default function StudentPromotion() {
   const finalSemesterNumber = Number(activeCourses.find(course => String(course.id) === String(courseId))?.totalSemesters) || 0
   const isFinalSemester = Boolean(finalSemesterNumber && Number(selectedSemesterNumber) === finalSemesterNumber)
   const isDegreeReview = isFinalSemester
-  const canExecutePromotion = Boolean((sourceSemester || selectedSemesterNumber) && (isFinalSemester || nextSemesterId || students.some(s => s.isDemo)))
+  const canExecutePromotion = Boolean((sourceSemester || selectedSemesterNumber) && (isFinalSemester || nextSemesterId))
   const promotionType = isFinalSemester ? 'degree' : advancementType
   const promotionTypeLabel = { degree: 'Degree Completion', 'next-semester': 'Next Semester', 'next-year': 'Next Academic Year' }[promotionType]
 
@@ -458,222 +456,8 @@ export default function StudentPromotion() {
     }
   }, [selectedSemesterNumber, finalSemesterNumber])
 
-  // Load Realistic Demo Student Batch for testing/previewing
-  const handleLoadDemoBatch = useCallback(() => {
-    let targetYearId = selectedAcademicYearId
-    let targetCourseId = courseId
-    let targetBranchId = selectedBranchId
-    let targetSem = selectedSemesterNumber
-
-    if (!targetYearId && activeAcademicYears.length > 0) {
-      targetYearId = activeAcademicYears[0].id
-      setSelectedAcademicYearId(targetYearId)
-    }
-    if (!targetCourseId && activeCourses.length > 0) {
-      targetCourseId = activeCourses[0].id
-      setCourseId(targetCourseId)
-    }
-    const branches = targetCourseId ? getBranchesForCourse(targetCourseId, true) : []
-    if (!targetBranchId && branches.length > 0) {
-      targetBranchId = branches[0].id
-      setSelectedBranchId(targetBranchId)
-    }
-    if (!targetSem) {
-      targetSem = '1'
-      setSelectedSemesterNumber('1')
-    }
-
-    const c = activeCourses.find(item => String(item.id) === String(targetCourseId))
-    const b = branches.find(item => String(item.id) === String(targetBranchId))
-    const y = activeAcademicYears.find(item => String(item.id) === String(targetYearId))
-    const activeBr = availableBranches.find(item => String(item.id) === String(targetBranchId)) || b
-    const branchDisplayName = activeBr?.name || 'Computer Science & Engineering'
-    const courseDisplayName = c?.name || 'Bachelor of Technology (BTECH)'
-    const yearDisplayName = y?.name || '2026-27'
-
-    const semNum = Number(targetSem) || 1
-    const nextSemLabel = isFinalSemester ? 'Degree completion review' : `Semester ${semNum + 1}`
-    const collegeDisplayName = selectedCollege?.name || selectedCollege?.collegeName || 'Demo College'
-
-    const demo = [
-      {
-        id: 'demo-23B91A0501',
-        studentId: 'demo-23B91A0501',
-        collegeId: selectedCollegeId || '',
-        isDemo: true,
-        rollNumber: '23B91A0501',
-        registrationNumber: 'REG20230501',
-        studentName: 'Aarav Sharma',
-        fullName: 'Aarav Sharma',
-        name: 'Aarav Sharma',
-        course: courseDisplayName,
-        branch: branchDisplayName,
-        section: 'Section A',
-        currentSemester: `Semester ${semNum}`,
-        nextSemester: nextSemLabel,
-        attendanceRate: 88,
-        attendanceSessions: 140,
-        creditsEarned: 40,
-        totalCredits: 40,
-        backlogs: 0,
-        sgpa: '8.92',
-        cgpa: '8.92',
-        eligibilityStatus: 'ELIGIBLE',
-        eligibilityLabel: 'Eligible',
-        status: 'eligible',
-        reason: 'Satisfies all requirements: 88% attendance, 100% credits cleared, 0 active backlogs.',
-        academic: {
-          collegeId: selectedCollegeId || '',
-          college: collegeDisplayName,
-          course: courseDisplayName,
-          branch: branchDisplayName,
-          semester: `Semester ${semNum}`,
-          academicYear: yearDisplayName,
-          rollNumber: '23B91A0501',
-          section: 'Section A',
-        },
-        personal: { fullName: 'Aarav Sharma' },
-        college: collegeDisplayName,
-        academicYear: yearDisplayName,
-      },
-      {
-        id: 'demo-23B91A0514',
-        studentId: 'demo-23B91A0514',
-        collegeId: selectedCollegeId || '',
-        isDemo: true,
-        rollNumber: '23B91A0514',
-        registrationNumber: 'REG20230514',
-        studentName: 'Pooja Verma',
-        fullName: 'Pooja Verma',
-        name: 'Pooja Verma',
-        course: courseDisplayName,
-        branch: branchDisplayName,
-        section: 'Section A',
-        currentSemester: `Semester ${semNum}`,
-        nextSemester: nextSemLabel,
-        attendanceRate: 71,
-        attendanceSessions: 112,
-        creditsEarned: 34,
-        totalCredits: 40,
-        backlogs: 1,
-        sgpa: '7.15',
-        cgpa: '7.15',
-        eligibilityStatus: 'ELIGIBLE',
-        eligibilityLabel: 'Eligible (Condonation)',
-        status: 'eligible',
-        reason: 'Attendance 71% in condonation bracket (65%-75%). Medical condonation approved by Principal.',
-        academic: {
-          collegeId: selectedCollegeId || '',
-          college: collegeDisplayName,
-          course: courseDisplayName,
-          branch: branchDisplayName,
-          semester: `Semester ${semNum}`,
-          academicYear: yearDisplayName,
-          rollNumber: '23B91A0514',
-          section: 'Section A',
-        },
-        personal: { fullName: 'Pooja Verma' },
-        college: collegeDisplayName,
-        academicYear: yearDisplayName,
-      },
-      {
-        id: 'demo-23B91A0529',
-        studentId: 'demo-23B91A0529',
-        collegeId: selectedCollegeId || '',
-        isDemo: true,
-        rollNumber: '23B91A0529',
-        registrationNumber: 'REG20230529',
-        studentName: 'Karthik Reddy',
-        fullName: 'Karthik Reddy',
-        name: 'Karthik Reddy',
-        course: courseDisplayName,
-        branch: branchDisplayName,
-        section: 'Section B',
-        currentSemester: `Semester ${semNum}`,
-        nextSemester: nextSemLabel,
-        attendanceRate: 52,
-        attendanceSessions: 84,
-        creditsEarned: 28,
-        totalCredits: 40,
-        backlogs: 3,
-        sgpa: '5.80',
-        cgpa: '5.80',
-        eligibilityStatus: 'INELIGIBLE',
-        eligibilityLabel: 'Detained (Attendance)',
-        status: 'ineligible',
-        reason: 'Detained due to attendance shortage (< 65%). Required to repeat current semester.',
-        academic: {
-          collegeId: selectedCollegeId || '',
-          college: collegeDisplayName,
-          course: courseDisplayName,
-          branch: branchDisplayName,
-          semester: `Semester ${semNum}`,
-          academicYear: yearDisplayName,
-          rollNumber: '23B91A0529',
-          section: 'Section B',
-        },
-        personal: { fullName: 'Karthik Reddy' },
-        college: collegeDisplayName,
-        academicYear: yearDisplayName,
-      },
-      {
-        id: 'demo-23B91A0542',
-        studentId: 'demo-23B91A0542',
-        collegeId: selectedCollegeId || '',
-        isDemo: true,
-        rollNumber: '23B91A0542',
-        registrationNumber: 'REG20230542',
-        studentName: 'Sneha Patil',
-        fullName: 'Sneha Patil',
-        name: 'Sneha Patil',
-        course: courseDisplayName,
-        branch: branchDisplayName,
-        section: 'Section B',
-        currentSemester: `Semester ${semNum}`,
-        nextSemester: nextSemLabel,
-        attendanceRate: 78,
-        attendanceSessions: 124,
-        creditsEarned: 16,
-        totalCredits: 40,
-        backlogs: 5,
-        sgpa: '4.60',
-        cgpa: '4.60',
-        eligibilityStatus: 'INELIGIBLE',
-        eligibilityLabel: 'Detained (Credits)',
-        status: 'ineligible',
-        reason: 'Credit deficit: Earned only 16 of 40 credits (< 50% cutoff) with 5 backlogs.',
-        academic: {
-          collegeId: selectedCollegeId || '',
-          college: collegeDisplayName,
-          course: courseDisplayName,
-          branch: branchDisplayName,
-          semester: `Semester ${semNum}`,
-          academicYear: yearDisplayName,
-          rollNumber: '23B91A0542',
-          section: 'Section B',
-        },
-        personal: { fullName: 'Sneha Patil' },
-        college: collegeDisplayName,
-        academicYear: yearDisplayName,
-      },
-    ]
-
-    const expectedScopeKey = [selectedCollegeId, targetCourseId, targetBranchId, targetYearId, targetSem].join('|')
-    currentScope.current = expectedScopeKey
-    setIsDemoMode(true)
-    setLoadedScope(expectedScopeKey)
-    setStudents(demo)
-    setTab('promotion')
-    setDirPage(1)
-    setNotice('Loaded 4 realistic demo students for Semester Advancement review!', 'success')
-  }, [
-    selectedAcademicYearId, courseId, selectedBranchId, selectedSemesterNumber,
-    activeAcademicYears, activeCourses, getBranchesForCourse, availableBranches, selectedCollegeId, selectedCollege, isFinalSemester, setNotice,
-  ])
-
   // Load Promotion Scope Students & History
   const loadPromotionData = useCallback(async (forceRefresh = false) => {
-    setIsDemoMode(false)
     if (!selectedCollegeId || !selectedBranchId || !selectedAcademicYearId || !selectedSemesterNumber) {
       setStudents([])
       return
@@ -963,7 +747,6 @@ export default function StudentPromotion() {
   useEffect(() => {
     setStudents([])
     setLoadedScope('')
-    setIsDemoMode(false)
     setHistory([])
     setReview(null)
     setHistoryError('')
@@ -1053,53 +836,6 @@ export default function StudentPromotion() {
       return
     }
 
-    if (currentRows.some((row) => row.isDemo)) {
-      promotionBusyRef.current = true
-      setLoading((x) => ({ ...x, promotion: true }))
-      await new Promise((res) => setTimeout(res, 500))
-
-      const selectedYear = activeAcademicYears.find((y) => String(y.id) === String(selectedAcademicYearId))
-      const demoIds = new Set(currentRows.map(idOf))
-      const remaining = students.filter((s) => !demoIds.has(idOf(s)))
-      setStudents(remaining)
-
-      const histEntries = currentRows.map((row) => ({
-        id: `hist-${Date.now()}-${idOf(row)}`,
-        studentId: idOf(row),
-        studentName: nameOf(row),
-        rollNumber: row.rollNumber,
-        registrationNumber: row.registrationNumber,
-        course: row.course,
-        branch: row.branch,
-        fromSemester: row.currentSemester,
-        toSemester: isDegreeReview ? 'Degree Conferred (Graduated)' : row.nextSemester,
-        fromAcademicYearName: selectedYear?.name || '2026-27',
-        toAcademicYearName: !isDegreeReview && requiresNextYear ? nextYear[0]?.name : selectedYear?.name || '2026-27',
-        status: isDegreeReview ? 'Completed' : 'Promoted',
-        promotionStatus: isDegreeReview ? 'COMPLETED' : 'APPROVED',
-        createdAt: new Date().toISOString(),
-        createdByName: 'Suresh Reddy (COLLEGE_ADMIN)',
-        remarks: isDegreeReview
-          ? 'Degree requirements confirmed & degree awarded.'
-          : 'Academic standing verified & student advanced to next semester.',
-      }))
-      setHistory((prev) => [...histEntries, ...prev])
-      setPromotionResult({
-        successful: currentRows.length,
-        failed: 0,
-        message: isDegreeReview
-          ? `Degree completion successfully awarded for ${currentRows.length} student(s).`
-          : `Successfully promoted ${currentRows.length} student(s) to ${currentRows[0]?.nextSemester || 'next semester'}.`,
-      })
-      setNotice(`Promotion executed successfully for ${currentRows.length} student(s)!`, 'success')
-      setSelected([])
-      setConfirmRows(null)
-      setTab('history')
-      setLoading((x) => ({ ...x, promotion: false }))
-      promotionBusyRef.current = false
-      return
-    }
-
     try {
       promotionBusyRef.current = true
       setLoading((x) => ({ ...x, promotion: true }))
@@ -1175,7 +911,7 @@ export default function StudentPromotion() {
         <div className="promotion-workspace">
         {/* Promotion Scope Selector Panel */}
         <motion.section className="p-scope erp-card" initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: shouldReduceMotion ? 0 : 0.24 }}>
-          <h2>Promotion Configuration</h2>
+          <h2 id="promotion-configuration-title">Promotion Configuration</h2>
           {(academicLoading || academicError || !activeCourses.length || !activeAcademicYears.length) && (
             <div className={`p-scope-status ${academicError ? 'is-error' : ''}`} role={academicError ? 'alert' : 'status'}>
               <span>
@@ -1193,10 +929,11 @@ export default function StudentPromotion() {
               )}
             </div>
           )}
-          <fieldset className="erp-form-grid promotion-configuration-fields" disabled={loading.promotion}>
+          <fieldset className="erp-form-grid promotion-configuration-fields" aria-labelledby="promotion-configuration-title" disabled={loading.promotion}>
             <div className="erp-form-group">
-              <label>Current Academic Year <span className="text-danger" style={{ color: '#dc2626' }}>*</span></label>
+              <label htmlFor="promotion-academic-year">Current Academic Year <span aria-hidden="true">*</span></label>
               <ProjectSelect
+                id="promotion-academic-year"
                 className="erp-select"
                 value={selectedAcademicYearId}
                 disabled={academicLoading || !activeAcademicYears.length}
@@ -1216,8 +953,9 @@ export default function StudentPromotion() {
             </div>
 
             <div className="erp-form-group">
-              <label>Course <span className="text-danger" style={{ color: '#dc2626' }}>*</span></label>
+              <label htmlFor="promotion-course">Course <span aria-hidden="true">*</span></label>
               <ProjectSelect
+                id="promotion-course"
                 className="erp-select"
                 value={courseId}
                 disabled={academicLoading || !activeCourses.length}
@@ -1238,8 +976,9 @@ export default function StudentPromotion() {
             </div>
 
             <div className="erp-form-group">
-              <label>Branch <span className="text-danger" style={{ color: '#dc2626' }}>*</span></label>
+              <label htmlFor="promotion-branch">Branch <span aria-hidden="true">*</span></label>
               <ProjectSelect
+                id="promotion-branch"
                 className="erp-select"
                 value={selectedBranchId}
                 disabled={academicLoading || !courseId || !availableBranches.length}
@@ -1259,8 +998,9 @@ export default function StudentPromotion() {
             </div>
 
             <div className="erp-form-group">
-              <label>Current Semester <span className="text-danger" style={{ color: '#dc2626' }}>*</span></label>
+              <label htmlFor="promotion-semester">Current Semester <span aria-hidden="true">*</span></label>
               <ProjectSelect
+                id="promotion-semester"
                 className="erp-select"
                 value={selectedSemesterNumber}
                 disabled={academicLoading || !selectedBranchId || !availableSemesters.length}
@@ -1278,7 +1018,7 @@ export default function StudentPromotion() {
               </ProjectSelect>
             </div>
             <div className="erp-form-group">
-              <label htmlFor="promotion-type">Promotion Type <span className="p-required" style={{ color: '#dc2626' }}>*</span></label>
+              <label htmlFor="promotion-type">Promotion Type <span aria-hidden="true">*</span></label>
               <select
                 id="promotion-type"
                 className="erp-select"
@@ -1301,35 +1041,21 @@ export default function StudentPromotion() {
                   </>
                 )}
               </select>
-              <small id="promotion-type-help" style={{ color: '#16a34a', display: 'block', marginTop: '4px' }}>
-                {selectedSemesterNumber
-                  ? isFinalSemester
-                    ? 'Final semester review for degree award and course completion.'
-                    : Number(selectedSemesterNumber) % 2 === 0
-                      ? `Annual advancement from Semester ${selectedSemesterNumber} to Semester ${Number(selectedSemesterNumber) + 1} (${nextYear[0]?.name || 'Next AY'}).`
-                      : `Regular progression from Semester ${selectedSemesterNumber} to Semester ${Number(selectedSemesterNumber) + 1} (${selectedYear?.name || ''}).`
-                  : ''}
-              </small>
             </div>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="erp-btn erp-btn--primary promotion-load"
-                disabled={!selectedSemesterNumber || !selectedBranchId || !selectedAcademicYearId || loading.list || loading.promotion}
-                onClick={() => { setSelected([]); setDirPage(1); setTab('promotion'); loadPromotionData(true) }}
-              >
-                Load Students
-              </button>
-              <button
-                type="button"
-                className="erp-btn erp-btn--secondary"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                onClick={handleLoadDemoBatch}
-                title="Load 4 realistic sample students (Eligible, Condonation, Detained) to preview promotion flow"
-              >
-                <FiUsers aria-hidden="true" /> Sample Preview
-              </button>
-            </div>
+            <button type="button" className="erp-btn erp-btn--primary promotion-load"
+              disabled={!selectedSemesterNumber || !selectedBranchId || !selectedAcademicYearId || loading.list || loading.promotion}
+              onClick={() => { setSelected([]); setDirPage(1); setTab('promotion'); loadPromotionData(true) }}>
+              Load Students
+            </button>
+            <small id="promotion-type-help" className="promotion-type-help">
+              {selectedSemesterNumber
+                ? isFinalSemester
+                  ? 'Final semester review for degree award and course completion.'
+                  : Number(selectedSemesterNumber) % 2 === 0
+                    ? `Annual advancement from Semester ${selectedSemesterNumber} to Semester ${Number(selectedSemesterNumber) + 1} (${nextYear[0]?.name || 'Next AY'}).`
+                    : `Regular progression from Semester ${selectedSemesterNumber} to Semester ${Number(selectedSemesterNumber) + 1} (${selectedYear?.name || ''}).`
+                : ''}
+            </small>
           </fieldset>
           {loadError && <p role="alert">{loadError}</p>}
         </motion.section>
@@ -1389,17 +1115,6 @@ export default function StudentPromotion() {
                   title="Load Students"
                   subtitle="Choose a valid Course, Branch, Academic Year, and Semester above, then select Load Students."
                 />
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '16px' }}>
-                  <button
-                    type="button"
-                    className="erp-btn erp-btn--primary"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px' }}
-                    onClick={handleLoadDemoBatch}
-                  >
-                    <FiUsers aria-hidden="true" />
-                    Load Sample Student Batch (Interactive Preview)
-                  </button>
-                </div>
               </section>
             ) : (
               <>
@@ -1523,13 +1238,8 @@ export default function StudentPromotion() {
                               <div className="promotion-empty-state" role="status">
                                 <span className="promotion-empty-icon"><FiUsers aria-hidden="true" /></span>
                                 <strong>{query ? 'No students match your search' : eligibilityTab === 'eligible' ? 'No eligible students in this scope' : 'No students awaiting review'}</strong>
-                                <p>{query ? 'Try another name, roll number, or registration number.' : 'Try a different academic scope or load demo students below.'}</p>
-                                <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '12px' }}>
-                                  {query && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => { setQuery(''); setDirPage(1) }}>Clear search</button>}
-                                  <button type="button" className="erp-btn erp-btn--primary" onClick={handleLoadDemoBatch}>
-                                    <FiUsers aria-hidden="true" /> Load Sample Student Batch
-                                  </button>
-                                </div>
+                                <p>{query ? 'Try another name, roll number, or registration number.' : 'Choose a different academic scope above and select Load Students.'}</p>
+                                {query && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => { setQuery(''); setDirPage(1) }}>Clear search</button>}
                               </div>
                             </td>
                           </tr>
@@ -1780,27 +1490,6 @@ export default function StudentPromotion() {
           onClose={() => setReview(null)}
           canEdit={canPromote && !review.promotionDate}
           onStatus={async (status) => {
-            if (review.isDemo) {
-              const normalized = String(status || '').toUpperCase()
-              setStudents((prev) => prev.map((s) => (
-                idOf(s) === idOf(review)
-                  ? {
-                      ...s,
-                      eligibilityStatus: normalized,
-                      eligibilityLabel: normalized === 'ELIGIBLE' ? 'Eligible (Admin Override)' : 'Ineligible (Admin Marked)',
-                      status: normalized === 'ELIGIBLE' ? 'eligible' : 'ineligible',
-                      reason: normalized === 'ELIGIBLE' ? 'Manually approved by Administrator override.' : 'Manually marked ineligible by Administrator.',
-                    }
-                  : s
-              )))
-              if (normalized === 'INELIGIBLE') {
-                setSelected((prev) => prev.filter((id) => id !== idOf(review)))
-                setConfirmRows((prev) => prev?.filter((row) => idOf(row) !== idOf(review)) || null)
-              }
-              setNotice(`Student marked ${normalized} successfully.`, 'success')
-              setReview(null)
-              return
-            }
             try {
               const normalized = await promotionService.setEligibilityStatus(review.studentId || review.id, status, selectedCollegeId)
               setStudents((prev) => prev.map((s) => (

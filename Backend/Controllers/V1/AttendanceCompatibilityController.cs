@@ -23,7 +23,7 @@ public sealed class AttendanceCompatibilityController : ControllerBase
     }
 
     private MySqlConnection Connection() => new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString()
-        ?? throw new InvalidOperationException("DefaultConnection is not configured."));
+        ?? throw new InvalidOperationException("Tenant database connection is not resolved."));
 
     private long? CurrentUserId()
     {
