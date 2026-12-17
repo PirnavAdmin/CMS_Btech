@@ -862,12 +862,15 @@ const normalizeProfile = (source) => {
     lastLoginAt,
     createdAt: data.createdAt ?? data.CreatedAt ?? '', updatedAt: data.updatedAt ?? data.UpdatedAt ?? '',
     status: data.status ?? (data.accountStatus === 1 || data.accountStatus === undefined ? 'Active' : 'Inactive'), academicStatus: data.status ?? '',
-    accountStatus: data.accountStatus ?? 1, collegeId: data.collegeId ?? '', mustChangePassword: Boolean(data.mustChangePassword), profileCompleted: data.profileCompleted !== false,
+    accountStatus: data.accountStatus ?? 1, collegeId: data.collegeId ?? '', mustChangePassword: Boolean(data.mustChangePassword),
     registrationNumber: data.registrationNumber ?? application.registrationNumber ?? application.number ?? '', admissionNumber: data.admissionNumber ?? application.admissionNumber ?? '', admissionDate: data.admissionDate ?? data.AdmissionDate ?? application.admissionDate ?? application.AdmissionDate ?? '',
     rollNumber: data.rollNumber ?? academic.rollNumber ?? '', course: data.course ?? data.courseName ?? academic.course ?? '', branch: data.branch ?? data.branchName ?? academic.branch ?? '',
     academicYear: data.academicYear ?? data.academicYearName ?? academic.academicYear ?? '', semester: data.semester ?? data.semesterName ?? academic.semester ?? '', section: data.section ?? data.sectionName ?? academic.section ?? '', batch: data.batch ?? academic.batch ?? '',
   }
 }
+
+const profileCompletion = response => [response?.data?.profileCompleted, response?.data?.isProfileCompleted, response?.profileCompleted]
+  .find(value => typeof value === 'boolean')
 
 export const profileApi = {
   getProfile: async () => {
@@ -878,7 +881,7 @@ export const profileApi = {
       try { const key = studentPhotoCacheKey(); if (key) localStorage.setItem(key, profile.profileImagePath) }
       catch { /* Continue using the server response when storage is unavailable. */ }
     }
-    return { ...profile, profileImagePath: profile.profileImagePath || cachedStudentPhoto(), profileCompleted: response.data.profileCompleted ?? response.data.isProfileCompleted }
+    return { ...profile, profileImagePath: profile.profileImagePath || cachedStudentPhoto(), profileCompleted: profileCompletion(response) }
   },
   updateProfile: async (profile, { clearBlankAddresses = false } = {}) => {
     const addressValue = (value) => String(value || '').trim() || (clearBlankAddresses ? '' : null)
@@ -922,8 +925,7 @@ export const profileApi = {
         aboutMe: String(profile.bio || profile.aboutMe || '').trim() || null,
       }),
     })
-    const data = response?.data || {}
-    return { ...normalizeProfile(data), profileCompleted: data.profileCompleted ?? data.isProfileCompleted }
+    return { ...normalizeProfile(response?.data), profileCompleted: profileCompletion(response) }
   },
   uploadPhoto: async file => {
     const form = new FormData()
