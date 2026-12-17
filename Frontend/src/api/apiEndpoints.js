@@ -65,6 +65,8 @@ export class AuthRequestError extends Error {
 export const API_ENDPOINTS = Object.freeze({
   demoRequests: Object.freeze({
     list: endpoint('/api/v1/demo-requests'),
+    status: id => endpoint(`/api/v1/demo-requests/${id}/status`),
+    schedule: id => endpoint(`/api/v1/demo-requests/${id}/schedule`),
   }),
   subscriptions: Object.freeze({
     list: endpoint('/api/v1/subscriptions'),
@@ -703,6 +705,12 @@ export const demoRequestsApi = {
     if (!rows) throw new Error('The demo request list returned an unexpected response.')
     return rows
   },
+  updateStatus: async (id, payload) => (await request(API_ENDPOINTS.demoRequests.status(id), {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }))?.data,
+  schedule: async (id, payload) => (await request(API_ENDPOINTS.demoRequests.schedule(id), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }))?.data,
 }
 
 export const subscriptionsApi = {
