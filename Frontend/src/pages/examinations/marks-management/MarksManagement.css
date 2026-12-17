@@ -224,6 +224,24 @@
   gap: 8px;
   width: 100%;
 }
+.marks-approval-dropdown-grid.marks-publish-filter-row {
+  box-sizing: border-box;
+  grid-template-columns: repeat(7, minmax(110px, 1fr));
+  justify-content: start;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.marks-publish-filter-row .marks-approval-filter > .searchable-select .searchable-select__trigger {
+  height: 40px;
+  padding-block: 0;
+}
+.marks-publish-filter-row .searchable-select__trigger-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .marks-approval-filter {
   display: grid;
   gap: 6px;

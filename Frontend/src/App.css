@@ -208,6 +208,37 @@ button.btn-primary:hover,
 
 /* 2. Body Cell (td) Vertical Alignment & Center Align */
 
+/* Keep module table headings and their values aligned consistently on desktop.
+   Mobile tables often switch to labelled cards, so preserve their local layout. */
+@media (min-width: 761px) {
+  .dashboard-layout .page-content table thead th,
+  .dashboard-layout .page-content table tbody td {
+    text-align: center;
+    vertical-align: middle;
+  }
+}
+
+/* Center labels and values inside metric boxes across the module pages. */
+.dashboard-layout .page-content :is(
+  [class*="stat-card"], [class*="kpi-card"], [class*="metric-card"]
+) {
+  text-align: center;
+}
+
+.dashboard-layout .page-content .uem-stat-card {
+  flex-direction: column;
+  justify-content: center;
+}
+
+.dashboard-layout .page-content .uem-stat-card > div {
+  justify-items: center;
+  width: 100%;
+}
+
+.dashboard-layout .page-content .module-kpis article {
+  text-align: center;
+}
+
 /* 3. Center alignment classes for header and data cells */
 .table-center, .text-center {
   text-align: center !important;

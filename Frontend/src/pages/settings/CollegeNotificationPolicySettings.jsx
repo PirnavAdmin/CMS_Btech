@@ -22,6 +22,17 @@ const normalize = (data) => ({
   supportContactEmail: String(data?.supportContactEmail ?? DEFAULTS.supportContactEmail),
 })
 
+const validateNotificationPolicy = (v) => {
+  if (!String(v.alertSenderName || '').trim()) {
+    return 'Alert Sender Display Name is required.'
+  }
+  const email = String(v.supportContactEmail || '').trim()
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return 'Support / Helpdesk Reply-To Email must be a valid email address.'
+  }
+  return ''
+}
+
 export default function CollegeNotificationPolicySettings() {
   return (
     <PolicySettingsShell
@@ -32,6 +43,7 @@ export default function CollegeNotificationPolicySettings() {
       icon={Bell}
       defaults={DEFAULTS}
       normalize={normalize}
+      validate={validateNotificationPolicy}
       loadPolicy={globalSettingsApi.getNotificationPolicy}
       savePolicy={globalSettingsApi.saveNotificationPolicy}
       saveLabel="Save Notification Policy"

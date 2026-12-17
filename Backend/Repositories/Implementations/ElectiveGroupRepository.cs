@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Text.Json;
 using BTech.DTOs.Electives;
+using BTech.MultiTenancy;
 using BTech.Repositories.Interfaces;
 using Dapper;
 using MySqlConnector;
@@ -9,26 +10,15 @@ namespace BTech.Repositories
 {
     public class ElectiveGroupRepository : IElectiveGroupRepository
     {
-        private readonly IConfiguration _configuration;
+        private readonly ITenantConnectionFactory _tenantConnections;
         private readonly ILogger<ElectiveGroupRepository> _logger;
 
         public ElectiveGroupRepository(
-            IConfiguration configuration,
+            ITenantConnectionFactory tenantConnections,
             ILogger<ElectiveGroupRepository> logger)
         {
-            _configuration = configuration;
+            _tenantConnections = tenantConnections;
             _logger = logger;
-        }
-
-        // ============================================================
-        // CREATE DATABASE CONNECTION
-        // ============================================================
-
-        private MySqlConnection CreateConnection()
-        {
-            return new MySqlConnection(
-                _configuration.GetConnectionString(
-                    "DefaultConnection"));
         }
 
         // ============================================================
@@ -40,9 +30,7 @@ namespace BTech.Repositories
             long collegeId,
             ElectiveGroupListRequestDto request)
         {
-            await using var connection = CreateConnection();
-
-            await connection.OpenAsync();
+            await using var connection = await _tenantConnections.OpenConnectionForCollegeAsync(collegeId);
 
             var parameters = new
             {
@@ -77,9 +65,7 @@ namespace BTech.Repositories
             CreateElectiveGroupDto request,
             long createdBy)
         {
-            await using var connection = CreateConnection();
-
-            await connection.OpenAsync();
+            await using var connection = await _tenantConnections.OpenConnectionForCollegeAsync(collegeId);
 
             var parameters = new
             {
@@ -118,9 +104,7 @@ namespace BTech.Repositories
             long collegeId,
             long electiveGroupId)
         {
-            await using var connection = CreateConnection();
-
-            await connection.OpenAsync();
+            await using var connection = await _tenantConnections.OpenConnectionForCollegeAsync(collegeId);
 
             var parameters = new
             {
@@ -151,9 +135,7 @@ namespace BTech.Repositories
             List<long> subjectIds,
             long createdBy)
         {
-            await using var connection = CreateConnection();
-
-            await connection.OpenAsync();
+            await using var connection = await _tenantConnections.OpenConnectionForCollegeAsync(collegeId);
 
             var jsonSubjectIds =
                 JsonSerializer.Serialize(subjectIds);
