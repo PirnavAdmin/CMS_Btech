@@ -1,0 +1,126 @@
+using System.Text.Json;
+using Dapper;
+using MySqlConnector;
+
+internal static class Cases
+{
+    internal delegate Task<JsonElement> Request(string method,string path,int status,object? body=null,int college=118);
+    internal static async Task Run(Request api,MySqlConnection db)
+    {
+        const string payment="fee-collection/payments", fines="fee-collection/fines", payroll="faculty-payroll/",
+            salary=payroll+"salary-records";
+        var pay=new {studentFeeId=1,feeAmount=100m,paymentMode="UPI",transactionReference="API-001"};
+        var fine=new {studentFeeId=1,amount=10,reason="Late fee"};
+        var reports=new[]{"fee-finance/request-audit","fee-finance/document-references","faculty-payroll/audit"};
+        var draft=new {collegeId=118,facultyId=5,payrollMonth="2026-01",payDate="2026-01-31",grossSalary=5000,deductions=100};
+        foreach(var title in new[]{"HR","Receptionist","Lab Assistant"})
+        {
+            await db.ExecuteAsync("UPDATE designations SET title=@title",new {title});
+            foreach(var report in reports) await api("GET",report,403);
+            await api("POST",payment,403,pay);
+            await api("POST",fines,403,fine);
+            await api("POST",fines+"/1/waive",403,new {waivedAmount=10,reason="Review"});
+            await api("POST",salary,403,draft);
+            await api("POST",payroll+"1/process",403,new {revisionNo=1});
+            await api("PUT",payroll+"1/hold",403,new {revisionNo=1,reason="Review"});
+            await api("PUT",payroll+"1/release-hold",403,new {revisionNo=1});
+            await api("POST",payroll+"1/confirm-payment",403,new {revisionNo=1,paymentReference="DENIED"});
+        }
+        await db.ExecuteAsync("UPDATE designations SET title='Accountant'");
+        await db.ExecuteAsync("INSERT INTO user_module_permissions(user_id,college_id,module_key,can_view,can_create,updated_by) VALUES(90,118,'fees',1,0,90)");
+        await api("POST",payment,403,pay);
+        await api("POST",fines,403,fine);
+        await db.ExecuteAsync("DELETE FROM user_module_permissions WHERE user_id=90 AND college_id=118 AND module_key='fees'");
+        await api("POST",payment,403,pay,119);
+        await api("POST",fines,403,fine,119);
+        await api("POST",salary,403,draft with {collegeId=119});
+        await api("POST",payment,400,pay with {studentFeeId=2});
+        await api("POST",fines,400,fine with {studentFeeId=2});
+        await api("POST",salary,400,draft with {facultyId=6});
+        await api("POST",payment,400,pay with {feeAmount=1.123m});
+        await api("POST",payment,400,pay with {transactionReference=""});
+        await api("POST",payment,400,pay with {feeAmount=501});
+        var paid=await api("POST",payment,201,pay);
+        var pid=paid.GetProperty("paymentId").GetInt64();
+        var rid=paid.GetProperty("receiptId").GetInt64();
+        foreach(var route in new[]{payment+$"/{pid}/receipt",$"fee-collection/receipts/{rid}"})
+        {
+            var receipt=await api("GET",route,200);
+            if(receipt.GetProperty("receiptId").GetInt64()!=rid || receipt.GetProperty("paymentId").GetInt64()!=pid ||
+               receipt.GetProperty("totalAmount").GetDecimal()!=100 || string.IsNullOrWhiteSpace(receipt.GetProperty("receiptNumber").GetString()))
+                throw new Exception(receipt.ToString());
+        }
+        await api("POST",payment,409,pay);
+        var history=await api("GET","fee-collection/history?paymentMode=UPI",200);
+        var transfers=await api("GET","fee-collection/history?paymentMode=BANK_TRANSFER",200);
+        if(history.GetProperty("items")[0].GetProperty("transactionReference").GetString()!=pay.transactionReference ||
+           transfers.GetProperty("totalCount").GetInt32()!=0)
+            throw new Exception("Incorrect payment reference filter");
+        await api("GET",$"fee-collection/receipts/{rid}",403,null,119);
+        await api("POST",fines,400,fine with {amount=0});
+        var fid=(await api("POST",fines,201,fine)).GetProperty("fineId").GetInt64();
+        var waive=fines+$"/{fid}/waive";
+        await api("POST",waive,400,new {waivedAmount=11,reason="Review"});
+        var waiver=new {waivedAmount=10,reason="Review"};
+        var waived=await api("POST",waive,200,waiver);
+        if(waived.GetProperty("waivedAmount").GetDecimal()!=10) throw new Exception(waived.ToString());
+        await api("POST",waive,400,waiver);
+
+        await api("POST",salary,400,draft with {deductions=6000});
+        var row=await api("POST",salary,201,draft);
+        var routeBase=payroll+row.GetProperty("payrollId").GetInt64()+"/";
+        static void Check(JsonElement row,string state,int rev)
+        {
+            if(row.GetProperty("status").GetString()!=state || row.GetProperty("revisionNo").GetInt32()!=rev)
+                throw new Exception(row.ToString());
+        }
+        Check(row,"Draft",1);
+        // Faculty 5 belongs to another employee in the same college.
+        var detail = routeBase.TrimEnd('/');
+        await api("GET",detail,200);
+        await api("GET",detail,403,null,119);
+        await db.ExecuteAsync("UPDATE designations SET title='Receptionist'");
+        await api("GET",detail,404);
+        await api("POST",routeBase+"process",403,new {revisionNo=1});
+        await db.ExecuteAsync("UPDATE designations SET title='Accountant'");
+        await api("POST",salary,409,draft);
+        Check(await api("POST",routeBase+"process",200,new {revisionNo=1}),"Processed",2);
+        await api("POST",routeBase+"process",409,new {revisionNo=1});
+        await api("PUT",routeBase+"hold",400,new {reason="Missing revision"});
+        Check(await api("PUT",routeBase+"hold",200,new {revisionNo=2,reason="Review"}),"Hold",3);
+        var confirm=routeBase+"confirm-payment";
+        var reference=new {revisionNo=4,paymentReference="TEST-01"};
+        await api("POST",confirm,409,reference with {revisionNo=3});
+        Check(await api("PUT",routeBase+"release-hold",200,new {revisionNo=3}),"Processed",4);
+        await api("POST",confirm,400,reference with {paymentReference=""});
+        Check(await api("POST",confirm,200,reference),"Paid",5);
+        Check(await api("POST",confirm,200,reference),"Paid",5);
+        await api("POST",confirm,409,reference with {paymentReference="SECOND"});
+        var slips = payroll+"payslips?month=2026-01";
+        var personal = await api("GET",slips,200);
+        var register = await api("GET",slips+"&management=true",200);
+        if (personal.GetArrayLength()!=0 || register.GetArrayLength()!=1)
+            throw new Exception($"Unexpected payslips. Personal {personal}, register {register}, paid {row}");
+        foreach(var (report,total) in reports.Zip(new[]{3,2,5}))
+        {
+            await api("GET",report,403,null,119);
+            await api("GET",report+"?pageSize=101",400);
+            var data=await api("GET",report,200);
+            if(data.GetProperty("totalCount").GetInt32()!=total || data.GetProperty("items").GetArrayLength()!=total ||
+               data.ToString().Contains("FOREIGN") || data.ToString().Contains("TEST-01"))
+                throw new Exception(data.ToString());
+            var page=await api("GET",report+"?page=2&pageSize=1",200);
+            if(page.GetProperty("items")[0].ToString()!=data.GetProperty("items")[1].ToString())
+                throw new Exception("Inconsistent report pagination");
+        }
+        await db.ExecuteAsync("INSERT INTO user_module_permissions(user_id,college_id,module_key,can_view,updated_by) VALUES(90,118,'faculty_payroll',0,90)");
+        await api("GET",reports[2],403);
+        await api("GET",reports[0],200);
+        if(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM faculty_payroll_audit WHERE actor_user_id=90")!=5 ||
+           await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fee_payments p JOIN fee_receipts r ON p.payment_id=r.payment_id WHERE p.created_by=90 AND r.issued_by=90")!=1)
+            throw new Exception("Incorrect financial audit actor");
+        foreach(var (table,count) in new[]{("fee_payments",1),("fee_receipts",1),("fee_fines",1),("faculty_payroll",1),("faculty_payroll_audit",5)})
+            if(await db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {table}")!=count)
+                throw new Exception($"Unexpected number of rows in {table}");
+    }
+}

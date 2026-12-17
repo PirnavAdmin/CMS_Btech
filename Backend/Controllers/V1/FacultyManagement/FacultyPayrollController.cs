@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using BTech.Services;
+using BTech.Middleware;
 using BTech.DTOs.FacultyPayroll;
 using ClosedXML.Excel;
 using Dapper;
@@ -17,7 +18,10 @@ public sealed class FacultyPayrollController : ControllerBase
     private MySqlConnection Db()=>new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
     private bool Admin()=>new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x));
     private long? College(long? id=null)=>CollegeDataScope.Resolve(HttpContext,id);
-    private long? Own()=>Admin()?null:CollegeDataScope.Actor(HttpContext);
+    private bool Accountant() => HttpContext.Items[StaffWorkspace.AuthorizedItem] is StaffWorkspace.Authorization
+        { Module: "faculty_payroll" } scope && scope.CollegeId == College() && scope.UserId == CollegeDataScope.Actor(HttpContext);
+    private bool CanManage() => Admin() || Accountant();
+    private long? Own()=>CanManage()?null:CollegeDataScope.Actor(HttpContext);
     private static DateTime Month(string? month)=>DateTime.TryParseExact(month??DateTime.UtcNow.ToString("yyyy-MM"),"yyyy-MM",CultureInfo.InvariantCulture,DateTimeStyles.None,out var d)?d.Date:throw new ArgumentException("month must be yyyy-MM.");
     private async Task<List<dynamic>> Read(string? month,string view,long? id=null,bool allowAllMonths=false)
     {
@@ -120,6 +124,20 @@ public sealed class FacultyPayrollController : ControllerBase
         catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
         catch (MySqlException ex) { return Error(ex); }
     }
+    // Minimal active roster for salary entry without granting access to HR profiles.
+    [HttpGet("employees")]
+    public async Task<IActionResult> Employees(CancellationToken ct)
+    {
+        if (!CanManage()) return Forbid();
+        var college = CollegeDataScope.Resolve(HttpContext, required: true);
+        await using var db = Db();
+        var data = await db.QueryAsync(new CommandDefinition("""
+            SELECT faculty_id AS facultyId, faculty_code AS employeeId, faculty_name AS fullName, designation
+            FROM faculty WHERE college_id=@college AND status=1 AND deleted_at IS NULL
+            ORDER BY faculty_name,faculty_id
+            """, new { college }, cancellationToken: ct));
+        return Ok(new { success=true, data });
+    }
     [HttpGet("{payrollId:long}")]
     public async Task<IActionResult> GetById(long payrollId)
     {
@@ -131,11 +149,13 @@ public sealed class FacultyPayrollController : ControllerBase
     [HttpPut("{payrollId:long}/salary")] public Task<IActionResult> UpdateSalary(long payrollId,[FromBody]PayrollSalaryRequest request)=>Save(payrollId,request);
     private async Task<IActionResult> Save(long? id,PayrollSalaryRequest request)
     {
-        if(!Admin())return Forbid();
+        if(!CanManage())return Forbid();
         try
         {
             var m=Month(request.PayrollMonth);
-            if(request.FacultyId<=0||request.PayDate.Date<m||request.Deductions>request.GrossSalary||request.GrossSalary<0||request.Deductions<0)
+            if(id is <= 0 || (id.HasValue && request.RevisionNo is not > 0) ||
+                decimal.Round(request.GrossSalary,2)!=request.GrossSalary || decimal.Round(request.Deductions,2)!=request.Deductions ||
+                request.FacultyId<=0||request.PayDate.Date<m||request.Deductions>request.GrossSalary||request.GrossSalary<0||request.Deductions<0)
                 return BadRequest(new{success=false,message="Valid faculty, payday and amounts are required."});
             var college=College(request.CollegeId);if(college is null)return BadRequest(new{success=false,message="Select a college."});
             await using var c=Db();await c.OpenAsync();
@@ -152,14 +172,16 @@ public sealed class FacultyPayrollController : ControllerBase
     [HttpPut("{payrollId:long}/hold")]
     public async Task<IActionResult> Hold(long payrollId,[FromBody]FacultyPayrollHoldRequest request)
     {
-        if(!Admin())return Forbid();
+        if(!CanManage())return Forbid();
         if(string.IsNullOrWhiteSpace(request.Reason))return BadRequest(new{success=false,message="Hold reason required."});
+        if(request.RevisionNo.HasValue || Accountant())
+            return await Change(payrollId,"HOLD",request.RevisionNo ?? 0,request.Reason.Trim(),null);
         try{var row=(await Read(null,"DETAIL",payrollId)).FirstOrDefault();return row is null?NotFound(new{success=false,message="Payroll not found."}):await Change(payrollId,"HOLD",Convert.ToInt32(row.revisionNo),request.Reason,null);}
         catch(MySqlException ex){return Error(ex);}
     }
     private async Task<IActionResult> Change(long id,string action,int revision,string? reason,string? reference)
     {
-        if(!Admin())return Forbid();
+        if(!CanManage())return Forbid();
         if(id<=0||revision<=0||action=="PAY"&&string.IsNullOrWhiteSpace(reference))return BadRequest(new{success=false,message="Valid payroll ID, revision and payment reference required."});
         try
         {

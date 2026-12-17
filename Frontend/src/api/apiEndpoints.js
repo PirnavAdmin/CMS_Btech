@@ -176,6 +176,8 @@ export const API_ENDPOINTS = Object.freeze({
     list: endpoint('/api/v1/fee-assignments/concessions'),
   }),
   feeFinance: Object.freeze({
+    requestAudit: endpoint('/api/v1/fee-finance/request-audit'),
+    documents: endpoint('/api/v1/fee-finance/document-references'),
     vendors: endpoint('/api/v1/fee-finance/vendors'),
     vendor: id => endpoint(`/api/v1/fee-finance/vendors/${encodeURIComponent(id)}`),
     expenseRequests: endpoint('/api/v1/fee-finance/expense-requests'),
@@ -255,6 +257,7 @@ export const API_ENDPOINTS = Object.freeze({
     selfCancel: endpoint('/api/v1/faculty-leave/self/cancel'),
   }),
   facultyPayroll: Object.freeze({
+    audit: endpoint('/api/v1/faculty-payroll/audit'),
     list: endpoint('/api/v1/faculty-payroll'),
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
@@ -1893,6 +1896,7 @@ async function allFinancialPages(load, params, idKey) {
   }
 }
 export const feeCollectionApi = {
+  studentLedger: async id => listData(await request(endpoint(`/api/v1/fee-students/${requiredId(id, 'Student ID')}/ledger`))),
   dashboard: async params => {
     const data = financialData(await request(withQuery(endpoint('/api/v1/fee-collection/dashboard'), params)), ['totalAssigned', 'totalConcession', 'totalPayable', 'totalCollected', 'totalPending', 'totalOverdue', 'totalFineAssessed', 'totalFineCollected', 'totalFinePending', 'studentsWithPending', 'studentsOverdue', 'paymentsCount', 'receiptsCount'], ['collectionTrend', 'byCategory', 'byPaymentMode'])
     for (const [key, amounts] of [['collectionTrend', ['amount', 'paymentCount']], ['byCategory', ['assigned', 'collected', 'pending']], ['byPaymentMode', ['amount', 'paymentCount']]]) {
@@ -1931,6 +1935,8 @@ export const feeConcessionApi = {
   },
 }
 export const feeFinanceApi = {
+  requestAudit: async params => financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.requestAudit, params)), ['eventId', 'actorId']),
+  documents: async params => financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.documents, params)), ['eventId', 'actorId']),
   vendorList: async params => {
     const data = financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.vendors, params)), [
       'vendorId', 'collegeId', 'createdBy',
@@ -2329,6 +2335,11 @@ export const facultyLeaveApi = {
   cancelSelf: async leaveRequestId => jsonRequest(API_ENDPOINTS.facultyLeave.selfCancel, 'PUT', { leaveRequestId: Number(leaveRequestId) }),
 }
 export const facultyPayrollApi = {
+  audit: async params => financialPage(await request(withQuery(API_ENDPOINTS.facultyPayroll.audit, params)), ['eventId', 'actorId', 'revisionNo']),
+  employees: async () => listData(await request(endpoint('/api/v1/faculty-payroll/employees'))),
+  updateSalary: async (id, data) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/salary', 'PUT', data)),
+  process: async (id, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/process', 'POST', { revisionNo }),
+  releaseHold: async (id, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/release-hold', 'PUT', { revisionNo }),
   getAll: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.list, params), requestOptions)),
   getById: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')))),
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
@@ -2337,8 +2348,8 @@ export const facultyPayrollApi = {
   getMySummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.mySummary, params))),
   approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
   confirmPayment: async (id, revisionNo, paymentReference) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPayment(requiredId(id, 'Payroll ID')), 'POST', { revisionNo, paymentReference })),
-  hold: async (id, reason) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason }),
-  export: async params => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params)),
+  hold: async (id, reason, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason, revisionNo }),
+  export: async (params, options) => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params), options),
 }
 
 export const facultyMasterApi = {

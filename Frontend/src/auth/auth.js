@@ -48,6 +48,8 @@ export function resolveRoleList(values) {
   for (const role of ['super_admin', 'student', 'admin']) {
     if (roles.has(role)) return role
   }
+  // A collector grant supplements a staff login. It cannot open a portal on its own.
+  if (roles.has('staff')) roles.delete('accountant_fee_collector')
   return roles.size === 1 ? roles.values().next().value : ''
 }
 

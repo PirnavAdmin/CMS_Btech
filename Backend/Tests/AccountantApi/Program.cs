@@ -1,0 +1,136 @@
+using System.Reflection;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using BTech.Controllers.V1;
+using BTech.Data;
+using BTech.Middleware;
+using BTech.MultiTenancy;
+using BTech.Repositories.Implementations;
+using BTech.Repositories.Interfaces;
+using BTech.Services.Implementations;
+using BTech.Services.Interfaces;
+using Dapper;
+using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
+
+if (args.Length != 2 || !Regex.IsMatch(args[0], "^cms_test_[a-f0-9]{32}$") ||
+    !Path.GetFullPath(args[1]).StartsWith(Path.Combine(Path.GetTempPath(), "accountant-api-")))
+    throw new Exception("Use run.py with a private instance");
+var cs = new MySqlConnectionStringBuilder {
+    Server=".", ConnectionProtocol=MySqlConnectionProtocol.NamedPipe, PipeName=args[0],
+    UserID="root", SslMode=MySqlSslMode.None, ConnectionTimeout=2, Pooling=false
+};
+await using var db = new MySqlConnection(cs.ConnectionString);
+for (int i=0; ; i++)
+{
+    try { await db.OpenAsync(); break; }
+    catch (Exception) when (i<10) { await Task.Delay(300); }
+}
+var actual = await db.QuerySingleAsync<string>("SELECT @@datadir");
+if (!Path.TrimEndingDirectorySeparator(Path.GetFullPath(actual)).Equals(Path.GetFullPath(args[1]),StringComparison.OrdinalIgnoreCase))
+    throw new Exception("Unexpected MySQL data directory");
+await db.ExecuteAsync("CREATE DATABASE api_fixture CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; USE api_fixture; SET FOREIGN_KEY_CHECKS=0");
+cs.Database="api_fixture";
+var sql = File.ReadAllText("../../Database/Templates/cms_btech_clean_template.sql").Replace("\r","");
+foreach (var table in ("colleges departments users roles user_roles permission_modules role_permissions user_module_permissions "+
+    "employee_profiles designations staff_access_profiles faculty students fee_categories fee_structures fee_assignments "+
+    "fee_refund_requests fee_refund_request_history expense_requests expense_request_history expense_request_document_metadata "+
+    "staff_finance_requests staff_finance_request_history staff_finance_request_document_metadata "+
+    "student_fees fee_fines fee_payments fee_receipts faculty_payroll faculty_payroll_audit faculty_attendance").Split(' '))
+{
+    var ddl = Regex.Match(sql, $"(?ms)^CREATE TABLE (?:IF NOT EXISTS )?`{table}` .*?^\\) ENGINE=[^;]+;");
+    if (!ddl.Success) throw new Exception(table);
+    await db.ExecuteAsync(ddl.Value);
+}
+foreach (var name in new[]{"fc_history","fc_payment_create_validated","fc_receipt_get_validated","fc_fine_create_validated",
+    "fc_fine_waive_validated","payroll_read","payroll_save","payroll_transition"})
+{
+    var start = sql.IndexOf($"CREATE PROCEDURE `sp_{name}`",StringComparison.Ordinal);
+    await db.ExecuteAsync(sql[start..sql.IndexOf(";;\nDELIMITER ;",start,StringComparison.Ordinal)]);
+}
+await db.ExecuteAsync(File.ReadAllText("Fixture.sql"));
+
+var builder = WebApplication.CreateBuilder();
+builder.Logging.ClearProviders().AddConsole().SetMinimumLevel(LogLevel.Error)
+    .AddFilter("BTech.Controllers.V1.FacultyManagement.FacultyPayrollController",LogLevel.Critical);
+var services = builder.Services;
+services.AddControllers(options => options.Filters.Add<BTech.Filters.ForeignRecordScopeFilter>()).AddApplicationPart(typeof(FeeCollectionController).Assembly);
+services.AddAuthentication();
+services.Configure<MultiTenancySettings>(o=>o.Enabled=true);
+services.AddScoped<ITenantContext,TenantContext>();
+services.AddSingleton(DispatchProxy.Create<ITenantCatalogService,FixtureCatalog>());
+services.AddSingleton(DispatchProxy.Create<IMasterConnectionFactory,FixtureCatalog>());
+services.AddSingleton<ITenantConnectionFactory>(new Connections(cs.ConnectionString));
+services.AddDbContext<ApplicationDbContext>(o=>o.UseMySql(cs.ConnectionString,new MySqlServerVersion(new Version(8,0,46))));
+services.AddScoped<IFeeCollectionService,FeeCollectionService>();
+services.AddScoped<IFeeCollectionRepository,FeeCollectionRepository>();
+await using var app=builder.Build();
+app.UseMiddleware<ExceptionMiddleware>();
+app.UseRouting();
+app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseMiddleware<ModulePermissionMiddleware>();
+app.UseAuthorization();
+#pragma warning disable ASP0014
+app.UseEndpoints(routes=>routes.MapControllers());
+#pragma warning restore ASP0014
+var pipeline=((IApplicationBuilder)app).Build();
+int passed=0;
+async Task<JsonElement> Api(string method,string path,int status,object? body=null,int college=118)
+{
+    await using var scope=app.Services.CreateAsyncScope();
+    var ctx=new DefaultHttpContext { RequestServices=scope.ServiceProvider,
+        User=new ClaimsPrincipal(new ClaimsIdentity(new Claim[]{
+            new(ClaimTypes.NameIdentifier,"90"),new(ClaimTypes.Role,"NON_TEACHING"),new("collegeId","118")
+        },"Fixture")) };
+    var request=ctx.Request;
+    request.Method=method;
+    var parts=path.Split('?',2);
+    request.Path="/api/v1/"+parts[0];
+    if(parts.Length==2) request.QueryString=new QueryString("?"+parts[1]);
+    request.Headers["X-College-Id"]=college.ToString();
+    if(body!=null)
+    {
+        request.ContentType="application/json";
+        request.Body=new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(body));
+        request.ContentLength=request.Body.Length;
+    }
+    using var buffer=new MemoryStream();
+    ctx.Response.Body=buffer;
+    await pipeline(ctx);
+    var json=Encoding.UTF8.GetString(buffer.ToArray());
+    if(ctx.Response.StatusCode!=status)
+        throw new Exception($"{method} {path} expected {status}, got {ctx.Response.StatusCode}: {json}");
+    passed++;
+    if(status>=400) return default;
+    var result=JsonSerializer.Deserialize<JsonElement>(json);
+    if(!result.GetProperty("success").GetBoolean()) throw new Exception(json);
+    return result.GetProperty("data");
+}
+
+await Cases.Run(Api,db);
+Console.WriteLine($"{passed} API requests passed with MySQL {db.ServerVersion}");
+
+public class FixtureCatalog : DispatchProxy
+{
+    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+        method?.Name=="GetTenantByCollegeIdAsync" && (long)args![0]! == 118
+            ? Task.FromResult(new TenantInfo{CollegeId=118,DatabaseName="api_fixture"})
+            : throw new InvalidOperationException(method?.Name);
+}
+sealed class Connections(string cs) : ITenantConnectionFactory
+{
+    public string GetConnectionString()=>cs;
+    public MySqlConnection CreateConnection()=>new(cs);
+    public async Task<MySqlConnection> OpenConnectionAsync(CancellationToken ct=default)
+    {
+        var connection=CreateConnection();
+        await connection.OpenAsync(ct);
+        return connection;
+    }
+    public string GetConnectionStringForCollege(long id)=>throw new NotSupportedException();
+    public string GetMasterOrTenantConnectionString()=>throw new NotSupportedException();
+    public Task<MySqlConnection> OpenConnectionForCollegeAsync(long id,CancellationToken ct)=>throw new NotSupportedException();
+    public Task<MySqlConnection> OpenMasterOrTenantAsync(CancellationToken ct)=>throw new NotSupportedException();
+}
