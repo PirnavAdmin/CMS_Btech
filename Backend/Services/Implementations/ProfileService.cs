@@ -583,11 +583,12 @@ namespace BTech.Services
                 // Preserve fields that were not supplied in PATCH.
                 // ============================================================
 
-                if (hasEmployeeProfileData || (beforeProfile.Roles.Any(role => CanonicalRoleCode.Normalize(role) == "COLLEGE_ADMIN") && !beforeProfile.Roles.Any(role => CanonicalRoleCode.Normalize(role) == "STUDENT")))
+                var usesEmployeeProfile = EmployeeProfileCompletion.AppliesTo(beforeProfile.Roles);
+                if (hasEmployeeProfileData || (usesEmployeeProfile && !EmployeeProfileCompletion.RequiresHouseNumber(beforeProfile.Roles)))
                 {
                     // First profile saves may have no employee_profiles row yet.
                     // Create only the current active user's row; never revive deleted rows.
-                    if (EmployeeProfileCompletion.AppliesTo(beforeProfile.Roles))
+                    if (usesEmployeeProfile)
                     {
                         await _context.Database.ExecuteSqlInterpolatedAsync($@"
                             INSERT INTO employee_profiles(user_id,status,created_by)
