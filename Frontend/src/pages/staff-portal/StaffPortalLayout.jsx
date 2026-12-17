@@ -9,6 +9,7 @@ import { BookOpen, BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCo
 import pirnavLogo from '../../assets/pirnav.png'
 import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
+import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
@@ -97,6 +98,7 @@ const labNavigationIconModules = {
 }
 const labSidebarImageIcons = {
   'equipment-inventory': labEquipmentInventoryIcon,
+  'maintenance-requests': labMaintenanceRequestsIcon,
   'safety-inspection': labSafetyInspectionIcon,
   'laboratory-operations': labSafetyInspectionIcon,
 }
