@@ -76,7 +76,7 @@ const accountantSidebarIcons = {
   'staff-claims': BriefcaseBusiness,
 }
 const accountantSidebarOrder = [
-  'dashboard', 'student-accounts', 'expenses', 'cashbook',
+  'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'cashbook',
   'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
 ]
 const accountantStudentScreens = new Set([
