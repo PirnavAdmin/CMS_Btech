@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FiCheckCircle, FiClock, FiDownload, FiFileText, FiSearch, FiShield, FiAlertCircle, FiEye } from 'react-icons/fi'
+import Pagination, { DEFAULT_PAGE_SIZE as PAGE_SIZE } from '../../components/common/Pagination.jsx'
 import useStaffPortal from './useStaffPortal.js'
 import './staff-documents.css'
 
@@ -15,12 +16,20 @@ export default function StaffDocuments() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [status, setStatus] = useState('all')
+  const [page, setPage] = useState(1)
+  const pageSize = PAGE_SIZE
   const documents = snapshot?.documents || EMPTY_DOCUMENTS
   const categories = useMemo(() => [...new Set(documents.map(doc => doc.type || 'Other'))].sort(), [documents])
   const filteredDocuments = useMemo(() => documents.filter(doc => {
     const matchesQuery = `${doc.name} ${doc.fileName} ${doc.type} ${doc.remarks}`.toLowerCase().includes(query.trim().toLowerCase())
     return matchesQuery && (category === 'all' || doc.type === category) && (status === 'all' || doc.status === status)
   }), [documents, query, category, status])
+  useEffect(() => { setPage(1) }, [query, category, status])
+  const pageCount = Math.max(1, Math.ceil(filteredDocuments.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
+  const firstRecord = filteredDocuments.length ? (currentPage - 1) * pageSize + 1 : 0
+  const lastRecord = Math.min(currentPage * pageSize, filteredDocuments.length)
+  const pageDocuments = filteredDocuments.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const verified = documents.filter(doc => doc.status === 'Verified').length
   const pending = documents.filter(doc => doc.status === 'Pending').length
   const rejected = documents.filter(doc => doc.status === 'Rejected').length
@@ -80,7 +89,7 @@ export default function StaffDocuments() {
               {loading && !snapshot ? <tr><td colSpan="6"><div className="sd-empty-state" role="status">Loading your documents…</div></td></tr>
                 : restricted ? <tr><td colSpan="6"><div className="sd-empty-state"><span><FiShield aria-hidden="true" /></span><h3>Access is restricted</h3><p>Document access is controlled by your institution.</p></div></td></tr>
                   : filteredDocuments.length === 0 ? <tr><td colSpan="6"><div className="sd-empty-state"><span><FiFileText aria-hidden="true" /></span><h3>{documents.length ? 'No documents match these filters' : 'No documents available'}</h3><p>{documents.length ? 'Try a different search or clear the selected filters.' : 'When documents are assigned to your account, they will appear here.'}</p></div></td></tr>
-                    : filteredDocuments.map(doc => <tr key={doc.id}>
+                    : pageDocuments.map(doc => <tr key={doc.id}>
                       <td><div className="sd-document-name"><span className="sd-file-icon"><FiFileText aria-hidden="true" /></span><span><strong>{doc.name}</strong>{doc.fileName && doc.fileName !== doc.name && <small>{doc.fileName}</small>}</span></div></td>
                       <td>{doc.type || 'Other'}</td>
                       <td>{doc.fileName?.split('.').pop()?.toUpperCase() || '—'}</td>
@@ -91,7 +100,7 @@ export default function StaffDocuments() {
             </tbody>
           </table>
         </div>
-        <footer className="sd-table-footer">Showing {filteredDocuments.length} of {documents.length} {documents.length === 1 ? 'document' : 'documents'}</footer>
+        {!loading && !restricted && <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={filteredDocuments.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel={filteredDocuments.length === 1 ? 'document' : 'documents'} />}
       </section>
     </main>
   )

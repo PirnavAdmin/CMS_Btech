@@ -45,11 +45,12 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] bool includeUsage = true)
     {
         var rows = await SubscriptionDetailsQuery.OrderByDescending(row => row.Subscription.CreatedAt)
             .ToListAsync();
-        await PopulateAccessedUsersAsync(rows, HttpContext.RequestAborted);
+        if (includeUsage)
+            await PopulateAccessedUsersAsync(rows, HttpContext.RequestAborted);
 
         return Ok(new { success = true, data = rows.Select(row => row.ToRecord()) });
     }

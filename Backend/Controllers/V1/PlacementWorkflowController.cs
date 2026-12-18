@@ -1,3 +1,4 @@
+using BTech.Services;
 using System.Diagnostics;
 using System.Security.Claims;
 using BTech.DTOs.Placements;
@@ -44,6 +45,22 @@ public sealed class PlacementWorkflowController : ControllerBase
         return StatusCode(code,new{success=false,message,correlationId=HttpContext.TraceIdentifier});
     }
     private CancellationToken Ct=>HttpContext.RequestAborted;
+
+    [HttpGet("/api/v1/student-portal/placements")]
+    public Task<IActionResult> StudentOverview()
+    {
+        var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        return Execute("Get student placements", collegeId, userId => _service.StudentOverviewAsync(userId, collegeId, Ct));
+    }
+
+    [HttpPost("/api/v1/student-portal/placements/drives/{driveId:long:min(1)}/applications")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    public Task<IActionResult> StudentApply(long driveId)
+    {
+        var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        return Execute("Submit student placement application", collegeId,
+            userId => _service.StudentApplyAsync(userId, collegeId, driveId, Ct), 201);
+    }
 
     [HttpGet("lookups")]
     public Task<IActionResult> Lookups([FromQuery] long? collegeId=null)=>Execute("Placement lookups",collegeId,u=>_service.Lookups(u,collegeId,Ct));

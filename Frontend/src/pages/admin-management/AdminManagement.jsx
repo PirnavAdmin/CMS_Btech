@@ -21,6 +21,7 @@ import useToastStateImports_default from '../../hooks/useToastState'
 import { useLayoutEffect as reactImports_useLayoutEffect, useEffect as reactImports_useEffect, useMemo as reactImports_useMemo, useState as reactImports_useState, useRef as reactImports_useRef, Fragment as reactImports_Fragment, useCallback as reactImports_useCallback } from 'react'
 import ExportMenuImports_default, { PrintDetailsButton as ExportMenuImports_PrintDetailsButton } from '../../components/ExportMenu'
 import { yearColumns as exportColumnsImports_yearColumns, collegeColumns as exportColumnsImports_collegeColumns, collegeSettingsColumns as exportColumnsImports_collegeSettingsColumns, departmentColumns as exportColumnsImports_departmentColumns } from '../../utils/exportColumns'
+import { exportToXlsx } from '../../utils/exportUtils'
 import DashboardLayoutImports_default from '../../layouts/DashboardLayout'
 import PageHeaderImports_default from '../../components/PageHeader'
 import StatusBadgeImports_default from '../../components/StatusBadge'
@@ -2071,7 +2072,7 @@ const mapRecordToForm = (record) => ({
 
 function CollegeInstitutionManagement({ initialView = 'list' }) {
   const navigate = useNavigate()
-  const { collegeAccess, selectedCollege } = AcademicContextImports_useAcademic()
+  const { collegeAccess } = AcademicContextImports_useAcademic()
   const { access: effectiveAccess, canAction } = screenAccessImports_useScreenAccess()
   const assignedCollegeId = getUserCollegeId()
   const isSuperAdmin = collegeAccess?.isSuperAdmin === true || effectiveAccess?.isSuperAdmin === true
@@ -2671,7 +2672,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
             <section className="college-config-directory" aria-labelledby="college-directory-title">
               <header className="college-config-directory-header">
                 <h2 id="college-directory-title">Organization Directory</h2>
-                {selectedCollege?.name && <p className="college-config-context">Selected organization: {selectedCollege.name}</p>}
                 <div className="college-config-actions">
                   {canCreateCollege && <button type="button" className="erp-btn erp-btn--primary" onClick={openAdd}><Plus aria-hidden="true" /> Add Organization</button>}
                 </div>
@@ -2679,9 +2679,20 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
               <div className="college-config-search-row">
                 <label className="college-config-search"><FiSearch aria-hidden="true" /><input type="search" placeholder="Search by organization name or code…" value={searchTerm} onChange={handleSearchChange} aria-label="Search organizations" /></label>
                 <div className="college-config-toolbar-actions">
-                  <ExportMenu rows={filteredColleges} columns={collegeColumns} title="Organizations" filename="organizations" loading={isCollegesLoading || Boolean(collegeError)} />
+                  <ExportMenu
+                    rows={filteredColleges}
+                    columns={collegeColumns}
+                    title="Organizations"
+                    filename="organizations"
+                    loading={isCollegesLoading || Boolean(collegeError)}
+                    reportType="Excel"
+                    onDownload={filteredColleges.length ? exportToXlsx : undefined}
+                    includeCsv
+                    printLandscape
+                  />
                   <FilterPanelImports_default
                     className="college-config-toolbar-filter"
+                    dismissOnOutside
                     active={Boolean(typeFilter || statusFilter)}
                     onClear={() => { setTypeFilter(''); setStatusFilter(''); setCurrentPage(1) }}
                     hideClear

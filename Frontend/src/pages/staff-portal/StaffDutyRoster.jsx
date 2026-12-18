@@ -2,6 +2,7 @@
 import { FiCalendar, FiChevronLeft, FiChevronRight, FiMapPin, FiRefreshCw, FiX } from 'react-icons/fi'
 import { isLabStaff } from './staffPortalConfig.js'
 import { labAssistantApi } from './labAssistantApi.js'
+import PaginatedTable from '../../components/PaginatedTable.jsx'
 import './staff-duty-roster.css'
 
 const dateLabel = value => new Intl.DateTimeFormat('en-GB', {
@@ -50,14 +51,14 @@ export default function StaffDutyRoster({ employee }) {
   const scheduledHours = daily.reduce((sum, row) => sum + Math.max(0, minutes(row.endTime) - minutes(row.startTime)), 0) / 60
   const days = Array.from({ length: 7 }, (_, index) => addDays(week, index))
 
-  const renderTable = sessions => <div className="dr-table-wrap"><table className="dr-table">
+  const renderTable = sessions => <PaginatedTable className="dr-table-wrap"><table className="dr-table">
     <thead><tr><th>Time</th><th>Session</th><th>Laboratory</th><th>Faculty</th><th>Status</th><th>Details</th></tr></thead>
     <tbody>{sessions.map(row => <tr key={sessionKey(row)}>
       <td className="dr-time-cell">{row.time}</td><td><strong>{row.subject}</strong><small>{row.batch}</small></td>
       <td>{row.lab}</td><td>{row.faculty}</td><td>{row.status}</td>
       <td><button type="button" onClick={() => setDetail(row)}>View</button></td>
     </tr>)}</tbody>
-  </table></div>
+  </table></PaginatedTable>
 
   return <main className="dr-root">
     <header className="dr-page-heading"><div><p className="dr-eyebrow">NON-TEACHING STAFF / MY WORKSPACE</p>

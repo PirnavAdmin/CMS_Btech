@@ -52,6 +52,7 @@ export function navigationGroups({ role, access, selectedCollegeId, features, mo
 // to page content; route boundaries still require current server permissions.
 export function unavailableNavigationGroups(role, modules = MODULE_REGISTRY, sections = NAVIGATION_SECTIONS) {
   const eligible = entry => entry.roles?.includes(role) && entry.permission?.action === 'view'
+    && entry.permission.module !== 'inventory_management'
     && entry.availability?.status !== 'unavailable' && !entry.availability?.featureKey
   const seen = new Set()
   const items = sidebarEntries(modules).filter(eligible).sort(ordered).filter(entry => {

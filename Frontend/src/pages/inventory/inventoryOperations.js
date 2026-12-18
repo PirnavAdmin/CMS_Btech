@@ -1,0 +1,114 @@
+import { inventoryApi } from './inventoryApi.js'
+
+const resources = {
+  vendors: 'vendors', assets: 'assets', assignments: 'asset-assignments',
+  maintenance: 'maintenance-requests', requests: 'purchase-requests',
+  orders: 'purchase-orders', receipts: 'goods-receipts',
+}
+export const emptyOperations = Object.fromEntries(Object.keys(resources).map(key => [key, []]))
+const day = date => date?.slice(0, 10) || ''
+const label = value => ({
+  AVAILABLE: 'In store', COMPLETED: 'Resolved', PENDING: 'Pending approval',
+}[value] || (value ? value[0] + value.slice(1).toLowerCase().replaceAll('_', ' ') : ''))
+const conditionCode = value => value.toUpperCase().replaceAll(' ', '_')
+
+export async function loadOperations(catalog, includeRequestLines, isActive = () => true, needed = Object.keys(resources)) {
+  const failures = []
+  const result = { ...emptyOperations }
+  await Promise.all(Object.entries(resources).map(async ([key, path]) => {
+    if (!needed.includes(key)) return
+    try { result[key] = await inventoryApi.pages(path) }
+    catch (error) {
+      result[key] = []
+      failures.push(path + ' — ' + error.message)
+    }
+  }))
+  const vendors = result.vendors.map(v => ({
+    ...v, apiId: v.vendorId, id: v.code, contact: v.contactName, active: Number(v.isActive) === 1,
+  }))
+  const assets = result.assets.map(a => ({
+    ...a, apiId: a.assetId, id: a.assetTag, name: a.itemName, serial: a.serialNumber,
+    location: a.locationName, warranty: day(a.warrantyUntil), condition: label(a.condition), status: label(a.status),
+  }))
+  const byAsset = new Map(assets.map(a => [a.apiId, a]))
+  const assignments = result.assignments.map(a => {
+    const asset = byAsset.get(a.assetId)
+    if (asset && a.status === 'ASSIGNED') asset.department = a.notes || a.assignedTo
+    return { ...a, apiId: a.assignmentId, id: 'ASN-' + a.assignmentId, asset: a.assetTag, name: asset?.name,
+      person: a.responsiblePerson, date: day(a.assignedAtUtc), returned: day(a.returnedAtUtc),
+      condition: label(a.handoverCondition), returnCondition: label(a.returnCondition), status: label(a.status) }
+  })
+  const maintenance = result.maintenance.map(m => ({
+    ...m, apiId: m.maintenanceId, id: 'MNT-' + m.maintenanceId, asset: m.assetTag,
+    assignedTo: m.serviceProvider, cost: m.finalCost, reported: day(m.reportedAtUtc), status: label(m.status),
+  }))
+  const requests = result.requests.map(r => ({
+    ...r, id: r.requestNumber, apiId: r.purchaseRequestId, status: label(r.status), date: day(r.requestedAtUtc),
+  }))
+  // List responses contain only headers. Limit concurrent detail requests.
+  for (let start = 0; includeRequestLines && isActive() && start < requests.length; start += 5) {
+    await Promise.all(requests.slice(start, start + 5).map(async row => {
+      try {
+        const { lines } = await inventoryApi.operation('purchase-requests/' + row.apiId)
+        row.lines = lines.map(line => ({
+          item: catalog.find(i => Number(i.apiId) === line.itemId)?.name || '#' + line.itemId,
+          qty: line.quantity, price: line.unitPrice,
+        }))
+        row.amount = row.lines.reduce((total, line) => total + line.qty * line.price, 0)
+      } catch (error) { failures.push(row.id + ' — ' + error.message) }
+    }))
+  }
+  const orders = result.orders.map(o => ({
+    ...o, apiId: o.purchaseOrderId, id: o.orderNumber, date: day(o.createdAtUtc), expected: day(o.expectedDate),
+    vendor: vendors.find(v => v.apiId === o.vendorId)?.name || '#' + o.vendorId,
+    status: label(o.status), amount: o.totalAmount, gstAmount: o.totalAmount - o.subtotal,
+    received: result.receipts.filter(r => r.purchaseOrderId === o.purchaseOrderId).map(r => r.referenceNumber).join(', '),
+  }))
+  return { data: { vendors, assets, assignments, maintenance, requests, orders, receipts: result.receipts }, failures }
+}
+
+export async function orderLines(order, catalog) {
+  const { lines } = await inventoryApi.operation('purchase-orders/' + order.apiId)
+  return lines.filter(line => line.remaining > 0).map(line => ({
+    itemId: line.itemId, qty: line.remaining,
+    item: catalog.find(i => Number(i.apiId) === line.itemId)?.name || '#' + line.itemId,
+  }))
+}
+
+export function saveOperation(kind, form, row, data) {
+  const call = inventoryApi.operation
+  const save = (path, body) => row ? call(path + '/' + row.apiId, 'PUT', body) : call(path, 'POST', body)
+  const assetId = form.asset ? data.assets.find(a => a.id === form.asset)?.apiId : undefined
+  switch (kind) {
+    case 'vendor':
+      return save('vendors', { code: form.id, name: form.name, contactName: form.contact, phone: form.phone, email: form.email, gstin: form.gstin })
+    case 'asset':
+      return save('assets', { itemId: Number(form.itemId), locationId: Number(form.locationId), assetTag: form.id,
+        serialNumber: form.serial, warrantyUntil: form.warranty || null, condition: conditionCode(form.condition) })
+    case 'assignment':
+      return call('asset-assignments', 'POST', { assetId, assignedTo: form.assignedTo, responsiblePerson: form.person, notes: form.department })
+    case 'assetReturn':
+      return call('asset-assignments/' + row.apiId + '/return', 'PATCH', { condition: conditionCode(form.condition), notes: form.returnNotes })
+    case 'maintenance':
+      return call('maintenance-requests', 'POST', { assetId, title: form.title, priority: form.priority, description: form.description })
+    case 'maintenanceResult':
+      return call('maintenance-requests/' + row.apiId + '/status', 'PATCH', { status: 'COMPLETED',
+        serviceProvider: form.provider, condition: conditionCode(form.condition), finalCost: Number(form.cost), resolution: form.resolution })
+    case 'request':
+      return call('purchase-requests', 'POST', { requestNumber: form.id, department: form.department, purpose: form.purpose,
+        lines: form.lines.map(line => ({ itemId: Number(line.item), quantity: Number(line.qty), unitPrice: Number(line.price) })) })
+    case 'reject':
+      return call('purchase-requests/' + row.apiId + '/decision', 'PATCH', { status: 'REJECTED', notes: form.notes })
+    case 'purchaseOrder':
+      return call('purchase-orders', 'POST', { purchaseRequestId: row.apiId, vendorId: Number(form.vendorId),
+        orderNumber: form.orderNumber, expectedDate: form.expected || null, gstRate: Number(form.gstRate) })
+    case 'receipt': {
+      const lines = form.lines.map(line => ({ itemId: line.itemId, acceptedQty: Number(line.qty), damagedQty: Number(line.damagedQty) }))
+        .filter(line => line.acceptedQty || line.damagedQty)
+      if (!lines.length) throw new Error('Enter the delivered quantities.')
+      return call('goods-receipts', 'POST', { purchaseOrderId: row.apiId, locationId: Number(form.locationId),
+        referenceNumber: form.reference, requestId: form.requestId, lines })
+    }
+    default: throw new Error('Unsupported inventory operation.')
+  }
+}

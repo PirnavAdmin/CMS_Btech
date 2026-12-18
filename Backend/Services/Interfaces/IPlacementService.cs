@@ -22,6 +22,8 @@ public interface IPlacementService
     Task<BulkPlacementEligibilityResultDto> EvaluateBulk(long userId,long? collegeId,long driveId,BulkEvaluatePlacementEligibilityRequest r,CancellationToken ct);
     Task<List<PlacementApplicationDto>> Applications(long userId,long? collegeId,long? driveId,long? studentId,string? status,int page,int pageSize,CancellationToken ct);
     Task<PlacementApplicationDto> Application(long userId,long? collegeId,long id,CancellationToken ct);
+    Task<StudentPlacementOverview> StudentOverviewAsync(long userId, long collegeId, CancellationToken ct);
+    Task<StudentPlacementReceipt> StudentApplyAsync(long userId, long collegeId, long driveId, CancellationToken ct);
     Task<PlacementApplicationDto> Apply(long userId,long? collegeId,long driveId,CreatePlacementApplicationRequest r,CancellationToken ct);
     Task<PlacementApplicationDto> UpdateApplication(long userId,long? collegeId,long id,UpdatePlacementApplicationRequest r,CancellationToken ct);
     Task<PlacementApplicationDto> SetApplicationStatus(long userId,long? collegeId,long id,PlacementStatusRequest r,CancellationToken ct);

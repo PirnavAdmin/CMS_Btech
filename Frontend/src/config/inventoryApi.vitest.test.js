@@ -8,7 +8,16 @@ vi.mock('../utils/campusSelection.js', () => ({ getCampusSelection: () => '12' }
 import { inventoryApi, normalizeInventoryItem, normalizeInventoryMovement } from '../pages/inventory/inventoryApi.js'
 
 describe('Inventory API adapter', () => {
-  beforeEach(() => authenticatedRequest.mockReset())
+  beforeEach(() => {
+    authenticatedRequest.mockReset()
+    vi.stubEnv('VITE_CAMPUS_WORKSPACE_ENABLED', 'true')
+  })
+  it('omits campus headers for college-wide inventory', async () => {
+    vi.stubEnv('VITE_CAMPUS_WORKSPACE_ENABLED', undefined)
+    authenticatedRequest.mockResolvedValue({ data: { items: [] } })
+    await inventoryApi.pages('vendors')
+    expect(authenticatedRequest.mock.calls[0][1].headers).toEqual({})
+  })
 
   it('normalizes stock and asset rows while preserving server identifiers', () => {
     expect(normalizeInventoryItem({ itemId: 17, itemCode: 'ITM-017', itemName: 'Lab gloves', quantityOnHand: 28, minimumStock: 8, unitOfMeasure: 'box', isActive: true })).toMatchObject({

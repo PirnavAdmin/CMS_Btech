@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 5173",
+    "dev": "vite --bypass-lock",
     "audit:navigation": "node scripts/audit-navigation.mjs",
     "test:architecture": "node --test src/config/moduleRegistry.test.js && vitest run src/config/navigation.vitest.test.jsx",
     "build": "vite build",
@@ -20,7 +20,8 @@
     "react-icons": "^5.7.0",
     "react-router-dom": "^7.18.2",
     "read-excel-file": "^9.3.12",
-    "tailwindcss": "^4.3.4"
+    "tailwindcss": "^4.3.4",
+    "write-excel-file": "^4.1.18"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.4",

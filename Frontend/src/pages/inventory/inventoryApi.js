@@ -7,9 +7,13 @@ const endpoint = (path, query = {}) => {
   const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== null && value !== ''))
   return `${base}${path}${params.size ? `?${params}` : ''}`
 }
-const request = (path, method = 'GET', body, query) => {
-  const campusId = getCampusSelection(selectedCollegeId())
-  return authenticatedRequest(endpoint(path, query), {
+// The college-wide backend rejects campus headers even when the picker has a selection.
+const campusRequired = new Set()
+const request = async (path, method = 'GET', body, query) => {
+  const collegeId = selectedCollegeId()
+  const selected = getCampusSelection(collegeId)
+  const scoped = import.meta.env.VITE_CAMPUS_WORKSPACE_ENABLED === 'true' || campusRequired.has(collegeId)
+  const send = campusId => authenticatedRequest(endpoint(path, query), {
     method,
     headers: {
       ...(campusId ? { 'X-Campus-Id': campusId } : {}),
@@ -17,6 +21,17 @@ const request = (path, method = 'GET', body, query) => {
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+  try {
+    return await send(scoped ? selected : '')
+  } catch (error) {
+    if (error.status === 400 && error.code === 'CAMPUS_REQUIRED' && !scoped && selected &&
+        method === 'GET' && collegeId === selectedCollegeId() && selected === getCampusSelection(collegeId)) {
+      campusRequired.add(collegeId)
+      return send(selected)
+    }
+    if (error.code === 'CAMPUS_WORKSPACE_DISABLED') campusRequired.delete(collegeId)
+    throw error
+  }
 }
 
 const unwrap = value => value?.data?.data ?? value?.data ?? value
@@ -48,6 +63,8 @@ export function normalizeInventoryItem(row) {
   const code = value(row, 'itemCode', 'assetTag', 'code', 'sku')
   const common = {
     ...row,
+    active: activeValue == null ? status !== 'INACTIVE' : asBoolean(activeValue),
+    subcategory: String(value(row, 'description', 'subcategory') ?? ''),
     id: String(code ?? apiId ?? ''),
     apiId: String(apiId ?? code ?? ''),
     name: String(value(row, 'name', 'itemName', 'assetName', 'description') ?? ''),
@@ -98,6 +115,18 @@ export function normalizeInventoryLookup(row) {
 }
 
 export const inventoryApi = {
+  async operation(path, method = 'GET', body) {
+    return unwrap(await request('/' + path, method, body))
+  },
+  async pages(path) {
+    const rows = []
+    for (let page = 1; ; page++) {
+      const result = unwrap(await request('/' + path, 'GET', undefined, { page, pageSize: 100 }))
+      if (!Array.isArray(result?.items)) throw new Error('Invalid inventory response')
+      rows.push(...result.items)
+      if (!result.hasNext) return rows
+    }
+  },
   async listItems() {
     const rows = []
     let page = 1
@@ -110,7 +139,10 @@ export const inventoryApi = {
     }
     return rows.map(normalizeInventoryItem)
   },
-  async getItem(id) { return normalizeInventoryItem(unwrap(await request(`/items/${encodeURIComponent(id)}`))) },
+  async getItem(id) {
+    const detail = unwrap(await request(`/items/${encodeURIComponent(id)}`))
+    return { ...normalizeInventoryItem(detail.item ?? detail), locations: detail.locations ?? [], recentMovements: detail.recentMovements ?? [] }
+  },
   async createItem(body) { return unwrap(await request('/items', 'POST', body)) },
   async updateItem(id, body) { return unwrap(await request(`/items/${encodeURIComponent(id)}`, 'PUT', body)) },
   setItemStatus: (id, body) => request(`/items/${encodeURIComponent(id)}/status`, 'PATCH', body),

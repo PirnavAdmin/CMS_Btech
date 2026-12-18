@@ -112,6 +112,21 @@ test('creates an organization and setup-link administrator once with scoped perm
   expect(userDirectoryApi.create).not.toHaveBeenCalled()
 })
 
+test('shows and clears the organization name format error during entry', () => {
+  renderForm()
+  const name = screen.getByLabelText(/^Organization Name/)
+  const message = 'Use letters, numbers, spaces, and standard punctuation.'
+
+  fireEvent.change(name, { target: { value: 'Sunrise123 Academy %^%&@*' } })
+  const error = screen.getByText(message)
+  expect(name.getAttribute('aria-invalid')).toBe('true')
+  expect(name.getAttribute('aria-describedby')).toBe(error.id)
+
+  fireEvent.change(name, { target: { value: 'Sunrise123 Academy & Co.' } })
+  expect(screen.queryByText(message)).toBeNull()
+  expect(name.getAttribute('aria-invalid')).toBe('false')
+})
+
 test('validates organization identity and Indian mobile requirements before advancing', async () => {
   renderForm()
   fireEvent.change(screen.getByLabelText(/^Organization Name/), { target: { value: 'Bad@Name' } })
@@ -127,6 +142,27 @@ test('validates organization identity and Indian mobile requirements before adva
   expect(screen.getByText('Enter a valid email address (maximum 254 characters).')).toBeTruthy()
   expect(screen.getByText('Enter a 10-digit phone number starting with 6-9.')).toBeTruthy()
   expect(userDirectoryApi.onboardCollege).not.toHaveBeenCalled()
+})
+
+test('blocks unsupported characters in the organization email before advancing', () => {
+  renderForm()
+  fillOrganization()
+  const email = screen.getByLabelText(/^Email/)
+  const continueButton = screen.getByRole('button', { name: 'Continue' })
+
+  fireEvent.change(email, { target: { value: 'varshithatm%$%%%%@123.com' } })
+  fireEvent.click(continueButton)
+
+  expect(screen.getByText(/before the @ symbol/)).toBeTruthy()
+  expect(email.getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getByRole('heading', { name: 'Organization Details' })).toBeTruthy()
+  expect(userDirectoryApi.onboardCollege).not.toHaveBeenCalled()
+
+  fireEvent.change(email, { target: { value: 'first.last+setup@example.test' } })
+  fireEvent.click(continueButton)
+
+  expect(screen.queryByText(/before the @ symbol/)).toBeNull()
+  expect(screen.getByRole('heading', { name: 'College Admin Permissions' })).toBeTruthy()
 })
 
 test('rejects duplicate organization names or codes before onboarding', async () => {

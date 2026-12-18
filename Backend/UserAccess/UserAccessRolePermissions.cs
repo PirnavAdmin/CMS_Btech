@@ -7,7 +7,8 @@ public sealed partial class UserAccessService
     {await using var c=await OpenAsync();return (await c.QueryAsync<long>("SELECT academic_year_id FROM user_academic_year_access WHERE user_id=@userId ORDER BY academic_year_id",new{userId})).ToArray();}
     public async Task<object> RolePermissions(long roleId,long collegeId)
     {
-        await using var c = await OpenAsync();
+        // A Super Admin's current tenant can differ from the organization selected in the matrix.
+        await using var c = await OpenAsync(collegeId: collegeId);
         return await c.QueryAsync("""
             SELECT rp.module_key AS moduleKey, rp.can_view AS canView, rp.can_create AS canCreate,
                    rp.can_edit AS canEdit, rp.can_delete AS canDelete, rp.can_export AS canExport,

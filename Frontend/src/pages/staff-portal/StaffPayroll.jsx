@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowDownToLine, Banknote, CalendarClock, CircleAlert, FileText, Landmark, ReceiptText, RefreshCw, Wallet } from 'lucide-react'
 import { facultyPayrollApi } from '../../api/apiEndpoints.js'
+import Pagination, { DEFAULT_PAGE_SIZE as PAGE_SIZE } from '../../components/common/Pagination.jsx'
 import { useStaffCollegeInfo } from './StaffPortalLayout.jsx'
 import './staff-payroll.css'
 
@@ -170,6 +171,8 @@ export default function StaffPayroll({ employee }) {
   const { collegeName, collegeLogo } = useStaffCollegeInfo()
   const [selectedYear, setSelectedYear] = useState(currentYear)
   const [selectedMonth, setSelectedMonth] = useState('all')
+  const [page, setPage] = useState(1)
+  const pageSize = PAGE_SIZE
   const [recordsByYear, setRecordsByYear] = useState({})
   const [summaryData, setSummaryData] = useState(null)
   const [loadingYears, setLoadingYears] = useState({})
@@ -214,6 +217,12 @@ export default function StaffPayroll({ employee }) {
   const lastPaidRecord = summaryData?.lastPaidSalary || currentYearRows.find(row => String(row.status).toLowerCase() === 'paid')
   const selectedRows = recordsByYear[selectedYear] || []
   const visibleRows = useMemo(() => selectedRows.filter(row => selectedMonth === 'all' || String(row.payrollMonth).endsWith(`-${selectedMonth}`)), [selectedRows, selectedMonth])
+  useEffect(() => { setPage(1) }, [selectedYear, selectedMonth])
+  const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
+  const firstRecord = visibleRows.length ? (currentPage - 1) * pageSize + 1 : 0
+  const lastRecord = Math.min(currentPage * pageSize, visibleRows.length)
+  const pageRows = visibleRows.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   const openDetails = async row => {
     setSelectedPayslip(null)
@@ -264,8 +273,8 @@ export default function StaffPayroll({ employee }) {
       {loadingYears[selectedYear] && <div className="sp-payroll-state" role="status"><span className="sp-payroll-spinner" />Loading your payslips…</div>}
       {!loadingYears[selectedYear] && !errorsByYear[selectedYear] && !selectedRows.length && <div className="sp-payroll-state"><FileText size={22} /><strong>No payroll records available</strong><span>No salary records were returned for {selectedYear}. Ask your administrator to confirm the salary record is assigned to your staff account.</span></div>}
       {!loadingYears[selectedYear] && selectedRows.length > 0 && <div className="sp-payroll-table-wrap"><table className="sp-payroll-table"><thead><tr><th>Month and year</th><th>Gross salary</th><th>Total deductions</th><th>Net salary</th><th>Payment status</th><th>Payment date</th><th>Actions</th></tr></thead><tbody>
-        {visibleRows.map(row => <tr key={row.payrollId ?? row.id}><td><strong>{formatMonth(row.payrollMonth)}</strong></td><td>{formatMoney(row.grossSalary)}</td><td>{formatMoney(row.deductions)}</td><td><strong>{formatMoney(row.netSalary)}</strong></td><td><span className="sp-payroll-status">{display(row.status)}</span></td><td>{formatDate(row.paidAt || row.scheduledPayday)}</td><td><div className="sp-payroll-row-actions"><button type="button" onClick={() => openDetails(row)} disabled={detailLoading} title="View payroll details">View Details</button><button type="button" onClick={() => download(row)} disabled={!row.releaseEligible} title={row.releaseEligible ? 'Download payslip PDF' : 'Payslip available after payment and release'} aria-label={`Download payslip PDF for ${formatMonth(row.payrollMonth)}`}><ArrowDownToLine size={14} /></button></div></td></tr>)}
-      </tbody></table>{visibleRows.length === 0 && <div className="sp-payroll-filter-empty">No payslips for {monthNames[Number(selectedMonth) - 1]} {selectedYear}.</div>}</div>}
+        {pageRows.map(row => <tr key={row.payrollId ?? row.id}><td><strong>{formatMonth(row.payrollMonth)}</strong></td><td>{formatMoney(row.grossSalary)}</td><td>{formatMoney(row.deductions)}</td><td><strong>{formatMoney(row.netSalary)}</strong></td><td><span className="sp-payroll-status">{display(row.status)}</span></td><td>{formatDate(row.paidAt || row.scheduledPayday)}</td><td><div className="sp-payroll-row-actions"><button type="button" onClick={() => openDetails(row)} disabled={detailLoading} title="View payroll details">View Details</button><button type="button" onClick={() => download(row)} disabled={!row.releaseEligible} title={row.releaseEligible ? 'Download payslip PDF' : 'Payslip available after payment and release'} aria-label={`Download payslip PDF for ${formatMonth(row.payrollMonth)}`}><ArrowDownToLine size={14} /></button></div></td></tr>)}
+      </tbody></table>{visibleRows.length === 0 ? <div className="sp-payroll-filter-empty">No payslips for {monthNames[Number(selectedMonth) - 1]} {selectedYear}.</div> : <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={visibleRows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel="payslips" />}</div>}
     </section>
 
     {detailLoading && <div className="sp-payroll-toast" role="status"><span className="sp-payroll-spinner" />Loading payslip details…</div>}

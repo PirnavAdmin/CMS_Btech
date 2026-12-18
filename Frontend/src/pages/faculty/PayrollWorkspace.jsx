@@ -1,4 +1,4 @@
-import { FiAlertCircle, FiCheck, FiCreditCard, FiDownload, FiFileText, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiUsers } from 'react-icons/fi'
+import { FiAlertCircle, FiAward, FiBarChart2, FiCheck, FiCreditCard, FiDollarSign, FiDownload, FiEdit2, FiFileText, FiLayers, FiMail, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiSliders, FiTrash2, FiTrendingUp, FiUsers } from 'react-icons/fi'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
@@ -22,18 +22,49 @@ const monthFormat = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'num
 const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'UTC' })
 const amount = value => value == null || value === '' || !Number.isFinite(Number(value)) ? 'Unavailable' : currency.format(Number(value))
 const display = value => value == null || value === '' ? 'Unavailable' : String(value)
-const monthNow = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}` }
+const monthNow = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` }
 const statusKey = row => String(row?.status ?? '').trim().toLowerCase()
+const payrollErrorText = (failure, fallback) => {
+  const msg = String(failure?.backendMessage || failure?.message || '').trim()
+  if (!msg || msg === 'Something went wrong. Please try again.') return fallback
+  return msg
+}
 export function payslipReleased(row) { return statusKey(row) === 'paid' }
+
 const tabs = [
   { label: 'Salary Records', icon: FiUsers },
   { label: 'Payroll Processing', icon: FiCreditCard },
   { label: 'Payslips', icon: FiFileText },
+  { label: 'Salary Structures', icon: FiLayers },
+  { label: 'Salary Assignments', icon: FiSliders },
+  { label: 'Salary Revisions', icon: FiTrendingUp },
+  { label: 'Bonuses', icon: FiAward },
+  { label: 'Salary Advances', icon: FiDollarSign },
+  { label: 'Monthly Summary', icon: FiBarChart2 },
 ]
+
 const salaryFields = [
   { name: 'grossSalary', label: 'Gross salary (INR)' },
   { name: 'deductions', label: 'Deductions (INR)' },
 ]
+
+const EARNING_COMPONENTS = [
+  { key: 'basicPay', label: 'Basic Pay' },
+  { key: 'hra', label: 'HRA' },
+  { key: 'da', label: 'DA' },
+  { key: 'conveyanceAllowance', label: 'Conveyance' },
+  { key: 'medicalAllowance', label: 'Medical' },
+  { key: 'otherAllowance', label: 'Other Allowance' },
+]
+
+const DEDUCTION_COMPONENTS = [
+  { key: 'pf', label: 'Provident Fund (PF)' },
+  { key: 'professionalTax', label: 'Professional Tax' },
+  { key: 'tds', label: 'TDS' },
+  { key: 'esi', label: 'ESI' },
+  { key: 'otherDeductions', label: 'Other Deductions' },
+]
+
 const maxSalaryAmount = 9999999999.99
 const isSalaryAmount = value => /^\d+(\.\d{1,2})?$/.test(value) && Number(value) <= maxSalaryAmount
 const emptyFilters = { type: '', department: '', status: '' }
@@ -44,6 +75,64 @@ const filterFields = [
 ]
 const noRecords = []
 const pageSize = 10
+
+const num = value => {
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? n : 0
+}
+
+function computeTotals(item = {}) {
+  const gross = EARNING_COMPONENTS.reduce((sum, f) => sum + num(item[f.key]), 0)
+  const deductions = DEDUCTION_COMPONENTS.reduce((sum, f) => sum + num(item[f.key]), 0)
+  return { gross, deductions, net: gross - deductions }
+}
+
+function emptyStructureDraft(collegeId) {
+  return {
+    collegeId,
+    structureName: '',
+    staffType: 'Teaching',
+    department: '',
+    designation: '',
+    basicPay: '0',
+    hra: '0',
+    da: '0',
+    conveyanceAllowance: '0',
+    medicalAllowance: '0',
+    otherAllowance: '0',
+    pf: '0',
+    professionalTax: '0',
+    tds: '0',
+    esi: '0',
+    otherDeductions: '0',
+    isActive: true,
+  }
+}
+
+function emptyAssignmentDraft(collegeId, row = null) {
+  return {
+    collegeId,
+    facultyId: row?.facultyId ? String(row.facultyId) : '',
+    structureId: row?.structureId ? String(row.structureId) : '',
+    basicPay: String(row?.basicPay ?? 0),
+    hra: String(row?.hra ?? 0),
+    da: String(row?.da ?? 0),
+    conveyanceAllowance: String(row?.conveyanceAllowance ?? 0),
+    medicalAllowance: String(row?.medicalAllowance ?? 0),
+    otherAllowance: String(row?.otherAllowance ?? 0),
+    pf: String(row?.pf ?? 0),
+    professionalTax: String(row?.professionalTax ?? 0),
+    tds: String(row?.tds ?? 0),
+    esi: String(row?.esi ?? 0),
+    otherDeductions: String(row?.otherDeductions ?? 0),
+    bankName: row?.bankName || '',
+    bankAccountNo: row?.bankAccountNo || '',
+    ifscCode: row?.ifscCode || '',
+    panNumber: row?.panNumber || '',
+    uanNumber: row?.uanNumber || '',
+    status: row?.status === 'Inactive' ? 'Inactive' : 'Active',
+  }
+}
 
 function SalaryRecordDialog({ salary, members, monthLabel, busy, error, onChange, onSave, onClose }) {
   const facultyRef = useRef(null)
@@ -137,6 +226,210 @@ function SalaryRecordDialog({ salary, members, monthLabel, busy, error, onChange
   </ViewDialog>
 }
 
+function SalaryStructureDialog({ draft, editing, busy, error, onChange, onSave, onClose }) {
+  const { gross, deductions, net } = computeTotals(draft)
+  const submit = event => {
+    event.preventDefault()
+    if (!busy) onSave()
+  }
+
+  return <ViewDialog
+    title={editing ? 'Edit Salary Structure' : 'Create Salary Structure'}
+    subtitle="Define reusable earnings & deductions components"
+    icon={FiLayers}
+    className="payroll-salary-dialog"
+    maxWidth="720px"
+    onClose={onClose}
+    busy={busy}
+    showExport={false}
+    footerContent={<div className="payroll-salary-actions">
+      <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
+      <button type="submit" form="payroll-structure-form" className="erp-btn erp-btn--primary" disabled={busy || !draft.structureName.trim() || deductions > gross}>
+        {!busy && <FiCheck aria-hidden="true" />}{busy ? 'Saving…' : editing ? 'Update Structure' : 'Save Structure'}
+      </button>
+    </div>}
+  >
+    <form id="payroll-structure-form" className="payroll-salary-form" onSubmit={submit} aria-busy={busy}>
+      <div className="payroll-component-grid">
+        <div className="payroll-salary-field">
+          <label htmlFor="struct-name">Structure Name *</label>
+          <input id="struct-name" name="structureName" type="text" required value={draft.structureName} onChange={onChange} placeholder="e.g. Assistant Professor Scale" />
+        </div>
+        <div className="payroll-salary-field">
+          <label htmlFor="struct-type">Staff Type</label>
+          <select id="struct-type" name="staffType" value={draft.staffType} onChange={onChange}>
+            <option value="Teaching">Teaching</option>
+            <option value="Non-Teaching">Non-Teaching</option>
+            <option value="All">All Staff</option>
+          </select>
+        </div>
+        <div className="payroll-salary-field">
+          <label htmlFor="struct-dept">Department (Optional)</label>
+          <input id="struct-dept" name="department" type="text" value={draft.department} onChange={onChange} placeholder="e.g. CSE" />
+        </div>
+        <div className="payroll-salary-field">
+          <label htmlFor="struct-desig">Designation (Optional)</label>
+          <input id="struct-desig" name="designation" type="text" value={draft.designation} onChange={onChange} placeholder="e.g. Professor" />
+        </div>
+      </div>
+
+      <div className="payroll-component-section">
+        <h4>Earnings (INR)</h4>
+        <div className="payroll-component-grid payroll-component-grid--3">
+          {EARNING_COMPONENTS.map(({ key, label }) => (
+            <div className="payroll-salary-field" key={key}>
+              <label htmlFor={`struct-${key}`}>{label}</label>
+              <input id={`struct-${key}`} name={key} type="number" min="0" step="0.01" value={draft[key]} onChange={onChange} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="payroll-component-section">
+        <h4>Deductions (INR)</h4>
+        <div className="payroll-component-grid payroll-component-grid--3">
+          {DEDUCTION_COMPONENTS.map(({ key, label }) => (
+            <div className="payroll-salary-field" key={key}>
+              <label htmlFor={`struct-${key}`}>{label}</label>
+              <input id={`struct-${key}`} name={key} type="number" min="0" step="0.01" value={draft[key]} onChange={onChange} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="payroll-salary-preview">
+        <div>
+          <label>Net Take-Home</label>
+          <span>Gross {amount(gross)} − Deductions {amount(deductions)}</span>
+        </div>
+        <output>{amount(net)}</output>
+      </div>
+      {deductions > gross && <p className="payroll-salary-message payroll-salary-message--error" role="alert">Deductions cannot exceed gross salary.</p>}
+      {error && <p className="payroll-salary-message payroll-salary-message--error" role="alert"><FiAlertCircle aria-hidden="true" />{error}</p>}
+    </form>
+  </ViewDialog>
+}
+
+function SalaryAssignmentDialog({ draft, members, structures, busy, error, onChange, onPickStructure, onSave, onClose }) {
+  const { gross, deductions, net } = computeTotals(draft)
+  const submit = event => {
+    event.preventDefault()
+    if (!busy) onSave()
+  }
+
+  return <ViewDialog
+    title="Assign Salary Structure"
+    subtitle="Configure employee compensation & bank details"
+    icon={FiSliders}
+    className="payroll-salary-dialog"
+    maxWidth="740px"
+    onClose={onClose}
+    busy={busy}
+    showExport={false}
+    footerContent={<div className="payroll-salary-actions">
+      <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
+      <button type="submit" form="payroll-assignment-form" className="erp-btn erp-btn--primary" disabled={busy || !draft.facultyId || deductions > gross}>
+        {!busy && <FiCheck aria-hidden="true" />}{busy ? 'Saving…' : 'Save Assignment'}
+      </button>
+    </div>}
+  >
+    <form id="payroll-assignment-form" className="payroll-salary-form" onSubmit={submit} aria-busy={busy}>
+      <div className="payroll-component-grid">
+        <div className="payroll-salary-field">
+          <label htmlFor="assign-faculty">Employee *</label>
+          <select id="assign-faculty" name="facultyId" value={draft.facultyId} onChange={onChange} required>
+            <option value="" disabled>Select employee</option>
+            {members.map(member => {
+              const id = member.facultyId || member.id
+              const name = member.fullName || member.facultyName
+              const code = member.facultyCode || member.employeeId
+              return <option key={id} value={id}>{name && code ? `${name} (${code})` : name || code || id}</option>
+            })}
+          </select>
+        </div>
+        <div className="payroll-salary-field">
+          <label htmlFor="assign-structure">Apply Template (Optional)</label>
+          <select id="assign-structure" name="structureId" value={draft.structureId} onChange={onPickStructure}>
+            <option value="">Custom / Manual Breakdown</option>
+            {structures.map(s => (
+              <option key={s.structureId} value={String(s.structureId)}>
+                {s.structureName} ({amount(s.netSalary)})
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="payroll-component-section">
+        <h4>Earnings (INR)</h4>
+        <div className="payroll-component-grid payroll-component-grid--3">
+          {EARNING_COMPONENTS.map(({ key, label }) => (
+            <div className="payroll-salary-field" key={key}>
+              <label htmlFor={`assign-${key}`}>{label}</label>
+              <input id={`assign-${key}`} name={key} type="number" min="0" step="0.01" value={draft[key]} onChange={onChange} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="payroll-component-section">
+        <h4>Deductions (INR)</h4>
+        <div className="payroll-component-grid payroll-component-grid--3">
+          {DEDUCTION_COMPONENTS.map(({ key, label }) => (
+            <div className="payroll-salary-field" key={key}>
+              <label htmlFor={`assign-${key}`}>{label}</label>
+              <input id={`assign-${key}`} name={key} type="number" min="0" step="0.01" value={draft[key]} onChange={onChange} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="payroll-component-section">
+        <h4>Bank &amp; Statutory Details (Optional)</h4>
+        <div className="payroll-component-grid payroll-component-grid--3">
+          <div className="payroll-salary-field">
+            <label htmlFor="assign-bank">Bank Name</label>
+            <input id="assign-bank" name="bankName" type="text" value={draft.bankName} onChange={onChange} />
+          </div>
+          <div className="payroll-salary-field">
+            <label htmlFor="assign-acct">Account Number</label>
+            <input id="assign-acct" name="bankAccountNo" type="text" value={draft.bankAccountNo} onChange={onChange} />
+          </div>
+          <div className="payroll-salary-field">
+            <label htmlFor="assign-ifsc">IFSC Code</label>
+            <input id="assign-ifsc" name="ifscCode" type="text" value={draft.ifscCode} onChange={onChange} />
+          </div>
+          <div className="payroll-salary-field">
+            <label htmlFor="assign-pan">PAN Number</label>
+            <input id="assign-pan" name="panNumber" type="text" value={draft.panNumber} onChange={onChange} />
+          </div>
+          <div className="payroll-salary-field">
+            <label htmlFor="assign-uan">UAN Number</label>
+            <input id="assign-uan" name="uanNumber" type="text" value={draft.uanNumber} onChange={onChange} />
+          </div>
+          <div className="payroll-salary-field">
+            <label htmlFor="assign-status">Status</label>
+            <select id="assign-status" name="status" value={draft.status} onChange={onChange}>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="payroll-salary-preview">
+        <div>
+          <label>Net Take-Home</label>
+          <span>Gross {amount(gross)} − Deductions {amount(deductions)}</span>
+        </div>
+        <output>{amount(net)}</output>
+      </div>
+      {deductions > gross && <p className="payroll-salary-message payroll-salary-message--error" role="alert">Deductions cannot exceed gross salary.</p>}
+      {error && <p className="payroll-salary-message payroll-salary-message--error" role="alert"><FiAlertCircle aria-hidden="true" />{error}</p>}
+    </form>
+  </ViewDialog>
+}
+
 function PayrollDetailFields({ fields }) {
   return <dl className="payroll-detail-fields">
     {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{display(value)}</dd></div>)}
@@ -175,7 +468,7 @@ function PayrollPaymentDialog({ record, monthLabel, busy, error, onConfirm, onRe
     </div>}>
     <section className="payroll-payment-summary" aria-label="Payment details">
       <div><h3>{display(record.fullName)}</h3>{employeeDetails && <p>{employeeDetails}</p>}</div>
-      <PayrollDetailFields fields={[[ 'Net salary', amount(record.netSalary) ]]} />
+      <PayrollDetailFields fields={[['Net salary', amount(record.netSalary)]]} />
     </section>
     <form id="payroll-payment-form" className="payroll-salary-form" onSubmit={submit} aria-busy={busy}>
       <div className="payroll-salary-field">
@@ -204,10 +497,24 @@ function PayrollDetailsDialog({ record, month, onClose }) {
     ['Paid leave', record.paidLeave], ['Loss of pay', record.lop],
   ].filter(([, value]) => value != null && String(value).trim() !== '')
   const amounts = [['Gross salary', amount(record.grossSalary)], ['Deductions', amount(record.deductions)], ['Net salary', amount(record.netSalary)]]
+  const componentBreakdown = [
+    ['Basic Pay', record.basicSalary],
+    ['HRA', record.hra],
+    ['DA', record.da],
+    ['Conveyance', record.conveyanceAllowance],
+    ['Medical', record.medicalAllowance],
+    ['Other Allowances', record.otherAllowances],
+    ['Provident Fund', record.pf],
+    ['Professional Tax', record.professionalTax],
+    ['TDS', record.tds],
+    ['ESI', record.esi],
+    ['Other Deductions', record.otherDeductions],
+  ].filter(([, value]) => value != null && Number(value) > 0)
+
   const print = () => {
     const sections = [
       { title: 'Employee and payroll period', rows: [['Employee', record.fullName], ...employment, ['Status', record.status], ...attendance] },
-      { title: 'Salary breakdown', rows: amounts },
+      { title: 'Salary breakdown', rows: [...amounts, ...componentBreakdown.map(([l, v]) => [l, amount(v)])] },
       ...(record.holdReason ? [{ title: 'Payroll hold', rows: [['Reason', record.holdReason]] }] : []),
     ]
     try { printSingleRecord({ title: 'Payroll details', sections }) }
@@ -220,6 +527,11 @@ function PayrollDetailsDialog({ record, month, onClose }) {
     <section className="payroll-detail-salary" aria-labelledby="payroll-salary-heading">
       <header><h3 id="payroll-salary-heading">Salary breakdown</h3><StatusBadge value={record.status || 'Unavailable'} tone={record.status ? undefined : 'unknown'} /></header>
       <PayrollDetailFields fields={amounts} />
+      {componentBreakdown.length > 0 && (
+        <div className="payroll-detail-components">
+          <PayrollDetailFields fields={componentBreakdown.map(([label, val]) => [label, amount(val)])} />
+        </div>
+      )}
     </section>
     <div className="payroll-detail-sections">
       <section aria-labelledby="payroll-employment-heading">
@@ -235,14 +547,121 @@ function PayrollDetailsDialog({ record, month, onClose }) {
   </ViewDialog>
 }
 
+function InteractivePayslipModal({ record, collegeName, collegeAddress, month, busy, onDownload, onSendEmail, onClose }) {
+  const payrollMonth = record.payrollMonth || month
+  const monthDate = new Date(`${payrollMonth}-01T00:00:00`)
+  const period = Number.isFinite(monthDate.getTime()) ? monthFormat.format(monthDate) : payrollMonth
+  const payDate = new Date(`${String(record.scheduledPayday || record.payDate || '').slice(0, 10)}T00:00:00Z`)
+  const otherAllow = num(record.conveyanceAllowance) + num(record.medicalAllowance) + num(record.otherAllowances)
+
+  return (
+    <ViewDialog
+      title={`Payslip Preview — ${display(record.fullName)} (${display(record.employeeId)})`}
+      subtitle={period}
+      icon={FiFileText}
+      className="payroll-payslip-modal"
+      maxWidth="780px"
+      onClose={onClose}
+      busy={busy}
+      showExport={false}
+      footerContent={
+        <div className="payroll-salary-actions">
+          {statusKey(record) === 'paid' && facultyPayrollApi.sendEmail && (
+            <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => onSendEmail(record)}>
+              <FiMail aria-hidden="true" /> Email Payslip
+            </button>
+          )}
+          <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => onDownload(record)}>
+            <FiDownload aria-hidden="true" /> Download PDF
+          </button>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={() => window.print()}>
+            <FiPrinter aria-hidden="true" /> Print / Save PDF
+          </button>
+        </div>
+      }
+    >
+      <div className="payslip-paper">
+        <div className="payslip-paper__header">
+          <h2>{(record.collegeName || collegeName || 'COLLEGE / INSTITUTION').toUpperCase()}</h2>
+          {(record.collegeAddress || collegeAddress) && <p>{record.collegeAddress || collegeAddress}</p>}
+          <p className="payslip-paper__period">Salary Payslip for the Month of {period}</p>
+        </div>
+
+        <div className="payslip-meta-grid">
+          <div className="payslip-meta-item"><span>Employee ID:</span><strong>{display(record.employeeId)}</strong></div>
+          <div className="payslip-meta-item"><span>Staff Name:</span><strong>{display(record.fullName)}</strong></div>
+          <div className="payslip-meta-item"><span>Department:</span><strong>{display(record.department)}</strong></div>
+          <div className="payslip-meta-item"><span>Designation:</span><strong>{display(record.designation)}</strong></div>
+          <div className="payslip-meta-item"><span>Pay Date:</span><strong>{Number.isFinite(payDate.getTime()) ? dateFormat.format(payDate) : '—'}</strong></div>
+          <div className="payslip-meta-item"><span>Payment Ref:</span><strong>{record.paymentReference || '—'}</strong></div>
+          <div className="payslip-meta-item"><span>Bank / Account:</span><strong>{record.bankName ? `${record.bankName} (${record.bankAccountNo || '—'})` : '—'}</strong></div>
+          <div className="payslip-meta-item"><span>Status:</span><StatusBadge value={display(record.status)} /></div>
+        </div>
+
+        <div className="payslip-tables-grid">
+          <div className="payslip-section">
+            <h4>EARNINGS</h4>
+            <table className="payslip-table">
+              <tbody>
+                <tr><td>Basic Pay</td><td>{amount(record.basicSalary ?? 0)}</td></tr>
+                <tr><td>House Rent Allowance (HRA)</td><td>{amount(record.hra ?? 0)}</td></tr>
+                <tr><td>Dearness Allowance (DA)</td><td>{amount(record.da ?? 0)}</td></tr>
+                <tr><td>Conveyance Allowance</td><td>{amount(record.conveyanceAllowance ?? 0)}</td></tr>
+                <tr><td>Medical Allowance</td><td>{amount(record.medicalAllowance ?? 0)}</td></tr>
+                <tr><td>Other Allowances</td><td>{amount(record.otherAllowances ?? otherAllow)}</td></tr>
+                <tr className="subtotal"><td>Total Gross Earnings</td><td>{amount(record.grossSalary)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="payslip-section">
+            <h4>DEDUCTIONS</h4>
+            <table className="payslip-table">
+              <tbody>
+                <tr><td>Provident Fund (PF)</td><td>{amount(record.pf ?? 0)}</td></tr>
+                <tr><td>Professional Tax (PT)</td><td>{amount(record.professionalTax ?? 0)}</td></tr>
+                <tr><td>TDS (Income Tax)</td><td>{amount(record.tds ?? 0)}</td></tr>
+                <tr><td>ESI</td><td>{amount(record.esi ?? 0)}</td></tr>
+                <tr><td>Other Deductions</td><td>{amount(record.otherDeductions ?? 0)}</td></tr>
+                <tr className="subtotal"><td>Total Deductions</td><td>{amount(record.deductions)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="payslip-net-box">
+          <div>
+            <span>Net Take-Home Salary</span>
+            <strong>{amount(record.netSalary)}</strong>
+          </div>
+          <div className="payslip-net-note">
+            <div>This is a computer-generated salary slip.</div>
+            <div>Authorized Signature &amp; Seal</div>
+          </div>
+        </div>
+      </div>
+    </ViewDialog>
+  )
+}
+
 export default function PayrollWorkspace() {
-  const { selectedCollegeId, scopeRecords, activeDepartments = [] } = useAcademic(), { canAction } = useScreenAccess()
-  const [tab,setTab] = useState('Salary Records'), [month,setMonth] = useState(monthNow)
-  const [records,setRecords] = useState([]), [loading,setLoading] = useState(false), [error,setError] = useState('')
+  const { selectedCollegeId, selectedCollege, scopeRecords, activeDepartments = [] } = useAcademic(), { canAction } = useScreenAccess()
+  const collegeName = selectedCollege?.collegeName || selectedCollege?.name || ''
+  const collegeAddress = [selectedCollege?.addressLine1, selectedCollege?.city, selectedCollege?.state].filter(Boolean).join(', ')
+  const [tab, setTab] = useState('Salary Records'), [month, setMonth] = useState(monthNow)
+  const [records, setRecords] = useState([]), [structures, setStructures] = useState([]), [assignments, setAssignments] = useState([])
+  const [revisions, setRevisions] = useState([]), [bonuses, setBonuses] = useState([]), [advances, setAdvances] = useState([]), [summaryData, setSummaryData] = useState(null)
+  const [loading, setLoading] = useState(false), [error, setError] = useState('')
   const [loadedScope, setLoadedScope] = useState('')
-  const [members,setMembers] = useState([]), [salary,setSalary] = useState(null), [salaryError,setSalaryError] = useState('')
-  const [query,setQuery] = useState(''), [filters, setFilters] = useState(emptyFilters), [page,setPage] = useState(1)
-  const [selected,setSelected] = useState(null), [hold,setHold] = useState(null), [reason,setReason] = useState(''), [busy,setBusy] = useState(false), [notice,setNotice] = useState('')
+  const [members, setMembers] = useState([]), [salary, setSalary] = useState(null), [salaryError, setSalaryError] = useState('')
+  const [structureModal, setStructureModal] = useState(null), [structureError, setStructureError] = useState('')
+  const [deleteStructureTarget, setDeleteStructureTarget] = useState(null)
+  const [assignmentModal, setAssignmentModal] = useState(null), [assignmentError, setAssignmentError] = useState('')
+  const [revisionModal, setRevisionModal] = useState(null), [revisionError, setRevisionError] = useState('')
+  const [bonusModal, setBonusModal] = useState(null), [bonusError, setBonusError] = useState('')
+  const [advanceModal, setAdvanceModal] = useState(null), [advanceError, setAdvanceError] = useState('')
+  const [query, setQuery] = useState(''), [filters, setFilters] = useState(emptyFilters), [page, setPage] = useState(1)
+  const [selected, setSelected] = useState(null), [viewingPayslip, setViewingPayslip] = useState(null), [hold, setHold] = useState(null), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState('')
   const [holdError, setHoldError] = useState('')
   const [approvingId, setApprovingId] = useState(null)
   const [approvalError, setApprovalError] = useState('')
@@ -257,23 +676,82 @@ export default function PayrollWorkspace() {
   const isSalary = tab === 'Salary Records'
   const isProcessing = tab === 'Payroll Processing'
   const isPayslips = tab === 'Payslips'
-  const canHold = canAction('/faculty/payroll','edit')
-  const canCreate = canAction('/faculty/payroll','create')
+  const isStructures = tab === 'Salary Structures'
+  const isAssignments = tab === 'Salary Assignments'
+  const isRevisions = tab === 'Salary Revisions'
+  const isBonuses = tab === 'Bonuses'
+  const isAdvances = tab === 'Salary Advances'
+  const isSummaryTab = tab === 'Monthly Summary'
+  const isExtraTab = isStructures || isAssignments || isRevisions || isBonuses || isAdvances || isSummaryTab
+  const canHold = canAction('/faculty/payroll', 'edit')
+  const canCreate = canAction('/faculty/payroll', 'create')
   const creatingSalary = canCreate && isSalary && salary && salary.collegeId === selectedCollegeId && salary.payrollMonth === month
   const confirmingPayment = canHold && ready && isProcessing && payment?.scope === scope
   const clearFilters = useCallback(() => { setQuery(''); setFilters(emptyFilters); setPage(1) }, [])
   useEffect(() => { clearFilters() }, [selectedCollegeId, clearFilters])
+
   const load = useCallback(async () => {
     const version = ++generation.current
     setLoadedScope(scope); setError(''); setApprovalError(''); setRecords([]); setMembers([]); setSelected(null); setPayment(null); setLoading(true)
     try {
       if (!selectedCollegeId) return
-      // The legacy PAYSLIPS stored-procedure view also applies a pay-date release rule.
-      // Paid is the release authority now, so read the tenant-scoped payroll directory
-      // and apply the paid-only filter in the existing screen contract.
+      if (isStructures) {
+        const structRows = await facultyPayrollApi.getSalaryStructures({ collegeId: selectedCollegeId })
+        if (version !== generation.current) return
+        setStructures(structRows)
+        return
+      }
+      if (isAssignments) {
+        const [assignRows, structRows, faculty] = await Promise.all([
+          facultyPayrollApi.getSalaryAssignments({ collegeId: selectedCollegeId }),
+          facultyPayrollApi.getSalaryStructures({ collegeId: selectedCollegeId }),
+          facultyService.list(),
+        ])
+        if (version !== generation.current) return
+        setAssignments(assignRows)
+        setStructures(structRows)
+        setMembers(scopeRecords(faculty).filter(isRecordActive))
+        return
+      }
+      if (isRevisions) {
+        const [revRows, faculty] = await Promise.all([
+          facultyPayrollApi.getRevisions({ collegeId: selectedCollegeId }),
+          facultyService.list(),
+        ])
+        if (version !== generation.current) return
+        setRevisions(revRows)
+        setMembers(scopeRecords(faculty).filter(isRecordActive))
+        return
+      }
+      if (isBonuses) {
+        const [bonusRows, faculty] = await Promise.all([
+          facultyPayrollApi.getBonuses({ collegeId: selectedCollegeId, month }),
+          facultyService.list(),
+        ])
+        if (version !== generation.current) return
+        setBonuses(bonusRows)
+        setMembers(scopeRecords(faculty).filter(isRecordActive))
+        return
+      }
+      if (isAdvances) {
+        const [advRows, faculty] = await Promise.all([
+          facultyPayrollApi.getAdvances({ collegeId: selectedCollegeId }),
+          facultyService.list(),
+        ])
+        if (version !== generation.current) return
+        setAdvances(advRows)
+        setMembers(scopeRecords(faculty).filter(isRecordActive))
+        return
+      }
+      if (isSummaryTab) {
+        const summaryRes = await facultyPayrollApi.getSummary({ collegeId: selectedCollegeId, month })
+        if (version !== generation.current) return
+        setSummaryData(summaryRes)
+        return
+      }
+
       const fetchRows = tab === 'Salary Records' ? facultyPayrollApi.getSalaryRecords : facultyPayrollApi.getAll
-      const [rows,faculty] = await Promise.all([fetchRows({month,collegeId:selectedCollegeId}), facultyService.list()])
-      // Payroll feeds omit college IDs. Associate only by actual faculty identity/code.
+      const [rows, faculty] = await Promise.all([fetchRows({ month, collegeId: selectedCollegeId }), facultyService.list()])
       const scopedMembers = scopeRecords(faculty)
       const scoped = rows.filter(row => scopedMembers.some(member => row.facultyId != null ? String(member.facultyId || member.id) === String(row.facultyId) : row.employeeId && String(member.facultyCode || member.employeeId) === String(row.employeeId)))
       if (version !== generation.current) return
@@ -281,10 +759,11 @@ export default function PayrollWorkspace() {
       setRecords(scoped
         .filter(row => !isProcessing || row.payrollId != null)
         .filter(row => tab !== 'Payslips' || payslipReleased(row))
-        .map(row => ({...row, payrollRecordId:isProcessing ? row.payrollId : row.payrollId ?? row.id})))
-    } catch (failure) { if (version === generation.current) setError(failure.message || 'Payroll could not be loaded.') }
+        .map(row => ({ ...row, payrollRecordId: isProcessing ? row.payrollId : row.payrollId ?? row.id })))
+    } catch (failure) { if (version === generation.current) setError(payrollErrorText(failure, 'Payroll could not be loaded. Please check the backend connection and payroll migrations.')) }
     finally { if (version === generation.current) setLoading(false) }
-  }, [scope, selectedCollegeId, scopeRecords, month, tab, isProcessing])
+  }, [scope, selectedCollegeId, scopeRecords, month, tab, isProcessing, isStructures, isAssignments, isRevisions, isBonuses, isAdvances, isSummaryTab])
+
   useEffect(() => {
     let active = true
     queueMicrotask(() => { if (active) load() })
@@ -307,6 +786,17 @@ export default function PayrollWorkspace() {
       ])),
     }
   }, [scopedRecords, term, filters])
+
+  const filteredStructures = useMemo(() => {
+    if (!term) return structures
+    return structures.filter(s => [s.structureName, s.staffType, s.department, s.designation].join(' ').toLowerCase().includes(term))
+  }, [structures, term])
+
+  const filteredAssignments = useMemo(() => {
+    if (!term) return assignments
+    return assignments.filter(a => [a.fullName, a.employeeId, a.department, a.structureName].join(' ').toLowerCase().includes(term))
+  }, [assignments, term])
+
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const current = Math.min(page, pages)
   const fallbackOptions = {
@@ -316,11 +806,18 @@ export default function PayrollWorkspace() {
   }
   const noMatches = hasFilters && scopedRecords.length > 0
   const monthLabel = monthFormat.format(new Date(`${month}-01T00:00:00`))
-  const summary = isPayslips ? [{ label: 'Released', value: ready ? scopedRecords.length : '—' }] : [
-    { label: 'Records', value: ready ? scopedRecords.length : '—' },
-    { label: 'Paid', value: ready ? scopedRecords.filter(row => statusKey(row) === 'paid').length : '—', tone: 'completed' },
-    { label: 'On hold', value: ready ? scopedRecords.filter(row => statusKey(row) === 'hold').length : '—', tone: 'warning' },
-  ]
+  const summary = isPayslips ? [{ label: 'Released', value: ready ? scopedRecords.length : '—' }]
+    : isStructures ? [{ label: 'Structures', value: ready ? structures.length : '—' }]
+      : isAssignments ? [
+          { label: 'Employees', value: ready ? assignments.length : '—' },
+          { label: 'Assigned', value: ready ? assignments.filter(a => a.assignmentId).length : '—', tone: 'completed' },
+        ]
+        : [
+            { label: 'Records', value: ready ? scopedRecords.length : '—' },
+            { label: 'Paid', value: ready ? scopedRecords.filter(row => statusKey(row) === 'paid').length : '—', tone: 'completed' },
+            { label: 'On hold', value: ready ? scopedRecords.filter(row => statusKey(row) === 'hold').length : '—', tone: 'warning' },
+          ]
+
   const openSalary = () => {
     setSalaryError('')
     setSalary({ collegeId: selectedCollegeId, payrollMonth: month, facultyId: '', grossSalary: '', deductions: '0', payDate: '' })
@@ -352,6 +849,148 @@ export default function PayrollWorkspace() {
       setBusy(false)
     }
   }
+
+  const bulkGenerateMonth = async () => {
+    if (!canCreate || !selectedCollegeId || lock.current || !facultyPayrollApi.generateBulk) return
+    lock.current = true; setBusy(true); setApprovalError('')
+    try {
+      const result = await facultyPayrollApi.generateBulk({ collegeId: Number(selectedCollegeId), payrollMonth: month })
+      setNotice(result?.message || `Generated monthly payroll for ${monthLabel}.`)
+      await load()
+    } catch (failure) {
+      setApprovalError(failure.message || 'Bulk payroll generation failed.')
+    } finally {
+      lock.current = false; setBusy(false)
+    }
+  }
+
+  const saveStructure = async () => {
+    if (!structureModal || lock.current) return
+    lock.current = true; setBusy(true); setStructureError('')
+    try {
+      const payload = {
+        collegeId: Number(selectedCollegeId),
+        structureName: structureModal.structureName.trim(),
+        staffType: structureModal.staffType,
+        department: structureModal.department?.trim() || null,
+        designation: structureModal.designation?.trim() || null,
+        basicPay: num(structureModal.basicPay),
+        hra: num(structureModal.hra),
+        da: num(structureModal.da),
+        conveyanceAllowance: num(structureModal.conveyanceAllowance),
+        medicalAllowance: num(structureModal.medicalAllowance),
+        otherAllowance: num(structureModal.otherAllowance),
+        pf: num(structureModal.pf),
+        professionalTax: num(structureModal.professionalTax),
+        tds: num(structureModal.tds),
+        esi: num(structureModal.esi),
+        otherDeductions: num(structureModal.otherDeductions),
+        isActive: true,
+      }
+      if (structureModal.structureId) {
+        await facultyPayrollApi.updateSalaryStructure(structureModal.structureId, payload)
+        setNotice('Salary structure updated.')
+      } else {
+        await facultyPayrollApi.createSalaryStructure(payload)
+        setNotice('Salary structure created.')
+      }
+      setStructureModal(null)
+      await load()
+    } catch (failure) {
+      setStructureError(failure.message || 'Salary structure could not be saved.')
+    } finally {
+      lock.current = false; setBusy(false)
+    }
+  }
+
+  const removeStructure = async row => {
+    if (!canCreate || !row?.structureId || lock.current) return
+    lock.current = true; setBusy(true)
+    try {
+      await facultyPayrollApi.deleteSalaryStructure(row.structureId)
+      setDeleteStructureTarget(null)
+      setNotice('Salary structure deleted.')
+      await load()
+    } catch (failure) {
+      setApprovalError(failure.message || 'Could not delete structure.')
+    } finally {
+      lock.current = false; setBusy(false)
+    }
+  }
+
+  const pickAssignmentStructure = event => {
+    const id = event.target.value
+    const found = structures.find(s => String(s.structureId) === id)
+    setAssignmentModal(curr => ({
+      ...curr,
+      structureId: id,
+      ...(found ? {
+        basicPay: String(found.basicPay ?? 0),
+        hra: String(found.hra ?? 0),
+        da: String(found.da ?? 0),
+        conveyanceAllowance: String(found.conveyanceAllowance ?? 0),
+        medicalAllowance: String(found.medicalAllowance ?? 0),
+        otherAllowance: String(found.otherAllowance ?? 0),
+        pf: String(found.pf ?? 0),
+        professionalTax: String(found.professionalTax ?? 0),
+        tds: String(found.tds ?? 0),
+        esi: String(found.esi ?? 0),
+        otherDeductions: String(found.otherDeductions ?? 0),
+      } : {}),
+    }))
+  }
+
+  const saveAssignment = async () => {
+    if (!assignmentModal || lock.current) return
+    lock.current = true; setBusy(true); setAssignmentError('')
+    try {
+      await facultyPayrollApi.saveSalaryAssignment({
+        collegeId: Number(selectedCollegeId),
+        facultyId: Number(assignmentModal.facultyId),
+        structureId: assignmentModal.structureId ? Number(assignmentModal.structureId) : null,
+        basicPay: num(assignmentModal.basicPay),
+        hra: num(assignmentModal.hra),
+        da: num(assignmentModal.da),
+        conveyanceAllowance: num(assignmentModal.conveyanceAllowance),
+        medicalAllowance: num(assignmentModal.medicalAllowance),
+        otherAllowance: num(assignmentModal.otherAllowance),
+        pf: num(assignmentModal.pf),
+        professionalTax: num(assignmentModal.professionalTax),
+        tds: num(assignmentModal.tds),
+        esi: num(assignmentModal.esi),
+        otherDeductions: num(assignmentModal.otherDeductions),
+        bankName: assignmentModal.bankName?.trim() || null,
+        bankAccountNo: assignmentModal.bankAccountNo?.trim() || null,
+        ifscCode: assignmentModal.ifscCode?.trim() || null,
+        panNumber: assignmentModal.panNumber?.trim() || null,
+        uanNumber: assignmentModal.uanNumber?.trim() || null,
+        status: assignmentModal.status,
+      })
+      setAssignmentModal(null)
+      setNotice('Salary assignment saved.')
+      await load()
+    } catch (failure) {
+      setAssignmentError(failure.message || 'Salary assignment could not be saved.')
+    } finally {
+      lock.current = false; setBusy(false)
+    }
+  }
+
+  const toggleAssignmentStatus = async row => {
+    if (!row.assignmentId || lock.current) return
+    const nextStatus = row.status === 'Active' ? 'Inactive' : 'Active'
+    lock.current = true; setBusy(true)
+    try {
+      await facultyPayrollApi.updateSalaryAssignmentStatus(row.assignmentId, nextStatus)
+      setNotice(`Assignment marked ${nextStatus}.`)
+      await load()
+    } catch (failure) {
+      setApprovalError(failure.message || 'Could not update assignment status.')
+    } finally {
+      lock.current = false; setBusy(false)
+    }
+  }
+
   const saveHold = async event => {
     event.preventDefault()
     if (!canHold || lock.current || !hold?.payrollRecordId || !reason.trim()) return
@@ -366,8 +1005,28 @@ export default function PayrollWorkspace() {
     } catch (failure) {
       if (version === generation.current) setHoldError(failure.message || 'Payroll hold failed.')
     }
-    finally { lock.current=false;setBusy(false) }
+    finally { lock.current = false; setBusy(false) }
   }
+
+  const releaseHold = async row => {
+    if (!canHold || !ready || !isProcessing || statusKey(row) !== 'hold' || !row.payrollRecordId || lock.current) return
+    const revisionNo = Number(row.revisionNo)
+    if (!Number.isInteger(revisionNo) || revisionNo < 1) {
+      setApprovalError('Refresh payroll to load the record revision before releasing hold.')
+      return
+    }
+    lock.current = true; setBusy(true); setApprovalError('')
+    try {
+      await facultyPayrollApi.releaseHold(row.payrollRecordId, revisionNo)
+      setNotice('Payroll hold released.')
+      await load()
+    } catch (failure) {
+      setApprovalError(failure.message || 'Could not release payroll hold.')
+    } finally {
+      lock.current = false; setBusy(false)
+    }
+  }
+
   const approvePayroll = async row => {
     if (!canHold || !ready || !isProcessing || statusKey(row) !== 'draft' || !row.payrollRecordId || lock.current) return
     const revisionNo = Number(row.revisionNo)
@@ -375,7 +1034,6 @@ export default function PayrollWorkspace() {
       setApprovalError('Refresh payroll to load the record revision before approving.')
       return
     }
-
     lock.current = true
     setBusy(true)
     setApprovingId(row.payrollRecordId)
@@ -395,6 +1053,7 @@ export default function PayrollWorkspace() {
       setBusy(false)
     }
   }
+
   const openPayment = row => {
     if (!canHold || !ready || !isProcessing || statusKey(row) !== 'processed' || !row.payrollRecordId || lock.current) return
     const revisionNo = Number(row.revisionNo)
@@ -406,6 +1065,7 @@ export default function PayrollWorkspace() {
     setPaymentError(null)
     setPayment({ row, revisionNo, scope, version: generation.current })
   }
+
   const confirmPayment = async reference => {
     if (!confirmingPayment || lock.current || paymentError?.needsRefresh) return
     const { row, revisionNo, version } = payment
@@ -433,20 +1093,24 @@ export default function PayrollWorkspace() {
       setBusy(false)
     }
   }
+
   const changeTab = next => {
     if (next === tab) return
     clearFilters(); setNotice(''); setTab(next)
   }
+
   const exportColumns = [
     { label: 'Employee', value: 'fullName' }, { label: 'Employee code', value: 'employeeId' },
     { label: 'Department', value: 'department' }, { label: 'Status', value: 'status' },
     ...[['grossSalary', 'Gross salary'], ['deductions', 'Deductions'], ['netSalary', 'Net salary']]
       .map(([key, label]) => ({ label, value: row => row[key] ?? 'Unavailable' })),
   ]
+
   const downloadPayslip = async row => {
     if (!row.payrollRecordId) return
     try {
-      const response = await facultyPayrollApi.downloadPayslip(row.payrollRecordId)
+      const downloader = facultyPayrollApi.downloadPayslip || facultyPayrollApi.downloadPdf
+      const response = await downloader(row.payrollRecordId)
       const blob = new Blob([response instanceof Blob ? response : response?.blob instanceof Blob ? response.blob : response], { type: 'application/pdf' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -457,6 +1121,118 @@ export default function PayrollWorkspace() {
       link.remove()
       URL.revokeObjectURL(url)
     } catch (failure) { setApprovalError(failure.message || 'Payslip download failed.') }
+  }
+
+  const sendPayslipEmail = async row => {
+    if (!row.payrollRecordId || !facultyPayrollApi.sendEmail || lock.current) return
+    lock.current = true; setBusy(true); setApprovalError('')
+    try {
+      const res = await facultyPayrollApi.sendEmail(row.payrollRecordId)
+      setNotice(res?.message || `Payslip email sent to ${row.fullName}.`)
+    } catch (failure) {
+      setApprovalError(failure.message || 'Payslip email failed.')
+    } finally {
+      lock.current = false; setBusy(false)
+    }
+  }
+
+  const saveRevision = async event => {
+    event.preventDefault()
+    if (!revisionModal || lock.current) return
+    lock.current = true; setBusy(true); setRevisionError('')
+    try {
+      await facultyPayrollApi.createRevision({
+        collegeId: Number(selectedCollegeId),
+        facultyId: Number(revisionModal.facultyId),
+        previousGross: num(revisionModal.previousGross),
+        newGross: num(revisionModal.newGross),
+        effectiveFrom: revisionModal.effectiveFrom,
+        reason: revisionModal.reason?.trim() || null,
+      })
+      setRevisionModal(null)
+      setNotice('Salary revision created.')
+      await load()
+    } catch (failure) {
+      setRevisionError(failure.message || 'Could not save salary revision.')
+    } finally { lock.current = false; setBusy(false) }
+  }
+
+  const approveRevision = async row => {
+    if (!row.revisionId || lock.current) return
+    lock.current = true; setBusy(true); setApprovalError('')
+    try {
+      await facultyPayrollApi.approveRevision(row.revisionId)
+      setNotice('Salary revision approved.')
+      await load()
+    } catch (failure) {
+      setApprovalError(failure.message || 'Could not approve salary revision.')
+    } finally { lock.current = false; setBusy(false) }
+  }
+
+  const saveBonus = async event => {
+    event.preventDefault()
+    if (!bonusModal || lock.current) return
+    lock.current = true; setBusy(true); setBonusError('')
+    try {
+      await facultyPayrollApi.createBonus({
+        collegeId: Number(selectedCollegeId),
+        facultyId: Number(bonusModal.facultyId),
+        bonusType: bonusModal.bonusType,
+        amount: num(bonusModal.amount),
+        payrollMonth: bonusModal.payrollMonth,
+        reason: bonusModal.reason?.trim() || null,
+      })
+      setBonusModal(null)
+      setNotice('Bonus added.')
+      await load()
+    } catch (failure) {
+      setBonusError(failure.message || 'Could not save bonus.')
+    } finally { lock.current = false; setBusy(false) }
+  }
+
+  const approveBonus = async row => {
+    if (!row.bonusId || lock.current) return
+    lock.current = true; setBusy(true); setApprovalError('')
+    try {
+      await facultyPayrollApi.approveBonus(row.bonusId)
+      setNotice('Bonus approved.')
+      await load()
+    } catch (failure) {
+      setApprovalError(failure.message || 'Could not approve bonus.')
+    } finally { lock.current = false; setBusy(false) }
+  }
+
+  const saveAdvance = async event => {
+    event.preventDefault()
+    if (!advanceModal || lock.current) return
+    lock.current = true; setBusy(true); setAdvanceError('')
+    try {
+      await facultyPayrollApi.createAdvance({
+        collegeId: Number(selectedCollegeId),
+        facultyId: Number(advanceModal.facultyId),
+        advanceType: advanceModal.advanceType,
+        amount: num(advanceModal.amount),
+        installments: Math.max(1, Number(advanceModal.installments) || 1),
+        reason: advanceModal.reason?.trim() || null,
+      })
+      setAdvanceModal(null)
+      setNotice('Salary advance request created.')
+      await load()
+    } catch (failure) {
+      setAdvanceError(failure.message || 'Could not save salary advance.')
+    } finally { lock.current = false; setBusy(false) }
+  }
+
+  const approveAdvance = async row => {
+    if (!row.advanceId || lock.current) return
+    lock.current = true; setBusy(true); setApprovalError('')
+    try {
+      await facultyPayrollApi.approveAdvance(row.advanceId)
+      setNotice('Salary advance approved.')
+      await load()
+    } catch (failure) {
+      setApprovalError(failure.message || 'Could not approve salary advance.')
+    } finally { lock.current = false; setBusy(false) }
   }
 
   return <DashboardLayout><main className="faculty-payroll">
@@ -473,17 +1249,59 @@ export default function PayrollWorkspace() {
         <div>
           <h2 id="payroll-directory-title">{isProcessing ? 'Payroll Directory' : tab}</h2>
           <p className="payroll-directory-count" role="status">
-            {monthLabel}{ready && ` · ${rows.length}${hasFilters ? ` of ${scopedRecords.length}` : ''} ${rows.length === 1 && !hasFilters ? 'record' : 'records'}`}
+            {isStructures ? `${filteredStructures.length} structure(s)`
+              : isAssignments ? `${filteredAssignments.length} employee(s)`
+                : isRevisions ? `${revisions.length} revision(s)`
+                  : isBonuses ? `${bonuses.length} bonus(es) · ${monthLabel}`
+                    : isAdvances ? `${advances.length} advance(s)`
+                      : isSummaryTab ? `${monthLabel} · ${summaryData?.totalCount ?? 0} record(s)`
+                        : `${monthLabel}${ready ? ` · ${rows.length}${hasFilters ? ` of ${scopedRecords.length}` : ''} ${rows.length === 1 && !hasFilters ? 'record' : 'records'}` : ''}`}
           </p>
         </div>
         <div className="payroll-directory-actions">
-          <ExportMenu rows={ready ? rows : noRecords} columns={exportColumns} screen="faculty-payroll" filename={`faculty-payroll-${month}`} title={`Faculty payroll ${month}`} scope="Filtered college records" loading={directoryLoading} />
-          {isSalary && canCreate && selectedCollegeId && <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={openSalary}>
-            <FiPlus aria-hidden="true" /> Add Salary Record
-          </button>}
-          {isPayslips && canCreate && selectedCollegeId && <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setTab('Salary Records'); openSalary() }}>
-            <FiPlus aria-hidden="true" /> Create Payslip Manually
-          </button>}
+          {!isExtraTab && (
+            <ExportMenu rows={ready ? rows : noRecords} columns={exportColumns} screen="faculty-payroll" filename={`faculty-payroll-${month}`} title={`Faculty payroll ${month}`} scope="Filtered college records" loading={directoryLoading} />
+          )}
+          {isSalary && canCreate && selectedCollegeId && (
+            <>
+              <button type="button" className="erp-btn erp-btn--secondary" disabled={!ready || busy} onClick={bulkGenerateMonth}>
+                <FiLayers aria-hidden="true" /> Bulk Generate Month
+              </button>
+              <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={openSalary}>
+                <FiPlus aria-hidden="true" /> Add Salary Record
+              </button>
+            </>
+          )}
+          {isPayslips && canCreate && selectedCollegeId && (
+            <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setTab('Salary Records'); openSalary() }}>
+              <FiPlus aria-hidden="true" /> Create Payslip Manually
+            </button>
+          )}
+          {isStructures && canCreate && selectedCollegeId && (
+            <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setStructureError(''); setStructureModal(emptyStructureDraft(selectedCollegeId)) }}>
+              <FiPlus aria-hidden="true" /> Add Salary Structure
+            </button>
+          )}
+          {isAssignments && canCreate && selectedCollegeId && (
+            <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setAssignmentError(''); setAssignmentModal(emptyAssignmentDraft(selectedCollegeId)) }}>
+              <FiPlus aria-hidden="true" /> Assign Salary
+            </button>
+          )}
+          {isRevisions && canCreate && selectedCollegeId && (
+            <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setRevisionError(''); setRevisionModal({ facultyId: '', previousGross: '0', newGross: '', effectiveFrom: `${month}-01`, reason: '' }) }}>
+              <FiPlus aria-hidden="true" /> New Revision
+            </button>
+          )}
+          {isBonuses && canCreate && selectedCollegeId && (
+            <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setBonusError(''); setBonusModal({ facultyId: '', bonusType: 'Festival', amount: '', payrollMonth: month, reason: '' }) }}>
+              <FiPlus aria-hidden="true" /> Add Bonus
+            </button>
+          )}
+          {isAdvances && canCreate && selectedCollegeId && (
+            <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setAdvanceError(''); setAdvanceModal({ facultyId: '', advanceType: 'Salary Advance', amount: '', installments: '3', reason: '' }) }}>
+              <FiPlus aria-hidden="true" /> Request Advance
+            </button>
+          )}
         </div>
       </header>
 
@@ -492,35 +1310,39 @@ export default function PayrollWorkspace() {
           <span>Search payroll</span>
           <span className="payroll-search">
             <FiSearch aria-hidden="true" />
-            <input type="search" placeholder="Employee, ID or department" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} />
+            <input type="search" placeholder={isStructures ? 'Structure name or department' : 'Employee, ID or department'} value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} />
           </span>
         </label>
-        <label className="payroll-filter payroll-filter--month">
-          <span>Payroll month</span>
-          <input type="month" value={month} onChange={event => {
-            const next = event.target.value
-            if (/^\d{4}-(0[1-9]|1[0-2])$/.test(next) && next !== month) { clearFilters(); setNotice(''); setMonth(next) }
-          }} />
-        </label>
-        {filterFields.map(({ key, label, placeholder }) => {
-          const choices = scopedRecords.length ? options[key] : [...new Set([...fallbackOptions[key], ...options[key]])]
-          return (
-            <div className="payroll-filter" key={key} data-selected={Boolean(filters[key])}>
-              <span aria-hidden="true">{label}</span>
-              <SearchableSelect
-                label={label}
-                value={filters[key]}
-                options={[{ value: '', label: placeholder }, ...choices]}
-                placeholder={placeholder}
-                hideSearch={choices.length < 8}
-                searchPlaceholder={`Search ${label.toLowerCase()}`}
-                minMenuWidth={224}
-                triggerProps={{ title: filters[key] || placeholder, 'aria-description': filters[key] ? `Selected: ${filters[key]}` : placeholder }}
-                onChange={value => { setFilters(current => ({ ...current, [key]: value })); setPage(1) }}
-              />
-            </div>
-          )
-        })}
+        {!isExtraTab && (
+          <>
+            <label className="payroll-filter payroll-filter--month">
+              <span>Payroll month</span>
+              <input type="month" value={month} onChange={event => {
+                const next = event.target.value
+                if (/^\d{4}-(0[1-9]|1[0-2])$/.test(next) && next !== month) { clearFilters(); setNotice(''); setMonth(next) }
+              }} />
+            </label>
+            {filterFields.map(({ key, label, placeholder }) => {
+              const choices = scopedRecords.length ? options[key] : [...new Set([...fallbackOptions[key], ...options[key]])]
+              return (
+                <div className="payroll-filter" key={key} data-selected={Boolean(filters[key])}>
+                  <span aria-hidden="true">{label}</span>
+                  <SearchableSelect
+                    label={label}
+                    value={filters[key]}
+                    options={[{ value: '', label: placeholder }, ...choices]}
+                    placeholder={placeholder}
+                    hideSearch={choices.length < 8}
+                    searchPlaceholder={`Search ${label.toLowerCase()}`}
+                    minMenuWidth={224}
+                    triggerProps={{ title: filters[key] || placeholder, 'aria-description': filters[key] ? `Selected: ${filters[key]}` : placeholder }}
+                    onChange={value => { setFilters(current => ({ ...current, [key]: value })); setPage(1) }}
+                  />
+                </div>
+              )
+            })}
+          </>
+        )}
         <button type="button" className="payroll-clear" onClick={clearFilters}>
           <FiRotateCcw aria-hidden="true" /> Clear filters
         </button>
@@ -531,52 +1353,380 @@ export default function PayrollWorkspace() {
       {ready && approvalError && <div className="payroll-feedback payroll-feedback--error" role="alert">
         <span>{approvalError}</span><button type="button" className="erp-btn erp-btn--secondary" onClick={load}>Refresh payroll</button>
       </div>}
+
       {!selectedCollegeId ? <p className="payroll-empty">Select a college to view payroll.</p>
         : directoryLoading ? <p className="payroll-empty" role="status">Loading payroll…</p>
-        : rows.length ? <>
-          <div className="payroll-table" role="region" aria-label="Payroll records" tabIndex={0}>
-            <table>
-              <thead><tr>
-                {['Employee','Department','Working days','LOP','Gross','Deductions','Net salary','Status'].map((label, index) => <th key={label} scope="col" className={index >= 2 && index <= 6 ? 'payroll-number' : undefined}>{label}</th>)}
-                <th scope="col" className="payroll-actions-column">Actions</th>
-              </tr></thead>
-              <tbody>{rows.slice((current - 1) * pageSize, current * pageSize).map((row, index) => <tr key={row.payrollRecordId || row.employeeId || index}>
-                <td className="payroll-employee"><strong>{row.fullName}</strong>{row.employeeId && <small title={row.employeeId}>{row.employeeId}</small>}</td>
-                <td>{display(row.department)}</td>
-                <td className="payroll-number">{display(row.working)}</td>
-                <td className="payroll-number">{display(row.lop)}</td>
-                <td className="payroll-number">{amount(row.grossSalary)}</td>
-                <td className="payroll-number">{amount(row.deductions)}</td>
-                <td className="payroll-number"><strong>{amount(row.netSalary)}</strong></td>
-                <td><StatusBadge value={display(row.status)} tone={row.status ? undefined : 'unknown'} /></td>
-                <td className="payroll-actions-column"><div className="payroll-table-actions">
-                  <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
-                  {isPayslips && statusKey(row) === 'paid' && <button type="button" className="erp-btn erp-btn--primary" onClick={() => downloadPayslip(row)}><FiDownload aria-hidden="true" /> Download payslip</button>}
-                  {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
-                    <FiCheck aria-hidden="true" /> {approvingId === row.payrollRecordId ? 'Approving…' : 'Approve'}
-                  </button>}
-                  {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'processed' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => openPayment(row)}><FiCheck aria-hidden="true" /> Confirm Payment</button>}
-                  {isProcessing && canHold && row.payrollRecordId && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
-                </div></td>
-              </tr>)}</tbody>
-            </table>
-          </div>
-          {pages > 1 && <TablePagination page={current} totalPages={pages} onPageChange={setPage} />}
-        </> : !directoryError && <div className="payroll-empty">
-          <span className="payroll-empty-icon"><FiFileText aria-hidden="true" /></span>
-          <h3>{noMatches ? 'No matching records' : isPayslips ? 'No released payslips' : 'No payroll records'}</h3>
-          <p>{noMatches ? 'Try a different search or clear the filters.' : isPayslips
-            ? `Payslips for ${monthLabel} appear after payment is confirmed and the pay date has arrived.`
-            : `There are no saved salary records for ${monthLabel}.`}</p>
-          {noMatches ? <button type="button" className="erp-btn erp-btn--secondary" onClick={clearFilters}>Clear all filters</button>
-            : canCreate && !isPayslips && !isSalary && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => changeTab('Salary Records')}>Go to Salary Records</button>}
-        </div>}
+          : isStructures ? (
+            filteredStructures.length ? (
+              <div className="payroll-table" role="region" aria-label="Salary structures" tabIndex={0}>
+                <table>
+                  <thead><tr>
+                    <th>Structure Name</th><th>Staff Type</th><th className="payroll-number">Basic Pay</th>
+                    <th className="payroll-number">Gross</th><th className="payroll-number">Deductions</th>
+                    <th className="payroll-number">Net Salary</th><th className="payroll-number">Assigned</th>
+                    <th className="payroll-actions-column">Actions</th>
+                  </tr></thead>
+                  <tbody>
+                    {filteredStructures.map(s => (
+                      <tr key={s.structureId}>
+                        <td className="payroll-employee"><strong>{s.structureName}</strong>{s.department && <small>{s.department}</small>}</td>
+                        <td>{display(s.staffType)}</td>
+                        <td className="payroll-number">{amount(s.basicPay)}</td>
+                        <td className="payroll-number">{amount(s.grossSalary)}</td>
+                        <td className="payroll-number">{amount(s.totalDeductions)}</td>
+                        <td className="payroll-number"><strong>{amount(s.netSalary)}</strong></td>
+                        <td className="payroll-number">{s.assignedCount ?? 0}</td>
+                        <td className="payroll-actions-column"><div className="payroll-table-actions">
+                          <button type="button" className="erp-btn erp-btn--secondary" onClick={() => {
+                            setStructureError('')
+                            setStructureModal({
+                              collegeId: selectedCollegeId,
+                              structureId: s.structureId,
+                              structureName: s.structureName || '',
+                              staffType: s.staffType || 'Teaching',
+                              department: s.department || '',
+                              designation: s.designation || '',
+                              basicPay: String(s.basicPay ?? 0),
+                              hra: String(s.hra ?? 0),
+                              da: String(s.da ?? 0),
+                              conveyanceAllowance: String(s.conveyanceAllowance ?? 0),
+                              medicalAllowance: String(s.medicalAllowance ?? 0),
+                              otherAllowance: String(s.otherAllowance ?? 0),
+                              pf: String(s.pf ?? 0),
+                              professionalTax: String(s.professionalTax ?? 0),
+                              tds: String(s.tds ?? 0),
+                              esi: String(s.esi ?? 0),
+                              otherDeductions: String(s.otherDeductions ?? 0),
+                            })
+                          }}><FiEdit2 aria-hidden="true" /> Edit</button>
+                          <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => setDeleteStructureTarget(s)}><FiTrash2 aria-hidden="true" /> Delete</button>
+                        </div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <div className="payroll-empty"><span className="payroll-empty-icon"><FiLayers aria-hidden="true" /></span><h3>No salary structures</h3><p>Create a salary structure template to assign to faculty and staff.</p></div>
+          )
+            : isAssignments ? (
+              filteredAssignments.length ? (
+                <div className="payroll-table" role="region" aria-label="Salary assignments" tabIndex={0}>
+                  <table>
+                    <thead><tr>
+                      <th>Employee</th><th>Department</th><th>Assigned Structure</th>
+                      <th className="payroll-number">Gross</th><th className="payroll-number">Deductions</th>
+                      <th className="payroll-number">Net Take-Home</th><th>Status</th>
+                      <th className="payroll-actions-column">Actions</th>
+                    </tr></thead>
+                    <tbody>
+                      {filteredAssignments.map(a => (
+                        <tr key={a.facultyId}>
+                          <td className="payroll-employee"><strong>{a.fullName}</strong>{a.employeeId && <small>{a.employeeId}</small>}</td>
+                          <td>{display(a.department)}</td>
+                          <td>{a.structureName || (a.assignmentId ? 'Custom Breakdown' : 'Not Assigned')}</td>
+                          <td className="payroll-number">{a.assignmentId ? amount(a.grossSalary) : '—'}</td>
+                          <td className="payroll-number">{a.assignmentId ? amount(a.totalDeductions) : '—'}</td>
+                          <td className="payroll-number"><strong>{a.assignmentId ? amount(a.netSalary) : '—'}</strong></td>
+                          <td><StatusBadge value={a.status || 'Unassigned'} tone={a.status === 'Active' ? 'completed' : 'unknown'} /></td>
+                          <td className="payroll-actions-column"><div className="payroll-table-actions">
+                            <button type="button" className="erp-btn erp-btn--primary" onClick={() => { setAssignmentError(''); setAssignmentModal(emptyAssignmentDraft(selectedCollegeId, a)) }}>
+                              {a.assignmentId ? 'Edit Salary' : 'Assign Salary'}
+                            </button>
+                            {a.assignmentId && (
+                              <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => toggleAssignmentStatus(a)}>
+                                {a.status === 'Active' ? 'Deactivate' : 'Activate'}
+                              </button>
+                            )}
+                          </div></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <div className="payroll-empty"><span className="payroll-empty-icon"><FiSliders aria-hidden="true" /></span><h3>No employees found</h3><p>Add faculty or staff first to assign salary structures.</p></div>
+            )
+            : isRevisions ? (
+              revisions.length ? (
+                <div className="payroll-table" role="region" aria-label="Salary revisions" tabIndex={0}>
+                  <table>
+                    <thead><tr>
+                      <th>Employee</th><th>Department</th><th className="payroll-number">Previous Gross</th>
+                      <th className="payroll-number">New Gross</th><th className="payroll-number">Increment</th>
+                      <th>Effective From</th><th>Status</th><th className="payroll-actions-column">Actions</th>
+                    </tr></thead>
+                    <tbody>
+                      {revisions.map(r => (
+                        <tr key={r.revisionId}>
+                          <td className="payroll-employee"><strong>{r.fullName}</strong>{r.employeeId && <small>{r.employeeId}</small>}</td>
+                          <td>{display(r.department)}</td>
+                          <td className="payroll-number">{amount(r.previousGross)}</td>
+                          <td className="payroll-number"><strong>{amount(r.newGross)}</strong></td>
+                          <td className="payroll-number">{amount(r.incrementAmount)} ({r.incrementPercent}%)</td>
+                          <td>{display(r.effectiveFrom)}</td>
+                          <td><StatusBadge value={r.status || 'Pending'} tone={r.status === 'Approved' ? 'completed' : 'unknown'} /></td>
+                          <td className="payroll-actions-column"><div className="payroll-table-actions">
+                            {r.status !== 'Approved' && canHold && (
+                              <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approveRevision(r)}>
+                                <FiCheck aria-hidden="true" /> Approve
+                              </button>
+                            )}
+                          </div></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <div className="payroll-empty"><span className="payroll-empty-icon"><FiTrendingUp aria-hidden="true" /></span><h3>No salary revisions</h3><p>Create a salary revision to track increments and update employee pay.</p></div>
+            )
+            : isBonuses ? (
+              bonuses.length ? (
+                <div className="payroll-table" role="region" aria-label="Bonuses" tabIndex={0}>
+                  <table>
+                    <thead><tr>
+                      <th>Employee</th><th>Department</th><th>Bonus Type</th><th>Month</th>
+                      <th className="payroll-number">Amount</th><th>Reason</th><th>Status</th>
+                      <th className="payroll-actions-column">Actions</th>
+                    </tr></thead>
+                    <tbody>
+                      {bonuses.map(b => (
+                        <tr key={b.bonusId}>
+                          <td className="payroll-employee"><strong>{b.fullName}</strong>{b.employeeId && <small>{b.employeeId}</small>}</td>
+                          <td>{display(b.department)}</td>
+                          <td>{display(b.bonusType)}</td>
+                          <td>{display(b.payrollMonth)}</td>
+                          <td className="payroll-number"><strong>{amount(b.amount)}</strong></td>
+                          <td>{b.reason || '—'}</td>
+                          <td><StatusBadge value={b.status || 'Pending'} tone={b.status === 'Approved' ? 'completed' : 'unknown'} /></td>
+                          <td className="payroll-actions-column"><div className="payroll-table-actions">
+                            {b.status !== 'Approved' && canHold && (
+                              <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approveBonus(b)}>
+                                <FiCheck aria-hidden="true" /> Approve
+                              </button>
+                            )}
+                          </div></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <div className="payroll-empty"><span className="payroll-empty-icon"><FiAward aria-hidden="true" /></span><h3>No bonuses for {monthLabel}</h3><p>Add festival, performance, or exam-duty bonuses for faculty and staff.</p></div>
+            )
+            : isAdvances ? (
+              advances.length ? (
+                <div className="payroll-table" role="region" aria-label="Salary advances" tabIndex={0}>
+                  <table>
+                    <thead><tr>
+                      <th>Employee</th><th>Department</th><th>Advance Type</th><th className="payroll-number">Amount</th>
+                      <th className="payroll-number">Installments</th><th className="payroll-number">Monthly EMI</th>
+                      <th className="payroll-number">Balance</th><th>Status</th>
+                      <th className="payroll-actions-column">Actions</th>
+                    </tr></thead>
+                    <tbody>
+                      {advances.map(a => (
+                        <tr key={a.advanceId}>
+                          <td className="payroll-employee"><strong>{a.fullName}</strong>{a.employeeId && <small>{a.employeeId}</small>}</td>
+                          <td>{display(a.department)}</td>
+                          <td>{display(a.advanceType)}</td>
+                          <td className="payroll-number"><strong>{amount(a.amount)}</strong></td>
+                          <td className="payroll-number">{a.installments}</td>
+                          <td className="payroll-number">{amount(a.monthlyDeduction)}</td>
+                          <td className="payroll-number">{amount(a.balanceAmount)}</td>
+                          <td><StatusBadge value={a.status || 'Pending'} tone={a.status === 'Approved' ? 'completed' : 'unknown'} /></td>
+                          <td className="payroll-actions-column"><div className="payroll-table-actions">
+                            {a.status !== 'Approved' && canHold && (
+                              <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approveAdvance(a)}>
+                                <FiCheck aria-hidden="true" /> Approve
+                              </button>
+                            )}
+                          </div></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <div className="payroll-empty"><span className="payroll-empty-icon"><FiDollarSign aria-hidden="true" /></span><h3>No salary advances</h3><p>Track employee salary advances and monthly EMI recovery schedules here.</p></div>
+            )
+            : isSummaryTab ? (
+              <div className="payroll-summary-view">
+                <div className="payroll-summary-kpis">
+                  <article className="payroll-summary-kpi"><span>Total Gross</span><strong>{amount(summaryData?.totalGross ?? 0)}</strong></article>
+                  <article className="payroll-summary-kpi"><span>Total Deductions</span><strong>{amount(summaryData?.totalDeductions ?? 0)}</strong></article>
+                  <article className="payroll-summary-kpi is-net"><span>Total Net Payout</span><strong>{amount(summaryData?.totalNet ?? 0)}</strong></article>
+                </div>
+                <div className="payroll-summary-charts">
+                  <section className="payroll-chart-card">
+                    <h3>Department-wise Net Payout ({monthLabel})</h3>
+                    {(summaryData?.byDepartment || []).length ? (
+                      <div className="payroll-bar-list">
+                        {(() => {
+                          const maxNet = Math.max(1, ...(summaryData.byDepartment.map(d => Number(d.net) || 0)))
+                          return summaryData.byDepartment.map(d => (
+                            <div className="payroll-bar-row" key={d.department}>
+                              <div className="payroll-bar-meta"><span>{d.department} ({d.count})</span><strong>{amount(d.net)}</strong></div>
+                              <div className="payroll-bar-track"><div className="payroll-bar-fill" style={{ width: `${Math.round(((Number(d.net) || 0) / maxNet) * 100)}%` }} /></div>
+                            </div>
+                          ))
+                        })()}
+                      </div>
+                    ) : <p className="payroll-chart-empty">No payroll records for {monthLabel}.</p>}
+                  </section>
+                  <section className="payroll-chart-card">
+                    <h3>Status Breakdown</h3>
+                    {(summaryData?.byStatus || []).length ? (
+                      <div className="payroll-status-list">
+                        {summaryData.byStatus.map(s => (
+                          <div className="payroll-status-item" key={s.status}>
+                            <div><StatusBadge value={s.status} /><small>{s.count} employee(s)</small></div>
+                            <strong>{amount(s.net)}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="payroll-chart-empty">No status data for {monthLabel}.</p>}
+                  </section>
+                </div>
+              </div>
+            )
+              : rows.length ? <>
+                <div className="payroll-table" role="region" aria-label="Payroll records" tabIndex={0}>
+                  <table>
+                    <thead><tr>
+                      {['Employee', 'Department', 'Working days', 'LOP', 'Gross', 'Deductions', 'Net salary', 'Status'].map((label, index) => <th key={label} scope="col" className={index >= 2 && index <= 6 ? 'payroll-number' : undefined}>{label}</th>)}
+                      <th scope="col" className="payroll-actions-column">Actions</th>
+                    </tr></thead>
+                    <tbody>{rows.slice((current - 1) * pageSize, current * pageSize).map((row, index) => <tr key={row.payrollRecordId || row.employeeId || index}>
+                      <td className="payroll-employee"><strong>{row.fullName}</strong>{row.employeeId && <small title={row.employeeId}>{row.employeeId}</small>}</td>
+                      <td>{display(row.department)}</td>
+                      <td className="payroll-number">{display(row.working)}</td>
+                      <td className="payroll-number">{display(row.lop)}</td>
+                      <td className="payroll-number">{amount(row.grossSalary)}</td>
+                      <td className="payroll-number">{amount(row.deductions)}</td>
+                      <td className="payroll-number"><strong>{amount(row.netSalary)}</strong></td>
+                      <td><StatusBadge value={display(row.status)} tone={row.status ? undefined : 'unknown'} /></td>
+                      <td className="payroll-actions-column"><div className="payroll-table-actions">
+                        {isPayslips ? (
+                          <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setViewingPayslip(row)}>View payslip</button>
+                        ) : (
+                          <>
+                            <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
+                            <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setViewingPayslip(row)}><FiFileText aria-hidden="true" /> Payslip</button>
+                          </>
+                        )}
+                        {isPayslips && statusKey(row) === 'paid' && <button type="button" className="erp-btn erp-btn--primary" onClick={() => downloadPayslip(row)}><FiDownload aria-hidden="true" /> Download payslip</button>}
+                        {isPayslips && statusKey(row) === 'paid' && facultyPayrollApi.sendEmail && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => sendPayslipEmail(row)}><FiMail aria-hidden="true" /> Send Email</button>}
+                        {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
+                          <FiCheck aria-hidden="true" /> {approvingId === row.payrollRecordId ? 'Approving…' : 'Approve'}
+                        </button>}
+                        {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'processed' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => openPayment(row)}><FiCheck aria-hidden="true" /> Confirm Payment</button>}
+                        {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'hold' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => releaseHold(row)}><FiRotateCcw aria-hidden="true" /> Release Hold</button>}
+                        {isProcessing && canHold && row.payrollRecordId && statusKey(row) !== 'hold' && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
+                      </div></td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+                {pages > 1 && <TablePagination page={current} totalPages={pages} onPageChange={setPage} />}
+              </> : !directoryError && <div className="payroll-empty">
+                <span className="payroll-empty-icon"><FiFileText aria-hidden="true" /></span>
+                <h3>{noMatches ? 'No matching records' : isPayslips ? 'No released payslips' : 'No payroll records'}</h3>
+                <p>{noMatches ? 'Try a different search or clear the filters.' : isPayslips
+                  ? `Payslips for ${monthLabel} appear after payment is confirmed and the pay date has arrived.`
+                  : `There are no saved salary records for ${monthLabel}.`}</p>
+                {noMatches ? <button type="button" className="erp-btn erp-btn--secondary" onClick={clearFilters}>Clear all filters</button>
+                  : canCreate && !isPayslips && !isSalary && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => changeTab('Salary Records')}>Go to Salary Records</button>}
+              </div>}
     </section>
+
     {creatingSalary && <SalaryRecordDialog salary={salary} members={members} monthLabel={monthLabel}
       busy={busy} error={salaryError} onChange={changeSalary} onSave={saveSalary} onClose={() => setSalary(null)} />}
+    {structureModal && <SalaryStructureDialog draft={structureModal} editing={Boolean(structureModal.structureId)} busy={busy} error={structureError}
+      onChange={e => setStructureModal(c => ({ ...c, [e.target.name]: e.target.value }))} onSave={saveStructure} onClose={() => setStructureModal(null)} />}
+    {assignmentModal && <SalaryAssignmentDialog draft={assignmentModal} members={members} structures={structures} busy={busy} error={assignmentError}
+      onChange={e => setAssignmentModal(c => ({ ...c, [e.target.name]: e.target.value }))} onPickStructure={pickAssignmentStructure} onSave={saveAssignment} onClose={() => setAssignmentModal(null)} />}
     {confirmingPayment && <PayrollPaymentDialog record={payment.row} monthLabel={monthLabel} busy={busy}
       error={paymentError} onConfirm={confirmPayment} onClose={() => setPayment(null)} onRefresh={() => { setPayment(null); load() }} />}
     {selected && <PayrollDetailsDialog record={selected} month={month} onClose={() => setSelected(null)} />}
-    {hold && <ViewDialog title="Place payroll on hold" onClose={()=>setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event=>setReason(event.target.value)} /></label>{holdError && <p role="alert">{holdError}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={()=>setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy}>{busy?'Saving…':'Confirm hold'}</button></div></form></ViewDialog>}
+    {viewingPayslip && (
+      <InteractivePayslipModal
+        record={viewingPayslip}
+        collegeName={collegeName}
+        collegeAddress={collegeAddress}
+        month={month}
+        busy={busy}
+        onDownload={downloadPayslip}
+        onSendEmail={sendPayslipEmail}
+        onClose={() => setViewingPayslip(null)}
+      />
+    )}
+    {deleteStructureTarget && (
+      <ViewDialog
+        title="Delete Salary Structure"
+        subtitle={deleteStructureTarget.structureName}
+        icon={FiTrash2}
+        maxWidth="460px"
+        onClose={() => setDeleteStructureTarget(null)}
+        busy={busy}
+        showExport={false}
+        footerContent={
+          <div className="payroll-salary-actions">
+            <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => setDeleteStructureTarget(null)}>Cancel</button>
+            <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => removeStructure(deleteStructureTarget)}>
+              {busy ? 'Deleting…' : 'Confirm Delete'}
+            </button>
+          </div>
+        }
+      >
+        <p style={{ margin: 0 }}>
+          Are you sure you want to delete <strong>{deleteStructureTarget.structureName}</strong>?
+          {Number(deleteStructureTarget.assignedCount) > 0
+            ? ` Currently ${deleteStructureTarget.assignedCount} employee(s) reference this template.`
+            : ''}
+        </p>
+      </ViewDialog>
+    )}
+    {hold && <ViewDialog title="Place payroll on hold" onClose={() => setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event => setReason(event.target.value)} /></label>{holdError && <p role="alert">{holdError}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy || !reason.trim()}>{busy ? 'Saving…' : 'Confirm hold'}</button></div></form></ViewDialog>}
+    {revisionModal && (
+      <ViewDialog title="New Salary Revision" subtitle="Propose an increment or pay revision" icon={FiTrendingUp} maxWidth="540px" onClose={() => setRevisionModal(null)} busy={busy} showExport={false} hideFooter>
+        <form className="payroll-salary-form" onSubmit={saveRevision}>
+          <div className="payroll-salary-field"><label>Employee *</label><select required value={revisionModal.facultyId} onChange={e => setRevisionModal(c => ({ ...c, facultyId: e.target.value }))}><option value="" disabled>Select employee</option>{members.map(m => <option key={m.facultyId || m.id} value={m.facultyId || m.id}>{m.fullName || m.facultyName} ({m.facultyCode || m.employeeId})</option>)}</select></div>
+          <div className="payroll-component-grid">
+            <div className="payroll-salary-field"><label>Previous Gross (₹)</label><input type="number" min="0" step="0.01" required value={revisionModal.previousGross} onChange={e => setRevisionModal(c => ({ ...c, previousGross: e.target.value }))} /></div>
+            <div className="payroll-salary-field"><label>New Gross (₹)</label><input type="number" min="0" step="0.01" required value={revisionModal.newGross} onChange={e => setRevisionModal(c => ({ ...c, newGross: e.target.value }))} /></div>
+          </div>
+          <div className="payroll-salary-field"><label>Effective From *</label><input type="date" required value={revisionModal.effectiveFrom} onChange={e => setRevisionModal(c => ({ ...c, effectiveFrom: e.target.value }))} /></div>
+          <div className="payroll-salary-field"><label>Reason</label><input type="text" value={revisionModal.reason} onChange={e => setRevisionModal(c => ({ ...c, reason: e.target.value }))} placeholder="e.g. Annual increment" /></div>
+          {revisionError && <p className="payroll-salary-message payroll-salary-message--error" role="alert">{revisionError}</p>}
+          <div className="payroll-salary-actions"><button type="button" className="erp-btn erp-btn--secondary" onClick={() => setRevisionModal(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy || !revisionModal.facultyId}>{busy ? 'Saving…' : 'Save Revision'}</button></div>
+        </form>
+      </ViewDialog>
+    )}
+    {bonusModal && (
+      <ViewDialog title="Add Bonus" subtitle={`Payroll month · ${bonusModal.payrollMonth}`} icon={FiAward} maxWidth="540px" onClose={() => setBonusModal(null)} busy={busy} showExport={false} hideFooter>
+        <form className="payroll-salary-form" onSubmit={saveBonus}>
+          <div className="payroll-salary-field"><label>Employee *</label><select required value={bonusModal.facultyId} onChange={e => setBonusModal(c => ({ ...c, facultyId: e.target.value }))}><option value="" disabled>Select employee</option>{members.map(m => <option key={m.facultyId || m.id} value={m.facultyId || m.id}>{m.fullName || m.facultyName} ({m.facultyCode || m.employeeId})</option>)}</select></div>
+          <div className="payroll-component-grid">
+            <div className="payroll-salary-field"><label>Bonus Type</label><select value={bonusModal.bonusType} onChange={e => setBonusModal(c => ({ ...c, bonusType: e.target.value }))}><option value="Festival">Festival</option><option value="Performance">Performance</option><option value="Exam Duty">Exam Duty</option><option value="Other">Other</option></select></div>
+            <div className="payroll-salary-field"><label>Amount (₹) *</label><input type="number" min="1" step="0.01" required value={bonusModal.amount} onChange={e => setBonusModal(c => ({ ...c, amount: e.target.value }))} /></div>
+          </div>
+          <div className="payroll-salary-field"><label>Payroll Month *</label><input type="month" required value={bonusModal.payrollMonth} onChange={e => setBonusModal(c => ({ ...c, payrollMonth: e.target.value }))} /></div>
+          <div className="payroll-salary-field"><label>Reason</label><input type="text" value={bonusModal.reason} onChange={e => setBonusModal(c => ({ ...c, reason: e.target.value }))} placeholder="Optional note" /></div>
+          {bonusError && <p className="payroll-salary-message payroll-salary-message--error" role="alert">{bonusError}</p>}
+          <div className="payroll-salary-actions"><button type="button" className="erp-btn erp-btn--secondary" onClick={() => setBonusModal(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy || !bonusModal.facultyId || !bonusModal.amount}>{busy ? 'Saving…' : 'Save Bonus'}</button></div>
+        </form>
+      </ViewDialog>
+    )}
+    {advanceModal && (
+      <ViewDialog title="Request Salary Advance" subtitle="Set advance amount and monthly EMI recovery" icon={FiDollarSign} maxWidth="540px" onClose={() => setAdvanceModal(null)} busy={busy} showExport={false} hideFooter>
+        <form className="payroll-salary-form" onSubmit={saveAdvance}>
+          <div className="payroll-salary-field"><label>Employee *</label><select required value={advanceModal.facultyId} onChange={e => setAdvanceModal(c => ({ ...c, facultyId: e.target.value }))}><option value="" disabled>Select employee</option>{members.map(m => <option key={m.facultyId || m.id} value={m.facultyId || m.id}>{m.fullName || m.facultyName} ({m.facultyCode || m.employeeId})</option>)}</select></div>
+          <div className="payroll-component-grid">
+            <div className="payroll-salary-field"><label>Advance Type</label><select value={advanceModal.advanceType} onChange={e => setAdvanceModal(c => ({ ...c, advanceType: e.target.value }))}><option value="Salary Advance">Salary Advance</option><option value="Medical Loan">Medical Loan</option><option value="Emergency">Emergency</option></select></div>
+            <div className="payroll-salary-field"><label>Amount (₹) *</label><input type="number" min="1" step="0.01" required value={advanceModal.amount} onChange={e => setAdvanceModal(c => ({ ...c, amount: e.target.value }))} /></div>
+          </div>
+          <div className="payroll-salary-field"><label>Installments (Months) *</label><input type="number" min="1" max="60" required value={advanceModal.installments} onChange={e => setAdvanceModal(c => ({ ...c, installments: e.target.value }))} /></div>
+          <div className="payroll-salary-field"><label>Reason</label><input type="text" value={advanceModal.reason} onChange={e => setAdvanceModal(c => ({ ...c, reason: e.target.value }))} placeholder="Optional note" /></div>
+          {advanceError && <p className="payroll-salary-message payroll-salary-message--error" role="alert">{advanceError}</p>}
+          <div className="payroll-salary-actions"><button type="button" className="erp-btn erp-btn--secondary" onClick={() => setAdvanceModal(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy || !advanceModal.facultyId || !advanceModal.amount}>{busy ? 'Saving…' : 'Save Advance'}</button></div>
+        </form>
+      </ViewDialog>
+    )}
   </main></DashboardLayout>
 }
