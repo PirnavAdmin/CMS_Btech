@@ -1,5 +1,6 @@
 import { useContext, useEffect, useId, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { hasModuleAction } from '../../auth/collegeAuthorization.js'
+import { Link, useLocation } from 'react-router-dom'
 import { Activity, AlertTriangle, ArrowDownToLine, ArrowLeftRight, Boxes, Check, ChevronLeft, ChevronRight, ClipboardList, CreditCard, FilePlus2, PackageCheck, Pencil, Plus, Search, ShoppingCart, X } from 'lucide-react'
 import AcademicContext from '../../context/AcademicContext.jsx'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
@@ -11,7 +12,14 @@ import { isRecordActive } from '../../services/academicService.js'
 import { facultyForCollege } from '../../utils/departmentFaculty.js'
 import { userDirectoryApi } from '../../api/apiEndpoints.js'
 import { inventoryApi } from './inventoryApi.js'
+import { emptyOperations, loadOperations, orderLines, saveOperation } from './inventoryOperations.js'
+import { CAMPUS_SELECTION_EVENT, getCampusSelection } from '../../utils/campusSelection.js'
 import './inventory.css'
+
+function initialData(collegeId) {
+  const { invoices, payments, paymentRequests } = loadInventory(collegeId)
+  return { ...emptyOperations, items: [], catalog: [], movements: [], invoices, payments, paymentRequests }
+}
 
 const NAV = [
   { id: 'overview', label: 'Overview', path: '/inventory', icon: Activity },
@@ -52,9 +60,9 @@ const shortDate = value => value ? new Date(`${value}T00:00:00`).toLocaleDateStr
 const cls = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
 const columns = {
   items: [['id', 'Item code'], ['name', 'Item'], ['category', 'Category'], ['stock', 'In stock'], ['minimum', 'Reorder level'], ['unit', 'Unit'], ['active', 'Record status']],
-  assets: [['id', 'Asset ID'], ['name', 'Asset'], ['serial', 'Serial number'], ['department', 'Department'], ['location', 'Location'], ['condition', 'Condition'], ['status', 'Availability'], ['warranty', 'Warranty until'], ['cost', 'Purchase value']],
-  assignments: [['id', 'Assignment'], ['asset', 'Asset ID'], ['name', 'Equipment'], ['assignedTo', 'Destination'], ['person', 'Responsible person'], ['date', 'Assigned'], ['returned', 'Returned'], ['condition', 'Handover condition'], ['returnCondition', 'Condition on return'], ['returnNotes', 'Return notes'], ['receiptStatus', 'Recipient confirmation'], ['status', 'Allocation']],
-  vendors: [['id', 'Vendor ID'], ['name', 'Vendor'], ['contact', 'Contact'], ['phone', 'Phone'], ['gstin', 'GSTIN'], ['city', 'City'], ['outstanding', 'Outstanding']],
+  assets: [['id', 'Asset ID'], ['name', 'Asset'], ['serial', 'Serial number'], ['department', 'Department'], ['location', 'Location'], ['condition', 'Condition'], ['status', 'Availability'], ['warranty', 'Warranty until']],
+  assignments: [['id', 'Assignment'], ['asset', 'Asset ID'], ['name', 'Equipment'], ['assignedTo', 'Destination'], ['person', 'Responsible person'], ['date', 'Assigned'], ['returned', 'Returned'], ['condition', 'Handover condition'], ['returnCondition', 'Condition on return'], ['returnNotes', 'Return notes'], ['status', 'Allocation']],
+  vendors: [['id', 'Vendor ID'], ['name', 'Vendor'], ['contact', 'Contact'], ['phone', 'Phone'], ['gstin', 'GSTIN'], ['active', 'Status']],
   maintenance: [['id', 'Request'], ['asset', 'Asset ID'], ['title', 'Issue / service'], ['reported', 'Reported'], ['assignedTo', 'Service provider'], ['cost', 'Repair cost'], ['status', 'Status']],
   invoices: [['id', 'Invoice'], ['po', 'Purchase order'], ['vendor', 'Vendor'], ['date', 'Invoice date'], ['total', 'Invoice total'], ['paid', 'Paid'], ['balance', 'Balance'], ['status', 'Status']],
   payments: [['id', 'Payment'], ['invoice', 'Invoice'], ['date', 'Payment date'], ['amount', 'Amount'], ['method', 'Method'], ['reference', 'Bank reference']],
@@ -73,9 +81,10 @@ const summaryNumber = (summary, keys) => {
   const entry = Object.entries(rows || {}).find(([key]) => keys.includes(key.replaceAll('_', '').toLowerCase()))
   return entry && Number.isFinite(Number(entry[1])) ? Number(entry[1]) : undefined
 }
-const labelMovements = (rows, locations) => {
+const labelMovements = (rows, locations, catalog) => {
+  const names = new Map(catalog.map(item => [String(item.apiId), item.name]))
   const byId = new Map((locations || []).map(row => [String(row.id), row.name]))
-  return rows.map(row => ({ ...row, department: byId.get(String(row.toLocationId)) || byId.get(String(row.fromLocationId)) || row.department || '—' }))
+  return rows.map(row => ({ ...row, item: row.item || names.get(String(row.itemId)), department: byId.get(String(row.toLocationId)) || byId.get(String(row.fromLocationId)) || row.department || '—' }))
 }
 
 function Status({ children }) { return <span className={`inv-status inv-status--${cls(children)}`}>{children}</span> }
@@ -101,35 +110,58 @@ function WorklistTabs({ worklist, current }) {
 }
 
 const FORM_FIELDS = {
-  item: [['id', 'Item code', 'text', true], ['name', 'Item name', 'text', true], ['category', 'Category', 'select:categories', true], ['subcategory', 'Description', 'text', false], ['unit', 'Unit', 'text', true], ['stock', 'Opening quantity', 'number', true], ['minimum', 'Reorder level', 'number', true], ['location', 'Opening stock location', 'select:locations', false]],
-  asset: [['id', 'Asset ID', 'text', true], ['name', 'Asset name', 'text', true], ['category', 'Category', 'select:Computer|AV equipment|Lab instrument|Furniture|Networking|Other', true], ['serial', 'Serial number', 'text', false], ['purchased', 'Purchase date', 'date', true], ['cost', 'Purchase value (INR)', 'number', true], ['warranty', 'Warranty until', 'date', false], ['condition', 'Condition', 'select:Good|Fair|Needs service|Damaged', true], ['department', 'Department', 'select:departments', true], ['location', 'Location', 'text', true]],
+  item: [['id', 'Item code', 'text', true], ['name', 'Item name', 'text', true], ['categoryId', 'Category', 'select:categories', true], ['subcategory', 'Description', 'text', false], ['unit', 'Unit', 'text', true], ['stock', 'Opening quantity', 'number', true], ['minimum', 'Reorder level', 'number', true], ['locationId', 'Opening stock location', 'select:sites', false]],
+  asset: [['id', 'Asset ID', 'text', true], ['itemId', 'Asset catalog item', 'select:catalog', true], ['serial', 'Serial number', 'text', true], ['locationId', 'Location', 'select:sites', true], ['warranty', 'Warranty until', 'date', false], ['condition', 'Condition', 'select:Good|Fair|Needs service|Damaged', true]],
   category: [['code', 'Category code', 'text', true], ['name', 'Category name', 'text', true]],
   location: [['code', 'Location code', 'text', true], ['name', 'Location name', 'text', true]],
-  vendor: [['id', 'Vendor ID', 'text', true], ['name', 'Vendor name', 'text', true], ['contact', 'Contact person', 'text', true], ['phone', 'Phone', 'tel', true], ['email', 'Email', 'email', false], ['gstin', 'GSTIN', 'text', false], ['city', 'City', 'text', true]],
-  maintenanceResult: [['resolvedOn', 'Service completion date', 'date', true], ['condition', 'Condition after service', 'select:Good|Fair|Needs service|Damaged', true], ['cost', 'Final repair cost (INR)', 'number', true], ['resolution', 'Work completed / notes', 'text', true]],
-  request: [['id', 'Request number', 'text', true], ['department', 'Department', 'select:departments', true], ['requestedBy', 'Requested by', 'select:employees', true], ['purpose', 'Purpose', 'text', true], ['vendor', 'Preferred vendor', 'select:vendors', false], ['gstRate', 'GST rate (%)', 'select:0|5|12|18|28', true]],
-  purchaseOrder: [['vendor', 'Choose supplier', 'select:vendors', true], ['expected', 'Expected delivery date', 'date', false]],
-  assetReturn: [['returned', 'Return date', 'date', true], ['condition', 'Condition on return', 'select:Good|Fair|Needs service|Damaged', true], ['returnNotes', 'Return notes', 'text', false]],
-  maintenance: [['id', 'Request number', 'text', true], ['asset', 'Asset ID', 'text', true], ['title', 'Issue / service details', 'text', true], ['reported', 'Reported date', 'date', true], ['assignedTo', 'Service provider', 'text', false], ['cost', 'Estimated repair cost (₹)', 'number', true]],
+  vendor: [['id', 'Vendor ID', 'text', true], ['name', 'Vendor name', 'text', true], ['contact', 'Contact person', 'text', true], ['phone', 'Phone', 'tel', true], ['email', 'Email', 'email', false], ['gstin', 'GSTIN', 'text', false]],
+  maintenanceResult: [['provider', 'Service provider', 'text', false], ['condition', 'Condition after service', 'select:Good|Fair|Needs service|Damaged', true], ['cost', 'Final repair cost (INR)', 'number', true], ['resolution', 'Work completed / notes', 'text', true]],
+  request: [['id', 'Request number', 'text', true], ['department', 'Department', 'select:departments', true], ['purpose', 'Purpose', 'text', true]],
+  reject: [['notes', 'Reason for rejection', 'text', true]],
+  purchaseOrder: [['orderNumber', 'Order number', 'text', true], ['vendorId', 'Choose supplier', 'select:suppliers', true], ['expected', 'Expected delivery date', 'date', false], ['gstRate', 'GST rate (%)', 'select:0|5|12|18|28', true]],
+  assetReturn: [['condition', 'Condition on return', 'select:Good|Fair|Needs service|Damaged', true], ['returnNotes', 'Return notes', 'text', false]],
+  maintenance: [['asset', 'Asset ID', 'text', true], ['title', 'Issue / service details', 'text', true], ['priority', 'Priority', 'select:LOW|NORMAL|HIGH|URGENT', true], ['description', 'Description', 'text', false]],
   invoice: [['id', 'Invoice number', 'text', true], ['po', 'Purchase order reference', 'text', true], ['vendor', 'Vendor', 'text', true], ['date', 'Invoice date', 'date', true], ['total', 'Invoice total (₹)', 'number', true]],
-  assignment: [['id', 'Assignment number', 'text', true], ['asset', 'Asset ID', 'text', true], ['department', 'Receiving department', 'select:departments', true], ['assignedTo', 'Lab / room / location', 'text', true], ['person', 'Responsible staff member', 'select:employees', true], ['date', 'Assignment date', 'date', true], ['due', 'Expected return (optional)', 'date', false], ['condition', 'Condition at handover', 'select:Good|Fair|Needs service', true]],
-  issue: [['item', 'Stock item', 'text', true], ['qty', 'Quantity issued', 'number', true], ['location', 'Destination lab / Library / store', 'select:locations', true], ['reference', 'Issue reference', 'text', true], ['date', 'Issue date', 'date', true]],
-  stockReceipt: [['item', 'Stock item', 'text', true], ['qty', 'Quantity received', 'number', true], ['location', 'Receiving location', 'select:locations', true], ['reference', 'Receipt reference', 'text', true], ['date', 'Receipt date', 'date', true]],
-  receipt: [['reference', 'Goods receipt note (GRN)', 'text', true], ['date', 'Receipt date', 'date', true]],
+  assignment: [['asset', 'Asset ID', 'text', true], ['department', 'Receiving department', 'select:departments', true], ['assignedTo', 'Lab / room / location', 'text', true], ['person', 'Responsible staff member', 'select:employees', true]],
+  issue: [['item', 'Stock item', 'text', true], ['sourceId', 'From location', 'select:balances', true], ['locationId', 'Destination', 'select:sites', true], ['qty', 'Quantity issued', 'number', true], ['reference', 'Issue reference', 'text', true]],
+  stockReceipt: [['item', 'Stock item', 'text', true], ['qty', 'Quantity received', 'number', true], ['locationId', 'Receiving location', 'select:sites', true], ['reference', 'Receipt reference', 'text', true]],
+  receipt: [['reference', 'Goods receipt note (GRN)', 'text', true], ['locationId', 'Receiving location', 'select:sites', true]],
 }
 
 function EditDialog({ kind, initial, original, data, onClose, onSave }) {
-  const fields = FORM_FIELDS[kind]
+  const fields = kind === 'catalog' || (kind === 'item' && original)
+    ? FORM_FIELDS.item.filter(([key]) => key !== 'locationId' && (kind !== 'catalog' || !['stock', 'minimum'].includes(key)))
+    : FORM_FIELDS[kind]
   const formId = useId()
   const [form, setForm] = useState(() => ({ ...initial }))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [lines, setLines] = useState(() => initial?.lines?.length ? initial.lines.map(line => { const remaining = Math.max(0, Number(line.qty) - Number(line.receivedQty || 0) - Number(line.damagedQty || 0)); return kind === 'receipt' ? ({ item: line.item, qty: String(remaining ? '' : 0), damagedQty: '', remaining }) : ({ item: line.item || '', qty: String(line.qty || ''), price: String(line.price || ''), unit: line.unit || 'piece' }) }) : [{ item: '', qty: '', price: '', unit: 'piece' }])
-  const update = (key, value) => setForm(prev => ({ ...prev, [key]: value }))
+  const [lines, setLines] = useState(() => initial?.lines?.length ? initial.lines.map(line => { const remaining = Math.max(0, Number(line.qty) - Number(line.receivedQty || 0) - Number(line.damagedQty || 0)); return kind === 'receipt' ? ({ itemId: line.itemId, item: line.item, qty: String(remaining ? '' : 0), damagedQty: '', remaining }) : ({ item: line.item || '', qty: String(line.qty || ''), price: String(line.price || ''), unit: line.unit || 'piece' }) }) : [{ item: '', qty: '', price: '', unit: 'piece' }])
+  const [balances, setBalances] = useState({ rows: [], message: 'Select an item first.' })
+  useEffect(() => {
+    if (kind !== 'issue' || !form.item) return
+    let current = true
+    inventoryApi.getItem(form.item).then(({ locations, unit }) => {
+      if (!current) return
+      const rows = locations.filter(row => row.quantity > 0).map(row => ({
+        id: String(row.locationId), quantity: row.quantity, name: row.locationName + ' · ' + row.quantity + ' ' + unit,
+      }))
+      setBalances({ rows, message: 'No available stock at any location.' })
+    }).catch(error => {
+      if (current) setBalances({ rows: [], message: error.message || 'Failed to load balances.' })
+    })
+    return () => { current = false }
+  }, [kind, form.item])
+  const update = (key, value) => {
+    if (kind === 'issue' && key === 'item') {
+      setBalances({ rows: [], message: value ? 'Loading balances…' : 'Select an item first.' })
+      setForm(prev => ({ ...prev, item: value, sourceId: '', locationId: '' }))
+    } else setForm(prev => ({ ...prev, [key]: value, ...(key === 'sourceId' ? { locationId: '' } : {}) }))
+  }
   if (!fields) return null
-  const title = kind === 'issue' ? 'Issue stock to a location' : kind === 'stockReceipt' ? 'Receive stock into a location' : kind === 'category' ? 'Add inventory category' : kind === 'location' ? 'Add stock location' : kind === 'receipt' ? 'Record goods receipt' : kind === 'maintenanceResult' ? 'Complete maintenance work order' : kind === 'purchaseOrder' ? 'Create purchase order' : kind === 'assetReturn' ? 'Record asset return' : `${original ? 'Edit' : 'Add'} ${({ item: 'stock item', asset: 'fixed asset', vendor: 'vendor', request: 'purchase request', maintenance: 'maintenance request', invoice: 'supplier invoice', assignment: 'asset assignment' })[kind] || kind}`
+  const title = kind === 'reject' ? 'Reject purchase request' : kind === 'catalog' ? 'Add asset catalog item' : kind === 'issue' ? 'Issue stock to a location' : kind === 'stockReceipt' ? 'Receive stock into a location' : kind === 'category' ? 'Add inventory category' : kind === 'location' ? 'Add stock location' : kind === 'receipt' ? 'Record goods receipt' : kind === 'maintenanceResult' ? 'Complete maintenance work order' : kind === 'purchaseOrder' ? 'Create purchase order' : kind === 'assetReturn' ? 'Record asset return' : `${original ? 'Edit' : 'Add'} ${({ item: 'stock item', asset: 'fixed asset', vendor: 'vendor', request: 'purchase request', maintenance: 'maintenance request', invoice: 'supplier invoice', assignment: 'asset assignment' })[kind] || kind}`
   const examples = { code: kind === 'category' ? 'e.g. LAB-CHEM' : 'e.g. STORE-01', name: kind === 'category' ? 'e.g. Laboratory chemicals' : kind === 'location' ? 'e.g. Central Store' : 'e.g. A4 copier paper', subcategory: 'e.g. Lab glassware', serial: 'e.g. DELL-OPT-7-1842', unit: 'e.g. piece, box, ream, kg', stock: 'e.g. 25', minimum: 'e.g. 5', reorder: 'e.g. 10', price: 'e.g. 285', cost: 'e.g. 68400', location: 'e.g. Main Block, CSE Lab 2', title: 'e.g. Projector shows a blue screen', assignedTo: kind === 'maintenance' ? 'e.g. Campus IT or approved vendor' : 'e.g. CSE Programming Lab 2', purpose: 'e.g. Replace 10 keyboards for the Data Structures lab', reference: 'e.g. ISS-2026-014', resolution: 'e.g. Replaced HDMI cable; display tested successfully', returnNotes: 'e.g. Returned with power cable; minor casing mark', contact: 'e.g. Ravi Kumar', phone: 'e.g. 98765 43210', email: 'e.g. orders@example.in', gstin: 'e.g. 37AABCS4567L1Z2', city: 'e.g. Vijayawada', qty: 'e.g. 10', total: 'e.g. 25000', requestedBy: 'Choose the employee who submitted this request', person: 'Choose the employee responsible for this asset' }
-  const helper = { id: 'A unique reference suggested for this college workspace.', unit: 'Enter the unit used to count this consumable; fractional quantities are supported for units such as kg and metre.', stock: original && kind === 'item' ? 'Opening stock is locked after setup. Use receipts and issues to keep quantity changes in movement history.' : 'Enter the opening quantity available in the central store.', minimum: 'The overview flags items when on hand is at or below this quantity.', reorder: 'Suggested replenishment quantity when stock reaches the alert threshold.', assignedTo: 'Enter a lab, room, library section, office, or other destination.', due: 'Leave empty if the asset has no planned return date.', department: 'Choose an active department configured for this college.', requestedBy: 'Selected from the active employee directory for this college.', person: 'Selected from the active employee directory for this college.' }
+  const helper = { categoryId: 'Group similar items together, for example Furniture or Stationery.', id: 'A unique reference suggested for this college workspace.', unit: 'Enter the unit used to count this consumable; fractional quantities are supported for units such as kg and metre.', stock: original && kind === 'item' ? 'Opening stock is locked after setup. Use receipts and issues to keep quantity changes in movement history.' : 'Enter the opening quantity available in the central store.', minimum: 'The overview flags items when on hand is at or below this quantity.', reorder: 'Suggested replenishment quantity when stock reaches the alert threshold.', assignedTo: 'Enter a lab, room, library section, office, or other destination.', due: 'Leave empty if the asset has no planned return date.', department: 'Choose an active department configured for this college.', requestedBy: 'Selected from the active employee directory for this college.', person: 'Selected from the active employee directory for this college.' }
   const saveLabel = { issue: 'Record issue', receipt: 'Save receipt', maintenanceResult: 'Complete work order', purchaseOrder: 'Create purchase order', assetReturn: 'Record return' }[kind] || (original ? 'Save changes' : 'Save')
   return <ViewDialog title={title} icon={Boxes} className="inv-dialog" maxWidth="680px" onClose={onClose} busy={saving} showExport={false}
     footerContent={<>
@@ -142,6 +174,13 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
         setSaving(true)
         setError('')
         try {
+          if (kind === 'issue') {
+            const source = balances.rows.find(row => row.id === form.sourceId)
+            if (!source || Number(form.qty) > source.quantity) {
+              setError('Choose a source with sufficient stock.')
+              return
+            }
+          }
           setError(await onSave(kind === 'request' || kind === 'receipt' ? { ...form, lines } : form) || '')
         } finally { setSaving(false) }
       }}>
@@ -152,29 +191,35 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
           const vendorSelect = key === 'vendor' && ['invoice', 'request'].includes(kind)
           const assetSelect = ['assignment', 'maintenance'].includes(kind) && key === 'asset'
           const itemSelect = ['issue', 'stockReceipt'].includes(kind) && key === 'item'
-          const categorySelect = kind === 'item' && key === 'category'
-          const dynamic = ['select:departments', 'select:employees', 'select:vendors'].includes(type) || poSelect || vendorSelect || assetSelect || itemSelect || categorySelect || locationSelect
+          const categorySelect = type === 'select:categories'
+          const choices = {
+            'select:catalog': data.catalog.filter(i => i.recordKind === 'asset' && i.active).map(i => ({ id: i.apiId, name: i.id + ' · ' + i.name })),
+            'select:sites': data.locations.filter(site => String(site.id) !== form.sourceId),
+            'select:balances': balances.rows,
+            'select:suppliers': data.vendors.filter(v => v.active).map(v => ({ id: v.apiId, name: v.name })),
+          }[type]
+          const dynamic = Boolean(choices) || ['select:departments', 'select:employees', 'select:vendors'].includes(type) || poSelect || vendorSelect || assetSelect || itemSelect || categorySelect || locationSelect
           const directoryField = ['select:departments', 'select:employees'].includes(type)
-          const options = type === 'select:departments' ? data.departments : type === 'select:employees' ? data.employees : type === 'select:vendors' || vendorSelect ? data.vendors.map(vendor => ({ id: vendor.name, name: vendor.name })) : poSelect ? data.orders.filter(order => order.status === 'Received').map(order => ({ id: order.id, name: `${order.id} · ${order.vendor} · ${INR.format(order.amount)}`, vendor: order.vendor })) : assetSelect ? (kind === 'assignment' ? data.assets.filter(asset => !['Assigned', 'Maintenance', 'Archived'].includes(asset.status)) : data.assets.filter(asset => asset.status !== 'Archived' && !data.maintenance.some(row => row.asset === asset.id && row.status !== 'Resolved'))) : itemSelect ? data.items.filter(item => item.active) : []
-          if (categorySelect) options.push(...(data.categories?.length ? data.categories : data.apiConnected ? [] : ['Stationery', 'Electrical & IT', 'Laboratory', 'Computer accessories', 'Furniture', 'Other'].map(name => ({ id: name, name }))))
+          const options = choices || (type === 'select:departments' ? data.departments : type === 'select:employees' ? data.employees : type === 'select:vendors' || vendorSelect ? data.vendors.map(vendor => ({ id: vendor.name, name: vendor.name })) : poSelect ? data.orders.filter(order => order.status === 'Received').map(order => ({ id: order.id, name: `${order.id} · ${order.vendor} · ${INR.format(order.amount)}`, vendor: order.vendor })) : assetSelect ? (kind === 'assignment' ? data.assets.filter(asset => !['Assigned', 'Maintenance', 'Archived'].includes(asset.status)) : data.assets.filter(asset => asset.status !== 'Assigned' && !data.maintenance.some(row => row.asset === asset.id && !['Resolved', 'Cancelled'].includes(row.status)))) : itemSelect ? data.items.filter(item => item.active) : [])
+          if (categorySelect) options.push(...data.categories)
           if (locationSelect) options.push(...data.locations)
-          const optionValue = option => type === 'select:employees' ? option.fullName : type === 'select:departments' || categorySelect || locationSelect ? option.name : assetSelect ? option.id : itemSelect ? option.name : option.id
-          const optionLabel = option => type === 'select:employees' ? `${option.fullName}${option.designation ? ` · ${option.designation}` : ''}` : itemSelect ? `${option.name} · ${option.stock} ${option.unit} available` : assetSelect ? `${option.id} · ${option.name}` : option.name
+          const optionValue = option => type === 'select:employees' ? option.fullName : type === 'select:departments' || locationSelect ? option.name : itemSelect ? option.apiId : option.id
+          const optionLabel = option => type === 'select:employees' ? `${option.fullName}${option.designation ? ` · ${option.designation}` : ''}` : itemSelect ? `${option.id} · ${option.name} · ${option.stock} ${option.unit} available` : assetSelect ? `${option.id} · ${option.name}` : option.code ? option.code + ' · ' + option.name : option.name
           return <label key={key} className={key === 'purpose' || key === 'title' || key === 'resolution' ? 'inv-span-2' : ''}><span>{label}{required && ' *'}</span>
-            {select || itemSelect || assetSelect || poSelect || vendorSelect ? <><select required={required} value={form[key] || ''} onChange={event => { update(key, event.target.value); if (poSelect) update('vendor', data.orders.find(order => order.id === event.target.value)?.vendor || '') }}><option value="">{dynamic ? `Select ${label.toLowerCase()}` : 'Select an option'}</option>{dynamic && form[key] && !options.some(option => optionValue(option) === form[key]) && <option value={form[key]}>Current value: {form[key]} (not in active directory)</option>}{dynamic ? options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>) : select ? type.slice(7).split('|').map(value => <option key={value}>{value}</option>) : options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>)}</select>{dynamic && !options.length && <small className="inv-field-help">{poSelect ? 'No fully received purchase orders are available for invoicing.' : itemSelect ? 'No active stock items are available to issue.' : assetSelect ? 'No eligible fixed assets are available for this action.' : directoryField && data.directoryLoading ? 'Loading this college’s directory…' : directoryField && data.directoryError ? data.directoryError : type === 'select:vendors' || vendorSelect ? 'No vendors are registered yet. Add a vendor in Requests & Procurement first.' : `No active ${label.toLowerCase()} are available. Check this college’s Admin directory.`}</small>}</> : ['purpose', 'title', 'resolution', 'returnNotes'].includes(key) ? <textarea required={required} placeholder={examples[key] || 'Add a short note'} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} /> : <input required={required} readOnly={(key === 'id' && Boolean(original)) || (kind === 'item' && ['stock', 'unit'].includes(key) && Boolean(original))} type={type} placeholder={examples[key] || ''} min={type === 'number' ? (key === 'qty' ? '0.01' : '0') : undefined} step={type === 'number' ? (key === 'qty' ? '0.01' : '0.01') : undefined} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} />}
+            {select || itemSelect || assetSelect || poSelect || vendorSelect ? <><select disabled={key === "itemId" && Boolean(original)} required={required} value={form[key] || ''} onChange={event => { update(key, event.target.value); if (poSelect) update('vendor', data.orders.find(order => order.id === event.target.value)?.vendor || '') }}><option value="">{dynamic ? `Select ${label.toLowerCase()}` : 'Select an option'}</option>{dynamic && form[key] && !options.some(option => String(optionValue(option)) === String(form[key])) && <option value={form[key]}>Current value: {form[key]} (not in active directory)</option>}{dynamic ? options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>) : select ? type.slice(7).split('|').map(value => <option key={value}>{value}</option>) : options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>)}</select>{dynamic && !options.length && <small className="inv-field-help">{type === 'select:balances' ? balances.message : categorySelect ? 'Use + Category in the register to create a group first.' : type === 'select:sites' ? 'Add a different location in the inventory register.' : type === 'select:catalog' ? 'Add an asset catalog item first.' : poSelect ? 'No fully received purchase orders are available for invoicing.' : itemSelect ? 'No active stock items are available to issue.' : assetSelect ? 'No eligible fixed assets are available for this action.' : directoryField && data.directoryLoading ? 'Loading this college’s directory…' : directoryField && data.directoryError ? data.directoryError : type === 'select:suppliers' || type === 'select:vendors' || vendorSelect ? 'No vendors are registered yet. Add a vendor in Requests & Procurement first.' : `No active ${label.toLowerCase()} are available. Check this college’s Admin directory.`}</small>}</> : ['purpose', 'title', 'resolution', 'returnNotes'].includes(key) ? <textarea required={required} placeholder={examples[key] || 'Add a short note'} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} /> : <input required={required} readOnly={(key === 'id' && Boolean(original)) || (kind === 'item' && ['stock', 'unit'].includes(key) && Boolean(original))} max={key === 'qty' && kind === 'issue' ? balances.rows.find(row => row.id === form.sourceId)?.quantity : undefined} type={type} placeholder={examples[key] || ''} min={type === 'number' ? (key === 'qty' ? '0.01' : '0') : undefined} step={type === 'number' ? (key === 'qty' ? '0.01' : '0.01') : undefined} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} />}
             {helper[key] && <small className="inv-field-help">{helper[key]}</small>}
           </label>
         })}</div>
         {kind === 'request' && <div className="inv-request-lines"><div className="inv-request-lines__heading"><strong>Requested items</strong><button type="button" className="inv-link-button" onClick={() => setLines(current => [...current, { item: '', qty: '', price: '', unit: 'piece' }])}><Plus size={13} /> Add line</button></div>
           {lines.map((line, index) => <div className="inv-line-row" key={index}>
-            <label><span>Item / specification *</span><input required placeholder="e.g. USB keyboard, wired" value={line.item} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, item: event.target.value } : entry))} /></label>
-            <label><span>Quantity *</span><input required type="number" min="1" placeholder="e.g. 10" value={line.qty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, qty: event.target.value } : entry))} /></label>
-            <label><span>Unit *</span><select required value={line.unit} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, unit: event.target.value } : entry))}>{['piece', 'set', 'box', 'ream', 'bottle', 'metre', 'kg'].map(unit => <option key={unit}>{unit}</option>)}</select></label>
+            <label><span>Item / specification *</span><select required value={line.item} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, item: event.target.value } : entry))}><option value="">Select item</option>{data.catalog.filter(i => i.active).map(i => <option key={i.apiId} value={i.apiId}>{i.id} · {i.name} ({i.unit})</option>)}</select></label>
+            <label><span>Quantity *</span><input required type="number" min="0.01" step="0.01" placeholder="e.g. 10" value={line.qty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, qty: event.target.value } : entry))} /></label>
+
             <label><span>Unit price (INR) *</span><input required type="number" min="0" step="0.01" placeholder="e.g. 540" value={line.price} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, price: event.target.value } : entry))} /></label>
             {lines.length > 1 && <button type="button" className="inv-icon-button" aria-label="Remove line" onClick={() => setLines(current => current.filter((_, i) => i !== index))}><X size={14} /></button>}
           </div>)}
         </div>}
-        {kind === 'receipt' && <div className="inv-request-lines"><div className="inv-request-lines__heading"><strong>Order lines and delivered quantities</strong></div>{lines.map((line, index) => <div className="inv-line-row inv-receipt-row" key={`${line.item}-${index}`}><div><strong>{line.item}</strong><small>{line.remaining} units remaining</small></div><label><span>Accepted *</span><input required type="number" min="0" max={line.remaining} step="1" placeholder="e.g. 10" value={line.qty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, qty: event.target.value } : entry))} /></label><label><span>Damaged / rejected</span><input type="number" min="0" max={line.remaining} step="1" placeholder="e.g. 1" value={line.damagedQty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, damagedQty: event.target.value } : entry))} /></label></div>)}</div>}
+        {kind === 'receipt' && <div className="inv-request-lines"><div className="inv-request-lines__heading"><strong>Order lines and delivered quantities</strong></div>{lines.map((line, index) => <div className="inv-line-row inv-receipt-row" key={`${line.item}-${index}`}><div><strong>{line.item}</strong><small>{line.remaining} units remaining</small></div><label><span>Accepted *</span><input required type="number" min="0" max={line.remaining} step="0.01" placeholder="e.g. 10" value={line.qty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, qty: event.target.value } : entry))} /></label><label><span>Damaged / rejected</span><input type="number" min="0" max={line.remaining} step="0.01" placeholder="e.g. 1" value={line.damagedQty} onChange={event => setLines(current => current.map((entry, i) => i === index ? { ...entry, damagedQty: event.target.value } : entry))} /></label></div>)}</div>}
         {error && <p className="inv-form-error" role="alert">{error}</p>}
       </form>
   </ViewDialog>
@@ -186,6 +231,7 @@ function cellContent(row, key) {
   if (key === 'active') return <Status>{value ? 'Active' : 'Inactive'}</Status>
   if (key === 'stock') return <span className={value <= row.minimum ? 'inv-stock--low' : ''}>{value} {row.unit}</span>
   if (key === 'lines') return row.lines?.length ? row.lines.map(line => [line.item, '×', line.qty, line.unit].filter(part => part != null).join(' ')).join(', ') : '—'
+  if (value == null && ['amount', 'cost'].includes(key)) return '—'
   if (moneyKeys.has(key)) return INR.format(key === 'balance' ? Math.max(0, row.total - row.paid) : Number(value || 0))
   if (dateKeys.has(key)) return shortDate(value)
   return value === '' || value == null ? '—' : value
@@ -249,7 +295,8 @@ function Table({ title, rows, fields, onAction, onReject, onEdit, actionLabel, p
           {fields.map(([key]) => <td key={key} className={columnClass(key)}>{cellContent(row, key)}</td>)}
           {hasActions && <td className="inv-cell-actions">
             <div className="inv-row-actions">
-              {onEdit && <button type="button" onClick={() => onEdit(row)} className="inv-icon-button" title={'Edit ' + (row.name || row.id)} aria-label={'Edit ' + (row.name || row.id)}><Pencil size={14} /></button>}
+              {row.vendorId && row.code && <Link className="inv-link-button" to={'/inventory/purchases?view=orders&search=' + encodeURIComponent(row.name)}>Purchase history</Link>}
+              {onEdit && (!row.assetTag || row.status === 'In store') && <button type="button" onClick={() => onEdit(row)} className="inv-icon-button" title={'Edit ' + (row.name || row.id)} aria-label={'Edit ' + (row.name || row.id)}><Pencil size={14} /></button>}
               {onReject && row.status === 'Pending approval' ? <select className="inv-filter inv-action-menu" aria-label={'Actions for ' + row.id} value="" onChange={event => {
                 if (event.target.value === 'approve') onAction(row)
                 if (event.target.value === 'reject') onReject(row)
@@ -272,16 +319,66 @@ function Table({ title, rows, fields, onAction, onReject, onEdit, actionLabel, p
   </section>
 }
 
-export default function InventoryManagement() {
+export default function InventoryManagement({ access }) {
   const academic = useContext(AcademicContext)
   const collegeId = academic?.selectedCollegeId || 'unselected'
+  const [, updateCampus] = useState(0)
+  useEffect(() => {
+    const changed = () => updateCampus(n => n + 1)
+    window.addEventListener(CAMPUS_SELECTION_EVENT, changed)
+    return () => window.removeEventListener(CAMPUS_SELECTION_EVENT, changed)
+  }, [])
+  if (!hasModuleAction(access, 'inventory_management')) return null
+  return <InventoryWorkspace access={access} key={collegeId + '/' + getCampusSelection(collegeId)} academic={academic} collegeId={collegeId} />
+}
+
+// Keep the lists stable so unrelated context renders do not trigger network requests.
+const stockResources = ['items', 'categories', 'locations']
+const viewResources = {
+  overview: ['items', 'movements', 'summary', 'assets', 'assignments', 'requests', 'orders', 'vendors'],
+  stock: stockResources,
+  'low-stock': stockResources,
+  assets: [...stockResources, 'assets', 'assignments'],
+  all: [...stockResources, 'assets', 'assignments'],
+  assignments: ['assets', 'assignments', 'locations'],
+  vendors: ['vendors'],
+  maintenance: ['assets', 'maintenance'],
+  requests: ['items', 'requests', 'vendors'],
+  orders: ['items', 'orders', 'vendors', 'receipts', 'locations'],
+  invoices: ['vendors', 'orders'],
+  payments: [],
+  'payment-requests': [],
+  movements: ['movements', 'locations'],
+  exports: ['items', 'assets', 'assignments', 'orders', 'vendors', 'receipts', 'maintenance', 'movements', 'locations'],
+}
+
+function InventoryWorkspace({ academic, collegeId, access }) {
+  const canCreate = hasModuleAction(access, 'inventory_management', 'create')
+  const canEdit = hasModuleAction(access, 'inventory_management', 'edit')
+  const canExport = hasModuleAction(access, 'inventory_management', 'export')
+  const [revision, reload] = useState(0)
+  const refreshInventoryCore = () => reload(n => n + 1)
   const departmentOptions = useMemo(() => (academic?.activeDepartments || academic?.departments || []).filter(isRecordActive).map(row => ({ id: row.departmentId ?? row.id, name: row.name || row.departmentName || row.title, collegeId: row.collegeId })).filter(row => row.id && row.name), [academic?.activeDepartments, academic?.departments])
   const location = useLocation()
-  const navigate = useNavigate()
+
   const searchParams = new URLSearchParams(location.search)
+  const legacyMaintenanceRoute = location.pathname.startsWith('/inventory/maintenance')
+  const legacyVendorRoute = location.pathname.startsWith('/inventory/vendors')
+  const legacyInventoryPath = location.pathname.startsWith('/inventory/items') ? 'stock' : location.pathname.startsWith('/inventory/assets') ? 'assets' : ''
+  const requestedView = searchParams.get('view')
+  const procurementTab = legacyVendorRoute ? 'vendors'
+    : legacyMaintenanceRoute || requestedView === 'maintenance' ? 'maintenance'
+      : requestedView === 'orders' ? 'orders' : 'requests'
+  const inventoryView = legacyInventoryPath || (['stock', 'assets', 'low-stock'].includes(searchParams.get('type')) ? searchParams.get('type') : 'all')
+  const pageKey = (legacyInventoryPath || location.pathname.startsWith('/inventory/register')) ? 'inventory' : (NAV.find(item => item.path === '/inventory' ? location.pathname.replace(/\/$/, '') === item.path : location.pathname.startsWith(item.path))?.id || (legacyMaintenanceRoute || legacyVendorRoute ? 'procurement' : 'overview'))
+  const worklist = WORKLISTS[pageKey]
+  const activeView = pageKey === 'procurement' ? procurementTab : worklist?.views.find(([id]) => id === requestedView)?.[0] ?? worklist?.views[0][0]
+  const view = pageKey === 'inventory' ? inventoryView : activeView || pageKey
+  const needed = viewResources[view]
+  const includeRequestLines = view === 'requests'
   const routeViewKey = `${location.pathname}|${searchParams.get('view') || ''}|${searchParams.get('type') || ''}|${searchParams.get('search') || ''}`
-  const [collegeData, setCollegeData] = useState(() => ({ [collegeId]: loadInventory(collegeId) }))
-  const data = collegeData[collegeId] || loadInventory(collegeId)
+  const [collegeData, setCollegeData] = useState(() => ({ [collegeId]: initialData(collegeId) }))
+  const data = collegeData[collegeId] || initialData(collegeId)
   const [dialog, setDialog] = useState(null)
   const [tableState, setTableState] = useState({})
   const initialQuery = searchParams.get('search') || ''
@@ -302,39 +399,38 @@ export default function InventoryManagement() {
   const [apiState, setApiState] = useState({ collegeId: '', status: 'loading', error: '' })
   const [apiLookups, setApiLookups] = useState({ collegeId: '', categories: [], locations: [], summary: null })
   const setData = updater => setCollegeData(current => {
-    const next = typeof updater === 'function' ? updater(current[collegeId] || loadInventory(collegeId)) : updater
-    try { saveInventory(collegeId, next) } catch { setNotice('Browser storage is unavailable; demo changes may not persist after you leave this page.') }
+    const next = typeof updater === 'function' ? updater(current[collegeId] || initialData(collegeId)) : updater
+    try { saveInventory(collegeId, { ...loadInventory(collegeId), invoices: next.invoices }) } catch { setNotice('Browser storage is unavailable; demo changes may not persist after you leave this page.') }
     return { ...current, [collegeId]: next }
   })
   useEffect(() => { if (!notice) return undefined; const timer = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(timer) }, [notice])
   useEffect(() => {
     if (!collegeId || collegeId === 'unselected') return undefined
     let active = true
+    setApiState({ collegeId, status: 'loading', error: '' })
     Promise.allSettled([
-      inventoryApi.listItems(),
-      inventoryApi.listCategories(),
-      inventoryApi.listLocations(),
-      inventoryApi.listMovements(),
-      inventoryApi.dashboardSummary(),
-    ]).then(([itemsResult, categoriesResult, locationsResult, movementsResult, summaryResult]) => {
+      needed.includes('items') ? inventoryApi.listItems() : [],
+      needed.includes('categories') ? inventoryApi.listCategories() : [],
+      needed.includes('locations') ? inventoryApi.listLocations() : [],
+      needed.includes('movements') ? inventoryApi.listMovements() : [],
+      needed.includes('summary') ? inventoryApi.dashboardSummary() : null,
+    ]).then(async ([itemsResult, categoriesResult, locationsResult, movementsResult, summaryResult]) => {
       if (!active) return
       const itemsOk = itemsResult.status === 'fulfilled'
       const movementsOk = movementsResult.status === 'fulfilled'
       const items = itemsOk ? itemsResult.value : []
       const locations = locationsResult.status === 'fulfilled' ? locationsResult.value : []
-      if (itemsOk || movementsOk) {
-        setCollegeData(current => {
-          const previous = current[collegeId] || loadInventory(collegeId)
-          return { ...current, [collegeId]: {
-            ...previous,
-            ...(itemsOk ? { items: items.filter(row => row.recordKind !== 'asset'), assets: items.filter(row => row.recordKind === 'asset') } : {}),
-            ...(movementsOk ? { movements: labelMovements(movementsResult.value, locations) } : {}),
-          } }
-        })
-      }
+      const operations = await loadOperations(items, includeRequestLines, () => active, needed)
+      if (!active) return
+      setCollegeData(current => ({ ...current, [collegeId]: {
+        ...current[collegeId], ...operations.data, catalog: items,
+        items: items.filter(row => row.recordKind !== 'asset'),
+        movements: movementsOk ? labelMovements(movementsResult.value, locations, items) : [],
+      } }))
       const failures = [itemsResult, categoriesResult, locationsResult, movementsResult, summaryResult].filter(result => result.status === 'rejected')
+      for (const message of operations.failures) failures.push({ reason: { message } })
       const firstError = failures[0]?.reason?.message || 'Some Inventory API data could not be loaded.'
-      setApiState({ collegeId, status: itemsOk && movementsOk ? 'connected' : 'partial', error: failures.length ? firstError : '' })
+      setApiState({ collegeId, requestsUnavailable: operations.failures.some(message => message.startsWith('purchase-requests ')), status: itemsOk && movementsOk && categoriesResult.status === 'fulfilled' && locationsResult.status === 'fulfilled' ? 'connected' : 'partial', error: failures.length ? firstError : '' })
       setApiLookups({
         collegeId,
         categories: categoriesResult.status === 'fulfilled' ? categoriesResult.value : [],
@@ -347,9 +443,12 @@ export default function InventoryManagement() {
       if (active) setApiState({ collegeId, status: 'unavailable', error: error?.message || 'Inventory API could not be reached.' })
     })
     return () => { active = false }
-  }, [collegeId])
+  }, [collegeId, revision, includeRequestLines, needed])
+  const needsDirectory = dialog?.kind === 'assignment'
+  const departmentKey = JSON.stringify(departmentOptions)
   useEffect(() => {
-    if (!collegeId || collegeId === 'unselected') return undefined
+    if (!needsDirectory || !collegeId || collegeId === 'unselected') return undefined
+    setEmployeeDirectory({ collegeId, loading: true, error: '', rows: [] })
     let active = true
     Promise.allSettled([facultyService.list({ collegeId }), userDirectoryApi.getAll({ collegeId, pageNumber: 1, pageSize: 200 })]).then(([facultyResult, staffResult]) => {
       if (!active) return
@@ -357,7 +456,7 @@ export default function InventoryManagement() {
       const staffRows = staffResult.status === 'fulfilled' && Array.isArray(staffResult.value) ? staffResult.value : []
       if (!facultyRows.length && !staffRows.length && facultyResult.status === 'rejected' && staffResult.status === 'rejected') throw facultyResult.reason
       const normalized = facultyRows.map(normalizeFaculty)
-      const scoped = facultyForCollege(normalized, collegeId, departmentOptions)
+      const scoped = facultyForCollege(normalized, collegeId, JSON.parse(departmentKey))
       const matchesCollege = normalized.filter(row => String(row.collegeId || '') === String(collegeId))
       const normalizedStaff = staffRows.filter(row => !row.collegeId || String(row.collegeId) === String(collegeId)).filter(row => {
         const roles = [row.roleCode, row.roleName, row.roleNames, row.roles, row.roleCodes].flat().filter(Boolean).join(' ').toUpperCase()
@@ -375,18 +474,8 @@ export default function InventoryManagement() {
       if (active) setEmployeeDirectory({ collegeId, loading: false, error: error?.message || 'Employee directory could not be loaded.', rows: [] })
     })
     return () => { active = false }
-  }, [collegeId, departmentOptions])
-  const legacyMaintenanceRoute = location.pathname.startsWith('/inventory/maintenance')
-  const legacyVendorRoute = location.pathname.startsWith('/inventory/vendors')
-  const legacyInventoryPath = location.pathname.startsWith('/inventory/items') ? 'stock' : location.pathname.startsWith('/inventory/assets') ? 'assets' : ''
-  const requestedView = searchParams.get('view')
-  const procurementTab = legacyVendorRoute ? 'vendors'
-    : legacyMaintenanceRoute || requestedView === 'maintenance' ? 'maintenance'
-      : requestedView === 'orders' ? 'orders' : 'requests'
-  const inventoryView = legacyInventoryPath || (['stock', 'assets', 'low-stock'].includes(searchParams.get('type')) ? searchParams.get('type') : 'all')
-  const pageKey = (legacyInventoryPath || location.pathname.startsWith('/inventory/register')) ? 'inventory' : (NAV.find(item => item.path === '/inventory' ? location.pathname.replace(/\/$/, '') === item.path : location.pathname.startsWith(item.path))?.id || (legacyMaintenanceRoute || legacyVendorRoute ? 'procurement' : 'overview'))
-  const worklist = WORKLISTS[pageKey]
-  const activeView = pageKey === 'procurement' ? procurementTab : worklist?.views.find(([id]) => id === requestedView)?.[0] ?? worklist?.views[0][0]
+  }, [collegeId, needsDirectory, departmentKey])
+
   const worklistTabs = worklist && <WorklistTabs worklist={worklist} current={activeView} />
   const section = NAV.find(item => item.id === pageKey) || NAV[0]
   const currentApiStatus = !collegeId || collegeId === 'unselected' ? 'unavailable' : apiState.collegeId === collegeId ? apiState.status : 'loading'
@@ -397,85 +486,40 @@ export default function InventoryManagement() {
     const liveCoreLoaded = ['connected', 'partial', 'loading'].includes(currentApiStatus)
     return {
       ...local,
-      totalInventory: summaryNumber(summary, ['totalitems']) ?? local.itemCount + local.assetCount,
+      totalInventory: local.itemCount + local.assetCount,
       itemCount: local.itemCount,
       assetCount: local.assetCount,
-      lowStock: summaryNumber(summary, ['lowstock', 'lowstockcount', 'lowstockitems', 'reorderalerts']) ?? local.lowStock,
-      outOfStock: summaryNumber(summary, ['outofstock', 'outofstockcount', 'outofstockitems']) ?? local.outOfStock,
-      pendingRequests: summaryNumber(summary, ['pendingrequestcount', 'pendingrequests']) ?? (liveCoreLoaded ? null : local.pendingRequests),
+      lowStock: local.lowStock,
+      outOfStock: local.outOfStock,
+      pendingRequests: summaryNumber(summary, ['pendingrequestcount', 'pendingrequests']) ?? (currentApiStatus === 'connected' && !apiState.requestsUnavailable ? local.pendingRequests : null),
       pendingInvoices: summaryNumber(summary, ['pendinginvoicecount', 'pendinginvoices']) ?? (liveCoreLoaded ? null : local.pendingInvoices),
       outstanding: summaryNumber(summary, ['outstandingamount', 'outstandingbalance']) ?? (liveCoreLoaded ? null : local.outstanding),
     }
-  }, [data, apiLookups, currentApiStatus, collegeId])
+  }, [data, apiLookups, currentApiStatus, collegeId, apiState.requestsUnavailable])
   const formData = { ...data, apiConnected: currentApiStatus === 'connected', categories: apiLookups.collegeId === collegeId ? apiLookups.categories : [], locations: apiLookups.collegeId === collegeId ? apiLookups.locations : [], departments: departmentOptions, employees: employeeDirectory.collegeId === collegeId ? employeeDirectory.rows : [], directoryLoading: employeeDirectory.loading || (Boolean(collegeId && collegeId !== 'unselected') && employeeDirectory.collegeId !== collegeId), directoryError: employeeDirectory.error || (collegeId === 'unselected' ? 'Select a college to load its employee directory.' : '') }
-  const refreshInventoryCore = async () => {
-    const [items, movements] = await Promise.all([inventoryApi.listItems(), inventoryApi.listMovements()])
-    setCollegeData(current => {
-      const previous = current[collegeId] || loadInventory(collegeId)
-      return { ...current, [collegeId]: { ...previous, items: items.filter(row => row.recordKind !== 'asset'), assets: items.filter(row => row.recordKind === 'asset'), movements: labelMovements(movements, apiLookups.collegeId === collegeId ? apiLookups.locations : []) } }
-    })
-    setApiState({ collegeId, status: 'connected', error: '' })
-  }
+
   const recentData = useMemo(() => [...data.movements].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), [data.movements])
   const departmentAllocation = useMemo(() => data.assets.filter(asset => asset.status === 'Assigned').reduce((acc, asset) => { acc[asset.department] = (acc[asset.department] || 0) + 1; return acc }, {}), [data.assets])
 
   const saveRecord = async form => {
     const { kind, original } = dialog
+    const editing = ['reject', 'maintenanceResult', 'assetReturn'].includes(kind) || (original && ['item', 'asset', 'vendor'].includes(kind))
+    if (!(editing ? canEdit : canCreate)) return 'You do not have permission to save this record.'
     const normalized = { ...form }
-    if (kind === 'purchaseOrder') {
-      const request = original
-      const vendor = data.vendors.find(row => row.name === form.vendor)
-      if (!request || request.status !== 'Approved' || !vendor) return 'Choose an approved department request and a registered vendor before creating the order.'
-      const po = { id: `PO-${new Date().getFullYear()}-${String(data.orders.length + 1).padStart(3, '0')}`, vendor: vendor.name, date: new Date().toISOString().slice(0, 10), expected: form.expected || '', status: 'Ordered', received: `0 / ${request.lines?.length || 0} lines`, amount: Number(request.amount || 0), subtotal: Number(request.subtotal || request.amount || 0), gstRate: Number(request.gstRate || 0), gstAmount: Number(request.gstAmount || 0), requestId: request.id, lines: (request.lines || []).map(line => ({ ...line, receivedQty: 0, damagedQty: 0 })) }
-      setData(current => ({ ...current, requests: current.requests.map(row => row.id === request.id ? { ...row, status: 'Ordered', vendor: vendor.name } : row), orders: [po, ...current.orders] }))
-      setNotice(`Purchase order ${po.id} created for ${vendor.name}; record its delivery when goods arrive.`)
-      setDialog(null)
+    if (collegeId === 'unselected') return 'Select a college first.'
+    if (!['category', 'location', 'item', 'catalog', 'issue', 'stockReceipt', 'invoice'].includes(kind)) {
+      try {
+        await saveOperation(kind, form, original, data)
+        setDialog(null)
+        refreshInventoryCore()
+        setNotice('Saved to Inventory.')
+      } catch (error) { return error.message || 'Inventory could not save this record.' }
       return
     }
-    if (kind === 'assetReturn') {
-      const assignment = original
-      const needsService = ['Needs service', 'Damaged'].includes(form.condition)
-      const maintenance = needsService ? { id: `MNT-${String(data.maintenance.length + 1).padStart(4, '0')}`, asset: assignment.asset, title: `Return inspection: ${form.condition.toLowerCase()}`, reported: form.returned, assignedTo: '', cost: 0, status: 'Open' } : null
-      setData(current => ({ ...current, assignments: current.assignments.map(row => row.id === assignment.id ? { ...row, status: 'Returned', receiptStatus: 'Returned', returned: form.returned, returnCondition: form.condition, returnNotes: form.returnNotes || '' } : row), assets: current.assets.map(asset => asset.id === assignment.asset ? { ...asset, status: needsService ? 'Maintenance' : 'In store', condition: form.condition, location: 'Central Store' } : asset), maintenance: maintenance ? [maintenance, ...current.maintenance] : current.maintenance }))
-      setNotice(`${assignment.asset} return recorded${needsService ? '; the asset is flagged for maintenance.' : ' and returned to the central store.'}`)
-      setDialog(null)
-      return
-    }
-    if (kind === 'maintenanceResult') {
-      const allocation = data.assignments.find(row => row.asset === original.asset && row.status === 'Assigned')
-      const readyForUse = !['Needs service', 'Damaged'].includes(form.condition)
-      const serviceEntry = { date: form.resolvedOn, provider: original.assignedTo, cost: Number(form.cost || 0), resolution: form.resolution, condition: form.condition }
-      setData(current => ({
-        ...current,
-        maintenance: current.maintenance.map(row => row.id === original.id ? { ...row, status: 'Resolved', resolvedOn: form.resolvedOn, cost: serviceEntry.cost, resolution: form.resolution, serviceHistory: [...(row.serviceHistory || []), serviceEntry] } : row),
-        assets: current.assets.map(asset => asset.id === original.asset ? { ...asset, condition: form.condition, status: readyForUse ? (allocation ? 'Assigned' : 'In store') : 'Maintenance' } : asset),
-      }))
-      setNotice(`${original.id} completed and the asset register was updated.`)
-      setDialog(null)
-      return
-    }
-    if (kind === 'receipt') {
-      const order = data.orders.find(row => row.id === original.id)
-      const receiptLines = order.lines.map((line, index) => {
-        const remaining = Math.max(0, Number(line.qty) - Number(line.receivedQty || 0) - Number(line.damagedQty || 0))
-        const accepted = Number(form.lines[index]?.qty || 0); const damaged = Number(form.lines[index]?.damagedQty || 0)
-        return { ...line, remaining, accepted, damaged }
-      })
-      if (receiptLines.some(line => !Number.isInteger(line.accepted) || !Number.isInteger(line.damaged) || line.accepted < 0 || line.damaged < 0 || line.accepted + line.damaged > line.remaining) || !receiptLines.some(line => line.accepted + line.damaged > 0)) return 'Enter whole accepted and damaged quantities within the remaining order quantity. At least one unit must be recorded.'
-      const postedLines = receiptLines.map(({ remaining: _remaining, accepted, damaged, ...line }) => ({ ...line, receivedQty: Number(line.receivedQty || 0) + accepted, damagedQty: Number(line.damagedQty || 0) + damaged }))
-      const complete = postedLines.every(line => Number(line.receivedQty) + Number(line.damagedQty) >= Number(line.qty))
-      setData(current => ({ ...current, orders: current.orders.map(row => row.id === order.id ? { ...row, lines: postedLines, received: `${postedLines.reduce((sum, line) => sum + Number(line.receivedQty) + Number(line.damagedQty), 0)} units`, status: complete ? 'Received' : 'Partially received' } : row) }))
-      setNotice(`Goods receipt ${form.reference} saved in the browser demo only. Live stock was not changed because no purchase receipt API is available.`)
-      setDialog(null)
-      return
-    }
-    if (kind === 'request') { normalized.lines = (form.lines || []).map(line => ({ item: line.item.trim(), qty: Number(line.qty), unit: line.unit, price: Number(line.price) })); normalized.subtotal = normalized.lines.reduce((sum, line) => sum + line.qty * line.price, 0); normalized.gstRate = Number(form.gstRate || 0); normalized.gstAmount = normalized.subtotal * normalized.gstRate / 100; normalized.amount = normalized.subtotal + normalized.gstAmount; normalized.date = new Date().toISOString().slice(0, 10); normalized.status = 'Pending approval' }
     if (kind === 'item') { for (const key of ['stock', 'minimum']) normalized[key] = Number(form[key] || 0); normalized.active = original ? original.active !== false : true }
-    if (kind === 'asset') { normalized.cost = Number(form.cost || 0); normalized.status = original?.status || 'In store' }
-    if (kind === 'vendor') normalized.outstanding = Number(form.outstanding || 0)
-    if (kind === 'maintenance') { normalized.cost = Number(form.cost || 0); normalized.status = 'Open' }
+
     if (kind === 'invoice') { normalized.total = Number(form.total || 0); normalized.paid = 0; normalized.status = 'Pending Accounts verification' }
-    if (kind === 'assignment') { normalized.status = 'Assigned'; normalized.receiptStatus = 'Awaiting confirmation' }
+
     if (kind === 'invoice' && !original) {
       const order = data.orders.find(row => row.id === normalized.po)
       if (!order) return 'Select a purchase order that exists in this college workspace.'
@@ -487,31 +531,27 @@ export default function InventoryManagement() {
     }
     const key = { item: 'items', asset: 'assets', vendor: 'vendors', request: 'requests', maintenance: 'maintenance', invoice: 'invoices', assignment: 'assignments' }[kind]
     if (key && data[key].some(row => String(row.id).toLowerCase() === String(normalized.id).toLowerCase() && row.id !== original?.id)) return `A ${kind} with this record number already exists.`
-    if (kind === 'asset' && normalized.serial && data.assets.some(row => row.serial && row.serial.toLowerCase() === normalized.serial.toLowerCase() && row.id !== original?.id)) return 'This serial number is already in the fixed asset register.'
-    if (kind === 'vendor' && data.vendors.some(row => row.name.toLowerCase() === normalized.name.toLowerCase() && row.id !== original?.id)) return 'A vendor with this name is already registered.'
-    if (kind === 'maintenance' && !original && !data.assets.some(row => row.id === normalized.asset)) return 'Choose an asset from the fixed asset register.'
-    if (kind === 'maintenance' && !original && data.maintenance.some(row => row.asset === normalized.asset && row.status !== 'Resolved')) return 'This asset already has an open work order. Resolve it before creating another.'
+
     if (kind === 'category' || kind === 'location') {
       const payload = { code: String(normalized.code || '').trim(), name: String(normalized.name || '').trim() }
       try {
         if (kind === 'category') await inventoryApi.createCategory(payload)
         else await inventoryApi.createLocation(payload)
-        const [categories, locations] = await Promise.all([inventoryApi.listCategories(), inventoryApi.listLocations()])
-        setApiLookups(current => ({ ...current, collegeId, categories, locations }))
+        refreshInventoryCore()
         setDialog(null)
         setNotice(`${kind === 'category' ? 'Inventory category' : 'Stock location'} added to the Inventory API.`)
       } catch (error) { return `Could not add the ${kind}: ${error?.message || 'Inventory API request failed.'}` }
       return
     }
-    if (kind === 'item') {
+    if (kind === 'item' || kind === 'catalog') {
       const categories = apiLookups.collegeId === collegeId ? apiLookups.categories : []
-      const category = categories.find(row => row.name.toLowerCase() === String(normalized.category || '').toLowerCase())
+      const category = categories.find(row => String(row.id) === String(normalized.categoryId))
       const locations = apiLookups.collegeId === collegeId ? apiLookups.locations : []
-      const openingLocation = locations.find(row => row.name === normalized.location)
+      const openingLocation = locations.find(row => String(row.id) === String(normalized.locationId))
       if (!category?.id) return 'Choose a category that exists in the Inventory API before saving this item.'
       if (!original && Number(normalized.stock) > 0 && !openingLocation?.id) return 'Choose an active stock location before recording the opening quantity.'
       const payload = {
-        itemCode: String(normalized.id || ''), name: String(normalized.name || '').trim(), itemType: 'CONSUMABLE',
+        itemCode: String(normalized.id || ''), name: String(normalized.name || '').trim(), itemType: kind === 'catalog' ? 'ASSET' : 'CONSUMABLE',
         categoryId: Number(category.id), unit: normalized.unit, reorderLevel: Number(normalized.minimum || 0), description: normalized.subcategory || '',
       }
       let itemCreated = false
@@ -524,58 +564,49 @@ export default function InventoryManagement() {
           if (!Number.isSafeInteger(itemId) || itemId <= 0) throw new Error('The API did not return the new item ID.')
           if (Number(normalized.stock) > 0) await inventoryApi.createMovement({ requestId: requestUuid(), itemId, movementType: 'RECEIVE', quantity: Number(normalized.stock), fromLocationId: null, toLocationId: Number(openingLocation.id), referenceNumber: `OPEN-${normalized.id}`, remarks: 'Opening balance' })
         }
-        try { await refreshInventoryCore() } catch { setApiState({ collegeId, status: 'partial', error: 'Saved, but the register could not be refreshed.' }) }
+        refreshInventoryCore()
         setDialog(null)
         setNotice(`Stock item ${original ? 'updated' : 'created'} in the college Inventory API.`)
       } catch (error) {
-        return itemCreated
-          ? `The item was created, but its opening balance was not recorded. It currently has zero stock; use Receive stock to add the balance. ${error?.message || ''}`
-          : `Could not save the stock item to the Inventory API: ${error?.message || 'Request failed.'}`
+        if (itemCreated) {
+          refreshInventoryCore()
+          setDialog(null)
+          setNotice('Item created. Check the balance before receiving more stock. ' + (error.message || ''))
+          return
+        }
+        return error.message || 'Could not save the item.'
       }
       return
     }
-    if (kind === 'assignment' && !original) {
-      const asset = data.assets.find(row => row.id === normalized.asset)
-      if (!asset) return 'Choose an asset from the register before assigning it.'
-      if (asset.status === 'Assigned' || asset.status === 'Maintenance') return `${asset.id} is not available for assignment.`
-      normalized.name = asset.name
-      setData(current => ({ ...current, assignments: [normalized, ...current.assignments], assets: asset ? current.assets.map(row => row.id === asset.id ? { ...row, department: normalized.department, status: 'Assigned', location: normalized.assignedTo, condition: normalized.condition } : row) : current.assets }))
-    } else if (kind === 'maintenance' && !original) {
-      setData(current => ({ ...current, maintenance: [normalized, ...current.maintenance], assets: current.assets.map(row => row.id === normalized.asset ? { ...row, status: 'Maintenance', condition: 'Needs service' } : row) }))
-    } else if (kind === 'issue' || kind === 'stockReceipt') {
-      const item = data.items.find(row => row.active && row.name.toLowerCase() === String(normalized.item).trim().toLowerCase())
+    if (kind === 'issue' || kind === 'stockReceipt') {
+      const item = data.items.find(row => row.active && String(row.apiId) === normalized.item)
       const qty = Number(normalized.qty)
       if (!item) return 'Choose an active stock item from Items & Stock.'
       if (!Number.isFinite(qty) || qty <= 0 || kind === 'issue' && qty > Number(item.stock)) return kind === 'issue' ? `Enter a positive quantity up to ${item.stock} ${item.unit}.` : 'Enter a positive quantity greater than zero.'
       const locations = apiLookups.collegeId === collegeId ? apiLookups.locations : []
-      const targetLocation = locations.find(row => row.name === normalized.location)
-      const centralStore = locations.find(row => /central store/i.test(row.name))
-      if (!Number(item.apiId) || !targetLocation?.id || kind === 'issue' && !centralStore?.id) return 'The Inventory API needs a valid item ID, destination location, and central store to record this movement.'
+      const targetLocation = locations.find(row => String(row.id) === normalized.locationId)
+      const source = locations.find(row => String(row.id) === normalized.sourceId)
+      if (!targetLocation || (kind === 'issue' && (!source || source.id === targetLocation.id))) return 'Choose valid, distinct locations.'
       const isIssue = kind === 'issue'
       try {
-        await inventoryApi.createMovement({ requestId: requestUuid(), itemId: Number(item.apiId), movementType: isIssue ? 'TRANSFER' : 'RECEIVE', quantity: qty, fromLocationId: isIssue ? Number(centralStore.id) : null, toLocationId: Number(targetLocation.id), referenceNumber: normalized.reference, remarks: '', })
-        try { await refreshInventoryCore() } catch { setApiState({ collegeId, status: 'partial', error: 'Issue saved, but the register could not be refreshed.' }) }
+        await inventoryApi.createMovement({ requestId: normalized.requestId, itemId: Number(item.apiId), movementType: isIssue ? 'TRANSFER' : 'RECEIVE', quantity: qty, fromLocationId: isIssue ? Number(source.id) : null, toLocationId: Number(targetLocation.id), referenceNumber: normalized.reference, remarks: '', })
+        refreshInventoryCore()
         setDialog(null)
         setNotice(`${qty} ${item.unit} of ${item.name} ${isIssue ? 'issued' : 'received'} through the Inventory API.`)
         return
       } catch (error) {
         return `Could not record the stock movement: ${error?.message || 'Inventory API request failed.'}`
       }
-    } else if (kind === 'vendor' && original) {
-      const oldName = original.name
-      const replaceVendor = row => row.vendor === oldName ? { ...row, vendor: normalized.name } : row
-      setData(current => ({ ...current,
-        vendors: current.vendors.map(row => row.id === original.id ? { ...row, ...normalized } : row),
-        items: current.items.map(row => row.supplier === oldName ? { ...row, supplier: normalized.name } : row), requests: current.requests.map(replaceVendor), orders: current.orders.map(replaceVendor), invoices: current.invoices.map(replaceVendor), paymentRequests: (current.paymentRequests || []).map(replaceVendor),
-      }))
-    } else setData(current => ({ ...current, [key]: original ? current[key].map(row => row.id === original.id ? { ...row, ...normalized } : row) : [normalized, ...current[key]] }))
-    setNotice(`${kind === 'request' ? 'Purchase request' : kind[0].toUpperCase() + kind.slice(1)} ${original ? 'updated' : 'saved'} in demo workspace.`)
+    }
+    if (kind !== 'invoice') return 'Unsupported action.'
+    setData(current => ({ ...current, invoices: [normalized, ...current.invoices] }))
+    setNotice('Invoice saved in the Accounts demo only.')
     setDialog(null)
   }
   const editRecord = (kind, row) => setDialog({ kind, original: row })
   const createRecord = kind => {
     const year = new Date().getFullYear()
-    const prefix = { item: 'ITM', asset: `AST-${year}`, vendor: 'VEN', request: `PR-${year}`, maintenance: 'MNT', invoice: `INV-${String(year).slice(-2)}`, assignment: 'ASN' }[kind]
+    const prefix = { catalog: 'CATALOG', item: 'ITM', asset: `AST-${year}`, vendor: 'VEN', request: `PR-${year}`, maintenance: 'MNT', invoice: `INV-${String(year).slice(-2)}`, assignment: 'ASN' }[kind]
     if (kind === 'category' || kind === 'location') {
       const code = `${kind === 'category' ? 'CAT' : 'LOC'}-${Date.now().toString().slice(-6)}`
       setDialog({ kind, initial: { code, name: '' } })
@@ -584,48 +615,40 @@ export default function InventoryManagement() {
     if (kind === 'issue' || kind === 'stockReceipt') {
       const locations = apiLookups.collegeId === collegeId ? apiLookups.locations : []
       const centralStore = locations.find(row => /central store/i.test(row.name))
-      setDialog({ kind, initial: { qty: '1', location: kind === 'stockReceipt' ? (centralStore?.name || locations[0]?.name || '') : '', date: new Date().toISOString().slice(0, 10), reference: `${kind === 'stockReceipt' ? 'RCV' : 'ISS'}-${Date.now().toString().slice(-6)}` } })
+      setDialog({ kind, initial: { qty: '1', requestId: requestUuid(), locationId: kind === 'stockReceipt' ? (centralStore?.id || locations[0]?.id || '') : '', date: new Date().toISOString().slice(0, 10), reference: `${kind === 'stockReceipt' ? 'RCV' : 'ISS'}-${Date.now().toString().slice(-6)}` } })
       return
     }
-    const list = data[{ item: 'items', asset: 'assets', vendor: 'vendors', request: 'requests', maintenance: 'maintenance', invoice: 'invoices', assignment: 'assignments' }[kind]]
+    const list = data[{ catalog: 'catalog', item: 'items', asset: 'assets', vendor: 'vendors', request: 'requests', maintenance: 'maintenance', invoice: 'invoices', assignment: 'assignments' }[kind]]
     const next = String(list.length + 1).padStart(3, '0')
     const id = `${prefix}-${next}`
-    setDialog({ kind, initial: { id, stock: '0', minimum: '0', location: (apiLookups.collegeId === collegeId ? apiLookups.locations.find(row => /central store/i.test(row.name))?.name : '') || '', date: new Date().toISOString().slice(0, 10), reported: new Date().toISOString().slice(0, 10), purchased: new Date().toISOString().slice(0, 10), condition: 'Good', department: kind === 'assignment' ? (departmentOptions[0]?.name || '') : undefined, assignedTo: '', gstRate: '18', vendor: data.vendors[0]?.name || '', supplier: data.vendors[0]?.name || '' } })
+    setDialog({ kind, initial: { id, priority: 'NORMAL', stock: '0', minimum: '0', locationId: (apiLookups.collegeId === collegeId ? apiLookups.locations.find(row => /central store/i.test(row.name))?.id : '') || '', date: new Date().toISOString().slice(0, 10), reported: new Date().toISOString().slice(0, 10), purchased: new Date().toISOString().slice(0, 10), condition: 'Good', department: kind === 'assignment' ? (departmentOptions[0]?.name || '') : undefined, assignedTo: '', gstRate: '18', vendor: data.vendors[0]?.name || '', supplier: data.vendors[0]?.name || '' } })
   }
-  const patch = (key, id, values) => setData(current => ({ ...current, [key]: current[key].map(row => row.id === id ? { ...row, ...values } : row) }))
-
+  const changeStatus = async (path, body) => {
+    try {
+      await inventoryApi.operation(path, 'PATCH', body)
+      refreshInventoryCore()
+      setNotice('Status updated.')
+    } catch (error) { setNotice(error.message || 'Status update failed.') }
+  }
   const handleRequest = request => {
-    if (request.status === 'Pending approval') { patch('requests', request.id, { status: 'Approved' }); setNotice(`${request.id} approved. You can now create a purchase order.`); return }
-    if (request.status === 'Approved') {
-      setDialog({ kind: 'purchaseOrder', original: request, initial: { vendor: request.vendor || data.vendors[0]?.name || '', expected: '' } })
-      return
-    }
-    setNotice(`${request.id} is already ${request.status.toLowerCase()} and cannot be advanced again.`)
+    if (request.status === 'Pending approval') return changeStatus('purchase-requests/' + request.apiId + '/decision', { status: 'APPROVED' })
+    if (request.status === 'Approved') setDialog({ kind: 'purchaseOrder', original: request, initial: { orderNumber: 'PO-' + request.id, gstRate: '18' } })
   }
-  const rejectRequest = request => { patch('requests', request.id, { status: 'Rejected' }); setNotice(`${request.id} rejected. The request remains in the demo audit list.`) }
-  const receiveOrder = order => {
-    if (!order.lines?.length) { setNotice(`${order.id} has no order lines to receive. Add line details before recording delivery.`); return }
-    setDialog({ kind: 'receipt', original: order, initial: { reference: `GRN-${order.id}-${Date.now().toString().slice(-4)}`, date: new Date().toISOString().slice(0, 10), lines: order.lines } })
+  const rejectRequest = original => setDialog({ kind: 'reject', original, initial: { notes: '' } })
+  const receiveOrder = async order => {
+    try {
+      const lines = await orderLines(order, data.catalog)
+      if (!lines.length) return setNotice('No remaining items to receive.')
+      setDialog({ kind: 'receipt', original: order, initial: {
+        reference: 'GRN-' + Date.now(), requestId: requestUuid(), lines,
+      } })
+    } catch (error) { setNotice(error.message || 'Could not load order lines.') }
   }
-  const assignmentAction = row => {
-    if (row.status === 'Assigned' && row.receiptStatus === 'Awaiting confirmation') {
-      patch('assignments', row.id, { receiptStatus: 'Received' })
-      setNotice(`${row.id} handoff marked received by the destination. The assignment remains active until the asset is returned.`)
-      return
-    }
-    if (row.status === 'Assigned') { setDialog({ kind: 'assetReturn', original: row, initial: { returned: new Date().toISOString().slice(0, 10), condition: data.assets.find(asset => asset.id === row.asset)?.condition || 'Good', returnNotes: '' } }); return }
-    else { setDialog({ kind: 'assignment', initial: { id: `ASN-${String(data.assignments.length + 100).padStart(4, '0')}`, date: new Date().toISOString().slice(0, 10), condition: 'Good' } }) }
-  }
-  const maintenanceAction = row => {
-    if (row.status === 'Resolved') {
-      patch('maintenance', row.id, { status: 'Open' })
-      patch('assets', row.asset, { status: 'Maintenance' })
-      setNotice(`${row.id} reopened; ${row.asset} is marked unavailable until service is completed.`)
-      return
-    }
-    setDialog({ kind: 'maintenanceResult', original: row, initial: { resolvedOn: new Date().toISOString().slice(0, 10), condition: 'Good', cost: String(row.cost || 0), resolution: '' } })
-  }
+  const assignmentAction = original => setDialog({ kind: 'assetReturn', original, initial: { condition: 'Good' } })
+  const maintenanceAction = original => setDialog({ kind: 'maintenanceResult', original,
+    initial: { condition: 'Good', provider: original.assignedTo || '', cost: String(original.cost || 0) } })
   const exportRows = (rows, label) => {
+    if (!canExport) return
     if (!rows.length) { setNotice('There are no rows to export.'); return }
     const headers = Object.keys(rows[0]); const csv = [headers.join(','), ...rows.map(row => headers.map(key => { const value = row[key] && typeof row[key] === 'object' ? JSON.stringify(row[key]) : String(row[key] ?? ''); return `"${value.replaceAll('"', '""')}"` }).join(','))].join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `inventory-${cls(label)}-${new Date().toISOString().slice(0, 10)}.csv`; anchor.click(); URL.revokeObjectURL(url); setNotice('Report exported as CSV.')
@@ -635,28 +658,22 @@ export default function InventoryManagement() {
     items: async row => {
       try {
         await inventoryApi.setItemStatus(row.apiId || row.id, { isActive: !row.active })
-        try { await refreshInventoryCore() } catch { setApiState({ collegeId, status: 'partial', error: 'Status saved, but the register could not be refreshed.' }) }
+        refreshInventoryCore()
         setNotice(`${row.name} ${row.active ? 'deactivated' : 'reactivated'} in the Inventory API.`)
       } catch (error) { setNotice(`Could not change item status: ${error?.message || 'Inventory API request failed.'}`) }
     },
-    assets: row => {
-      if (row.status !== 'Archived' && data.assignments.some(assignment => assignment.asset === row.id && assignment.status === 'Assigned')) { setNotice(`${row.id} is still assigned. Record its return before archiving it.`); return }
-      if (row.status !== 'Archived' && data.maintenance.some(request => request.asset === row.id && request.status !== 'Resolved')) { setNotice(`${row.id} has an open maintenance work order and cannot be archived yet.`); return }
-      patch('assets', row.id, { status: row.status === 'Archived' ? 'In store' : 'Archived' })
-      setNotice(`${row.id} ${row.status === 'Archived' ? 'restored' : 'archived'} in the browser demo.`)
-    },
-    vendors: row => navigate(`/inventory/purchases?view=orders&search=${encodeURIComponent(row.name)}`),
+    vendors: row => changeStatus('vendors/' + row.apiId + '/status', { isActive: !row.active }),
     requests: handleRequest,
     orders: row => row.status === 'Received' ? setNotice(`${row.id} has already been received.`) : receiveOrder(row),
     assignments: assignmentAction,
     maintenance: maintenanceAction,
   }
   const actionsLabel = {
-    items: row => row.active ? 'Deactivate' : 'Reactivate', vendors: 'Purchase history', requests: row => row.status === 'Pending approval' ? 'Approve' : row.status === 'Approved' ? 'Create PO' : '',
-    assets: row => row.status === 'Archived' ? 'Restore' : 'Archive',
+    items: row => row.active ? 'Deactivate' : 'Reactivate', vendors: row => row.active ? 'Deactivate' : 'Reactivate', requests: row => canEdit && row.status === 'Pending approval' ? 'Approve' : canCreate && row.status === 'Approved' ? 'Create PO' : '',
+
     orders: row => row.status === 'Received' ? '' : 'Receive goods',
-    assignments: row => row.status === 'Assigned' ? (row.receiptStatus === 'Awaiting confirmation' ? 'Record recipient confirmation' : 'Record return') : 'Reassign',
-    maintenance: row => row.status === 'Resolved' ? 'Reopen' : 'Resolve',
+    assignments: row => row.status === 'Assigned' ? 'Record return' : '',
+    maintenance: row => ['Resolved', 'Cancelled'].includes(row.status) ? '' : 'Resolve',
   }
   const recordTable = (key, { rows = data[key] || [], sharedSearch = false, onEdit, toolbarActions, ...options }) => {
     const stateKey = tableKey(key)
@@ -676,7 +693,8 @@ export default function InventoryManagement() {
       onQuery={sharedSearch ? undefined : value => updateControls(stateKey, { query: value, page: 1 })}
       onFilter={value => updateControls(stateKey, { filter: value, page: 1 })}
       page={controls.page || 1} setPage={value => updateControls(stateKey, { page: value })}
-      onEdit={onEdit} onAction={actionFor[key]} actionLabel={actionsLabel[key]} />
+      onEdit={canEdit ? onEdit : undefined}
+      onAction={(key === 'orders' ? canCreate : key === 'requests' ? canEdit || canCreate : canEdit) ? actionFor[key] : undefined} actionLabel={actionsLabel[key]} />
   }
 
   const addButton = (kind, label) => <button type="button" className="inv-button inv-button--primary" onClick={() => createRecord(kind)}><Plus size={16} aria-hidden="true" />{label}</button>
@@ -754,19 +772,16 @@ export default function InventoryManagement() {
 
     if (pageKey === 'procurement') {
       if (procurementTab === 'requests') return recordTable('requests', {
-        title: 'Department purchase requests', emptyTitle: 'No purchase requests yet', onReject: rejectRequest,
+        title: 'Department purchase requests', emptyTitle: 'No purchase requests yet', onReject: canEdit ? rejectRequest : undefined,
         filterOptions: ['Pending approval', 'Approved', 'Ordered', 'Rejected'],
       })
       if (procurementTab === 'orders') return recordTable('orders', {
         title: 'Purchase orders', emptyTitle: 'No purchase orders yet', filterOptions: ['Ordered', 'Partially received', 'Received'],
       })
       if (procurementTab === 'maintenance') return recordTable('maintenance', {
-        title: 'Maintenance work orders', emptyTitle: 'No maintenance work orders yet', filterOptions: ['Open', 'In progress', 'Resolved'],
+        title: 'Maintenance work orders', emptyTitle: 'No maintenance work orders yet', filterOptions: ['Open', 'In progress', 'Resolved', 'Cancelled'],
       })
-      const vendorRows = data.vendors.map(vendor => ({
-        ...vendor,
-        outstanding: data.invoices.filter(invoice => invoice.vendor === vendor.name).reduce((sum, invoice) => sum + Math.max(0, Number(invoice.total) - Number(invoice.paid)), 0),
-      }))
+      const vendorRows = data.vendors
       return recordTable('vendors', {
         title: 'Vendor directory', rows: vendorRows, onEdit: row => editRecord('vendor', row), emptyTitle: 'No vendors yet',
       })
@@ -788,7 +803,7 @@ export default function InventoryManagement() {
 
     if (activeView === 'movements') return recordTable('movements', {
       title: 'Stock movement history', emptyTitle: 'No stock movements yet',
-      toolbarActions: ({ rows }) => <button type="button" className="inv-button" onClick={() => exportRows(rows, 'Stock movement history')} disabled={!rows.length}><ArrowDownToLine size={15} aria-hidden="true" />Export CSV</button>,
+      toolbarActions: ({ rows }) => canExport && <button type="button" className="inv-button" onClick={() => exportRows(rows, 'Stock movement history')} disabled={!rows.length}><ArrowDownToLine size={15} aria-hidden="true" />Export CSV</button>,
     })
     const reports = [
       ['Stock on hand', data.items],
@@ -796,7 +811,8 @@ export default function InventoryManagement() {
       ['Department allocation', Object.entries(departmentAllocation).map(([department, assetCount]) => ({ department, assetCount }))],
       ['Purchase orders', data.orders],
       ['Vendor directory', data.vendors],
-      ['Expenditure & invoices', data.invoices.map(row => ({ ...row, balance: Math.max(0, Number(row.total) - Number(row.paid)) }))],
+      ['Goods receipts', data.receipts],
+      ['Expenditure & invoices (demo)', data.invoices.map(row => ({ ...row, balance: Math.max(0, Number(row.total) - Number(row.paid)) }))],
       ['Low stock items', data.items.filter(row => row.active && row.stock <= row.minimum)],
       ['Maintenance log', data.maintenance],
       ['Stock movements', data.movements],
@@ -804,9 +820,9 @@ export default function InventoryManagement() {
     return <section className="inv-panel inv-exports">
         {worklistTabs}
         <h2 className="inv-visually-hidden">CSV exports</h2>
-        <div className="inv-report-cards">{reports.map(([label, rows]) => <button type="button" key={label} onClick={() => exportRows(rows, label)} disabled={!rows.length} aria-label={'Download ' + label.toLowerCase() + ' CSV'}>
+        <div className="inv-report-cards">{canExport ? reports.map(([label, rows]) => <button type="button" key={label} onClick={() => exportRows(rows, label)} disabled={!rows.length} aria-label={'Download ' + label.toLowerCase() + ' CSV'}>
           <span><strong>{label}</strong><small>{rows.length} {rows.length === 1 ? 'record' : 'records'}</small></span><ArrowDownToLine size={17} aria-hidden="true" />
-        </button>)}</div>
+        </button>) : <p>Export permission is required to download CSV reports.</p>}</div>
     </section>
   }
 
@@ -823,8 +839,9 @@ export default function InventoryManagement() {
   ] : undefined
   const primaryActions = {
     inventory: <>
-      {showStock && <><button type="button" className="inv-button" disabled={currentApiStatus !== 'connected'} title={currentApiStatus !== 'connected' ? 'Connect the Inventory API before recording an issue.' : undefined} onClick={() => createRecord('issue')}><ArrowLeftRight size={15} /> Issue stock</button><button type="button" className="inv-button" disabled={currentApiStatus !== 'connected'} title={currentApiStatus !== 'connected' ? 'Connect the Inventory API before receiving stock.' : undefined} onClick={() => createRecord('stockReceipt')}><PackageCheck size={15} /> Receive stock</button><button type="button" className="inv-button" disabled={currentApiStatus !== 'connected'} onClick={() => createRecord('category')}><Plus size={15} /> Category</button><button type="button" className="inv-button" disabled={currentApiStatus !== 'connected'} onClick={() => createRecord('location')}><Plus size={15} /> Location</button>{addButton('item', 'Add stock')}</>}
-      {showAssets && addButton('asset', 'Add asset')}
+      {showStock && <><button type="button" className="inv-button" disabled={currentApiStatus !== 'connected'} title={currentApiStatus !== 'connected' ? 'Connect the Inventory API before recording an issue.' : undefined} onClick={() => createRecord('issue')}><ArrowLeftRight size={15} /> Issue stock</button><button type="button" className="inv-button" disabled={currentApiStatus !== 'connected'} title={currentApiStatus !== 'connected' ? 'Connect the Inventory API before receiving stock.' : undefined} onClick={() => createRecord('stockReceipt')}><PackageCheck size={15} /> Receive stock</button></>}
+      <button type="button" className="inv-button" disabled={currentApiStatus !== 'connected'} onClick={() => createRecord('category')}><Plus size={15} /> Category</button><button type="button" className="inv-button" disabled={currentApiStatus !== 'connected'} onClick={() => createRecord('location')}><Plus size={15} /> Location</button>{showStock && addButton('item', 'Add stock')}
+      {showAssets && <>{addButton('catalog', 'Add asset catalog item')}{addButton('asset', 'Add asset')}</>}
     </>,
     assignments: addButton('assignment', 'Assign asset'),
     procurement: {
@@ -837,7 +854,7 @@ export default function InventoryManagement() {
 
   return <DashboardLayout><div className="campus-service inventory-page">
     <CampusServiceHeader title={pageTitle} icon={pageKey === 'overview' ? Boxes : section.icon} metrics={accountMetrics}
-      actions={<><span className={`inv-demo-chip inv-api-chip inv-api-chip--${currentApiStatus}`} title={currentApiError || 'Stock register, categories, locations and movements use the Inventory API. Other workflows still use demo data.'}>{currentApiStatus === 'connected' ? 'Core API connected' : currentApiStatus === 'loading' ? 'Connecting API…' : currentApiStatus === 'partial' ? 'Core API partial' : 'Demo data · API unavailable'}</span>{primaryActions}</>}>
+      actions={<><span className={`inv-demo-chip inv-api-chip inv-api-chip--${currentApiStatus}`} title={currentApiError || 'Inventory uses the college API. Accounts and payments are demo only.'}>{pageKey === 'accounts' ? 'Accounts demo' : currentApiError && currentApiStatus !== 'unavailable' ? 'Inventory API partial' : currentApiStatus === 'connected' ? 'Inventory API connected' : currentApiStatus === 'loading' ? 'Connecting API…' : currentApiStatus === 'partial' ? 'Inventory API partial' : 'API unavailable'}</span>{collegeId !== 'unselected' && canCreate && primaryActions}</>}>
       {pageKey === 'overview' && <nav className="inv-metrics-grid" aria-label="Inventory summary">
         <Metric label="Total inventory" value={totals.totalInventory} note={totals.itemCount + ' stock items · ' + totals.assetCount + ' fixed assets'} icon={Boxes} to="/inventory/register" />
         <Metric label="Reorder alerts" value={totals.lowStock} note={totals.outOfStock + ' out of stock'} icon={AlertTriangle} to="/inventory/register?type=low-stock" />
@@ -848,6 +865,7 @@ export default function InventoryManagement() {
     <nav className="inv-nav" aria-label="Inventory sections">
       {NAV.map(({ id, label, path, icon: Icon }) => <Link key={id} to={id === 'inventory' ? path + '?type=stock' : path} aria-current={section.id === id ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{label}</Link>)}
     </nav>
+    {currentApiError && <div role="alert" className="inv-form-error">{currentApiError} {collegeId !== 'unselected' && <button type="button" className="inv-link-button" onClick={refreshInventoryCore}>Retry</button>}</div>}
     <div className="inv-content">{content()}</div>
     {notice && <div className="inv-toast" role="status"><Check size={16} aria-hidden="true" />{notice}<button type="button" className="inv-icon-button" onClick={() => setNotice('')} aria-label="Dismiss message"><X size={15} /></button></div>}
     {dialog && <EditDialog key={dialog.kind} kind={dialog.kind} initial={dialog.initial || dialog.original} original={dialog.original} data={formData} onClose={() => setDialog(null)} onSave={saveRecord} />}

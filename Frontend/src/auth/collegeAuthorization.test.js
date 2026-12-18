@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { navigationGroups, unavailableNavigationGroups } from '../config/sidebarNavigation.js'
+import { groupAdminWorkspaces } from '../config/adminWorkspaces.js'
 import assert from 'node:assert/strict'
 import { authorizedCollegeIds, canSelectCollege, hasModuleAction, validateEffectiveAccess } from './collegeAuthorization.js'
 import { canViewScreen, requiredActionForScreen } from './screenPermissions.js'
@@ -27,12 +29,22 @@ test('view and action grants remain separate; false strings and absent mappings 
  assert.equal(hasModuleAction({ isSuperAdmin: true }, null), false)
  assert.equal(hasModuleAction({ isSuperAdmin: true }, 'fees', 'unknown'), false)
 })
-test('verified College Admins can view the Inventory frontend without granting write actions', () => {
- const access = { isCollegeAdmin: true, permissions: {} }
- assert.equal(hasModuleAction(access, 'inventory', 'view'), true)
- assert.equal(hasModuleAction(access, 'inventory', 'create'), false)
- assert.equal(hasModuleAction({ permissions: {} }, 'inventory', 'view'), false)
- assert.equal(canViewScreen('/inventory/items', 'admin', access.permissions, access), true)
+test('Inventory workspace is hidden pending access and follows the college view grant', () => {
+ const visible = groups => groupAdminWorkspaces(groups).some(group => group.items.some(item => item.path === '/inventory'))
+ assert.equal(visible(unavailableNavigationGroups('admin')), false)
+ for (const view of [undefined, false, true]) {
+   const access = { isCollegeAdmin: true, permissions: { inventory_management: { view } } }
+   assert.equal(visible(navigationGroups({ role: 'admin', access })), view === true)
+ }
+})
+test('Inventory routes require an explicit inventory_management view grant', () => {
+ const access = { isCollegeAdmin: true }
+ for (const path of ['/inventory', '/inventory/items', '/inventory/register?type=stock', '/inventory/purchases', '/inventory/reports']) {
+   for (const permissions of [{}, { inventory: { view: true } }, { inventory_management: { view: false, create: true } }]) {
+     assert.equal(canViewScreen(path, 'admin', permissions, access), false)
+   }
+   assert.equal(canViewScreen(path, 'admin', { inventory_management: { view: true } }, access), true)
+ }
 })
 test('college access validation rejects mismatches and malformed effective matrices', () => {
  assert.throws(() => validateEffectiveAccess({ collegeId: 8, permissions: {} }, '7'), /another college/)

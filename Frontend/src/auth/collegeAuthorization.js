@@ -9,10 +9,6 @@ export function validateEffectiveAccess(access, collegeId) {
 }
 export function hasModuleAction(access, module, action = 'view') {
   if (!module || !['view', 'create', 'edit', 'delete', 'export'].includes(action)) return false
-  // Inventory currently has an isolated, browser-persisted frontend workflow.
-  // Expose its read entry to verified College Admins while the permission
-  // module is rolled out; future API mutations still need explicit grants.
-  if (module === 'inventory' && action === 'view' && access?.isCollegeAdmin === true) return true
   // Preserve existing curriculum-view access for colleges whose role payloads
   // predate the syllabus permission key. Mutations still require an explicit
   // syllabus_management grant from the role matrix.

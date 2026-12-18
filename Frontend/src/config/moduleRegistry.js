@@ -260,7 +260,7 @@ const entries = [
   {
     id: "inventory", label: "Inventory Management", icon: "boxes",
     path: "/inventory", section: "campus", order: 40,
-    permission: {"module":"inventory","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
+    permission: {"module":"inventory_management","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
     roles: ["admin"], scope: "college", navigation: true,
     component: "src/pages/inventory/InventoryManagement.jsx", exportName: "default",
     aliases: [], children: [], prerequisites: ["college"],
