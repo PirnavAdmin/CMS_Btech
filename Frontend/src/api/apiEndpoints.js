@@ -741,8 +741,8 @@ export const demoRequestsApi = {
 }
 
 export const subscriptionsApi = {
-  list: async () => {
-    const rows = extractListResponse(await request(API_ENDPOINTS.subscriptions.list))
+  list: async params => {
+    const rows = extractListResponse(await request(withQuery(API_ENDPOINTS.subscriptions.list, params)))
     if (!rows) throw new Error('The subscription list returned an unexpected response.')
     return rows
   },

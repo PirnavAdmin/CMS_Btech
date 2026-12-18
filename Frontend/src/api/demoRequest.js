@@ -1,4 +1,5 @@
 import { GENERIC_ERROR_MESSAGE } from '../utils/userError.js'
+import { EMAIL_LOCAL_PART_PATTERN } from '../utils/emailValidation.js'
 import { notifyApiUnavailable } from './apiFailureNotice'
 
 export const demoModules = ['College Management', 'Academic Years', 'Courses', 'Departments', 'Branches', 'Semesters', 'Sections', 'Student Admission', 'Student Profile', 'Student Promotion', 'Attendance', 'Examinations', 'Results']
@@ -6,6 +7,8 @@ export const demoRoles = ['College Administrator', 'Principal', 'Director', 'Reg
 export const demoTimes = ['10:00 AM - 11:00 AM', '11:00 AM - 12:00 PM', '2:00 PM - 3:00 PM', '3:00 PM - 4:00 PM', '4:00 PM - 5:00 PM']
 export const demoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 export const emptyDemo = { fullName: '', email: '', mobile: '', institution: '', role: '', otherRole: '', city: '', state: '', studentCount: '', interestedModules: [], preferredDate: '', preferredTime: '', message: '', consent: false }
+const EMAIL_DOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z]{2,})+$/i
+const INSTITUTION_NAME_PATTERN = /^(?=.*\p{L})[\p{L}\p{M} .,&'’()/-]+$/u
 export function normalizeDemo(values) {
   return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, key === 'studentCount' ? (value === '' ? null : Number(value)) : key === 'otherRole' && values.role !== 'Other' ? '' : typeof value === 'string' ? value.trim() : value]))
 }
@@ -17,9 +20,15 @@ export function validateDemo(v) {
   } else if (fullName.length < 2) {
     errors.fullName = 'Enter your full name (at least 2 characters).'
   }
-  if (!/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/.test(v.email.trim())) errors.email = 'Enter a valid work or college email.'
+  const email = v.email.trim()
+  const atIndex = email.indexOf('@')
+  if (atIndex < 1 || !EMAIL_LOCAL_PART_PATTERN.test(email.slice(0, atIndex)) || !EMAIL_DOMAIN_PATTERN.test(email.slice(atIndex + 1))) {
+    errors.email = 'Please enter a valid email address.'
+  }
   if (!/^[6-9]\d{9}$/.test(v.mobile.trim())) errors.mobile = 'Enter a 10-digit Indian mobile number starting with 6-9.'
-  if (!v.institution.trim()) errors.institution = 'Enter your organization or college name.'
+  const institution = v.institution.trim()
+  if (!institution) errors.institution = 'Enter your organization or college name.'
+  else if (!INSTITUTION_NAME_PATTERN.test(institution)) errors.institution = 'Please enter a valid organization or college name.'
   if (!demoRoles.includes(v.role)) errors.role = 'Select your role.'
   if (v.role === 'Other' && !v.otherRole.trim()) errors.otherRole = 'Enter your designation.'
   if (v.studentCount !== '' && (!Number.isInteger(Number(v.studentCount)) || Number(v.studentCount) < 1)) errors.studentCount = 'Enter a positive whole number.'

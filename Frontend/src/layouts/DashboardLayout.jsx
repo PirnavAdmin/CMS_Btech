@@ -418,7 +418,14 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
             <HeaderInstitutionSelectors />
             <HeaderAcademicYear />
           </div>}
-          <HeaderNotifications />
+          <HeaderNotifications
+            platformMode={platformMode}
+            platformUserId={platformMode ? accountAccess?.userId : undefined}
+            showDemoAlerts={platformMode && canView('/demo-requests')}
+            renewalPath={platformMode && canView('/subscriptions')
+              ? canView('/accounts-billing') ? '/accounts-billing' : '/subscriptions'
+              : ''}
+          />
           <ThemeColorPicker />
 
           <details className="account-menu" ref={accountMenuRef}>
