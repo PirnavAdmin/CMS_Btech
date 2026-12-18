@@ -7,85 +7,141 @@ public static class FacultyPayslipPdf
 {
     public static byte[] Create(dynamic row)
     {
-        var lines = new List<string>
+        var cmds = new List<string>();
+        void Rect(double x, double y, double w, double h, string rgb) =>
+            cmds.Add($"{rgb} rg {x.ToString(CultureInfo.InvariantCulture)} {y.ToString(CultureInfo.InvariantCulture)} {w.ToString(CultureInfo.InvariantCulture)} {h.ToString(CultureInfo.InvariantCulture)} re f");
+        void StrokeRect(double x, double y, double w, double h, string rgb, double lw = 0.7) =>
+            cmds.Add($"{rgb} RG {lw.ToString(CultureInfo.InvariantCulture)} w {x.ToString(CultureInfo.InvariantCulture)} {y.ToString(CultureInfo.InvariantCulture)} {w.ToString(CultureInfo.InvariantCulture)} {h.ToString(CultureInfo.InvariantCulture)} re S");
+        void Line(double x1, double y1, double x2, double y2, string rgb = "0.84 0.88 0.92") =>
+            cmds.Add($"{rgb} RG 0.6 w {x1.ToString(CultureInfo.InvariantCulture)} {y1.ToString(CultureInfo.InvariantCulture)} m {x2.ToString(CultureInfo.InvariantCulture)} {y2.ToString(CultureInfo.InvariantCulture)} l S");
+        void Text(double x, double y, int size, string text, bool bold = false, string rgb = "0.10 0.14 0.22") =>
+            cmds.Add($"BT /{(bold ? "F2" : "F1")} {size} Tf {rgb} rg {x.ToString(CultureInfo.InvariantCulture)} {y.ToString(CultureInfo.InvariantCulture)} Td ({Escape(text)}) Tj ET");
+
+        var collegeName = Value(row, "collegeName") == "-" ? "COLLEGE / INSTITUTION" : Value(row, "collegeName").ToUpperInvariant();
+        var collegeAddr = Value(row, "collegeAddress");
+        var monthStr = Value(row, "payrollMonth");
+        var statusStr = Value(row, "status").ToUpperInvariant();
+
+        // Header banner
+        Rect(0, 732, 595, 110, "0.06 0.23 0.21");
+        Text(42, 808, 9, "SALARY PAYSLIP", true, "0.68 0.89 0.84");
+        Text(42, 782, 16, collegeName.Length > 36 ? collegeName[..36] : collegeName, true, "1 1 1");
+        if (collegeAddr != "-") Text(42, 760, 9, collegeAddr.Length > 58 ? collegeAddr[..58] : collegeAddr, false, "0.85 0.93 0.91");
+        Text(410, 808, 8, "PAY PERIOD", true, "0.68 0.89 0.84");
+        Text(410, 786, 13, monthStr, true, "1 1 1");
+        Text(410, 764, 9, $"Payslip #{Value(row, "payrollId")} | {statusStr}", false, "0.90 0.96 0.95");
+
+        // Employee details box
+        Rect(42, 608, 511, 106, "0.97 0.98 0.99");
+        StrokeRect(42, 608, 511, 106, "0.82 0.87 0.91");
+        Text(54, 695, 10, "EMPLOYEE INFORMATION", true, "0.06 0.23 0.21");
+
+        var empFields = new (string Label, string Val)[]
         {
-            Value(row, "collegeName") == "-" ? "COLLEGE / INSTITUTION" : Value(row, "collegeName").ToUpperInvariant(),
-            Value(row, "collegeAddress"),
-            "FACULTY & STAFF PAYSLIP",
-            $"Payslip No: {Value(row, "payrollId")}",
-            $"Payroll Month: {Value(row, "payrollMonth")}",
-            "------------------------------------------------------------",
-            "EMPLOYEE DETAILS",
-            $"Employee Name: {Value(row, "fullName")}",
-            $"Employee ID: {Value(row, "employeeId")}",
-            $"Department: {Value(row, "department")}   |   Designation: {Value(row, "designation")}",
-            $"Pay Date: {Value(row, "payDate")}",
+            ("Employee Name", Value(row, "fullName")),
+            ("Employee ID", Value(row, "employeeId")),
+            ("Department", Value(row, "department")),
+            ("Designation", Value(row, "designation")),
+            ("Bank / Account", Value(row, "bankName") != "-" ? $"{Value(row, "bankName")} ({Value(row, "bankAccountNo")})" : "-"),
+            ("PAN / UAN", Value(row, "panNumber") != "-" ? $"{Value(row, "panNumber")} / {Value(row, "uanNumber")}" : "-"),
+        };
+        for (int i = 0; i < empFields.Length; i++)
+        {
+            double x = (i % 2 == 0) ? 54 : 310;
+            double y = 674 - (i / 2) * 24;
+            Text(x, y, 7, empFields[i].Label.ToUpperInvariant(), false, "0.40 0.47 0.55");
+            var val = empFields[i].Val;
+            Text(x, y - 10, 9, val.Length > 34 ? val[..34] : val, true);
+        }
+
+        // Side-by-side Earnings & Deductions tables
+        var earnings = new (string Label, decimal Val)[]
+        {
+            ("Basic Pay", DecimalVal(row, "basicSalary")),
+            ("House Rent Allowance (HRA)", DecimalVal(row, "hra")),
+            ("Dearness Allowance (DA)", DecimalVal(row, "da")),
+            ("Conveyance Allowance", DecimalVal(row, "conveyanceAllowance")),
+            ("Medical Allowance", DecimalVal(row, "medicalAllowance")),
+            ("Other Allowances", DecimalVal(row, "otherAllowances")),
+        };
+        var deductions = new (string Label, decimal Val)[]
+        {
+            ("Provident Fund (PF)", DecimalVal(row, "pf")),
+            ("Professional Tax (PT)", DecimalVal(row, "professionalTax")),
+            ("TDS (Income Tax)", DecimalVal(row, "tds")),
+            ("ESI", DecimalVal(row, "esi")),
+            ("Other Deductions", DecimalVal(row, "otherDeductions")),
         };
 
-        var bank = Value(row, "bankName");
-        var acct = Value(row, "bankAccountNo");
-        var pan = Value(row, "panNumber");
-        if (bank != "-" || acct != "-" || pan != "-")
+        void DrawTable(double x, string title, (string Label, decimal Val)[] items, string totalLabel, decimal totalVal)
         {
-            lines.Add($"Bank: {bank} ({acct})   |   PAN: {pan}");
+            const double w = 247;
+            const double top = 588;
+            const double h = 232;
+            Rect(x, top - 24, w, 24, "0.93 0.96 0.96");
+            StrokeRect(x, top - h, w, h, "0.80 0.85 0.89");
+            Text(x + 10, top - 16, 9, title, true, "0.06 0.23 0.21");
+
+            double y = top - 44;
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (i > 0) Line(x + 8, y + 14, x + w - 8, y + 14, "0.92 0.94 0.96");
+                Text(x + 10, y, 8, items[i].Label, false, "0.28 0.35 0.44");
+                var amt = $"INR {items[i].Val.ToString("N2", CultureInfo.InvariantCulture)}";
+                Text(x + w - 10 - amt.Length * 4.4, y, 8, amt, true);
+                y -= 26;
+            }
+
+            Rect(x + 1, top - h + 1, w - 2, 28, "0.95 0.97 0.98");
+            Line(x, top - h + 29, x + w, top - h + 29, "0.75 0.82 0.86");
+            Text(x + 10, top - h + 11, 9, totalLabel, true, "0.06 0.23 0.21");
+            var totAmt = $"INR {totalVal.ToString("N2", CultureInfo.InvariantCulture)}";
+            Text(x + w - 10 - totAmt.Length * 4.8, top - h + 11, 9, totAmt, true, "0.06 0.23 0.21");
         }
 
-        lines.Add("------------------------------------------------------------");
-        lines.Add("EARNINGS");
-        AddOptionalLine(lines, "Basic Salary", row, "basicSalary");
-        AddOptionalLine(lines, "House Rent Allowance (HRA)", row, "hra");
-        AddOptionalLine(lines, "Dearness Allowance (DA)", row, "da");
-        AddOptionalLine(lines, "Conveyance Allowance", row, "conveyanceAllowance");
-        AddOptionalLine(lines, "Medical Allowance", row, "medicalAllowance");
-        AddOptionalLine(lines, "Other Allowances", row, "otherAllowances");
-        lines.Add($"Gross Salary                                      {Money(row, "grossSalary")}");
-        lines.Add("------------------------------------------------------------");
-        lines.Add("DEDUCTIONS");
-        AddOptionalLine(lines, "Provident Fund (PF)", row, "pf");
-        AddOptionalLine(lines, "Professional Tax", row, "professionalTax");
-        AddOptionalLine(lines, "TDS", row, "tds");
-        AddOptionalLine(lines, "ESI", row, "esi");
-        AddOptionalLine(lines, "Other Deductions", row, "otherDeductions");
-        lines.Add($"Total Deductions                                  {Money(row, "deductions")}");
-        lines.Add("------------------------------------------------------------");
-        lines.Add($"NET PAY                                           {Money(row, "netSalary")}");
-        lines.Add($"Amount in words: {NetAmountInWords(row)}");
-        lines.Add("");
-        lines.Add($"Payment Status: {Value(row, "status")}   |   Ref: {Value(row, "paymentReference")}");
-        lines.Add("This is a computer-generated payslip and does not require a signature.");
+        DrawTable(42, "EARNINGS", earnings, "Total Gross Earnings", DecimalVal(row, "grossSalary"));
+        DrawTable(306, "DEDUCTIONS", deductions, "Total Deductions", DecimalVal(row, "deductions"));
 
-        var content = new StringBuilder("BT\n/F1 10 Tf\n45 795 Td\n");
-        for (var i = 0; i < lines.Count; i++)
-        {
-            if (i > 0) content.Append("0 -17 Td\n");
-            content.Append('(').Append(Escape(lines[i])).Append(") Tj\n");
-        }
-        content.Append("ET\n");
-        var stream = Encoding.ASCII.GetBytes(content.ToString());
+        // Net Pay highlight box
+        Rect(42, 276, 511, 56, "0.91 0.97 0.94");
+        StrokeRect(42, 276, 511, 56, "0.65 0.86 0.78");
+        Text(56, 311, 9, "NET TAKE-HOME SALARY", true, "0.04 0.40 0.28");
+        var words = NetAmountInWords(row);
+        Text(56, 291, 8, $"In words: {(words.Length > 62 ? words[..62] : words)}", false, "0.24 0.35 0.32");
+        var netStr = $"INR {Money(row, "netSalary")}";
+        Text(535 - netStr.Length * 8.2, 297, 15, netStr, true, "0.02 0.45 0.31");
+
+        // Payment Information
+        Text(42, 246, 9, "PAYMENT INFORMATION", true, "0.06 0.23 0.21");
+        Line(42, 238, 553, 238);
+        Text(42, 220, 8, $"Pay Date: {Value(row, "payDate")}", false, "0.25 0.32 0.40");
+        Text(215, 220, 8, $"Status: {Value(row, "status")}", true, "0.06 0.23 0.21");
+        Text(360, 220, 8, $"Payment Ref: {Value(row, "paymentReference")}", false, "0.25 0.32 0.40");
+
+        Line(42, 198, 553, 198);
+        Text(42, 180, 8, "This is a computer-generated payslip and does not require a physical signature.", false, "0.45 0.52 0.60");
+
+        var stream = string.Join('\n', cmds);
+        var streamBytes = Encoding.ASCII.GetByteCount(stream);
         var pdf = new StringBuilder("%PDF-1.4\n");
         var offsets = new List<int> { 0 };
-        void Object(string value) { offsets.Add(Encoding.ASCII.GetByteCount(pdf.ToString())); pdf.Append(value); }
-        Object("1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n");
-        Object("2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n");
-        Object("3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>endobj\n");
-        Object("4 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n");
+        void Obj(string val) { offsets.Add(Encoding.ASCII.GetByteCount(pdf.ToString())); pdf.Append(val); }
+        Obj("1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n");
+        Obj("2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n");
+        Obj("3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>endobj\n");
+        Obj("4 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n");
+        Obj("5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>endobj\n");
         offsets.Add(Encoding.ASCII.GetByteCount(pdf.ToString()));
-        pdf.Append("5 0 obj<< /Length ").Append(stream.Length).Append(">>stream\n").Append(Encoding.ASCII.GetString(stream)).Append("endstream\nendobj\n");
+        pdf.Append("6 0 obj<< /Length ").Append(streamBytes).Append(" >>\nstream\n").Append(stream).Append("\nendstream\nendobj\n");
         var xref = Encoding.ASCII.GetByteCount(pdf.ToString());
-        pdf.Append("xref\n0 6\n0000000000 65535 f \n");
+        pdf.Append("xref\n0 7\n0000000000 65535 f \n");
         for (var i = 1; i < offsets.Count; i++) pdf.Append(offsets[i].ToString("D10", CultureInfo.InvariantCulture)).Append(" 00000 n \n");
-        pdf.Append("trailer<< /Size 6 /Root 1 0 R >>\nstartxref\n").Append(xref).Append("\n%%EOF");
+        pdf.Append("trailer<< /Size 7 /Root 1 0 R >>\nstartxref\n").Append(xref).Append("\n%%EOF");
         return Encoding.ASCII.GetBytes(pdf.ToString());
     }
 
-    private static void AddOptionalLine(List<string> lines, string label, object row, string key)
-    {
-        var raw = Value(row, key);
-        if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) && amount > 0)
-        {
-            lines.Add($"{label.PadRight(48)} {amount.ToString("N2", CultureInfo.InvariantCulture)}");
-        }
-    }
+    private static decimal DecimalVal(object row, string name) =>
+        decimal.TryParse(Value(row, name), NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : 0m;
 
     private static string Value(object row, string name)
     {
@@ -95,7 +151,7 @@ public static class FacultyPayslipPdf
         return Convert.ToString(property?.GetValue(row), CultureInfo.InvariantCulture) ?? "-";
     }
 
-    private static string Money(dynamic row, string name) => decimal.TryParse(Value(row, name), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) ? value.ToString("N2", CultureInfo.InvariantCulture) : "-";
+    private static string Money(dynamic row, string name) => decimal.TryParse(Value(row, name), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) ? value.ToString("N2", CultureInfo.InvariantCulture) : "0.00";
 
     private static string NetAmountInWords(object row)
     {

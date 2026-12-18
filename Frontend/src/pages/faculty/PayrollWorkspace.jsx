@@ -1606,7 +1606,10 @@ export default function PayrollWorkspace() {
                         {isPayslips ? (
                           <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setViewingPayslip(row)}>View payslip</button>
                         ) : (
-                          <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
+                          <>
+                            <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
+                            <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setViewingPayslip(row)}><FiFileText aria-hidden="true" /> Payslip</button>
+                          </>
                         )}
                         {isPayslips && statusKey(row) === 'paid' && <button type="button" className="erp-btn erp-btn--primary" onClick={() => downloadPayslip(row)}><FiDownload aria-hidden="true" /> Download payslip</button>}
                         {isPayslips && statusKey(row) === 'paid' && facultyPayrollApi.sendEmail && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => sendPayslipEmail(row)}><FiMail aria-hidden="true" /> Send Email</button>}
