@@ -109,6 +109,22 @@ test('Super Admin profile shows only core identity fields', async () => {
  expect(screen.getByText('ID')).toBeTruthy()
  expect(screen.getByText('Role')).toBeTruthy()
 })
+test.each(['', 'College Admin'])('Super Admin profile shows the signed-in role when the profile role is %j', async profileRole => {
+ signIn('super_admin', 'access', 'refresh')
+ profileApi.getProfile.mockResolvedValue({ ...profile, role: profileRole, profileCompleted: true })
+ mount('/my-profile')
+ const role = await screen.findByText('Role', { selector: 'dt' })
+ expect(role.nextElementSibling.textContent).toBe('Super Admin')
+ fireEvent.click(screen.getByRole('button', { name: 'Edit Profile' }))
+ expect(screen.getByText(/Role: Super Admin\./)).toBeTruthy()
+})
+test('staff profile displays the signed-in assigned role', async () => {
+ signIn('staff', 'access', 'refresh', false, { assignedRole: 'Library Coordinator' })
+ profileApi.getProfile.mockResolvedValue({ ...profile, role: 'Staff', profileCompleted: true })
+ mount('/my-profile')
+ const role = await screen.findByText('Assigned Role', { selector: 'dt' })
+ expect(role.nextElementSibling.textContent).toBe('Library Coordinator')
+})
 test('college admin setup saves blank addresses and advances after server completion', async () => {
  localStorage.setItem('btech-authenticated', 'true')
  const { id, identifier, fullName, email, mobile, collegeId, collegeName, role } = profile

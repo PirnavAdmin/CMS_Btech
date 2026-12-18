@@ -11,13 +11,13 @@ import {
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import academicService from '../../services/academicService'
 import eventBus, { ERP_EVENTS } from '../../services/eventBus'
+import { EMAIL_LOCAL_PART_PATTERN } from '../../utils/emailValidation.js'
 import { rememberCreated } from '../../utils/newestFirst'
 import { showSuccess } from '../../utils/toast'
 import { SYSTEM_MODULES } from './systemPermissionModules.js'
 import './AdminManagement.css'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const NEW_ORGANIZATION_EMAIL_LOCAL_PATTERN = /^[a-z0-9_'+-]+(?:\.[a-z0-9_'+-]+)*$/i
 const PERSON_NAME_PATTERN = /^[\p{L}\p{M}\s.'’-]+$/u
 const ORGANIZATION_NAME_PATTERN = /^[\p{L}\p{M}\d\s.,&'’()/-]+$/u
 const ORGANIZATION_CODE_PATTERN = /^[A-Z0-9]{2,10}$/
@@ -284,7 +284,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
       else if (contactPerson.length < 2 || contactPerson.length > 30 || !PERSON_NAME_PATTERN.test(contactPerson)) fieldErrors.contactPerson = 'Enter a valid contact person name (2-30 letters).'
       if (!email) fieldErrors.email = 'Email is required.'
       else if (email.length > 254 || !EMAIL_PATTERN.test(email)) fieldErrors.email = 'Enter a valid email address (maximum 254 characters).'
-      else if (!editId && !NEW_ORGANIZATION_EMAIL_LOCAL_PATTERN.test(email.split('@')[0])) {
+      else if (!editId && !EMAIL_LOCAL_PART_PATTERN.test(email.split('@')[0])) {
         fieldErrors.email = 'Use letters, numbers, dots, apostrophes, plus signs, underscores, or hyphens before the @ symbol. Use dots only between characters.'
       }
       const phoneError = indianMobileError(values.phone)

@@ -747,8 +747,8 @@ export const demoRequestsApi = {
 }
 
 export const subscriptionsApi = {
-  list: async () => {
-    const rows = extractListResponse(await request(API_ENDPOINTS.subscriptions.list))
+  list: async params => {
+    const rows = extractListResponse(await request(withQuery(API_ENDPOINTS.subscriptions.list, params)))
     if (!rows) throw new Error('The subscription list returned an unexpected response.')
     return rows
   },
@@ -2193,6 +2193,12 @@ export const studentNotificationsApi = {
     endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/${isRead ? 'read' : 'unread'}`),
     { method: 'PATCH' },
   )),
+}
+
+export const studentModuleNotificationsApi = {
+  list: async signal => normalizeRecord(await request(endpoint('/api/v1/student-portal/notifications'), { signal })),
+  setRead: async id => normalizeRecord(await request(endpoint(`/api/v1/student-portal/notifications/${requiredId(id, 'Notification ID')}/read`), { method: 'PATCH' })),
+  markAllRead: async () => normalizeRecord(await request(endpoint('/api/v1/student-portal/notifications/read-all'), { method: 'PATCH' })),
 }
 
 export const studentAnnouncementsApi = {

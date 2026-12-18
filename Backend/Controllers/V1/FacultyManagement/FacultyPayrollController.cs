@@ -220,11 +220,29 @@ public sealed class FacultyPayrollController : ControllerBase
             await using var c=Db();await c.OpenAsync();
             await c.QuerySingleAsync("sp_payroll_transition",new{p_id=id,p_college=college,p_actor=CollegeDataScope.Actor(HttpContext),p_action=action,p_reason=reason,p_reference=reference?.Trim(),p_revision=revision},commandType:CommandType.StoredProcedure);
             var row=(await Read(null,"DETAIL",id)).First();
-            if (action == "PAY") await SendPayslipEmailAsync(row);
+            if (action == "PAY")
+            {
+                await SendPayslipEmailAsync(row);
+                await PublishPayslipNotificationAsync(row, college.Value, CollegeDataScope.Actor(HttpContext));
+            }
             _log.LogInformation("Payroll {Action} id={PayrollId} college={CollegeId} correlation={CorrelationId}",action,id,college,HttpContext.TraceIdentifier);
             return Ok(new{success=true,message="Payroll status updated successfully.",data=row});
         }
         catch(MySqlException ex){return Error(ex);}
+    }
+
+    private async Task PublishPayslipNotificationAsync(dynamic row, long college, long? actor)
+    {
+        var facultyId = Convert.ToInt64(row.facultyId ?? row.FacultyId ?? 0);
+        if (facultyId <= 0) return;
+        await using var c = Db(); await c.OpenAsync();
+        await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+            (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+            VALUES(@CollegeId,@FacultyId,'payslips','Payslip published',
+            'Your payslip is now available in the Faculty Payroll portal.',
+            '/faculty-portal/payslips','payslip',@PayrollId,@Actor)", new {
+                CollegeId = college, FacultyId = facultyId, PayrollId = Convert.ToInt64(row.payrollId ?? row.PayrollId ?? 0), Actor = actor
+            });
     }
 
     private async Task SendPayslipEmailAsync(dynamic row)
