@@ -1555,7 +1555,27 @@ export default function PayrollWorkspace() {
                 </div>
                 <div className="payroll-summary-charts">
                   <section className="payroll-chart-card">
-                    <h3>Department-wise Net Payout ({monthLabel})</h3>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                      <h3 style={{ margin: 0 }}>Department-wise Net Payout ({monthLabel})</h3>
+                      <ExportMenu
+                        rows={(summaryData?.byDepartment || []).map(d => ({
+                          department: d.department,
+                          employees: d.count,
+                          gross: d.gross,
+                          deductions: d.deductions,
+                          net: d.net,
+                        }))}
+                        columns={[
+                          { key: 'department', label: 'Department' },
+                          { key: 'employees', label: 'Employees' },
+                          { key: 'gross', label: 'Gross Salary' },
+                          { key: 'deductions', label: 'Deductions' },
+                          { key: 'net', label: 'Net Payout' },
+                        ]}
+                        title={`Monthly Payroll Summary (${monthLabel})`}
+                        filename={`payroll-summary-${month}`}
+                      />
+                    </div>
                     {(summaryData?.byDepartment || []).length ? (
                       <div className="payroll-bar-list">
                         {(() => {

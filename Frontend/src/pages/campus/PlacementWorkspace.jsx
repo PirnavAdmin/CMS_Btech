@@ -61,6 +61,7 @@ function PlacementContent({ academic }) {
   const [pageSize, setPageSize] = useState(10)
   const [dialog, setDialog] = useState(null)
   const [notice, setNotice] = useState('')
+  const [selectedAppIds, setSelectedAppIds] = useState([])
   const canCreate = canAction(route, 'create')
   const canEdit = canAction(route, 'edit')
   const canDelete = canAction(route, 'delete')
@@ -162,6 +163,24 @@ function PlacementContent({ academic }) {
     driveStartAt: placementDateLabel(row.driveStartAt), scheduledAt: placementDateLabel(row.scheduledAt),
     offerDate: placementDateLabel(row.offerDate), joiningDate: placementDateLabel(row.joiningDate),
   }))
+  const shortlistableIds = tab === 'applications' && canEdit
+    ? visible.filter(row => ['APPLIED', 'UNDER_REVIEW'].includes(status(row.applicationStatus))).map(row => String(row.id))
+    : []
+  const toggleAppId = id => setSelectedAppIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
+  const bulkShortlist = async () => {
+    const targets = data.applications.filter(row => selectedAppIds.includes(String(row.id)) && ['APPLIED', 'UNDER_REVIEW'].includes(status(row.applicationStatus)))
+    if (!targets.length) return
+    await run(async () => {
+      for (const app of targets) {
+        const currentStatus = status(app.applicationStatus)
+        if (currentStatus === 'APPLIED') {
+          await api.call(`placements/applications/${app.id}/status`, { method: 'PATCH', query: { collegeId: scope.collegeId }, body: { status: 'UNDER_REVIEW', reason: null } })
+        }
+        await api.call(`placements/applications/${app.id}/status`, { method: 'PATCH', query: { collegeId: scope.collegeId }, body: { status: 'SHORTLISTED', reason: null } })
+      }
+      setSelectedAppIds([])
+    }, `Shortlisted ${targets.length} application(s).`)
+  }
   const [, viewTitle, ViewIcon] = tabs.find(([key]) => key === tab)
   return <DashboardLayout>
     <div className="campus-service campus-service--placement placement-workspace">
@@ -240,9 +259,9 @@ function PlacementContent({ academic }) {
             })[tab] || []), ...rows.map(row => tab === 'offers' ? row.offerStatus : row.status).filter(Boolean)])]} onChange={value => changeFilter('status', value)} />
             {tab === 'offers' && <FilterSelect name="Placement Status" value={filters.placementStatus} options={[...new Set(['Selected', 'Joined', 'On Hold', 'Rejected', ...rows.map(row => row.placementStatus).filter(Boolean)])]} onChange={value => changeFilter('placementStatus', value)} />}
           </>}
-          actions={canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={viewTitle} filename={`placements-${tab}`} />} />
+          actions={<>{tab === 'applications' && canEdit && selectedAppIds.length > 0 && <button type="button" className="placement-primary" disabled={state.saving} onClick={bulkShortlist}><FiCheck aria-hidden="true" /> Shortlist Selected ({selectedAppIds.length})</button>}{canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={viewTitle} filename={`placements-${tab}`} />}</>} />
         {ready(tab) && visible.length > 0 && <div className="placement-table-scroll campus-service-scroll" role="region" aria-label={`${viewTitle} table`} tabIndex={0}><table className="placement-table campus-service-table">
-          <thead><tr>{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
+          <thead><tr>{tab === 'applications' && canEdit && <th scope="col"><input type="checkbox" aria-label="Select all shortlistable applications" checked={shortlistableIds.length > 0 && shortlistableIds.every(id => selectedAppIds.includes(id))} onChange={() => setSelectedAppIds(current => shortlistableIds.every(id => current.includes(id)) ? current.filter(id => !shortlistableIds.includes(id)) : [...new Set([...current, ...shortlistableIds])])} /></th>}{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
           <tbody>{ready(tab) && visible.map(row => {
             const activeRulesCount = tab === 'drives' ? data.rules.filter(rule => String(rule.driveId) === String(row.id) && rule.status !== 0 && rule.status !== false).length : 0
             const driveReadyNote = tab === 'drives'
@@ -251,7 +270,9 @@ function PlacementContent({ academic }) {
                 : status(row.driveStatus) === 'PUBLISHED' ? 'Open registration next' : ''
               : ''
             const rowActions = actionsFor(row)
+            const canBulkShortlist = tab === 'applications' && canEdit && ['APPLIED', 'UNDER_REVIEW'].includes(status(row.applicationStatus))
             return <tr key={row.id}>
+            {tab === 'applications' && canEdit && <td>{canBulkShortlist ? <input type="checkbox" aria-label={`Select ${row.studentName || row.id}`} checked={selectedAppIds.includes(String(row.id))} onChange={() => toggleAppId(String(row.id))} /> : null}</td>}
             {headings[tab].map(([key]) => <td key={key}>{
               key === 'title' ? <><strong>{row.title}</strong>{row.role && row.role !== row.title && <small>{row.role}</small>}</>
               : ['name', 'studentName'].includes(key) ? <strong>{clean(row[key])}</strong>

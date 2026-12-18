@@ -1,6 +1,9 @@
 using BTech.DTOs;
+using BTech.Services;
 using BTech.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.ComponentModel.DataAnnotations;
 
 namespace BTech.Controllers
 {
@@ -9,11 +12,14 @@ namespace BTech.Controllers
     public class CollegeSettingsController : ControllerBase
     {
         private readonly ICollegeSettingsService _service;
+        private readonly IEmailService _emailService;
 
         public CollegeSettingsController(
-            ICollegeSettingsService service)
+            ICollegeSettingsService service,
+            IEmailService emailService)
         {
             _service = service;
+            _emailService = emailService;
         }
 
         // =========================================================
@@ -171,6 +177,32 @@ namespace BTech.Controllers
                     success = false,
                     message = ex.Message
                 });
+            }
+        }
+
+        public sealed class TestEmailRequest
+        {
+            [Required, EmailAddress]
+            public string RecipientEmail { get; set; } = string.Empty;
+            public string? SenderName { get; set; }
+        }
+
+        [Authorize(Roles = "SUPER_ADMIN,COLLEGE_ADMIN,PRINCIPAL")]
+        [HttpPost("test-email")]
+        public async Task<IActionResult> SendTestEmail([FromBody] TestEmailRequest request)
+        {
+            try
+            {
+                var sender = string.IsNullOrWhiteSpace(request.SenderName) ? "Academic Office" : request.SenderName.Trim();
+                await _emailService.SendEmailAsync(
+                    request.RecipientEmail.Trim(),
+                    $"{sender} - Test Notification",
+                    $"This is a test notification email from {sender} confirming that SMTP email delivery is configured and working.");
+                return Ok(new { success = true, message = $"Test email sent to {request.RecipientEmail.Trim()}." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = $"Failed to send test email: {ex.Message}" });
             }
         }
     }
