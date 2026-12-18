@@ -26,7 +26,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://robertson-harder-enhanced-holes.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://optimize-dust-temporarily-zoo.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -259,7 +259,6 @@ export const API_ENDPOINTS = Object.freeze({
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
     payslips: endpoint('/api/v1/faculty-payroll/payslips'),
-    payslipPdf: id => endpoint(`/api/v1/faculty-payroll/${id}/payslip/pdf`),
     mySummary: endpoint('/api/v1/faculty-payroll/my-summary'),
     process: id => endpoint('/api/v1/faculty-payroll/' + id + '/process'),
     confirmPayment: id => endpoint('/api/v1/faculty-payroll/' + id + '/confirm-payment'),
@@ -2335,7 +2334,6 @@ export const facultyPayrollApi = {
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
   getPayslips: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.payslips, params))),
-  downloadPayslip: async id => blobRequest(API_ENDPOINTS.facultyPayroll.payslipPdf(requiredId(id, 'Payroll ID'))),
   getMySummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.mySummary, params))),
   approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
   confirmPayment: async (id, revisionNo, paymentReference) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPayment(requiredId(id, 'Payroll ID')), 'POST', { revisionNo, paymentReference })),

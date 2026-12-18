@@ -1,4 +1,5 @@
 .acct-workspace{display:grid;gap:16px;min-width:0;color:var(--text-primary)}
+.acct-workspace .acct-field input::placeholder,.acct-workspace .acct-search input::placeholder{color:var(--text-muted);opacity:.82}
 .acct-demo-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 12px;border:1px solid color-mix(in srgb,#0f9d91 28%,var(--border));border-radius:10px;background:color-mix(in srgb,#0f9d91 7%,var(--surface));font-size:11px}
 .acct-demo-banner>span:first-child{display:inline-flex;align-items:center;gap:6px;color:#008f83;font-weight:800;letter-spacing:.07em}
 .acct-demo-banner p{margin:0;color:var(--text-secondary);flex:1;min-width:220px}
