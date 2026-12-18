@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FiAlertTriangle, FiArrowRight, FiBookOpen, FiCalendar, FiCheckCircle, FiClock, FiLayers, FiUsers } from 'react-icons/fi'
+import { FiAlertTriangle, FiArrowRight, FiBell, FiBookOpen, FiCalendar, FiCheckCircle, FiClock, FiLayers, FiUsers } from 'react-icons/fi'
 import FacultyPortalLayout from '../../components/FacultyPortalLayout.jsx'
 import { getAuthStorage } from '../../../../auth/auth.js'
+import { announcementsApi } from '../../../../api/apiEndpoints.js'
 import campusHero from '../../../../assets/college-campus-hero.png'
 import FacultyCardSkeleton from '../../components/FacultyCardSkeleton.jsx'
 import FacultyEmptyState from '../../components/FacultyEmptyState.jsx'
@@ -16,6 +17,46 @@ const metrics = [
   { key: 'assignedSections', label: 'Assigned Sections', description: 'Classroom responsibilities', path: 'subjects', Icon: FiLayers },
   { key: 'todaysClasses', label: "Today's Classes", description: 'On your teaching schedule', path: 'timetable', Icon: FiCalendar },
 ]
+
+function RecentAnnouncementsPanel() {
+  const [announcements, setAnnouncements] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    announcementsApi.list({ page: 1, pageSize: 200 })
+      .then(rows => {
+        if (!active) return
+        const recent = (Array.isArray(rows) ? rows : []).sort((left, right) => {
+          const date = row => new Date(row.publishedOn || row.publishedAt || row.createdAt || row.holidayDate || 0).getTime() || 0
+          return date(right) - date(left)
+        })
+        setAnnouncements(recent.slice(0, 5))
+      })
+      .catch(reason => { if (active) setError(reason?.message || 'Unable to load recent announcements.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  const publishedDate = row => {
+    const value = row.publishedOn || row.publishedAt || row.createdAt || row.holidayDate
+    if (!value) return 'Date unavailable'
+    const date = new Date(value)
+    return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date) : String(value)
+  }
+
+  return <section className="faculty-dashboard-panel">
+    <header><div><p className="faculty-dashboard-eyebrow">CAMPUS UPDATES</p><h2>Recent announcements</h2></div><Link to="/faculty-portal/announcements">All announcements <FiArrowRight aria-hidden="true" /></Link></header>
+    {loading ? <p role="status">Loading announcements…</p> : error ? <p role="alert">{error}</p> : announcements.length ? <ul>
+      {announcements.map((row, index) => <li key={row.announcementId ?? row.id ?? `${row.title}-${index}`}>
+        <span className="faculty-dashboard-alert-icon"><FiBell aria-hidden="true" /></span>
+        <span><strong>{row.title || row.announcementTitle || 'Untitled announcement'}</strong><small>{[row.categoryName || row.category, publishedDate(row)].filter(Boolean).join(' · ')}</small></span>
+        {!row.isRead && <b>New</b>}
+      </li>)}
+    </ul> : <FacultyEmptyState title="No announcements available" description="Published announcements for teaching faculty will appear here." />}
+  </section>
+}
 
 function DashboardContent({ snapshot, facultyName }) {
   const kpis = snapshot.kpis
@@ -101,15 +142,7 @@ function DashboardContent({ snapshot, facultyName }) {
           </li>)}
         </ul> : <FacultyEmptyState title="All caught up" description="There are no pending teaching actions." />}
       </section>
-      <section className="faculty-dashboard-panel faculty-dashboard-upcoming-classes">
-        <header><div><p className="faculty-dashboard-eyebrow">NEXT CLASSES</p><h2>Upcoming timetable</h2></div><Link to="/faculty-portal/timetable">Full timetable <FiArrowRight aria-hidden="true" /></Link></header>
-        {snapshot.upcomingClasses.length ? <ul>
-          {snapshot.upcomingClasses.map(row => <li key={row.id}>
-            <span className="faculty-dashboard-alert-icon"><FiCalendar aria-hidden="true" /></span>
-            <span><strong>{row.subjectName}</strong><small>{[row.date, row.time, row.sectionName, row.room].filter(Boolean).join(' · ')}</small></span>
-          </li>)}
-        </ul> : <FacultyEmptyState title="No upcoming classes" description="Scheduled classes from your timetable will appear here." />}
-      </section>
+      <RecentAnnouncementsPanel />
     </div>
   </div>
 }

@@ -10,6 +10,7 @@ vi.mock('../context/AcademicContext', () => ({ useAcademic: () => ({ selectedCol
 vi.mock('../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: () => fixture.edit }) }))
 vi.mock('../hooks/useCollegeState', async () => { const { useState } = await import('react'); return { default: useState } })
 vi.mock('../components/ExportMenu', () => ({ default: () => <button>Export</button> }))
+vi.mock('../services/accessGovernanceService.js', () => ({ accessGovernance: { bootstrap: vi.fn(async () => ({ designations: [{ title: 'Laboratory Technician', category: 'Non-Teaching', status: 'Active' }] })) } }))
 vi.mock('../services/facultyService', async original => ({ ...await original(), default: { list: vi.fn(), getSubjectAllocations: vi.fn(async () => []), getById: vi.fn(), getProfile: vi.fn(async () => null), getWorkload: vi.fn(async () => null), getDocuments: vi.fn(async () => []), getStatusHistory: vi.fn(async () => []), create: vi.fn(), update: vi.fn(), createProfile: vi.fn(), updateProfile: vi.fn(), uploadProfilePhoto: vi.fn() } }))
 vi.mock('../api/apiEndpoints', async original => ({ ...await original(),
   academicYearApi: { getAll: vi.fn(async () => [{ academicYearId: 2, collegeId: 7, academicYearName: '2026-2027' }]) },
@@ -151,6 +152,47 @@ test('non-teaching form uses its own staff fields and excludes teaching-only exp
   expect(dialog.getByLabelText(/Industry Experience/)).toBeTruthy()
 })
 
+test('Non-Teaching Laboratory registration completes the five-step flow and appears in the directory', async () => {
+  departmentApi.getAll.mockResolvedValueOnce([
+    { departmentId: 12, collegeId: 7, departmentName: 'Laboratory', status: 1, departmentType: 'NON_COURSE', unitType: 'SUPPORT' },
+  ])
+  facultyService.create.mockResolvedValueOnce({ id: '77', facultyId: '77', fullName: 'Lab Technician', collegeId: 7, departmentId: 12, employeeCategory: 'Non-Teaching', email: 'lab@example.edu', mobile: '9876543210' })
+  facultyService.createProfile.mockResolvedValueOnce({})
+
+  mount('/faculty/new?category=Non-Teaching')
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add Non-Teaching Staff' }))
+  const select = async label => {
+    fireEvent.click(dialog.getByRole('button', { name: label }))
+    fireEvent.click(await screen.findByRole('option', { name: label === 'Gender' ? 'Female' : label === 'Department' ? 'Laboratory' : label === 'Designation' ? 'Laboratory Technician' : 'Permanent' }))
+  }
+
+  fireEvent.change(dialog.getByLabelText(/^Staff Full Name/), { target: { value: 'Lab Technician' } })
+  await select('Gender')
+  fireEvent.change(dialog.getByLabelText(/^Date of Birth/), { target: { value: '1995-04-12' } })
+  fireEvent.change(dialog.getByLabelText(/^Mobile Number/), { target: { value: '9876543210' } })
+  fireEvent.change(dialog.getByLabelText(/^Email/), { target: { value: 'lab@example.edu' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Next' }))
+
+  await select('Department')
+  await select('Designation')
+  await select('Employment Type')
+  fireEvent.change(dialog.getByLabelText(/^Date of Joining/), { target: { value: '2024-06-01' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Next' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Skip for Now' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Skip for Now' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Skip Documents & Save' }))
+
+  expect(facultyService.create).toHaveBeenCalled()
+  await screen.findByRole('button', { name: 'View details for Lab Technician' })
+  expect(facultyService.create).toHaveBeenCalledWith(expect.objectContaining({
+    employeeCategory: 'Non-Teaching', departmentId: '12', fullName: 'Lab Technician',
+    email: 'lab@example.edu', mobile: '9876543210',
+  }), 7)
+  expect(facultyService.createProfile).toHaveBeenCalledWith('77', expect.objectContaining({
+    dob: '1995-04-12', gender: 'Female',
+  }))
+})
+
 test.each([
   ['Non-Teaching', 'Add Non-Teaching Staff', ['Library']],
   ['Teaching', 'Add Teaching Faculty', ['Engineering', 'Legacy Department']],
@@ -158,6 +200,7 @@ test.each([
   departmentApi.getAll.mockResolvedValueOnce([
     { departmentId: 2, collegeId: 7, departmentName: 'Engineering', status: 1, departmentType: 'COURSE' },
     { departmentId: 3, collegeId: 7, departmentName: 'Library', status: 1, departmentType: 'NON_COURSE' },
+    { departmentId: 7, collegeId: 7, departmentName: 'Laboratory', status: 1, departmentType: 'NON_COURSE', unitType: 'SUPPORT' },
     { departmentId: 4, collegeId: 7, departmentName: 'Closed Office', status: 0, departmentType: 'NON_COURSE' },
     { departmentId: 5, collegeId: 7, departmentName: 'Legacy Department', status: 1 },
     { departmentId: 6, collegeId: 7, departmentName: 'Closed Course Department', status: 0, departmentType: 'COURSE' },
@@ -167,7 +210,7 @@ test.each([
   fireEvent.click(dialog.getByRole('button', { name: /Employment/ }))
   fireEvent.click(dialog.getByRole('button', { name: 'Department' }))
   const options = within(await screen.findByRole('listbox', { name: 'Department' })).getAllByRole('option')
-  expect(options.map(option => option.textContent)).toEqual(expected)
+  expect(options.map(option => option.textContent)).toEqual(category === 'Non-Teaching' ? ['Library', 'Laboratory'] : expected)
 })
 
 test('edit faculty email validation shows the inline error and clears it for valid input', async () => {

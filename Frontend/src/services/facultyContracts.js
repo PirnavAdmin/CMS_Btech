@@ -7,7 +7,17 @@ export const facultySaveErrorMessage = error => {
     FACULTY_UNIQUE_CONFLICT: 'A faculty code, email or mobile is already in use. Check the existing faculty record.',
   }
   if (messages[error?.code]) return messages[error.code]
-  if (Number(error?.status) >= 500) return 'The faculty service could not complete the save. Check the faculty directory before retrying. If the record is absent, contact your administrator.'
+  if (Number(error?.status) >= 500) {
+    // The API exception middleware returns a safe, user-facing message for
+    // server failures. Preserve it here (the generic request handler keeps it
+    // separately from `message` to avoid exposing arbitrary server responses).
+    const backendMessage = String(error?.backendMessage || '').trim()
+    const safeBackendMessage = backendMessage && !/(?:sql|mysql|exception|stack trace| at [\w.]+\()/i.test(backendMessage)
+      ? backendMessage
+      : 'The faculty service could not complete the save.'
+    const correlation = error?.correlationId ? ` Reference: ${error.correlationId}.` : ''
+    return `${safeBackendMessage} Check the faculty directory before retrying. If the record is absent, contact your administrator.${correlation}`
+  }
   if (Number(error?.status) === 403) return 'Your account does not have permission to save faculty for this college.'
   if (Number(error?.status) === 409) return 'The email, mobile or faculty reference is already in use. Check the existing faculty record.'
   return error?.message || 'Faculty could not be saved. Please try again.'

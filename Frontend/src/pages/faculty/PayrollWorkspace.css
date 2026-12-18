@@ -8,8 +8,9 @@
 
 .payroll-navigation {
   display: flex;
-  gap: 4px;
-  padding: 5px 12px 0;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 5px 10px 0;
   border-bottom: 1px solid var(--border);
   border-radius: 14px 14px 0 0;
   background: var(--surface-soft);
@@ -20,16 +21,16 @@
 .payroll-navigation button {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: none;
-  min-height: 38px;
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 6px 9px;
   border: 1px solid transparent;
   border-radius: 8px 8px 0 0;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: .875rem;
+  font-size: .8rem;
   font-weight: 650;
   white-space: nowrap;
   cursor: pointer;

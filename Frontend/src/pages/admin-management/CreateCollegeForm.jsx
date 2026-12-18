@@ -63,7 +63,7 @@ const roleIdentifier = lookups => {
   const role = collegeAdminRoleFromLookups(lookups)
   return role?.roleId ?? role?.id
 }
-const permissionDefaults = () => Object.fromEntries(SYSTEM_MODULES.map(module => [module.id, {
+const permissionDefaults = () => Object.fromEntries(SYSTEM_MODULES.map(module => [module.id, module.defaultEnabled === false ? {} : {
   view: true,
   create: true,
   edit: true,
@@ -236,7 +236,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
 
   const applyPermissionPreset = preset => {
     setIncludeFutureModules(preset === 'full')
-    setPermissionGrants(Object.fromEntries(SYSTEM_MODULES.map(module => [module.id, {
+    setPermissionGrants(Object.fromEntries(SYSTEM_MODULES.map(module => [module.id, preset === 'recommended' && module.defaultEnabled === false ? {} : {
       view: preset !== 'clear',
       create: preset === 'full' || preset === 'recommended',
       edit: preset === 'full' || preset === 'recommended',
