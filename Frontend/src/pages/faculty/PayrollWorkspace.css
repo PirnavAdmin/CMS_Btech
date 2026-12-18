@@ -643,3 +643,8 @@
   font-size: 0.72rem;
   color: #4b5563;
 }
+
+.payroll-navigation {
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
+}
