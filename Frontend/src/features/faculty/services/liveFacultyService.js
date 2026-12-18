@@ -166,9 +166,32 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
     downloadAssignmentFile: (id, fileId) => blobRequest(urlFor(`assignments/${id}/files/${fileId}/download`)),
     async getExams() {
       const [exams, schedule] = await Promise.all([read('exams'), read('exam-schedules')])
+      const examRows = list(exams).map(row => ({ ...row,
+        id: row.examId ?? row.id,
+        name: row.examName ?? row.name,
+        type: row.examTypeName ?? row.examType ?? row.type,
+        startDate: row.startDate ?? row.examDate,
+        endDate: row.endDate ?? row.examDate,
+        academicYear: row.academicYear ?? row.academicYearName,
+        semester: row.semester ?? row.semesterName ?? row.semesterNumber,
+        branch: row.branchName ?? row.branch,
+        section: row.sectionName ?? row.section,
+        status: row.status ?? row.statusName ?? (row.statusValue === 1 ? 'Active' : row.statusValue === 0 ? 'Inactive' : undefined),
+      }))
       return {
-        exams: byId(list(exams).map(row => ({ ...row, id: row.examId, name: row.examName }))),
-        schedule: list(schedule).map(row => ({ ...row, time: [row.startTime, row.endTime].filter(Boolean).join(' – ') })),
+        exams: byId(examRows),
+        schedule: list(schedule).map(row => ({ ...row,
+          id: row.examScheduleId ?? row.exam_schedule_id ?? row.id,
+          subjectCode: row.subjectCode ?? row.subject_code,
+          subjectName: row.subjectName ?? row.subject_name,
+          date: row.date ?? row.examDate ?? row.scheduledDate,
+          time: row.time || [row.startTime ?? row.start_time, row.endTime ?? row.end_time].filter(Boolean).join(' – '),
+          semester: row.semester ?? row.semesterName ?? row.semesterNumber,
+          room: row.room ?? row.roomName ?? row.classroomName ?? row.classroom_name ?? row.allocatedRooms,
+          invigilator: row.invigilator ?? row.invigilatorName ?? row.invigilators,
+          branch: row.branchName ?? row.branch,
+          section: row.sectionName ?? row.section,
+        })),
       }
     },
     async getElectives() {

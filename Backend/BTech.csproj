@@ -4,6 +4,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <DefaultExcludesInProjectFolder>$(DefaultExcludesInProjectFolder);build-check-*\**;build-check-*</DefaultExcludesInProjectFolder>
     <UserSecretsId>BTech-CMS-Backend-2026</UserSecretsId>
   </PropertyGroup>
 
