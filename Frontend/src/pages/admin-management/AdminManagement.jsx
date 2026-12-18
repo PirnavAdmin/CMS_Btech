@@ -2098,6 +2098,7 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
   const [searchTerm, setSearchTerm] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const statusFilterRef = useRef(null)
   const [collegeDraft, setCollegeDraft] = useState(readNewCollegeDraft)
   const [collegeForm, setCollegeForm] = useState(null)
 
@@ -2269,6 +2270,7 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
     (!statusFilter || college.status === statusFilter)
   )
   const availableCollegeTypes = [...new Set(colleges.map((college) => college.type).filter(Boolean))]
+  const activeCollegeFilters = [typeFilter, statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean)
   const visibleCollegeDraft = collegeDraft
 
   // Calculate pagination details
@@ -2676,45 +2678,56 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                   {canCreateCollege && <button type="button" className="erp-btn erp-btn--primary" onClick={openAdd}><Plus aria-hidden="true" /> Add Organization</button>}
                 </div>
               </header>
-              <div className="college-config-search-row">
-                <label className="college-config-search"><FiSearch aria-hidden="true" /><input type="search" placeholder="Search by organization name or code…" value={searchTerm} onChange={handleSearchChange} aria-label="Search organizations" /></label>
-                <div className="college-config-toolbar-actions">
-                  <ExportMenu
-                    rows={filteredColleges}
-                    columns={collegeColumns}
-                    title="Organizations"
-                    filename="organizations"
-                    loading={isCollegesLoading || Boolean(collegeError)}
-                    reportType="Excel"
-                    onDownload={filteredColleges.length ? exportToXlsx : undefined}
-                    includeCsv
-                    printLandscape
-                  />
-                  <FilterPanelImports_default
-                    className="college-config-toolbar-filter"
-                    dismissOnOutside
-                    active={Boolean(typeFilter || statusFilter)}
-                    onClear={() => { setTypeFilter(''); setStatusFilter(''); setCurrentPage(1) }}
-                    hideClear
-                    search={null}
-                    filters={<div className="college-config-toolbar">
-                      <ProjectSelect aria-label="Filter organizations by type" value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setCurrentPage(1) }}>
-                        <option value="">All organization types</option>
+              <FilterPanelImports_default
+                className="college-config-toolbar-filter"
+                dismissOnOutside
+                activeCount={activeCollegeFilters.length}
+                search={<label className="college-config-search"><FiSearch aria-hidden="true" /><input type="search" placeholder="Search by organization name or code…" value={searchTerm} onChange={handleSearchChange} aria-label="Search organizations" /></label>}
+                renderActions={filterToggle => (
+                  <div className="college-config-toolbar-actions">
+                    <ExportMenu
+                      rows={filteredColleges}
+                      columns={collegeColumns}
+                      title="Organizations"
+                      filename="organizations"
+                      loading={isCollegesLoading || Boolean(collegeError)}
+                      reportType="Excel"
+                      onDownload={filteredColleges.length ? exportToXlsx : undefined}
+                      includeCsv
+                      printLandscape
+                    />
+                    {filterToggle}
+                  </div>
+                )}
+                filters={<div className="college-config-filter-panel">
+                  <div className="college-config-filter-fields">
+                    <div className="college-config-filter-field">
+                      <label htmlFor="organization-type-filter">Organization type</label>
+                      <ProjectSelect id="organization-type-filter" aria-label="Organization type" value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setCurrentPage(1) }}>
+                        <option value="">All types</option>
                         {availableCollegeTypes.map(type => <option key={type}>{type}</option>)}
                       </ProjectSelect>
-                      <div className="college-config-filter-tabs" role="group" aria-label="Organization status">
-                        {[['', 'All'], ['active', 'Active'], ['inactive', 'Inactive']].map(([value, label]) => (
-                          <button key={label} type="button" aria-pressed={statusFilter === value} onClick={() => { setStatusFilter(value); setCurrentPage(1) }}>{label}</button>
-                        ))}
-                      </div>
-                      {(typeFilter || statusFilter) && <span className="college-config-filter-summary" role="status">
-                        Applied: {[typeFilter, statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean).join(' · ')}
-                      </span>}
-                      {(typeFilter || statusFilter) && <button type="button" className="filter-disclosure__clear-btn" onClick={() => { setTypeFilter(''); setStatusFilter(''); setCurrentPage(1) }}><FiRotateCcw aria-hidden="true" /> Clear Filters</button>}
-                    </div>}
-                  />
-                </div>
-              </div>
+                    </div>
+                    <div className="college-config-filter-field">
+                      <label htmlFor="organization-status-filter">Status</label>
+                      <ProjectSelect id="organization-status-filter" ref={statusFilterRef} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setCurrentPage(1) }}>
+                        <option value="">All</option>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                      </ProjectSelect>
+                    </div>
+                  </div>
+                  {activeCollegeFilters.length > 0 && <div className="college-config-filter-footer">
+                    <span className="college-config-filter-summary" role="status">Applied: {activeCollegeFilters.join(' · ')}</span>
+                    <button type="button" className="filter-disclosure__clear-btn" onClick={() => {
+                      setTypeFilter('')
+                      setStatusFilter('')
+                      setCurrentPage(1)
+                      statusFilterRef.current?.focus()
+                    }}><FiRotateCcw aria-hidden="true" /> Clear Filters</button>
+                  </div>}
+                </div>}
+              />
             {isCollegesLoading ? (
               <div className="cm-empty">
                 <p>Loading organizations...</p>
@@ -2739,7 +2752,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                   { key:'code', label:'Organization Code', className:'college-col-code', render:college => <code className="college-config-truncate" title={college.code}>{college.code}</code> },
                   { key:'contact', label:'Contact', className:'college-col-contact', render:college => <div><span className="college-config-truncate" title={college.contact}>{college.contact || '—'}</span><small className="college-config-email college-config-truncate" title={college.email}>{college.email || '—'}</small></div> },
                   { key:'status', label:'Status', className:'college-col-status', render:college => <StatusBadge value={college.status === 'active' ? 'Active' : 'Inactive'} /> },
-                  completionColumn,
                 ]} rowActions={college => (
                   <div className="college-config-row-actions">
                     <button type="button" className="table-action-btn" title={`View ${college.name}`} aria-label={`View ${college.name}`} onClick={() => openDetails(college)}><FiEye /></button>

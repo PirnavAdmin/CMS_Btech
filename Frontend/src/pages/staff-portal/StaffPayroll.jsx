@@ -23,7 +23,7 @@ const formatDate = value => {
 }
 const formatMoney = value => value == null || value === '' ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value))
 function errorText(error) {
-  if (error?.status === 404) return 'The connected payroll API does not have the employee payroll endpoint yet. Deploy or restart the updated backend and apply the payroll migration.'
+  if (error?.status === 404) return error?.message || 'This payroll record was not found for your staff account. Refresh the list and try again.'
   return error?.message || 'Payroll information could not be loaded. Please try again later.'
 }
 
@@ -211,7 +211,7 @@ export default function StaffPayroll({ employee }) {
   const currentYearBackendOutdated = /employee payroll endpoint|payroll migration/i.test(currentYearError)
   const integrationStatus = loadingYears[currentYear] ? 'Checking payroll API'
       : currentYearError ? currentYearRows.length ? 'Partially connected' : currentYearRestricted ? 'Access restricted' : currentYearBackendOutdated ? 'Backend update required' : 'API unavailable'
-        : currentYearChecked ? 'Payroll API connected' : 'API not checked'
+        : currentYearChecked ? currentYearRows.length ? 'Payroll API connected' : 'API connected · no payroll records returned' : 'API not checked'
   const integrationTone = loadingYears[currentYear] ? 'loading' : currentYearError ? currentYearRows.length ? 'partial' : currentYearRestricted ? 'restricted' : 'error' : currentYearChecked ? 'connected' : 'idle'
   const currentMonthRecord = summaryData?.currentMonthSalary || currentYearRows.find(row => String(row.payrollMonth) === currentMonth)
   const lastPaidRecord = summaryData?.lastPaidSalary || currentYearRows.find(row => String(row.status).toLowerCase() === 'paid')
