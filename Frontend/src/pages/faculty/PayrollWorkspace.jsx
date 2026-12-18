@@ -1,6 +1,5 @@
-import { FiAlertCircle, FiCheck, FiCreditCard, FiFileText, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiUsers } from 'react-icons/fi'
+import { FiAlertCircle, FiCheck, FiCreditCard, FiDownload, FiFileText, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiUsers } from 'react-icons/fi'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
@@ -25,13 +24,7 @@ const amount = value => value == null || value === '' || !Number.isFinite(Number
 const display = value => value == null || value === '' ? 'Unavailable' : String(value)
 const monthNow = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}` }
 const statusKey = row => String(row?.status ?? '').trim().toLowerCase()
-export function payslipReleased(row, now = new Date()) {
-  if (statusKey(row) !== 'paid') return false
-  const value = row.payDate ?? row.paymentDate ?? row.paidAt
-  if (!value) return false
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? new Date(String(value) + 'T00:00:00') : new Date(value)
-  return Number.isFinite(date.getTime()) && date <= now
-}
+export function payslipReleased(row) { return statusKey(row) === 'paid' }
 const tabs = [
   { label: 'Salary Records', icon: FiUsers },
   { label: 'Payroll Processing', icon: FiCreditCard },
@@ -244,7 +237,6 @@ function PayrollDetailsDialog({ record, month, onClose }) {
 
 export default function PayrollWorkspace() {
   const { selectedCollegeId, scopeRecords, activeDepartments = [] } = useAcademic(), { canAction } = useScreenAccess()
-  const navigate = useNavigate()
   const [tab,setTab] = useState('Salary Records'), [month,setMonth] = useState(monthNow)
   const [records,setRecords] = useState([]), [loading,setLoading] = useState(false), [error,setError] = useState('')
   const [loadedScope, setLoadedScope] = useState('')
@@ -276,7 +268,10 @@ export default function PayrollWorkspace() {
     setLoadedScope(scope); setError(''); setApprovalError(''); setRecords([]); setMembers([]); setSelected(null); setPayment(null); setLoading(true)
     try {
       if (!selectedCollegeId) return
-      const fetchRows = tab === 'Salary Records' ? facultyPayrollApi.getSalaryRecords : tab === 'Payslips' ? facultyPayrollApi.getPayslips : facultyPayrollApi.getAll
+      // The legacy PAYSLIPS stored-procedure view also applies a pay-date release rule.
+      // Paid is the release authority now, so read the tenant-scoped payroll directory
+      // and apply the paid-only filter in the existing screen contract.
+      const fetchRows = tab === 'Salary Records' ? facultyPayrollApi.getSalaryRecords : facultyPayrollApi.getAll
       const [rows,faculty] = await Promise.all([fetchRows({month,collegeId:selectedCollegeId}), facultyService.list()])
       // Payroll feeds omit college IDs. Associate only by actual faculty identity/code.
       const scopedMembers = scopeRecords(faculty)
@@ -391,7 +386,7 @@ export default function PayrollWorkspace() {
       if (version !== generation.current) return
       if (statusKey(approved) !== 'processed') throw new Error('The server could not confirm approval. Refresh payroll to check the current status.')
       showSuccess('Payroll approved.')
-      navigate('/faculty')
+      await load()
     } catch (failure) {
       if (version === generation.current) setApprovalError(failure.message || 'Payroll approval failed.')
     } finally {
@@ -448,6 +443,22 @@ export default function PayrollWorkspace() {
     ...[['grossSalary', 'Gross salary'], ['deductions', 'Deductions'], ['netSalary', 'Net salary']]
       .map(([key, label]) => ({ label, value: row => row[key] ?? 'Unavailable' })),
   ]
+  const downloadPayslip = async row => {
+    if (!row.payrollRecordId) return
+    try {
+      const response = await facultyPayrollApi.downloadPayslip(row.payrollRecordId)
+      const blob = new Blob([response instanceof Blob ? response : response?.blob instanceof Blob ? response.blob : response], { type: 'application/pdf' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `payslip-${row.employeeId || row.payrollRecordId}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (failure) { setApprovalError(failure.message || 'Payslip download failed.') }
+  }
+
   return <DashboardLayout><main className="faculty-payroll">
     <PageHeader title="Faculty Payroll" compactSummary={summary} />
     <section className="payroll-directory" aria-labelledby="payroll-directory-title">
@@ -469,6 +480,9 @@ export default function PayrollWorkspace() {
           <ExportMenu rows={ready ? rows : noRecords} columns={exportColumns} screen="faculty-payroll" filename={`faculty-payroll-${month}`} title={`Faculty payroll ${month}`} scope="Filtered college records" loading={directoryLoading} />
           {isSalary && canCreate && selectedCollegeId && <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={openSalary}>
             <FiPlus aria-hidden="true" /> Add Salary Record
+          </button>}
+          {isPayslips && canCreate && selectedCollegeId && <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setTab('Salary Records'); openSalary() }}>
+            <FiPlus aria-hidden="true" /> Create Payslip Manually
           </button>}
         </div>
       </header>
@@ -537,6 +551,7 @@ export default function PayrollWorkspace() {
                 <td><StatusBadge value={display(row.status)} tone={row.status ? undefined : 'unknown'} /></td>
                 <td className="payroll-actions-column"><div className="payroll-table-actions">
                   <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
+                  {isPayslips && statusKey(row) === 'paid' && <button type="button" className="erp-btn erp-btn--primary" onClick={() => downloadPayslip(row)}><FiDownload aria-hidden="true" /> Download payslip</button>}
                   {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
                     <FiCheck aria-hidden="true" /> {approvingId === row.payrollRecordId ? 'Approving…' : 'Approve'}
                   </button>}

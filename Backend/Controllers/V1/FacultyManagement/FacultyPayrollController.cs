@@ -13,7 +13,8 @@ public sealed class FacultyPayrollController : ControllerBase
 {
     private readonly IConfiguration _config;
     private readonly ILogger<FacultyPayrollController> _log;
-    public FacultyPayrollController(IConfiguration config,ILogger<FacultyPayrollController> log){_config=config;_log=log;}
+    private readonly IEmailService _emailService;
+    public FacultyPayrollController(IConfiguration config,ILogger<FacultyPayrollController> log,IEmailService emailService){_config=config;_log=log;_emailService=emailService;}
     private MySqlConnection Db()=>new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
     private bool Admin()=>new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x));
     private long? College(long? id=null)=>CollegeDataScope.Resolve(HttpContext,id);
@@ -127,6 +128,21 @@ public sealed class FacultyPayrollController : ControllerBase
         try{var row=(await Read(null,"DETAIL",payrollId)).FirstOrDefault();return row is null?NotFound(new{success=false,message="Payroll record not found."}):Ok(new{success=true,message="Payroll record retrieved successfully.",data=row});}
         catch(MySqlException ex){return Error(ex);}
     }
+
+    [HttpGet("{payrollId:long}/payslip/pdf")]
+    public async Task<IActionResult> PayslipPdf(long payrollId)
+    {
+        if (payrollId <= 0) return BadRequest(new { success = false, message = "Invalid payroll ID." });
+        try
+        {
+            var row = (await Read(null, "DETAIL", payrollId)).FirstOrDefault();
+            if (row is null) return NotFound(new { success = false, message = "Payroll record not found." });
+            if (!string.Equals(Convert.ToString(row.status), "PAID", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { success = false, message = "Payslip is available only after payment confirmation." });
+            return File(BTech.Services.FacultyPayslipPdf.Create(row), "application/pdf", $"payslip-{payrollId}.pdf");
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
     [HttpPost("salary-records")] public Task<IActionResult> CreateSalary([FromBody]PayrollSalaryRequest request)=>Save(null,request);
     [HttpPut("{payrollId:long}/salary")] public Task<IActionResult> UpdateSalary(long payrollId,[FromBody]PayrollSalaryRequest request)=>Save(payrollId,request);
     private async Task<IActionResult> Save(long? id,PayrollSalaryRequest request)
@@ -167,10 +183,25 @@ public sealed class FacultyPayrollController : ControllerBase
             await using var c=Db();await c.OpenAsync();
             await c.QuerySingleAsync("sp_payroll_transition",new{p_id=id,p_college=college,p_actor=CollegeDataScope.Actor(HttpContext),p_action=action,p_reason=reason,p_reference=reference?.Trim(),p_revision=revision},commandType:CommandType.StoredProcedure);
             var row=(await Read(null,"DETAIL",id)).First();
+            if (action == "PAY") await SendPayslipEmailAsync(row);
             _log.LogInformation("Payroll {Action} id={PayrollId} college={CollegeId} correlation={CorrelationId}",action,id,college,HttpContext.TraceIdentifier);
             return Ok(new{success=true,message="Payroll status updated successfully.",data=row});
         }
         catch(MySqlException ex){return Error(ex);}
+    }
+
+    private async Task SendPayslipEmailAsync(dynamic row)
+    {
+        try
+        {
+            var email = Convert.ToString(row.email ?? row.facultyEmail ?? row.employeeEmail);
+            if (string.IsNullOrWhiteSpace(email)) return;
+            var name = Convert.ToString(row.fullName) ?? "Faculty member";
+            var month = Convert.ToString(row.payrollMonth) ?? "the payroll period";
+            var net = Convert.ToString(row.netSalary) ?? "-";
+            await _emailService.SendEmailAsync(email, $"Faculty payslip - {month}", $"<p>Dear {System.Net.WebUtility.HtmlEncode(name)},</p><p>Your salary payment for <strong>{System.Net.WebUtility.HtmlEncode(month)}</strong> has been confirmed.</p><p><strong>Net salary:</strong> {System.Net.WebUtility.HtmlEncode(net)}</p><p>Your payslip is now available in the Faculty Payroll portal.</p>");
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Payslip email delivery failed. CorrelationId={CorrelationId}", HttpContext.TraceIdentifier); }
     }
     [HttpGet("export")]
     public async Task<IActionResult> Export([FromQuery]string? month)
