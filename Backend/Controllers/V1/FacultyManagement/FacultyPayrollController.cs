@@ -156,6 +156,43 @@ public sealed class FacultyPayrollController : ControllerBase
             var college=College(request.CollegeId);if(college is null)return BadRequest(new{success=false,message="Select a college."});
             await using var c=Db();await c.OpenAsync();
             var payrollId=await c.QuerySingleAsync<long>("sp_payroll_save",new{p_id=id,p_college=college,p_faculty=request.FacultyId,p_month=m,p_gross=request.GrossSalary,p_deductions=request.Deductions,p_payday=request.PayDate.Date,p_revision=request.RevisionNo,p_actor=CollegeDataScope.Actor(HttpContext)},commandType:CommandType.StoredProcedure);
+            if (request.StructureId.HasValue || request.BasicSalary.HasValue || request.Hra.HasValue || request.Da.HasValue ||
+                request.ConveyanceAllowance.HasValue || request.MedicalAllowance.HasValue || request.OtherAllowances.HasValue ||
+                request.Pf.HasValue || request.ProfessionalTax.HasValue || request.Tds.HasValue || request.Esi.HasValue ||
+                request.OtherDeductions.HasValue)
+            {
+                await c.ExecuteAsync(
+                    @"UPDATE faculty_payroll
+                      SET structure_id = @StructureId,
+                          basic_salary = @BasicSalary,
+                          hra = @Hra,
+                          da = @Da,
+                          conveyance_allowance = @ConveyanceAllowance,
+                          medical_allowance = @MedicalAllowance,
+                          other_allowances = @OtherAllowances,
+                          pf = @Pf,
+                          professional_tax = @ProfessionalTax,
+                          tds = @Tds,
+                          esi = @Esi,
+                          other_deductions = @OtherDeductions
+                      WHERE payroll_id = @PayrollId",
+                    new
+                    {
+                        PayrollId = payrollId,
+                        request.StructureId,
+                        request.BasicSalary,
+                        request.Hra,
+                        request.Da,
+                        request.ConveyanceAllowance,
+                        request.MedicalAllowance,
+                        request.OtherAllowances,
+                        request.Pf,
+                        request.ProfessionalTax,
+                        request.Tds,
+                        request.Esi,
+                        request.OtherDeductions
+                    });
+            }
             var row=(await Read(null,"DETAIL",payrollId)).First();
             return StatusCode(id.HasValue?200:201,new{success=true,message=id.HasValue?"Salary updated successfully.":"Salary created successfully.",data=row});
         }
@@ -203,6 +240,356 @@ public sealed class FacultyPayrollController : ControllerBase
         }
         catch (Exception ex) { _log.LogWarning(ex, "Payslip email delivery failed. CorrelationId={CorrelationId}", HttpContext.TraceIdentifier); }
     }
+    [HttpPost("{payrollId:long}/send-email")]
+    public async Task<IActionResult> SendEmail(long payrollId)
+    {
+        if (!Admin()) return Forbid();
+        if (payrollId <= 0) return BadRequest(new { success = false, message = "Invalid payroll ID." });
+        try
+        {
+            var row = (await Read(null, "DETAIL", payrollId)).FirstOrDefault();
+            if (row is null) return NotFound(new { success = false, message = "Payroll record not found." });
+            if (!string.Equals(Convert.ToString(row.status), "PAID", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { success = false, message = "Payslip email can only be sent after payment confirmation." });
+            var email = Convert.ToString(row.email);
+            if (string.IsNullOrWhiteSpace(email))
+                return BadRequest(new { success = false, message = "No email address found for this employee." });
+            await SendPayslipEmailAsync(row);
+            return Ok(new { success = true, message = $"Payslip email sent to {email}." });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpGet("salary-structures")]
+    public async Task<IActionResult> GetSalaryStructures([FromQuery] bool includeInactive = false)
+    {
+        try
+        {
+            var college = College();
+            if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+            await using var c = Db(); await c.OpenAsync();
+            var rows = await c.QueryAsync(
+                @"SELECT s.structure_id AS structureId, s.college_id AS collegeId, s.structure_name AS structureName,
+                         s.staff_type AS staffType, s.department, s.designation,
+                         s.basic_pay AS basicPay, s.hra, s.da,
+                         s.conveyance_allowance AS conveyanceAllowance,
+                         s.medical_allowance AS medicalAllowance,
+                         s.other_allowance AS otherAllowance,
+                         s.pf, s.professional_tax AS professionalTax, s.tds, s.esi,
+                         s.other_deductions AS otherDeductions,
+                         s.gross_salary AS grossSalary, s.total_deductions AS totalDeductions,
+                         s.net_salary AS netSalary, s.is_active AS isActive,
+                         (SELECT COUNT(*) FROM payroll_salary_assignments a
+                          WHERE a.college_id = s.college_id AND a.structure_id = s.structure_id AND a.status = 'Active') AS assignedCount
+                  FROM payroll_salary_structures s
+                  WHERE s.college_id = @CollegeId AND s.deleted_at IS NULL
+                    AND (@IncludeInactive = 1 OR s.is_active = 1)
+                  ORDER BY s.structure_id DESC",
+                new { CollegeId = college, IncludeInactive = includeInactive ? 1 : 0 });
+            return Ok(new { success = true, message = "Salary structures retrieved successfully.", data = rows });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPost("salary-structures")]
+    public async Task<IActionResult> CreateSalaryStructure([FromBody] SalaryStructureRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var college = College(request.CollegeId);
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        var gross = request.BasicPay + request.Hra + request.Da + request.ConveyanceAllowance + request.MedicalAllowance + request.OtherAllowance;
+        var deductions = request.Pf + request.ProfessionalTax + request.Tds + request.Esi + request.OtherDeductions;
+        if (deductions > gross) return BadRequest(new { success = false, message = "Total deductions cannot exceed gross salary." });
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var id = await c.QuerySingleAsync<long>(
+                @"INSERT INTO payroll_salary_structures
+                  (college_id, structure_name, staff_type, department, designation,
+                   basic_pay, hra, da, conveyance_allowance, medical_allowance, other_allowance,
+                   pf, professional_tax, tds, esi, other_deductions,
+                   gross_salary, total_deductions, net_salary, is_active, created_by)
+                  VALUES
+                  (@CollegeId, @StructureName, @StaffType, @Department, @Designation,
+                   @BasicPay, @Hra, @Da, @ConveyanceAllowance, @MedicalAllowance, @OtherAllowance,
+                   @Pf, @ProfessionalTax, @Tds, @Esi, @OtherDeductions,
+                   @Gross, @Deductions, @Net, @IsActive, @Actor);
+                  SELECT LAST_INSERT_ID();",
+                new
+                {
+                    CollegeId = college,
+                    StructureName = request.StructureName.Trim(),
+                    StaffType = string.IsNullOrWhiteSpace(request.StaffType) ? "Teaching" : request.StaffType.Trim(),
+                    Department = request.Department?.Trim(),
+                    Designation = request.Designation?.Trim(),
+                    request.BasicPay, request.Hra, request.Da, request.ConveyanceAllowance, request.MedicalAllowance, request.OtherAllowance,
+                    request.Pf, request.ProfessionalTax, request.Tds, request.Esi, request.OtherDeductions,
+                    Gross = gross, Deductions = deductions, Net = gross - deductions,
+                    IsActive = request.IsActive ? 1 : 0,
+                    Actor = CollegeDataScope.Actor(HttpContext)
+                });
+            return StatusCode(201, new { success = true, message = "Salary structure created successfully.", data = new { structureId = id } });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPut("salary-structures/{structureId:long}")]
+    public async Task<IActionResult> UpdateSalaryStructure(long structureId, [FromBody] SalaryStructureRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var college = College(request.CollegeId);
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        var gross = request.BasicPay + request.Hra + request.Da + request.ConveyanceAllowance + request.MedicalAllowance + request.OtherAllowance;
+        var deductions = request.Pf + request.ProfessionalTax + request.Tds + request.Esi + request.OtherDeductions;
+        if (deductions > gross) return BadRequest(new { success = false, message = "Total deductions cannot exceed gross salary." });
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var affected = await c.ExecuteAsync(
+                @"UPDATE payroll_salary_structures
+                  SET structure_name = @StructureName, staff_type = @StaffType, department = @Department, designation = @Designation,
+                      basic_pay = @BasicPay, hra = @Hra, da = @Da, conveyance_allowance = @ConveyanceAllowance,
+                      medical_allowance = @MedicalAllowance, other_allowance = @OtherAllowance,
+                      pf = @Pf, professional_tax = @ProfessionalTax, tds = @Tds, esi = @Esi, other_deductions = @OtherDeductions,
+                      gross_salary = @Gross, total_deductions = @Deductions, net_salary = @Net, is_active = @IsActive
+                  WHERE structure_id = @StructureId AND college_id = @CollegeId AND deleted_at IS NULL",
+                new
+                {
+                    StructureId = structureId, CollegeId = college,
+                    StructureName = request.StructureName.Trim(),
+                    StaffType = string.IsNullOrWhiteSpace(request.StaffType) ? "Teaching" : request.StaffType.Trim(),
+                    Department = request.Department?.Trim(),
+                    Designation = request.Designation?.Trim(),
+                    request.BasicPay, request.Hra, request.Da, request.ConveyanceAllowance, request.MedicalAllowance, request.OtherAllowance,
+                    request.Pf, request.ProfessionalTax, request.Tds, request.Esi, request.OtherDeductions,
+                    Gross = gross, Deductions = deductions, Net = gross - deductions,
+                    IsActive = request.IsActive ? 1 : 0
+                });
+            if (affected == 0) return NotFound(new { success = false, message = "Salary structure not found." });
+            return Ok(new { success = true, message = "Salary structure updated successfully." });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpDelete("salary-structures/{structureId:long}")]
+    public async Task<IActionResult> DeleteSalaryStructure(long structureId)
+    {
+        if (!Admin()) return Forbid();
+        var college = College();
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var affected = await c.ExecuteAsync(
+                @"UPDATE payroll_salary_structures SET deleted_at = UTC_TIMESTAMP(), is_active = 0
+                  WHERE structure_id = @StructureId AND college_id = @CollegeId AND deleted_at IS NULL",
+                new { StructureId = structureId, CollegeId = college });
+            if (affected == 0) return NotFound(new { success = false, message = "Salary structure not found." });
+            return Ok(new { success = true, message = "Salary structure deleted successfully." });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpGet("salary-assignments")]
+    public async Task<IActionResult> GetSalaryAssignments()
+    {
+        try
+        {
+            var college = College();
+            if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+            await using var c = Db(); await c.OpenAsync();
+            var rows = await c.QueryAsync(
+                @"SELECT a.assignment_id AS assignmentId, f.college_id AS collegeId, f.faculty_id AS facultyId,
+                         f.faculty_code AS employeeId, f.faculty_name AS fullName, f.designation, f.email,
+                         d.department_name AS department,
+                         CASE WHEN UPPER(COALESCE(f.employment_type,'')) LIKE '%NON%' THEN 'Non-Teaching' ELSE 'Teaching' END AS type,
+                         a.structure_id AS structureId, s.structure_name AS structureName,
+                         COALESCE(a.basic_pay, 0) AS basicPay, COALESCE(a.hra, 0) AS hra, COALESCE(a.da, 0) AS da,
+                         COALESCE(a.conveyance_allowance, 0) AS conveyanceAllowance,
+                         COALESCE(a.medical_allowance, 0) AS medicalAllowance,
+                         COALESCE(a.other_allowance, 0) AS otherAllowance,
+                         COALESCE(a.pf, 0) AS pf, COALESCE(a.professional_tax, 0) AS professionalTax,
+                         COALESCE(a.tds, 0) AS tds, COALESCE(a.esi, 0) AS esi,
+                         COALESCE(a.other_deductions, 0) AS otherDeductions,
+                         a.gross_salary AS grossSalary, a.total_deductions AS totalDeductions, a.net_salary AS netSalary,
+                         a.bank_name AS bankName, a.bank_account_no AS bankAccountNo, a.ifsc_code AS ifscCode,
+                         a.pan_number AS panNumber, a.uan_number AS uanNumber,
+                         COALESCE(a.status, 'Unassigned') AS status
+                  FROM faculty f
+                  JOIN departments d ON d.department_id = f.department_id
+                  LEFT JOIN payroll_salary_assignments a ON a.college_id = f.college_id AND a.faculty_id = f.faculty_id
+                  LEFT JOIN payroll_salary_structures s ON s.structure_id = a.structure_id
+                  WHERE f.college_id = @CollegeId AND f.deleted_at IS NULL AND f.status = 1
+                  ORDER BY CASE WHEN a.assignment_id IS NULL THEN 1 ELSE 0 END, f.faculty_name ASC",
+                new { CollegeId = college });
+            return Ok(new { success = true, message = "Salary assignments retrieved successfully.", data = rows });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPost("salary-assignments")]
+    public Task<IActionResult> SaveSalaryAssignment([FromBody] SalaryAssignmentRequest request) => UpsertSalaryAssignment(null, request);
+
+    [HttpPut("salary-assignments/{assignmentId:long}")]
+    public Task<IActionResult> UpdateSalaryAssignment(long assignmentId, [FromBody] SalaryAssignmentRequest request) => UpsertSalaryAssignment(assignmentId, request);
+
+    private async Task<IActionResult> UpsertSalaryAssignment(long? assignmentId, SalaryAssignmentRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var college = College(request.CollegeId);
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        var gross = request.BasicPay + request.Hra + request.Da + request.ConveyanceAllowance + request.MedicalAllowance + request.OtherAllowance;
+        var deductions = request.Pf + request.ProfessionalTax + request.Tds + request.Esi + request.OtherDeductions;
+        if (deductions > gross) return BadRequest(new { success = false, message = "Total deductions cannot exceed gross salary." });
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var id = await c.QuerySingleAsync<long>(
+                @"INSERT INTO payroll_salary_assignments
+                  (college_id, faculty_id, structure_id,
+                   basic_pay, hra, da, conveyance_allowance, medical_allowance, other_allowance,
+                   pf, professional_tax, tds, esi, other_deductions,
+                   gross_salary, total_deductions, net_salary,
+                   bank_name, bank_account_no, ifsc_code, pan_number, uan_number, status, created_by)
+                  VALUES
+                  (@CollegeId, @FacultyId, @StructureId,
+                   @BasicPay, @Hra, @Da, @ConveyanceAllowance, @MedicalAllowance, @OtherAllowance,
+                   @Pf, @ProfessionalTax, @Tds, @Esi, @OtherDeductions,
+                   @Gross, @Deductions, @Net,
+                   @BankName, @BankAccountNo, @IfscCode, @PanNumber, @UanNumber, @Status, @Actor)
+                  ON DUPLICATE KEY UPDATE
+                   structure_id = VALUES(structure_id),
+                   basic_pay = VALUES(basic_pay), hra = VALUES(hra), da = VALUES(da),
+                   conveyance_allowance = VALUES(conveyance_allowance), medical_allowance = VALUES(medical_allowance),
+                   other_allowance = VALUES(other_allowance),
+                   pf = VALUES(pf), professional_tax = VALUES(professional_tax), tds = VALUES(tds),
+                   esi = VALUES(esi), other_deductions = VALUES(other_deductions),
+                   gross_salary = VALUES(gross_salary), total_deductions = VALUES(total_deductions), net_salary = VALUES(net_salary),
+                   bank_name = VALUES(bank_name), bank_account_no = VALUES(bank_account_no), ifsc_code = VALUES(ifsc_code),
+                   pan_number = VALUES(pan_number), uan_number = VALUES(uan_number), status = VALUES(status);
+                  SELECT assignment_id FROM payroll_salary_assignments WHERE college_id = @CollegeId AND faculty_id = @FacultyId LIMIT 1;",
+                new
+                {
+                    AssignmentId = assignmentId, CollegeId = college, request.FacultyId, request.StructureId,
+                    request.BasicPay, request.Hra, request.Da, request.ConveyanceAllowance, request.MedicalAllowance, request.OtherAllowance,
+                    request.Pf, request.ProfessionalTax, request.Tds, request.Esi, request.OtherDeductions,
+                    Gross = gross, Deductions = deductions, Net = gross - deductions,
+                    BankName = request.BankName?.Trim(), BankAccountNo = request.BankAccountNo?.Trim(),
+                    IfscCode = request.IfscCode?.Trim().ToUpperInvariant(), PanNumber = request.PanNumber?.Trim().ToUpperInvariant(),
+                    UanNumber = request.UanNumber?.Trim(),
+                    Status = string.Equals(request.Status, "Inactive", StringComparison.OrdinalIgnoreCase) ? "Inactive" : "Active",
+                    Actor = CollegeDataScope.Actor(HttpContext)
+                });
+            return Ok(new { success = true, message = "Salary assignment saved successfully.", data = new { assignmentId = id } });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPatch("salary-assignments/{assignmentId:long}/status")]
+    public async Task<IActionResult> UpdateSalaryAssignmentStatus(long assignmentId, [FromBody] AssignmentStatusRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var college = College();
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        var status = string.Equals(request.Status, "Inactive", StringComparison.OrdinalIgnoreCase) ? "Inactive" : "Active";
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var affected = await c.ExecuteAsync(
+                "UPDATE payroll_salary_assignments SET status = @Status WHERE assignment_id = @AssignmentId AND college_id = @CollegeId",
+                new { Status = status, AssignmentId = assignmentId, CollegeId = college });
+            if (affected == 0) return NotFound(new { success = false, message = "Salary assignment not found." });
+            return Ok(new { success = true, message = $"Salary assignment marked {status}." });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPost("payslips/generate-bulk")]
+    public async Task<IActionResult> GenerateBulkPayslips([FromBody] BulkGeneratePayslipsRequest request)
+    {
+        if (!Admin()) return Forbid();
+        try
+        {
+            var monthDate = Month(request.PayrollMonth);
+            var college = College(request.CollegeId);
+            if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+            var payDate = (request.PayDate ?? new DateTime(monthDate.Year, monthDate.Month, DateTime.DaysInMonth(monthDate.Year, monthDate.Month))).Date;
+            if (payDate < monthDate) return BadRequest(new { success = false, message = "Pay date must be on or after the start of the payroll month." });
+            var actor = CollegeDataScope.Actor(HttpContext);
+
+            await using var c = Db(); await c.OpenAsync();
+            var assignments = (await c.QueryAsync(
+                @"SELECT a.*
+                  FROM payroll_salary_assignments a
+                  JOIN faculty f ON f.faculty_id = a.faculty_id AND f.college_id = a.college_id
+                  WHERE a.college_id = @CollegeId AND a.status = 'Active' AND f.deleted_at IS NULL AND f.status = 1",
+                new { CollegeId = college })).ToList();
+
+            if (request.FacultyIds is { Count: > 0 })
+            {
+                var filter = request.FacultyIds.ToHashSet();
+                assignments = assignments.Where(a => filter.Contains(Convert.ToInt64(a.faculty_id))).ToList();
+            }
+
+            if (assignments.Count == 0)
+                return BadRequest(new { success = false, message = "No active salary assignments found to generate payroll." });
+
+            var existingFacultyIds = (await c.QueryAsync<long>(
+                @"SELECT p.faculty_id FROM faculty_payroll p
+                  JOIN faculty f ON f.faculty_id = p.faculty_id
+                  WHERE f.college_id = @CollegeId AND p.payroll_month = @Month",
+                new { CollegeId = college, Month = monthDate })).ToHashSet();
+
+            var created = 0;
+            var skipped = 0;
+            foreach (var a in assignments)
+            {
+                long facultyId = Convert.ToInt64(a.faculty_id);
+                if (existingFacultyIds.Contains(facultyId)) { skipped++; continue; }
+
+                decimal gross = Convert.ToDecimal(a.gross_salary);
+                decimal deductions = Convert.ToDecimal(a.total_deductions);
+                var payrollId = await c.QuerySingleAsync<long>(
+                    "sp_payroll_save",
+                    new { p_id = (long?)null, p_college = college, p_faculty = facultyId, p_month = monthDate, p_gross = gross, p_deductions = deductions, p_payday = payDate, p_revision = (int?)null, p_actor = actor },
+                    commandType: CommandType.StoredProcedure);
+
+                await c.ExecuteAsync(
+                    @"UPDATE faculty_payroll
+                      SET structure_id = @StructureId, basic_salary = @BasicSalary, hra = @Hra, da = @Da,
+                          conveyance_allowance = @Conveyance, medical_allowance = @Medical, other_allowances = @OtherAllowance,
+                          pf = @Pf, professional_tax = @Pt, tds = @Tds, esi = @Esi, other_deductions = @OtherDed
+                      WHERE payroll_id = @PayrollId",
+                    new
+                    {
+                        PayrollId = payrollId,
+                        StructureId = (long?)a.structure_id,
+                        BasicSalary = Convert.ToDecimal(a.basic_pay),
+                        Hra = Convert.ToDecimal(a.hra),
+                        Da = Convert.ToDecimal(a.da),
+                        Conveyance = Convert.ToDecimal(a.conveyance_allowance),
+                        Medical = Convert.ToDecimal(a.medical_allowance),
+                        OtherAllowance = Convert.ToDecimal(a.other_allowance),
+                        Pf = Convert.ToDecimal(a.pf),
+                        Pt = Convert.ToDecimal(a.professional_tax),
+                        Tds = Convert.ToDecimal(a.tds),
+                        Esi = Convert.ToDecimal(a.esi),
+                        OtherDed = Convert.ToDecimal(a.other_deductions)
+                    });
+                created++;
+            }
+
+            return Ok(new
+            {
+                success = true,
+                message = $"Generated {created} payroll record(s)" + (skipped > 0 ? $" ({skipped} already existed for {request.PayrollMonth})." : "."),
+                data = new { created, skipped }
+            });
+        }
+        catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
     [HttpGet("export")]
     public async Task<IActionResult> Export([FromQuery]string? month)
     {

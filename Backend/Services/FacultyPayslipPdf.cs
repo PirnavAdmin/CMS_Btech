@@ -11,36 +11,53 @@ public static class FacultyPayslipPdf
         {
             Value(row, "collegeName") == "-" ? "COLLEGE / INSTITUTION" : Value(row, "collegeName").ToUpperInvariant(),
             Value(row, "collegeAddress"),
-            "FACULTY PAYSLIP",
-            $"Payslip No: {Value(row, "payrollRecordId")}",
+            "FACULTY & STAFF PAYSLIP",
+            $"Payslip No: {Value(row, "payrollId")}",
             $"Payroll Month: {Value(row, "payrollMonth")}",
             "------------------------------------------------------------",
             "EMPLOYEE DETAILS",
             $"Employee Name: {Value(row, "fullName")}",
             $"Employee ID: {Value(row, "employeeId")}",
-            $"Department: {Value(row, "department")}",
-            $"Designation: {Value(row, "designation")}",
+            $"Department: {Value(row, "department")}   |   Designation: {Value(row, "designation")}",
             $"Pay Date: {Value(row, "payDate")}",
-            "------------------------------------------------------------",
-            "EARNINGS",
-            $"Gross Salary                                      {Money(row, "grossSalary")}",
-            "------------------------------------------------------------",
-            "DEDUCTIONS",
-            $"Total Deductions                                  {Money(row, "deductions")}",
-            "------------------------------------------------------------",
-            $"NET PAY                                           {Money(row, "netSalary")}",
-            $"Amount in words: {NetAmountInWords(row)}",
-            "",
-            $"Payment Status: {Value(row, "status")}",
-            $"Payment Reference: {Value(row, "paymentReference")}",
-            "",
-            "This is a computer-generated payslip and does not require a signature.",
         };
 
-        var content = new StringBuilder("BT\n/F1 12 Tf\n50 780 Td\n");
+        var bank = Value(row, "bankName");
+        var acct = Value(row, "bankAccountNo");
+        var pan = Value(row, "panNumber");
+        if (bank != "-" || acct != "-" || pan != "-")
+        {
+            lines.Add($"Bank: {bank} ({acct})   |   PAN: {pan}");
+        }
+
+        lines.Add("------------------------------------------------------------");
+        lines.Add("EARNINGS");
+        AddOptionalLine(lines, "Basic Salary", row, "basicSalary");
+        AddOptionalLine(lines, "House Rent Allowance (HRA)", row, "hra");
+        AddOptionalLine(lines, "Dearness Allowance (DA)", row, "da");
+        AddOptionalLine(lines, "Conveyance Allowance", row, "conveyanceAllowance");
+        AddOptionalLine(lines, "Medical Allowance", row, "medicalAllowance");
+        AddOptionalLine(lines, "Other Allowances", row, "otherAllowances");
+        lines.Add($"Gross Salary                                      {Money(row, "grossSalary")}");
+        lines.Add("------------------------------------------------------------");
+        lines.Add("DEDUCTIONS");
+        AddOptionalLine(lines, "Provident Fund (PF)", row, "pf");
+        AddOptionalLine(lines, "Professional Tax", row, "professionalTax");
+        AddOptionalLine(lines, "TDS", row, "tds");
+        AddOptionalLine(lines, "ESI", row, "esi");
+        AddOptionalLine(lines, "Other Deductions", row, "otherDeductions");
+        lines.Add($"Total Deductions                                  {Money(row, "deductions")}");
+        lines.Add("------------------------------------------------------------");
+        lines.Add($"NET PAY                                           {Money(row, "netSalary")}");
+        lines.Add($"Amount in words: {NetAmountInWords(row)}");
+        lines.Add("");
+        lines.Add($"Payment Status: {Value(row, "status")}   |   Ref: {Value(row, "paymentReference")}");
+        lines.Add("This is a computer-generated payslip and does not require a signature.");
+
+        var content = new StringBuilder("BT\n/F1 10 Tf\n45 795 Td\n");
         for (var i = 0; i < lines.Count; i++)
         {
-            if (i > 0) content.Append("0 -22 Td\n");
+            if (i > 0) content.Append("0 -17 Td\n");
             content.Append('(').Append(Escape(lines[i])).Append(") Tj\n");
         }
         content.Append("ET\n");
@@ -61,6 +78,15 @@ public static class FacultyPayslipPdf
         return Encoding.ASCII.GetBytes(pdf.ToString());
     }
 
+    private static void AddOptionalLine(List<string> lines, string label, object row, string key)
+    {
+        var raw = Value(row, key);
+        if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) && amount > 0)
+        {
+            lines.Add($"{label.PadRight(48)} {amount.ToString("N2", CultureInfo.InvariantCulture)}");
+        }
+    }
+
     private static string Value(object row, string name)
     {
         if (row is IDictionary<string, object> values && values.TryGetValue(name, out var value))
@@ -68,7 +94,9 @@ public static class FacultyPayslipPdf
         var property = row.GetType().GetProperty(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.IgnoreCase);
         return Convert.ToString(property?.GetValue(row), CultureInfo.InvariantCulture) ?? "-";
     }
+
     private static string Money(dynamic row, string name) => decimal.TryParse(Value(row, name), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) ? value.ToString("N2", CultureInfo.InvariantCulture) : "-";
+
     private static string NetAmountInWords(object row)
     {
         var raw = Value(row, "netSalary");
@@ -76,7 +104,9 @@ public static class FacultyPayslipPdf
             ? NumberToWords(net)
             : "Not available";
     }
+
     private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)").Replace("\r", " ").Replace("\n", " ");
+
     private static string NumberToWords(decimal amount)
     {
         var value = (long)Math.Round(amount, 0, MidpointRounding.AwayFromZero);
