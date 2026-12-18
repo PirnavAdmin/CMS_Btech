@@ -69,7 +69,7 @@ public sealed class FacultyPayrollController : ControllerBase
             var collegeId = College();
             await using var c = Db(); await c.OpenAsync();
             var allPayslips = (await c.QueryAsync("sp_payroll_read",
-                new { p_college = collegeId, p_own_user = actorId, p_month = (DateTime?)null, p_id = (long?)null, p_view = "PAYSLIPS" },
+                new { p_college = collegeId, p_own_user = actorId, p_month = (DateTime?)null, p_id = (long?)null, p_view = "SELF" },
                 commandType: CommandType.StoredProcedure)).ToList();
 
             var nextScheduled = await c.QuerySingleOrDefaultAsync<DateTime?>(
@@ -82,7 +82,8 @@ public sealed class FacultyPayrollController : ControllerBase
                     AND p.scheduled_payday >= CURDATE()",
                 new { UserId = actorId, CollegeId = collegeId });
 
-            var latestPayslip = allPayslips.FirstOrDefault();
+            var latestPayslip = allPayslips.FirstOrDefault(r => string.Equals((string?)r.status, "Paid", StringComparison.OrdinalIgnoreCase));
+            var latestAny = allPayslips.FirstOrDefault();
             if (!nextScheduled.HasValue && latestPayslip is not null && DateTime.TryParse((string?)latestPayslip.scheduledPayday, CultureInfo.InvariantCulture, DateTimeStyles.None, out var lastPayday))
             {
                 var nextMonth = lastPayday.AddMonths(1);
@@ -112,7 +113,7 @@ public sealed class FacultyPayrollController : ControllerBase
                 {
                     currentMonthSalary = currentMonthPayslip,
                     lastPaidSalary = latestPayslip,
-                    paymentStatus = (string?)(currentMonthPayslip?.status ?? latestPayslip?.status),
+                    paymentStatus = (string?)(currentMonthPayslip?.status ?? latestPayslip?.status ?? latestAny?.status),
                     nextExpectedSalaryDate = nextScheduled?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     payslips = filtered.ToList()
                 }
@@ -620,7 +621,8 @@ public sealed class FacultyPayrollController : ControllerBase
                 @"SELECT r.revision_id AS revisionId, r.college_id AS collegeId, r.faculty_id AS facultyId,
                          f.faculty_code AS employeeId, f.faculty_name AS fullName, d.department_name AS department,
                          r.previous_gross AS previousGross, r.new_gross AS newGross,
-                         r.increment_amount AS incrementAmount, r.increment_percent AS incrementPercent,
+                         (r.new_gross - r.previous_gross) AS incrementAmount,
+                         ROUND(CASE WHEN r.previous_gross > 0 THEN ((r.new_gross - r.previous_gross) / r.previous_gross) * 100 ELSE 0 END, 2) AS incrementPercent,
                          DATE_FORMAT(r.effective_from, '%Y-%m-%d') AS effectiveFrom,
                          r.reason, r.status, r.approved_at AS approvedAt, r.created_at AS createdAt
                   FROM payroll_salary_revisions r
@@ -647,11 +649,11 @@ public sealed class FacultyPayrollController : ControllerBase
             await using var c = Db(); await c.OpenAsync();
             var id = await c.QuerySingleAsync<long>(
                 @"INSERT INTO payroll_salary_revisions
-                  (college_id, faculty_id, previous_gross, new_gross, increment_amount, increment_percent, effective_from, reason, status, created_by)
+                  (college_id, faculty_id, previous_gross, new_gross, previous_net, new_net, effective_from, reason, status, created_by)
                   VALUES
-                  (@CollegeId, @FacultyId, @PreviousGross, @NewGross, @Diff, @Pct, @EffectiveFrom, @Reason, 'Pending', @Actor);
+                  (@CollegeId, @FacultyId, @PreviousGross, @NewGross, @PreviousGross, @NewGross, @EffectiveFrom, @Reason, 'Pending', @Actor);
                   SELECT LAST_INSERT_ID();",
-                new { CollegeId = college, request.FacultyId, request.PreviousGross, request.NewGross, Diff = diff, Pct = pct, EffectiveFrom = request.EffectiveFrom.Date, Reason = request.Reason?.Trim(), Actor = CollegeDataScope.Actor(HttpContext) });
+                new { CollegeId = college, request.FacultyId, request.PreviousGross, request.NewGross, EffectiveFrom = request.EffectiveFrom.Date, Reason = request.Reason?.Trim() ?? "", Actor = CollegeDataScope.Actor(HttpContext) });
             return StatusCode(201, new { success = true, message = "Salary revision created.", data = new { revisionId = id } });
         }
         catch (MySqlException ex) { return Error(ex); }
@@ -702,13 +704,13 @@ public sealed class FacultyPayrollController : ControllerBase
             var rows = await c.QueryAsync(
                 @"SELECT b.bonus_id AS bonusId, b.college_id AS collegeId, b.faculty_id AS facultyId,
                          f.faculty_code AS employeeId, f.faculty_name AS fullName, d.department_name AS department,
-                         b.bonus_type AS bonusType, b.amount, b.payroll_month AS payrollMonth,
+                         b.bonus_type AS bonusType, b.amount, b.bonus_month AS payrollMonth,
                          b.reason, b.status, b.approved_at AS approvedAt, b.created_at AS createdAt
                   FROM payroll_bonuses b
                   JOIN faculty f ON f.faculty_id = b.faculty_id
                   JOIN departments d ON d.department_id = f.department_id
                   WHERE b.college_id = @CollegeId AND f.deleted_at IS NULL
-                    AND (@Month IS NULL OR @Month = '' OR b.payroll_month = @Month)
+                    AND (@Month IS NULL OR @Month = '' OR b.bonus_month = @Month)
                   ORDER BY b.bonus_id DESC",
                 new { CollegeId = college, Month = month });
             return Ok(new { success = true, message = "Bonuses retrieved successfully.", data = rows });
@@ -728,11 +730,11 @@ public sealed class FacultyPayrollController : ControllerBase
             await using var c = Db(); await c.OpenAsync();
             var id = await c.QuerySingleAsync<long>(
                 @"INSERT INTO payroll_bonuses
-                  (college_id, faculty_id, bonus_type, amount, payroll_month, reason, status, created_by)
+                  (college_id, faculty_id, bonus_type, amount, bonus_month, reason, status, created_by)
                   VALUES
                   (@CollegeId, @FacultyId, @BonusType, @Amount, @PayrollMonth, @Reason, 'Pending', @Actor);
                   SELECT LAST_INSERT_ID();",
-                new { CollegeId = college, request.FacultyId, BonusType = request.BonusType.Trim(), request.Amount, request.PayrollMonth, Reason = request.Reason?.Trim(), Actor = CollegeDataScope.Actor(HttpContext) });
+                new { CollegeId = college, request.FacultyId, BonusType = request.BonusType.Trim(), request.Amount, request.PayrollMonth, Reason = request.Reason?.Trim() ?? "", Actor = CollegeDataScope.Actor(HttpContext) });
             return StatusCode(201, new { success = true, message = "Bonus created.", data = new { bonusId = id } });
         }
         catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
@@ -827,20 +829,21 @@ public sealed class FacultyPayrollController : ControllerBase
     {
         try
         {
+            static decimal Dec(object? v) => v is null or DBNull ? 0m : Convert.ToDecimal(v);
             var rows = await Read(month, "PROCESSING");
-            decimal totalGross = rows.Sum(r => Convert.ToDecimal(r.grossSalary ?? 0m));
-            decimal totalDeductions = rows.Sum(r => Convert.ToDecimal(r.deductions ?? 0m));
-            decimal totalNet = rows.Sum(r => Convert.ToDecimal(r.netSalary ?? 0m));
+            decimal totalGross = rows.Sum(r => Dec(r.grossSalary));
+            decimal totalDeductions = rows.Sum(r => Dec(r.deductions));
+            decimal totalNet = rows.Sum(r => Dec(r.netSalary));
             var byStatus = rows.GroupBy(r => Convert.ToString(r.status) ?? "Unknown")
-                .Select(g => new { status = g.Key, count = g.Count(), net = g.Sum(x => Convert.ToDecimal(x.netSalary ?? 0m)) }).ToList();
+                .Select(g => new { status = g.Key, count = g.Count(), net = g.Sum(x => Dec(x.netSalary)) }).ToList();
             var byDepartment = rows.GroupBy(r => Convert.ToString(r.department) ?? "General")
                 .Select(g => new
                 {
                     department = g.Key,
                     count = g.Count(),
-                    gross = g.Sum(x => Convert.ToDecimal(x.grossSalary ?? 0m)),
-                    deductions = g.Sum(x => Convert.ToDecimal(x.deductions ?? 0m)),
-                    net = g.Sum(x => Convert.ToDecimal(x.netSalary ?? 0m))
+                    gross = g.Sum(x => Dec(x.grossSalary)),
+                    deductions = g.Sum(x => Dec(x.deductions)),
+                    net = g.Sum(x => Dec(x.netSalary))
                 }).OrderByDescending(x => x.net).ToList();
 
             return Ok(new

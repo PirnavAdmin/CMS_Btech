@@ -94,7 +94,7 @@ export default function CollegeNotificationPolicySettings() {
 
           <label className="ns-form-wide" htmlFor="notif-support-email">
             <span>Support / Helpdesk Reply-To Email</span>
-            <input id="notif-support-email" type="email" maxLength={150} value={values.supportContactEmail}
+            <input id="notif-support-email" type="text" inputMode="email" maxLength={150} value={values.supportContactEmail}
               placeholder="e.g. academics@college.edu.in"
               onChange={e => setValues(prev => ({ ...prev, supportContactEmail: e.target.value }))} />
             <small className="ns-muted">Optional college helpdesk email displayed in automated alert footers.</small>

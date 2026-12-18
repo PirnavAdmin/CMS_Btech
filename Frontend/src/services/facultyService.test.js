@@ -11,12 +11,33 @@ test('faculty save failures explain identity conflicts without exposing infrastr
   const message = facultySaveErrorMessage({ status: 500, message: 'SQL exception secret' })
   assert.match(message, /Check the faculty directory/)
   assert.doesNotMatch(message, /SQL|secret/)
+  const backendMessage = facultySaveErrorMessage({ status: 500, backendMessage: 'A database operation could not be completed.', correlationId: 'trace-123' })
+  assert.match(backendMessage, /A database operation could not be completed/)
+  assert.match(backendMessage, /trace-123/)
 })
 
 test('faculty creation explicitly requests account resolution unless an existing user is selected', () => {
   const value = { collegeId: 2, departmentId: 3, fullName: 'Faculty Member', employeeCategory: 'Teaching' }
   assert.equal(facultyCreatePayload(value).userId, 0)
   assert.equal(facultyCreatePayload({ ...value, userId: '19' }).userId, 19)
+})
+
+test('non-teaching laboratory creation uses the backend DTO and leaves optional contact fields out of the core request', () => {
+  const payload = facultyCreatePayload({
+    collegeId: '7', departmentId: '12', fullName: 'Laboratory Technician',
+    employeeCategory: 'Non-Teaching', email: 'lab.tech@example.edu', mobile: '9876543210',
+    employmentType: 'Permanent', alternateMobile: '', personalEmail: '',
+    emergencyName: '', emergencyMobile: '', relationship: '',
+  })
+  assert.equal(payload.facultyType, 'NON_TEACHING')
+  assert.equal(payload.collegeId, 7)
+  assert.equal(payload.departmentId, 12)
+  assert.equal(payload.facultyName, 'Laboratory Technician')
+  assert.equal(payload.officialEmail, 'lab.tech@example.edu')
+  assert.equal(payload.mobile, '9876543210')
+  assert.equal('alternateMobile' in payload, false)
+  assert.equal('personalEmail' in payload, false)
+  assert.equal('emergencyContactNumber' in payload, false)
 })
 
 test('marking present survives refresh of a daily row with stale statusName', async () => {

@@ -34,5 +34,7 @@ test('inventory dashboard totals include stock alerts, assets and unpaid invoice
 
 test('inventory deep routes map to the same explicit permission module', () => {
   assert.equal(findModuleForPath('/inventory/purchases'), findModuleForPath('/inventory'))
-  assert.equal(permissionModuleForScreen('/inventory/items'), 'inventory')
+  for (const path of ['/inventory/items', '/inventory/register', '/inventory/assignments', '/inventory/purchases', '/inventory/reports']) {
+    assert.equal(permissionModuleForScreen(path), 'inventory_management')
+  }
 })
