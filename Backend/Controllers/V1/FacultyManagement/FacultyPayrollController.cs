@@ -69,7 +69,7 @@ public sealed class FacultyPayrollController : ControllerBase
             var collegeId = College();
             await using var c = Db(); await c.OpenAsync();
             var allPayslips = (await c.QueryAsync("sp_payroll_read",
-                new { p_college = collegeId, p_own_user = actorId, p_month = (DateTime?)null, p_id = (long?)null, p_view = "PAYSLIPS" },
+                new { p_college = collegeId, p_own_user = actorId, p_month = (DateTime?)null, p_id = (long?)null, p_view = "SELF" },
                 commandType: CommandType.StoredProcedure)).ToList();
 
             var nextScheduled = await c.QuerySingleOrDefaultAsync<DateTime?>(
@@ -82,7 +82,8 @@ public sealed class FacultyPayrollController : ControllerBase
                     AND p.scheduled_payday >= CURDATE()",
                 new { UserId = actorId, CollegeId = collegeId });
 
-            var latestPayslip = allPayslips.FirstOrDefault();
+            var latestPayslip = allPayslips.FirstOrDefault(r => string.Equals((string?)r.status, "Paid", StringComparison.OrdinalIgnoreCase));
+            var latestAny = allPayslips.FirstOrDefault();
             if (!nextScheduled.HasValue && latestPayslip is not null && DateTime.TryParse((string?)latestPayslip.scheduledPayday, CultureInfo.InvariantCulture, DateTimeStyles.None, out var lastPayday))
             {
                 var nextMonth = lastPayday.AddMonths(1);
@@ -112,7 +113,7 @@ public sealed class FacultyPayrollController : ControllerBase
                 {
                     currentMonthSalary = currentMonthPayslip,
                     lastPaidSalary = latestPayslip,
-                    paymentStatus = (string?)(currentMonthPayslip?.status ?? latestPayslip?.status),
+                    paymentStatus = (string?)(currentMonthPayslip?.status ?? latestPayslip?.status ?? latestAny?.status),
                     nextExpectedSalaryDate = nextScheduled?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     payslips = filtered.ToList()
                 }
