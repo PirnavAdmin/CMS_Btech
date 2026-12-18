@@ -80,7 +80,7 @@ public sealed class SalaryAssignmentRequest
     [StringLength(20)] public string Status { get; set; } = "Active";
 }
 
-public sealed class AssignmentStatusRequest
+public sealed class FacultySalaryAssignmentStatusRequest
 {
     [Required, StringLength(20)] public string Status { get; set; } = "Active";
 }

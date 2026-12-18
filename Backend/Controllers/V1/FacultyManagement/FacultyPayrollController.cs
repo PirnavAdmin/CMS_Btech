@@ -486,7 +486,7 @@ public sealed class FacultyPayrollController : ControllerBase
     }
 
     [HttpPatch("salary-assignments/{assignmentId:long}/status")]
-    public async Task<IActionResult> UpdateSalaryAssignmentStatus(long assignmentId, [FromBody] AssignmentStatusRequest request)
+    public async Task<IActionResult> UpdateSalaryAssignmentStatus(long assignmentId, [FromBody] FacultySalaryAssignmentStatusRequest request)
     {
         if (!Admin()) return Forbid();
         var college = College();
