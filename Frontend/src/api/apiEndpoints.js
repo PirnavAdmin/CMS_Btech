@@ -2195,6 +2195,12 @@ export const studentNotificationsApi = {
   )),
 }
 
+export const studentModuleNotificationsApi = {
+  list: async signal => normalizeRecord(await request(endpoint('/api/v1/student-portal/notifications'), { signal })),
+  setRead: async id => normalizeRecord(await request(endpoint(`/api/v1/student-portal/notifications/${requiredId(id, 'Notification ID')}/read`), { method: 'PATCH' })),
+  markAllRead: async () => normalizeRecord(await request(endpoint('/api/v1/student-portal/notifications/read-all'), { method: 'PATCH' })),
+}
+
 export const studentAnnouncementsApi = {
   list: async params => announcementsApi.list(params),
   get: async id => announcementsApi.get(id),

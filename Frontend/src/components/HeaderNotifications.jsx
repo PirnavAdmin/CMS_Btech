@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, CheckCheck, Clock, Megaphone } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { announcementsApi } from '../api/apiEndpoints.js'
+import { announcementsApi, studentModuleNotificationsApi } from '../api/apiEndpoints.js'
 import { useAcademic } from '../context/AcademicContext.jsx'
-import { decodeAccessClaims, getAccessToken } from '../auth/auth.js'
+import { accessTokenRole, decodeAccessClaims, getAccessToken } from '../auth/auth.js'
 
 const HISTORY_LIMIT = 10
 
@@ -90,7 +90,9 @@ export default function HeaderNotifications() {
     setLoading(true)
     setLoadError('')
     try {
-      const rows = await announcementsApi.list({ collegeId: selectedCollegeId, pageSize: 25 })
+      const rows = accessTokenRole(getAccessToken()) === 'student'
+        ? await studentModuleNotificationsApi.list()
+        : await announcementsApi.list({ collegeId: selectedCollegeId, pageSize: 25 })
       const list = Array.isArray(rows) ? rows : []
       const storedHistory = readStoredHistory(selectedCollegeId)
       const historyIds = new Set(storedHistory.map(idOf))
@@ -151,13 +153,18 @@ export default function HeaderNotifications() {
       writeStoredHistory(selectedCollegeId, next)
       return next
     })
-    if (id) announcementsApi.markRead(id, { collegeId: selectedCollegeId }).catch(() => {})
+    if (id) {
+      const task = accessTokenRole(getAccessToken()) === 'student'
+        ? studentModuleNotificationsApi.setRead(id)
+        : announcementsApi.markRead(id, { collegeId: selectedCollegeId })
+      task.catch(() => {})
+    }
   }
 
   const handleOpenItem = (item, fromHistory = false) => {
     setOpen(false)
     if (!fromHistory) markSingleAsRead(item)
-    navigate('/meetings-events')
+    navigate(item?.targetRoute || '/meetings-events')
   }
 
   const handleMarkAllRead = async () => {
@@ -170,7 +177,8 @@ export default function HeaderNotifications() {
       return next
     })
     try {
-      await announcementsApi.markAllRead({ collegeId: selectedCollegeId })
+      if (accessTokenRole(getAccessToken()) === 'student') await studentModuleNotificationsApi.markAllRead()
+      else await announcementsApi.markAllRead({ collegeId: selectedCollegeId })
     } catch {
       /* keep optimistic FIFO state */
     }

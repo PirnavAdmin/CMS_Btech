@@ -501,6 +501,14 @@ BEGIN
     INSERT INTO tf_course_assignment_students(assignment_id,student_id)
     SELECT v_id,requested.student_id FROM JSON_TABLE(p_students,'$[*]' COLUMNS(student_id BIGINT PATH '$')) requested
     WHERE NOT EXISTS(SELECT 1 FROM tf_course_assignment_students s WHERE s.assignment_id=v_id AND s.student_id=requested.student_id);
+    IF p_status='Published' THEN
+        INSERT INTO student_module_notifications(college_id,student_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+        SELECT p_college,s.student_id,'assignments',CONCAT('New assignment: ',JSON_UNQUOTE(JSON_EXTRACT(p_details,'$.title'))),
+               'A new assignment has been published for your subject and section.','/student-portal/assignments','assignment',v_id,p_user
+        FROM tf_course_assignment_students s
+        WHERE s.assignment_id=v_id
+          AND NOT EXISTS (SELECT 1 FROM student_module_notifications n WHERE n.college_id=p_college AND n.student_id=s.student_id AND n.module_key='assignments' AND n.entity_type='assignment' AND n.entity_id=v_id);
+    END IF;
     COMMIT;
     SELECT v_id;
 END$$
@@ -545,6 +553,13 @@ BEGIN
     END IF;
     UPDATE tf_course_assignment_students SET submission=JSON_SET(p_submission,'$.status',v_status)
     WHERE assignment_id=p_id AND student_id=p_student;
+    INSERT INTO faculty_module_notifications(college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+    SELECT p_college,a.faculty_id,'assignments','Assignment submitted',
+           CONCAT('A student submitted: ',COALESCE(JSON_UNQUOTE(JSON_EXTRACT(v_details,'$.title')),'Assignment')),
+           '/faculty-portal/assignments','assignment',p_id,p_user
+    FROM tf_course_assignments a
+    WHERE a.id=p_id
+      AND NOT EXISTS (SELECT 1 FROM faculty_module_notifications n WHERE n.college_id=p_college AND n.faculty_id=a.faculty_id AND n.module_key='assignments' AND n.entity_type='assignment' AND n.entity_id=p_id AND n.title='Assignment submitted' AND n.created_at >= UTC_TIMESTAMP() - INTERVAL 5 SECOND);
     COMMIT;
 END$$
 
