@@ -229,6 +229,56 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         return _repository.GetStaffAssignmentsAsync(collegeId, Clean(search));
     }
 
+    public async Task<List<StudentAccessRecordDto>> GetStudentAccessAsync(
+        long collegeId,
+        string? search = null,
+        long? branchId = null,
+        long? academicYearId = null,
+        long? sectionId = null)
+    {
+        EnsureCollege(collegeId);
+        var rows = await _repository.GetStudentAccessAsync(collegeId, Clean(search), branchId, academicYearId, sectionId);
+        return FilterAndDeduplicateStudentAccess(rows);
+    }
+
+    public static bool IsEligibleForStudentAccess(
+        string? enrollmentStatus,
+        string? approvalStatus,
+        bool isRejected = false,
+        bool isDeleted = false,
+        bool isStaffEmployee = false)
+    {
+        if (isDeleted || isRejected || isStaffEmployee)
+            return false;
+
+        var normalizedEnrollment = (enrollmentStatus ?? string.Empty).Trim();
+        var normalizedApproval = (approvalStatus ?? string.Empty).Trim();
+
+        return normalizedEnrollment.Equals("Enrolled", StringComparison.OrdinalIgnoreCase)
+            && normalizedApproval.Equals("Approved", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static List<StudentAccessRecordDto> FilterAndDeduplicateStudentAccess(IEnumerable<StudentAccessRecordDto>? rows)
+    {
+        if (rows is null) return [];
+
+        var result = new List<StudentAccessRecordDto>();
+        var seenStudentIds = new HashSet<long>();
+        var seenAdmissionIds = new HashSet<long>();
+
+        foreach (var row in rows)
+        {
+            if (row is null || row.StudentId <= 0) continue;
+            if (!IsEligibleForStudentAccess(row.EnrollmentStatus, row.ApprovalStatus)) continue;
+            if (!seenStudentIds.Add(row.StudentId)) continue;
+            if (row.AdmissionId is > 0 && !seenAdmissionIds.Add(row.AdmissionId.Value)) continue;
+
+            result.Add(row);
+        }
+
+        return result;
+    }
+
     public async Task<StaffAccessAssignmentDto> SaveStaffAssignmentAsync(long employeeProfileId, long collegeId, SaveStaffAccessAssignmentRequest request, long? actorUserId)
     {
         EnsureCollege(collegeId);
@@ -249,7 +299,8 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         {
             Roles = await GetRolesAsync(search, null, null, permissionCollegeId),
             Designations = await GetDesignationsAsync(collegeId, search, null, null),
-            StaffAssignments = await GetStaffAssignmentsAsync(collegeId, search)
+            StaffAssignments = await GetStaffAssignmentsAsync(collegeId, search),
+            StudentAccess = await GetStudentAccessAsync(collegeId, search)
         };
     }
 

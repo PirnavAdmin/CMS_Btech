@@ -27,4 +27,5 @@ public interface IAccessGovernanceRepository
 
     Task<List<StaffAccessAssignmentDto>> GetStaffAssignmentsAsync(long collegeId, string? search);
     Task<StaffAccessAssignmentDto?> SaveStaffAssignmentAsync(long employeeProfileId, long collegeId, SaveStaffAccessAssignmentRequest request, long? actorUserId);
+    Task<List<StudentAccessRecordDto>> GetStudentAccessAsync(long collegeId, string? search = null, long? branchId = null, long? academicYearId = null, long? sectionId = null);
 }

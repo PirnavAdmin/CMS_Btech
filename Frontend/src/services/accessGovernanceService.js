@@ -9,4 +9,12 @@ export const accessGovernance = {
   deleteDesignation: (id,collegeId) => call(`access-governance/designations/${requireId(id,'designation')}`,{method:'DELETE',query:{collegeId:requireId(collegeId,'college')}}),
   assignStaff: async (employeeProfileId,value,collegeId) => unwrap(await call(`access-governance/staff-assignments/${requireId(employeeProfileId,'employee profile')}`,{method:'PUT',query:{collegeId:requireId(collegeId,'college')},body:{roleId:requireId(value.roleId,'role'),designationId:requireId(value.designationId,'designation'),scope:value.scope}})),
   resendStaffRegistrationEmail: async (employeeProfileId,collegeId) => unwrap(await call(`access-governance/staff-assignments/${requireId(employeeProfileId,'employee profile')}/resend-registration-email`,{method:'POST',query:{collegeId:requireId(collegeId,'college')}})),
+  getStudentAccess: async (collegeId, filters = {}) => {
+    const query = { collegeId: requireId(collegeId, 'college') }
+    if (filters.search) query.search = filters.search
+    if (filters.branchId) query.branchId = requireId(filters.branchId, 'branch')
+    if (filters.academicYearId) query.academicYearId = requireId(filters.academicYearId, 'academic year')
+    if (filters.sectionId) query.sectionId = requireId(filters.sectionId, 'section')
+    return unwrap(await call('access-governance/student-access', { query }))
+  },
 }

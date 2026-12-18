@@ -538,6 +538,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     const academicFeeRequest = url.includes('/api/v1/academic-fee-plans')
     const librarySelfRequest = url.includes('/api/v1/library/me')
     const payrollRequest = url.includes('/api/v1/faculty-payroll')
+    const studentAccessRequest = url.includes('/api/v1/access-governance/student-access')
     const academicFeeFallback = academicFeeRequest ? {
       403: 'You do not have permission to manage this fee plan.',
       404: 'The fee plan or a referenced academic record could not be found.',
@@ -549,6 +550,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       403: 'You do not have permission to access or modify Faculty Payroll.',
       404: 'Payroll record or endpoint not found. Make sure the backend is restarted and up to date.',
       409: 'This payroll record conflicts with an existing entry or was modified by another user.',
+    }[response.status] : studentAccessRequest ? {
+      403: 'You do not have permission to view Student Access for this college.',
+      404: 'Student Access endpoint was not found (404). Rebuild and restart the backend API service.',
     }[response.status] : undefined
     const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
