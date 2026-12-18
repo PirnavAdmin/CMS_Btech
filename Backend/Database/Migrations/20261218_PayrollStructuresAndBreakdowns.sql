@@ -117,7 +117,7 @@ BEGIN
  SELECT p.payroll_id AS payrollId,p.payroll_id AS id,p.faculty_id AS facultyId,
   f.college_id AS collegeId,DATE_FORMAT(p.payroll_month,'%Y-%m') AS payrollMonth,
   f.faculty_code AS employeeId,f.faculty_name AS fullName,f.designation,
-  f.email AS email,
+  f.official_email AS email,
   c.college_name AS collegeName,
   CONCAT_WS(', ', NULLIF(c.address_line1, ''), NULLIF(c.city, ''), NULLIF(c.state, '')) AS collegeAddress,
   d.department_name AS department,

@@ -400,7 +400,7 @@ public sealed class FacultyPayrollController : ControllerBase
             await using var c = Db(); await c.OpenAsync();
             var rows = await c.QueryAsync(
                 @"SELECT a.assignment_id AS assignmentId, f.college_id AS collegeId, f.faculty_id AS facultyId,
-                         f.faculty_code AS employeeId, f.faculty_name AS fullName, f.designation, f.email,
+                         f.faculty_code AS employeeId, f.faculty_name AS fullName, f.designation, f.official_email AS email,
                          d.department_name AS department,
                          CASE WHEN UPPER(COALESCE(f.employment_type,'')) LIKE '%NON%' THEN 'Non-Teaching' ELSE 'Teaching' END AS type,
                          a.structure_id AS structureId, s.structure_name AS structureName,
