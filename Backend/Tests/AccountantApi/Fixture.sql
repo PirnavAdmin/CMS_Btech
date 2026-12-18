@@ -3,7 +3,7 @@ INSERT INTO colleges(college_id,college_code,college_name) VALUES(118,'A','A'),(
 -- Named timezone tables are absent in an isolated MySQL installation.
 UPDATE colleges SET timezone='+05:30' WHERE college_id=118;
 INSERT INTO departments(department_id,college_id,department_code,department_name) VALUES(1,118,'A','Accounts');
-INSERT INTO users(user_id,college_id,employee_user_id,full_name,password_hash,status) VALUES(90,118,'E90','Test','disabled',1);
+INSERT INTO users(user_id,college_id,employee_user_id,full_name,password_hash,status) VALUES(90,118,'E90','Test','disabled',1),(92,118,'E92','Other','disabled',1);
 INSERT INTO roles(role_id,role_code,role_name,status) VALUES(8,'NON_TEACHING','Staff',1);
 INSERT INTO user_roles(user_id,role_id,status) VALUES(90,8,1);
 INSERT INTO permission_modules(module_key,status) VALUES('fees',1),('faculty_payroll',1);

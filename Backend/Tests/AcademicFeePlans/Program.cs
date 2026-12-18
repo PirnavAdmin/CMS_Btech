@@ -11,7 +11,7 @@ using BTech.Services.Implementations;
 using Dapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
+using BTech.MultiTenancy;
 using Microsoft.Extensions.Logging.Abstractions;
 using MySqlConnector;
 
@@ -118,8 +118,7 @@ void Login(long user,long college)
     context.Items[ModulePermissionMiddleware.CurrentCollegeItem]=college;contextAccessor.HttpContext=context;
 }
 Login(admin.user,aScope.college);
-var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{{"ConnectionStrings:DefaultConnection",cs}}).Build();
-var access=new FeePlanAccess(contextAccessor);var service=new AcademicFeePlanService(config,access,NullLogger<AcademicFeePlanService>.Instance);
+var access=new FeePlanAccess(contextAccessor);var service=new AcademicFeePlanService(new FeePlanTestConnections(cs),access,NullLogger<AcademicFeePlanService>.Instance);
 AcademicFeePlanRequest Scoped(string code)
 {
     var p=Valid();p.CollegeId=aScope.college;p.AcademicYearId=aScope.year;p.CourseId=aScope.course;p.BranchId=aScope.branch;p.SemesterId=aScope.semester;p.FeeCategoryId=category;p.Code=prefix+code;
@@ -245,4 +244,16 @@ sealed class FeeApprovalSetupCapture : BTech.Services.Interfaces.IAccountSetupSe
  public Task SendSetupLinkAsync(long userId,string accountType){Count++;return Task.CompletedTask;}
  public Task SendPasswordResetLinkAsync(long userId,string accountType)=>Task.CompletedTask;
  public Task<(bool Success,string Message)> CompleteSetupAsync(string loginId,string token,string newPassword,string confirmNewPassword)=>Task.FromResult((true,"Captured"));
+}
+
+// Only the disposable database validated above is available to the service.
+sealed class FeePlanTestConnections(string connectionString) : ITenantConnectionFactory
+{
+    public MySqlConnection CreateConnection() => new(connectionString);
+    public string GetConnectionString() => connectionString;
+    public string GetConnectionStringForCollege(long id) => throw new NotSupportedException();
+    public string GetMasterOrTenantConnectionString() => throw new NotSupportedException();
+    public Task<MySqlConnection> OpenConnectionAsync(CancellationToken ct) => throw new NotSupportedException();
+    public Task<MySqlConnection> OpenConnectionForCollegeAsync(long id, CancellationToken ct) => throw new NotSupportedException();
+    public Task<MySqlConnection> OpenMasterOrTenantAsync(CancellationToken ct) => throw new NotSupportedException();
 }

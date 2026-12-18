@@ -23,11 +23,15 @@ public sealed class FacultyPayrollController : ControllerBase
     private bool CanManage() => Admin() || Accountant();
     private long? Own()=>CanManage()?null:CollegeDataScope.Actor(HttpContext);
     private static DateTime Month(string? month)=>DateTime.TryParseExact(month??DateTime.UtcNow.ToString("yyyy-MM"),"yyyy-MM",CultureInfo.InvariantCulture,DateTimeStyles.None,out var d)?d.Date:throw new ArgumentException("month must be yyyy-MM.");
-    private async Task<List<dynamic>> Read(string? month,string view,long? id=null,bool allowAllMonths=false)
+    private async Task<List<dynamic>> Read(string? month,string view,long? id=null,bool allowAllMonths=false, bool personal=false)
     {
         await using var c=Db();await c.OpenAsync();
         DateTime? pMonth = id.HasValue || allowAllMonths ? null : Month(month);
-        return (await c.QueryAsync("sp_payroll_read",new {p_college=College(),p_own_user=Own(),p_month=pMonth,p_id=id,p_view=view},commandType:CommandType.StoredProcedure)).ToList();
+        var college = personal ? CollegeDataScope.Resolve(HttpContext, required: true) : College();
+        var owner = personal ? CollegeDataScope.Actor(HttpContext) : Own();
+        return (await c.QueryAsync(new CommandDefinition("sp_payroll_read",
+            new { p_college = college, p_own_user = owner, p_month = pMonth, p_id = id, p_view = view },
+            commandType: CommandType.StoredProcedure, cancellationToken: HttpContext.RequestAborted))).ToList();
     }
     private async Task<IActionResult> List(string? month,string view,string message,int? year=null,bool all=false)
     {
@@ -63,13 +67,34 @@ public sealed class FacultyPayrollController : ControllerBase
     }
     [HttpGet("salary-records")] public Task<IActionResult> SalaryRecords([FromQuery]string? month,[FromQuery]int? year,[FromQuery]bool all=false)=>List(month,"SALARY","Salary records retrieved successfully.",year,all);
     [HttpGet("payslips")] public Task<IActionResult> Payslips([FromQuery]string? month,[FromQuery]int? year,[FromQuery]bool all=false)=>List(month,"PAYSLIPS","Payslips retrieved successfully.",year,all);
+    [HttpGet("my-payslips/{payrollId:long}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> MyPayslip(long payrollId)
+    {
+        if (payrollId <= 0) return BadRequest(new { success = false, message = "Invalid payroll ID." });
+        try
+        {
+            // Management rights must never broaden this personal lookup.
+            var row = (await Read(null, "PAYSLIPS", payrollId, personal: true)).SingleOrDefault();
+            return row is null
+                ? NotFound(new { success = false, message = "Payslip not found." })
+                : Ok(new { success = true, message = "Payslip retrieved successfully.", data = row });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
     [HttpGet("my-summary")]
     public async Task<IActionResult> MySummary([FromQuery]string? month,[FromQuery]int? year)
     {
         try
         {
             var actorId = CollegeDataScope.Actor(HttpContext);
-            var collegeId = College();
+            var collegeId = CollegeDataScope.Resolve(HttpContext, required: true);
+            if (year is < 1 or > 9999)
+                return BadRequest(new { success = false, message = "Invalid payroll year." });
             await using var c = Db(); await c.OpenAsync();
             var allPayslips = (await c.QueryAsync("sp_payroll_read",
                 new { p_college = collegeId, p_own_user = actorId, p_month = (DateTime?)null, p_id = (long?)null, p_view = "PAYSLIPS" },
@@ -86,12 +111,6 @@ public sealed class FacultyPayrollController : ControllerBase
                 new { UserId = actorId, CollegeId = collegeId });
 
             var latestPayslip = allPayslips.FirstOrDefault();
-            if (!nextScheduled.HasValue && latestPayslip is not null && DateTime.TryParse((string?)latestPayslip.scheduledPayday, CultureInfo.InvariantCulture, DateTimeStyles.None, out var lastPayday))
-            {
-                var nextMonth = lastPayday.AddMonths(1);
-                nextScheduled = new DateTime(nextMonth.Year, nextMonth.Month, Math.Min(lastPayday.Day, DateTime.DaysInMonth(nextMonth.Year, nextMonth.Month)));
-            }
-
             var currentMonthKey = DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
             var currentMonthPayslip = allPayslips.FirstOrDefault(r => string.Equals((string?)r.payrollMonth, currentMonthKey, StringComparison.Ordinal));
 

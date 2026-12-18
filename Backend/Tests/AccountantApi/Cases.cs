@@ -58,7 +58,17 @@ internal static class Cases
             throw new Exception("Incorrect payment reference filter");
         await api("GET",$"fee-collection/receipts/{rid}",403,null,119);
         await api("POST",fines,400,fine with {amount=0});
+        var dashboard = await api("GET","fee-collection/dashboard",200);
+        if(dashboard.GetProperty("totalCollected").GetDecimal()!=100) throw new Exception(dashboard.ToString());
+        var pending = await api("GET","fee-collection/pending",200);
+        if(pending.GetProperty("totalCount").GetInt32()!=1 ||
+           pending.GetProperty("items")[0].GetProperty("balanceAmount").GetDecimal()!=400)
+            throw new Exception(pending.ToString());
+        await api("GET","fee-collection/dashboard",403,null,119);
         var fid=(await api("POST",fines,201,fine)).GetProperty("fineId").GetInt64();
+        var assessed = await api("GET",fines+"?pendingOnly=true",200);
+        if(assessed.GetProperty("items")[0].GetProperty("fineId").GetInt64()!=fid)
+            throw new Exception(assessed.ToString());
         var waive=fines+$"/{fid}/waive";
         await api("POST",waive,400,new {waivedAmount=11,reason="Review"});
         var waiver=new {waivedAmount=10,reason="Review"};
@@ -77,6 +87,9 @@ internal static class Cases
         Check(row,"Draft",1);
         // Faculty 5 belongs to another employee in the same college.
         var detail = routeBase.TrimEnd('/');
+        await db.ExecuteAsync("UPDATE faculty SET user_id=90 WHERE faculty_id=5");
+        await api("GET",payroll+"my-payslips/"+row.GetProperty("payrollId").GetInt64(),404);
+        await db.ExecuteAsync("UPDATE faculty SET user_id=92 WHERE faculty_id=5");
         await api("GET",detail,200);
         await api("GET",detail,403,null,119);
         await db.ExecuteAsync("UPDATE designations SET title='Receptionist'");
@@ -101,6 +114,20 @@ internal static class Cases
         var register = await api("GET",slips+"&management=true",200);
         if (personal.GetArrayLength()!=0 || register.GetArrayLength()!=1)
             throw new Exception($"Unexpected payslips. Personal {personal}, register {register}, paid {row}");
+        var mine = payroll+"my-payslips/"+row.GetProperty("payrollId").GetInt64();
+        await api("GET",mine,404);
+        await api("GET",mine,403,null,119);
+        await api("GET",payroll+"my-payslips/0",404);
+        await api("GET",payroll+"my-summary?year=0",400);
+        var summary = await api("GET",payroll+"my-summary?year=2026",200);
+        if(summary.GetProperty("payslips").GetArrayLength()!=0) throw new Exception(summary.ToString());
+        await db.ExecuteAsync("UPDATE faculty SET user_id=90 WHERE faculty_id=5");
+        Check(await api("GET",mine,200),"Paid",5);
+        summary = await api("GET",payroll+"my-summary?year=2026",200);
+        Check(summary.GetProperty("payslips")[0],"Paid",5);
+        if(summary.GetProperty("nextExpectedSalaryDate").ValueKind!=JsonValueKind.Null)
+            throw new Exception("Unexpected unscheduled payday");
+        await db.ExecuteAsync("UPDATE faculty SET user_id=92 WHERE faculty_id=5");
         foreach(var (report,total) in reports.Zip(new[]{3,2,5}))
         {
             await api("GET",report,403,null,119);

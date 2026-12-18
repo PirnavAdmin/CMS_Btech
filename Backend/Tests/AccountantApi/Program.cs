@@ -34,7 +34,7 @@ if (!Path.TrimEndingDirectorySeparator(Path.GetFullPath(actual)).Equals(Path.Get
 await db.ExecuteAsync("CREATE DATABASE api_fixture CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; USE api_fixture; SET FOREIGN_KEY_CHECKS=0");
 cs.Database="api_fixture";
 var sql = File.ReadAllText("../../Database/Templates/cms_btech_clean_template.sql").Replace("\r","");
-foreach (var table in ("colleges departments users roles user_roles permission_modules role_permissions user_module_permissions "+
+foreach (var table in ("colleges departments courses branches users roles user_roles permission_modules role_permissions user_module_permissions "+
     "employee_profiles designations staff_access_profiles faculty students fee_categories fee_structures fee_assignments "+
     "fee_refund_requests fee_refund_request_history expense_requests expense_request_history expense_request_document_metadata "+
     "staff_finance_requests staff_finance_request_history staff_finance_request_document_metadata "+
@@ -44,7 +44,7 @@ foreach (var table in ("colleges departments users roles user_roles permission_m
     if (!ddl.Success) throw new Exception(table);
     await db.ExecuteAsync(ddl.Value);
 }
-foreach (var name in new[]{"fc_history","fc_payment_create_validated","fc_receipt_get_validated","fc_fine_create_validated",
+foreach (var name in new[]{"fc_dashboard","fc_pending","fc_fines","fc_history","fc_payment_create_validated","fc_receipt_get_validated","fc_fine_create_validated",
     "fc_fine_waive_validated","payroll_read","payroll_save","payroll_transition"})
 {
     var start = sql.IndexOf($"CREATE PROCEDURE `sp_{name}`",StringComparison.Ordinal);
