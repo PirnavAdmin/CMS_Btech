@@ -274,7 +274,7 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
       try {
         const results = await Promise.allSettled([
           liveService.getNotifications(),
-          announcementsApi.list({ collegeId: notificationCollegeId, page: 1, pageSize: 50 }),
+          announcementsApi.list({ collegeId: notificationCollegeId, page: 1, pageSize: 200 }),
           liveService.getMeetingsAndEvents(),
         ])
         const failures = []

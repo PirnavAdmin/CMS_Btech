@@ -342,6 +342,18 @@ public sealed class ModulePermissionMiddleware
                 path.StartsWith("/api/v1/teaching-faculty/me/placement-mentoring", StringComparison.OrdinalIgnoreCase) &&
                 (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method)))
                 granted = 1;
+            // Employee (faculty & non-teaching staff) payslip access is self-service.
+            // The controller passes the actor's user ID to sp_payroll_read for non-admins
+            // and ForeignRecordScopeFilter verifies ownership on detail reads, restricting
+            // rows to the authenticated employee. Never grant payroll writes here.
+            if (!roleCodes.Contains("STUDENT") &&
+                !roleCodes.Overlaps(new[] { "SUPER_ADMIN", "COLLEGE_ADMIN", "PRINCIPAL", "HOD" }) &&
+                module == "faculty_payroll" &&
+                HttpMethods.IsGet(context.Request.Method) &&
+                (path.Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase) ||
+                 path.Equals("/api/v1/faculty-payroll/my-summary", StringComparison.OrdinalIgnoreCase) ||
+                 System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                granted = 1;
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Method={Method}, Path={Path}, CorrelationId={CorrelationId}",

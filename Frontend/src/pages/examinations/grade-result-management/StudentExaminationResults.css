@@ -99,16 +99,93 @@
 .ser-grade-table td, .ser-grade-table th { padding: 10px 12px; }
 .ser-empty-scale { margin: 0; color: var(--ser-text); font-size: .82rem; }
 
-.ser-register { gap: 8px; padding: 10px 12px; }
-.ser-register .filter-disclosure { border: 0; }
-.ser-register .filter-disclosure__bar { padding: 0; }
-.ser-register .filter-disclosure__search { display: none; }
-.ser-register .filter-disclosure__content { margin-top: 7px; padding: 8px 10px; border: 1px solid var(--ser-border); border-radius: 8px; }
-.ser-register h2 { margin: 0; font-size: 1rem; }
-.ser-register .ser-table-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-inline-start: auto; }
-.ser-register .ser-subject-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px 10px; width: 100%; }
-.ser-register .ser-table .ser-secondary-button { min-height: 30px; padding: 4px 8px; text-decoration: none; }
-.ser-register-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; color: var(--ser-text); font-size: .76rem; }
+.student-exam-results--register { gap: 8px; padding-bottom: 16px; }
+.student-exam-results--register > .erp-page-header { margin-bottom: 0; }
+.ser-register.ser-result-card { gap: 0; padding: 0; }
+.ser-register-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ser-border);
+}
+.ser-register-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.05rem; }
+.ser-register-heading h2 span { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; border-radius: 7px; color: var(--ser-brand); background: var(--brand-soft); }
+:root #root .ser-register-heading .compact-summary > .compact-summary__item:not([hidden]) {
+  min-width: 64px;
+  min-height: 36px;
+  gap: 2px;
+  padding: 3px 7px;
+}
+.ser-register .filter-disclosure__bar { padding: 6px 12px; }
+.ser-register .filter-disclosure__search { flex: 1 1 280px; min-width: min(100%, 235px); }
+.ser-register .filter-disclosure__search .ser-register-search { padding: 0 9px; border: 1px solid var(--ser-border); border-radius: 8px; background: var(--surface); }
+.ser-register-search svg { flex: none; color: var(--ser-text); }
+.ser-register .ser-register-search input { min-height: 32px; padding: 0; border: 0; background: transparent; }
+.ser-register .ser-register-search:focus-within { border-color: var(--ser-brand); outline: 2px solid var(--ser-brand); outline-offset: 1px; }
+.ser-register .ser-register-search input:focus-visible { outline: none; }
+.ser-register .filter-disclosure__content { padding: 6px 12px 8px; }
+.ser-register .ser-table-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; margin-inline-start: auto; }
+.ser-register .ser-table-tools :is(.filter-disclosure__toggle, .filter-disclosure__clear-btn, .export-button) { min-height: 34px; padding: 0 9px; }
+.ser-register .ser-subject-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px 10px; width: min(100%, 720px); }
+.ser-register .ser-register-table-wrap { border: 0; border-radius: 0; scrollbar-width: thin; }
+.ser-register .ser-register-table-wrap:last-child { border-radius: 0 0 12px 12px; }
+.ser-register-table-wrap:focus-visible { outline: 2px solid var(--ser-brand); outline-offset: -2px; }
+.ser-register-table { min-width: 780px; }
+.ser-register-table :is(th, td) { padding: 7px 10px; border-bottom-color: var(--ser-border); font-size: .8125rem; }
+.ser-register-table tr > :first-child { padding-inline-start: 14px; }
+.ser-register-table tr > :last-child { padding-inline-end: 14px; }
+.ser-register-table thead th {
+  padding-block: 9px;
+  background: var(--table-head, var(--surface-soft));
+  font-size: .69rem;
+  font-weight: 750;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+}
+.ser-register-table tbody th {
+  background: transparent;
+  color: var(--ser-ink);
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ser-register-table tbody tr:last-child > th { border-bottom: 0; }
+.ser-register-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-soft) 42%, var(--surface)); }
+.ser-register-table tbody tr:is(:hover, :focus-within) > :is(th, td) { background: var(--surface-soft); }
+.ser-register-table tbody tr:focus-within > th { box-shadow: inset 3px 0 var(--ser-brand); }
+.ser-register-table :is(th, td).ser-register-numeric { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ser-register-table :is(th, td).ser-register-center { text-align: center; }
+.ser-register-table :is(th, td).ser-register-action { width: 1%; text-align: end; white-space: nowrap; }
+.ser-register-table .ser-register-action .erp-btn { min-height: 30px; padding-inline: 9px; }
+.ser-register-table .ser-register-action .erp-btn:focus-visible { outline: 2px solid var(--ser-brand); outline-offset: 2px; }
+.ser-register-roll, .ser-register-marks-max { color: var(--ser-text); }
+.ser-register-roll { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ser-register-score { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; font-weight: 650; }
+.ser-register-score > :last-child { min-width: 5ch; }
+.ser-register-score-track { display: block; width: 34px; height: 4px; overflow: hidden; border-radius: 4px; background: var(--ser-border); }
+.ser-register-score-track > span { display: block; height: 100%; border-radius: inherit; background: var(--ser-brand); }
+.ser-register-grade {
+  display: inline-grid;
+  min-width: 30px;
+  min-height: 25px;
+  place-items: center;
+  padding-inline: 6px;
+  border: 1px solid var(--ser-border);
+  border-radius: 6px;
+  background: var(--brand-soft);
+  color: var(--ser-ink);
+  font-size: .75rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.ser-register-state { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 24px 16px; color: var(--ser-text); font-size: .8125rem; }
+.ser-register > .ser-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 12px 16px; }
+.ser-register-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 10px; padding: 6px 12px; border-top: 1px solid var(--ser-border); color: var(--ser-text); font-size: .76rem; }
+.ser-register-pagination .table-pagination { min-height: 0; padding: 0; border: 0; background: transparent; }
+.ser-register-pagination .table-pagination button { min-height: 30px; }
 
 @media (max-width: 1050px) {
   .ser-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -118,18 +195,19 @@
   .ser-student-field { grid-column: 1 / -1; }
   .ser-search-form > button { grid-column: 1 / -1; }
   .ser-student-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ser-table-wrap:not(:has(.ser-grade-table)) { overflow: visible; border: 0; }
-  .ser-table:not(.ser-grade-table), .ser-table:not(.ser-grade-table) tbody, .ser-table:not(.ser-grade-table) tr, .ser-table:not(.ser-grade-table) td { display: block; width: 100%; }
-  .ser-table:not(.ser-grade-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-  .ser-table:not(.ser-grade-table) tbody { display: grid; gap: 9px; }
-  .ser-table:not(.ser-grade-table) tbody tr { padding: 7px 11px; border: 1px solid var(--ser-border); border-radius: 8px; background: var(--surface, #fff); }
-  .ser-table:not(.ser-grade-table) td { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border: 0; text-align: right; }
-  .ser-table:not(.ser-grade-table) td::before { content: attr(data-label); flex: 0 0 42%; color: var(--ser-text); font-weight: 700; text-align: left; }
-  .ser-table:not(.ser-grade-table) td.ser-empty-table { display: block; text-align: center !important; }
-  .ser-table:not(.ser-grade-table) td.ser-empty-table::before { content: none; }
+  .ser-table-wrap:not(.ser-register-table-wrap, :has(.ser-grade-table)) { overflow: visible; border: 0; }
+  .ser-table:not(.ser-grade-table, .ser-register-table), .ser-table:not(.ser-grade-table, .ser-register-table) :is(tbody, tr, td) { display: block; width: 100%; }
+  .ser-table:not(.ser-grade-table, .ser-register-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .ser-table:not(.ser-grade-table, .ser-register-table) tbody { display: grid; gap: 9px; }
+  .ser-table:not(.ser-grade-table, .ser-register-table) tbody tr { padding: 7px 11px; border: 1px solid var(--ser-border); border-radius: 8px; background: var(--surface, #fff); }
+  .ser-table:not(.ser-grade-table, .ser-register-table) td { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border: 0; text-align: right; }
+  .ser-table:not(.ser-grade-table, .ser-register-table) td::before { content: attr(data-label); flex: 0 0 42%; color: var(--ser-text); font-weight: 700; text-align: left; }
+  .ser-table:not(.ser-grade-table, .ser-register-table) td.ser-empty-table { display: block; text-align: center !important; }
+  .ser-table:not(.ser-grade-table, .ser-register-table) td.ser-empty-table::before { content: none; }
 }
 @media (max-width: 540px) {
   .student-exam-results { gap: 13px; }
+  .student-exam-results--register { gap: 8px; }
   .ser-search-card, .ser-result-card { padding: 14px; }
   .ser-search-heading { align-items: flex-start; }
   .ser-search-form { grid-template-columns: 1fr; }

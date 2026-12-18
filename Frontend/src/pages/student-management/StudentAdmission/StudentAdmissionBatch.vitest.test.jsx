@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import StudentAdmission from './StudentAdmission'
@@ -74,6 +74,21 @@ function mountWizard(step) {
 const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const batchInput = () => screen.getByLabelText(/^Batch/)
 
+test('starts a new admission with a blank date of birth', async () => {
+  render(<MemoryRouter initialEntries={['/student-management/admissions/new']}>
+    <Routes><Route path="/student-management/admissions/new" element={<StudentAdmission />} /></Routes>
+  </MemoryRouter>)
+  const dateOfBirth = await screen.findByLabelText(/^Date of Birth/)
+  expect(dateOfBirth.value).toBe('')
+  fireEvent.change(dateOfBirth, { target: { value: '2006-01-01' } })
+  expect(dateOfBirth.value).toBe('2006-01-01')
+})
+
+test('loads the date of birth already saved in an admission draft', async () => {
+  mountWizard(0)
+  await waitFor(() => expect(screen.getByLabelText(/^Date of Birth/).value).toBe(fixture.draft.dateOfBirth))
+})
+
 test('repairs a draft batch and updates it when the programme or academic year changes', async () => {
   mountWizard(1)
   await waitFor(() => expect(batchInput().value).toBe('2026-2029'))
@@ -93,6 +108,7 @@ test('looks up a published fee plan and saves the same batch shown in Review', a
   admissionFeePlanApi.getMatching.mockResolvedValueOnce([{
     feeStructureId: 61, status: 'PUBLISHED', semesterId: 41, cycle: 'SEMESTER',
     name: 'Chemistry fees', totalAmount: 100, components: [{ name: 'Tuition', amount: 100 }],
+    installments: [{ id: 1, dueDate: '2026-07-01', amount: 100 }],
   }])
   mountWizard(4)
   await waitFor(() => expect(admissionFeePlanApi.getMatching).toHaveBeenCalledWith({
@@ -100,7 +116,13 @@ test('looks up a published fee plan and saves the same batch shown in Review', a
     semesterId: 41, quota: 'Management', studentCategory: 'General',
   }))
   await waitFor(() => expect(screen.getByLabelText('Assign admission fee plan').value).toBe('61'))
-  await screen.findByText('Tuition', { exact: true })
+  const breakdown = within(screen.getByRole('region', { name: 'Fee breakdown' }))
+  expect(await breakdown.findByText('Tuition', { exact: true })).toBeTruthy()
+  const summary = within(screen.getByRole('region', { name: 'Payment summary' }))
+  expect(summary.getByText('Student-funded payable').nextElementSibling.textContent).toBe('₹100.00')
+  fireEvent.click(screen.getByRole('radio', { name: /Term-wise/ }))
+  const schedule = within(screen.getByRole('table', { name: 'Installment schedule' }))
+  expect(schedule.getByText('2026-07-01')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Save admission as draft' }))
   await waitFor(() => expect(studentAdmissionApi.update).toHaveBeenCalledWith(51, expect.objectContaining({
     batch: '2026-2029',

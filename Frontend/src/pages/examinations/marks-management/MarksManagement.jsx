@@ -16,6 +16,7 @@ import ViewDialogImports_default from '../../../components/ViewDialog'
 import { useAcademic as AcademicContextImports_useAcademic } from '../../../context/AcademicContext'
 import { getAccessToken, getUserRole as authImports_getUserRole } from '../../../auth/auth'
 import { createOrVerifyMark, importVerifiedMarks, marksWorkflowPayload as marksWorkflowImports_marksWorkflowPayload, marksSaveErrorMessage, resolveAuthorizedMarksExam, scopeMarksExams, clearMarksAssessmentDependents } from '../../../utils/marksWorkflow'
+import { scheduledMarks } from './scheduledMarks'
 import { call as callScopedModule, list as listScopedRecords } from '../../../services/scopedModulesService'
 import { showError as toastImports_showError, showSuccess as toastImports_showSuccess } from '../../../utils/toast'
 import eventBusImports_default, { ERP_EVENTS as eventBusImports_ERP_EVENTS } from '../../../services/eventBus'
@@ -32,6 +33,7 @@ import './MarksManagement.css'
 const UploadMarksIcon = fiImports_FiUploadCloud
 const ReviewResultsIcon = fiImports_FiEye
 const MarksLink = react_router_domImports_Link
+const ALL_PUBLICATION_EXAMS = 'all'
 const EMPTY_EXAM_LIST = Object.freeze([])
 const OUTSIDE_SCOPE_EXAM_MESSAGE = 'The selected examination is not valid for your authorized college. Please select a valid examination.'
 
@@ -700,7 +702,8 @@ const eventBus = eventBusImports_default
 
 const PAGE_SIZE = 10
 const DASH = '—'
-const FILTER_KEYS = ['academicYear', 'course', 'branch', 'semester', 'section', 'subject', 'exam', 'faculty']
+const PUBLISH_FILTER_KEYS = ['academicYear', 'course', 'branch', 'semester', 'section', 'subject', 'exam']
+const FILTER_KEYS = [...PUBLISH_FILTER_KEYS, 'faculty']
 const FILTER_LABELS = {
   academicYear: 'Academic Year',
   course: 'Course',
@@ -1132,6 +1135,22 @@ function makeOptions(masterRecords, batches, idKeys, nameKeys, batchIdKey, batch
   return [...unique.values()].sort((left, right) => left.label.localeCompare(right.label, undefined, { numeric: true }))
 }
 
+const batchFilterValue = (batch, key) => toId(batch[`${key}Id`] || batch[key])
+
+function publishFilterState(batches, optionSets, filters) {
+  const options = {}
+  const values = {}
+  let matching = batches
+  for (const key of PUBLISH_FILTER_KEYS) {
+    const available = new Set(matching.map(batch => batchFilterValue(batch, key)))
+    options[key] = optionSets[key].filter(option => available.has(option.value))
+    const selected = toId(filters[key])
+    values[key] = options[key].some(option => option.value === selected) ? selected : ''
+    if (values[key]) matching = matching.filter(batch => batchFilterValue(batch, key) === selected)
+  }
+  return { options, values, matching }
+}
+
 function actorFromHistory(history, target) {
   const events = (history || []).filter(entry => clean(pick(entry, 'toStatus')).toUpperCase() === target)
   if (!events.length) return null
@@ -1165,10 +1184,11 @@ function MarksReviewWorkspace({ mode }) {
   const canPublish = mode === 'publish' && !forbidden && canAction('/results', 'create') &&
     hasMarksReviewerRole(['SUPERADMIN', 'COLLEGEADMIN', 'PRINCIPAL'])
   const [publicationRevision, setPublicationRevision] = useState(0)
-  const [publishTarget, setPublishTarget] = useState(null)
-  const [publishError, setPublishError] = useState('')
+  const [publishExamId, setPublishExamId] = useState(null)
+  const [publicationFailures, setPublicationFailures] = useState([])
   const [publishing, setPublishing] = useState(false)
   const publishInFlight = useRef(false)
+  const publicationSelect = useRef(null)
   const publication = usePublishedMarks((canReviewResults || mode === 'publish') && !forbidden && canAction('/results', 'view'),
     selectedCollegeId, selectedAcademicYearId, publicationRevision)
   const historyRequest = useRef(0)
@@ -1303,22 +1323,23 @@ function MarksReviewWorkspace({ mode }) {
     faculty: makeOptions(faculty, batches, ['id', 'facultyId'], ['facultyName', 'fullName', 'name', 'displayName'], 'facultyId', 'faculty'),
   }), [academic.academicYears, academic.courses, academic.branches, academic.semesters, academic.sections, subjects, faculty, batches])
 
+  const publishMode = mode === 'publish'
+  const publishBatches = useMemo(() => publishMode
+    ? batches.filter(batch => ['Approved', 'Published'].includes(batch.status)) : [], [batches, publishMode])
+  const publishFilters = useMemo(() => publishMode
+    ? publishFilterState(publishBatches, optionSets, filters) : null, [publishMode, publishBatches, optionSets, filters])
+  const selectedFilters = publishFilters?.values ?? filters
+
   const scopedRows = useMemo(() => {
-    return batches.filter(batch => FILTER_KEYS.every(key => {
-      const value = filters[key]
-      if (!value) return true
-      const fieldKey = key === 'exam' ? 'examId' : key === 'academicYear' ? 'academicYearId' : key + 'Id'
-      const actual = batch[fieldKey] || batch[key]
-      return toId(actual) === toId(value)
-    }))
-  }, [batches, filters])
+    return publishFilters?.matching ?? batches.filter(batch => FILTER_KEYS.every(key =>
+      !filters[key] || batchFilterValue(batch, key) === toId(filters[key])))
+  }, [batches, filters, publishFilters])
 
   const searchedRows = useMemo(() => scopedRows.filter(batch => {
-    const statusMatches = (mode !== 'publish' || ['Approved', 'Published'].includes(batch.status)) &&
-      (statusFilter === 'All' || batch.status === statusFilter)
+    const statusMatches = statusFilter === 'All' || batch.status === statusFilter
     const query = norm(search)
     return statusMatches && (!query || batch.searchText.includes(query))
-  }), [scopedRows, statusFilter, search, mode])
+  }), [scopedRows, statusFilter, search])
 
   const rows = useMemo(() => !submittedDate ? searchedRows : searchedRows.filter(batch => batch.rawMarks.some(mark => {
     const date = marksTimestamp(pick(mark, 'submittedAt'))
@@ -1350,7 +1371,7 @@ function MarksReviewWorkspace({ mode }) {
 
   const dateFilterError = submittedDate && searchedRows.some(batch => batch.rawMarks.some(mark =>
     !pick(mark, 'submittedAt') && submissionHistoryDates.get(toId(pick(mark, 'markId'))) === false))
-  const activeFilterCount = Object.values(filters).filter(Boolean).length + Number(Boolean(submittedDate)) +
+  const activeFilterCount = Object.values(selectedFilters).filter(Boolean).length + Number(Boolean(submittedDate)) +
     Number(statusFilter !== (mode === 'approval' ? 'Pending' : 'All'))
   const emptyMessage = search.trim() || activeFilterCount ? 'No submissions match the current filters.' : {
     publish: 'No approved results available for publication.',
@@ -1359,7 +1380,8 @@ function MarksReviewWorkspace({ mode }) {
   }[mode]
 
   const setField = (key, value) => {
-    setFilters(current => ({ ...current, [key]: value }))
+    const next = { ...selectedFilters, [key]: value }
+    setFilters(publishMode ? publishFilterState(publishBatches, optionSets, next).values : next)
     setPage(1)
   }
 
@@ -1484,22 +1506,44 @@ function MarksReviewWorkspace({ mode }) {
     }
   }
 
+  const approvedExamIds = new Set(batches.filter(batch => batch.status === 'Approved').map(batch => toId(batch.examId)))
+  const publicationOptions = canPublish ? optionSets.exam.filter(({ value }) =>
+    /^[1-9]\d*$/.test(value) && approvedExamIds.has(value)) : []
+  const publishAll = publishExamId === ALL_PUBLICATION_EXAMS
+  const publicationTargets = publicationOptions.filter(({ value }) => publishAll
+    ? !publicationFailures.length || publicationFailures.some(failure => failure.value === value)
+    : value === publishExamId)
+  const canConfirmPublication = !loading && !loadError && publicationTargets.length > 0
+
   const publishExam = async () => {
-    if (!canPublish || !publishTarget || publishInFlight.current) return
+    if (!canConfirmPublication || publishInFlight.current) return
     publishInFlight.current = true
     setPublishing(true)
-    setPublishError('')
     try {
-      const response = await callScopedModule('results/publish', {
-        method: 'POST',
-        query: { collegeId: selectedCollegeId },
-        body: { examId: Number(publishTarget.examId), collegeId: Number(selectedCollegeId) },
-      })
-      showSuccess(response.message || 'Examination results published successfully.')
-      setPublishTarget(null)
-      setPublicationRevision(revision => revision + 1)
-    } catch (error) {
-      setPublishError(error.backendMessage || error.message || 'Results could not be published. Try again.')
+      const failures = []
+      let completed = 0
+      let lastMessage = ''
+      for (const exam of publicationTargets) {
+        try {
+          const response = await callScopedModule('results/publish', {
+            method: 'POST',
+            query: { collegeId: selectedCollegeId },
+            body: { examId: Number(exam.value), collegeId: Number(selectedCollegeId) },
+            ...(publishAll ? { suppressApiFailureNotice: true } : {}),
+          })
+          lastMessage = response.message
+          completed += 1
+        } catch (error) {
+          failures.push({ ...exam, message: error.backendMessage || error.message || 'Results could not be published. Try again.' })
+        }
+      }
+      if (completed) {
+        showSuccess(completed === 1 ? lastMessage || 'Examination results published successfully.'
+          : `Publication completed for ${completed} examinations.`)
+        setPublicationRevision(revision => revision + 1)
+      }
+      setPublicationFailures(failures)
+      if (!failures.length) setPublishExamId(null)
     } finally {
       setPublishing(false)
       publishInFlight.current = false
@@ -1548,19 +1592,21 @@ function MarksReviewWorkspace({ mode }) {
     ] : []),
   ] : []
 
-  const filterFields = FILTER_KEYS.map(key => (
-    <div className="marks-approval-filter" key={key}>
+  const filterFields = (publishMode ? PUBLISH_FILTER_KEYS : FILTER_KEYS).map(key => {
+    const allLabel = key === 'branch' ? 'All branches' : 'All ' + FILTER_LABELS[key].toLowerCase() + 's'
+    return <div className="marks-approval-filter" key={key}>
       <span className="marks-approval-filter-label">{FILTER_LABELS[key]}</span>
       <SearchableSelect
         label={FILTER_LABELS[key]}
-        value={filters[key]}
-        options={optionSets[key]}
+        value={selectedFilters[key]}
+        options={publishFilters ? [{ value: '', label: allLabel }, ...publishFilters.options[key]] : optionSets[key]}
+        minMenuWidth={publishMode ? 205 : undefined}
         onChange={value => setField(key, value)}
-        placeholder={'All ' + FILTER_LABELS[key].toLowerCase() + 's'}
+        placeholder={allLabel}
         searchPlaceholder={'Search ' + FILTER_LABELS[key].toLowerCase()}
       />
     </div>
-  ))
+  })
 
   const exportRows = rows.map(row => ({
     ...row,
@@ -1568,8 +1614,6 @@ function MarksReviewWorkspace({ mode }) {
     submittedAtLabel: row.submittedAtLabel,
   }))
 
-  const selectedExamForPublication = filters.exam && batches.find(batch =>
-    toId(batch.examId) === toId(filters.exam) && batch.status === 'Approved')
   const compactReview = mode === 'publish' || mode === 'submitted'
   const tableTitle = { publish: 'Results by assessment', submitted: 'Submitted Marks', approval: 'Approval Queue' }[mode]
 
@@ -1598,14 +1642,15 @@ function MarksReviewWorkspace({ mode }) {
                 </div>
               </header>}
               {canPublish && <div className="marks-workflow-handoff">
-                <span>{!filters.exam ? 'Select an examination to publish its results.' : !selectedExamForPublication
-                  ? 'No approved results are ready to publish for this examination.'
-                  : 'Publish approved results for the selected examination.'}</span>
+                <span>{loading ? 'Loading examinations…' : loadError ? 'Examinations could not be loaded.' : publicationOptions.length
+                  ? 'Publish approved results for one examination or all examinations.'
+                  : 'No approved results are available to publish.'}</span>
                 <button type="button" className="erp-btn erp-btn--primary"
-                  disabled={!selectedCollegeId || !selectedExamForPublication || loading || publishing}
+                  disabled={!selectedCollegeId || !publicationOptions.length || loading || Boolean(loadError) || publishing}
                   onClick={() => {
-                    setPublishError('')
-                    setPublishTarget(selectedExamForPublication)
+                    setPublicationFailures([])
+                    const filteredExam = publicationOptions.find(option => option.value === toId(selectedFilters.exam))
+                    setPublishExamId(filteredExam?.value ?? (publicationOptions.length === 1 ? publicationOptions[0].value : ''))
                   }}>
                   Publish Exam Results
                 </button>
@@ -1643,23 +1688,23 @@ function MarksReviewWorkspace({ mode }) {
                     </label>
                   }
                   filters={
-                    <div className="marks-approval-dropdown-grid">
+                    <div className={`marks-approval-dropdown-grid${publishMode ? ' marks-publish-filter-row' : ''}`}>
                       {filterFields}
                       {mode === 'submitted' && <label className="marks-approval-filter">
                         <span className="marks-approval-filter-label">Submitted date</span>
                         <input className="erp-input" type="date" value={submittedDate} onChange={event => { setSubmittedDate(event.target.value); setPage(1) }} />
                       </label>}
-                      <label className="marks-approval-filter marks-approval-status-filter">
+                      {!publishMode && <label className="marks-approval-filter marks-approval-status-filter">
                         <span className="marks-approval-filter-label">Approval Status</span>
                         <ProjectSelect value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setPage(1) }}>
                           <option>All</option>
-                          {mode !== 'publish' && <option value="Pending">Submitted</option>}
-                          {mode !== 'publish' && <option>Under Review</option>}
+                          <option value="Pending">Submitted</option>
+                          <option>Under Review</option>
                           <option>Approved</option>
-                          {mode !== 'publish' && <option>Rejected</option>}
+                          <option>Rejected</option>
                           <option>Published</option>
                         </ProjectSelect>
-                      </label>
+                      </label>}
                     </div>
                   }
                 />
@@ -1838,25 +1883,47 @@ function MarksReviewWorkspace({ mode }) {
               </ViewDialog>
             )}
 
-            {publishTarget && (
+            {publishExamId !== null && (
               <ViewDialog
                 title="Publish Exam Results"
-                subtitle={publishTarget.exam}
-                onClose={() => setPublishTarget(null)}
+                onClose={() => setPublishExamId(null)}
                 busy={publishing}
                 maxWidth="480px"
                 showExport={false}
+                initialFocusRef={publicationSelect}
+                descriptionId="marks-publication-description"
                 footerContent={(
                   <>
                     <button type="button" className="erp-btn erp-btn--secondary" disabled={publishing}
-                      onClick={() => setPublishTarget(null)}>Cancel</button>
-                    <button type="button" className="erp-btn erp-btn--primary" disabled={publishing || !canPublish}
-                      onClick={publishExam}>{publishing ? 'Publishing…' : 'Confirm Publish'}</button>
+                      onClick={() => setPublishExamId(null)}>Cancel</button>
+                    <button type="button" className="erp-btn erp-btn--primary" disabled={publishing || !canConfirmPublication}
+                      onClick={publishExam}>{publishing ? 'Publishing…' : publishAll && publicationFailures.length ? 'Retry Failed Examinations' : 'Confirm Publish'}</button>
                   </>
                 )}
               >
-                <p>Publish all recorded marks for this examination across its subjects and sections. Every recorded mark must be approved. Students will be able to view their own results.</p>
-                {publishError && <p className="marks-approval-error" role="alert">{publishError}</p>}
+                <label className="marks-approval-filter">
+                  <span className="marks-approval-filter-label">Examination</span>
+                  <select ref={publicationSelect} value={publishExamId} disabled={publishing} onChange={event => {
+                    setPublishExamId(event.target.value)
+                    setPublicationFailures([])
+                  }}>
+                    <option value="">Select an examination</option>
+                    <option value={ALL_PUBLICATION_EXAMS}>All examinations</option>
+                    {publicationOptions.map(({ value, label, code }) => (
+                      <option key={value} value={value}>{code ? `${label} (${code})` : label}</option>
+                    ))}
+                  </select>
+                </label>
+                <p id="marks-publication-description">{publishAll
+                  ? `Publish results across all subjects and sections for ${publicationTargets.length} ${publicationTargets.length === 1 ? 'examination' : 'examinations'} in this academic year.`
+                  : 'Publish results across all subjects and sections for the selected examination.'}{' '}
+                  Each examination requires full marks approval. Students will be able to view their own published results.
+                </p>
+                {publicationFailures.length > 0 && <div className="marks-approval-error" role="alert">
+                  {publishAll ? <ul>{publicationFailures.map(({ value, label, message }) => (
+                    <li key={value}><strong>{label}</strong> — {message}</li>
+                  ))}</ul> : publicationFailures[0].message}
+                </div>}
               </ViewDialog>
             )}
 
@@ -3518,11 +3585,12 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
   const rosterScope = [examScopeKey, assessment.examId, assessment.subjectId, assessment.sectionId].join(':')
   const rosterValues = rosterMarks[rosterScope] || {}
   const currentSchedules = examSchedule.examId === String(assessment.examId) && examSchedule.scopeKey === examScopeKey ? examSchedule.rows : []
-  const selectedSchedules = currentSchedules.filter(row =>
-    String(row.subjectId) === String(assessment.subjectId) &&
-    (!row.sectionId || String(row.sectionId) === String(assessment.sectionId)),
-  )
-  const scheduledMaximum = selectedSchedules.length === 1 ? Number(selectedSchedules[0].maximumMarks ?? selectedSchedules[0].maxMarks) : null
+  const limits = scheduledMarks(currentSchedules, assessment)
+  const scheduledMaximum = limits?.maximumMarks
+  const displayedAssessment = { ...assessment, maximumMarks: scheduledMaximum ?? '', passingMarks: limits?.passingMarks ?? '' }
+  const scheduleMessage = examSchedule.examId === String(assessment.examId) && examSchedule.scopeKey === examScopeKey
+    ? examSchedule.error || 'Check the active subject schedule and marks in Examination Create for this section.'
+    : 'Loading examination marks…'
   const hasAssignedAssessment = !ownMarksOnly || facultyAllocations.some(row =>
     String(row.sectionId) === String(assessment.sectionId) && String(row.subjectId) === String(assessment.subjectId),
   )
@@ -3667,7 +3735,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     }
 
     const marksObtained = Number(assessment.studentMarks)
-    const maxMarks = scheduledMaximum > 0 ? scheduledMaximum : Number(assessment.maximumMarks)
+    const maxMarks = scheduledMaximum
 
     const errors = {}
     const errorMessages = []
@@ -3692,7 +3760,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
     }
     if (!Number.isFinite(maxMarks) || maxMarks <= 0) {
       errors.maximumMarks = true
-      errorMessages.push('Enter a positive Maximum Marks value.')
+      if (authorizedExam) errorMessages.push(subjectId ? scheduleMessage : 'Select a scheduled subject.')
     } else if (Number.isFinite(marksObtained) && marksObtained > maxMarks) {
       errors.studentMarks = true
       errorMessages.push(`Student Marks (${marksObtained}) cannot exceed Maximum Marks (${maxMarks}).`)
@@ -4111,6 +4179,9 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                     <p className="marks-section-student-message" role="status">No students are assigned to this section. Assign students in Section Management before entering marks.</p>
                   )}
 
+                  {(!sectionEntry || editingId) && assessment.examId && assessment.subjectId && !limits && (
+                    <p className="marks-section-student-message" role="status">{scheduleMessage}</p>
+                  )}
                   {!editingId && <label className="marks-entry-section-toggle">
                     <input type="checkbox" checked={sectionEntry} disabled={saving} onChange={event => { setSectionEntry(event.target.checked); setRosterErrors({}); setModalError('') }} />
                     Enter marks for a section
@@ -4230,12 +4301,10 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                                 )
                             )
 
-                          const summary =
-                            getMarksSummary(
-                              assessment
-                            )
+                          const summary = getMarksSummary(displayedAssessment)
 
                           const isDerived =
+                            key === 'maximumMarks' || key === 'passingMarks' ||
                             key ===
                             'examStatus' ||
                             key ===
@@ -4257,7 +4326,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                                   ? selectedCourseCode || ''
                                   : key === 'branchCode'
                                     ? selectedBranchCode || ''
-                                : assessment[
+                                  : displayedAssessment[
                                 key
                                 ]
 
@@ -4385,7 +4454,7 @@ function MarksEntryWorkspace({ pendingMarks, pendingImports, openUpload }) {
                                         'passingMarks' ||
                                         key ===
                                         'studentMarks'
-                                        ? assessment.maximumMarks ||
+                                        ? scheduledMaximum ||
                                         undefined
                                         : undefined
                                     }

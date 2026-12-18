@@ -148,12 +148,19 @@ builder.Services.AddCors(options =>
 
 var connectionString =
     builder.Configuration.GetConnectionString(
-        "DefaultConnection");
+        "MasterConnection");
 
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException(
-        "DefaultConnection is missing from appsettings.json.");
+        "ConnectionStrings:MasterConnection is missing from configuration.");
+}
+
+var fallbackEnabled = builder.Configuration.GetValue<bool>("MultiTenancy:FallbackToDefaultConnection");
+if (fallbackEnabled)
+{
+    throw new InvalidOperationException(
+        "MultiTenancy:FallbackToDefaultConnection must be false in strict multi-tenancy mode.");
 }
 
 ServerVersion serverVersion;

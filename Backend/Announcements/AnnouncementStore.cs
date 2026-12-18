@@ -625,7 +625,7 @@ internal sealed class AnnouncementStore
             BaseSelect("WHERE a.college_id = @CollegeId AND a.deleted_at IS NULL AND a.status IN ('ACTIVE', 'SCHEDULED') AND a.published_on <= @Now"),
             new { CollegeId = collegeId, UserId = userId, Now = now }, cancellationToken: ct))).AsList();
 
-        var ids = rows.Where(row => !row.IsRead && MatchesViewer(row, scope)).Select(row => row.AnnouncementId).ToList();
+        var ids = rows.Where(row => !WasReadAfterLatestUpdate(row) && MatchesViewer(row, scope)).Select(row => row.AnnouncementId).ToList();
         foreach (var announcementId in ids)
         {
             await db.ExecuteAsync(new CommandDefinition("""
@@ -685,6 +685,7 @@ internal sealed class AnnouncementStore
                a.created_at AS CreatedAt,
                a.updated_at AS UpdatedAt,
                CASE WHEN r.read_id IS NOT NULL THEN 1 ELSE 0 END AS IsRead,
+               r.read_at AS ReadAt,
                (SELECT COUNT(*) FROM college_announcement_reads rc WHERE rc.announcement_id = a.announcement_id) AS ReadCount,
                pdf.file_name AS PdfFileName, pdf.file_size_bytes AS PdfFileSize
                {(includePdf ? ", pdf.content AS PdfContent" : "")}
@@ -709,6 +710,7 @@ internal sealed class AnnouncementStore
     private static object ToDto(AnnouncementRow row, DateTime now)
     {
         var effectiveStatus = EffectiveStatus(row.Status, row.PublishedOn, row.ValidTill, now);
+        var wasReadAfterLatestUpdate = WasReadAfterLatestUpdate(row);
         return new Dictionary<string, object?>
         {
             ["announcementId"] = row.AnnouncementId,
@@ -767,11 +769,14 @@ internal sealed class AnnouncementStore
             ["publishedBy"] = row.PublishedBy,
             ["publishedByName"] = row.PublishedByName,
             ["createdAt"] = row.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
-            ["isRead"] = row.IsRead,
+            ["isRead"] = wasReadAfterLatestUpdate,
             ["readCount"] = row.ReadCount,
             ["pdfAttachment"] = row.PdfFileName is null ? null : new { fileName = row.PdfFileName, sizeBytes = row.PdfFileSize },
         };
     }
+
+    private static bool WasReadAfterLatestUpdate(AnnouncementRow row) =>
+        row.IsRead && row.ReadAt.HasValue && row.ReadAt.Value >= row.UpdatedAt;
 
     private static string EffectiveStatus(string storedStatus, DateTime publishedOn, DateTime? validTill, DateTime now) =>
         storedStatus switch
@@ -1036,6 +1041,7 @@ internal sealed class AnnouncementStore
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
         public bool IsRead { get; set; }
+        public DateTime? ReadAt { get; set; }
         public int ReadCount { get; set; }
         public string? PdfFileName { get; set; }
         public int? PdfFileSize { get; set; }

@@ -1,5 +1,5 @@
 import { calculateCompletion, completionSchemas } from '../../../utils/recordCompletion'
-import { CompletionIndicator, CompletionSummary, ResumeSetupAction } from '../../../components/RecordCompletion'
+import { CompletionSummary } from '../../../components/RecordCompletion'
 import FilterPanel from '../../../components/FilterPanel'
 import StudentDocumentActions from '../../../components/StudentDocumentActions'
 import { studentIntegrationFees } from '../../../utils/studentIntegrationFees'
@@ -133,12 +133,10 @@ const normalizeHostelRoomType = value => {
   return label
 }
 
-const empty = () => {
-  const data = createEmptyCanonicalStudent()
-  const defaultBirthYear = new Date().getFullYear() - 18
-  if (!data.personal.dob) data.personal.dob = `${defaultBirthYear}-06-15`
-  return { ...data, fees: { ...studentIntegrationFees(), paymentPlan: 'Full Payment' } }
-}
+const empty = () => ({
+  ...createEmptyCanonicalStudent(),
+  fees: { ...studentIntegrationFees(), paymentPlan: 'Full Payment' },
+})
 
 const merge = row => {
   const base = empty()
@@ -729,72 +727,6 @@ export function PassportPhotoModal({ student, onClose, onPhotoUpload }) {
   )
 }
 
-function getAdmissionCompletionPercent(item) {
-  if (item?.completion?.percent != null) {
-    return Math.min(100, Math.max(0, Math.round(Number(item.completion.percent))))
-  }
-  let score = 0
-  const total = 7
-  if (item?.personal?.firstName || item?.studentName) score += 1
-  if (item?.personal?.dob && item?.personal?.gender) score += 1
-  if (item?.personal?.bloodGroup) score += 1
-  if (item?.contact?.mobile && item?.contact?.email) score += 1
-  if (item?.academic?.course && item?.academic?.branch) score += 1
-  if (item?.academic?.admissionType) score += 1
-  if (item?.parents?.father?.name || item?.parents?.mother?.name) score += 1
-  return Math.round((score / total) * 100)
-}
-
-function CircularProgressBadge({ percent = 100 }) {
-  const size = 28
-  const strokeWidth = 3
-  const radius = (size - strokeWidth) / 2
-  const circumference = 2 * Math.PI * radius
-  const clamped = Math.min(100, Math.max(0, Number(percent) || 0))
-  const strokeDashoffset = circumference - (clamped / 100) * circumference
-  const isComplete = clamped >= 100
-  const strokeColor = isComplete 
-    ? '#10b981' 
-    : clamped >= 75 
-      ? '#2563eb' 
-      : clamped >= 50 
-        ? '#f59e0b' 
-        : '#ef4444'
-
-  return (
-    <div
-      className="sa-ring-badge"
-      title={`Application is ${clamped}% complete${isComplete ? ' (Fully verified & complete)' : ''}`}
-      aria-label={`Application ${clamped}% complete`}
-    >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="sa-ring-svg">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          className="sa-ring-bg"
-          strokeWidth={strokeWidth}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          className="sa-ring-fill"
-          stroke={strokeColor}
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
-          strokeLinecap="round"
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </svg>
-      <span className="sa-ring-text" style={{ color: isComplete ? '#059669' : '#1e293b' }}>
-        {isComplete ? '✓' : `${clamped}%`}
-      </span>
-    </div>
-  )
-}
-
 function AdmissionList() {
   const { canAction } = useScreenAccess()
   const canCreate = canAction('/student-management/admissions', 'create'), canEdit = canAction('/student-management/admissions', 'edit')
@@ -1044,7 +976,7 @@ function AdmissionList() {
                   <th style={{ width: '140px', minWidth: '125px' }}>Academic Enrollment</th>
                   <th style={{ width: '105px', minWidth: '90px' }}>Admission Type</th>
                   <th className="table-center" style={{ width: '90px', minWidth: '80px' }}>Fee Status</th>
-                  <th className="table-center" style={{ width: '140px', minWidth: '130px' }}>Status & Completion</th>
+                  <th className="table-center" style={{ width: '115px', minWidth: '105px' }}>Status</th>
                   <th className="table-center" style={{ width: '95px', minWidth: '85px' }}>Updated</th>
                   <th className="table-center sa-col-actions" style={{ width: '130px', minWidth: '120px' }}>Actions</th>
                 </tr>
@@ -1061,7 +993,6 @@ function AdmissionList() {
                   const regNo = item.application.number
                   const admNo = item.application.admissionNumber
                   const dateFormatted = dateTime(item.updatedAt || item.createdAt)
-                  const completionPercent = getAdmissionCompletionPercent(item)
                   return (
                     <tr key={item.id}>
                       <td style={{ width: '135px', minWidth: '120px' }}>
@@ -1103,11 +1034,8 @@ function AdmissionList() {
                       </td>
                       <td style={{ width: '105px', minWidth: '90px' }}><span className="table-cell-truncate" title={display(item.academic.admissionType)}>{display(item.academic.admissionType)}</span></td>
                       <td className="table-center" style={{ width: '90px', minWidth: '80px' }}><StatusBadge value={formatFeeStatus(feeStat)} /></td>
-                      <td className="table-center" style={{ width: '140px', minWidth: '130px' }}>
-                        <div className="sa-status-progress-cell">
-                          <StatusBadge value={STATUS[normStat] || normStat} />
-                          <CircularProgressBadge percent={completionPercent} />
-                        </div>
+                      <td className="table-center" style={{ width: '115px', minWidth: '105px' }}>
+                        <StatusBadge value={STATUS[normStat] || normStat} />
                       </td>
                       <td className="table-center" style={{ width: '95px', minWidth: '85px' }}><span className="sa-updated-compact" title={dateFormatted}>{dateFormatted}</span></td>
                       <td className="table-center sa-col-actions" style={{ width: '130px', minWidth: '120px' }}>
@@ -1134,7 +1062,7 @@ function AdmissionList() {
                             <button
                               type="button"
                               className="table-action-btn action-edit"
-                              title={item.completion && !item.completion.complete ? `Resume Setup / Edit Application (${item.completion.percent || 0}%)` : "Edit Application"}
+                              title={item.completion && !item.completion.complete ? 'Resume Setup / Edit Application' : 'Edit Application'}
                               aria-label={`Edit application for ${sName}`}
                               onClick={() => {
                                 if (targetId) navigate(`/student-management/admissions/${targetId}/edit`)
@@ -1398,7 +1326,7 @@ function FeeSummary({ data }) {
   )
 }
 /* oxlint-disable-next-line react-hooks/exhaustive-deps -- update is intentionally triggered only when academic matching inputs change */
-function ApplicantFeeStructure({ data, update, error, batchError, assignedPlan, feePlanReplacement, setStep }) {
+function ApplicantFeeStructure({ data, update, error, batchError, assignedPlan, feePlanReplacement, setStep, children }) {
   const fees = data.fees || {}
   const collegeId = Number(data.admission.collegeId)
   const academicYearId = Number(data.academic.academicYearId)
@@ -1483,17 +1411,27 @@ function ApplicantFeeStructure({ data, update, error, batchError, assignedPlan, 
   }
   const matchedPlan = selectedPlan || (!feePlanReplacement && availablePlans.length === 1 && planMatchesSelectedSemester(availablePlans[0]) ? availablePlans[0] : null)
   const planSelector = (
-    <label className="sa-field">
-      <span>Assign Fee Plan</span>
-      <ProjectSelect aria-label="Assign admission fee plan" value={matchedPlan?.id || ""} onChange={event => update("fees", { ...fees, configured: false, feeStructureId: event.target.value, structureId: event.target.value })} disabled={!availablePlans.length}>
+    <section className="sa-fee-card sa-fee-assignment" aria-labelledby="sa-fee-assignment-title">
+      <header className="sa-fee-card-header">
+        <h2 id="sa-fee-assignment-title"><FiInbox aria-hidden="true" /> Assign Fee Plan</h2>
+        <Link to="/fees/structures" target="_blank" rel="noopener noreferrer">Manage fee plans</Link>
+      </header>
+      <ProjectSelect aria-label="Assign admission fee plan" value={matchedPlan?.id || ''} onChange={event => update('fees', { ...fees, configured: false, feeStructureId: event.target.value, structureId: event.target.value })} disabled={!availablePlans.length}>
         {availablePlans.length > 0 && !matchedPlan && <option value="">Select a fee plan</option>}
         {!availablePlans.length && <option value="">{serverPlanState.loading ? 'Loading matching fee plans…' : 'No matching published fee plans'}</option>}
         {availablePlans.map(plan => <option key={plan.id} value={plan.id}>{plan.name || plan.planName} — {feeMoney(feeTotal(plan))}{plan.status === 'Assigned' ? ' (currently assigned)' : ''}</option>)}
       </ProjectSelect>
-      {batch && <small>Batch {batch}</small>}
-      <small>{serverPlanState.error && !availablePlans.length ? `Could not fetch approved fee plans: ${serverPlanState.error}. ` : ''}{availablePlans.length > 1 && (!semesterId || availablePlans.some(plan => !planMatchesSelectedSemester(plan))) ? 'Choose the correct semester fee plan; select a valid semester in Academic Enrollment to narrow this list. ' : ''}{!serverPlanState.loading && !availablePlans.length ? 'Only published plans effective today and matching this admission are offered. ' : ''}Select a plan matching this admission's academic details. <Link to="/fees/structures" target="_blank" rel="noopener noreferrer">Manage fee plans</Link></small>
-      {batchError && <small role="alert">{batchError}</small>}
-    </label>
+      <ul className="sa-fee-context" aria-label="Fee plan criteria">
+        {[['Program', data.academic.course], ['Branch', data.academic.branch], ['Batch', batch], ['Semester', data.academic.semester], ['Quota', quota], ['Category', studentCategory]]
+          .filter(([, value]) => value)
+          .map(([label, value]) => <li key={label}><span>{label}</span> {value}</li>)}
+      </ul>
+      {availablePlans.length > 1 && (!semesterId || availablePlans.some(plan => !planMatchesSelectedSemester(plan))) && (
+        <p className="sa-fee-help">Choose a plan for the correct semester. Set the semester in Academic Details to narrow the list.</p>
+      )}
+      {batchError && <p className="sa-fee-error" role="alert">{batchError}</p>}
+      {children}
+    </section>
   )
 
   // Sync matched plan to form state if needed
@@ -1546,7 +1484,7 @@ function ApplicantFeeStructure({ data, update, error, batchError, assignedPlan, 
       return undefined
     }
     let active = true
-    setReimbState(prev => ({ ...prev, loading: true, error: '' }))
+    setReimbState({ loading: true, result: null, error: '' })
     const timer = setTimeout(() => {
       feeReimbursementApi.lookup({
         collegeId,
@@ -1574,79 +1512,26 @@ function ApplicantFeeStructure({ data, update, error, batchError, assignedPlan, 
     (!feePlanReplacement && (fees.configured || (components.length > 0 && Number(fees.tuitionFee || 0) > 0)))))
 
   if (!isConfigured) {
+    const needsSelection = !serverPlanState.loading && !serverPlanState.error && availablePlans.length > 0
+    const heading = serverPlanState.loading ? 'Finding matching fee plans…'
+      : serverPlanState.error ? 'Unable to load fee plans'
+      : !hasAcademicScope ? 'Academic details required'
+      : needsSelection ? 'Choose a fee plan' : 'No matching published fee plans'
+
     return (
       <div className="sa-fee-structure-view">
         {planSelector}
-        <div className="sa-fee-unconfigured-card">
-          <div className="sa-fee-unconfigured-icon">
-            <FiAlertCircle />
-          </div>
-          <div className="sa-fee-unconfigured-body">
-            <h3>
-              {serverPlanState.loading
-                ? 'Loading Active Fee Plans…'
-                : serverPlanState.error
-                ? 'Unable to Load Fee Plans'
-                : !hasAcademicScope
-                ? 'Academic Details Incomplete'
-                : availablePlans.length > 0
-                ? 'Select an Active Fee Plan'
-                : `No Active Fee Structure Found for ${quota ? `${quota} Quota` : 'Selected Criteria'}`}
-            </h3>
-
-            {serverPlanState.loading && (
-              <p>Checking for active, published fee structures matching this student's program and quota…</p>
-            )}
-
-            {serverPlanState.error && (
-              <p className="sa-error-text" style={{ color: 'var(--danger, #dc2626)' }}>{serverPlanState.error}</p>
-            )}
-
-            {!serverPlanState.loading && !serverPlanState.error && !hasAcademicScope && (
-              <>
-                <p>
-                  Fee plans are matched against the student's Academic Details. Please select <strong>{missingAcademicFields.join(' and ') || 'Program and Branch'}</strong> in Step 2 to load matching fee plans.
-                </p>
-                {setStep && (
-                  <button type="button" className="sa-btn sa-btn-secondary" onClick={() => setStep(1)} style={{ marginTop: '8px' }}>
-                    ← Go to Step 2: Academic Details
-                  </button>
-                )}
-              </>
-            )}
-
-            {!serverPlanState.loading && !serverPlanState.error && hasAcademicScope && (
-              <>
-                <p style={{ margin: '4px 0 10px 0', lineHeight: 1.5 }}>
-                  Only active, published fee plans can be assigned to students. In technical colleges, each admission quota (Government/Convener, Management, or NRI) has its own approved fee structure. No published fee plan was found for this specific quota.
-                </p>
-
-                <div className="sa-fee-unconfigured-hint" style={{ margin: '8px 0 14px 0' }}>
-                  <div style={{ fontWeight: 600, color: 'var(--text-primary, #0f172a)', marginBottom: '4px' }}>Active Search Criteria:</div>
-                  <div>
-                    <strong>Program:</strong> {display(data.academic?.course)} &nbsp;·&nbsp;
-                    <strong>Branch:</strong> {display(data.academic?.branch)} &nbsp;·&nbsp;
-                    <strong>Batch:</strong> {display(batch)} &nbsp;·&nbsp;
-                    <strong>Semester:</strong> {display(data.academic?.semester || semesterId)} &nbsp;·&nbsp;
-                    <strong>Quota:</strong> <span style={{ color: 'var(--brand, #125AA8)', fontWeight: 700 }}>{display(quota || 'None')}</span> &nbsp;·&nbsp;
-                    <strong>Category:</strong> {display(studentCategory)}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted, #64748b)', marginTop: '4px' }}>
-                    Scope IDs: College #{collegeId || '—'} · Academic Year #{academicYearId || '—'} · Program #{courseId || '—'} · Branch #{branchId || '—'} · Semester #{semesterId ?? 'Any'}
-                  </div>
-                </div>
-
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary, #475569)', lineHeight: 1.55, marginBottom: '14px' }}>
-                  <strong>How to resolve this:</strong>
-                  <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
-                    <li>If the admission quota is incorrect (e.g. the student is admitted under <em>Government / Convener</em> or <em>Management</em> quota rather than <em>NRI</em>), select the correct quota below.</li>
-                    <li>If this student is indeed under <em>{quota || 'NRI'} Quota</em>, the accounts department must configure and <strong>Publish</strong> the fee plan under <Link to="/fees/structures" target="_blank" rel="noopener noreferrer">Fee Management → Fee Structures</Link>.</li>
-                    <li>You can click <strong>Save as Draft</strong> below to save this admission without losing any entered data, and assign the fee plan once published.</li>
-                  </ul>
-                </div>
-              </>
-            )}
-
+        <section className="sa-fee-card sa-fee-state" aria-labelledby="sa-fee-state-title">
+          <h2 id="sa-fee-state-title"><FiAlertCircle aria-hidden="true" /> {heading}</h2>
+          {serverPlanState.error && <p className="sa-fee-error" role="alert">{serverPlanState.error}</p>}
+          {!hasAcademicScope && (
+            <p>Complete {missingAcademicFields.join(', ') || 'the required academic details'} to find matching fee plans.</p>
+          )}
+          {needsSelection && <p>Select one of the matching plans above to review its charges and payment options.</p>}
+          {hasAcademicScope && !serverPlanState.loading && !serverPlanState.error && !needsSelection && (
+            <p>Check the quota and category below, or publish a matching plan in Fee Management. You can save this admission as a draft in the meantime.</p>
+          )}
+          <div className="sa-fee-state-fields">
             <label className="sa-field">
               <span>Admission Quota</span>
               <ProjectSelect value={data.academic?.quota || ''} onChange={event => update('academic.quota', event.target.value)}>
@@ -1667,22 +1552,17 @@ function ApplicantFeeStructure({ data, update, error, batchError, assignedPlan, 
                 {[...new Set(['General', 'SC', 'ST', 'BC', 'EWS', 'Other', studentCategory].filter(Boolean))].map(option => <option key={option}>{option}</option>)}
               </ProjectSelect>
             </label>
-
-            <div style={{ marginTop: '14px', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="sa-btn sa-btn-secondary"
-                disabled={serverPlanState.loading}
-                onClick={() => setLookupAttempt(attempt => attempt + 1)}
-              >
-                {serverPlanState.loading ? 'Checking plans…' : '↻ Refresh fee plans'}
-              </button>
-              <Link to="/fees/structures" target="_blank" rel="noopener noreferrer" className="sa-btn sa-btn-outline" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
-                Go to Fee Management ↗
-              </Link>
-            </div>
           </div>
-        </div>
+          <div className="sa-fee-state-actions">
+            {!hasAcademicScope && setStep && <button type="button" className="sa-btn sa-btn-secondary" onClick={() => setStep(1)}>
+              <FiArrowLeft aria-hidden="true" /> Academic Details
+            </button>}
+            {hasAcademicScope && !needsSelection && <button type="button" className="sa-btn sa-btn-secondary"
+              disabled={serverPlanState.loading} onClick={() => setLookupAttempt(attempt => attempt + 1)}>
+              {serverPlanState.loading ? 'Checking plans…' : 'Refresh fee plans'}
+            </button>}
+          </div>
+        </section>
       </div>
     )
   }
@@ -1695,234 +1575,122 @@ function ApplicantFeeStructure({ data, update, error, batchError, assignedPlan, 
   const transport = getResolvedTransportFee(data.admission, fees, data.academic)
   const scholarship = Number(fees.scholarshipAmount ?? fees.discountAmount ?? 0)
   const firstYear = Number(fees.totalFee ?? matchedPlan?.totalAmount ?? matchedPlan?.amount ?? 0)
-  const entireCourse = Math.max(0, (tuition + hostel + transport) * 4 + admission - scholarship)
+  const reimbursement = Number(reimbState.result?.approvedReimbursement || 0)
+  const reimbursementPending = reimbState.loading || Boolean(reimbState.error)
   const plan = String(fees.paymentPlan || 'Full Payment').toUpperCase()
   const termWise = plan.includes('TERM') || plan.includes('INSTALLMENT') || plan === 'SEMESTER_WISE'
-  const firstTerm = Math.ceil(firstYear / 2)
-  const secondTerm = Math.max(0, firstYear - firstTerm)
-  const futureTerm = Math.ceil(Math.max(0, tuition + hostel + transport) / 2)
-  const setPlan = value => update('fees.paymentPlan', value)
   const installments = fees.installments || matchedPlan?.installments || matchedPlan?.paymentPlan?.installments || []
 
   return (
     <div className="sa-fee-structure-view">
-        {planSelector}
-      <section className="sa-applicant-fees">
-        <header>
-          <FiInbox />
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <h2>Fee Structure</h2>
-              {(fees.structureName || matchedPlan?.name) && (
-                <span className="fm-badge fm-badge--published" style={{ fontSize: '11px', fontWeight: 700 }}>
-                  {fees.structureName || matchedPlan?.name}
-                </span>
+      {planSelector}
+      <div className="sa-fee-columns">
+        <div className="sa-fee-column">
+          <section className="sa-fee-card" aria-labelledby="sa-fee-charges-title">
+            <header className="sa-fee-card-header"><h2 id="sa-fee-charges-title">Fee breakdown</h2></header>
+            <dl className="sa-fee-lines">
+              {shownComponents.length ? shownComponents.map((item, index) => (
+                <div key={item.feeComponentId ?? item.id ?? index}>
+                  <dt>{componentName(item)}</dt><dd>{feeMoney(item.amount ?? item.feeAmount)}</dd>
+                </div>
+              )) : <div><dt>Tuition Fee (per year)</dt><dd>{feeMoney(tuition)}</dd></div>}
+              {(admissionComponents.length > 0 || admission > 0) && (
+                <div className="sa-fee-editable-line">
+                  <dt><label htmlFor="sa-admission-fee">
+                    {componentName(admissionComponents[0] || { name: 'Admission Fee' })}
+                    <small>One-time charge</small>
+                  </label></dt>
+                  <dd className="sa-fee-amount-control">
+                    <span aria-hidden="true">₹</span>
+                    <input id="sa-admission-fee" type="number" min="0" step="1" value={fees.admissionFee ?? admission}
+                      onChange={event => update('fees.admissionFee', event.target.value)} />
+                  </dd>
+                </div>
               )}
-            </div>
-            <p>Applicable fee heads and collection schedule for the selected academic program.</p>
-          </div>
-        </header>
-        <dl>
-          <div>
-            <dt>Course / Branch</dt>
-            <dd>{display(data.academic.course)} | {display(data.academic.branch)}</dd>
-          </div>
-          {shownComponents.length ? (
-            shownComponents.map((item, index) => (
-              <div key={item.feeComponentId ?? item.id ?? index}>
-                <dt>{componentName(item)}</dt>
-                <dd>{money(item.amount)}</dd>
-              </div>
-            ))
-          ) : (
-            <div>
-              <dt>Tuition Fee (per year)</dt>
-              <dd>{money(tuition)}</dd>
-            </div>
-          )}
-          {admissionComponents.length > 0 || admission > 0 ? (
-            <div className={`sa-admission-fee ${error ? 'invalid' : ''}`}>
-              <dt>
-                <label htmlFor="sa-admission-fee">
-                  {componentName(admissionComponents[0] || { name: 'Admission Fee (one-time)' })}
-                  <small>One-time charge</small>
-                </label>
-              </dt>
-              <dd>
-                <span>₹</span>
-                <input
-                  id="sa-admission-fee"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={fees.admissionFee ?? admission}
-                  onChange={event => update('fees.admissionFee', event.target.value)}
-                  placeholder="Enter amount"
-                />
-              </dd>
-              {error && <small role="alert">{error}</small>}
-            </div>
-          ) : null}
-          {hostel > 0 && (
-            <div>
-              <dt>Hostel Fee (per year){data.admission.hostelRoomType ? ` | ${data.admission.hostelRoomType}` : ''}</dt>
-              <dd>{money(hostel)}</dd>
-            </div>
-          )}
-          {transport > 0 && (
-            <div>
-              <dt>Transportation Fee (per year){data.admission.transportRoute ? ` | ${data.admission.transportRoute}` : ''}</dt>
-              <dd>{money(transport)}</dd>
-            </div>
-          )}
-          {scholarship > 0 && (
-            <div>
-              <dt>Scholarship / Discount</dt>
-              <dd>− {money(scholarship)}</dd>
-            </div>
-          )}
-          {reimbState.result?.matched && (
-            <>
-              <div>
-                <dt>
-                  Approved Reimbursement ({reimbState.result.reimbursement?.verificationStatus || 'Unknown'})
-                  {reimbState.result.reimbursement?.reimbursementReferenceNo ? ` · ${reimbState.result.reimbursement.reimbursementReferenceNo}` : ''}
-                </dt>
-                <dd>
-                  {Number(reimbState.result.approvedReimbursement || 0) > 0
-                    ? `− ${money(reimbState.result.approvedReimbursement)}`
-                    : money(0)}
-                </dd>
-              </div>
-              <div>
-                <dt>Student-Funded Fee Payable</dt>
-                <dd>
-                  <strong>
-                    {money(Math.max(0, firstYear - Number(reimbState.result.approvedReimbursement || 0)))}
-                  </strong>
-                </dd>
-              </div>
-            </>
-          )}
-        </dl>
-        <div className="sa-field" style={{ padding: '12px 16px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: '13px' }}>Fee Reimbursement Auto-Lookup</strong>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <input
-                type="text"
-                aria-label="Hall Ticket Number for reimbursement lookup"
-                value={data.application?.hallTicketNo || ''}
-                onChange={event => update('application.hallTicketNo', event.target.value)}
-                placeholder="Hall Ticket / Application No"
-                style={{ minWidth: '190px', padding: '5px 8px', fontSize: '12px' }}
-              />
-              <input
-                type="text"
-                aria-label="Entrance Exam for reimbursement lookup"
-                value={data.application?.entranceExam || ''}
-                onChange={event => update('application.entranceExam', event.target.value)}
-                placeholder="Entrance Exam (optional)"
-                style={{ minWidth: '150px', padding: '5px 8px', fontSize: '12px' }}
-              />
-              <button
-                type="button"
-                className="sa-btn sa-btn-secondary"
-                disabled={!hallTicketNo || reimbState.loading}
-                onClick={() => setReimbRefreshTick(v => v + 1)}
-              >
+              {hostel > 0 && <div>
+                <dt>Hostel Fee (per year){data.admission.hostelRoomType && <small>{data.admission.hostelRoomType}</small>}</dt>
+                <dd>{feeMoney(hostel)}</dd>
+              </div>}
+              {transport > 0 && <div>
+                <dt>Transportation Fee (per year){data.admission.transportRoute && <small>{data.admission.transportRoute}</small>}</dt>
+                <dd>{feeMoney(transport)}</dd>
+              </div>}
+              {scholarship > 0 && <div><dt>Scholarship / Discount</dt><dd>− {feeMoney(scholarship)}</dd></div>}
+            </dl>
+          </section>
+          <section className="sa-fee-card" aria-labelledby="sa-fee-reimbursement-title">
+            <header className="sa-fee-card-header"><h2 id="sa-fee-reimbursement-title">Fee reimbursement</h2></header>
+            <div className="sa-fee-lookup">
+              <label className="sa-field">
+                <span>Hall Ticket / Application No.</span>
+                <input type="text" aria-label="Hall Ticket Number for reimbursement lookup" value={data.application?.hallTicketNo || ''}
+                  onChange={event => update('application.hallTicketNo', event.target.value)} />
+              </label>
+              <label className="sa-field">
+                <span>Entrance Exam (Optional)</span>
+                <input type="text" aria-label="Entrance Exam for reimbursement lookup" value={data.application?.entranceExam || ''}
+                  onChange={event => update('application.entranceExam', event.target.value)} />
+              </label>
+              <button type="button" className="sa-btn sa-btn-secondary" disabled={!hallTicketNo || reimbState.loading}
+                onClick={() => setReimbRefreshTick(value => value + 1)}>
                 {reimbState.loading ? 'Checking…' : 'Check Reimbursement'}
               </button>
             </div>
-          </div>
-          {reimbState.error && <small className="sa-error-text">{reimbState.error}</small>}
-          {!reimbState.error && hallTicketNo && reimbState.result && (
-            <small style={{ display: 'block', marginTop: '6px', color: reimbState.result.approvedReimbursement > 0 ? '#15803d' : '#475569' }}>
-              {reimbState.result.verificationNotice}
-              {reimbState.result.planValidationWarning ? ` — Warning: ${reimbState.result.planValidationWarning}` : ''}
-            </small>
-          )}
-          {!hallTicketNo && (
-            <small style={{ display: 'block', marginTop: '6px', color: '#64748b' }}>
-              Enter the Hall Ticket / Application Number to automatically fetch uploaded fee reimbursement details.
-            </small>
-          )}
-        </div>
-        <div className="sa-fee-estimates">
-          <div>
-            <span>Assigned payable amount</span>
-            <strong>{money(firstYear)}</strong>
-          </div>
-          <div>
-            <span>Approved reimbursement</span>
-            <strong>{money(Number(reimbState.result?.approvedReimbursement || 0))}</strong>
-          </div>
-          <div>
-            <span>Student-funded payable</span>
-            <strong>{money(Math.max(0, firstYear - Number(reimbState.result?.approvedReimbursement || 0)))}</strong>
-          </div>
-          <div><span>Paid amount</span><strong>{fees.paidAmount != null ? money(fees.paidAmount) : 'Unavailable'}</strong></div>
-          <div><span>Outstanding balance</span><strong>{fees.balanceAmount != null ? money(fees.balanceAmount) : 'Unavailable'}</strong></div>
-        </div>
-      </section>
-
-      {/* Payment Preference & Installment Schedule */}
-      <section className={`sa-payment-plan ${error ? 'invalid' : ''}`}>
-        <h3>Payment Preference <b>*</b></h3>
-        <p>Select the payment preference supported by the assigned fee plan.</p>
-        <div>
-          <label className={!termWise ? 'selected' : ''}>
-            <input type="radio" name="paymentPlan" checked={!termWise} onChange={() => setPlan('Full Payment')} />
-            <span>
-              <strong>Full Payment</strong>
-              <small>Pay the complete annual fee in a single payment</small>
-            </span>
-          </label>
-          <label className={termWise ? 'selected' : ''}>
-            <input type="radio" name="paymentPlan" checked={termWise} onChange={() => setPlan('Term-wise Payment')} />
-            <span>
-              <strong>Term-wise / Installments</strong>
-              <small>Pay according to the scheduled installment schedule</small>
-            </span>
-          </label>
-        </div>
-
-        {termWise && (
-          <section className="sa-term-breakdown">
-            <header>
-              <strong>Payment Schedule Breakdown</strong>
-              <span>{installments.length ? `${installments.length} Scheduled Installments` : 'Schedule unavailable'}</span>
-            </header>
-            {installments.length > 0 ? (
-              <div className="fm-table-wrap" style={{ margin: 0 }}>
-                <table className="fm-table" style={{ width: '100%', fontSize: '12px' }}>
-                  <thead>
-                    <tr>
-                      <th style={{ padding: '8px 12px' }}>Installment</th>
-                      <th style={{ padding: '8px 12px' }}>Due Date</th>
-                      <th style={{ padding: '8px 12px', textAlign: 'right' }}>Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {installments.map((inst, idx) => (
-                      <tr key={inst.id || idx}>
-                        <td style={{ padding: '8px 12px', fontWeight: 600 }}>Installment {idx + 1}</td>
-                        <td style={{ padding: '8px 12px' }}>{inst.dueDate || '—'}</td>
-                        <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: 'var(--brand)' }}>
-                          {inst.amount != null ? money(inst.amount) : 'Unavailable'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p>No installment schedule was returned for this fee plan.</p>
+            {reimbState.error && <p className="sa-fee-error" role="alert">{reimbState.error}</p>}
+            {!reimbState.error && hallTicketNo && reimbState.result && (
+              <p className="sa-fee-help" role="status">
+                {reimbState.result.verificationNotice}
+                {reimbState.result.reimbursement?.verificationStatus && <> · {reimbState.result.reimbursement.verificationStatus}</>}
+                {reimbState.result.reimbursement?.reimbursementReferenceNo && <> · {reimbState.result.reimbursement.reimbursementReferenceNo}</>}
+                {reimbState.result.planValidationWarning && <> · {reimbState.result.planValidationWarning}</>}
+              </p>
             )}
           </section>
-        )}
-        {error && <small className="field-error" role="alert">{error}</small>}
-      </section>
+        </div>
+        <div className="sa-fee-column">
+          <section className="sa-fee-card sa-fee-payable" aria-labelledby="sa-fee-payable-title">
+            <header className="sa-fee-card-header"><h2 id="sa-fee-payable-title">Payment summary</h2></header>
+            <dl className="sa-fee-lines">
+              <div><dt>Assigned payable amount</dt><dd>{feeMoney(firstYear)}</dd></div>
+              <div><dt>Approved reimbursement</dt><dd>{reimbursementPending ? '—' : <>{reimbursement > 0 ? '− ' : ''}{feeMoney(reimbursement)}</>}</dd></div>
+              <div className="sa-fee-payable-total">
+                <dt>Student-funded payable</dt><dd>{reimbursementPending ? '—' : feeMoney(Math.max(0, firstYear - reimbursement))}</dd>
+              </div>
+              <div><dt>Paid amount</dt><dd>{fees.paidAmount != null ? feeMoney(fees.paidAmount) : 'Unavailable'}</dd></div>
+              <div><dt>Outstanding balance</dt><dd>{fees.balanceAmount != null ? feeMoney(fees.balanceAmount) : 'Unavailable'}</dd></div>
+            </dl>
+          </section>
+          <section className="sa-fee-card" aria-labelledby="sa-fee-payment-title">
+            <header className="sa-fee-card-header"><h2 id="sa-fee-payment-title">Payment Preference</h2></header>
+            <div className="sa-fee-payment-options" role="group" aria-labelledby="sa-fee-payment-title">
+              <label className={!termWise ? 'selected' : undefined}>
+                <input type="radio" name="paymentPlan" checked={!termWise} onChange={() => update('fees.paymentPlan', 'Full Payment')} />
+                <span><strong>Full Payment</strong><small>Pay the annual fee in one payment</small></span>
+              </label>
+              <label className={termWise ? 'selected' : undefined}>
+                <input type="radio" name="paymentPlan" checked={termWise} onChange={() => update('fees.paymentPlan', 'Term-wise Payment')} />
+                <span><strong>Term-wise / Installments</strong><small>Pay according to the fee plan schedule</small></span>
+              </label>
+            </div>
+            {termWise && (installments.length > 0 ? (
+              <div className="sa-fee-schedule">
+                <table>
+                  <caption>Installment schedule</caption>
+                  <thead><tr><th scope="col">Installment</th><th scope="col">Due date</th><th scope="col">Amount</th></tr></thead>
+                  <tbody>{installments.map((installment, index) => (
+                    <tr key={installment.id || index}>
+                      <th scope="row">Installment {index + 1}</th>
+                      <td>{installment.dueDate || '—'}</td>
+                      <td>{installment.amount != null ? feeMoney(installment.amount) : 'Unavailable'}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="sa-fee-help">No installment schedule is available for this fee plan.</p>)}
+            {error && <p className="sa-fee-error" role="alert">{error}</p>}
+          </section>
+        </div>
+      </div>
     </div>
   )
 }
@@ -2849,7 +2617,13 @@ function AdmissionForm() {
     <Section key="academic" title="Academic Enrollment" icon={FiBookOpen} hint="Select the academic program and branch placement for this student.">{editableBatch ? masterField('academic.academicYear','academic.academicYearId','Academic Year',yearOptions,!masters.loaded) : field('academic.academicYear','Academic Year',null,'text',true)}{field('academic.admissionType','Admission Type',ADMISSION_TYPES)}{field('academic.quota','Admission Quota',ADMISSION_QUOTAS)}{data.academic.quota === 'Other' && field('academic.quotaOther','Specify Admission Quota')}{masterField('academic.course','academic.courseId','Program (Course)',courseOptions,!selectedCollegeId,[['academic.branchId','academic.branch']],true)}{masterField('academic.branch','academic.branchId','Branch / Specialization',branchOptions,!data.academic.courseId,[],true)}{departmentOptions.length > 0 && masterField('academic.department','academic.departmentId',data.academic.branchId ? 'Department (Auto-assigned from Branch)' : 'Department (Auto-assigned / Optional)',departmentOptions,!selectedCollegeId || Boolean(data.academic.branchId),[],false)}<label className={`sa-field ${getFieldError('academic.semester') ? 'invalid' : ''}`}><span>Semester{data.academic.requiresSemesterSelection && <b> *</b>}</span><ProjectSelect value={data.academic.semesterId || ''} disabled={!masters.loaded || !data.academic.courseId || !data.academic.branchId} onChange={event => update('academic.semesterId', event.target.value)}><option value="">Select Semester</option>{data.academic.semesterId && !semesterOptions.some(item => same(item.id, data.academic.semesterId)) && <option value={data.academic.semesterId} disabled>{data.academic.semester || 'Saved semester'} (unavailable)</option>}{semesterOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</ProjectSelect>{getFieldError('academic.semester') && <small role="alert">{getFieldError('academic.semester')}</small>}{masters.loaded && data.academic.branchId && !semesterOptions.length && <small>No matching semesters are configured. Ask an administrator to configure a semester for this program, branch and academic year.</small>}</label>{field('academic.studentCategory','Student Category',['General','SC','ST','BC','EWS','Other'])}</Section>,
     <><Section title="10th / SSC (Optional Verification)" icon={FiBookOpen} hint="Secondary school verification details (can be entered during certificate verification).">{field('previousEducation.tenth.board','Board')}{field('previousEducation.tenth.institution','School Name')}{field('previousEducation.tenth.passingYear','Year of Passing')}{field('previousEducation.tenth.score','Percentage (0-100)',null,'number')}</Section><Section title="Intermediate / Diploma (Optional Verification)" icon={FiBookOpen} hint="Qualifying-education details for eligibility verification (can be entered during certificate verification).">{field('previousEducation.intermediate.board','Board / University')}{field('previousEducation.intermediate.institution','College Name')}{field('previousEducation.intermediate.passingYear','Year of Passing')}{field('previousEducation.intermediate.stream','Stream',['MPC','Other'])}{data.previousEducation.intermediate.stream === 'Other' && field('previousEducation.intermediate.streamOther','Specify Stream')}{field('previousEducation.intermediate.score','Percentage (0-100)',null,'number')}</Section></>,
     <><Section title="Application Information" icon={FiFileText} hint="Registration and entrance details (enter Hall Ticket / Application Number to auto-fetch uploaded fee reimbursement).">{field('application.number','Registration Number',null,'text',true)}{field('application.date','Registration Date',null,'date',false)}{field('application.hallTicketNo','Hall Ticket / Application Number (Optional)')}{field('application.entranceExam','Entrance Exam (Optional)',null,'text',false,'e.g. TG EAPCET, AP EAPCET, JEE Main, KCET, MHT CET')}{field('admission.batch','Batch')}</Section><Section title="Student Services" icon={FiHome}>{facilityPlans.error && <p role="alert">{facilityPlans.error}</p>}{field('admission.hostel','Hostel Required',['No','Yes'])}{data.admission.hostel === 'Yes' && field('admission.hostelPreference','Hostel Preference',data.personal.gender === 'Male' ? ['Boys Hostel'] : data.personal.gender === 'Female' ? ['Girls Hostel'] : ['Boys Hostel','Girls Hostel'],undefined,data.personal.gender === 'Male' || data.personal.gender === 'Female')}{field('admission.transport','Transportation Required',['No','Yes'])}{data.admission.transport === 'Yes' && field('admission.transportRoute','Transport Route',transportRouteOptions)}</Section></>,
-    <div key="fees"><ApplicantFeeStructure data={data} update={update} error={errors['fees.paymentPlan']} batchError={batchError} assignedPlan={assignedPlan} feePlanReplacement={feePlanReplacement} setStep={setStep} />{feePlanReplacement && <label className="sa-field"><span>Reason for replacing the assigned fee plan</span><input value={feePlanChangeReason} maxLength={500} onChange={event => setFeePlanChangeReason(event.target.value)} /><small>{replacementError}</small></label>}</div>,
+    <ApplicantFeeStructure key="fees" data={data} update={update} error={errors['fees.paymentPlan']} batchError={batchError} assignedPlan={assignedPlan} feePlanReplacement={feePlanReplacement} setStep={setStep}>
+      {feePlanReplacement && <label className="sa-field">
+        <span>Reason for replacing the assigned fee plan</span>
+        <input value={feePlanChangeReason} maxLength={500} onChange={event => setFeePlanChangeReason(event.target.value)} aria-invalid={Boolean(replacementError)} />
+        {replacementError && <small role="alert">{replacementError}</small>}
+      </label>}
+    </ApplicantFeeStructure>,
     <DocumentsUpload key="documents" data={data} update={update} errors={errors} notify={notify} />,
   ]
   const wizardScreens = [<>{screens[0]}{screens[1]}</>, <>{masters.error && <div role="alert"><p>{masters.error}</p><Button onClick={() => setMasterAttempt(current => current + 1)}>Retry academic selections</Button></div>}{!masters.loaded && !masters.error && <p role="status">Loading academic selections...</p>}{screens[3]}{screens[4]}{screens[5]}</>, screens[2], screens[7], <>{feeState.loading && <p role="status">Loading Student Integration fees...</p>}{feeState.error && <p role="alert">{feeState.error}</p>}{screens[6]}</>, <FullReview data={data} edit={setStep} studentId={recordIds.studentId} />]

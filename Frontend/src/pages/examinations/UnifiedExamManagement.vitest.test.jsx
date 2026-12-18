@@ -114,9 +114,46 @@ test('offers only the current year of the selected college', async () => {
   expect(within(year).getByRole('option', { name: '2026–27' }).value).toBe('1')
 })
 
+test('shows only the allocation status in the table cell', async () => {
+  const exams = [
+    { examId: 10, examName: 'Lab External', sessions: [{ examScheduleId: 50, enrolledStudentCount: 2 }] },
+    { examId: 11, examName: 'Lab Exam', sessions: [{ examScheduleId: 51, enrolledStudentCount: 3 }] },
+    { examId: 12, examName: 'Midterm', sessions: [
+      { examScheduleId: 52, enrolledStudentCount: 2 },
+      { examScheduleId: 53, enrolledStudentCount: 2 },
+      { examScheduleId: 54, enrolledStudentCount: 4, statusValue: 0 },
+    ] },
+    { examId: 13, examName: 'Organic Chemistry', sessions: [{ examScheduleId: 55 }] },
+    { examId: 14, examName: 'Empty Cohort', sessions: [{ examScheduleId: 56, enrolledStudentCount: 0 }] },
+  ]
+  const allocations = [
+    { examScheduleId: 50, allocatedStudents: 2 },
+    { examScheduleId: 51, allocatedStudents: 2 },
+    { examScheduleId: 51, allocatedStudents: 1, status: '0' },
+    { examScheduleId: 52, allocatedStudents: 4 },
+    { examScheduleId: 53, allocatedStudents: 1 },
+    { examScheduleId: 55, allocatedStudents: 2 },
+    { examScheduleId: 56, allocatedStudents: 1, status: '0' },
+  ].map(row => ({ classroomCapacity: 60, ...row }))
+  list.mockImplementation(async path => {
+    if (path === 'exams') return exams
+    if (path === 'exam-schedules/hall-allocations') return allocations
+    return exams.find(exam => path === `exams/${exam.examId}/schedules`)?.sessions ?? []
+  })
+
+  render(<UnifiedExamManagement />)
+
+  await screen.findByRole('row', { name: /Lab External/ })
+  for (const exam of exams) {
+    const row = screen.getByRole('row', { name: new RegExp(exam.examName) })
+    expect(row.querySelector('[data-label="Room Allocation"]').textContent)
+      .toBe(exam.examId === 14 ? 'Not Allocated' : 'Room Allocated')
+  }
+})
+
 test('allocates, edits, and removes a room from the compact allocation dialog', async () => {
-  const session = { examScheduleId: 50, subjectName: 'English', examDate: '2026-12-15', startTime: '10:00:00', endTime: '12:00:00' }
-  const blocked = { ...session, examHallAllocationId: 99, classroomId: 91, status: true }
+  const session = { examScheduleId: 50, subjectName: 'English', examDate: '2026-12-15', startTime: '10:00:00', endTime: '12:00:00', enrolledStudentCount: 30 }
+  const blocked = { ...session, examScheduleId: 59, examHallAllocationId: 99, classroomId: 91, status: true }
   let saved = []
   call.mockImplementation(async (path, options = {}) => {
     if (path === 'exams/lookups') return { data: { ...lookups, classrooms: [
@@ -156,13 +193,14 @@ test('allocates, edits, and removes a room from the compact allocation dialog', 
   expect(students.max).toBe('60')
   fireEvent.change(students, { target: { value: '30' } })
   fireEvent.click(form.getByRole('button', { name: 'Allocate Room' }))
+  await screen.findByText('Room Allocated', { exact: true })
   fireEvent.click(await form.findByRole('button', { name: 'Edit Science Hall allocation' }))
   expect(students.value).toBe('30')
   expect(room.value).toBe('90')
   expect(document.activeElement).toBe(room)
   fireEvent.change(students, { target: { value: '28' } })
   fireEvent.click(form.getByRole('button', { name: 'Update Allocation' }))
-  await form.findByText('28 students allocated')
+  await form.findByText('28 of 30 seats assigned')
 
   fireEvent.click(await form.findByRole('button', { name: 'Remove Science Hall allocation' }))
   const warning = within(screen.getByRole('alertdialog', { name: 'Remove room allocation?' }))
@@ -171,6 +209,7 @@ test('allocates, edits, and removes a room from the compact allocation dialog', 
   fireEvent.click(form.getByRole('button', { name: 'Remove Science Hall allocation' }))
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove allocation' }))
   expect(await form.findByText('No rooms allocated yet.')).toBeTruthy()
+  await screen.findByText('Not Allocated', { exact: true })
 })
 
 test('shows all and only the years in the saved course duration, even with sparse semester setup', async () => {

@@ -27,24 +27,12 @@ public sealed class MasterConnectionFactory : IMasterConnectionFactory
     public string GetConnectionString()
     {
         var masterConn = _configuration.GetConnectionString("MasterConnection");
-        if (!string.IsNullOrWhiteSpace(masterConn))
+        if (string.IsNullOrWhiteSpace(masterConn))
         {
-            return masterConn;
+            throw new InvalidOperationException("ConnectionStrings:MasterConnection is missing from configuration.");
         }
 
-        var defaultConn = _configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Neither MasterConnection nor DefaultConnection is configured.");
-
-        if (!_settings.Enabled)
-        {
-            return defaultConn;
-        }
-
-        var builder = new MySqlConnectionStringBuilder(defaultConn)
-        {
-            Database = _settings.MasterDatabase
-        };
-        return builder.ConnectionString;
+        return masterConn;
     }
 
     public MySqlConnection CreateConnection() => new(GetConnectionString());

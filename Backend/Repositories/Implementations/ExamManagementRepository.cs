@@ -425,6 +425,8 @@ public sealed class ExamManagementRepository
         const string sql = """
             SELECT
                 es.exam_schedule_id AS examScheduleId,
+                es.maximum_marks AS maximumMarks,
+                es.passing_marks AS passingMarks,
                 es.exam_id AS examId,
                 es.subject_id AS subjectId,
                 sub.subject_code AS subjectCode,
