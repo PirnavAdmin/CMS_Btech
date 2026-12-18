@@ -128,6 +128,7 @@ internal static class Cases
         if(summary.GetProperty("nextExpectedSalaryDate").ValueKind!=JsonValueKind.Null)
             throw new Exception("Unexpected unscheduled payday");
         await db.ExecuteAsync("UPDATE faculty SET user_id=92 WHERE faculty_id=5");
+        await CheckFinanceDocuments(api, reports[1]);
         foreach(var (report,total) in reports.Zip(new[]{3,2,5}))
         {
             await api("GET",report,403,null,119);
@@ -149,5 +150,43 @@ internal static class Cases
         foreach(var (table,count) in new[]{("fee_payments",1),("fee_receipts",1),("fee_fines",1),("faculty_payroll",1),("faculty_payroll_audit",5)})
             if(await db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {table}")!=count)
                 throw new Exception($"Unexpected number of rows in {table}");
+    }
+
+    private static async Task CheckFinanceDocuments(Request api, string documents)
+    {
+        // A foreign document exists. It must not affect this college's count or page.
+        var empty = await api("GET", documents+"?page=1&pageSize=25", 200);
+        if (empty.GetProperty("totalCount").GetInt64() != 0 || empty.GetProperty("totalPages").GetInt32() != 0 ||
+            empty.GetProperty("items").GetArrayLength() != 0 || empty.GetProperty("page").GetInt32() != 1 ||
+            empty.GetProperty("pageSize").GetInt32() != 25)
+            throw new Exception(empty.ToString());
+
+        const string expenses = "fee-finance/expense-requests", staff = "fee-finance/staff-requests";
+        var expense = new { category="Office", description="Supplies", amount=10m,
+            supportingDocuments=new[] { new { label="Invoice", documentType="Bill", referenceCode="INV-1" } } };
+        var claim = new { requestType="CLAIM", category="Travel", description="Travel", amount=10m,
+            supportingDocuments=new[] { new { label="Ticket" } } };
+        await api("POST", expenses, 403, expense, 119);
+        await api("POST", staff, 403, claim, 119);
+        var created = await api("POST", expenses, 201, expense);
+        var detail = await api("GET", expenses+"/"+created.GetProperty("expenseRequestId").GetInt64(), 200);
+        if (detail.GetProperty("supportingDocuments").GetArrayLength() != 1 ||
+            detail.GetProperty("history").GetArrayLength() != 1 ||
+            detail.GetProperty("requestCode").GetString() != created.GetProperty("requestCode").GetString())
+            throw new Exception(detail.ToString());
+        var submitted = await api("POST", staff, 201, claim);
+        var page = await api("GET", documents, 200);
+        var rows = page.GetProperty("items").EnumerateArray().ToDictionary(x => x.GetProperty("source").GetString()!);
+        foreach (var (source, request, label) in new[] { ("Expense", created, "Invoice"), ("CLAIM", submitted, "Ticket") })
+        {
+            var row = rows[source];
+            if (row.GetProperty("recordCode").GetString() != request.GetProperty("requestCode").GetString() ||
+                row.GetProperty("label").GetString() != label || row.GetProperty("actorId").GetInt64() != 90 ||
+                row.GetProperty("eventId").GetInt64() <= 0)
+                throw new Exception(row.ToString());
+        }
+        if (rows["Expense"].GetProperty("documentType").GetString() != "Bill" ||
+            rows["Expense"].GetProperty("referenceCode").GetString() != "INV-1")
+            throw new Exception(page.ToString());
     }
 }

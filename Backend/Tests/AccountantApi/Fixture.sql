@@ -25,13 +25,9 @@ INSERT INTO fee_refund_requests(refund_request_id,college_id,refund_request_code
 VALUES(1,118,'REF1',1,10,'Test',90);
 INSERT INTO fee_refund_request_history(college_id,refund_request_id,to_status,action,created_by) VALUES(118,1,'REQUESTED','CREATED',90);
 INSERT INTO expense_requests(expense_request_id,college_id,request_code,category,description,amount,created_by)
-VALUES(1,118,'EXP1','Test','Test',10,90),(2,119,'FOREIGN','Test','Test',20,91);
+VALUES(2,119,'FOREIGN','Test','Test',20,91);
 INSERT INTO expense_request_history(college_id,expense_request_id,to_status,action,created_by)
-VALUES(118,1,'REQUESTED','CREATED',90),(119,2,'REQUESTED','CREATED',91);
+VALUES(119,2,'REQUESTED','CREATED',91);
 INSERT INTO expense_request_document_metadata(college_id,expense_request_id,label,created_by)
-VALUES(118,1,'Invoice',90),(119,2,'FOREIGN',91);
-INSERT INTO staff_finance_requests(request_id,college_id,employee_profile_id,request_type,request_code,category,description,amount,created_by)
-VALUES(1,118,1,'CLAIM','CLAIM1','Travel','Test',10,90);
-INSERT INTO staff_finance_request_history(college_id,request_id,to_status,action,created_by) VALUES(118,1,'REQUESTED','CREATED',90);
-INSERT INTO staff_finance_request_document_metadata(college_id,request_id,label,created_by) VALUES(118,1,'Ticket',90);
+VALUES(119,2,'FOREIGN',91);
 SET FOREIGN_KEY_CHECKS=1;

@@ -11,6 +11,7 @@ using BTech.Repositories.Implementations;
 using BTech.Repositories.Interfaces;
 using BTech.Services.Implementations;
 using BTech.Services.Interfaces;
+using BTech.Services.Fees;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
@@ -36,7 +37,7 @@ cs.Database="api_fixture";
 var sql = File.ReadAllText("../../Database/Templates/cms_btech_clean_template.sql").Replace("\r","");
 foreach (var table in ("colleges departments courses branches users roles user_roles permission_modules role_permissions user_module_permissions "+
     "employee_profiles designations staff_access_profiles faculty students fee_categories fee_structures fee_assignments "+
-    "fee_refund_requests fee_refund_request_history expense_requests expense_request_history expense_request_document_metadata "+
+    "fee_refund_requests fee_refund_request_history finance_vendors expense_requests expense_request_history expense_request_document_metadata "+
     "staff_finance_requests staff_finance_request_history staff_finance_request_document_metadata "+
     "student_fees fee_fines fee_payments fee_receipts faculty_payroll faculty_payroll_audit faculty_attendance").Split(' '))
 {
@@ -66,6 +67,12 @@ services.AddSingleton<ITenantConnectionFactory>(new Connections(cs.ConnectionStr
 services.AddDbContext<ApplicationDbContext>(o=>o.UseMySql(cs.ConnectionString,new MySqlServerVersion(new Version(8,0,46))));
 services.AddScoped<IFeeCollectionService,FeeCollectionService>();
 services.AddScoped<IFeeCollectionRepository,FeeCollectionRepository>();
+services.AddHttpContextAccessor();
+services.AddScoped<FeePlanAccess>();
+services.AddScoped<IExpenseRequestRepository,ExpenseRequestRepository>();
+services.AddScoped<ExpenseRequestService>();
+services.AddScoped<IStaffFinanceRequestRepository,StaffFinanceRequestRepository>();
+services.AddScoped<StaffFinanceRequestService>();
 await using var app=builder.Build();
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseRouting();
@@ -98,7 +105,12 @@ async Task<JsonElement> Api(string method,string path,int status,object? body=nu
     }
     using var buffer=new MemoryStream();
     ctx.Response.Body=buffer;
-    await pipeline(ctx);
+    request.Host = new HostString("localhost");
+    request.Scheme = "https";
+    var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+    accessor.HttpContext = ctx;
+    try { await pipeline(ctx); }
+    finally { accessor.HttpContext = null; }
     var json=Encoding.UTF8.GetString(buffer.ToArray());
     if(ctx.Response.StatusCode!=status)
         throw new Exception($"{method} {path} expected {status}, got {ctx.Response.StatusCode}: {json}");
