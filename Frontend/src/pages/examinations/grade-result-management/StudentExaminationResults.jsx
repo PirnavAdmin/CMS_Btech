@@ -1,3 +1,4 @@
+import { useScreenAccess } from '../../../auth/ScreenAccess'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import DashboardLayout from '../../../layouts/DashboardLayout'
@@ -19,13 +20,23 @@ const textOf = value => typeof value === 'object' && value !== null ? value.name
 const linkedId = value => /^[1-9]\d*$/.test(value || '') ? value : ''
 const studentLabel = student => `${studentNameOf(student)}${rollOf(student) ? ` · ${rollOf(student)}` : ''}`
 
+function ManageGradeScaleLink() {
+  const { canAction } = useScreenAccess()
+  const path = '/grade-result-management/grade-configuration'
+  if (!canAction(path, 'create') && !canAction(path, 'edit')) return null
+
+  return <Link className="ser-secondary-button" to={path}>
+    <FiAward aria-hidden="true" /> Manage Grade Scale
+  </Link>
+}
+
 export default function StudentExaminationResults() {
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const academic = useAcademic()
   if (pathname.replace(/\/$/, '') === '/results' && !linkedId(params.get('examId')) && !linkedId(params.get('studentId'))) {
     return <DashboardLayout><main className="student-exam-results student-exam-results--register">
-      <PageHeader title="Grades & Results" />
+      <PageHeader title="Grades & Results" secondaryActions={<ManageGradeScaleLink />} />
       <ResultsRegister key={academic.selectedCollegeId} collegeId={academic.selectedCollegeId} collegeLoading={academic.loading} />
     </main></DashboardLayout>
   }
@@ -246,7 +257,10 @@ function StudentResultDetails({ academic, params }) {
 
   return <DashboardLayout>
     <main className="student-exam-results">
-      <PageHeader title="Grades & Results" secondaryActions={<Link className="ser-secondary-button" to="/results">All results</Link>} />
+      <PageHeader title="Grades & Results" secondaryActions={<>
+        <ManageGradeScaleLink />
+        <Link className="ser-secondary-button" to="/results">All results</Link>
+      </>} />
       <section className="ser-search-card" aria-labelledby="ser-search-title">
         <div className="ser-search-heading"><span className="ser-search-icon"><FiSearch aria-hidden="true" /></span><div><h2 id="ser-search-title">Find a student result</h2><p>Choose the student and examination to view the official result record.</p></div></div>
         <form className="ser-search-form" onSubmit={searchResult}>

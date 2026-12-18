@@ -186,6 +186,20 @@ public sealed class SyllabusRepository(BTech.MultiTenancy.ITenantConnectionFacto
                     published_at = CASE WHEN @status = 'Published' THEN UTC_TIMESTAMP(6) ELSE published_at END
                 WHERE syllabus_id = @id
                 """, new { id, status }, tx);
+            if (status == "Published")
+            {
+                await db.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+                    (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+                    SELECT DISTINCT s.college_id,a.faculty_id,'syllabus','Syllabus published',
+                           CONCAT('The syllabus ',COALESCE(s.title,'for your subject'),' is now available.'),
+                           '/faculty-portal/syllabus','syllabus',s.syllabus_id,@Actor
+                    FROM syllabi s JOIN faculty_subject_allocations a ON a.subject_id=s.subject_id AND a.status=1
+                    WHERE s.syllabus_id=@Id
+                      AND NOT EXISTS (SELECT 1 FROM faculty_module_notifications n
+                                      WHERE n.entity_type='syllabus' AND n.entity_id=s.syllabus_id
+                                        AND n.faculty_id=a.faculty_id);",
+                    new { Id = id, Actor = access.UserId }, tx);
+            }
             await Audit(db, tx, access, id, status);
             return id;
         });

@@ -225,6 +225,7 @@ export default function App() {
             <Route path="/demo-requests" element={<DemoRequests />} />
             <Route path="/subscriptions" element={<Subscriptions />} />
             <Route path="/accounts-billing" element={<AccountsBilling />} />
+            <Route path="/meetings-events" element={<MeetingsEventsWorkspace />} />
           </Route>
           <Route path="/faculty-portal/session-expired" element={<FacultyRouteErrorBoundary><FacultySessionExpiredPage /></FacultyRouteErrorBoundary>} />
           <Route element={<PortalRoute roles={[ROLES.FACULTY]} />}>
@@ -247,7 +248,6 @@ export default function App() {
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
               <Route path="/library" element={<LibraryWorkspace />} />
               <Route path="/inventory/*" element={<ScreenPermissionBoundary><InventoryManagement /></ScreenPermissionBoundary>} />
-              <Route path="/meetings-events" element={<MeetingsEventsWorkspace />} />
               <Route path="/placement" element={<PlacementWorkspace />} />
               <Route path="/results" element={<ResultGeneration />} />
               <Route path="/results/semester-result" element={<SemesterResult />} />

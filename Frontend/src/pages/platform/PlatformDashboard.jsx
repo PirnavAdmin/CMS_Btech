@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import { PLATFORM_WORKSPACE_ENTRIES } from '../../config/sidebarNavigation.js'
-import { DASHBOARD_SOURCES, dateLabel, demoTrend, recentDemoRequests, statusKey, summarizeSubscriptions } from './platformDashboardData.js'
+import { DASHBOARD_SOURCES, dateLabel, demoTrend, recentDemoRequests, statusKey, upcomingRenewals } from './platformDashboardData.js'
 import './PlatformDashboard.css'
 
 const number = new Intl.NumberFormat('en-IN')
@@ -46,20 +46,6 @@ function usePlatformData(workspaces) {
   const failures = Object.keys(sources).filter(key => sources[key].failed && !sources[key].loading)
   const loadedAt = values.reduce((latest, source) => source.loadedAt > latest ? source.loadedAt : latest, 0)
   return { sources, loading, failures, loadedAt, refresh: () => setRevision(current => current + 1) }
-}
-
-function Metric({ icon: Icon, tone, label, source, value, detail, to }) {
-  const displayValue = source.rows ? number.format(value) : '—'
-  const description = source.rows ? detail : source.loading ? 'Loading records…' : 'Data unavailable'
-  return <Link className="pd-metric pd-surface" to={to} aria-label={`${label} ${displayValue} ${description}`}>
-    <span className="pd-metric__top">
-      <span className={`pd-icon pd-tone--${tone}`}><Icon size={19} aria-hidden="true" /></span>
-      <strong>{displayValue}</strong>
-      <ArrowUpRight size={17} aria-hidden="true" />
-    </span>
-    <span className="pd-metric__label">{label}</span>
-    <small>{description}</small>
-  </Link>
 }
 
 function PanelState({ source, empty }) {
@@ -148,9 +134,8 @@ export default function PlatformDashboard({ canView }) {
   const workspaces = Object.keys(DASHBOARD_SOURCES).filter(key => paths.has(DASHBOARD_SOURCES[key].path)).join(',')
   const { sources, loading, failures, loadedAt, refresh } = usePlatformData(workspaces)
   const now = new Date()
-  const { organizations, subscriptions, demos } = sources
-  const portfolio = summarizeSubscriptions(subscriptions?.rows || [], now)
-  const pendingDemos = demos?.rows?.filter(row => statusKey(row.status) === 'pending').length
+  const { subscriptions, demos } = sources
+  const renewals = upcomingRenewals(subscriptions?.rows || [], now)
   const canViewBilling = paths.has('/accounts-billing')
 
   return <DashboardLayout>
@@ -158,23 +143,15 @@ export default function PlatformDashboard({ canView }) {
       <header className="pd-hero">
         <div className="pd-hero__copy">
           <h1>Platform Dashboard</h1>
-          {organizations && <Link className="pd-hero__link" to="/college-institution-management">Manage organizations <ArrowUpRight size={16} aria-hidden="true" /></Link>}
+          {paths.has('/college-institution-management') && <Link className="pd-hero__link" to="/college-institution-management">Manage organizations <ArrowUpRight size={16} aria-hidden="true" /></Link>}
         </div>
-        {workspaces && <div className="pd-hero__aside">
-          <section className="pd-metrics" aria-label="Platform metrics" tabIndex={0}>
-            {organizations && <Metric icon={Building2} tone="green" label="Organizations" source={organizations} value={organizations.rows?.length} detail="In the organization directory" to="/college-institution-management" />}
-            {subscriptions && <Metric icon={WalletCards} tone="violet" label="Active subscriptions" source={subscriptions} value={portfolio.active} detail={`${number.format(portfolio.trials)} in trial`} to="/subscriptions" />}
-            {demos && <Metric icon={ClipboardList} tone="blue" label="Pending demo requests" source={demos} value={pendingDemos} detail={`${number.format(demos.rows?.length || 0)} total requests`} to="/demo-requests" />}
-            {subscriptions && <Metric icon={CalendarClock} tone="amber" label="Upcoming renewals" source={subscriptions} value={portfolio.renewals.length} detail="Due in the next 30 days" to={canViewBilling ? '/accounts-billing' : '/subscriptions'} />}
-          </section>
-          <div className="pd-hero__status">
-            <span className="pd-hero__pulse"><Activity size={18} aria-hidden="true" /></span>
-            <div role="status">
-              <strong>{loading ? 'Refreshing data' : failures.length ? 'Refresh incomplete' : 'Data refreshed'}</strong>
-              {loadedAt > 0 && <time dateTime={loadedAt.toISOString()}>{updatedTime.format(loadedAt)}</time>}
-            </div>
-            <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh dashboard" title="Refresh dashboard"><RefreshCw size={17} aria-hidden="true" /></button>
+        {workspaces && <div className="pd-hero__status">
+          <span className="pd-hero__pulse"><Activity size={18} aria-hidden="true" /></span>
+          <div role="status">
+            <strong>{loading ? 'Refreshing data' : failures.length ? 'Refresh incomplete' : 'Data refreshed'}</strong>
+            {loadedAt > 0 && <time dateTime={loadedAt.toISOString()}>{updatedTime.format(loadedAt)}</time>}
           </div>
+          <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh dashboard" title="Refresh dashboard"><RefreshCw size={17} aria-hidden="true" /></button>
         </div>}
       </header>
 
@@ -186,7 +163,7 @@ export default function PlatformDashboard({ canView }) {
           <DemoActivity source={demos} />
         </div>}
         {entries.length > 0 && <div className="pd-stack">
-          {subscriptions && <RenewalPanel source={subscriptions} renewals={portfolio.renewals} canViewBilling={canViewBilling} />}
+          {subscriptions && <RenewalPanel source={subscriptions} renewals={renewals} canViewBilling={canViewBilling} />}
           <section className="pd-surface pd-panel" aria-labelledby="pd-workspaces-title">
             <div className="pd-panel__header"><h2 id="pd-workspaces-title">Platform workspaces</h2></div>
             <div className="pd-workspaces">

@@ -1,3 +1,4 @@
+import PublicationGrades from './PublicationGrades'
 import { useScreenAccess } from '../../../auth/ScreenAccess'
 import NativeMarksDialog from '../../../components/ViewDialog'
 import { NavLink as react_router_domImports_NavLink, Link as react_router_domImports_Link, Navigate as react_router_domImports_Navigate, useSearchParams } from 'react-router-dom'
@@ -17,7 +18,7 @@ import { useAcademic as AcademicContextImports_useAcademic } from '../../../cont
 import { getAccessToken, getUserRole as authImports_getUserRole } from '../../../auth/auth'
 import { createOrVerifyMark, importVerifiedMarks, marksWorkflowPayload as marksWorkflowImports_marksWorkflowPayload, marksSaveErrorMessage, resolveAuthorizedMarksExam, scopeMarksExams, clearMarksAssessmentDependents } from '../../../utils/marksWorkflow'
 import { scheduledMarks } from './scheduledMarks'
-import { call as callScopedModule, list as listScopedRecords } from '../../../services/scopedModulesService'
+import { call as callScopedModule, list as listScopedRecords, rows as scopedResponseRows } from '../../../services/scopedModulesService'
 import { showError as toastImports_showError, showSuccess as toastImports_showSuccess } from '../../../utils/toast'
 import eventBusImports_default, { ERP_EVENTS as eventBusImports_ERP_EVENTS } from '../../../services/eventBus'
 import { teachingService } from '../../../services/portals/teachingService'
@@ -1050,6 +1051,22 @@ function decisionResultCount(result, action, markIds) {
   return Number(result?.rejectedCount) || 0
 }
 
+async function readConfirmedMarksDecision(collegeId, examId, markIds, targetStatus) {
+  try {
+    const response = await callScopedModule('marks', {
+      query: { collegeId },
+      suppressApiFailureNotice: true,
+    })
+    const confirmed = new Set(scopedResponseRows(response)
+      .filter(row => sameId(row.collegeId, collegeId) && sameId(row.examId, examId) &&
+        marksStatus(row) === targetStatus)
+      .map(row => toId(row.markId)))
+    return markIds.every(id => confirmed.has(toId(id)))
+  } catch {
+    return false
+  }
+}
+
 function DecisionDialog({ kind, batch, onCancel, onConfirm, busy, error }) {
   const [remarks, setRemarks] = useState('')
   const cancelRef = useRef(null)
@@ -1186,6 +1203,11 @@ function MarksReviewWorkspace({ mode }) {
   const [publicationRevision, setPublicationRevision] = useState(0)
   const [publishExamId, setPublishExamId] = useState(null)
   const [publicationFailures, setPublicationFailures] = useState([])
+  const [gradeEditorOpen, setGradeEditorOpen] = useState(false)
+  const [gradeSaving, setGradeSaving] = useState(false)
+  const [gradesSaved, setGradesSaved] = useState(false)
+  const canCreateGradePolicy = canAction('/grade-result-management/grade-configuration', 'create')
+  const canEditGradePolicy = canAction('/grade-result-management/grade-configuration', 'edit')
   const [publishing, setPublishing] = useState(false)
   const publishInFlight = useRef(false)
   const publicationSelect = useRef(null)
@@ -1462,37 +1484,61 @@ function MarksReviewWorkspace({ mode }) {
       if (Number.isSafeInteger(subjectId) && subjectId > 0) payload.subjectId = subjectId
 
       const approvalId = batch.rawMarks.length === 1 && Number(batch.rawMarks[0].approvalId)
+      const workflowStatus = action === 'approve' ? 'APPROVED' : 'REJECTED'
+      const targetStatus = normalizeStatus(workflowStatus)
+      const request = (path, method, body) => callScopedModule(path, {
+        method, body, suppressApiFailureNotice: true,
+      })
+      const runWorkflow = () => request(`marks/workflow/${action}`, 'POST', payload)
+      const verifyDecision = () => readConfirmedMarksDecision(
+        selectedCollegeId, payload.examId, payload.markIds, targetStatus,
+      )
+
       let response
-      if (approvalId) {
-        const expectedVersion = Number(pick(batch.rawMarks[0], 'versionNo'))
-        try {
-          response = await marksApi.updateApproval(approvalId, {
-            status: action === 'approve' ? 'APPROVED' : 'REJECTED',
-            remarks: payload.remarks,
-            ...(Number.isSafeInteger(expectedVersion) && expectedVersion > 0 ? { expectedVersion } : {}),
-          })
-        } catch (error) {
-          if (![404, 405].includes(error.status)) throw error
-          response = await marksApi.workflow(action, payload)
+      let confirmed = false
+      try {
+        if (approvalId) {
+          const expectedVersion = Number(pick(batch.rawMarks[0], 'versionNo'))
+          try {
+            response = await request(`marks/approvals/${approvalId}`, 'PATCH', {
+              status: workflowStatus,
+              remarks: payload.remarks,
+              ...(Number.isSafeInteger(expectedVersion) && expectedVersion > 0 ? { expectedVersion } : {}),
+            })
+          } catch (error) {
+            if (![404, 405].includes(error.status)) throw error
+            response = await runWorkflow()
+          }
+        } else {
+          response = await runWorkflow()
         }
-      } else {
-        response = await marksApi.workflow(action, payload)
+      } catch (error) {
+        if (error.status >= 400 && error.status < 500) throw error
+        confirmed = await verifyDecision()
+        if (!confirmed) throw error
       }
-      const completed = decisionResultCount(response, action, payload.markIds)
-      if (completed !== payload.markIds.length) {
-        const details = Array.isArray(response?.errors)
-          ? response.errors.map(error => error?.message || error?.errorCode).filter(Boolean).join(' ')
-          : ''
-        showError(details || 'The server processed ' + completed + ' of ' + payload.markIds.length + ' marks. The list has been refreshed.')
+
+      const result = response?.data?.data ?? response?.data ?? response
+      const completed = decisionResultCount(result, action, payload.markIds)
+      const errors = Array.isArray(result?.errors) ? result.errors : []
+      if (!confirmed && !errors.length && completed !== payload.markIds.length)
+        confirmed = await verifyDecision()
+
+      if (!confirmed && (errors.length || completed !== payload.markIds.length)) {
+        const details = errors.map(error => error?.message || error?.errorCode).filter(Boolean).join(' ')
+        showError(details || 'Could not confirm the decision for all selected marks. Review the refreshed list before retrying.')
         setDecision(null)
         await load()
         return
       }
 
+      const confirmedIds = new Set(payload.markIds.map(toId))
+      setMarkRows(current => current.map(row => confirmedIds.has(toId(row.markId))
+        ? { ...row, workflowStatus, approvalStatus: workflowStatus }
+        : row))
       if (action === 'approve') setApprovedExamId(payload.examId)
-      showSuccess(action === 'approve' ? 'Marks approved successfully.' : 'Marks rejected successfully.')
       setDecision(null)
-      await load()
+      showSuccess(action === 'approve' ? 'Marks approved successfully.' : 'Marks rejected successfully.')
     } catch (error) {
       if (error.status === 409) {
         showError(error)
@@ -1513,11 +1559,26 @@ function MarksReviewWorkspace({ mode }) {
   const publicationTargets = publicationOptions.filter(({ value }) => publishAll
     ? !publicationFailures.length || publicationFailures.some(failure => failure.value === value)
     : value === publishExamId)
-  const canConfirmPublication = !loading && !loadError && publicationTargets.length > 0
+  const publicationExamIds = new Set(publicationTargets.map(target => target.value))
+  const publicationYearIds = new Set(batches
+    .filter(batch => publicationExamIds.has(toId(batch.examId)))
+    .map(batch => toId(batch.academicYearId))
+    .filter(Boolean))
+  const gradeYearId = publicationYearIds.size === 1 ? [...publicationYearIds][0] : null
+  const canManagePublicationGrades = canPublish && Boolean(selectedCollegeId && gradeYearId) &&
+    (canCreateGradePolicy || canEditGradePolicy)
+  const canConfirmPublication = !loading && !loadError && publicationTargets.length > 0 && !gradeEditorOpen && !gradeSaving
+
+  function closePublicationDialog() {
+    setPublishExamId(null)
+    setGradeEditorOpen(false)
+    setGradesSaved(false)
+  }
 
   const publishExam = async () => {
     if (!canConfirmPublication || publishInFlight.current) return
     publishInFlight.current = true
+    setGradesSaved(false)
     setPublishing(true)
     try {
       const failures = []
@@ -1543,7 +1604,7 @@ function MarksReviewWorkspace({ mode }) {
         setPublicationRevision(revision => revision + 1)
       }
       setPublicationFailures(failures)
-      if (!failures.length) setPublishExamId(null)
+      if (!failures.length) closePublicationDialog()
     } finally {
       setPublishing(false)
       publishInFlight.current = false
@@ -1886,16 +1947,16 @@ function MarksReviewWorkspace({ mode }) {
             {publishExamId !== null && (
               <ViewDialog
                 title="Publish Exam Results"
-                onClose={() => setPublishExamId(null)}
-                busy={publishing}
-                maxWidth="480px"
+                onClose={closePublicationDialog}
+                busy={publishing || gradeSaving}
+                maxWidth={gradeEditorOpen ? '800px' : '480px'}
                 showExport={false}
                 initialFocusRef={publicationSelect}
                 descriptionId="marks-publication-description"
                 footerContent={(
                   <>
-                    <button type="button" className="erp-btn erp-btn--secondary" disabled={publishing}
-                      onClick={() => setPublishExamId(null)}>Cancel</button>
+                    <button type="button" className="erp-btn erp-btn--secondary" disabled={publishing || gradeSaving}
+                      onClick={closePublicationDialog}>Cancel</button>
                     <button type="button" className="erp-btn erp-btn--primary" disabled={publishing || !canConfirmPublication}
                       onClick={publishExam}>{publishing ? 'Publishing…' : publishAll && publicationFailures.length ? 'Retry Failed Examinations' : 'Confirm Publish'}</button>
                   </>
@@ -1903,9 +1964,10 @@ function MarksReviewWorkspace({ mode }) {
               >
                 <label className="marks-approval-filter">
                   <span className="marks-approval-filter-label">Examination</span>
-                  <select ref={publicationSelect} value={publishExamId} disabled={publishing} onChange={event => {
+                  <select ref={publicationSelect} value={publishExamId} disabled={publishing || gradeEditorOpen} onChange={event => {
                     setPublishExamId(event.target.value)
                     setPublicationFailures([])
+                    setGradesSaved(false)
                   }}>
                     <option value="">Select an examination</option>
                     <option value={ALL_PUBLICATION_EXAMS}>All examinations</option>
@@ -1919,7 +1981,22 @@ function MarksReviewWorkspace({ mode }) {
                   : 'Publish results across all subjects and sections for the selected examination.'}{' '}
                   Each examination requires full marks approval. Students will be able to view their own published results.
                 </p>
-                {publicationFailures.length > 0 && <div className="marks-approval-error" role="alert">
+                {canManagePublicationGrades && !gradeEditorOpen && (
+                  <button type="button" className="erp-btn erp-btn--secondary" disabled={publishing}
+                    onClick={() => { setGradesSaved(false); setGradeEditorOpen(true) }}>Manage Grade Scale</button>
+                )}
+                {gradeEditorOpen && canManagePublicationGrades && <PublicationGrades
+                  key={`${selectedCollegeId}:${gradeYearId}`}
+                  collegeId={selectedCollegeId}
+                  academicYearId={gradeYearId}
+                  canCreate={canCreateGradePolicy}
+                  canEdit={canEditGradePolicy}
+                  onSavingChange={setGradeSaving}
+                  onClose={() => setGradeEditorOpen(false)}
+                  onSaved={() => { setGradeEditorOpen(false); setGradesSaved(true) }}
+                />}
+                {gradesSaved && <p role="status">Grade scale saved. You can now confirm publication.</p>}
+                {publicationFailures.length > 0 && !gradeEditorOpen && !gradesSaved && <div className="marks-approval-error" role="alert">
                   {publishAll ? <ul>{publicationFailures.map(({ value, label, message }) => (
                     <li key={value}><strong>{label}</strong> — {message}</li>
                   ))}</ul> : publicationFailures[0].message}

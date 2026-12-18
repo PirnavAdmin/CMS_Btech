@@ -4,8 +4,9 @@ import StaffAttendance from './StaffAttendance.jsx'
 import StaffLeave from './StaffLeave.jsx'
 import { facultyPayrollApi, profileApi } from '../../api/apiEndpoints.js'
 import { printSingleRecord } from '../../utils/exportUtils.js'
-import pirnavLogo from '../../assets/pirnav.png'
 import './staff-attendance-leave.css'
+
+const pirnavLogo = `${import.meta.env.BASE_URL}pirnav.png`
 
 const currentMonthKey = () => {
   const now = new Date()

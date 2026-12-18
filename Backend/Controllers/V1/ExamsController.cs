@@ -117,6 +117,7 @@ public sealed class ExamsController : ControllerBase
     {
         RequirePositive(examId, "examId");
         var id = await _repository.CreateScheduleAsync(examId, request, Actor, Cancellation);
+        await _repository.NotifyFacultyForScheduleAsync(id, Actor, Cancellation);
         var row = (await _repository.ListSchedulesAsync(examId, id, Cancellation)).First();
         _logger.LogInformation("Exam schedule API create completed. ExamId={ExamId}, ScheduleId={ScheduleId}, Actor={Actor}, CorrelationId={CorrelationId}",
             examId, id, Actor, HttpContext.TraceIdentifier);
@@ -129,6 +130,7 @@ public sealed class ExamsController : ControllerBase
         RequirePositive(examId, "examId");
         RequirePositive(scheduleId, "scheduleId");
         await _repository.UpdateScheduleAsync(examId, scheduleId, request, Actor, Cancellation);
+        await _repository.NotifyFacultyForScheduleAsync(scheduleId, Actor, Cancellation);
         var row = (await _repository.ListSchedulesAsync(examId, scheduleId, Cancellation)).First();
         return Ok(new { success = true, message = "Exam schedule updated successfully.", data = row });
     });
@@ -215,10 +217,13 @@ public sealed class ExamsController : ControllerBase
     private async Task<Dictionary<string, object?>> FindExam(long examId)
     {
         RequirePositive(examId, "examId");
-        return (await _repository.ListExamsAsync(new ExamSearchRequest {
+        var row = (await _repository.ListExamsAsync(new ExamSearchRequest {
                 CollegeId = CollegeDataScope.Resolve(HttpContext)
             }, examId, Cancellation)).FirstOrDefault()
             ?? throw new ExamNotFoundException("examId", "Exam not found.");
+        row["schedules"] = await _repository.ListSchedulesAsync(examId, null, Cancellation);
+        row["rules"] = await _repository.ListRulesAsync(examId, null, Cancellation);
+        return row;
     }
 
     private static void RequirePositive(long id, string field)

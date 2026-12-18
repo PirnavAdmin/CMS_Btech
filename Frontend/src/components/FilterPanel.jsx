@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useId, useState } from 'react'
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react'
 import { FiChevronDown, FiFilter, FiRotateCcw } from 'react-icons/fi'
 import './FilterPanel.css'
 
@@ -17,10 +17,37 @@ export default function FilterPanel({
   actions = null,
   leadingActions = null,
   renderActions,
-  hideClear = false
+  hideClear = false,
+  dismissOnOutside = false
 }) {
   const [open, setOpen] = useState(false)
+  const panelRef = useRef(null)
   const contentId = useId()
+
+  useEffect(() => {
+    if (!open || !dismissOnOutside) return
+
+    const panel = panelRef.current
+    const document = panel.ownerDocument
+    const dismiss = ({ target }) => {
+      if (panel.contains(target)) return
+
+      // A select inside the panel can render its menu in a portal.
+      const openSelects = panel.querySelectorAll('[aria-haspopup="listbox"][aria-expanded="true"][aria-controls]')
+      const insideSelect = Array.from(openSelects).some(select =>
+        document.getElementById(select.getAttribute('aria-controls'))?.contains(target),
+      )
+      if (!insideSelect) setOpen(false)
+    }
+
+    document.addEventListener('click', dismiss, true)
+    document.addEventListener('focusin', dismiss, true)
+    return () => {
+      document.removeEventListener('click', dismiss, true)
+      document.removeEventListener('focusin', dismiss, true)
+    }
+  }, [open, dismissOnOutside])
+
   const explicitSlots = search !== undefined || filters !== undefined
   const nodes = Children.toArray(children)
   const primary = nodes[0]
@@ -55,7 +82,7 @@ export default function FilterPanel({
   )
 
   return (
-    <section className={`filter-disclosure ${open ? 'open' : ''} ${className}`}>
+    <section ref={panelRef} className={`filter-disclosure ${open ? 'open' : ''} ${className}`}>
       <div className="filter-disclosure__bar">
         {heading}
         <div className="filter-disclosure__search">{searchNode}</div>

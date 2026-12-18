@@ -11,6 +11,7 @@ import {
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import academicService from '../../services/academicService'
 import eventBus, { ERP_EVENTS } from '../../services/eventBus'
+import { EMAIL_LOCAL_PART_PATTERN } from '../../utils/emailValidation.js'
 import { rememberCreated } from '../../utils/newestFirst'
 import { showSuccess } from '../../utils/toast'
 import { SYSTEM_MODULES } from './systemPermissionModules.js'
@@ -20,6 +21,17 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const PERSON_NAME_PATTERN = /^[\p{L}\p{M}\s.'’-]+$/u
 const ORGANIZATION_NAME_PATTERN = /^[\p{L}\p{M}\d\s.,&'’()/-]+$/u
 const ORGANIZATION_CODE_PATTERN = /^[A-Z0-9]{2,10}$/
+const initialOrganizationValues = {
+  name: '',
+  code: '',
+  contactPerson: '',
+  email: '',
+  phone: '',
+  status: '1',
+}
+const organizationNameFormatError = name => name && !ORGANIZATION_NAME_PATTERN.test(name)
+  ? 'Use letters, numbers, spaces, and standard punctuation.'
+  : ''
 const isValidIndianMobile = value => /^[6-9]\d{9}$/.test(String(value || '').trim())
 const indianMobileError = value => !String(value || '').trim()
   ? 'Phone number is required.'
@@ -89,17 +101,12 @@ async function loadAllUsers() {
 
 export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
   const { access, loading: accessLoading } = useScreenAccess()
-  const [values, setValues] = useState({
-    name: '',
-    code: '',
-    contactPerson: '',
-    email: '',
-    phone: '',
-    status: '1',
-  })
+  const [values, setValues] = useState(initialOrganizationValues)
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const continueEditingRef = useRef(null)
   const submitLock = useRef(false)
   const [adminRoleId, setAdminRoleId] = useState(null)
   const [permissionGrants, setPermissionGrants] = useState(permissionDefaults)
@@ -240,10 +247,14 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
     setSubmitError('')
   }
 
-  const updateValue = (field, value) => {
+  const updateValue = (field, value, error = '') => {
     setValues(current => ({ ...current, [field]: value }))
-    setErrors(current => ({ ...current, [field]: '' }))
+    setErrors(current => ({ ...current, [field]: error }))
     setSubmitError('')
+  }
+  const updateOrganizationName = event => {
+    const name = event.target.value
+    updateValue('name', name, organizationNameFormatError(name.trim()))
   }
   const validatePhone = () => {
     const message = indianMobileError(values.phone)
@@ -263,13 +274,19 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
     if (checkOrganization) {
       if (!organizationName) fieldErrors.name = 'Organization name is required.'
       else if (organizationName.length < 3 || organizationName.length > 30) fieldErrors.name = 'Use between 3 and 30 characters.'
-      else if (!ORGANIZATION_NAME_PATTERN.test(organizationName)) fieldErrors.name = 'Use letters, numbers, spaces, and standard punctuation.'
+      else {
+        const nameError = organizationNameFormatError(organizationName)
+        if (nameError) fieldErrors.name = nameError
+      }
       if (!organizationCode) fieldErrors.code = 'Organization code is required.'
       else if (!ORGANIZATION_CODE_PATTERN.test(organizationCode)) fieldErrors.code = 'Use 2-10 letters and numbers only.'
       if (!contactPerson) fieldErrors.contactPerson = 'Contact person is required.'
       else if (contactPerson.length < 2 || contactPerson.length > 30 || !PERSON_NAME_PATTERN.test(contactPerson)) fieldErrors.contactPerson = 'Enter a valid contact person name (2-30 letters).'
       if (!email) fieldErrors.email = 'Email is required.'
       else if (email.length > 254 || !EMAIL_PATTERN.test(email)) fieldErrors.email = 'Enter a valid email address (maximum 254 characters).'
+      else if (!editId && !EMAIL_LOCAL_PART_PATTERN.test(email.split('@')[0])) {
+        fieldErrors.email = 'Use letters, numbers, dots, apostrophes, plus signs, underscores, or hyphens before the @ symbol. Use dots only between characters.'
+      }
       const phoneError = indianMobileError(values.phone)
       if (phoneError) fieldErrors.phone = phoneError
     }
@@ -529,6 +546,14 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
 
   const formTitle = editId ? 'Edit Organization' : 'Create Organization'
   const submitLabel = editId ? 'Save Organization' : 'Create Organization'
+  const hasUnsavedCreation = !editId && Object.keys(initialOrganizationValues)
+    .some(field => values[field] !== initialOrganizationValues[field])
+  const requestDismiss = () => {
+    if (hasUnsavedCreation) setConfirmDiscard(true)
+    else onDismiss?.()
+  }
+  const continueEditing = () => setConfirmDiscard(false)
+
   if (accessLoading) return <ViewDialog title={formTitle} onClose={onDismiss} maxWidth="1040px" showExport={false}><p role="status">Loading account access…</p></ViewDialog>
   if (access?.isSuperAdmin !== true) return <ViewDialog title={formTitle} onClose={onDismiss} maxWidth="1040px" showExport={false}><p role="alert">Only the platform Super Admin can access organization management.</p></ViewDialog>
 
@@ -568,7 +593,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
     <section className="college-create-section" hidden={activeStep !== 0} aria-labelledby="college-create-contact-title">
       <header><div><h2 id="college-create-contact-title">Organization Details</h2><p>Organization identity and primary contact information</p></div></header>
       <div className="college-create-grid">
-        {field('Organization Name', 'name', 'text', { required: true, maxLength: 30 })}
+        {field('Organization Name', 'name', 'text', { required: true, maxLength: 30, onChange: updateOrganizationName })}
         {field('Organization Code', 'code', 'text', { required: true, maxLength: 10, onChange: event => updateValue('code', event.target.value.toUpperCase()) })}
         {field('Contact Person', 'contactPerson', 'text', { required: true, maxLength: 30 })}
         {field('Email', 'email', 'email', { required: true, maxLength: 254 })}
@@ -629,7 +654,7 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
     </section>
 
     <footer className="college-create-footer">
-      <div className="college-create-footer-start"><span>Step {activeStep + 1} of {WIZARD_STEPS.length}</span><button type="button" className="college-create-secondary" onClick={onDismiss} disabled={submitting}>Cancel</button></div>
+      <div className="college-create-footer-start"><span>Step {activeStep + 1} of {WIZARD_STEPS.length}</span><button type="button" className="college-create-secondary" onClick={requestDismiss} disabled={submitting}>Cancel</button></div>
       <div className="college-create-footer-actions">
         {activeStep > 0 && <button type="button" className="college-create-secondary" onClick={() => goToStep(activeStep - 1)} disabled={submitting}>Previous</button>}
         {activeStep < WIZARD_STEPS.length - 1
@@ -639,7 +664,25 @@ export default function CreateCollegeForm({ editId, onDismiss, onSaved }) {
     </footer>
   </form>
 
-  return <ViewDialog title={formTitle} subtitle={editId ? 'Update organization information' : 'Create an organization and configure its College Admin'} className="college-create-dialog" maxWidth="1040px" onClose={onDismiss} busy={submitting} showExport={false} hideFooter>
-    {form}
-  </ViewDialog>
+  return <>
+    <ViewDialog title={formTitle} subtitle={editId ? 'Update organization information' : 'Create an organization and configure its College Admin'} className="college-create-dialog" maxWidth="1040px" onClose={requestDismiss} busy={submitting} closeOnBackdrop={Boolean(editId) || hasUnsavedCreation} showExport={false} hideFooter>
+      {form}
+    </ViewDialog>
+    {confirmDiscard && <ViewDialog
+      title="Discard unsaved changes?"
+      role="alertdialog"
+      descriptionId="college-create-discard-description"
+      initialFocusRef={continueEditingRef}
+      maxWidth="460px"
+      onClose={continueEditing}
+      closeOnBackdrop={false}
+      showExport={false}
+      footerContent={<>
+        <button ref={continueEditingRef} type="button" className="erp-btn erp-btn--secondary" onClick={continueEditing}>Continue Editing</button>
+        <button type="button" className="erp-btn erp-btn--danger" onClick={() => { continueEditing(); onDismiss?.() }}>Discard Changes</button>
+      </>}
+    >
+      <p id="college-create-discard-description">You have unsaved changes. Do you want to discard them?</p>
+    </ViewDialog>}
+  </>
 }

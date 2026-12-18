@@ -252,22 +252,79 @@ public sealed class PlacementService : IPlacementService
         return Run(userId,collegeId,false,(s,a)=>s.Applications(a.CollegeId,driveId,studentId,filter,p.skip,p.size),ct);
     }
     public Task<PlacementApplicationDto> Application(long userId,long? collegeId,long id,CancellationToken ct){Id(id);return Run(userId,collegeId,false,(s,a)=>s.Application(id,a.CollegeId),ct);}
-    public Task<PlacementApplicationDto> Apply(long userId,long? collegeId,long driveId,CreatePlacementApplicationRequest r,CancellationToken ct)
-    {
-        Id(driveId);Validate(r);return Run(userId,collegeId,true,async(s,a)=>
+    public Task<StudentPlacementOverview> StudentOverviewAsync(long userId, long collegeId, CancellationToken ct)
+        => _repo.RunStudentAsync(userId, collegeId, false, async (session, actor, student) =>
         {
-            var d=await s.Drive(driveId,a.CollegeId,true);var student=await s.Student(r.StudentId,a.CollegeId);var now=DateTime.UtcNow;
-            if(d.DriveStatus!="REGISTRATION_OPEN" || d.ApplicationOpenAt>now || d.ApplicationCloseAt<now)throw new PlacementApiException(409,"Drive registration is not currently open.");
-            if(await s.ApplicationExists(driveId,r.StudentId))throw new PlacementApiException(409,"This student already has an application for this drive, including any withdrawn or archived application.");
-            var e=await s.Eligibility(driveId,r.StudentId);
-            if(e?.EligibilityStatus!="ELIGIBLE")throw new PlacementApiException(409,"Evaluate eligibility first. Only ELIGIBLE students can apply.");
-            if(e.MatchedRuleId is null)throw new PlacementApiException(409,"Eligible rule information is missing. Verify eligibility.");
-            var rule=await s.Rule(driveId,e.MatchedRuleId.Value);
-            if((rule.CourseId.HasValue && rule.CourseId!=student.CourseId) || (rule.BranchId.HasValue && rule.BranchId!=student.BranchId))throw new PlacementApiException(409,"Student course/branch changed since eligibility. Re-evaluate eligibility before applying.");
-            if(rule.Status!=1 || (rule.AllowAlreadyPlaced==0 && await s.AlreadyPlaced(r.StudentId)))throw new PlacementApiException(409,"The eligibility rule is inactive or the student is already placed.");
-            var id=await s.CreateApplication(driveId,r,"APP-"+Guid.NewGuid().ToString("N"),a.UserId);return await s.Application(id,a.CollegeId);
-        },ct);
+            var drives = await session.StudentDrivesAsync(student, await session.AlreadyPlaced(student.StudentId));
+            var applications = await session.StudentApplicationsAsync(student);
+            bool? eligible = drives.Any(drive => drive.Eligible == true) ? true
+                : drives.Any(drive => drive.Eligible == false) ? false : null;
+            var eligibility = new StudentPlacementEligibility(eligible, eligible switch
+            {
+                true => "Eligible for at least one listed drive.",
+                false => "No eligible drives among the evaluated opportunities.",
+                _ => "Eligibility has not been evaluated for the listed drives.",
+            });
+            var shortlisted = applications
+                .Where(application => application.ApplicationStatus is "SHORTLISTED" or "SELECTED")
+                .Select(application => application.CompanyId).Distinct().Count();
+            return new StudentPlacementOverview(drives, applications, eligibility,
+                new StudentPlacementStatistics(drives.Count, applications.Count, shortlisted));
+        }, ct);
+
+    public Task<StudentPlacementReceipt> StudentApplyAsync(long userId, long collegeId, long driveId, CancellationToken ct)
+    {
+        Id(driveId);
+        return _repo.RunStudentAsync(userId, collegeId, true, async (session, actor, student) =>
+        {
+            var drive = await session.Drive(driveId, actor.CollegeId, true);
+            if (drive.DriveStatus is "DRAFT" or "CANCELLED")
+                throw new PlacementApiException(404, "Placement drive is unavailable.");
+            var request = new CreatePlacementApplicationRequest { StudentId = student.StudentId };
+            var application = await ApplyForStudentAsync(session, actor, drive, student, request);
+            return new StudentPlacementReceipt(application.ApplicationId, application.DriveId, application.ApplicationStatus);
+        }, ct);
     }
+
+    public Task<PlacementApplicationDto> Apply(long userId, long? collegeId, long driveId,
+        CreatePlacementApplicationRequest request, CancellationToken ct)
+    {
+        Id(driveId);
+        Validate(request);
+        return Run(userId, collegeId, true, async (session, actor) =>
+        {
+            var drive = await session.Drive(driveId, actor.CollegeId, true);
+            var student = await session.Student(request.StudentId, actor.CollegeId);
+            return await ApplyForStudentAsync(session, actor, drive, student, request);
+        }, ct);
+    }
+
+    private static async Task<PlacementApplicationDto> ApplyForStudentAsync(PlacementSession session,
+        PlacementActor actor, PlacementDriveDto drive, PlacementStudent student, CreatePlacementApplicationRequest request)
+    {
+        var now = DateTime.UtcNow;
+        if (drive.DriveStatus != "REGISTRATION_OPEN" || drive.ApplicationOpenAt > now || drive.ApplicationCloseAt < now)
+            throw new PlacementApiException(409, "Drive registration is not currently open.");
+        if (await session.ApplicationExists(drive.DriveId, student.StudentId))
+            throw new PlacementApiException(409, "This student already has an application for this drive, including any withdrawn or archived application.");
+
+        var eligibility = await session.Eligibility(drive.DriveId, student.StudentId);
+        if (eligibility?.EligibilityStatus != "ELIGIBLE")
+            throw new PlacementApiException(409, "Evaluate eligibility first. Only ELIGIBLE students can apply.");
+        if (eligibility.MatchedRuleId is null)
+            throw new PlacementApiException(409, "Eligible rule information is missing. Verify eligibility.");
+
+        var rule = await session.Rule(drive.DriveId, eligibility.MatchedRuleId.Value);
+        if ((rule.CourseId.HasValue && rule.CourseId != student.CourseId) ||
+            (rule.BranchId.HasValue && rule.BranchId != student.BranchId))
+            throw new PlacementApiException(409, "Student course/branch changed since eligibility. Re-evaluate eligibility before applying.");
+        if (rule.Status != 1 || (rule.AllowAlreadyPlaced == 0 && await session.AlreadyPlaced(student.StudentId)))
+            throw new PlacementApiException(409, "The eligibility rule is inactive or the student is already placed.");
+
+        var id = await session.CreateApplication(drive.DriveId, request, "APP-" + Guid.NewGuid().ToString("N"), actor.UserId);
+        return await session.Application(id, actor.CollegeId);
+    }
+
     public Task<PlacementApplicationDto> UpdateApplication(long userId,long? collegeId,long id,UpdatePlacementApplicationRequest r,CancellationToken ct)
     {Id(id);Validate(r);return Run(userId,collegeId,true,async(s,a)=>{var app=await s.Application(id,a.CollegeId,true);OpenApplication(app);OpenDrive(await s.Drive(app.DriveId,a.CollegeId,true));await s.UpdateApplication(id,r,a.UserId);return await s.Application(id,a.CollegeId);},ct);}
     public Task<PlacementApplicationDto> SetApplicationStatus(long userId,long? collegeId,long id,PlacementStatusRequest r,CancellationToken ct)

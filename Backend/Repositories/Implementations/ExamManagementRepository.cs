@@ -24,6 +24,35 @@ public sealed class ExamManagementRepository
     private static Dictionary<string, object?> Row(object value) =>
         ((IDictionary<string, object>)value).ToDictionary(x => x.Key, x => (object?)x.Value);
 
+    public async Task NotifyFacultyForScheduleAsync(long scheduleId, long? actor, CancellationToken ct)
+    {
+        await using var c = Connection();
+        await c.OpenAsync(ct);
+        await c.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO faculty_module_notifications
+                (college_id, faculty_id, module_key, title, message, target_route,
+                 entity_type, entity_id, created_by)
+            SELECT DISTINCT e.college_id, fsa.faculty_id, 'exams',
+                CONCAT('Exam schedule ', CASE WHEN es.status=1 THEN 'updated' ELSE 'changed' END),
+                CONCAT(e.exam_name, ' · ', COALESCE(s.subject_name, 'Subject'),
+                       ' is scheduled for ', DATE_FORMAT(es.exam_date, '%Y-%m-%d'),
+                       ' ', TIME_FORMAT(es.start_time, '%H:%i')),
+                '/faculty-portal/exams', 'exam_schedule', es.exam_schedule_id, @Actor
+            FROM exam_schedules es
+            JOIN exams e ON e.exam_id=es.exam_id AND e.deleted_at IS NULL
+            JOIN faculty_subject_allocations fsa ON fsa.subject_id=es.subject_id
+            JOIN subjects s ON s.subject_id=es.subject_id
+            WHERE es.exam_schedule_id=@ScheduleId
+              AND es.deleted_at IS NULL
+              AND fsa.status=1
+              AND NOT EXISTS (
+                  SELECT 1 FROM faculty_module_notifications n
+                  WHERE n.entity_type='exam_schedule' AND n.entity_id=es.exam_schedule_id
+                    AND n.faculty_id=fsa.faculty_id AND n.created_at >= UTC_TIMESTAMP() - INTERVAL 30 SECOND
+              );
+            """, new { ScheduleId = scheduleId, Actor = actor }, cancellationToken: ct));
+    }
+
     // ---------------------------------------------------------------------
     // EXAM TYPES
     // ---------------------------------------------------------------------
@@ -442,6 +471,13 @@ public sealed class ExamManagementRepository
                 TIME_FORMAT(es.end_time,'%H:%i:%s') AS endTime,
                 IF(es.reporting_time IS NULL,NULL,TIME_FORMAT(es.reporting_time,'%H:%i:%s')) AS reportingTime,
                 es.instructions,
+                (SELECT COUNT(*) FROM exam_hall_allocations eha WHERE eha.exam_schedule_id=es.exam_schedule_id AND eha.deleted_at IS NULL) AS hallAllocationCount,
+                (SELECT GROUP_CONCAT(DISTINCT cr2.classroom_name ORDER BY cr2.classroom_name SEPARATOR ', ')
+                   FROM exam_hall_allocations eha2 JOIN classrooms cr2 ON cr2.classroom_id=eha2.classroom_id
+                  WHERE eha2.exam_schedule_id=es.exam_schedule_id AND eha2.deleted_at IS NULL) AS allocatedRooms,
+                (SELECT GROUP_CONCAT(DISTINCT f2.faculty_name ORDER BY f2.faculty_name SEPARATOR ', ')
+                   FROM exam_hall_allocations eha3 JOIN faculty f2 ON f2.faculty_id=eha3.invigilator_faculty_id
+                  WHERE eha3.exam_schedule_id=es.exam_schedule_id AND eha3.deleted_at IS NULL) AS invigilators,
                 es.status AS statusValue,
                 CASE WHEN es.status=1 THEN 'Active' ELSE 'Inactive' END AS status,
                 es.created_at AS createdAt,

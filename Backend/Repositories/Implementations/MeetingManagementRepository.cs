@@ -145,6 +145,17 @@ public sealed class MeetingManagementRepository : IMeetingManagementRepository
         if (affected == 0) throw new ArgumentException("The selected user does not exist, is inactive, or does not belong to this college.");
         var id = await c.ExecuteScalarAsync<long>("SELECT LAST_INSERT_ID();");
         if (id <= 0) throw new InvalidOperationException("Participant insert did not return an ID.");
+        await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+            (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+            SELECT m.college_id,f.faculty_id,'meetings_events','Meeting scheduled',
+                   CONCAT('You were invited to ',m.title,'.'),'/faculty-portal/meetings-events',
+                   'meeting',m.meeting_id,@Actor
+            FROM meetings m JOIN meeting_participants mp ON mp.meeting_id=m.meeting_id
+            JOIN faculty f ON (f.user_id=mp.user_id OR EXISTS
+                (SELECT 1 FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id AND ep.user_id=mp.user_id))
+            WHERE m.meeting_id=@MeetingId AND mp.participant_id=@ParticipantId
+              AND f.college_id=@CollegeId AND f.status=1 AND f.deleted_at IS NULL;",
+            new { MeetingId = meetingId, ParticipantId = id, CollegeId = collegeId, Actor = actorUserId });
         return id;
     }
 

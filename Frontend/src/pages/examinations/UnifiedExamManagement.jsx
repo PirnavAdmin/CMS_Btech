@@ -277,7 +277,8 @@ export default function UnifiedExamManagement() {
       classroomName: allocation.classroomName || allocation.roomName || allocation.classroom?.roomName || allocation.classroom?.name,
       classroomCapacity: allocation.classroomCapacity ?? allocation.roomCapacity ?? allocation.capacity ?? allocation.classroom?.capacity,
       allocatedStudents: allocation.allocatedStudents ?? allocation.studentCount,
-      invigilatorName: allocation.invigilatorName || allocation.facultyName || allocation.invigilator?.fullName || allocation.invigilator?.name,
+      invigilatorFacultyId: allocation.invigilatorFacultyId ?? allocation.invigilatorId ?? allocation.facultyId ?? allocation.invigilatorFaculty?.facultyId ?? allocation.invigilatorFaculty?.id ?? (typeof allocation.invigilator === 'object' ? (allocation.invigilator.facultyId ?? allocation.invigilator.id) : allocation.invigilator) ?? null,
+      invigilatorName: allocation.invigilatorName || allocation.facultyName || allocation.invigilator?.fullName || allocation.invigilator?.name || (typeof allocation.invigilator === 'string' ? allocation.invigilator : ''),
     }))
   }, [])
 
@@ -795,7 +796,12 @@ export default function UnifiedExamManagement() {
   function editAllocation(allocation) {
     const classroom = lookups.classrooms.find(room => String(room.classroomId ?? room.id) === String(allocation.classroomId))
     setEditingAllocation(allocation)
-    setRoomForm({ scheduleId: String(allocation.examScheduleId), buildingId: String(classroom?.buildingBlock ?? classroom?.building ?? '').trim(), classroomId: String(allocation.classroomId), students: String(allocation.allocatedStudents ?? ''), invigilatorFacultyId: allocation.invigilatorFacultyId ? String(allocation.invigilatorFacultyId) : '' })
+    const savedInvigilatorName = allocation.invigilatorName || allocation.facultyName || allocation.invigilator?.fullName || allocation.invigilator?.name || (typeof allocation.invigilator === 'string' ? allocation.invigilator : '')
+    const facultyId = person => person.facultyId ?? person.faculty_id ?? person.id ?? person.userId ?? person.user_id
+    const facultyName = person => person.fullName || person.facultyName || person.faculty_name || person.name || `${person.firstName || ''} ${person.lastName || ''}`.trim()
+    const matchingFaculty = savedInvigilatorName ? faculty.find(person => facultyName(person).trim().toLowerCase() === String(savedInvigilatorName).trim().toLowerCase()) : null
+    const invigilatorId = allocation.invigilatorFacultyId ?? allocation.invigilatorId ?? allocation.facultyId ?? allocation.invigilatorFaculty?.facultyId ?? allocation.invigilatorFaculty?.id ?? (typeof allocation.invigilator === 'object' ? facultyId(allocation.invigilator) : allocation.invigilator) ?? facultyId(matchingFaculty || {})
+    setRoomForm({ scheduleId: String(allocation.examScheduleId), buildingId: String(classroom?.buildingBlock ?? classroom?.building ?? '').trim(), classroomId: String(allocation.classroomId), students: String(allocation.allocatedStudents ?? ''), invigilatorFacultyId: invigilatorId != null && invigilatorId !== '' ? String(invigilatorId) : '' })
     setRoomError(''); setRoomNotice('')
   }
 
@@ -932,7 +938,7 @@ export default function UnifiedExamManagement() {
               </div>}
               <label>Number of Students<input required type="number" min="1" max={selectedRoom?.capacity ?? undefined} step="1" value={roomForm.students} onChange={event => changeRoomField('students', event.target.value)} disabled={!selectedRoom}/></label>
               <label><span>Invigilator <small className="uem-room-optional">(optional)</small></span><select value={roomForm.invigilatorFacultyId} onChange={event => changeRoomField('invigilatorFacultyId', event.target.value)} disabled={!selectedRoomSchedule}>
-                <option value="">Select invigilator</option>{faculty.map(person => <option key={person.facultyId ?? person.id} value={person.facultyId ?? person.id}>{person.fullName || person.facultyName || person.name}{person.employeeId || person.facultyCode ? ` · ${person.employeeId || person.facultyCode}` : ''}</option>)}
+                <option value="">Select invigilator</option>{faculty.map(person => { const id = person.facultyId ?? person.faculty_id ?? person.id ?? person.userId ?? person.user_id; const name = person.fullName || person.facultyName || person.faculty_name || person.name || `${person.firstName || ''} ${person.lastName || ''}`.trim(); return <option key={id} value={id}>{name}{person.employeeId || person.facultyCode ? ` · ${person.employeeId || person.facultyCode}` : ''}</option> })}
               </select></label>
             </fieldset>
           </form>}

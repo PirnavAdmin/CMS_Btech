@@ -7,6 +7,26 @@ import { Feedback, PortalDialog } from '../../components/portals/PortalUI.jsx'
 import './teaching-marks.css'
 
 const same = (a, b) => String(a) === String(b)
+const initialAssessment = (assignment, exams) => {
+  const subjectDetails = [
+    assignment?.subjectType,
+    assignment?.type,
+    assignment?.subjectName,
+    assignment?.subjectCode,
+  ].filter(Boolean).join(' ').toLowerCase()
+  if (!/(^|[^a-z])(lab|laboratory|practical)([^a-z]|$)/.test(subjectDetails)) return exams[0]
+
+  const preferredLabel = /\bexternal\b/.test(subjectDetails) ? /\blab\s*external\b/i : /\bexam\b/.test(subjectDetails) ? /\blab\s*exam\b/i : null
+  if (preferredLabel) {
+    const matchedExam = exams.find(row => preferredLabel.test(row.examName))
+    if (matchedExam) return matchedExam
+  }
+
+  return exams.find(row => /\blab\s*exam\b/i.test(row.examName))
+    || exams.find(row => /\blab\s*external\b/i.test(row.examName))
+    || exams.find(row => /\b(practical|lab)\b/i.test(row.examName))
+    || exams[0]
+}
 const valid = (value, max) =>
   value !== '' && value != null && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= max
 
@@ -81,7 +101,7 @@ function MarksWorkspace({ data, loadError, workspaceLoading }) {
         .then(rows => {
           if (active) {
             setExams(rows)
-            if (rows.length) setExam(rows[0].examId)
+            if (rows.length) setExam(initialAssessment(a, rows).examId)
           }
         })
         .catch(e => {

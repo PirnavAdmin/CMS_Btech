@@ -71,29 +71,39 @@ export default function DemoRequests() {
   }, [permitted])
 
   const visibleRequests = useMemo(() => {
-    const needle = search.trim().toLowerCase()
-    return requests.filter(row => {
-      const matchesStatus = status === 'All statuses' || String(row.status || '').toLowerCase() === status.toLowerCase()
-      const matchesSearch = !needle || [row.fullName, row.email, row.mobile, row.institutionName, row.role, row.city, row.state, row.requestId]
+    const needle = search.trim().replace(/\s+/g, ' ').toLowerCase()
+    const byOrganization = new Map()
+    // The API returns the newest submissions first.
+    for (const row of requests) {
+      const institutionName = String(row.institutionName ?? '').trim().replace(/\s+/g, ' ')
+      const matchesStatus = status === 'All statuses' || statusLabel(row.status) === statusLabel(status)
+      const matchesSearch = !needle || [row.fullName, row.email, row.mobile, institutionName, row.role, row.city, row.state, row.requestId]
         .some(value => String(value ?? '').toLowerCase().includes(needle))
-      return matchesStatus && matchesSearch
-    })
+      if (!matchesStatus || !matchesSearch) continue
+      const key = institutionName ? `organization:${institutionName.toLowerCase()}` : `request:${row.requestId}`
+      if (!byOrganization.has(key)) byOrganization.set(key, { ...row, institutionName })
+    }
+    return [...byOrganization.values()]
   }, [requests, search, status])
 
   useEffect(() => { setPage(1) }, [search, status])
   const pageCount = Math.max(1, Math.ceil(visibleRequests.length / pageSize))
-  const pageRows = visibleRequests.slice((page - 1) * pageSize, page * pageSize)
+  const activePage = Math.min(page, pageCount)
+  const pageStart = (activePage - 1) * pageSize
+  const pageRows = visibleRequests.slice(pageStart, pageStart + pageSize)
 
-  const pendingCount = requests.filter(row => String(row.status).toLowerCase() === 'pending').length
-  const scheduledCount = requests.filter(row => row.demoDate).length
+  const pendingCount = visibleRequests.filter(row => statusLabel(row.status) === 'Pending').length
+  const acceptedCount = visibleRequests.filter(row => statusLabel(row.status) === 'Accepted').length
+  const completedCount = visibleRequests.filter(row => statusLabel(row.status) === 'Completed').length
 
   return <DashboardLayout>
     <main className="platform-management">
       <PageHeader title="Demo Requests" subtitle="Review demo requests submitted from the public landing page."
         compactSummary={[
-          { label: 'Total requests', value: requests.length },
+          { label: 'Total requests', value: visibleRequests.length },
           { label: 'Pending', value: pendingCount },
-          { label: 'Scheduled', value: scheduledCount },
+          { label: 'Accepted', value: acceptedCount },
+          { label: 'Completed', value: completedCount },
         ]} />
 
       {!accessLoading && !permitted && <section className="platform-management__notice" role="alert">This workspace is available to Super Admins.</section>}
@@ -103,9 +113,9 @@ export default function DemoRequests() {
         <div className="platform-management__toolbar">
           <div>
             <h2>Landing page requests</h2>
-            <p>Contact details, organization information, and requested demo schedules.</p>
+            <p>Latest matching demo request for each organization.</p>
           </div>
-          <span className="platform-management__count">{visibleRequests.length} of {requests.length}</span>
+          <span className="platform-management__count">{visibleRequests.length} {visibleRequests.length === 1 ? 'result' : 'results'}</span>
         </div>
         <div className="platform-management__filters">
           <label className="platform-management__search">
@@ -143,7 +153,7 @@ export default function DemoRequests() {
               </div></td>
             </tr>)}</tbody>
           </table>{!visibleRequests.length && <p className="platform-management__state">{requests.length ? 'No requests match these filters.' : 'No demo requests have been submitted yet.'}</p>}
-          {visibleRequests.length > 0 && <div className="platform-demo-pagination"><span>Showing {(page - 1) * pageSize + 1}-{Math.min(page * pageSize, visibleRequests.length)} of {visibleRequests.length}</span><div><button disabled={page === 1} onClick={() => setPage(value => value - 1)}>Previous</button><strong>Page {page} of {pageCount}</strong><button disabled={page >= pageCount} onClick={() => setPage(value => value + 1)}>Next</button></div></div>}
+          {visibleRequests.length > 0 && <div className="platform-demo-pagination"><span>Showing {pageStart + 1}-{pageStart + pageRows.length} of {visibleRequests.length}</span><div><button disabled={activePage === 1} onClick={() => setPage(activePage - 1)}>Previous</button><strong>Page {activePage} of {pageCount}</strong><button disabled={activePage >= pageCount} onClick={() => setPage(activePage + 1)}>Next</button></div></div>}
           </div>}
       </section>}
       {scheduleRow && <div className="platform-demo-modal__backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && setScheduleRow(null)}>

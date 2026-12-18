@@ -7,7 +7,7 @@ const granted = value => value === true || value === 1 || value === 'true' || va
 // their assigned module permissions.
 const workspaceScreens = {
   faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'events', 'meetings', 'exams', 'notifications', 'profile'],
-  student: ['dashboard', 'profile', 'subjects', 'syllabus', 'attendance', 'results', 'placements', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings'],
+  student: ['dashboard', 'profile', 'subjects', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings'],
   staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave'],
 }
 
@@ -69,7 +69,6 @@ const portalModules = {
   'my-payroll': 'faculty_payroll',
   marks: 'marks',
   results: 'results',
-  placements: 'placements',
   timetable: 'timetable',
   materials: 'materials',
   assignments: 'materials',
@@ -114,9 +113,6 @@ export function canViewScreen(path, role, permissions = {}, access = {}) {
   }
   const portal = path.match(/^\/(faculty|student|staff)-portal(?:\/([^/]+))?\/?$/)
   if (portal && portal[1] !== role) return false
-  // Student Placements is a self-service workspace. Its data and mutations
-  // remain protected by student-scoped backend authorization.
-  if (portal && portal[1] === 'student' && portal[2] === 'placements') return true
   if (portal && portal[1] === 'student') {
     const screen = portal[2] || 'dashboard'
     if (!workspaceScreens.student.includes(screen)) return false

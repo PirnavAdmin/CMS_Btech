@@ -13,6 +13,8 @@ public sealed class ExamHallAllocationWriteRequest
     [Range(0, int.MaxValue)]
     public int AllocatedStudents { get; set; }
 
+    public long? InvigilatorFacultyId { get; set; }
+
     [Range(1, int.MaxValue)]
     public int? SeatStartNumber { get; set; }
 
