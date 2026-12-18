@@ -34,8 +34,28 @@ Require fees view. Create and edit below refer to the Accountant workspace actio
 | GET /academic-fee-plans | collegeId, status, page, pageSize | Plans with instalments | fee_structures and plan schedule |
 | POST /academic-fee-plans/{feeStructureId}/approve?collegeId={collegeId} | FeePlanTransitionRequest (expectedRevision), edit | Approved plan | fee_structures, academic_fee_plan_audit |
 | GET /fee-assignments/concessions | FeeConcessionQuery | Scholarship/concession page | fee_assignments |
+| GET /fee-refunds/payments/{paymentId}/request-limit | Payment ID, fees view | originalPaymentAmount, openRequestedAmount and remainingRequestAmount | sp_fee_refund_request_limit |
 | GET /fee-refunds and GET /fee-refunds/{refundRequestId} | FeeRefundRequestQuery for list | Request page or detail | fee_refund_requests and history |
 | POST /fee-refunds | FeeRefundRequestCreateRequest (paymentId, requestedAmount, reason), create | Created request | fee_payments, fee_refund_requests and history |
+
+Daily collections use the payment date and the student reached through student_fees and fee_assignments. A payment without that chain cannot be attributed safely. Category names come from the tenant catalog, which has no college column. Category amounts are scoped through the student and grouped by category ID. Category assigned uses net amounts after concessions. The dashboard assigned card uses gross assigned amounts. Confirm similar names against their codes and IDs before any cleanup.
+
+Run this read-only diagnostic in the selected tenant with an authorized database account. Investigate broken references against original receipts and backups before making any corrections. Never attach unmatched payments to an assignment based on a similar name or amount.
+
+~~~sql
+SELECT p.payment_id, p.total_amount, p.payment_date, sf.fee_assignment_id,
+       a.student_id, s.college_id, a.fee_structure_id
+FROM fee_payments p
+LEFT JOIN student_fees sf ON sf.student_fee_id=p.student_fee_id
+LEFT JOIN fee_assignments a ON a.fee_assignment_id=sf.fee_assignment_id
+LEFT JOIN students s ON s.student_id=a.student_id
+LEFT JOIN fee_structures fs ON fs.fee_structure_id=a.fee_structure_id
+WHERE s.college_id IS NULL OR fs.fee_structure_id IS NULL;
+SELECT fee_category_id, category_code, category_name, status, is_refundable
+FROM fee_categories ORDER BY category_name,fee_category_id;
+~~~
+
+Refund requests use fees create and require an original payment linked to the selected college. The request limit subtracts REQUESTED, UNDER_REVIEW and APPROVED amounts. Creation locks the payment and rechecks that limit inside the same transaction as the request and history insert. The limit does not establish entitlement or authorize any payout. The team still needs to define category eligibility, approver authority, transitions, settlement, receipt treatment and ledger adjustments.
 
 For payments send studentFeeId, feeAmount, fineAmount, fineId when paying a fine, paymentMode, transactionReference, remarks and paymentDate. CASH permits an omitted reference. UPI, CARD, BANK_TRANSFER and CHEQUE require a reference. After success fetch the receipt by receiptId. Check history before retrying an uncertain submission. Combine ledger rows with pending and history filtered by studentId. The directory can be restricted independently. Cash Book currently lists fee receipts from history only. Dashboard and MIS reuse the same totals.
 
@@ -127,10 +147,13 @@ The versioned scripts, in execution order, are
 1. `Backend/Database/Migrations/AccountantLedger/20261218_01_AccountingTables.sql`
 2. `Backend/Database/Migrations/AccountantLedger/20261218_02_AccountingProcedures.sql`
 3. `Backend/Database/Migrations/AccountantLedger/20261218_03_FinanceWorkflows.sql`
+4. `Backend/Database/Migrations/AccountantLedger/20261218_04_RefundRequestLimit.sql`
 
-MySQL 8.0.16+ with InnoDB and enforced CHECK constraints is required. Verify the target has colleges (including currency_code) and users with signed BIGINT primary keys, and the existing workspace authorization tables. Check for conflicting acct_* objects and routine names before deployment. The first script uses CREATE TABLE IF NOT EXISTS, so an incompatible pre-existing table requires separate review. The second replaces only sp_acct_check_journal and sp_acct_balances. Both use SQL SECURITY INVOKER. The runner needs DDL and routine privileges. The API needs EXECUTE plus the relevant table access. DDL can commit independently. Back up, test on a disposable clone and verify all three scripts before enabling users.
+Before 04, verify fee_refund_requests and fee_refund_request_history exist. For a tenant missing both, preflight the existing request migration from Backend with `dotnet run --no-build -- --deploy-tenant-schema --college-id=118 --script=Database/Migrations/20261216_CreateFeeRefundRequests.sql --dry-run` using the target college ID. Review the plan before repeating without --dry-run. Inspect partial schemas separately. Migration 04 installs the invoker procedure sp_fee_refund_request_limit. Give the API account EXECUTE on it and SELECT on the underlying fee and student tables.
 
-**Single college.** Run from the repository root with .NET 8, PowerShell and the local development connection settings. Confirm the master catalog maps the selected ID to the expected tenant. Stop your local API before rebuilding if it locks the output. The wrapper stages only the three files directly under Database/Migrations because the CLI rejects subdirectories. It refuses overwrites and cleans up its unchanged copies. Run one deployment at a time.
+MySQL 8.0.16+ with InnoDB and enforced CHECK constraints is required. Verify the target has colleges (including currency_code) and users with signed BIGINT primary keys, and the existing workspace authorization tables. Check for conflicting acct_* objects and routine names before deployment. The first script uses CREATE TABLE IF NOT EXISTS, so an incompatible pre-existing table requires separate review. The second replaces only sp_acct_check_journal and sp_acct_balances. Both use SQL SECURITY INVOKER. The runner needs DDL and routine privileges. The API needs EXECUTE plus the relevant table access. DDL can commit independently. Back up, test on a disposable clone and verify all four scripts before enabling users.
+
+**Single college.** Run from the repository root with .NET 8, PowerShell and the local development connection settings. Confirm the master catalog maps the selected ID to the expected tenant. Stop your local API before rebuilding if it locks the output. The wrapper stages only the four files directly under Database/Migrations because the CLI rejects subdirectories. It refuses overwrites and cleans up its unchanged copies. Run one deployment at a time.
 
 ~~~powershell
 $college = [long](Read-Host 'Target college ID')
@@ -139,13 +162,13 @@ if ($LASTEXITCODE) { throw 'Build failed' }
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Backend/Database/DeployAccountant.ps1 -CollegeId $college
 ~~~
 
-Check DryRun, Success, DatabaseName, all three filenames and checksums. Stop on conflicts or unexpected objects. Skip application when all three actions are ALREADY_APPLIED. After reviewing a pending plan, use the following command.
+Check DryRun, Success, DatabaseName, all four filenames and checksums. Stop on conflicts or unexpected objects. Skip application when all four actions are ALREADY_APPLIED. After reviewing a pending plan, use the following command.
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Backend/Database/DeployAccountant.ps1 -CollegeId $college -Apply
 ~~~
 
-The wrapper invokes dotnet run --no-build from Backend with --deploy-tenant-schema, --college-id, three ordered --script arguments and, by default, --dry-run. Application runs the same plan without --dry-run. Inspect any partial DDL before retrying.
+The wrapper invokes dotnet run --no-build from Backend with --deploy-tenant-schema, --college-id, four ordered --script arguments and, by default, --dry-run. Application runs the same plan without --dry-run. Inspect any partial DDL before retrying.
 
 **All active tenants only.** Use this separate alternative only after reviewing every catalog target and the directory contents. It has no college filter or dry run. It sorts files by name and tracks checksums per tenant. Never target the whole Migrations tree.
 
@@ -153,9 +176,9 @@ The wrapper invokes dotnet run --no-build from Backend with --deploy-tenant-sche
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Backend/Database/DeployAccountant.ps1 -AllActive -Apply
 ~~~
 
-The wrapper calls dotnet run --no-build -- --sync-tenant-schemas --scripts=<temporary-directory> with only the three checksum-verified scripts. Check each outcome. The all-tenant runner skips matching applied checksums but can rerun a filename with a different checksum. Stop and investigate any mismatch in master history before sync.
+The wrapper calls dotnet run --no-build -- --sync-tenant-schemas --scripts=<temporary-directory> with only the four checksum-verified scripts. Check each outcome. The all-tenant runner skips matching applied checksums but can rerun a filename with a different checksum. Stop and investigate any mismatch in master history before sync.
 
-**Verification.** Select the mapped tenant as the active MySQL database. Supply the college ID as @college. History lives in the master catalog. Querying it without qualification on a tenant can produce error 1146. Expect three matching APPLIED entries, thirteen tables and both procedures. Compare history with the following offline check. Both runners hash line endings. The wrapper recreates the original deployed endings in staged copies and rejects any changed SQL. Raw checkout hashes can differ with Git settings.
+**Verification.** Select the mapped tenant as the active MySQL database. Supply the college ID as @college. History lives in the master catalog. Querying it without qualification on a tenant can produce error 1146. Expect four matching APPLIED entries, thirteen accounting tables and three procedures. Compare history with the following offline check. Both runners hash line endings. The wrapper recreates the original deployed endings in staged copies and rejects any changed SQL. Raw checkout hashes can differ with Git settings.
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Backend/Database/DeployAccountant.ps1 -VerifyOnly
@@ -166,12 +189,12 @@ SELECT DATABASE(), college_id, currency_code, timezone FROM colleges WHERE colle
 SELECT database_name,script_name,status,checksum,applied_at,error_message
 FROM cms_btech_master.tenant_schema_history
 WHERE college_id=@college AND database_name=DATABASE()
-AND script_name IN ('20261218_01_AccountingTables.sql','20261218_02_AccountingProcedures.sql','20261218_03_FinanceWorkflows.sql')
+AND script_name IN ('20261218_01_AccountingTables.sql','20261218_02_AccountingProcedures.sql','20261218_03_FinanceWorkflows.sql','20261218_04_RefundRequestLimit.sql')
 ORDER BY applied_at,script_name;
 SELECT table_name FROM information_schema.tables
 WHERE table_schema=DATABASE() AND LEFT(table_name,5)='acct_';
 SELECT routine_name FROM information_schema.routines
-WHERE routine_schema=DATABASE() AND routine_name IN ('sp_acct_balances','sp_acct_check_journal');
+WHERE routine_schema=DATABASE() AND routine_name IN ('sp_acct_balances','sp_acct_check_journal','sp_fee_refund_request_limit');
 SELECT user_id,can_submit,can_review FROM acct_access WHERE college_id=@college;
 SELECT kind,state,COUNT(*) FROM acct_records WHERE college_id=@college GROUP BY kind,state;
 ~~~
@@ -260,7 +283,7 @@ AccountBalance rows contain accountId, code, name, category, isCash, opening, de
 
 ### Finance workflows
 
-Install all three migrations before restarting. The third adds acct_workflows, acct_workflow_events and acct_workflow_files in the tenant. The API needs SELECT and INSERT on all three plus UPDATE on acct_workflows. Existing journals and the journal validation procedure are reused. Verify the original request tables expense_requests and staff_finance_requests are present. Deployment does not create grants or seed business records.
+Install all four migrations before restarting. The third adds acct_workflows, acct_workflow_events and acct_workflow_files in the tenant. The API needs SELECT and INSERT on all three plus UPDATE on acct_workflows. Existing journals and the journal validation procedure are reused. Verify the original request tables expense_requests and staff_finance_requests are present. Deployment does not create grants or seed business records.
 
 All routes below use /api/v1/fee-accounting. A code is unique per college and kind. Use stable external references for deposits, payments and statement lines to prevent reimport. The register returns all available rows for a college. Plan pagination before large imports.
 

@@ -2,6 +2,14 @@ using System.ComponentModel.DataAnnotations;
 
 namespace BTech.DTOs.Fees;
 
+public sealed class RefundRequestLimitDto
+{
+    public long PaymentId { get; set; }
+    public decimal OriginalPaymentAmount { get; set; }
+    public decimal OpenRequestedAmount { get; set; }
+    public decimal RemainingRequestAmount => Math.Max(0m, OriginalPaymentAmount - OpenRequestedAmount);
+}
+
 public sealed class FeeRefundRequestQuery
 {
     public string? Status { get; set; }

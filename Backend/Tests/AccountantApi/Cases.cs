@@ -30,6 +30,7 @@ internal static class Cases
         await db.ExecuteAsync("INSERT INTO user_module_permissions(user_id,college_id,module_key,can_view,can_create,updated_by) VALUES(90,118,'fees',1,0,90)");
         await api("POST",payment,403,pay);
         await api("POST",fines,403,fine);
+        await api("POST","fee-refunds",403,new {paymentId=1,requestedAmount=1,reason="Test"});
         await db.ExecuteAsync("DELETE FROM user_module_permissions WHERE user_id=90 AND college_id=118 AND module_key='fees'");
         await api("POST",payment,403,pay,119);
         await api("POST",fines,403,fine,119);
@@ -40,6 +41,9 @@ internal static class Cases
         await api("POST",payment,400,pay with {feeAmount=1.123m});
         await api("POST",payment,400,pay with {transactionReference=""});
         await api("POST",payment,400,pay with {feeAmount=501});
+        var before=await api("GET","fee-collection/dashboard",200);
+        if(before.GetProperty("totalAssigned").GetDecimal()!=500 || before.GetProperty("totalPending").GetDecimal()!=500 ||
+           before.GetProperty("collectionTrend").GetArrayLength()!=0) throw new Exception(before.ToString());
         var paid=await api("POST",payment,201,pay);
         var pid=paid.GetProperty("paymentId").GetInt64();
         var rid=paid.GetProperty("receiptId").GetInt64();
@@ -59,7 +63,38 @@ internal static class Cases
         await api("GET",$"fee-collection/receipts/{rid}",403,null,119);
         await api("POST",fines,400,fine with {amount=0});
         var dashboard = await api("GET","fee-collection/dashboard",200);
-        if(dashboard.GetProperty("totalCollected").GetDecimal()!=100) throw new Exception(dashboard.ToString());
+        var category=dashboard.GetProperty("byCategory").EnumerateArray().Single();
+        var day=dashboard.GetProperty("collectionTrend").EnumerateArray().Single();
+        if(dashboard.GetProperty("totalCollected").GetDecimal()!=100 || dashboard.GetProperty("totalPending").GetDecimal()!=400 ||
+           category.GetProperty("feeCategoryId").GetInt64()!=1 || category.GetProperty("assigned").GetDecimal()!=500 ||
+           category.GetProperty("collected").GetDecimal()!=100 || category.GetProperty("pending").GetDecimal()!=400 ||
+           day.GetProperty("amount").GetDecimal()!=100 || day.GetProperty("paymentCount").GetInt32()!=1 ||
+           day.GetProperty("date").GetDateTime().Date!=history.GetProperty("items")[0].GetProperty("paymentDate").GetDateTime().Date)
+            throw new Exception(dashboard.ToString());
+        const string ledger="fee-students/1/ledger";
+        var rowBeforeRefund=(await api("GET",ledger,200)).EnumerateArray().Single();
+        if(rowBeforeRefund.GetProperty("paidAmount").GetDecimal()!=100 || rowBeforeRefund.GetProperty("balance").GetDecimal()!=400)
+            throw new Exception(rowBeforeRefund.ToString());
+        await api("GET",ledger,403,null,119);
+        const string refunds="fee-refunds";
+        var limit=$"{refunds}/payments/{pid}/request-limit";
+        await api("GET",limit,403,null,119);
+        await api("GET",refunds+"/payments/9999/request-limit",404);
+        // Fixture reserves 10 on the first payment.
+        if((await api("GET",limit,200)).GetProperty("remainingRequestAmount").GetDecimal()!=90) throw new Exception("Initial limit");
+        var request=new {paymentId=pid,requestedAmount=30m,reason="Duplicate payment reported"};
+        await api("POST",refunds,403,request,119);
+        var created=await api("POST",refunds,201,request);
+        var refundDetail=await api("GET",refunds+"/"+created.GetProperty("refundRequestId"),200);
+        if(refundDetail.GetProperty("history")[0].GetProperty("action").GetString()!="REQUEST_CREATED" ||
+           (await api("GET",limit,200)).GetProperty("remainingRequestAmount").GetDecimal()!=60 ||
+           (await api("GET",refunds+"?paymentId="+pid,200)).GetProperty("totalCount").GetInt32()!=2)
+            throw new Exception(refundDetail.ToString());
+        await api("POST",refunds,400,request with {requestedAmount=60.01m});
+        if((await api("GET",ledger,200))[0].GetProperty("balance").GetDecimal()!=400 ||
+           (await api("GET","fee-collection/dashboard",200)).GetProperty("totalCollected").GetDecimal()!=100 ||
+           (await api("GET",$"fee-collection/receipts/{rid}",200)).GetProperty("totalAmount").GetDecimal()!=100)
+            throw new Exception("Refund request changed financial balances");
         var pending = await api("GET","fee-collection/pending",200);
         if(pending.GetProperty("totalCount").GetInt32()!=1 ||
            pending.GetProperty("items")[0].GetProperty("balanceAmount").GetDecimal()!=400)
@@ -129,7 +164,7 @@ internal static class Cases
             throw new Exception("Unexpected unscheduled payday");
         await db.ExecuteAsync("UPDATE faculty SET user_id=92 WHERE faculty_id=5");
         await CheckFinanceDocuments(api, reports[1]);
-        foreach(var (report,total) in reports.Zip(new[]{3,2,5}))
+        foreach(var (report,total) in reports.Zip(new[]{4,2,5}))
         {
             await api("GET",report,403,null,119);
             await api("GET",report+"?pageSize=101",400);
@@ -137,6 +172,10 @@ internal static class Cases
             if(data.GetProperty("totalCount").GetInt32()!=total || data.GetProperty("items").GetArrayLength()!=total ||
                data.ToString().Contains("FOREIGN") || data.ToString().Contains("TEST-01"))
                 throw new Exception(data.ToString());
+            if(report==reports[0] && !data.GetProperty("items").EnumerateArray().Any(x=>
+                x.GetProperty("recordCode").GetString()==created.GetProperty("refundRequestCode").GetString() &&
+                x.GetProperty("eventType").GetString()=="REQUEST_CREATED"))
+                throw new Exception("Refund audit event missing");
             var page=await api("GET",report+"?page=2&pageSize=1",200);
             if(page.GetProperty("items")[0].ToString()!=data.GetProperty("items")[1].ToString())
                 throw new Exception("Inconsistent report pagination");

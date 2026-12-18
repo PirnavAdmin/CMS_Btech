@@ -2061,6 +2061,15 @@ export const feeFinanceApi = {
   },
 }
 export const feeRefundApi = {
+  limit: async id => {
+    const data = financialData(await request(endpoint(`/api/v1/fee-refunds/payments/${requiredId(id, 'Payment ID')}/request-limit`)),
+      ['paymentId','originalPaymentAmount','openRequestedAmount','remainingRequestAmount'])
+    const cents = n => Math.round(n * 100)
+    if (String(data.paymentId) !== String(id) || data.originalPaymentAmount <= 0 || data.openRequestedAmount < 0 ||
+        cents(data.remainingRequestAmount) !== Math.max(0, cents(data.originalPaymentAmount) - cents(data.openRequestedAmount)))
+      throw new Error('Inconsistent refund request limit. Refresh the payment.')
+    return data
+  },
   list: async params => financialPage(await request(withQuery(endpoint('/api/v1/fee-refunds'), params)), [
     'refundRequestId', 'collegeId', 'paymentId', 'studentId', 'originalPaymentAmount', 'requestedAmount', 'createdBy',
   ]),

@@ -230,6 +230,7 @@ export const accountantApi = {
     waivedAmount: money(payload.waivedAmount, 'Waived amount', { allowZero: false }),
     reason: requiredText(payload.reason, 'Reason'),
   }),
+  refundLimit: id => feeRefundApi.limit(id),
   refundRequests: filters => feeRefundApi.all(filters),
   refundRequest: refundRequestId => feeRefundApi.get(positiveId(refundRequestId, 'Refund request ID')),
   createRefundRequest: payload => feeRefundApi.create({

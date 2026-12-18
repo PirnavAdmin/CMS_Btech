@@ -98,6 +98,8 @@ services.AddSingleton(DispatchProxy.Create<ITenantCatalogService,FixtureCatalog>
 services.AddSingleton(DispatchProxy.Create<IMasterConnectionFactory,FixtureCatalog>());
 services.AddSingleton<ITenantConnectionFactory>(new Connections(cs.ConnectionString));
 services.AddDbContext<ApplicationDbContext>(o=>o.UseMySql(cs.ConnectionString,new MySqlServerVersion(new Version(8,0,46))));
+services.AddScoped<IFeeRefundService,FeeRefundService>();
+services.AddScoped<IFeeRefundRepository,FeeRefundRepository>();
 services.AddScoped<IFeeCollectionService,FeeCollectionService>();
 services.AddScoped<IFeeCollectionRepository,FeeCollectionRepository>();
 services.AddHttpContextAccessor();

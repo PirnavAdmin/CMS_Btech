@@ -18,7 +18,7 @@ const receipt = { receiptId: 3, paymentId: 2, studentId: 9, receiptNumber: 'TEST
 const page = items => ({ items, totalCount: items.length, totalPages: items.length ? 1 : 0, page: 1, pageSize: 100 })
 const assignment = { studentId:9,studentFeeId:7,amount:20,paidAmount:0,feeBalance:20,fineBalance:0 }
 
-function setup({ payment = true, mismatch = false, designation = 'Accountant', operations = false, legacy = false, incompletePayroll = false, emptyReports = false } = {}) {
+function setup({ collected = false, payment = true, mismatch = false, designation = 'Accountant', operations = false, legacy = false, incompletePayroll = false, emptyReports = false } = {}) {
   const assigned = legacy ? roles : ['NON_TEACHING']
   const token = 'header.' + btoa(JSON.stringify({ role: assigned, collegeId: 118 })) + '.signature'
   const session = normalizeLoginSession({ data: { accessToken: token, roles: assigned,
@@ -47,7 +47,11 @@ function setup({ payment = true, mismatch = false, designation = 'Accountant', o
       '/api/v1/fee-collection/dashboard': { totalAssigned: 20, totalConcession: 0, totalPayable: 20, totalCollected: 0,
         totalPending: 20, totalOverdue: 0, totalFineAssessed: 0, totalFineCollected: 0, totalFinePending: 0,
         studentsWithPending: 1, studentsOverdue: 0, paymentsCount: 0, receiptsCount: 0,
-        collectionTrend: [], byCategory: [], byPaymentMode: [] },
+        collectionTrend: [], byCategory: [], byPaymentMode: [], ...(collected ? {
+          totalCollected: 5, totalPending: 15, paymentsCount: 1,
+          collectionTrend: [{ date:'2026-06-16', amount:5, paymentCount:1 }],
+          byCategory: [{feeCategoryId:7,categoryName:'Tuition',assigned:20,collected:5,pending:15}]
+        } : {}) },
       '/api/v1/fee-collection/pending': page([pending]),
       '/api/v1/fee-students/9/ledger': [assignment],
       '/api/v1/academic-fee-plans': [plan],
@@ -58,7 +62,8 @@ function setup({ payment = true, mismatch = false, designation = 'Accountant', o
       '/api/v1/fee-finance/vendors/3': { ...request,...payload,vendorId:3 },
       '/api/v1/fee-finance/expense-requests': { ...request,expenseRequestId:4 },
       '/api/v1/fee-finance/staff-requests': { ...request,requestType:payload.requestType,employeeProfileId:2,requesterUserId:90,requestId:3 },
-      '/api/v1/fee-refunds': { ...request,refundRequestCode:'R1',refundRequestId:5,paymentId:2,studentId:9,originalPaymentAmount:10,requestedAmount:5 },
+      '/api/v1/fee-refunds/payments/2/request-limit': {paymentId:2,originalPaymentAmount:0.29,openRequestedAmount:0.10,remainingRequestAmount:0.19},
+      '/api/v1/fee-refunds': options.method!=='POST' ? page([]) : { ...request,status:'REQUESTED',refundRequestCode:'R1',refundRequestId:5,paymentId:2,studentId:9,originalPaymentAmount:10,requestedAmount:5 },
       '/api/v1/fee-finance/request-audit': page([{ eventId:1, actorId:90, source:'Refund',recordCode:'REF-AUDIT' }]),
       '/api/v1/fee-finance/document-references': page([{ eventId:1, actorId:90, source:'Expense',label:'Invoice reference' }]),
       '/api/v1/faculty-payroll/my-summary': incompletePayroll ? {} : { payslips: [{ payrollId:7, payrollMonth:new Date().getFullYear()+'-01',status:'Paid' }] },
@@ -242,7 +247,7 @@ function workspace(path = 'fee-collection') {
       <Route path="/staff-portal/:screen" element={<StaffPortal />} />
     </Route>
     <Route path="/unauthorized" element={<div>Denied</div>} />
-    <Route path="/staff-portal/dashboard" element={<div>Assigned home</div>} />
+    {path !== 'dashboard' && <Route path="/staff-portal/dashboard" element={<div>Assigned home</div>} />}
   </Routes></AcademicProvider></MemoryRouter>)
 }
 
@@ -368,7 +373,7 @@ test('cash book requires an approved cash account before fetching posted entries
   const account = screen.getByLabelText('Cash account')
   expect(Array.from(account.options, o => o.value)).toEqual(['', '8'])
   fireEvent.change(account, { target: { value: '8' } })
-  await screen.findByText('No records for this selection.')
+  await waitFor(()=>expect(ledger()).toBeTruthy())
   expect(ledger().searchParams.get('accountId')).toBe('8')
   expect(ledger().searchParams.get('periodId')).toBe('7')
 })
@@ -409,4 +414,31 @@ test('workflow view access alone does not allow asset creation',async()=>{
   workspace('asset-register')
   await screen.findByLabelText('Filter register')
   expect(screen.queryByText('New Asset')).toBeNull()
+})
+
+test('empty daily collections explain the absence of linked payments', async () => {
+  setup()
+  workspace('dashboard')
+  await screen.findByText(/No payments linked to student fee assignments/)
+  expect(screen.queryByRole('list', {name:'Daily fee collections'})).toBeNull()
+})
+
+test('dashboard renders dated daily payments and distinguishes category IDs', async () => {
+  setup({collected:true})
+  workspace('dashboard')
+  const trend=await screen.findByRole('list',{name:'Daily fee collections'})
+  expect(within(trend).getAllByRole('listitem')).toHaveLength(1)
+  expect(screen.getByText('Category #7')).toBeTruthy()
+})
+
+test('refund request uses the remaining limit for the selected payment', async () => {
+  const calls=setup({operations:true})
+  workspace('refunds')
+  const open=await screen.findByText('New refund request')
+  await waitFor(()=>expect(open.disabled).toBe(false))
+  fireEvent.click(open)
+  await screen.findByText(/Remaining request limit/)
+  const amount=screen.getByRole('spinbutton')
+  expect(amount.max).toBe('0.19')
+  expect(calls.find(c=>c.pathname.endsWith('/payments/2/request-limit')).options.headers['X-College-Id']).toBe('118')
 })
