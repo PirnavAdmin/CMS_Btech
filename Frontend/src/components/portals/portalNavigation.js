@@ -31,6 +31,7 @@ export const studentNavigation = [
   ['materials', 'Study Materials'],
   ['attendance', 'Attendance'],
   ['results', 'Grades & Reports'],
+  ['placements', 'Placements'],
   ['notifications', 'Announcements'],
   ['fees', 'Fee Management'],
   ['library', 'Library'],

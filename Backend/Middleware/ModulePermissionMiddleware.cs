@@ -351,6 +351,7 @@ public sealed class ModulePermissionMiddleware
                 module == "faculty_payroll" &&
                 HttpMethods.IsGet(context.Request.Method) &&
                 (path.Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase) ||
+                 path.Equals("/api/v1/faculty-payroll/mine", StringComparison.OrdinalIgnoreCase) ||
                  path.Equals("/api/v1/faculty-payroll/my-summary", StringComparison.OrdinalIgnoreCase) ||
                  System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
                 granted = 1;

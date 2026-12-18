@@ -5,6 +5,7 @@ import labOperationsBanner from '../../assets/lab-operations-dashboard.png'
 import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
 import NavigationIcon from '../../config/NavigationIcon.jsx'
+import Pagination, { DEFAULT_PAGE_SIZE as PAGE_SIZE } from '../../components/common/Pagination.jsx'
 import { labAssistantApi } from './labAssistantApi.js'
 import './lab-assistant-portal.css'
 import './lab-assistant-workflows.css'
@@ -64,9 +65,13 @@ function Status({ value }) {
 
 function Records({ title, rows, columns, rowKey = row => row.id, action, empty = 'No records available.' }) {
   const [page, setPage] = useState(1)
-  const pageSize = 5
+  const pageSize = PAGE_SIZE
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize))
   const currentPage = Math.min(page, pageCount)
+  const rowSignature = rows.map((row, index) => rowKey(row) ?? index).join('|')
+  useEffect(() => { setPage(1) }, [rowSignature])
+  const firstRecord = rows.length ? (currentPage - 1) * pageSize + 1 : 0
+  const lastRecord = Math.min(currentPage * pageSize, rows.length)
   const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   return <section className="la-card la-records">
     <header className="la-records-header"><h2>{title}</h2><span className="la-record-count">{rows.length} records</span></header>
@@ -77,12 +82,7 @@ function Records({ title, rows, columns, rowKey = row => row.id, action, empty =
         {action && <td>{action(row)}</td>}
       </tr>)}</tbody>
     </table>{!rows.length && <div className="la-inline-empty">{empty}</div>}</div>
-    {pageCount > 1 && <div className="la-pagination">
-      <span>Page {currentPage} of {pageCount}</span><div>
-        <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
-        <button type="button" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</button>
-      </div>
-    </div>}
+    <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={rows.length} firstRecord={firstRecord} lastRecord={lastRecord} />
   </section>
 }
 
@@ -183,6 +183,8 @@ function LabAssistantWorkspace({ screen, employee }) {
   const [selectedLab, setSelectedLab] = useState(null)
   const [laboratoriesView, setLaboratoriesView] = useState('laboratories')
   const [inspectionLab, setInspectionLab] = useState('')
+  const [inspectionPage, setInspectionPage] = useState(1)
+  const inspectionPageSize = PAGE_SIZE
   const [inspectionPeriod, setInspectionPeriod] = useState('Daily')
   const [inspectionDraft, setInspectionDraft] = useState({})
   const [inspectionPhoto, setInspectionPhoto] = useState(null)
@@ -232,6 +234,13 @@ function LabAssistantWorkspace({ screen, employee }) {
   const recentInspections = workspace?.safetyHistory || []
   const checklist = (workspace?.safety || []).filter(item => String(item.classroomId) === inspectionLab)
   const checklistGroups = inspectionLab ? groupInspectionItems(checklist) : []
+  const checklistEntries = checklistGroups.flatMap(([category, items]) => items.map(item => ({ category, item })))
+  const inspectionPageCount = Math.max(1, Math.ceil(checklistEntries.length / inspectionPageSize))
+  const currentInspectionPage = Math.min(inspectionPage, inspectionPageCount)
+  const firstInspectionRecord = checklistEntries.length ? (currentInspectionPage - 1) * inspectionPageSize + 1 : 0
+  const lastInspectionRecord = Math.min(currentInspectionPage * inspectionPageSize, checklistEntries.length)
+  const visibleChecklistEntries = checklistEntries.slice((currentInspectionPage - 1) * inspectionPageSize, currentInspectionPage * inspectionPageSize)
+  useEffect(() => { setInspectionPage(1) }, [inspectionLab, checklistEntries.map(({ item }) => item.id).join('|')])
 
   useEffect(() => {
     if (screen !== 'safety-inspection' || !workspace) return
@@ -556,11 +565,10 @@ function LabAssistantWorkspace({ screen, employee }) {
           <p className="la-inspection-frequency-note">The backend currently accepts Daily or Monthly submissions only.</p>
           {!!checklist.length && <p className="la-inspection-frequency-note">{checklist.filter(item => inspectionDraft[item.id]?.result).length} completed · {checklist.filter(item => !inspectionDraft[item.id]?.result).length} pending</p>}
           <div className="la-table-wrap"><table className="la-table"><thead><tr><th>Safety item</th><th>Result</th><th>Observation</th></tr></thead>
-            {checklistGroups.map(([category, items]) => <tbody key={category}>
-              <tr className="la-inspection-category"><th colSpan="3">{category}</th></tr>
-              {items.length ? items.map(item => {
+            <tbody>{visibleChecklistEntries.map(({ category, item }, index) => {
                 const draft = inspectionDraft[item.id] || {}
-                return <tr key={item.id} className={draft.result === 'Issue Found' ? 'la-inspection-issue' : undefined}>
+                const previousCategory = visibleChecklistEntries[index - 1]?.category
+                return <>{category !== previousCategory && <tr key={`${category}-heading`} className="la-inspection-category"><th colSpan="3">{category}</th></tr>}<tr key={item.id} className={draft.result === 'Issue Found' ? 'la-inspection-issue' : undefined}>
                   <td>{item.item}</td><td>
                     <select aria-label={`${item.item} result`} required value={draft.result || ''} onChange={event => setInspectionDraft(current => ({
                       ...current,
@@ -571,11 +579,11 @@ function LabAssistantWorkspace({ screen, employee }) {
                   </td><td>{draft.result === 'Issue Found'
                     ? <textarea aria-label={`${item.item} observation`} required maxLength={1000} value={draft.note || ''} onChange={event => setInspectionDraft(current => ({ ...current, [item.id]: { ...current[item.id], note: event.target.value } }))} placeholder="Describe the issue" />
                     : <span className="la-form-note">—</span>}</td>
-                </tr>
-              }) : null}
-            </tbody>)}
+                </tr></>
+              })}</tbody>
           </table>
           {!checklist.length && <div className="la-inline-empty">{inspectionLab ? <><p>The inspection API returned no checklist items for this laboratory. Checklist templates are provisioned by the updated Lab Assistant backend. After that backend is running, reload the laboratory data.</p><button type="button" className="la-text-button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Reload laboratory checklist</button></> : 'Select a laboratory to load its checklist.'}</div>}</div>
+          <Pagination currentPage={currentInspectionPage} totalPages={inspectionPageCount} pageSize={inspectionPageSize} onPageChange={setInspectionPage} recordCount={checklistEntries.length} firstRecord={firstInspectionRecord} lastRecord={lastInspectionRecord} recordLabel="safety items" />
           <div className="la-evidence"><label>Inspection photo evidence (optional) <input key={inspectionPhotoRevision} type="file" accept={photoTypes} onChange={event => {
             const file = event.target.files?.[0] || null
             if (file && (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 2 * 1024 * 1024)) {

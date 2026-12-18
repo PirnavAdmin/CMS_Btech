@@ -91,8 +91,9 @@ export default function StaffPortal() {
   const accountantScreenAliases = {
     'fee-collection': 'student-accounts', 'pending-fees': 'student-accounts', 'payment-receipts': 'student-accounts',
     'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts',
-    scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'expenses', budgets: 'expenses',
-    'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', payroll: 'expenses',
+    scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'staff-accounts', budgets: 'expenses',
+    payslips: 'staff-accounts', 'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts',
+    'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', payroll: 'staff-accounts',
     vendors: 'expenses', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
     'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements',
     'audit-findings': 'fee-reports', documents: 'fee-reports',

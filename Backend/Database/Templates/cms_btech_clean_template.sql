@@ -22510,7 +22510,7 @@ BEGIN
  AND (p_view<>'PAYSLIPS' OR (p.status='Paid' AND p.paid_at IS NOT NULL
    AND p.scheduled_payday IS NOT NULL
    AND DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00',c.timezone))>=p.scheduled_payday))
- AND (p_own_user IS NULL OR (p.status='Paid' AND p.paid_at IS NOT NULL
+ AND (p_own_user IS NULL OR p_view='SELF' OR (p.status='Paid' AND p.paid_at IS NOT NULL
    AND p.scheduled_payday IS NOT NULL
    AND DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00',c.timezone))>=p.scheduled_payday))
  ORDER BY p.payroll_month DESC,p.payroll_id DESC;

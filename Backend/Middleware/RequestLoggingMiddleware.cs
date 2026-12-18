@@ -106,9 +106,11 @@ namespace BTech.Middleware
             try
             {
                 var action=context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
+                var tenantContext = context.RequestServices.GetService<BTech.MultiTenancy.ITenantContext>();
+                if (tenantContext is null || !tenantContext.IsResolved) return;
                 var tenantFactory = context.RequestServices.GetService<BTech.MultiTenancy.ITenantConnectionFactory>();
                 if (tenantFactory is null) return;
-                await using var connection = await tenantFactory.OpenMasterOrTenantAsync();
+                await using var connection = await tenantFactory.OpenConnectionAsync();
                 await connection.ExecuteAsync("sp_cms_log_api_activity",new {
                     p_correlation=context.TraceIdentifier,
                     p_user_id=long.TryParse(GetUserId(context),out var userId)?(long?)userId:null,

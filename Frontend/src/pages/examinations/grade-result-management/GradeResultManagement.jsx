@@ -1401,11 +1401,11 @@ function Workspace({ screen, academic }) {
       {/* ========================================================================= */}
       {configuration && ready && policyLoading && <p role="status">Loading grade scale…</p>}
       {configuration && ready && policyLoaded && !policyLoading && !error && (
-        <GradePolicyLab bands={bands} saved={Boolean(backendPolicy)} actions={canSavePolicy && <GradePolicyEditor bands={bands} onSave={async next => {
+        <GradePolicyLab bands={bands} saved={backendPolicy?.applyToPublishing === true} actions={canSavePolicy && <GradePolicyEditor bands={bands} onSave={async next => {
           const policy = await gradeApi.saveGradePolicy({ collegeId: selectedCollegeId, academicYearId: selectedAcademicYearId }, next, backendPolicy)
-          setBackendPolicy(policy)
+          setBackendPolicy({ ...policy, applyToPublishing: true })
           setBands(policy.bands)
-          setNotice('Preview scale saved.')
+          setNotice('Grade scale saved for result publishing.')
         }} />} />
       )}
       {gpaHistory && ready && loading && <p role="status">Loading student results…</p>}
@@ -1632,10 +1632,10 @@ function GradePolicyEditor({ bands, onSave }) {
     }
   }
   return <>
-    <div className="grade-editor-launch"><button type="button" onClick={() => { setDraft(bands.map(row => ({ ...row }))); setForm(null); setError(''); setOpen(true) }}><FiPlus aria-hidden="true" /> Manage Preview Scale</button></div>
+    <div className="grade-editor-launch"><button type="button" onClick={() => { setDraft(bands.map(row => ({ ...row }))); setForm(null); setError(''); setOpen(true) }}><FiPlus aria-hidden="true" /> Manage Grade Scale</button></div>
     {open && <div className="grade-editor-backdrop" onClick={closeEditor}>
       <section className="grade-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="grade-editor-title" onClick={event => event.stopPropagation()}>
-        <header><div><h3 id="grade-editor-title">Grade scale configuration</h3><p>Add, edit or remove grade bands, then save the policy.</p></div><button type="button" aria-label="Close grade editor" disabled={saving} onClick={closeEditor}><FiX /></button></header>
+        <header><div><h3 id="grade-editor-title">Grade scale configuration</h3><p>Save the approved bands to use them when publishing results for this academic year.</p></div><button type="button" aria-label="Close grade editor" disabled={saving} onClick={closeEditor}><FiX /></button></header>
         <div className="grade-editor-body">
           <div className="grade-editor-toolbar"><strong>{draft.length} grade bands</strong><button type="button" onClick={() => { setEditing(null); setForm({ ...empty }); setError('') }}><FiPlus /> Add Grade</button></div>
           {error && <p className="grade-editor-error" role="alert">{error}</p>}
@@ -1666,8 +1666,8 @@ function GradePolicyLab({ bands, saved, actions }) {
   return <section className="erp-card res-card grade-workspace-panel" aria-labelledby="grade-scale-title">
     <header className="grade-workspace-panel__header">
       <div>
-        <h2 id="grade-scale-title">Grade scale preview</h2>
-        <p>{saved ? 'Saved preview scale' : 'Default preview scale'} · Official grades come from the result engine.</p>
+        <h2 id="grade-scale-title">Grade scale</h2>
+        <p>{saved ? 'Saved scale for the selected academic year.' : 'Review the displayed bands against your approved scale, then save to use them for publishing.'}</p>
       </div>
       {actions}
     </header>

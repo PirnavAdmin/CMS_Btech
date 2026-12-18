@@ -16,9 +16,10 @@ public sealed class ResultsAdditionalController(IConfiguration config,IResultSer
   var studentUserId = CollegeDataScope.HasRole(HttpContext, "STUDENT") ? CollegeDataScope.Actor(HttpContext) : (long?)null;
   var factory = HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>();
   await using var connection = factory.CreateConnection();
-  var rows = await connection.QueryAsync(new CommandDefinition("""
+  var rows = await connection.QueryAsync(new CommandDefinition($"""
       WITH result_rows AS (
-      SELECT er.student_id AS studentId, e.exam_id AS examId, e.academic_year_id AS academicYearId,
+      SELECT er.student_id AS studentId, e.exam_id AS examId, e.college_id AS collegeId,
+          e.academic_year_id AS academicYearId,
           e.exam_name AS examName, ay.academic_year_name AS academicYearName,
           s.full_name AS studentName, s.student_code AS rollNumber,
           SUM(er.marks_obtained) AS marksObtained, SUM(er.maximum_marks) AS maximumMarks,
@@ -41,16 +42,13 @@ public sealed class ResultsAdditionalController(IConfiguration config,IResultSer
               WHERE latest.student_id = er.student_id AND latest.exam_schedule_id = er.exam_schedule_id
                   AND latest.deleted_at IS NULL
           )
-      GROUP BY er.student_id, e.exam_id, e.academic_year_id, e.exam_name, ay.academic_year_name, s.full_name, s.student_code
+      GROUP BY er.student_id, e.exam_id, e.college_id, e.academic_year_id, e.exam_name,
+          ay.academic_year_name, s.full_name, s.student_code
       HAVING @studentUserId IS NULL OR (SUM(er.published_at IS NULL) = 0 AND SUM(er.result_status IN ('PENDING', 'WITHHELD')) = 0)
       )
-      SELECT result_rows.*,
-          (SELECT g.grade_code FROM grades g
-           WHERE g.college_id = @collegeId AND g.status = 1 AND g.deleted_at IS NULL
-               AND result_rows.percentage BETWEEN g.min_percentage AND g.max_percentage
-           ORDER BY g.min_percentage DESC, g.grade_id
-           LIMIT 1) AS overallGrade
+      SELECT result_rows.*, {OverallResultGradeSql.SelectGrade} AS overallGrade
       FROM result_rows
+      {OverallResultGradeSql.JoinPolicy}
       ORDER BY examId DESC, studentName, studentId
       """, new { collegeId, studentUserId }, cancellationToken: cancellationToken));
   return Ok(new { success = true, data = rows });

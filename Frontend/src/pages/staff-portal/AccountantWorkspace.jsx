@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Children, cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import accountantOfficeBanner from '../../assets/accountant-office-banner.png'
-import { Activity, ArrowDownToLine, ArrowRight, BadgeIndianRupee, Banknote, BookOpen, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, CircleAlert, CircleDollarSign, ClipboardCheck, Clock3, Download, FileCheck2, FileText, GraduationCap, HandCoins, Landmark, Plus, Printer, ReceiptText, Search, Settings2, ShieldCheck, Users, Wallet, X, TrendingUp } from 'lucide-react'
+import { Activity, ArrowDownToLine, ArrowRight, BadgeIndianRupee, Banknote, BookOpen, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, ChevronDown, CircleAlert, CircleDollarSign, ClipboardCheck, Clock3, Download, Eye, FileCheck2, FileText, GraduationCap, HandCoins, Landmark, Plus, Printer, ReceiptText, Search, Settings2, ShieldCheck, Users, Wallet, X, TrendingUp } from 'lucide-react'
 import { useStaffFinanceMode } from './StaffPortalLayout.jsx'
+import { downloadFile } from '../../utils/exportUtils.js'
+import PaginatedTable, { PaginatedItems } from '../../components/PaginatedTable.jsx'
 import './accountant-workspace.css'
 
 const STORAGE_KEY = 'pirnav_accountant_workspace_demo_v1'
@@ -52,6 +54,8 @@ const initialData = {
     { id: 'DEMO-PAY-2610-01', employee: 'Sample faculty member A', employeeId: 'EMP-DEMO-014', department: 'Computer Science', month: 'Oct 2026', gross: 84600, deductions: 12300, net: 72300, status: 'Paid' },
     { id: 'DEMO-PAY-2609-01', employee: 'Sample faculty member B', employeeId: 'EMP-DEMO-027', department: 'Electronics', month: 'Sep 2026', gross: 72800, deductions: 9800, net: 63000, status: 'Paid' },
   ],
+  staffDirectory: [],
+  salaryRecords: [],
   budgets: [
     { name: 'Laboratory operations', owner: 'Engineering departments', allocated: 1800000, spent: 1124500 },
     { name: 'Student scholarships', owner: 'Student affairs', allocated: 950000, spent: 624000 },
@@ -140,7 +144,8 @@ const initialData = {
 
 const nav = [
   ['dashboard', 'Finance overview', Activity], ['my-profile', 'Accountant profile', BriefcaseBusiness], ['student-accounts', 'Student accounts', GraduationCap],
-  ['staff-accounts', 'Staff accounts', Users],
+  ['staff-accounts', 'Staff Accounts', Users], ['payslips', 'Payslips', FileText], ['salary-structure', 'Salary Structure', BadgeIndianRupee],
+  ['payroll-register', 'Payroll Register', FileText], ['tax-salary-deductions', 'Tax & Salary Deductions', ShieldCheck],
   ['fee-collection', 'Fee collection', BadgeIndianRupee], ['pending-fees', 'Outstanding fees', Clock3],
   ['payment-receipts', 'Receipts', ReceiptText], ['student-ledger', 'Student ledger', BookOpen],
   ['fee-structures', 'Fee structures', Settings2], ['payment-plans', 'Instalment plans', CalendarDays],
@@ -154,25 +159,103 @@ const nav = [
   ['asset-register', 'Fixed asset register', BriefcaseBusiness], ['fee-reports', 'Reports & audit', FileCheck2], ['documents', 'Finance documents', FileText],
 ]
 const screenContent = Object.fromEntries(nav.map(([key, title]) => [key, title]))
+Object.assign(screenContent, {
+  'staff-bank-details': 'Staff Bank Details', payables: 'Payables', 'payroll-payments': 'Payroll Payments',
+  'payment-history': 'Payment History', 'expense-categories': 'Expense Categories', approvals: 'Approvals',
+})
 const screenAliases = {
   'fee-collection': 'student-accounts', 'pending-fees': 'student-accounts', 'payment-receipts': 'student-accounts',
-  'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts', payroll: 'expenses',
-  scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'expenses', vendors: 'expenses',
+  'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts', payroll: 'staff-accounts',
+  scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'staff-accounts', payslips: 'staff-accounts',
+  'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts',
+  'staff-bank-details': 'staff-accounts', payables: 'expenses', 'payroll-payments': 'expenses', 'payment-history': 'expenses',
+  'expense-categories': 'expenses', approvals: 'expenses', vendors: 'expenses',
   'funds-grants': 'funds-grants', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
   'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements', 'audit-findings': 'fee-reports',
   budgets: 'expenses', 'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', 'tax-compliance': 'tax-compliance', documents: 'fee-reports',
 }
 const workflowTabs = {
   'student-accounts': [['student-accounts', 'Accounts'], ['pending-fees', 'Outstanding'], ['fee-collection', 'Record payment'], ['payment-receipts', 'Receipts'], ['student-ledger', 'Student ledger'], ['fee-structures', 'Fee plans'], ['payment-plans', 'Instalments'], ['scholarships', 'Scholarships'], ['refunds', 'Refunds']],
-  'staff-accounts': [['staff-accounts', 'Staff accounts'], ['payroll', 'Payroll register'], ['staff-claims', 'Advances & reimbursements']],
-  expenses: [['expenses', 'Payables'], ['vendors', 'Vendors'], ['staff-claims', 'Staff claims'], ['payroll', 'Payroll'], ['budgets', 'Budgets'], ['general-ledger', 'General ledger'], ['trial-balance', 'Trial balance'], ['asset-register', 'Fixed assets']],
+  'staff-accounts': [['staff-accounts', 'Staff Accounts'], ['staff-bank-details', 'Staff Bank Details'], ['payroll', 'Payroll'], ['payslips', 'Payslips'], ['salary-structure', 'Salary Structure'], ['staff-claims', 'Advances & Reimbursements']],
+  expenses: [['expenses', 'Expenses'], ['payables', 'Payables'], ['payroll-payments', 'Payroll Payments'], ['payment-history', 'Payment History'], ['expense-categories', 'Expense Categories'], ['approvals', 'Approvals']],
   'funds-grants': [['funds-grants', 'Fund register'], ['utilization-certificates', 'Utilization certificates']],
   cashbook: [['cashbook', 'Cash book'], ['investments', 'Fixed deposits']],
   'financial-statements': [['income-expenditure', 'Income & expenditure'], ['balance-sheet', 'Balance sheet'], ['cash-flow', 'Cash flow']],
   'fee-reports': [['fee-reports', 'MIS & audit trail'], ['audit-findings', 'Audit observations'], ['documents', 'Finance documents']],
 }
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value) || 0)
+const payPeriodFinancialYear = month => {
+  const parsed = new Date(`1 ${month}`)
+  if (Number.isNaN(parsed.getTime())) return 'Unavailable'
+  const start = parsed.getMonth() >= 3 ? parsed.getFullYear() : parsed.getFullYear() - 1
+  return `${start}-${String(start + 1).slice(-2)}`
+}
+const payrollMonthLabel = month => {
+  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) return String(month || '')
+  return new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' }).format(new Date(`${month}-01T12:00:00`))
+}
+const financialYearForMonthInput = month => {
+  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) return ''
+  const [year, monthNumber] = month.split('-').map(Number)
+  const start = monthNumber >= 4 ? year : year - 1
+  return `${start}–${String(start + 1).slice(-2)}`
+}
+const payrollComponentRows = row => [
+  ['Basic Salary', row.basicSalary ?? row.basic],
+  ['House Rent Allowance (HRA)', row.hra ?? row.houseRentAllowance],
+  ['Dearness Allowance (DA)', row.da ?? row.dearnessAllowance],
+  ['Other Allowances', row.otherAllowances],
+  ['Gross Salary', row.gross],
+  ['Provident Fund (PF)', row.pf ?? row.pfDeduction ?? row.providentFundDeduction],
+  ['Professional Tax', row.professionalTax],
+  ['TDS', row.tds ?? row.tdsDeduction],
+  ['Other Deductions', row.otherDeductions],
+  ['Total Deductions', row.deductions],
+  ['Net Salary / Take-home Salary', row.net],
+]
+const payrollPdfText = value => String(value ?? '').normalize('NFKD').replace(/₹/g, 'INR ').replace(/[^\x20-\x7E]/g, '').replace(/([\\()])/g, '\\$1')
+function payrollPayslipPdf(row) {
+  const lines = [
+    '0.06 0.53 0.50 rg 0 770 504 72 re f', '1 1 1 rg',
+    `BT /F1 18 Tf 54 811 Td (${payrollPdfText('Pirnav Engineering College')}) Tj ET`,
+    'BT /F1 12 Tf 54 789 Td (EMPLOYEE SALARY SLIP - PAYROLL SUMMARY) Tj ET', '0 0 0 rg',
+    `BT /F1 10 Tf 54 744 Td (Employee: ${payrollPdfText(row.employee)}) Tj ET`,
+    `BT /F1 10 Tf 54 725 Td (Employee ID: ${payrollPdfText(row.employeeId)}) Tj ET`,
+    `BT /F1 10 Tf 54 706 Td (Department: ${payrollPdfText(row.department)}) Tj ET`,
+    `BT /F1 10 Tf 54 687 Td (Designation: ${payrollPdfText(row.designation || 'Not provided in payroll data')}) Tj ET`,
+    `BT /F1 10 Tf 54 668 Td (Payroll month: ${payrollPdfText(row.month)}     Financial year: ${payrollPdfText(payPeriodFinancialYear(row.month))}) Tj ET`,
+    '0.91 0.94 0.97 rg 54 628 504 22 re f', '0 0 0 rg',
+    'BT /F1 11 Tf 64 635 Td (PAYROLL AMOUNTS) Tj ET',
+  ]
+  let y = 610
+  for (const [label, value] of payrollComponentRows(row)) {
+    const displayed = value == null ? 'Not itemized in source record' : money(value)
+    lines.push(`BT /F1 10 Tf 62 ${y} Td (${payrollPdfText(label)}) Tj ET`, `BT /F1 10 Tf 345 ${y} Td (${payrollPdfText(displayed)}) Tj ET`, `0.82 0.86 0.90 RG 54 ${y - 6} m 558 ${y - 6} l S`)
+    y -= 24
+  }
+  lines.push(`BT /F1 9 Tf 54 95 Td (Status: ${payrollPdfText(row.status)}) Tj ET`, 'BT /F1 9 Tf 54 76 Td (Demonstration payroll data. Not an official salary record or payment.) Tj ET')
+  const content = lines.join('\n')
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 864] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    `<< /Length ${new TextEncoder().encode(content).length} >>\nstream\n${content}\nendstream`,
+  ]
+  let pdf = '%PDF-1.4\n'
+  const offsets = [0]
+  for (let index = 0; index < objects.length; index += 1) { offsets.push(new TextEncoder().encode(pdf).length); pdf += `${index + 1} 0 obj\n${objects[index]}\nendobj\n` }
+  const xrefOffset = new TextEncoder().encode(pdf).length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.slice(1).map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`
+  return new Blob([pdf], { type: 'application/pdf' })
+}
 const dateText = value => { if (!value) return '—'; const date = new Date(`${value.slice(0, 10)}T00:00:00`); return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(date) }
+const payrollPeriodKey = row => {
+  const value = String(row.payrollMonth || '')
+  if (/^\d{4}-\d{2}$/.test(value)) return value
+  const date = new Date(`1 ${row.month || value}`)
+  return Number.isNaN(date.getTime()) ? String(row.month || value).trim().toLowerCase() : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
 const todayKey = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 const demoId = (prefix, width = 8) => `${prefix}-${Date.now().toString().slice(-width)}`
 const appendAudit = (audit, action, detail) => [{ id: demoId('AUD'), date: new Date().toISOString(), action, detail }, ...(Array.isArray(audit) ? audit : [])].slice(0, 200)
@@ -189,12 +272,26 @@ const initials = value => String(value || '').split(' ').map(part => part[0]).sl
 
 function Field({ label, children, ...props }) { return <label className="acct-field" {...props}><span>{label}</span>{children}</label> }
 function Metric({ label, value, icon: Icon, tone = 'teal', note }) { return <article className="acct-metric"><span className={`acct-metric__icon acct-tone--${tone}`}><Icon size={19} /></span><div><small>{label}</small><strong>{value}</strong>{note && <em>{note}</em>}</div></article> }
-function Panel({ title, subtitle, icon: Icon, action, children, className = '' }) { return <section className={`acct-panel ${className}`}><header className="acct-panel__head"><div className="acct-panel__title"><span className="acct-panel__icon"><Icon size={18} /></span><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></div>{action}</header>{children}</section> }
+function paginatePanelTables(node) {
+  if (Array.isArray(node)) return node.map(paginatePanelTables)
+  if (!isValidElement(node)) return node
+  if (node.type === 'div' && String(node.props.className || '').split(/\s+/).includes('acct-table-wrap')) {
+    return <PaginatedTable className={node.props.className}>{node.props.children}</PaginatedTable>
+  }
+  if (node.type === 'table') return <PaginatedTable className="acct-table-wrap">{node}</PaginatedTable>
+  if (typeof node.type === 'string' || node.type === Symbol.for('react.fragment')) {
+    return cloneElement(node, undefined, Children.map(node.props.children, paginatePanelTables))
+  }
+  return node
+}
+
+function Panel({ title, subtitle, icon: Icon, action, children, className = '' }) { return <section className={`acct-panel ${className}`}><header className="acct-panel__head"><div className="acct-panel__title"><span className="acct-panel__icon"><Icon size={18} /></span><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></div>{action}</header>{paginatePanelTables(children)}</section> }
+
 function StatementTable({ title, rows, total, signed = false }) {
-  return <section className="acct-panel"><h3 className="acct-subheading">{title}</h3><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Account head</th><th>Amount (₹)</th></tr></thead><tbody>{rows.map((row,index) => <tr key={`${row.head}-${index}`}><td>{row.head}</td><td>{signed && row.amount < 0 ? `( ${money(Math.abs(row.amount))} )` : money(row.amount)}</td></tr>)}</tbody><tfoot><tr><th>Total</th><th>{money(total)}</th></tr></tfoot></table></div></section>
+  return <section className="acct-panel"><h3 className="acct-subheading">{title}</h3><PaginatedTable><table className="acct-table"><thead><tr><th>Account head</th><th>Amount (₹)</th></tr></thead><tbody>{rows.map((row,index) => <tr key={`${row.head}-${index}`}><td>{row.head}</td><td>{signed && row.amount < 0 ? `( ${money(Math.abs(row.amount))} )` : money(row.amount)}</td></tr>)}</tbody><tfoot><tr><th>Total</th><th>{money(total)}</th></tr></tfoot></table></PaginatedTable></section>
 }
 function Empty({ children = 'No matching records.' }) { return <div className="acct-empty"><FileText size={22} /><span>{children}</span></div> }
-function Modal({ title, children, onClose }) { return <div className="acct-modal-scrim" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className="acct-modal" role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2><button type="button" className="acct-icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></header>{children}</section></div> }
+function Modal({ title, children, onClose, showCloseButton = true, className = '' }) { return <div className="acct-modal-scrim" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className={`acct-modal ${className}`} role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2>{showCloseButton && <button type="button" className="acct-icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button>}</header>{children}</section></div> }
 
 export default function AccountantWorkspace({ screen: requestedScreen = 'dashboard', employee = {} }) {
   const navigate = useNavigate()
@@ -209,7 +306,13 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   const [notice, setNotice] = useState('')
   const [filter, setFilter] = useState('All')
   const [form, setForm] = useState({})
+  const [staffFormError, setStaffFormError] = useState('')
+  const [staffPickerOpen, setStaffPickerOpen] = useState(false)
+  const [staffPickerQuery, setStaffPickerQuery] = useState('')
+  const staffPickerRef = useRef(null)
   const [receiptView, setReceiptView] = useState(null)
+  const [selectedPayrollSlip, setSelectedPayrollSlip] = useState(null)
+  const [payrollSlipMode, setPayrollSlipMode] = useState('view')
   const [profile, setProfile] = useState(() => {
     try { return { name: employee.name || 'Accountant', email: employee.email || '', phone: '', designation: employee.designation || 'Accountant', department: employee.department || 'Accounts & Finance', employeeId: employee.employeeId || 'Not assigned', ...(JSON.parse(safeGet(`${STORAGE_KEY}:profile`) || '{}')) } } catch { return { name: employee.name || 'Accountant', email: employee.email || '', phone: '', designation: employee.designation || 'Accountant', department: employee.department || 'Accounts & Finance', employeeId: employee.employeeId || 'Not assigned' } }
   })
@@ -219,7 +322,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   const isStaffSection = useStaffFinanceMode() === 'staff'
   const title = screen === 'dashboard' && isStaffSection ? 'Staff finance overview' : screenContent[screen] || 'Finance overview'
   const workflow = workflowTabs[screenAliases[screen] || screen]
-  const usesFinancialYear = ['expenses', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register'].includes(screen)
+  const usesFinancialYear = ['expenses', 'payables', 'payroll-payments', 'payment-history', 'expense-categories', 'approvals', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register'].includes(screen)
   const selectedStudent = data.students.find(student => student.id === studentId) || data.students[0]
   const students = useMemo(() => data.students.filter(student => `${student.name} ${student.id} ${student.program}`.toLowerCase().includes(query.toLowerCase())), [data.students, query])
   const outstanding = data.students.reduce((sum, student) => sum + Math.max(0, student.billed - student.paid), 0)
@@ -235,7 +338,34 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   }, [data.journal])
   const collectionTotal = Math.max(0, data.receipts.reduce((sum, receipt) => sum + Number(receipt.amount), 0) - data.refunds.filter(refund => refund.status === 'Approved').reduce((sum, refund) => sum + Number(refund.amount), 0))
   const openExpenses = data.expenses.filter(expense => expense.status !== 'Paid').reduce((sum, expense) => sum + Number(expense.amount), 0)
-  const staffPayroll = data.payroll.filter(row => row.month === payrollMonth)
+  const payrollByPeriod = new Map()
+  for (const row of [...data.payroll, ...(data.salaryRecords || [])]) payrollByPeriod.set(`${row.employeeId}::${payrollPeriodKey(row)}`, row)
+  const payrollRecords = [...payrollByPeriod.values()]
+  const staffPayroll = payrollRecords.filter(row => row.month === payrollMonth)
+  const monthlyPayrollRows = staffPayroll
+  const bankRowsByEmployee = new Map()
+  for (const row of payrollRecords) if (row.bankAccountNumber) bankRowsByEmployee.set(row.employeeId, row)
+  for (const row of data.staffDirectory || []) if (row.bankAccountNumber) bankRowsByEmployee.set(row.employeeId, row)
+  const staffBankRows = [...bankRowsByEmployee.values()]
+  const staffDirectoryRows = (data.staffDirectory || []).filter(row => !staffPayroll.some(payrollRow => payrollRow.employeeId === row.employeeId)).map(row => {
+    const hasSalaryDetails = row.grossSalary != null || row.basicSalary != null
+    const gross = hasSalaryDetails ? Number(row.grossSalary ?? (Number(row.basicSalary || 0) + Number(row.allowances || 0))) : null
+    const deductions = hasSalaryDetails ? Number(row.totalDeductions ?? row.deductions ?? 0) : null
+    return { ...row, gross, deductions, net: hasSalaryDetails ? Number(row.netSalary ?? gross - deductions) : null }
+  })
+  const filteredStaffPayroll = [...staffPayroll, ...staffDirectoryRows].filter(row => `${row.employee} ${row.employeeId} ${row.department}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const payrollMonthOptions = [...new Set(['Nov 2026', 'Oct 2026', 'Sep 2026', ...data.payroll.map(row => row.month), ...(data.salaryRecords || []).map(row => row.month)])]
+    .sort((left, right) => new Date(`1 ${right}`).getTime() - new Date(`1 ${left}`).getTime())
+  const filteredPayrollRecords = payrollRecords.filter(row => `${row.employee} ${row.employeeId} ${row.department}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const filteredPayrollPayments = payrollRecords.filter(row => `${row.employee} ${row.employeeId} ${row.department} ${row.month}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const releasedPayrollRecords = payrollRecords.filter(row => row.status === 'Paid' && row.month === payrollMonth && `${row.employee} ${row.employeeId} ${row.department}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const openPayables = data.expenses.filter(row => row.status !== 'Paid').filter(row => `${row.id} ${row.payee} ${row.category}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const payrollApprovalRows = payrollRecords.filter(row => ['Pending review', 'Pending', 'Locally recorded', 'On Hold'].includes(row.status))
+  const paymentHistoryRows = [
+    ...payrollRecords.filter(row => row.status === 'Paid').map(row => ({ id: row.id, kind: 'Payroll', payee: row.employee, reference: row.employeeId, date: row.paymentDate, amount: row.net, status: row.status })),
+    ...data.expenses.filter(row => row.status === 'Paid').map(row => ({ id: row.id, kind: 'Expense', payee: row.payee, reference: row.reference, date: row.paymentDate, amount: row.amount, status: row.status })),
+    ...data.cashbook.filter(row => row.type === 'Payment').map(row => ({ id: row.id, kind: 'Cash book payment', payee: row.head, reference: row.reference, date: row.date, amount: row.amount, status: 'Recorded' })),
+  ].filter(row => `${row.id} ${row.kind} ${row.payee} ${row.reference}`.toLowerCase().includes(query.trim().toLowerCase()))
   const staffGrossPayroll = staffPayroll.reduce((sum, row) => sum + Number(row.gross || 0), 0)
   const staffDeductions = staffPayroll.reduce((sum, row) => sum + Number(row.deductions || 0), 0)
   const staffNetPayroll = staffPayroll.reduce((sum, row) => sum + Number(row.net || 0), 0)
@@ -262,13 +392,127 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   const dueFor = student => Math.max(0, student.billed - student.paid)
   const filteredReceipts = data.receipts.filter(receipt => `${receipt.id} ${receipt.studentId} ${receipt.method}`.toLowerCase().includes(query.toLowerCase()))
   const filteredExpenses = data.expenses.filter(expense => `${expense.id} ${expense.payee} ${expense.category}`.toLowerCase().includes(query.toLowerCase()))
-  const closeModal = () => { setModal(''); setForm({}) }
+  const closeModal = () => { setModal(''); setForm({}); setStaffFormError(''); setStaffPickerOpen(false); setStaffPickerQuery('') }
+  const openAddStaff = () => {
+    setStaffFormError('')
+    setStaffPickerOpen(false)
+    setStaffPickerQuery('')
+    setForm({ employeeId: '', accountType: 'Savings', bankAccountNumber: '', confirmAccountNumber: '' })
+    setModal('add-staff')
+  }
+  const staffCandidates = [...data.payroll, ...(data.salaryRecords || []), ...(data.staffDirectory || [])].reduce((staff, row) => {
+    if (!staff.some(item => String(item.employeeId).toLowerCase() === String(row.employeeId).toLowerCase())) staff.push(row)
+    return staff
+  }, [])
+  const chooseBankAccountHolder = staff => {
+    const employeeId = String(staff.employeeId)
+    const bank = (data.staffDirectory || []).find(row => String(row.employeeId) === employeeId) || payrollRecords.find(row => String(row.employeeId) === employeeId)
+    setForm({
+      employeeId, bankAccountHolderName: staff.employee,
+      bankName: bank?.bankName || '', branchName: bank?.branchName || '',
+      bankAccountNumber: bank?.bankAccountNumber || '', confirmAccountNumber: bank?.bankAccountNumber || '',
+      ifscCode: bank?.ifscCode || '', accountType: bank?.accountType || 'Savings',
+      bankBranchAddress: bank?.bankBranchAddress || '',
+    })
+    setStaffPickerQuery('')
+    setStaffPickerOpen(false)
+  }
+  const openAddSalaryRecord = () => {
+    const firstEmployee = staffCandidates[0]
+    const now = new Date()
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    setForm({ employeeId: firstEmployee?.employeeId || '', employeeName: firstEmployee?.employee || '', department: firstEmployee?.department || '', designation: firstEmployee?.designation || '', payrollMonth: month, basicSalary: '', hra: '0', da: '0', otherAllowances: '0', pf: '0', professionalTax: '0', tds: '0', otherDeductions: '0' })
+    setModal('add-salary-record')
+  }
+  const saveSalaryRecord = event => {
+    event.preventDefault()
+    const duplicatePayroll = data.payroll.some(row => row.employeeId === form.employeeId && row.month === payrollMonthLabel(form.payrollMonth))
+    const duplicateLocal = (data.salaryRecords || []).some(row => row.employeeId === form.employeeId && row.payrollMonth === form.payrollMonth)
+    if (duplicatePayroll || duplicateLocal) {
+      setNotice(`A salary record already exists for this employee in ${payrollMonthLabel(form.payrollMonth)}.`)
+      return
+    }
+    const selected = staffCandidates.find(row => row.employeeId === form.employeeId)
+    if (!selected) { setNotice('Select an employee from the existing staff directory.'); return }
+    const grossSalary = Number(form.basicSalary) + Number(form.hra || 0) + Number(form.da || 0) + Number(form.otherAllowances || 0)
+    const totalDeductions = Number(form.pf || 0) + Number(form.professionalTax || 0) + Number(form.tds || 0) + Number(form.otherDeductions || 0)
+    const salaryRecord = {
+      id: `SALARY-${Date.now()}`, employeeId: selected.employeeId, employee: selected.employee,
+      department: selected.department, designation: selected.designation || '', payrollMonth: form.payrollMonth,
+      month: payrollMonthLabel(form.payrollMonth), financialYear: financialYearForMonthInput(form.payrollMonth),
+      basicSalary: Number(form.basicSalary), hra: Number(form.hra || 0), da: Number(form.da || 0),
+      otherAllowances: Number(form.otherAllowances || 0), gross: grossSalary,
+      pf: Number(form.pf || 0), professionalTax: Number(form.professionalTax || 0), tds: Number(form.tds || 0),
+      otherDeductions: Number(form.otherDeductions || 0), deductions: totalDeductions, net: grossSalary - totalDeductions,
+      employmentStatus: selected.employmentStatus || 'Active', status: 'Locally recorded',
+    }
+    persist({ ...data, salaryRecords: [...(data.salaryRecords || []), salaryRecord] })
+    setPayrollMonth(salaryRecord.month)
+    setModal('')
+    setForm({})
+    setNotice(`Salary record saved locally for ${salaryRecord.employee} · ${salaryRecord.month}.`)
+  }
+  const saveStaff = event => {
+    event.preventDefault()
+    setStaffFormError('')
+    const employeeId = String(form.employeeId || '').trim()
+    const selected = staffCandidates.find(row => String(row.employeeId || '').trim() === employeeId)
+    if (!selected) { setStaffFormError('Select an existing staff member before adding bank details.'); return }
+    const requiredValues = [form.bankAccountHolderName, form.bankName, form.branchName, form.bankAccountNumber, form.confirmAccountNumber, form.ifscCode, form.accountType, form.bankBranchAddress]
+    if (requiredValues.some(value => !String(value || '').trim())) { setStaffFormError('Complete all required bank account fields.'); return }
+    const bankAccountNumber = String(form.bankAccountNumber || '').trim()
+    const confirmAccountNumber = String(form.confirmAccountNumber || '').trim()
+    const ifscCode = String(form.ifscCode || '').trim().toUpperCase()
+    if (!/^\d{9,18}$/.test(bankAccountNumber)) { setStaffFormError('Enter a valid bank account number containing 9 to 18 digits.'); return }
+    if (bankAccountNumber !== confirmAccountNumber) { setStaffFormError('Account Number and Confirm Account Number must match.'); return }
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode)) { setStaffFormError('Enter a valid 11-character IFSC code.'); return }
+    const directory = data.staffDirectory || []
+    const existingIndex = directory.findIndex(row => String(row.employeeId || '').trim() === employeeId)
+    const existingRecord = existingIndex >= 0 ? directory[existingIndex] : null
+    const bankDetails = {
+      bankAccountHolderName: String(form.bankAccountHolderName).trim(), bankName: String(form.bankName).trim(),
+      branchName: String(form.branchName).trim(), bankAccountNumber, ifscCode, accountType: form.accountType,
+      bankBranchAddress: String(form.bankBranchAddress).trim(),
+    }
+    const staffRecord = {
+      ...(existingRecord || {}), id: existingRecord?.id || selected.id,
+      employee: existingRecord?.employee || selected.employee, employeeId,
+      department: existingRecord?.department || selected.department || '',
+      designation: existingRecord?.designation || selected.designation || '', ...bankDetails,
+    }
+    if (existingIndex >= 0) {
+      persist({ ...data, staffDirectory: directory.map((row, index) => index === existingIndex ? staffRecord : row) })
+    } else {
+      const matchingPayroll = data.payroll.some(row => String(row.employeeId || '').trim() === employeeId)
+      const matchingSalary = (data.salaryRecords || []).some(row => String(row.employeeId || '').trim() === employeeId)
+      if (!matchingPayroll && !matchingSalary) { setStaffFormError('The selected staff member is no longer available.'); return }
+      persist({
+        ...data,
+        payroll: matchingPayroll ? data.payroll.map(row => String(row.employeeId || '').trim() === employeeId ? { ...row, ...bankDetails } : row) : data.payroll,
+        salaryRecords: matchingSalary ? (data.salaryRecords || []).map(row => String(row.employeeId || '').trim() === employeeId ? { ...row, ...bankDetails } : row) : data.salaryRecords,
+      })
+    }
+    setModal('')
+    setForm({})
+    setNotice(`Bank details saved locally for ${selected.employee} (${employeeId}).`)
+  }
+  const openPayrollSlip = (row, mode = 'view') => { setSelectedPayrollSlip(row); setPayrollSlipMode(mode); setModal('payroll-slip') }
+  const downloadPayrollSlip = row => {
+    try { downloadFile(payrollPayslipPdf(row), `payslip-${row.employeeId}-${row.month.replace(/\s+/g, '-')}.pdf`, 'application/pdf') }
+    catch { setNotice(`The payslip PDF for ${row.employee} could not be prepared.`) }
+  }
   useEffect(() => {
     if (!modal) return undefined
-    const onKeyDown = event => { if (event.key === 'Escape') closeModal() }
+    const onKeyDown = event => { if (event.key === 'Escape') { if (staffPickerOpen) setStaffPickerOpen(false); else closeModal() } }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [modal])
+  }, [modal, staffPickerOpen])
+  useEffect(() => {
+    if (!staffPickerOpen) return undefined
+    const closeOnOutsideClick = event => { if (!staffPickerRef.current?.contains(event.target)) setStaffPickerOpen(false) }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick)
+  }, [staffPickerOpen])
   useEffect(() => setScreen(requestedScreen === 'financial-statements' ? 'income-expenditure' : requestedScreen), [requestedScreen])
 
   const addReceipt = event => {
@@ -385,8 +629,13 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
     const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); link.download = `${name}.csv`; link.click(); URL.revokeObjectURL(link.href)
   }
   const changeStatus = (collection, id, status) => {
-    const row = data[collection].find(item => item.id === id)
-    const nextCollection = data[collection].map(item => item.id === id ? { ...item, status } : item)
+    const basePayrollRow = collection === 'payroll' ? data.payroll.find(item => item.id === id) : null
+    const localPayrollRow = collection === 'payroll' ? (data.salaryRecords || []).find(item => item.id === id) : null
+    const sourceRows = collection === 'payroll' ? [...data.payroll, ...(data.salaryRecords || [])] : data[collection]
+    const row = sourceRows.find(item => item.id === id)
+    if (!row) return
+    const updatedRow = { ...row, status, ...(status === 'Paid' ? { paymentDate: row.paymentDate || todayKey() } : {}) }
+    const nextCollection = sourceRows.map(item => item.id === id ? updatedRow : item)
     let students = data.students
     let journal = data.journal
     if (collection === 'concessions' && status === 'Approved') {
@@ -394,13 +643,16 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
       const je = demoId('DEMO-JE')
       journal = [{ id: `${je}-DR`, date: todayKey(), account: 'Scholarship and fee concessions', reference: row.id, debit: Number(row.amount), credit: 0 }, { id: `${je}-CR`, date: todayKey(), account: 'Student fee receivables', reference: row.id, debit: 0, credit: Number(row.amount) }, ...journal]
     }
-    if (collection === 'expenses' && status === 'Paid' || collection === 'staffClaims' && status === 'Settled' || collection === 'payroll' && status === 'Paid') {
+    if ((collection === 'expenses' && status === 'Paid' && row.status !== 'Paid') || (collection === 'staffClaims' && status === 'Settled' && row.status !== 'Settled') || (collection === 'payroll' && status === 'Paid' && row.status !== 'Paid')) {
       const je = demoId('DEMO-JE')
       const amount = Number(row.amount || row.net || 0)
       const debitAccount = collection === 'expenses' ? row.category : collection === 'payroll' ? 'Staff salary expense' : 'Staff reimbursement expense'
       journal = [{ id: `${je}-DR`, date: todayKey(), account: debitAccount, reference: row.id, debit: amount, credit: 0 }, { id: `${je}-CR`, date: todayKey(), account: 'Bank payment clearing', reference: row.id, debit: 0, credit: amount }, ...journal]
     }
-    const next = { ...data, students, journal, [collection]: nextCollection, audit: appendAudit(data.audit, collection === 'payroll' && status === 'Paid' ? 'Staff salary processed' : `${status} · ${row?.id || ''}`, `${row?.payee || row?.employee || row?.type || ''}${row?.amount || row?.net ? ` · ${money(row.amount || row.net)}` : ''}`) }
+    const next = collection === 'payroll'
+      ? { ...data, students, journal, payroll: basePayrollRow ? data.payroll.map(item => item.id === id ? updatedRow : item) : data.payroll, salaryRecords: localPayrollRow ? (data.salaryRecords || []).map(item => item.id === id ? updatedRow : item) : data.salaryRecords }
+      : { ...data, students, journal, [collection]: nextCollection }
+    next.audit = appendAudit(data.audit, collection === 'payroll' && status === 'Paid' ? 'Staff salary processed' : `${status} · ${row.id}`, `${row.payee || row.employee || row.type || ''}${row.amount || row.net ? ` · ${money(row.amount || row.net)}` : ''}`)
     persist(next); setNotice(`Demo record marked ${status.toLowerCase()}.`)
   }
   const changeComplianceDate = (id, dueDate) => {
@@ -456,29 +708,34 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
 
     {screen === 'staff-accounts' && <>
       <div className="acct-metrics">
-        <Metric label="Staff records" value={new Set(staffPayroll.map(row => row.employeeId)).size} icon={Users} note={`Payroll   ${payrollMonth}`} />
+        <Metric label="Staff records" value={new Set([...staffPayroll, ...(data.staffDirectory || [])].map(row => row.employeeId)).size} icon={Users} note={`Payroll   ${payrollMonth}`} />
         <Metric label="Gross salary" value={money(staffGrossPayroll)} icon={BadgeIndianRupee} tone="blue" note="Sample monthly payroll" />
         <Metric label="Payroll deductions" value={money(staffDeductions)} icon={ArrowDownToLine} tone="amber" note="Illustrative deductions" />
         <Metric label="Advances & claims to settle" value={money(unsettledStaffClaimTotal)} icon={HandCoins} tone="violet" note={`${unsettledStaffClaims.length} local review items`} />
       </div>
-      <Panel title="Staff accounts & financial records" subtitle="Sample employee salary, payroll deductions and take-home records" icon={Users} action={<Link to="/staff-portal/payroll" className="acct-text-link">Open payroll register <ArrowRight size={14} /></Link>}>
+      <Panel title="Staff Accounts" subtitle="Employee directory and monthly salary summary" icon={Users} action={<div className="acct-staff-toolbar"><SearchBox value={query} onChange={setQuery} placeholder="Search name, ID or department" /><button className="acct-button acct-button--primary" type="button" onClick={openAddStaff}><Plus size={16} /> Add Staff Account Details</button><button className="acct-button acct-button--primary" type="button" onClick={openAddSalaryRecord}><Plus size={16} /> Add Salary Record</button></div>}>
         <div className="acct-summary-strip">
           <span>Gross payroll<strong>{money(staffGrossPayroll)}</strong></span>
           <span>Deductions<strong>{money(staffDeductions)}</strong></span>
           <span>Net payable<strong>{money(staffNetPayroll)}</strong></span>
           <span>Payroll month<strong>{payrollMonth}</strong></span>
         </div>
-        <div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Staff member</th><th>Department</th><th>Payroll month</th><th>Gross salary</th><th>Deductions</th><th>Net salary</th><th>Status</th></tr></thead><tbody>
-          {staffPayroll.map(row => <tr key={row.id}><td><strong>{row.employee}</strong><small>{row.employeeId} · {row.id}</small></td><td>{row.department}</td><td>{row.month}</td><td>{money(row.gross)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.net)}</strong></td><td><Status value={row.status} /></td></tr>)}
-        </tbody></table>{!staffPayroll.length && <Empty>No sample staff payroll records for this month.</Empty>}</div>
-        <p className="acct-form-footnote">These fictional staff records are stored in this browser only. Payroll amounts and deductions are demonstrations, not payment instructions.</p>
-      </Panel>
-      <Panel title="Advances & reimbursements" subtitle="Staff claims and local settlement review" icon={HandCoins} action={<Link to="/staff-portal/staff-claims" className="acct-text-link">Review claims <ArrowRight size={14} /></Link>}>
-        <div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Claim</th><th>Staff member</th><th>Type</th><th>Department</th><th>Submitted</th><th>Amount</th><th>Status</th></tr></thead><tbody>
-          {data.staffClaims.map(row => <tr key={row.id}><td><strong>{row.id}</strong></td><td>{row.claimant}</td><td>{row.type}</td><td>{row.department}</td><td>{dateText(row.submittedOn)}</td><td>{money(row.amount)}</td><td><Status value={row.status} /></td></tr>)}
-        </tbody></table>{!data.staffClaims.length && <Empty>No sample staff advances or reimbursements are recorded.</Empty>}</div>
+        <div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee Name</th><th>Employee ID</th><th>Department</th><th>Designation</th><th>Gross Salary</th><th>Deductions</th><th>Net Salary</th><th>Employment Status</th></tr></thead><tbody>
+          {filteredStaffPayroll.map(row => <tr key={row.id}><td><strong>{row.employee}</strong></td><td>{row.employeeId}</td><td>{row.department}</td><td>{row.designation || (/administration/i.test(row.department) ? 'Administrative staff' : 'Teaching faculty')}</td><td>{row.gross == null ? '—' : money(row.gross)}</td><td>{row.deductions == null ? '—' : money(row.deductions)}</td><td><strong>{row.net == null ? '—' : money(row.net)}</strong></td><td><Status value={row.employmentStatus || 'Active'} /></td></tr>)}
+        </tbody></table>{!filteredStaffPayroll.length && <Empty>No staff records match this search.</Empty>}</div>
+        <p className="acct-form-footnote">Fictional demonstration records only. Salary, deductions, and employment labels are sample data, not live employee or payment records.</p>
       </Panel>
     </>}
+
+    {screen === 'staff-bank-details' && <Panel title="Staff Bank Details" subtitle="Bank details linked to existing staff and payroll records" icon={Landmark} action={<SearchBox value={query} onChange={setQuery} placeholder="Search employee, bank or IFSC" />}><div className="acct-demo-note"><CircleAlert size={15} /> Account numbers are masked. Confirmation is checked when a staff record is saved; the repeated account number is not stored.</div><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee</th><th>Employee ID</th><th>Account holder</th><th>Bank</th><th>Branch</th><th>Account number</th><th>IFSC</th><th>Account type</th><th>Confirm account number</th></tr></thead><tbody>{staffBankRows.filter(row => `${row.employee} ${row.employeeId} ${row.bankName} ${row.ifscCode}`.toLowerCase().includes(query.trim().toLowerCase())).map(row => <tr key={row.id}><td><strong>{row.employee}</strong></td><td>{row.employeeId}</td><td>{row.bankAccountHolderName || '—'}</td><td>{row.bankName || '—'}</td><td>{row.branchName || row.bankBranchAddress || '—'}</td><td>{row.bankAccountNumber ? `•••• ${String(row.bankAccountNumber).slice(-4)}` : '—'}</td><td>{row.ifscCode || '—'}</td><td>{row.accountType || '—'}</td><td>{row.bankAccountNumber ? <Status value="Matched on save" /> : '—'}</td></tr>)}</tbody></table>{!staffBankRows.length && <Empty>No bank details have been saved for existing staff records.</Empty>}</div></Panel>}
+
+    {screen === 'payslips' && <Panel title="Payslips" subtitle="Released sample payslips for the selected payroll month" icon={FileText} action={<><Field label="Payroll month"><select aria-label="Payroll month" value={payrollMonth} onChange={event => setPayrollMonth(event.target.value)}>{payrollMonthOptions.map(month => <option key={month}>{month}</option>)}</select></Field><SearchBox value={query} onChange={setQuery} placeholder="Search employee, ID or department" /></>}><div className="acct-demo-note"><CircleAlert size={15} /> Fictional payslip records only. These examples are not official salary slips or proof of payment.</div><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee</th><th>Employee ID</th><th>Department</th><th>Pay period</th><th>Gross salary</th><th>Deductions</th><th>Net salary</th><th>Status</th></tr></thead><tbody>{releasedPayrollRecords.map(row => <tr key={row.id}><td><strong>{row.employee}</strong></td><td>{row.employeeId}</td><td>{row.department}</td><td>{row.month}</td><td>{money(row.gross)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.net)}</strong></td><td><Status value={row.status} /></td></tr>)}</tbody></table>{!releasedPayrollRecords.length && <Empty>No sample payslips match this selection.</Empty>}</div></Panel>}
+
+    {screen === 'salary-structure' && <Panel title="Salary Structure" subtitle="Compensation summaries from the sample staff payroll dataset" icon={BadgeIndianRupee} action={<SearchBox value={query} onChange={setQuery} placeholder="Search employee, ID or department" />}><div className="acct-info-callout"><strong>Component detail unavailable</strong><span>The fictional payroll dataset contains gross salary and aggregate deductions only. Basic pay, HRA, DA, PF and tax components are not itemized, so no component values are inferred.</span></div><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee</th><th>Employee ID</th><th>Department</th><th>Payroll month</th><th>Gross salary</th><th>Aggregate deductions</th><th>Net salary</th></tr></thead><tbody>{payrollRecords.filter(row => `${row.employee} ${row.employeeId} ${row.department}`.toLowerCase().includes(query.trim().toLowerCase())).map(row => <tr key={row.id}><td><strong>{row.employee}</strong></td><td>{row.employeeId}</td><td>{row.department}</td><td>{row.month}</td><td>{money(row.gross)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.net)}</strong></td></tr>)}</tbody></table></div></Panel>}
+
+    {screen === 'payroll-register' && <Panel title="Payroll Register" subtitle="All sample payroll entries recorded in this browser" icon={FileText} action={<SearchBox value={query} onChange={setQuery} placeholder="Search employee, ID or department" />}><div className="acct-demo-note"><CircleAlert size={15} /> Demonstration payroll register. No institutional payroll records are loaded or changed.</div><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee</th><th>Employee ID</th><th>Department</th><th>Payroll month</th><th>Gross salary</th><th>Deductions</th><th>Net salary</th><th>Payroll status</th></tr></thead><tbody>{filteredPayrollRecords.map(row => <tr key={row.id}><td><strong>{row.employee}</strong></td><td>{row.employeeId}</td><td>{row.department}</td><td>{row.month}</td><td>{money(row.gross)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.net)}</strong></td><td><Status value={row.status} /></td></tr>)}</tbody></table>{!filteredPayrollRecords.length && <Empty>No sample payroll entries match this search.</Empty>}</div></Panel>}
+
+    {screen === 'tax-salary-deductions' && <Panel title="Tax & Salary Deductions" subtitle={`Aggregate deductions for ${payrollMonth}`} icon={ShieldCheck} action={<><Field label="Payroll month"><select aria-label="Payroll month" value={payrollMonth} onChange={event => setPayrollMonth(event.target.value)}>{payrollMonthOptions.map(month => <option key={month}>{month}</option>)}</select></Field><SearchBox value={query} onChange={setQuery} placeholder="Search employee, ID or department" /></>}><div className="acct-info-callout"><strong>Deduction components are not itemized</strong><span>The sample data provides an aggregate deduction amount only. No TDS, PF, professional tax or other component split is represented.</span></div><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee</th><th>Employee ID</th><th>Department</th><th>Gross salary</th><th>Aggregate deductions</th><th>Net salary</th></tr></thead><tbody>{filteredStaffPayroll.map(row => <tr key={row.id}><td><strong>{row.employee}</strong></td><td>{row.employeeId}</td><td>{row.department}</td><td>{money(row.gross)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.net)}</strong></td></tr>)}</tbody></table>{!filteredStaffPayroll.length && <Empty>No sample payroll deductions match this selection.</Empty>}</div></Panel>}
 
     {screen === 'student-accounts' && <Panel title="Student accounts" subtitle="Search sample B.Tech accounts and balances" icon={GraduationCap} action={<SearchBox value={query} onChange={setQuery} placeholder="Name, ID or programme" />}><StudentTable rows={students} onOpen={id => { sessionStorage.setItem(`${STORAGE_KEY}:selected-student`, id); navigate('/staff-portal/student-ledger') }} /></Panel>}
     {screen === 'fee-collection' && <div className="acct-two-col"><Panel title="Record a demo payment" subtitle="Creates a local sample receipt only" icon={BadgeIndianRupee}><form className="acct-form" onSubmit={addReceipt}><Field label="Student account"><select required value={form.studentId || studentId} onChange={event => { setStudentId(event.target.value); setForm({ ...form, studentId: event.target.value }) }}>{data.students.map(student => <option key={student.id} value={student.id}>{student.name} · {student.id}</option>)}</select></Field>{selectedStudent && <div className="acct-balance-callout"><span>Outstanding balance</span><strong>{money(dueFor(studentFor(form.studentId) || selectedStudent))}</strong></div>}<Field label="Payment amount (₹)"><input type="number" min="1" max={dueFor(studentFor(form.studentId) || selectedStudent)} required value={form.amount || ''} onChange={event => setForm({ ...form, amount: event.target.value })} placeholder="Enter amount" /></Field><div className="acct-form-grid"><Field label="Payment method"><select value={form.method || 'UPI'} onChange={event => setForm({ ...form, method: event.target.value })}>{['UPI', 'NEFT / RTGS', 'Card / POS', 'Cash', 'Cheque / Demand Draft'].map(method => <option key={method}>{method}</option>)}</select></Field><Field label="Payment date"><input type="date" value={form.date || new Date().toISOString().slice(0, 10)} onChange={event => setForm({ ...form, date: event.target.value })} /></Field></div><Field label="Transaction reference (optional)"><input value={form.reference || ''} onChange={event => setForm({ ...form, reference: event.target.value })} placeholder="Bank / UPI reference" /></Field><button className="acct-button acct-button--primary" type="submit"><Plus size={16} /> Record demo payment</button><p className="acct-form-footnote">This simulates collection and receipt generation. It does not charge or transfer money.</p></form></Panel><Panel title="Collection controls" subtitle="Cashier checklist" icon={ShieldCheck}><div className="acct-checklist">{['Confirm the student account, programme, semester and fee head.', 'Verify the amount against the outstanding balance.', 'Record UPI, NEFT/RTGS, POS, cash or cheque reference as applicable.', 'Issue a sample receipt and retain the local audit entry.'].map(text => <div key={text}><CheckCircle2 size={17} /><span>{text}</span></div>)}</div><div className="acct-info-callout"><strong>Demo receipt numbering</strong><span>Receipts use a DEMO prefix and remain in this browser only.</span></div></Panel></div>}
@@ -490,8 +747,18 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
     {screen === 'payment-plans' && <Panel title="Instalment plans" subtitle="Monitor sample semester fee instalments and follow-up dates" icon={CalendarDays}><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Plan</th><th>Student</th><th>Instalments</th><th>Next amount</th><th>Next due</th><th>Status</th><th>Action</th></tr></thead><tbody>{data.paymentPlans.map(plan => <tr key={plan.id}><td><strong>{plan.label}</strong><small>{plan.id}</small></td><td>{studentFor(plan.studentId)?.name || plan.studentId}<small>{plan.studentId}</small></td><td>{plan.paid} of {plan.instalment} paid</td><td>{money(plan.amount)}</td><td>{dateText(plan.nextDue)}</td><td><Status value={plan.status} /></td><td><button className="acct-inline-button" onClick={() => { sessionStorage.setItem(`${STORAGE_KEY}:selected-student`, plan.studentId); navigate('/staff-portal/fee-collection') }}>Record payment</button></td></tr>)}</tbody></table></div><p className="acct-form-footnote">Opening collection preselects the student. The demo account balance check still applies.</p></Panel>}
     {screen === 'scholarships' && <Panel title="Scholarships & concessions" subtitle="Local review queue for sample student aid requests" icon={HandCoins} action={<select aria-label="Filter requests" value={filter} onChange={event => setFilter(event.target.value)}><option>All</option><option>Pending review</option><option>Approved</option><option>Declined</option></select>}><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Request</th><th>Student</th><th>Type</th><th>Requested amount</th><th>Status</th><th>Decision</th></tr></thead><tbody>{data.concessions.filter(row => filter === 'All' || row.status === filter).map(row => <tr key={row.id}><td><strong>{row.id}</strong></td><td>{studentFor(row.studentId)?.name || row.studentId}<small>{row.studentId}</small></td><td>{row.type}</td><td>{money(row.amount)}</td><td><Status value={row.status} /></td><td>{row.status === 'Pending review' ? <div className="acct-inline-actions"><button type="button" onClick={() => changeStatus('concessions', row.id, 'Approved')}>Approve</button><button type="button" className="acct-danger-link" onClick={() => changeStatus('concessions', row.id, 'Declined')}>Decline</button></div> : <span className="acct-muted">Decision recorded</span>}</td></tr>)}</tbody></table></div></Panel>}
     {screen === 'refunds' && <Panel title="Refunds & fee adjustments" subtitle="Sample requests for deposits, excess payments and admission cancellations" icon={ArrowDownToLine}><div className="acct-demo-note"><CircleAlert size={15} /> Process real refunds only after checking the institution’s approved refund policy and required authorisations.</div><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Request</th><th>Student</th><th>Reason</th><th>Requested on</th><th>Amount</th><th>Status</th><th>Decision</th></tr></thead><tbody>{data.refunds.map(row => <tr key={row.id}><td><strong>{row.id}</strong></td><td>{studentFor(row.studentId)?.name || row.studentId}<small>{row.studentId}</small></td><td>{row.reason}</td><td>{dateText(row.requestedOn)}</td><td><strong>{money(row.amount)}</strong></td><td><Status value={row.status} /></td><td>{row.status === 'Pending review' ? <div className="acct-inline-actions"><button type="button" onClick={() => decideRefund(row.id, 'Approved')}>Approve</button><button type="button" className="acct-danger-link" onClick={() => decideRefund(row.id, 'Declined')}>Decline</button></div> : <span className="acct-muted">{row.processedOn ? `Reviewed ${dateText(row.processedOn)}` : 'Decision recorded'}</span>}</td></tr>)}</tbody></table></div></Panel>}
-    {screen === 'expenses' && <Panel title="Expenses & payables" subtitle="Voucher register and approval workflow for demo items" icon={Wallet} action={<><SearchBox value={query} onChange={setQuery} placeholder="Payee or voucher" /><button className="acct-button acct-button--primary" type="button" onClick={() => setModal('expense')}><Plus size={16} /> New voucher</button></>}><div className="acct-summary-strip"><span>Open payables<strong>{money(openExpenses)}</strong></span><span>Pending approval<strong>{data.expenses.filter(row => row.status === 'Pending approval').length}</strong></span><span>Approved<strong>{data.expenses.filter(row => row.status === 'Approved').length}</strong></span></div><ExpenseTable rows={filteredExpenses} onStatus={changeStatus} /></Panel>}
-    {screen === 'payroll' && <Panel title="Payroll register" subtitle="Illustrative monthly salary, deductions and approval status" icon={BadgeIndianRupee} action={<Field label="Payroll month"><select aria-label="Payroll month" value={payrollMonth} onChange={event => setPayrollMonth(event.target.value)}><option>Nov 2026</option><option>Oct 2026</option><option>Sep 2026</option></select></Field>}><div className="acct-summary-strip"><span>Gross payroll<strong>{money(data.payroll.filter(row => row.month === payrollMonth).reduce((sum, row) => sum + row.gross, 0))}</strong></span><span>Deductions<strong>{money(data.payroll.filter(row => row.month === payrollMonth).reduce((sum, row) => sum + row.deductions, 0))}</strong></span><span>Net payable<strong>{money(data.payroll.filter(row => row.month === payrollMonth).reduce((sum, row) => sum + row.net, 0))}</strong></span></div><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee</th><th>Department</th><th>Payroll month</th><th>Gross salary</th><th>Deductions</th><th>Net salary</th><th>Status / action</th></tr></thead><tbody>{data.payroll.filter(row => row.month === payrollMonth).map(row => <tr key={row.id}><td><strong>{row.employee}</strong><small>{row.employeeId} · {row.id}</small></td><td>{row.department}</td><td>{row.month}</td><td>{money(row.gross)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.net)}</strong></td><td><Status value={row.status} />{row.status === 'Pending review' ? <div className="acct-inline-actions"><button type="button" onClick={() => changeStatus('payroll', row.id, 'Approved')}>Approve</button></div> : row.status === 'Approved' ? <button className="acct-inline-button" type="button" onClick={() => changeStatus('payroll', row.id, 'Paid')}>Mark paid</button> : <span className="acct-muted">Recorded</span>}</td></tr>)}</tbody></table>{!data.payroll.some(row => row.month === payrollMonth) && <Empty>No payroll sample records for this month.</Empty>}</div><p className="acct-form-footnote">Fictional payroll figures only. Verify applicable TDS, PF, ESI, professional tax and institutional policy before real payroll processing.</p></Panel>}
+    {screen === 'payables' && <Panel title="Payables" subtitle="Expense vouchers awaiting approval or payment" icon={Wallet} action={<><SearchBox value={query} onChange={setQuery} placeholder="Payee or voucher" /><button className="acct-button acct-button--primary" type="button" onClick={() => setModal('expense')}><Plus size={16} /> New voucher</button></>}><div className="acct-summary-strip"><span>Open payables<strong>{money(openPayables.reduce((sum, row) => sum + Number(row.amount || 0), 0))}</strong></span><span>Awaiting approval<strong>{openPayables.filter(row => row.status === 'Pending approval').length}</strong></span><span>Approved for payment<strong>{openPayables.filter(row => row.status === 'Approved').length}</strong></span></div><ExpenseTable rows={openPayables} onStatus={changeStatus} /></Panel>}
+
+    {screen === 'payroll-payments' && <Panel title="Payroll Payments" subtitle="Payments from the shared Staff Accounts payroll register" icon={BadgeIndianRupee} action={<SearchBox value={query} onChange={setQuery} placeholder="Employee, ID or month" />}><div className="acct-summary-strip"><span>Payroll records<strong>{filteredPayrollPayments.length}</strong></span><span>Gross payroll<strong>{money(filteredPayrollPayments.reduce((sum, row) => sum + Number(row.gross || 0), 0))}</strong></span><span>Deductions<strong>{money(filteredPayrollPayments.reduce((sum, row) => sum + Number(row.deductions || 0), 0))}</strong></span><span>Net payable<strong>{money(filteredPayrollPayments.reduce((sum, row) => sum + Number(row.net || 0), 0))}</strong></span></div><PayrollPaymentsTable rows={filteredPayrollPayments} onStatus={(row, status) => changeStatus('payroll', row.id, status)} onDetails={row => openPayrollSlip(row, 'details')} onPayslip={row => openPayrollSlip(row, 'view')} /><p className="acct-form-footnote">Records are read from the same browser workspace payroll source used by Staff Accounts. A salary record is listed once per employee and payroll month.</p></Panel>}
+
+    {screen === 'payment-history' && <Panel title="Payment History" subtitle="Recorded outgoing payroll, expense and cash book payments" icon={ReceiptText} action={<SearchBox value={query} onChange={setQuery} placeholder="Enter voucher number or payee name" />}><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Payment</th><th>Type</th><th>Payee</th><th>Reference</th><th>Payment date</th><th>Amount</th><th>Status</th></tr></thead><tbody>{paymentHistoryRows.map(row => <tr key={`${row.kind}-${row.id}`}><td><strong>{row.id}</strong></td><td>{row.kind}</td><td>{row.payee}</td><td>{row.reference || '—'}</td><td>{dateText(row.date)}</td><td><strong>{money(row.amount)}</strong></td><td><Status value={row.status} /></td></tr>)}</tbody></table>{!paymentHistoryRows.length && <Empty>No outgoing payments are recorded for this selection.</Empty>}</div></Panel>}
+
+    {screen === 'expense-categories' && <Panel title="Expense Categories" subtitle="Category totals derived from the existing expense vouchers" icon={Settings2}><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Category</th><th>Voucher count</th><th>Total amount</th><th>Open amount</th></tr></thead><tbody>{[...new Set(data.expenses.map(row => row.category))].map(category => { const rows = data.expenses.filter(row => row.category === category); return <tr key={category}><td><strong>{category}</strong></td><td>{rows.length}</td><td>{money(rows.reduce((sum, row) => sum + Number(row.amount || 0), 0))}</td><td>{money(rows.filter(row => row.status !== 'Paid').reduce((sum, row) => sum + Number(row.amount || 0), 0))}</td></tr> })}</tbody></table>{!data.expenses.length && <Empty>No expense categories are available until vouchers are recorded.</Empty>}</div></Panel>}
+
+    {screen === 'approvals' && <div className="acct-approval-workspace"><Panel title="Expense Approvals" subtitle="Review expense vouchers awaiting a decision" icon={ClipboardCheck}><ExpenseTable rows={data.expenses.filter(row => ['Pending approval', 'Approved'].includes(row.status))} onStatus={changeStatus} /></Panel><Panel title="Payroll Approvals" subtitle="Review payroll records from Staff Accounts" icon={BadgeIndianRupee}><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee</th><th>Employee ID</th><th>Payroll month</th><th>Net salary</th><th>Status</th><th>Action</th></tr></thead><tbody>{payrollApprovalRows.map(row => <tr key={row.id}><td><strong>{row.employee}</strong></td><td>{row.employeeId}</td><td>{row.month}</td><td><strong>{money(row.net)}</strong></td><td><Status value={row.status} /></td><td><div className="acct-inline-actions"><button type="button" onClick={() => changeStatus('payroll', row.id, 'Approved')}>{row.status === 'On Hold' ? 'Release' : 'Approve'}</button>{row.status !== 'On Hold' && <button type="button" onClick={() => changeStatus('payroll', row.id, 'On Hold')}>Hold</button>}</div></td></tr>)}</tbody></table>{!payrollApprovalRows.length && <Empty>No payroll records are awaiting approval.</Empty>}</div></Panel></div>}
+
+    {screen === 'expenses' && <Panel title="Expenses" subtitle="College expense voucher register" icon={Wallet} action={<><SearchBox value={query} onChange={setQuery} placeholder="Payee or voucher" /><button className="acct-button acct-button--primary" type="button" onClick={() => setModal('expense')}><Plus size={16} /> New voucher</button></>}><div className="acct-summary-strip"><span>Open payables<strong>{money(openExpenses)}</strong></span><span>Pending approval<strong>{data.expenses.filter(row => row.status === 'Pending approval').length}</strong></span><span>Approved<strong>{data.expenses.filter(row => row.status === 'Approved').length}</strong></span></div><ExpenseTable rows={filteredExpenses} onStatus={changeStatus} /></Panel>}
+    {screen === 'payroll' && <Panel title="Payroll register" subtitle="Illustrative monthly salary, deductions and approval status" icon={BadgeIndianRupee} action={<Field label="Payroll month"><select aria-label="Payroll month" value={payrollMonth} onChange={event => setPayrollMonth(event.target.value)}>{payrollMonthOptions.map(month => <option key={month}>{month}</option>)}</select></Field>}><div className="acct-summary-strip"><span>Gross payroll<strong>{money(monthlyPayrollRows.reduce((sum, row) => sum + row.gross, 0))}</strong></span><span>Deductions<strong>{money(monthlyPayrollRows.reduce((sum, row) => sum + row.deductions, 0))}</strong></span><span>Net payable<strong>{money(monthlyPayrollRows.reduce((sum, row) => sum + row.net, 0))}</strong></span></div><div className="acct-table-wrap acct-payroll-table-wrap"><table className="acct-table acct-payroll-table"><thead><tr><th>Employee Name</th><th>Employee ID</th><th>Department</th><th>Payroll month</th><th>Gross salary</th><th>Deductions</th><th>Net salary</th><th>Status</th><th>Actions</th></tr></thead><tbody>{monthlyPayrollRows.map(row => <tr key={row.id}><td><strong>{row.employee}</strong><small>{row.id}</small></td><td>{row.employeeId}</td><td>{row.department}</td><td>{row.month}</td><td>{money(row.gross)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.net)}</strong></td><td><Status value={row.status} />{row.status === 'Pending review' ? <div className="acct-inline-actions"><button type="button" onClick={() => changeStatus('payroll', row.id, 'Approved')}>Approve</button></div> : row.status === 'Approved' ? <button className="acct-inline-button" type="button" onClick={() => changeStatus('payroll', row.id, 'Paid')}>Mark paid</button> : <span className="acct-muted">Recorded</span>}</td><td><div className="acct-payroll-row-actions"><button type="button" onClick={() => openPayrollSlip(row, 'view')} aria-label={`View payslip for ${row.employee}`}><Eye size={14} />View</button><button type="button" onClick={() => downloadPayrollSlip(row)} aria-label={`Download payslip for ${row.employee}`}><Download size={14} />Download</button><button className="is-generate" type="button" onClick={() => openPayrollSlip(row, 'generate')} aria-label={`Generate payslip for ${row.employee}`}><FileText size={14} />Generate Payslip</button></div></td></tr>)}</tbody></table>{!monthlyPayrollRows.length && <Empty>No payroll sample records for this month.</Empty>}</div><p className="acct-form-footnote">Fictional payroll figures only. Verify applicable TDS, PF, ESI, professional tax and institutional policy before real payroll processing.</p></Panel>}
     {screen === 'vendors' && <Panel title="Vendor register" subtitle="Sample supplier directory and payment terms" icon={BriefcaseBusiness} action={<><SearchBox value={query} onChange={setQuery} placeholder="Vendor or category" /><button className="acct-button acct-button--primary" type="button" onClick={() => { setForm({}); setModal('vendor') }}><Plus size={16} /> Add vendor</button></>}><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Vendor</th><th>Category</th><th>Accounts contact</th><th>Payment terms</th><th>Open demo payables</th><th>Status</th><th>Action</th></tr></thead><tbody>{data.vendors.filter(row => `${row.id} ${row.name} ${row.category}`.toLowerCase().includes(query.toLowerCase())).map(row => { const hasPayables = data.expenses.some(expense => expense.payee === row.name && expense.status !== 'Paid'); return <tr key={row.id}><td><strong>{row.name}</strong><small>{row.id}</small></td><td>{row.category}</td><td>{row.contact}</td><td>{row.terms}</td><td>{money(data.expenses.filter(expense => expense.payee === row.name && expense.status !== 'Paid').reduce((sum, expense) => sum + expense.amount, 0))}</td><td><Status value={row.status} /></td><td><button className="acct-danger-link" type="button" disabled={hasPayables} title={hasPayables ? 'Clear open demo payables before removing this vendor' : 'Remove sample vendor'} onClick={() => removeVendor(row)}>Remove</button></td></tr> })}</tbody></table>{!data.vendors.length && <Empty>No vendors yet. Add a sample supplier to begin the register.</Empty>}</div><p className="acct-form-footnote">Supplier names and contact addresses are fictional sample entries. Vendors with open payables cannot be removed.</p></Panel>}
     {screen === 'staff-claims' && <Panel title="Staff claims & advances" subtitle="Local travel, examination duty and purchase advance settlements" icon={HandCoins}><div className="acct-demo-note"><CircleAlert size={15} /> Sample claims only. Approval and settlement buttons change browser-local demo status and do not initiate a bank transfer.</div><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Claim</th><th>Claimant</th><th>Claim type</th><th>Department</th><th>Submitted</th><th>Amount</th><th>Status / action</th></tr></thead><tbody>{data.staffClaims.map(row => <tr key={row.id}><td><strong>{row.id}</strong></td><td>{row.claimant}</td><td>{row.type}</td><td>{row.department}</td><td>{dateText(row.submittedOn)}</td><td>{money(row.amount)}</td><td><Status value={row.status} />{row.status === 'Pending approval' ? <div className="acct-inline-actions"><button onClick={() => changeStatus('staffClaims', row.id, 'Approved')}>Approve</button><button className="acct-danger-link" onClick={() => changeStatus('staffClaims', row.id, 'Declined')}>Decline</button></div> : row.status === 'Approved' ? <button className="acct-inline-button" onClick={() => changeStatus('staffClaims', row.id, 'Settled')}>Mark settled</button> : <span className="acct-muted">Decision recorded</span>}</td></tr>)}</tbody></table></div></Panel>}
     {screen === 'budgets' && <Panel title="Budgets & funds" subtitle="Sample annual allocations and utilization by purpose" icon={Landmark}><div className="acct-budget-list">{data.budgets.map((budget, index) => <article className="acct-budget" key={budget.name}><div className="acct-budget__top"><div><strong>{budget.name}</strong><small>{budget.owner}</small></div><button type="button" className="acct-text-link" onClick={() => { setForm({ ...budget, index }); setModal('budget') }}>Edit allocation</button></div><div className="acct-budget__numbers"><span>Used <strong>{money(budget.spent)}</strong></span><span>Allocated <strong>{money(budget.allocated)}</strong></span><b>{Math.round((budget.spent / Math.max(1, budget.allocated)) * 100)}%</b></div><div className="acct-progress"><span style={{ width: `${Math.min(100, (budget.spent / Math.max(1, budget.allocated)) * 100)}%` }} /></div><small>{money(Math.max(0, budget.allocated - budget.spent))} remaining</small></article>)}</div></Panel>}
@@ -515,20 +782,91 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
     {modal === 'cashbook-transaction' && <Modal title="Add cash book entry" onClose={closeModal}><form className="acct-form" onSubmit={addCashTransaction}><div className="acct-form-grid"><Field label="Entry type"><select value={form.type || 'Receipt'} onChange={event => setForm({ ...form, type: event.target.value })}><option>Receipt</option><option>Payment</option></select></Field><Field label="Payment mode"><select value={form.mode || 'Cash'} onChange={event => setForm({ ...form, mode: event.target.value })}>{['Cash','Bank transfer','UPI','Cheque'].map(value => <option key={value}>{value}</option>)}</select></Field></div><Field label="Particulars / account head"><input required value={form.head || ''} onChange={event => setForm({ ...form, head: event.target.value })} placeholder="Student fee collection, stationery, etc." /></Field><div className="acct-form-grid"><Field label="Amount (₹)"><input required type="number" min="1" value={form.amount || ''} onChange={event => setForm({ ...form, amount: event.target.value })} /></Field><Field label="Date"><input required type="date" value={form.date || todayKey()} onChange={event => setForm({ ...form, date: event.target.value })} /></Field></div><Field label="Reference"><input value={form.reference || ''} onChange={event => setForm({ ...form, reference: event.target.value })} /></Field><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Save sample entry</button></div></form></Modal>}
     {modal === 'investment' && <Modal title="Add fixed deposit" onClose={closeModal}><form className="acct-form" onSubmit={addInvestment}><Field label="Bank and branch"><input required value={form.bank || ''} onChange={event => setForm({ ...form, bank: event.target.value })} placeholder="Bank · Branch" /></Field><div className="acct-form-grid"><Field label="Principal (₹)"><input required type="number" min="1" value={form.principal || ''} onChange={event => setForm({ ...form, principal: event.target.value })} /></Field><Field label="Interest rate (% p.a.)"><input type="number" min="0" step="0.01" value={form.rate || ''} onChange={event => setForm({ ...form, rate: event.target.value })} /></Field></div><div className="acct-form-grid"><Field label="Placement date"><input required type="date" value={form.placed || todayKey()} onChange={event => setForm({ ...form, placed: event.target.value })} /></Field><Field label="Maturity date"><input required type="date" value={form.maturity || ''} onChange={event => setForm({ ...form, maturity: event.target.value })} /></Field></div><Field label="Purpose / fund"><input value={form.purpose || ''} onChange={event => setForm({ ...form, purpose: event.target.value })} placeholder="Corpus reserve" /></Field><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Add sample deposit</button></div></form></Modal>}
     {modal === 'audit-finding' && <Modal title="Add audit observation" onClose={closeModal}><form className="acct-form" onSubmit={addAuditFinding}><div className="acct-form-grid"><Field label="Audit area"><select value={form.area || 'General accounts'} onChange={event => setForm({ ...form, area: event.target.value })}>{['Payables','Grants','Student fees','Payroll','Fixed assets','Banking','Statutory compliance','General accounts'].map(value => <option key={value}>{value}</option>)}</select></Field><Field label="Action owner"><input value={form.owner || ''} onChange={event => setForm({ ...form, owner: event.target.value })} placeholder="Section / officer" /></Field></div><Field label="Observation and corrective action"><textarea required rows="3" value={form.finding || ''} onChange={event => setForm({ ...form, finding: event.target.value })} placeholder="Record the finding and required action" /></Field><Field label="Target closure date"><input type="date" value={form.due || ''} onChange={event => setForm({ ...form, due: event.target.value })} /></Field><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Save observation</button></div></form></Modal>}
-    {modal === 'expense' && <Modal title="Create demo expense voucher" onClose={closeModal}><form className="acct-form" onSubmit={addExpense}><Field label="Payee / supplier"><input required value={form.payee || ''} onChange={event => setForm({ ...form, payee: event.target.value })} placeholder="Supplier name" /></Field><div className="acct-form-grid"><Field label="Category"><select value={form.category || 'Laboratory supplies'} onChange={event => setForm({ ...form, category: event.target.value })}>{['Laboratory supplies', 'Utilities', 'Repairs & maintenance', 'Travel', 'Office supplies', 'Other'].map(value => <option key={value}>{value}</option>)}</select></Field><Field label="Amount (₹)"><input required type="number" min="1" value={form.amount || ''} onChange={event => setForm({ ...form, amount: event.target.value })} /></Field></div><div className="acct-form-grid"><Field label="Due date"><input type="date" value={form.dueDate || ''} onChange={event => setForm({ ...form, dueDate: event.target.value })} /></Field><Field label="Invoice reference"><input value={form.reference || ''} onChange={event => setForm({ ...form, reference: event.target.value })} /></Field></div><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Save demo voucher</button></div></form></Modal>}
-    {modal === 'vendor' && <Modal title="Add sample vendor" onClose={closeModal}><form className="acct-form" onSubmit={addVendor}><Field label="Vendor name"><input required value={form.name || ''} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="Supplier name" /></Field><Field label="Category"><input required value={form.category || ''} onChange={event => setForm({ ...form, category: event.target.value })} placeholder="e.g. Laboratory equipment" /></Field><Field label="Accounts contact"><input type="email" value={form.contact || ''} onChange={event => setForm({ ...form, contact: event.target.value })} placeholder="accounts@supplier.example" /></Field><Field label="Payment terms"><select value={form.terms || 'Net 30'} onChange={event => setForm({ ...form, terms: event.target.value })}>{['Due on receipt', 'Net 15', 'Net 30', 'Net 45'].map(value => <option key={value}>{value}</option>)}</select></Field><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Add sample vendor</button></div></form></Modal>}
+    {modal === 'expense' && <Modal title="Create demo expense voucher" onClose={closeModal}><form className="acct-form" onSubmit={addExpense}><Field label="Payee / supplier"><input required value={form.payee || ''} onChange={event => setForm({ ...form, payee: event.target.value })} placeholder="e.g., ABC Scientific Supplies" /></Field><div className="acct-form-grid"><Field label="Category"><select value={form.category || 'Laboratory supplies'} onChange={event => setForm({ ...form, category: event.target.value })}>{['Laboratory supplies', 'Utilities', 'Repairs & maintenance', 'Travel', 'Office supplies', 'Other'].map(value => <option key={value}>{value}</option>)}</select></Field><Field label="Amount (₹)"><input required type="number" min="1" value={form.amount || ''} onChange={event => setForm({ ...form, amount: event.target.value })} placeholder="e.g., 12500" /></Field></div><div className="acct-form-grid"><Field label="Due date"><input type="date" value={form.dueDate || ''} onChange={event => setForm({ ...form, dueDate: event.target.value })} /></Field><Field label="Invoice reference"><input value={form.reference || ''} onChange={event => setForm({ ...form, reference: event.target.value })} placeholder="e.g., INV-2026-104" /></Field></div><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Save demo voucher</button></div></form></Modal>}
+    {modal === 'vendor' && <Modal title="Add sample vendor" onClose={closeModal}><form className="acct-form" onSubmit={addVendor}><Field label="Vendor name"><input required value={form.name || ''} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="e.g., ABC Stationery Suppliers" /></Field><Field label="Category"><input required value={form.category || ''} onChange={event => setForm({ ...form, category: event.target.value })} placeholder="e.g. Laboratory equipment" /></Field><Field label="Accounts contact"><input type="email" value={form.contact || ''} onChange={event => setForm({ ...form, contact: event.target.value })} placeholder="accounts@supplier.example" /></Field><Field label="Payment terms"><select value={form.terms || 'Net 30'} onChange={event => setForm({ ...form, terms: event.target.value })}>{['Due on receipt', 'Net 15', 'Net 30', 'Net 45'].map(value => <option key={value}>{value}</option>)}</select></Field><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Add sample vendor</button></div></form></Modal>}
+    {modal === 'add-salary-record' && <Modal title="Add Salary Record" onClose={closeModal} showCloseButton={false} className="acct-modal--salary-record">
+      <form className="acct-form acct-add-salary-form" onSubmit={saveSalaryRecord}>
+        <div className="acct-salary-modal-body">
+        <div className="acct-form-grid">
+          <Field label="Employee Name"><select required value={form.employeeId || ''} onChange={event => { const staff = staffCandidates.find(row => row.employeeId === event.target.value); setForm({ ...form, employeeId: staff?.employeeId || '', employeeName: staff?.employee || '', department: staff?.department || '', designation: staff?.designation || '' }) }}><option value="">Select an employee</option>{staffCandidates.map(staff => <option key={staff.employeeId} value={staff.employeeId}>{staff.employee}</option>)}</select></Field>
+          <Field label="Employee ID"><input readOnly value={form.employeeId || ''} placeholder="Select employee" /></Field>
+          <Field label="Department"><input readOnly value={form.department || ''} placeholder="Select employee" /></Field>
+          <Field label="Designation"><input readOnly value={form.designation || 'Not provided in staff data'} /></Field>
+          <Field label="Payroll Month"><input required type="month" value={form.payrollMonth || ''} onChange={event => setForm({ ...form, payrollMonth: event.target.value })} /></Field>
+          <Field label="Financial Year"><input readOnly value={financialYearForMonthInput(form.payrollMonth)} placeholder="Set payroll month" /></Field>
+          <Field label="Basic Salary"><input required type="number" min="0" step="0.01" placeholder="e.g. 35000" value={form.basicSalary ?? ''} onChange={event => setForm({ ...form, basicSalary: event.target.value })} /></Field>
+          <Field label="House Rent Allowance (HRA)"><input required type="number" min="0" step="0.01" placeholder="e.g. 14000" value={form.hra ?? ''} onChange={event => setForm({ ...form, hra: event.target.value })} /></Field>
+          <Field label="Dearness Allowance (DA)"><input required type="number" min="0" step="0.01" placeholder="e.g. 5000" value={form.da ?? ''} onChange={event => setForm({ ...form, da: event.target.value })} /></Field>
+          <Field label="Other Allowances"><input required type="number" min="0" step="0.01" placeholder="e.g. 6000" value={form.otherAllowances ?? ''} onChange={event => setForm({ ...form, otherAllowances: event.target.value })} /></Field>
+          <Field label="Provident Fund (PF)"><input required type="number" min="0" step="0.01" placeholder="e.g. 4200" value={form.pf ?? ''} onChange={event => setForm({ ...form, pf: event.target.value })} /><small className="acct-field-helper">Employee provident fund contribution.</small></Field>
+          <Field label="Professional Tax"><input required type="number" min="0" step="0.01" placeholder="e.g. 200" value={form.professionalTax ?? ''} onChange={event => setForm({ ...form, professionalTax: event.target.value })} /></Field>
+          <Field label="TDS"><input required type="number" min="0" step="0.01" placeholder="e.g. 1500" value={form.tds ?? ''} onChange={event => setForm({ ...form, tds: event.target.value })} /><small className="acct-field-helper">Tax Deducted at Source (if applicable).</small></Field>
+          <Field label="Other Deductions"><input required type="number" min="0" step="0.01" placeholder="e.g. 500" value={form.otherDeductions ?? ''} onChange={event => setForm({ ...form, otherDeductions: event.target.value })} /></Field>
+          <div className="acct-salary-calculation-summary">
+            <Field label="Gross Salary"><input readOnly value={money(Number(form.basicSalary || 0) + Number(form.hra || 0) + Number(form.da || 0) + Number(form.otherAllowances || 0))} /></Field>
+            <Field label="Total Deductions"><input readOnly value={money(Number(form.pf || 0) + Number(form.professionalTax || 0) + Number(form.tds || 0) + Number(form.otherDeductions || 0))} /></Field>
+            <Field label="Net Salary"><input readOnly value={money(Number(form.basicSalary || 0) + Number(form.hra || 0) + Number(form.da || 0) + Number(form.otherAllowances || 0) - Number(form.pf || 0) - Number(form.professionalTax || 0) - Number(form.tds || 0) - Number(form.otherDeductions || 0))} /></Field>
+          </div>
+        </div>
+        </div>
+        <div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button type="submit" className="acct-button acct-button--primary">Save</button></div>
+      </form>
+    </Modal>}
+    {modal === 'add-staff' && <Modal title="Add Staff Account Details" onClose={closeModal} showCloseButton={false} className="acct-modal--staff-details">
+      <form className="acct-form acct-add-staff-form" onSubmit={saveStaff}>
+        {staffFormError && <p className="acct-staff-form-error" role="alert">{staffFormError}</p>}
+        <section className="acct-staff-form-section">
+          <h3>Bank Account Details</h3>
+          <div className="acct-form-grid">
+            <div className="acct-field acct-staff-picker-field" ref={staffPickerRef}><span>Account Holder Name</span><div className="acct-staff-picker"><button type="button" className="acct-staff-picker__trigger" aria-label="Search and select an existing staff member" aria-haspopup="listbox" aria-expanded={staffPickerOpen} onClick={() => { setStaffPickerQuery(''); setStaffPickerOpen(open => !open) }}><Search size={16} /><span>{form.bankAccountHolderName || 'Search existing staff'}</span>{form.employeeId && <small>{form.employeeId}</small>}<ChevronDown size={16} /></button>{staffPickerOpen && <div className="acct-staff-picker__menu"><label className="acct-staff-picker__search"><Search size={15} /><input type="search" autoFocus value={staffPickerQuery} onChange={event => setStaffPickerQuery(event.target.value)} placeholder="Search by employee name or ID" /></label><div className="acct-staff-picker__options" role="listbox" aria-label="Existing staff records">{staffCandidates.filter(staff => `${staff.employee || ''} ${staff.employeeId || ''}`.toLowerCase().includes(staffPickerQuery.trim().toLowerCase())).map(staff => <button type="button" role="option" aria-selected={form.employeeId === staff.employeeId} key={staff.employeeId} onClick={() => chooseBankAccountHolder(staff)}><span><strong>{staff.employee}</strong><small>{staff.employeeId}</small></span>{form.employeeId === staff.employeeId && <Check size={15} />}</button>)}{!staffCandidates.some(staff => `${staff.employee || ''} ${staff.employeeId || ''}`.toLowerCase().includes(staffPickerQuery.trim().toLowerCase())) && <p className="acct-staff-picker__empty">No existing staff match this search.</p>}</div></div>}</div></div>
+            <Field label="Bank Name"><input required maxLength={120} value={form.bankName || ''} onChange={event => setForm({ ...form, bankName: event.target.value })} /></Field>
+            <Field label="Branch Name"><input required maxLength={120} value={form.branchName || ''} onChange={event => setForm({ ...form, branchName: event.target.value })} /></Field>
+            <Field label="Account Number"><input required type="password" inputMode="numeric" autoComplete="new-password" minLength={9} maxLength={18} pattern="[0-9]{9,18}" title="Enter 9 to 18 digits" value={form.bankAccountNumber || ''} onChange={event => setForm({ ...form, bankAccountNumber: event.target.value.replace(/\D/g, '') })} /></Field>
+            <Field label="Confirm Account Number"><input required type="password" inputMode="numeric" autoComplete="new-password" minLength={9} maxLength={18} pattern="[0-9]{9,18}" title="Re-enter the 9 to 18 digit account number" value={form.confirmAccountNumber || ''} onChange={event => setForm({ ...form, confirmAccountNumber: event.target.value.replace(/\D/g, '') })} /></Field>
+            <Field label="IFSC Code"><input required type="text" maxLength={11} minLength={11} pattern="[A-Z]{4}0[A-Z0-9]{6}" title="Enter a valid 11-character IFSC code, for example ABCD0123456" value={form.ifscCode || ''} onChange={event => setForm({ ...form, ifscCode: event.target.value.toUpperCase().replace(/\s/g, '') })} /></Field>
+            <Field label="Account Type"><select required value={form.accountType || 'Savings'} onChange={event => setForm({ ...form, accountType: event.target.value })}><option>Savings</option><option>Current</option></select></Field>
+            <Field label="Bank Branch Address"><input required maxLength={240} value={form.bankBranchAddress || ''} onChange={event => setForm({ ...form, bankBranchAddress: event.target.value })} /></Field>
+          </div>
+        </section>
+        <div className="acct-modal-actions"><button type="submit" className="acct-button acct-button--primary">Save</button><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button></div>
+      </form>
+    </Modal>}
     {modal === 'profile' && <Modal title="Edit accountant profile" onClose={closeModal}><form className="acct-form" onSubmit={saveProfile}><Field label="Full name"><input required value={profileForm.name || ''} onChange={event => setProfileForm({ ...profileForm, name: event.target.value })} /></Field><Field label="Employee ID"><input readOnly value={profileForm.employeeId || ''} /></Field><Field label="Designation"><input value={profileForm.designation || ''} onChange={event => setProfileForm({ ...profileForm, designation: event.target.value })} /></Field><Field label="Department"><input value={profileForm.department || ''} onChange={event => setProfileForm({ ...profileForm, department: event.target.value })} /></Field><Field label="Official email"><input type="email" value={profileForm.email || ''} onChange={event => setProfileForm({ ...profileForm, email: event.target.value })} /></Field><Field label="Contact number"><input type="tel" value={profileForm.phone || ''} onChange={event => setProfileForm({ ...profileForm, phone: event.target.value })} /></Field><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Save profile</button></div></form></Modal>}
     {modal === 'plan' && <Modal title="Add sample fee plan" onClose={closeModal}><form className="acct-form" onSubmit={addPlan}><Field label="Programme"><input required value={form.name || ''} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="B.Tech programme" /></Field><div className="acct-form-grid">{[['tuition', 'Tuition'], ['lab', 'Laboratory'], ['development', 'Development'], ['exam', 'Examination']].map(([key, label]) => <Field key={key} label={`${label} fee (₹)`}><input type="number" min="0" value={form[key] || ''} onChange={event => setForm({ ...form, [key]: event.target.value })} /></Field>)}</div><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Add sample plan</button></div></form></Modal>}
     {modal === 'budget' && <Modal title="Update sample budget allocation" onClose={closeModal}><form className="acct-form" onSubmit={event => { event.preventDefault(); const updated = data.budgets.map((row, index) => index === form.index ? { ...row, allocated: Number(form.allocated) || row.allocated } : row); persist({ ...data, budgets: updated, audit: appendAudit(data.audit, 'Demo budget allocation updated', form.name) }); closeModal(); setNotice('Sample budget allocation saved locally.') }}><Field label="Budget"><input readOnly value={form.name || ''} /></Field><Field label="Annual allocation (₹)"><input type="number" min={form.spent || 0} value={form.allocated || ''} onChange={event => setForm({ ...form, allocated: event.target.value })} /></Field><div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Cancel</button><button className="acct-button acct-button--primary">Save allocation</button></div></form></Modal>}
     {modal === 'receipt' && receiptView && <Modal title="Demo payment receipt" onClose={closeModal}><div className="acct-receipt"><div className="acct-receipt__mark"><ReceiptText size={21} /><span>DEMO RECEIPT</span></div><h3>Payment received</h3><strong className="acct-receipt__amount">{money(receiptView.amount)}</strong><dl><div><dt>Receipt number</dt><dd>{receiptView.id}</dd></div><div><dt>Student</dt><dd>{studentFor(receiptView.studentId)?.name || receiptView.studentId}</dd></div><div><dt>Student ID</dt><dd>{receiptView.studentId}</dd></div><div><dt>Payment method</dt><dd>{receiptView.method}</dd></div><div><dt>Reference</dt><dd>{receiptView.reference || '—'}</dd></div><div><dt>Date</dt><dd>{dateText(receiptView.date)}</dd></div></dl><p>Demonstration only. This receipt is not an official institutional payment record.</p></div><div className="acct-modal-actions"><button className="acct-button acct-button--secondary" onClick={closeModal}>Close</button><button className="acct-button acct-button--primary" onClick={() => window.print()}><Printer size={16} /> Print sample receipt</button></div></Modal>}
+    {modal === 'payroll-slip' && selectedPayrollSlip && <Modal title={payrollSlipMode === 'generate' ? 'Generate Payslip' : payrollSlipMode === 'details' ? 'Payroll Payment Details' : 'View Payslip'} onClose={closeModal}>
+      <article className="acct-payroll-slip">
+        <header><span><FileText size={19} /></span><div><h3>EMPLOYEE SALARY SLIP</h3><p>Pirnav Engineering College</p></div></header>
+        <p className="acct-payroll-slip__notice"><CircleAlert size={15} /> This is an existing demonstration payroll record. Itemized salary components and designation are not present in the source data; unavailable amounts are shown as such. This preview is not an official payslip or proof of payment.</p>
+        <dl className="acct-payroll-slip__employee">
+          {[
+            ['Employee Name', selectedPayrollSlip.employee], ['Employee ID', selectedPayrollSlip.employeeId],
+            ['Department', selectedPayrollSlip.department], ['Designation', selectedPayrollSlip.designation || 'Not provided in payroll data'],
+            ['Payroll Month', selectedPayrollSlip.month], ['Financial Year', payPeriodFinancialYear(selectedPayrollSlip.month)],
+          ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+        <div className="acct-payroll-slip__amounts">{payrollComponentRows(selectedPayrollSlip).map(([label, value]) => <div key={label} className={label.startsWith('Net Salary') ? 'is-net' : ''}><span>{label}</span><strong>{value == null ? 'Not itemized in source record' : money(value)}</strong></div>)}</div>
+        <p className="acct-form-footnote">Payroll status: <Status value={selectedPayrollSlip.status} /></p>
+        <div className="acct-modal-actions"><button type="button" className="acct-button acct-button--secondary" onClick={closeModal}>Close</button><button type="button" className="acct-button acct-button--primary" onClick={() => downloadPayrollSlip(selectedPayrollSlip)}><Download size={15} /> Download PDF</button></div>
+      </article>
+    </Modal>}
   </main>
 }
 
 function SearchBox({ value, onChange, placeholder }) { return <label className="acct-search"><Search size={15} /><input value={value} onChange={event => onChange(event.target.value)} placeholder={placeholder} /></label> }
-function Status({ value }) { const tone = /approved|active|recorded|reconciled/i.test(value) ? 'good' : /declined|overdue/i.test(value) ? 'bad' : 'warn'; return <span className={`acct-status acct-status--${tone}`}>{value}</span> }
-function StudentTable({ rows, showDue = false, onOpen }) { return <div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Student</th><th>Programme</th><th>Academic year</th><th>Fees billed</th><th>Paid</th><th>Balance</th>{showDue && <th>Due date</th>}<th>Status</th></tr></thead><tbody>{rows.map(row => { const due = Math.max(0, row.billed - row.paid); return <tr key={row.id}><td><button type="button" className="acct-student-link" onClick={() => onOpen?.(row.id)}><span className="acct-avatar">{initials(row.name)}</span><span><strong>{row.name}</strong><small>{row.id}</small></span></button></td><td>{row.program}<small>{row.year}</small></td><td>{row.term}</td><td>{money(row.billed)}</td><td>{money(row.paid)}</td><td><strong>{money(due)}</strong></td>{showDue && <td>{dateText(row.dueDate)}</td>}<td><Status value={row.status} /></td></tr>})}</tbody></table>{!rows.length && <Empty>No student accounts match these filters.</Empty>}</div> }
-function ReceiptTable({ rows, students, onView }) { return <div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Receipt</th><th>Student</th><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th /></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><strong>{row.id}</strong></td><td>{students.find(student => student.id === row.studentId)?.name || row.studentId}<small>{row.studentId}</small></td><td>{dateText(row.date)}</td><td>{row.method}</td><td>{row.reference}</td><td><strong>{money(row.amount)}</strong></td><td><Status value={row.status} /></td><td><button className="acct-icon-button" aria-label={`View ${row.id}`} onClick={() => onView(row)}><Printer size={15} /></button></td></tr>)}</tbody></table>{!rows.length && <Empty>No receipts match this search.</Empty>}</div> }
-function ExpenseTable({ rows, onStatus }) { return <div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Voucher</th><th>Payee</th><th>Category</th><th>Due date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><strong>{row.id}</strong><small>{row.reference}</small></td><td>{row.payee}</td><td>{row.category}</td><td>{dateText(row.dueDate)}</td><td><strong>{money(row.amount)}</strong></td><td><Status value={row.status} /></td><td>{row.status === 'Pending approval' ? <div className="acct-inline-actions"><button onClick={() => onStatus('expenses', row.id, 'Approved')}>Approve</button><button className="acct-danger-link" onClick={() => onStatus('expenses', row.id, 'Declined')}>Decline</button></div> : row.status === 'Approved' ? <button className="acct-inline-button" onClick={() => onStatus('expenses', row.id, 'Paid')}>Mark paid</button> : <span className="acct-muted">—</span>}</td></tr>)}</tbody></table>{!rows.length && <Empty>No expense vouchers match this search.</Empty>}</div> }
-function Ledger({ student, receipts }) { return <div className="acct-ledger"><div className="acct-ledger__identity"><span className="acct-avatar acct-avatar--large">{initials(student.name)}</span><div><h3>{student.name}</h3><p>{student.id} · {student.program} · {student.year}</p></div><span className="acct-status acct-status--good">{student.status}</span></div><div className="acct-metrics acct-metrics--three"><Metric label="Assessed" value={money(student.billed)} icon={FileText} /><Metric label="Payments" value={money(student.paid)} icon={CheckCircle2} tone="blue" /><Metric label="Balance due" value={money(Math.max(0, student.billed - student.paid))} icon={Clock3} tone="amber" /></div><h3 className="acct-subheading">Account activity</h3><div className="acct-ledger-entry"><span><CalendarDays size={17} /></span><div><strong>Academic year assessment · {student.term}</strong><small>Annual tuition and institutional fees</small></div><b>{money(student.billed)}</b></div>{receipts.map(receipt => <div className="acct-ledger-entry" key={receipt.id}><span><ArrowDownToLine size={17} /></span><div><strong>Payment recorded · {receipt.method}</strong><small>{dateText(receipt.date)} · {receipt.id}</small></div><b className="acct-positive">- {money(receipt.amount)}</b></div>)}{!receipts.length && <Empty>No sample payments recorded for this account.</Empty>}</div> }
-function AuditList({ entries }) { return <div className="acct-audit-list">{entries.map(entry => <article key={entry.id}><span className="acct-audit-dot"><Check size={14} /></span><div><strong>{entry.action}</strong><small>{entry.detail}</small></div><time>{new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(entry.date))}</time></article>)}{!entries.length && <Empty>No local activity recorded yet.</Empty>}</div> }
+function Status({ value }) { const tone = /locally recorded|pending|hold/i.test(value) ? 'warn' : /paid|approved|active|recorded|reconciled|confirmed/i.test(value) ? 'good' : /declined|overdue/i.test(value) ? 'bad' : 'warn'; return <span className={`acct-status acct-status--${tone}`}>{value}</span> }
+function StudentTable({ rows, showDue = false, onOpen }) {
+  return <PaginatedTable><table className="acct-table"><thead><tr><th>Student</th><th>Programme</th><th>Academic year</th><th>Fees billed</th><th>Paid</th><th>Balance</th>{showDue && <th>Due date</th>}<th>Status</th></tr></thead><tbody>{rows.map(row => { const due = Math.max(0, row.billed - row.paid); return <tr key={row.id}><td><button type="button" className="acct-student-link" onClick={() => onOpen?.(row.id)}><span className="acct-avatar">{initials(row.name)}</span><span><strong>{row.name}</strong><small>{row.id}</small></span></button></td><td>{row.program}<small>{row.year}</small></td><td>{row.term}</td><td>{money(row.billed)}</td><td>{money(row.paid)}</td><td><strong>{money(due)}</strong></td>{showDue && <td>{dateText(row.dueDate)}</td>}<td><Status value={row.status} /></td></tr>})}</tbody></table>{!rows.length && <Empty>No student accounts match these filters.</Empty>}</PaginatedTable>
+}
+function ReceiptTable({ rows, students, onView }) { return <PaginatedTable><table className="acct-table"><thead><tr><th>Receipt</th><th>Student</th><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th /></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><strong>{row.id}</strong></td><td>{students.find(student => student.id === row.studentId)?.name || row.studentId}<small>{row.studentId}</small></td><td>{dateText(row.date)}</td><td>{row.method}</td><td>{row.reference}</td><td><strong>{money(row.amount)}</strong></td><td><Status value={row.status} /></td><td><button className="acct-icon-button" aria-label={`View ${row.id}`} onClick={() => onView(row)}><Printer size={15} /></button></td></tr>)}</tbody></table>{!rows.length && <Empty>No receipts match this search.</Empty>}</PaginatedTable> }
+function ExpenseTable({ rows, onStatus }) { return <PaginatedTable><table className="acct-table"><thead><tr><th>Voucher</th><th>Payee</th><th>Category</th><th>Due date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><strong>{row.id}</strong><small>{row.reference}</small></td><td>{row.payee}</td><td>{row.category}</td><td>{dateText(row.dueDate)}</td><td><strong>{money(row.amount)}</strong></td><td><Status value={row.status} /></td><td>{row.status === 'Pending approval' ? <div className="acct-inline-actions"><button onClick={() => onStatus('expenses', row.id, 'Approved')}>Approve</button><button className="acct-danger-link" onClick={() => onStatus('expenses', row.id, 'Declined')}>Decline</button></div> : row.status === 'Approved' ? <button className="acct-inline-button" onClick={() => onStatus('expenses', row.id, 'Paid')}>Mark paid</button> : <span className="acct-muted">—</span>}</td></tr>)}</tbody></table>{!rows.length && <Empty>No expense vouchers match this search.</Empty>}</PaginatedTable> }
+function PayrollPaymentsTable({ rows, onStatus, onDetails, onPayslip }) {
+  return <PaginatedTable className="acct-table-wrap acct-payroll-payment-wrap"><table className="acct-table"><thead><tr><th>Employee</th><th>Employee ID</th><th>Payroll month</th><th>Gross salary</th><th>Deductions</th><th>Net salary</th><th>Payment status</th><th>Payment date</th><th>Action</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><strong>{row.employee}</strong></td><td>{row.employeeId}</td><td>{row.month}</td><td>{money(row.gross)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.net)}</strong></td><td><Status value={row.status} /></td><td>{dateText(row.paymentDate)}</td><td><div className="acct-payroll-payment-actions"><button type="button" onClick={() => onDetails(row)}>View Details</button><button type="button" onClick={() => onPayslip(row)}>View Payslip</button>{row.status === 'Approved' ? <button type="button" onClick={() => onStatus(row, 'Paid')}>Mark paid</button> : ['Pending review', 'Pending', 'Locally recorded', 'On Hold'].includes(row.status) ? <button type="button" onClick={() => onStatus(row, 'Approved')}>{row.status === 'On Hold' ? 'Release' : 'Approve'}</button> : null}</div></td></tr>)}</tbody></table>{!rows.length && <Empty>No payroll records match this search.</Empty>}</PaginatedTable>
+}
+function Ledger({ student, receipts }) {
+  const activity = [{ id: `assessment-${student.id}`, kind: 'assessment', term: student.term, amount: student.billed }, ...receipts.map(receipt => ({ ...receipt, kind: 'payment' }))]
+  return <div className="acct-ledger"><div className="acct-ledger__identity"><span className="acct-avatar acct-avatar--large">{initials(student.name)}</span><div><h3>{student.name}</h3><p>{student.id} · {student.program} · {student.year}</p></div><span className="acct-status acct-status--good">{student.status}</span></div><div className="acct-metrics acct-metrics--three"><Metric label="Assessed" value={money(student.billed)} icon={FileText} /><Metric label="Payments" value={money(student.paid)} icon={CheckCircle2} tone="blue" /><Metric label="Balance due" value={money(Math.max(0, student.billed - student.paid))} icon={Clock3} tone="amber" /></div><h3 className="acct-subheading">Account activity</h3><PaginatedItems items={activity} itemKey={item => item.id} recordLabel="activities" renderItem={item => item.kind === 'assessment' ? <div className="acct-ledger-entry" key={item.id}><span><CalendarDays size={17} /></span><div><strong>Academic year assessment · {item.term}</strong><small>Annual tuition and institutional fees</small></div><b>{money(item.amount)}</b></div> : <div className="acct-ledger-entry" key={item.id}><span><ArrowDownToLine size={17} /></span><div><strong>Payment recorded · {item.method}</strong><small>{dateText(item.date)} · {item.id}</small></div><b className="acct-positive">- {money(item.amount)}</b></div>} /></div>
+}
+function AuditList({ entries }) { return <PaginatedItems items={entries} itemKey={entry => entry.id} recordLabel="activities" className="acct-audit-list" renderItem={entry => <article key={entry.id}><span className="acct-audit-dot"><Check size={14} /></span><div><strong>{entry.action}</strong><small>{entry.detail}</small></div><time>{new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(entry.date))}</time></article>} /> }
 
