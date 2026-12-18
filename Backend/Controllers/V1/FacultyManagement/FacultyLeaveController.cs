@@ -109,9 +109,12 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
                     WHERE e.policy_id=p.policy_id AND e.leave_type_id=@LeaveTypeId) LIMIT 1",
                 new {request.PolicyId,request.FacultyId,request.LeaveTypeId,FromDate=request.FromDate.Date,ToDate=request.ToDate.Date});
             if(policy is null) return BadRequest(new {success=false,message="No active policy covers this faculty's college, employee type, department/branch, leave type and full requested date range."});
+            var appliedOn = self
+                ? (await EmployeeLocalTime.Now(HttpContext, c, faculty.Value)).Date
+                : (request.AppliedOn ?? DateTime.UtcNow).Date;
             var code=$"FL-{request.FromDate.Year}-{DateTime.UtcNow:MMddHHmmssfff}";
             const string sql=@"INSERT INTO faculty_leave_requests(request_code,faculty_id,policy_id,leave_type_id,from_date,to_date,days,applied_on,reason,status,created_at,created_by) VALUES(@Code,@FacultyId,@PolicyId,@LeaveTypeId,@FromDate,@ToDate,@Days,@AppliedOn,@Reason,'Pending',UTC_TIMESTAMP(),@CreatedBy); SELECT LAST_INSERT_ID();";
-            var id=await c.ExecuteScalarAsync<long>(sql,new {Code=code,request.FacultyId,request.PolicyId,request.LeaveTypeId,FromDate=request.FromDate.Date,ToDate=request.ToDate.Date,Days=days,AppliedOn=(request.AppliedOn??DateTime.UtcNow).Date,request.Reason,CreatedBy=CurrentUserId()});
+            var id=await c.ExecuteScalarAsync<long>(sql,new {Code=code,request.FacultyId,request.PolicyId,request.LeaveTypeId,FromDate=request.FromDate.Date,ToDate=request.ToDate.Date,Days=days,AppliedOn=appliedOn,request.Reason,CreatedBy=CurrentUserId()});
             return CreatedAtAction(nameof(GetRequest),new {id},new {success=true,message="Leave request created successfully.",data=new {id,requestId=code}});
         }
         catch(MySqlException ex){return DbError(ex);}
@@ -240,12 +243,13 @@ LEFT JOIN faculty_leave_policies p ON p.status='Active' AND p.from_date<=COALESC
 LEFT JOIN faculty_leave_policy_entitlements e ON e.policy_id=p.policy_id
 LEFT JOIN faculty_leave_types t ON t.leave_type_id=e.leave_type_id AND (t.college_id IS NULL OR t.college_id=f.college_id)
 LEFT JOIN faculty_leave_requests r ON r.faculty_id=f.faculty_id AND r.policy_id=p.policy_id AND r.leave_type_id=t.leave_type_id
-WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR COALESCE((SELECT ep.user_id FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id),f.user_id)=@ownUser) AND f.deleted_at IS NULL AND (e.leave_type_id IS NULL OR t.leave_type_id IS NOT NULL) AND (@facultyId IS NULL OR f.faculty_id=@facultyId) AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name=(CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
+WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR COALESCE((SELECT ep.user_id FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id),f.user_id)=@ownUser) AND f.deleted_at IS NULL AND (@selfOnly=0 OR (f.status=1 AND t.status='Active' AND e.leave_type_id IS NOT NULL))
+AND (e.leave_type_id IS NULL OR t.leave_type_id IS NOT NULL) AND (@facultyId IS NULL OR f.faculty_id=@facultyId) AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name=(CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
 AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci=(CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
 AND ((CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR f.faculty_name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%'))
 GROUP BY f.faculty_id,f.faculty_code,f.faculty_name,f.designation,d.department_name,employeeCategory,p.policy_id,p.name,p.to_date,t.leave_type_id,t.name,t.code,t.pay_category,e.entitlement
 ORDER BY f.faculty_name,t.name;";
-        return await Query(sql,new{facultyId,department=Null(department),facultyType=Null(facultyType),search=Null(search),asOf=asOf?.Date},"Leave balances retrieved successfully.",self:self);
+        return await Query(sql,new{facultyId,department=Null(department),facultyType=Null(facultyType),search=Null(search),asOf=asOf?.Date,selfOnly=self},"Leave balances retrieved successfully.",self:self,useCollegeDate:self && !asOf.HasValue);
     }
 
     [HttpGet("types")]
@@ -820,13 +824,15 @@ ORDER BY p.from_date, p.name, p.policy_id;";
         return (await connection.QueryAsync<PolicyEntitlementView>(sql,new {collegeId,policyId},transaction)).ToList();
     }
 
-    private async Task<IActionResult> Query(string sql,object args,string message,bool includePolicyEntitlements=false,bool self=false)
+    private async Task<IActionResult> Query(string sql,object args,string message,bool includePolicyEntitlements=false,bool self=false,bool useCollegeDate=false)
     {
         try
         {
             await using var c=Connection(); await c.OpenAsync();
             var collegeScope=CollegeDataScope.Resolve(HttpContext);
             var parameters=new DynamicParameters(args);
+            if (useCollegeDate && collegeScope.HasValue)
+                parameters.Add("asOf", (await EmployeeLocalTime.Now(HttpContext, c, collegeScope.Value)).Date);
             parameters.Add("collegeScope",collegeScope);
             parameters.Add("ownUser", !self && CanManageLeaves() ? (long?)null : CollegeDataScope.Actor(HttpContext));
             var rows=(await c.QueryAsync(sql,parameters)).ToList();

@@ -167,7 +167,7 @@ function PayslipDetails({ row, onClose, collegeName, collegeLogo }) {
   </div>
 }
 
-export default function StaffPayroll({ employee }) {
+export default function StaffPayroll({ employee, releasedOnly = false }) {
   const { collegeName, collegeLogo } = useStaffCollegeInfo()
   const [selectedYear, setSelectedYear] = useState(currentYear)
   const [selectedMonth, setSelectedMonth] = useState('all')
@@ -187,13 +187,15 @@ export default function StaffPayroll({ employee }) {
     setErrorsByYear(previous => ({ ...previous, [year]: '' }))
     try {
       const summary = await facultyPayrollApi.getMySummary({ year })
-      const records = Array.isArray(summary?.payslips) ? summary.payslips : []
+      if (!Array.isArray(summary?.payslips)) throw new Error('Payroll response is incomplete. Refresh to try again.')
+      const records = summary.payslips
       const unique = [...new Map(records.map(row => [String(row.payrollId ?? row.id), row])).values()]
         .sort((left, right) => String(right.payrollMonth || '').localeCompare(String(left.payrollMonth || '')))
       setRecordsByYear(previous => ({ ...previous, [year]: unique }))
       if (year === currentYear) setSummaryData(summary)
       setErrorsByYear(previous => ({ ...previous, [year]: '' }))
     } catch (error) {
+      if (year === currentYear) setSummaryData(null)
       setRecordsByYear(previous => ({ ...previous, [year]: [] }))
       setErrorsByYear(previous => ({ ...previous, [year]: errorText(error) }))
     } finally {
@@ -229,7 +231,9 @@ export default function StaffPayroll({ employee }) {
     setDetailError('')
     setDetailLoading(true)
     try {
-      const detail = await facultyPayrollApi.getById(row.payrollId ?? row.id)
+      const detail = releasedOnly || row.releaseEligible
+        ? await facultyPayrollApi.getMyPayslip(row.payrollId ?? row.id)
+        : row
       setSelectedPayslip(detail)
     } catch (error) {
       setDetailError(errorText(error))
@@ -254,26 +258,27 @@ export default function StaffPayroll({ employee }) {
       <div className="sp-payroll-heading__actions"><button type="button" className="sp-payroll-button sp-payroll-button--secondary" onClick={refresh} disabled={Boolean(loadingYears[selectedYear])}><RefreshCw size={15} /> Refresh</button></div>
     </header>
 
+    {currentYearError ? <p role="status">Payroll summary unavailable. Refresh to try again.</p> :
     <section className="sp-payroll-summary" aria-label="Payroll summary">
       <SummaryCard icon={Wallet} label="Current Month Salary" value={formatMoney(currentMonthRecord?.netSalary)} note={currentMonthRecord ? `Net pay · ${formatMonth(currentMonthRecord.payrollMonth)}` : 'No released payslip for this month'} loading={Boolean(loadingYears[currentYear])} />
       <SummaryCard icon={Banknote} label="Last Paid Salary" value={formatMoney(lastPaidRecord?.netSalary)} note={lastPaidRecord ? `Net pay · ${formatMonth(lastPaidRecord.payrollMonth)}` : `No paid payslip returned for ${currentYear}`} loading={Boolean(loadingYears[currentYear])} />
-      <SummaryCard icon={FileText} label="Payment Status" value={currentMonthRecord?.status || 'No payment record'} note="Status from your Admin payroll record" loading={Boolean(loadingYears[currentYear])} />
-      <SummaryCard icon={CalendarClock} label="Next Expected Salary Date" value={summaryData?.nextExpectedSalaryDate ? formatDate(summaryData.nextExpectedSalaryDate) : currentMonthRecord?.scheduledPayday ? formatDate(currentMonthRecord.scheduledPayday) : 'Not available'} note={summaryData?.nextExpectedSalaryDate ? 'Scheduled by payroll' : currentMonthRecord?.scheduledPayday ? 'Scheduled by payroll' : 'Not provided by payroll API'} loading={Boolean(loadingYears[currentYear])} />
-    </section>
+      <SummaryCard icon={FileText} label="Payment Status" value={summaryData?.paymentStatus || currentMonthRecord?.status || 'No payment record'} note="Status from your Admin payroll record" loading={Boolean(loadingYears[currentYear])} />
+      <SummaryCard icon={CalendarClock} label="Next Expected Salary Date" value={summaryData?.nextExpectedSalaryDate ? formatDate(summaryData.nextExpectedSalaryDate) : !releasedOnly && currentMonthRecord?.scheduledPayday ? formatDate(currentMonthRecord.scheduledPayday) : 'Not available'} note={summaryData?.nextExpectedSalaryDate ? 'Scheduled by payroll' : !releasedOnly && currentMonthRecord?.scheduledPayday ? 'Scheduled by payroll' : 'Not provided by payroll API'} loading={Boolean(loadingYears[currentYear])} />
+    </section>}
 
     <section className="sp-payroll-panel" aria-labelledby="sp-payslips-title">
       <header className="sp-payroll-panel__heading"><div><h2 id="sp-payslips-title">My Payroll &amp; Payslips</h2><p>Salary records and released payment statements.</p></div>
         <div className="sp-payroll-filters"><label>Month<select value={selectedMonth} onChange={event => setSelectedMonth(event.target.value)}><option value="all">All months</option>{monthNames.map((month, index) => <option value={String(index + 1).padStart(2, '0')} key={month}>{month}</option>)}</select></label>
           <label>Year<select value={selectedYear} onChange={event => setSelectedYear(Number(event.target.value))}>{years.map(year => <option key={year} value={year}>{year}</option>)}</select></label></div>
       </header>
-      <p className="sp-payroll-integration-note">Admin-created payroll records appear here with their current status. A PDF payslip is available after payroll is paid and released.</p>
+      <p className="sp-payroll-integration-note">{releasedOnly ? 'Only released payslips for your employee account are shown.' : 'Admin-created payroll records appear here with their current status. A PDF payslip is available after payroll is paid and released.'}</p>
       {errorsByYear[selectedYear] && <div className={`sp-payroll-alert${selectedRows.length ? ' sp-payroll-alert--warning' : ''}`} role={selectedRows.length ? 'status' : 'alert'}><CircleAlert size={16} />{errorsByYear[selectedYear]}</div>}
       {detailError && <div className="sp-payroll-alert" role="alert"><CircleAlert size={16} />Payslip details could not be opened: {detailError}</div>}
       {downloadError && <div className="sp-payroll-alert" role="alert"><CircleAlert size={16} />PDF could not be downloaded: {downloadError}</div>}
       {loadingYears[selectedYear] && <div className="sp-payroll-state" role="status"><span className="sp-payroll-spinner" />Loading your payslips…</div>}
       {!loadingYears[selectedYear] && !errorsByYear[selectedYear] && !selectedRows.length && <div className="sp-payroll-state"><FileText size={22} /><strong>No payroll records available</strong><span>No salary records were returned for {selectedYear}. Ask your administrator to confirm the salary record is assigned to your staff account.</span></div>}
       {!loadingYears[selectedYear] && selectedRows.length > 0 && <div className="sp-payroll-table-wrap"><table className="sp-payroll-table"><thead><tr><th>Month and year</th><th>Gross salary</th><th>Total deductions</th><th>Net salary</th><th>Payment status</th><th>Payment date</th><th>Actions</th></tr></thead><tbody>
-        {pageRows.map(row => <tr key={row.payrollId ?? row.id}><td><strong>{formatMonth(row.payrollMonth)}</strong></td><td>{formatMoney(row.grossSalary)}</td><td>{formatMoney(row.deductions)}</td><td><strong>{formatMoney(row.netSalary)}</strong></td><td><span className="sp-payroll-status">{display(row.status)}</span></td><td>{formatDate(row.paidAt || row.scheduledPayday)}</td><td><div className="sp-payroll-row-actions"><button type="button" onClick={() => openDetails(row)} disabled={detailLoading} title="View payroll details">View Details</button><button type="button" onClick={() => download(row)} disabled={!row.releaseEligible} title={row.releaseEligible ? 'Download payslip PDF' : 'Payslip available after payment and release'} aria-label={`Download payslip PDF for ${formatMonth(row.payrollMonth)}`}><ArrowDownToLine size={14} /></button></div></td></tr>)}
+        {pageRows.map(row => <tr key={row.payrollId ?? row.id}><td><strong>{formatMonth(row.payrollMonth)}</strong></td><td>{formatMoney(row.grossSalary)}</td><td>{formatMoney(row.deductions)}</td><td><strong>{formatMoney(row.netSalary)}</strong></td><td><span className="sp-payroll-status">{display(row.status)}</span></td><td>{formatDate(row.paidAt || row.scheduledPayday)}</td><td><div className="sp-payroll-row-actions"><button type="button" onClick={() => openDetails(row)} disabled={detailLoading} title="View payroll details">{releasedOnly ? 'View Payslip' : 'View Details'}</button><button type="button" onClick={() => download(row)} disabled={!row.releaseEligible} title={row.releaseEligible ? 'Download payslip PDF' : 'Payslip available after payment and release'} aria-label={`Download payslip PDF for ${formatMonth(row.payrollMonth)}`}><ArrowDownToLine size={14} /></button></div></td></tr>)}
       </tbody></table>{visibleRows.length === 0 ? <div className="sp-payroll-filter-empty">No payslips for {monthNames[Number(selectedMonth) - 1]} {selectedYear}.</div> : <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={visibleRows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel="payslips" />}</div>}
     </section>
 

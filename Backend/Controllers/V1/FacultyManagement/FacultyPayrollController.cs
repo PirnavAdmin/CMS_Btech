@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using BTech.Services;
+using BTech.Middleware;
 using BTech.DTOs.FacultyPayroll;
 using ClosedXML.Excel;
 using Dapper;
@@ -18,13 +19,33 @@ public sealed class FacultyPayrollController : ControllerBase
     private MySqlConnection Db()=>new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
     private bool Admin()=>new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x));
     private long? College(long? id=null)=>CollegeDataScope.Resolve(HttpContext,id);
-    private long? Own()=>Admin()?null:CollegeDataScope.Actor(HttpContext);
+    private bool Accountant() => HttpContext.Items[StaffWorkspace.AuthorizedItem] is StaffWorkspace.Authorization
+        { Module: "faculty_payroll" } scope && scope.CollegeId == College() && scope.UserId == CollegeDataScope.Actor(HttpContext);
+    private bool CanManage() => Admin() || Accountant();
+    private long? Own()=>CanManage()?null:CollegeDataScope.Actor(HttpContext);
     private static DateTime Month(string? month)=>DateTime.TryParseExact(month??DateTime.UtcNow.ToString("yyyy-MM"),"yyyy-MM",CultureInfo.InvariantCulture,DateTimeStyles.None,out var d)?d.Date:throw new ArgumentException("month must be yyyy-MM.");
-    private async Task<List<dynamic>> Read(string? month,string view,long? id=null,bool allowAllMonths=false)
+    private async Task<List<dynamic>> Read(string? month,string view,long? id=null,bool allowAllMonths=false, bool personal=false)
     {
         await using var c=Db();await c.OpenAsync();
         DateTime? pMonth = id.HasValue || allowAllMonths ? null : Month(month);
-        return (await c.QueryAsync("sp_payroll_read",new {p_college=College(),p_own_user=Own(),p_month=pMonth,p_id=id,p_view=view},commandType:CommandType.StoredProcedure)).ToList();
+        var college = personal ? CollegeDataScope.Resolve(HttpContext, required: true) : College();
+        var owner = personal ? CollegeDataScope.Actor(HttpContext) : Own();
+        var rows = (await c.QueryAsync(new CommandDefinition("sp_payroll_read",
+            new { p_college = college, p_own_user = owner, p_month = pMonth, p_id = id, p_view = view },
+            commandType: CommandType.StoredProcedure, cancellationToken: HttpContext.RequestAborted))).ToList();
+        if (!personal && Accountant() && !Admin()) MaskPayrollIdentifiers(rows);
+        return rows;
+    }
+
+    private static void MaskPayrollIdentifiers(IEnumerable<dynamic> rows)
+    {
+        foreach (IDictionary<string, object> row in rows)
+        {
+            if (row.TryGetValue("bankAccountNo", out var value) && value is string account)
+                row["bankAccountNo"] = account.Length > 4 ? "****" + account[^4..] : "****";
+            row.Remove("panNumber");
+            row.Remove("uanNumber");
+        }
     }
     private async Task<IActionResult> List(string? month,string view,string message,int? year=null,bool all=false)
     {
@@ -60,16 +81,39 @@ public sealed class FacultyPayrollController : ControllerBase
     }
     [HttpGet("salary-records")] public Task<IActionResult> SalaryRecords([FromQuery]string? month,[FromQuery]int? year,[FromQuery]bool all=false)=>List(month,"SALARY","Salary records retrieved successfully.",year,all);
     [HttpGet("payslips")] public Task<IActionResult> Payslips([FromQuery]string? month,[FromQuery]int? year,[FromQuery]bool all=false)=>List(month,"PAYSLIPS","Payslips retrieved successfully.",year,all);
+    [HttpGet("my-payslips/{payrollId:long}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> MyPayslip(long payrollId)
+    {
+        if (payrollId <= 0) return BadRequest(new { success = false, message = "Invalid payroll ID." });
+        try
+        {
+            // Management rights must never broaden this personal lookup.
+            var row = (await Read(null, "PAYSLIPS", payrollId, personal: true)).SingleOrDefault();
+            return row is null
+                ? NotFound(new { success = false, message = "Payslip not found." })
+                : Ok(new { success = true, message = "Payslip retrieved successfully.", data = row });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
     [HttpGet("my-summary")]
     public async Task<IActionResult> MySummary([FromQuery]string? month,[FromQuery]int? year)
     {
         try
         {
             var actorId = CollegeDataScope.Actor(HttpContext);
-            var collegeId = College();
+            var collegeId = CollegeDataScope.Resolve(HttpContext, required: true);
+            if (year is < 1 or > 9999)
+                return BadRequest(new { success = false, message = "Invalid payroll year." });
             await using var c = Db(); await c.OpenAsync();
+            // Staff self-service can show processing status. Accountant summaries only expose released payslips.
+            var releasedOnly = HttpContext.Items[StaffWorkspace.AccountantSelfService] is true;
             var allPayslips = (await c.QueryAsync("sp_payroll_read",
-                new { p_college = collegeId, p_own_user = actorId, p_month = (DateTime?)null, p_id = (long?)null, p_view = "SELF" },
+                new { p_college = collegeId, p_own_user = actorId, p_month = (DateTime?)null, p_id = (long?)null, p_view = releasedOnly ? "PAYSLIPS" : "SELF" },
                 commandType: CommandType.StoredProcedure)).ToList();
 
             var nextScheduled = await c.QuerySingleOrDefaultAsync<DateTime?>(
@@ -84,7 +128,7 @@ public sealed class FacultyPayrollController : ControllerBase
 
             var latestPayslip = allPayslips.FirstOrDefault(r => string.Equals((string?)r.status, "Paid", StringComparison.OrdinalIgnoreCase));
             var latestAny = allPayslips.FirstOrDefault();
-            if (!nextScheduled.HasValue && latestPayslip is not null && DateTime.TryParse((string?)latestPayslip.scheduledPayday, CultureInfo.InvariantCulture, DateTimeStyles.None, out var lastPayday))
+            if (!releasedOnly && !nextScheduled.HasValue && latestPayslip is not null && DateTime.TryParse((string?)latestPayslip.scheduledPayday, CultureInfo.InvariantCulture, DateTimeStyles.None, out var lastPayday))
             {
                 var nextMonth = lastPayday.AddMonths(1);
                 nextScheduled = new DateTime(nextMonth.Year, nextMonth.Month, Math.Min(lastPayday.Day, DateTime.DaysInMonth(nextMonth.Year, nextMonth.Month)));
@@ -122,6 +166,20 @@ public sealed class FacultyPayrollController : ControllerBase
         catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
         catch (MySqlException ex) { return Error(ex); }
     }
+    // Minimal active roster for salary entry without granting access to HR profiles.
+    [HttpGet("employees")]
+    public async Task<IActionResult> Employees(CancellationToken ct)
+    {
+        if (!CanManage()) return Forbid();
+        var college = CollegeDataScope.Resolve(HttpContext, required: true);
+        await using var db = Db();
+        var data = await db.QueryAsync(new CommandDefinition("""
+            SELECT faculty_id AS facultyId, faculty_code AS employeeId, faculty_name AS fullName, designation
+            FROM faculty WHERE college_id=@college AND status=1 AND deleted_at IS NULL
+            ORDER BY faculty_name,faculty_id
+            """, new { college }, cancellationToken: ct));
+        return Ok(new { success=true, data });
+    }
     [HttpGet("{payrollId:long}")]
     public async Task<IActionResult> GetById(long payrollId)
     {
@@ -148,11 +206,13 @@ public sealed class FacultyPayrollController : ControllerBase
     [HttpPut("{payrollId:long}/salary")] public Task<IActionResult> UpdateSalary(long payrollId,[FromBody]PayrollSalaryRequest request)=>Save(payrollId,request);
     private async Task<IActionResult> Save(long? id,PayrollSalaryRequest request)
     {
-        if(!Admin())return Forbid();
+        if(!CanManage())return Forbid();
         try
         {
             var m=Month(request.PayrollMonth);
-            if(request.FacultyId<=0||request.PayDate.Date<m||request.Deductions>request.GrossSalary||request.GrossSalary<0||request.Deductions<0)
+            if(id is <= 0 || (id.HasValue && request.RevisionNo is not > 0) ||
+                decimal.Round(request.GrossSalary,2)!=request.GrossSalary || decimal.Round(request.Deductions,2)!=request.Deductions ||
+                request.FacultyId<=0||request.PayDate.Date<m||request.Deductions>request.GrossSalary||request.GrossSalary<0||request.Deductions<0)
                 return BadRequest(new{success=false,message="Valid faculty, payday and amounts are required."});
             var college=College(request.CollegeId);if(college is null)return BadRequest(new{success=false,message="Select a college."});
             await using var c=Db();await c.OpenAsync();
@@ -206,14 +266,16 @@ public sealed class FacultyPayrollController : ControllerBase
     [HttpPut("{payrollId:long}/hold")]
     public async Task<IActionResult> Hold(long payrollId,[FromBody]FacultyPayrollHoldRequest request)
     {
-        if(!Admin())return Forbid();
+        if(!CanManage())return Forbid();
         if(string.IsNullOrWhiteSpace(request.Reason))return BadRequest(new{success=false,message="Hold reason required."});
+        if(request.RevisionNo.HasValue || Accountant())
+            return await Change(payrollId,"HOLD",request.RevisionNo ?? 0,request.Reason.Trim(),null);
         try{var row=(await Read(null,"DETAIL",payrollId)).FirstOrDefault();return row is null?NotFound(new{success=false,message="Payroll not found."}):await Change(payrollId,"HOLD",Convert.ToInt32(row.revisionNo),request.Reason,null);}
         catch(MySqlException ex){return Error(ex);}
     }
     private async Task<IActionResult> Change(long id,string action,int revision,string? reason,string? reference)
     {
-        if(!Admin())return Forbid();
+        if(!CanManage())return Forbid();
         if(id<=0||revision<=0||action=="PAY"&&string.IsNullOrWhiteSpace(reference))return BadRequest(new{success=false,message="Valid payroll ID, revision and payment reference required."});
         try
         {
@@ -223,8 +285,8 @@ public sealed class FacultyPayrollController : ControllerBase
             var row=(await Read(null,"DETAIL",id)).First();
             if (action == "PAY")
             {
-                await SendPayslipEmailAsync(row);
-                await PublishPayslipNotificationAsync(row, college.Value, CollegeDataScope.Actor(HttpContext));
+                if (await PublishPayslipNotificationAsync(row, college.Value, CollegeDataScope.Actor(HttpContext)))
+                    await SendPayslipEmailAsync(row);
             }
             _log.LogInformation("Payroll {Action} id={PayrollId} college={CollegeId} correlation={CorrelationId}",action,id,college,HttpContext.TraceIdentifier);
             return Ok(new{success=true,message="Payroll status updated successfully.",data=row});
@@ -232,18 +294,28 @@ public sealed class FacultyPayrollController : ControllerBase
         catch(MySqlException ex){return Error(ex);}
     }
 
-    private async Task PublishPayslipNotificationAsync(dynamic row, long college, long? actor)
+    private async Task<bool> PublishPayslipNotificationAsync(dynamic row, long college, long? actor)
     {
-        var facultyId = Convert.ToInt64(row.facultyId ?? row.FacultyId ?? 0);
-        if (facultyId <= 0) return;
+        long facultyId = Convert.ToInt64(row.facultyId ?? row.FacultyId ?? 0);
+        long payrollId = Convert.ToInt64(row.payrollId ?? row.PayrollId ?? 0);
+        if (facultyId <= 0 || payrollId <= 0) return false;
         await using var c = Db(); await c.OpenAsync();
-        await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+        // PAY is idempotent. Serialize notification creation for retries after its commit.
+        await using var tx = await c.BeginTransactionAsync();
+        var args = new { CollegeId = college, FacultyId = facultyId, PayrollId = payrollId, Actor = actor };
+        await c.QuerySingleAsync<long>(@"SELECT p.payroll_id FROM faculty_payroll p
+            JOIN faculty f ON f.faculty_id=p.faculty_id
+            WHERE p.payroll_id=@PayrollId AND f.faculty_id=@FacultyId AND f.college_id=@CollegeId
+            AND p.status='Paid' FOR UPDATE", args, tx);
+        var inserted = await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
             (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
-            VALUES(@CollegeId,@FacultyId,'payslips','Payslip published',
+            SELECT @CollegeId,@FacultyId,'payslips','Payslip published',
             'Your payslip is now available in the Faculty Payroll portal.',
-            '/faculty-portal/payslips','payslip',@PayrollId,@Actor)", new {
-                CollegeId = college, FacultyId = facultyId, PayrollId = Convert.ToInt64(row.payrollId ?? row.PayrollId ?? 0), Actor = actor
-            });
+            '/faculty-portal/payslips','payslip',@PayrollId,@Actor
+            WHERE NOT EXISTS (SELECT 1 FROM faculty_module_notifications WHERE college_id=@CollegeId
+              AND faculty_id=@FacultyId AND module_key='payslips' AND entity_type='payslip' AND entity_id=@PayrollId)", args, tx);
+        await tx.CommitAsync();
+        return inserted == 1;
     }
 
     private async Task SendPayslipEmailAsync(dynamic row)
@@ -437,10 +509,12 @@ public sealed class FacultyPayrollController : ControllerBase
                   FROM faculty f
                   JOIN departments d ON d.department_id = f.department_id
                   LEFT JOIN payroll_salary_assignments a ON a.college_id = f.college_id AND a.faculty_id = f.faculty_id
-                  LEFT JOIN payroll_salary_structures s ON s.structure_id = a.structure_id
+                  LEFT JOIN payroll_salary_structures s ON s.structure_id = a.structure_id AND s.college_id = a.college_id
                   WHERE f.college_id = @CollegeId AND f.deleted_at IS NULL AND f.status = 1
                   ORDER BY CASE WHEN a.assignment_id IS NULL THEN 1 ELSE 0 END, f.faculty_name ASC",
                 new { CollegeId = college });
+            if (HttpContext.Items[StaffWorkspace.AccountantSelfService] is true && !Admin())
+                MaskPayrollIdentifiers(rows);
             return Ok(new { success = true, message = "Salary assignments retrieved successfully.", data = rows });
         }
         catch (MySqlException ex) { return Error(ex); }

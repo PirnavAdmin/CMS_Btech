@@ -59,6 +59,8 @@ builder.Services.AddScoped<SemesterRequestDiagnosticsFilter>();
 builder.Services.AddScoped<ApiErrorSanitizationFilter>();
 builder.Services.AddScoped<ForeignRecordScopeFilter>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<BTech.Repositories.Implementations.AccountingRepository>();
+builder.Services.AddScoped<BTech.Services.Fees.AccountingService>();
 
 builder.Services.AddScoped<IFacultyDocumentService, FacultyDocumentService>();
 builder.Services.AddScoped<IFacultyService, FacultyService>();

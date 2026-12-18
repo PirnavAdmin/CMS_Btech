@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import AccountantWorkspace from './AccountantWorkspace.jsx'
+import AccountantWorkspace from './AccountantPreview.jsx'
 
 vi.mock('./StaffPortalLayout.jsx', () => ({ useStaffFinanceMode: () => 'staff' }))
 
@@ -14,7 +14,7 @@ test('Staff Accounts exposes the requested workflow tabs and searchable employee
   renderStaffAccounts()
   const tabs = screen.getByRole('navigation', { name: 'Staff Accounts workflow' })
   expect(within(tabs).getAllByRole('button').map(button => button.textContent.trim())).toEqual([
-    'Staff Accounts', 'Payroll', 'Payslips', 'Salary Structure', 'Advances & Reimbursements', 'Payroll Register', 'Tax & Salary Deductions',
+    'Staff Accounts', 'Staff Bank Details', 'Payroll', 'Payslips', 'Salary Structure', 'Advances & Reimbursements', 'Payroll Register', 'Tax & Salary Deductions',
   ])
   for (const heading of ['Employee Name', 'Employee ID', 'Department', 'Designation', 'Gross Salary', 'Deductions', 'Net Salary', 'Employment Status']) {
     expect(screen.getByRole('columnheader', { name: heading })).toBeTruthy()

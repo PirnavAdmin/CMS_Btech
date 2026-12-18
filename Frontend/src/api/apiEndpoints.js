@@ -176,6 +176,8 @@ export const API_ENDPOINTS = Object.freeze({
     list: endpoint('/api/v1/fee-assignments/concessions'),
   }),
   feeFinance: Object.freeze({
+    requestAudit: endpoint('/api/v1/fee-finance/request-audit'),
+    documents: endpoint('/api/v1/fee-finance/document-references'),
     vendors: endpoint('/api/v1/fee-finance/vendors'),
     vendor: id => endpoint(`/api/v1/fee-finance/vendors/${encodeURIComponent(id)}`),
     expenseRequests: endpoint('/api/v1/fee-finance/expense-requests'),
@@ -255,11 +257,13 @@ export const API_ENDPOINTS = Object.freeze({
     selfCancel: endpoint('/api/v1/faculty-leave/self/cancel'),
   }),
   facultyPayroll: Object.freeze({
+    audit: endpoint('/api/v1/faculty-payroll/audit'),
     list: endpoint('/api/v1/faculty-payroll'),
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
     payslips: endpoint('/api/v1/faculty-payroll/payslips'),
     mySummary: endpoint('/api/v1/faculty-payroll/my-summary'),
+    myPayslip: id => endpoint('/api/v1/faculty-payroll/my-payslips/' + id),
     process: id => endpoint('/api/v1/faculty-payroll/' + id + '/process'),
     confirmPayment: id => endpoint('/api/v1/faculty-payroll/' + id + '/confirm-payment'),
     hold: id => endpoint('/api/v1/faculty-payroll/' + id + '/hold'),
@@ -855,7 +859,7 @@ export async function login({ identifier, password, rememberMe = false }) {
     })
   } catch {
     notifyApiUnavailable()
-    throw new AuthRequestError('We’re having trouble signing you in right now. Please try again shortly.')
+    throw new AuthRequestError('Weâ€™re having trouble signing you in right now. Please try again shortly.')
   }
   const body = await readBody(response)
   authResponseDiagnostic('login response', response, body)
@@ -865,11 +869,11 @@ export async function login({ identifier, password, rememberMe = false }) {
       ? 'The email, mobile number, or password is incorrect.'
       : response.status === 429
         ? 'Too many sign-in attempts. Please wait a moment and try again.'
-        : 'We couldn’t sign you in right now. Please try again.'
+        : 'We couldnâ€™t sign you in right now. Please try again.'
     throw new AuthRequestError(message, response.status || 400)
   }
   const data = body?.data
-  if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldn’t complete sign in. Please try again.')
+  if (!data?.accessToken || !data?.refreshToken) throw new AuthRequestError('We couldnâ€™t complete sign in. Please try again.')
 
   const session = normalizeLoginSession(body)
   const claims = decodeAccessClaims(session.accessToken)
@@ -917,7 +921,7 @@ const profileCompletion = response => [response?.data?.profileCompleted, respons
 export const profileApi = {
   getProfile: async () => {
     const response = await request(API_ENDPOINTS.profile.get)
-    if (!response?.data) throw new Error('We couldn’t load your profile right now. Please try again.')
+    if (!response?.data) throw new Error('We couldnâ€™t load your profile right now. Please try again.')
     const profile = normalizeProfile(response.data)
     if (profile.profileImagePath) {
       try { const key = studentPhotoCacheKey(); if (key) localStorage.setItem(key, profile.profileImagePath) }
@@ -1915,6 +1919,7 @@ async function allFinancialPages(load, params, idKey) {
   }
 }
 export const feeCollectionApi = {
+  studentLedger: async id => listData(await request(endpoint(`/api/v1/fee-students/${requiredId(id, 'Student ID')}/ledger`))),
   dashboard: async params => {
     const data = financialData(await request(withQuery(endpoint('/api/v1/fee-collection/dashboard'), params)), ['totalAssigned', 'totalConcession', 'totalPayable', 'totalCollected', 'totalPending', 'totalOverdue', 'totalFineAssessed', 'totalFineCollected', 'totalFinePending', 'studentsWithPending', 'studentsOverdue', 'paymentsCount', 'receiptsCount'], ['collectionTrend', 'byCategory', 'byPaymentMode'])
     for (const [key, amounts] of [['collectionTrend', ['amount', 'paymentCount']], ['byCategory', ['assigned', 'collected', 'pending']], ['byPaymentMode', ['amount', 'paymentCount']]]) {
@@ -1952,7 +1957,48 @@ export const feeConcessionApi = {
     return data
   },
 }
+// Reuse the signed-in request pipeline and its college and session checks.
+const bookUrl = path => endpoint(`/api/v1/fee-accounting/${path}`)
+export const accountingApi = {
+  workflows: async () => financialData(await request(bookUrl('workflows')), [], ['items','files','events']),
+  draft: async body => financialData(await jsonRequest(bookUrl('workflows'),'POST',body),['id','revision']),
+  change: async body => financialData(await jsonRequest(bookUrl('workflows'),'PUT',body),['id','revision']),
+  upload: async body => financialData(await jsonRequest(bookUrl('files'),'POST',body),['id']),
+  file: async id => financialData(await request(bookUrl('files/' + requiredId(id,'File ID'))),['workflowId']),
+  register: async (name, page = 1, pageSize = 25) =>
+    financialPage(await request(withQuery(bookUrl(name), { page, pageSize })), ['id', 'version', 'createdBy']),
+  options: async name => {
+    const rows = []
+    const seen = new Set()
+    for (let page = 1; ; page++) {
+      const result = await accountingApi.register(name, page, 100)
+      for (const row of result.items) {
+        if (seen.has(row.id)) throw new Error('Register changed. Refresh to load the latest options.')
+        seen.add(row.id)
+        rows.push(row)
+      }
+      if (page >= result.totalPages) return rows
+    }
+  },
+  submit: async (name, body) => financialData(await jsonRequest(bookUrl(name), 'POST', body), ['id', 'version']),
+  decide: async (id, body) => financialData(await jsonRequest(bookUrl(`records/${requiredId(id, 'Record ID')}/decision`), 'PUT', body), ['id', 'version']),
+  history: async id => listData(await request(bookUrl(`records/${requiredId(id, 'Record ID')}/history`))),
+  lines: async id => listData(await request(bookUrl(`journals/${requiredId(id, 'Journal ID')}/lines`))),
+  report: async (name, periodId, page = 1, accountId) => {
+    const ledger = name === 'general-ledger'
+    const params = { periodId: requiredId(periodId, 'Period ID'), ...(ledger ? { page, pageSize: 25, accountId: accountId || undefined } : {}) }
+    const result = await request(withQuery(bookUrl(`reports/${name}`), params))
+    if (ledger) return financialPage(result, ['journalId', 'accountId', 'debit', 'credit'])
+    const data = financialData(result, ['periodId'])
+    if (String(data.periodId) !== String(periodId) || typeof data.hasPostings !== 'boolean' || !Array.isArray(data.statement?.rows))
+      throw new Error('The accounting report is incomplete or for a different period.')
+    return data
+  },
+}
+
 export const feeFinanceApi = {
+  requestAudit: async params => financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.requestAudit, params)), ['eventId', 'actorId']),
+  documents: async params => financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.documents, params)), ['eventId', 'actorId']),
   vendorList: async params => {
     const data = financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.vendors, params)), [
       'vendorId', 'collegeId', 'createdBy',
@@ -2037,6 +2083,15 @@ export const feeFinanceApi = {
   },
 }
 export const feeRefundApi = {
+  limit: async id => {
+    const data = financialData(await request(endpoint(`/api/v1/fee-refunds/payments/${requiredId(id, 'Payment ID')}/request-limit`)),
+      ['paymentId','originalPaymentAmount','openRequestedAmount','remainingRequestAmount'])
+    const cents = n => Math.round(n * 100)
+    if (String(data.paymentId) !== String(id) || data.originalPaymentAmount <= 0 || data.openRequestedAmount < 0 ||
+        cents(data.remainingRequestAmount) !== Math.max(0, cents(data.originalPaymentAmount) - cents(data.openRequestedAmount)))
+      throw new Error('Inconsistent refund request limit. Refresh the payment.')
+    return data
+  },
   list: async params => financialPage(await request(withQuery(endpoint('/api/v1/fee-refunds'), params)), [
     'refundRequestId', 'collegeId', 'paymentId', 'studentId', 'originalPaymentAmount', 'requestedAmount', 'createdBy',
   ]),
@@ -2357,15 +2412,20 @@ export const facultyLeaveApi = {
   cancelSelf: async leaveRequestId => jsonRequest(API_ENDPOINTS.facultyLeave.selfCancel, 'PUT', { leaveRequestId: Number(leaveRequestId) }),
 }
 export const facultyPayrollApi = {
+  audit: async params => financialPage(await request(withQuery(API_ENDPOINTS.facultyPayroll.audit, params)), ['eventId', 'actorId', 'revisionNo']),
+  employees: async () => listData(await request(endpoint('/api/v1/faculty-payroll/employees'))),
+  updateSalary: async (id, data) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/salary', 'PUT', data)),
+  process: async (id, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/process', 'POST', { revisionNo }),
   getAll: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.list, params), requestOptions)),
   getById: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')))),
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
   getPayslips: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.payslips, params))),
+  getMyPayslip: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.myPayslip(requiredId(id, 'Payroll ID')))),
   getMySummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.mySummary, params))),
   approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
   confirmPayment: async (id, revisionNo, paymentReference) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPayment(requiredId(id, 'Payroll ID')), 'POST', { revisionNo, paymentReference })),
-  hold: async (id, reason) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason }),
+  hold: async (id, reason, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason, revisionNo }),
   releaseHold: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.releaseHold(requiredId(id, 'Payroll ID')), 'PUT', { revisionNo })),
   sendEmail: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.sendEmail(requiredId(id, 'Payroll ID')), 'POST', {}),
   downloadPdf: async id => blobRequest(API_ENDPOINTS.facultyPayroll.payslipPdf(requiredId(id, 'Payroll ID'))),
@@ -2388,7 +2448,7 @@ export const facultyPayrollApi = {
   createAdvance: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.advances, 'POST', data)),
   approveAdvance: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.approveAdvance(requiredId(id, 'Advance ID')), 'PATCH', {}),
   getSummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.summary, params))),
-  export: async params => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params)),
+  export: async (params, options) => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params), options),
 }
 
 export const facultyMasterApi = {

@@ -272,7 +272,9 @@ export const AcademicProvider = ({ children }) => {
   }, [loadHierarchy])
 
   useEffect(() => {
-    if (!selectedCollegeId || !getAccessToken()) {
+    // Both campus directory endpoints are administrative. Wait for live access.
+    if (!selectedCollegeId || !getAccessToken() ||
+        (collegeAuthorization?.isCollegeAdmin !== true && collegeAuthorization?.isSuperAdmin !== true)) {
       setCampusDirectory(null)
       setSelectedCampusId('')
       return undefined
@@ -306,7 +308,7 @@ export const AcademicProvider = ({ children }) => {
         }
       })
     return () => { active = false }
-  }, [selectedCollegeId, collegeAuthorization?.isSuperAdmin])
+  }, [selectedCollegeId, collegeAuthorization?.isCollegeAdmin, collegeAuthorization?.isSuperAdmin])
 
   const scopeRecords = useMemo(() => {
     const hierarchy = { departments, courses, branches, semesters, sections }

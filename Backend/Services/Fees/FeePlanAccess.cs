@@ -10,7 +10,7 @@ namespace BTech.Services.Fees;
 public sealed class FeePlanAccess(IHttpContextAccessor accessor)
 {
     public async Task<long> AuthorizeAsync(DbConnection connection, long collegeId, string module, string action,
-        bool approval = false, DbTransaction? transaction = null)
+        bool approval = false, DbTransaction? transaction = null, bool approveSubmittedPlan = false)
     {
         FeePlanRules.Require(collegeId > 0, "A positive collegeId is required.");
         var context = accessor.HttpContext;
@@ -32,6 +32,11 @@ public sealed class FeePlanAccess(IHttpContextAccessor accessor)
             ? scoped : account!.CollegeId;
         FeePlanRules.Require(effectiveCollege == collegeId, "Cross-college fee plan access is not permitted.", 403);
         FeePlanRules.Require(!roles.Contains("STUDENT"), "Student accounts cannot manage admission fee plans.", 403);
+        // The middleware authorizes only the submitted-plan approval endpoint.
+        // Publication, archive and return-to-draft retain the original role checks.
+        if ((!approval || approveSubmittedPlan) && module == "fees" && roles.Contains("NON_TEACHING") &&
+            StaffWorkspace.Authorized(context, module, action, collegeId))
+            return userId;
         if (approval)
             FeePlanRules.Require(roles.Overlaps(new[] { "COLLEGE_ADMIN", "PRINCIPAL" }),
                 "Approval, publication and archive require an active College Admin, Principal or Super Admin role.", 403);

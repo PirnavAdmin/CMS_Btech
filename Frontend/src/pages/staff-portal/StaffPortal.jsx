@@ -1,6 +1,9 @@
 import { Navigate, useParams } from 'react-router-dom'
 import { FiInfo } from 'react-icons/fi'
 import { isLibrarian } from '../../auth/auth.js'
+import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
+import { isPortalPreview } from '../../auth/portalPreview.js'
+import { accountantRights } from './accountantPermissions.js'
 import StaffPortalLayout, { STAFF_NAVIGATION } from './StaffPortalLayout.jsx'
 import AccountantWorkspace from './AccountantWorkspace.jsx'
 import AccountantAttendanceHub from './AccountantAttendanceHub.jsx'
@@ -81,17 +84,38 @@ function DesignationWorkspace({ title, identity, screen }) {
 
 export default function StaffPortal() {
   const { screen = 'dashboard' } = useParams()
+  const { access, status, collegeId } = useScreenAccess()
   if (isLibrarian()) return <LibrarianPortal basePath="/staff-portal" />
   const identity = getStaffEmployeeIdentity()
+  if (status === 'loading') return <main role="status">Loading your workspace…</main>
+  // Older access snapshots omit staffDesignation. In that contract require both
+  // live assignments and the Accountant designation returned at login. An explicit
+  // null or different assignment on newer servers must never use the fallback.
+  const legacyCollector = access && !Object.hasOwn(access, 'staffDesignation') &&
+    access.roleCodes?.includes('NON_TEACHING') && access.roleCodes.includes('ACCOUNTANT_FEE_COLLECTOR') &&
+    /^accountant$/i.test(identity.designation)
+  const assignedDesignation = legacyCollector ? 'Accountant' : access?.staffDesignation
+  if (assignedDesignation) {
+    identity.designation = assignedDesignation
+    identity.assignedRole = assignedDesignation
+    identity.roleDisplayName = assignedDesignation
+  }
+  // A local profile, a navigation label and a supplemental role are not assignments.
+  if (isAccountantStaff(identity) && !/^accountant$/i.test(assignedDesignation || '')) {
+    return <main role="alert">Accountant assignment could not be verified. Check your college and staff assignment.</main>
+  }
   const navigation = getStaffPortalNavigation(identity)
   const isAccountant = isAccountantStaff(identity)
   const isLabRole = isLabStaff(identity)
+  if (isAccountant && ['profile','my-profile'].includes(screen)) return <Navigate to="/my-profile" replace />
 
   // Keep old staff URLs working while routing Lab Staff attendance and leave together.
   const accountantScreenAliases = {
     'fee-collection': 'student-accounts', 'pending-fees': 'student-accounts', 'payment-receipts': 'student-accounts',
     'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts',
     scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'staff-accounts', budgets: 'expenses',
+    'staff-bank-details': 'staff-accounts', payables: 'expenses', 'payroll-payments': 'expenses',
+    'payment-history': 'expenses', 'expense-categories': 'expenses', approvals: 'expenses',
     payslips: 'staff-accounts', 'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts',
     'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', payroll: 'staff-accounts',
     vendors: 'expenses', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
@@ -127,6 +151,7 @@ export default function StaffPortal() {
 
   return (
     <StaffPortalLayout
+      assignedDesignation={assignedDesignation}
       currentScreen={currentNav.key}
       title={currentNav.label}
       subtitle={currentNav.desc}
@@ -134,7 +159,8 @@ export default function StaffPortal() {
     >
       {currentNav.key === 'dashboard' && !isLabRole && !isAccountant && <StaffDashboard />}
       {isAccountant && ['dashboard', 'my-profile', 'student-accounts', 'staff-accounts', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports'].includes(currentNav.key) && <AccountantWorkspace screen={screen} employee={identity} />}
-      {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub employee={identity} />}
+      {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub
+        rights={accountantRights(access, status, collegeId, isPortalPreview())} />}
       {currentNav.key === 'my-profile' && !isAccountant && <StaffProfile />}
       {currentNav.key === 'my-attendance' && <StaffAttendance />}
       {currentNav.key === 'leave' && <StaffLeave />}
@@ -144,7 +170,7 @@ export default function StaffPortal() {
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
       {currentNav.key === 'documents' && !isAccountant && <StaffDocuments />}
-      {currentNav.key === 'my-payroll' && <StaffPayroll employee={identity} />}
+      {currentNav.key === 'my-payroll' && <StaffPayroll employee={identity} releasedOnly={isAccountant} />}
       {currentNav.key === 'system-management' && <SystemAdministration identity={identity} />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations
         key={`${currentNav.key}:${screen}`}

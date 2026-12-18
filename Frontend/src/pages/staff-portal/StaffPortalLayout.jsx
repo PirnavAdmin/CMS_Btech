@@ -46,7 +46,7 @@ export const STAFF_NAVIGATION = [
   { key: 'fee-structures', label: 'Fee Structures', path: '/staff-portal/fee-structures', icon: FiLayers, tone: 'teal', desc: 'Review sample program fee plans and installments.' },
   { key: 'scholarships', label: 'Scholarships & Concessions', path: '/staff-portal/scholarships', icon: FiAward, tone: 'teal', desc: 'Track sample scholarship and concession decisions.' },
   { key: 'expenses', label: 'Expenses & Payables', path: '/staff-portal/expenses', icon: FiCreditCard, tone: 'teal', desc: 'Track local sample expense vouchers and payable status.' },
-  { key: 'payroll', label: 'Payroll Register', path: '/staff-portal/payroll', icon: FiDollarSign, tone: 'teal', desc: 'Review illustrative monthly salary, deductions and disbursement status.' },
+  { key: 'payroll', label: 'Payroll Register', path: '/staff-portal/payroll', icon: FiDollarSign, tone: 'teal', desc: 'Review monthly salary, deductions and disbursement status.' },
   { key: 'budgets', label: 'Budgets & Funds', path: '/staff-portal/budgets', icon: FiDollarSign, tone: 'teal', desc: 'Review sample annual allocations and utilization.' },
   { key: 'funds-grants', label: 'Grants & Project Funds', path: '/staff-portal/funds-grants', icon: FiDollarSign, tone: 'teal', desc: 'Maintain grant-wise balances, advances, interest and utilization certificate deadlines.' },
   { key: 'cashbook', label: 'Cash Book & Deposits', path: '/staff-portal/cashbook', icon: FiBookOpen, tone: 'teal', desc: 'Review daily cash and bank book entries and fixed deposit maturities.' },
@@ -78,8 +78,8 @@ const accountantSidebarIcons = {
   'staff-claims': BriefcaseBusiness,
 }
 const accountantSidebarOrder = [
-  'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'cashbook',
-  'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
+  'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'funds-grants', 'cashbook', 'reconciliation',
+  'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave', 'my-payroll',
 ]
 const accountantStudentScreens = new Set([
   'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
@@ -102,7 +102,7 @@ const labSidebarImageIcons = {
   'safety-inspection': labSafetyInspectionIcon,
   'laboratory-operations': labSafetyInspectionIcon,
 }
-const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
+const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims', 'staff-bank-details', 'salary-structure', 'payslips', 'payroll-register', 'tax-salary-deductions'])
 
 export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION[0], group: 'Main menu', iconEmoji: '\u{1F4CA}' },
@@ -118,12 +118,12 @@ export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts', iconEmoji: '\u{1F4E3}', group: 'Resources' },
 ]
 
-export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
+export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, assignedDesignation }) {
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
   const authStorage = getAuthStorage()
-  const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
+  const sidebarDesignation = assignedDesignation || authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
-  const roleDisplayName = getUserRoleDisplayName()
+  const roleDisplayName = assignedDesignation || getUserRoleDisplayName()
   const accountantWorkspace = /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
   const location = useLocation()
   const navigate = useNavigate()

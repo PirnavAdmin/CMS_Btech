@@ -77,3 +77,34 @@ test('view shows employee and salary details; download and print use the PDF pri
   fireEvent.click(screen.getByRole('button', { name: 'Print Payslip' }))
   expect(printSingleRecord).toHaveBeenCalledTimes(1)
 })
+
+test('uses the college day for the punch card and limits history to the selected month', async () => {
+  accountantApi.attendanceSelf.mockResolvedValue({
+    today: '2026-01-01T00:00:00', canPunchToday: true, employee: { facultyId: 44 },
+    records: [
+      { attendanceDate: '2026-01-01', status: 'PRESENT', checkIn: '2026-01-01T09:15:00' },
+      { attendanceDate: '2025-12-31', status: 'LATE' },
+    ],
+  })
+  render(<AccountantAttendanceHub rights={{ checkIn: true, checkOut: true }} />)
+  expect(await screen.findByText('Today \u2014 Present')).toBeTruthy()
+  expect(screen.getByLabelText('Attendance month').value).toBe('2026-01')
+  expect(screen.getByRole('button', { name: 'Check in' }).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Check out' }).disabled).toBe(false)
+  fireEvent.change(screen.getByLabelText('Attendance month'), { target: { value: '2025-12' } })
+  expect(await screen.findByText('LATE')).toBeTruthy()
+  expect(screen.queryByText('PRESENT')).toBeNull()
+  expect(screen.getByText('Today \u2014 Present')).toBeTruthy()
+})
+
+test('distinguishes no attendance from a failed employee lookup', async () => {
+  renderHub()
+  expect(await screen.findByText('Today \u2014 No attendance record')).toBeTruthy()
+  cleanup()
+  accountantApi.attendanceSelf.mockRejectedValue(new Error('Employee mapping missing'))
+  accountantApi.leaveBalances.mockResolvedValue([{ policyId: 'P1', leaveTypeId: 'AL' }])
+  renderHub()
+  expect(await screen.findByText('Today \u2014 Attendance unavailable')).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: 'Leave' }))
+  expect(screen.getByRole('button', { name: 'Apply for leave' }).disabled).toBe(true)
+})

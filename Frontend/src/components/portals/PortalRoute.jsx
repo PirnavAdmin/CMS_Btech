@@ -12,7 +12,6 @@ export default function PortalRoute({ roles, permissionCheckedByChild = false })
   const role = getUserRole()
   const staffStorage = getAuthStorage()
   const accountantIdentity = role === 'staff' && /accountant|accounts/i.test(`${getUserRoleDisplayName()} ${staffStorage?.getItem('btech-user-designation') || ''} ${staffStorage?.getItem('btech-user-assigned-role') || ''}`)
-  const accountantWorkspace = accountantIdentity && location.pathname.startsWith('/staff-portal/')
   const needsDesignationLookup = ['faculty', 'staff'].includes(role) && !isLibrarian() && !accountantIdentity && staffStorage?.getItem('btech-designation-checked') !== 'true'
   const [designationLookup, setDesignationLookup] = useState(() => needsDesignationLookup ? 'loading' : 'done')
   useEffect(() => {
@@ -33,7 +32,7 @@ export default function PortalRoute({ roles, permissionCheckedByChild = false })
     authDiagnostic('portal role denied', { role, allowedRoles: roles })
     return <Navigate to="/unauthorized" replace />
   }
-  return permissionCheckedByChild || accountantWorkspace ? <Outlet /> : <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>
+  return permissionCheckedByChild ? <Outlet /> : <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>
 }
 export function RoleDashboard() {
   const role = getUserRole()

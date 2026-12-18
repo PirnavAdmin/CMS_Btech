@@ -16,7 +16,7 @@ describe('designation and department portal scoping', () => {
     expect(lab).not.toContain('leave')
     expect(keysFor('Lab Incharge')).toContain('attendance-leave')
     expect(lab).toContain('my-laboratories')
-    expect(keysFor('Accountant')).toEqual(['dashboard', 'my-profile', 'student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'])
+    expect(keysFor('Accountant')).toEqual(['dashboard', 'my-profile', 'my-payroll', 'student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'])
     expect(keysFor('Accountant')).not.toContain('procurement')
     expect(keysFor('Accountant')).not.toContain('my-laboratories')
     expect(keysFor('System Administrator')).toContain('network-monitoring')
@@ -36,7 +36,7 @@ describe('designation and department portal scoping', () => {
       permissions: [{ moduleKey: 'lab_operations', canView: true }],
     })
     expect(navigation.map(item => item.key)).toEqual([
-      'dashboard', 'duty-roster', 'my-laboratories', 'lab-timetable', 'equipment-inventory',
+      'dashboard', 'duty-roster', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory',
       'maintenance-requests', 'stock-management', 'laboratory-operations',
     ])
     expect(getStaffPortalNavigation({ designation: 'Non-Teaching Staff', assignedRole: 'LAB_ASSISTANT' })
@@ -52,7 +52,7 @@ describe('designation and department portal scoping', () => {
 
   it('honors assigned module permissions and employee-specific department data', () => {
     const permitted = getStaffPortalNavigation({ designation: 'Lab Assistant', permissions: ['dashboard', 'my-attendance'] }).map(item => item.key)
-    expect(permitted).toEqual(['dashboard', 'attendance-leave'])
+    expect(permitted).toEqual(['dashboard', 'attendance-leave', 'my-payroll'])
 
     const cse = { employeeId: 'CSE-01', departmentId: '11', department: 'CSE' }
     const ece = { employeeId: 'ECE-01', departmentId: '12', department: 'ECE' }
