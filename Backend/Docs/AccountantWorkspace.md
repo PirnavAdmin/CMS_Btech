@@ -13,7 +13,7 @@ Use employee self-service access. The employee must be linked by faculty.user_id
 | GET /faculty-payroll/my-summary | year (1–9999), month (yyyy-MM or all). A specific month takes precedence | currentMonthSalary, lastPaidSalary, paymentStatus, nextExpectedSalaryDate, payslips[]. Only the list is filtered. No scheduled date yields null. |
 | GET /faculty-payroll/my-payslips/{payrollId} | Path ID only | 200 released payroll row. Unknown, unreleased and other employees' records return 404. |
 
-In StaffPayroll.jsx keep getMySummary({ year }). For View Payslip use the new personal detail path instead of the management getById helper. The returned row includes payrollId, facultyId, collegeId, employeeId, fullName, designation, department, payrollMonth, grossSalary, deductions, netSalary, status, scheduledPayday, paidAt, paymentReference and revisionNo. Generate the PDF locally from released data. Disable sample fallback for production. Keep AccountantPayroll.jsx on the administrative routes below. The separate My staff account panel uses GET /faculty-payroll/salary-records?month=yyyy-MM with payroll view access. This read uses the employee scope for the Accountant.
+In StaffPayroll.jsx keep getMySummary({ year }). View Payslip uses getMyPayslip on the employee-only detail path. The returned row includes payrollId, facultyId, collegeId, employeeId, fullName, designation, department, payrollMonth, grossSalary, deductions, netSalary, status, scheduledPayday, paidAt, paymentReference and revisionNo. Generate the PDF locally from released data. Disable sample fallback for production. Keep AccountantPayroll.jsx on the administrative routes below. The separate My staff account panel uses GET /faculty-payroll/salary-records?month=yyyy-MM with payroll view access. This read uses the employee scope for the Accountant.
 
 ## Dashboard, Student Accounts, Cash Book and fee MIS
 
@@ -118,7 +118,7 @@ Use the employee's own faculty profile. Attendance actions use faculty_attendanc
 
 ## Accounting foundation for team review
 
-The following 22 operations use `/api/v1/fee-accounting` as their base. They have independent data and do not post existing fee, refund, payroll, expense, deposit or bank records automatically. No existing records are backfilled. Review the conventions below before enabling writes. Reports cover the journals entered here and cannot establish the completeness of the institution's accounts.
+The 22 ledger operations and five workflow operations use `/api/v1/fee-accounting` as their base. Only explicitly approved workflow postings and journals enter the ledger. No existing records are backfilled. Review the conventions below before enabling writes. Reports cover the journals entered here and cannot establish the completeness of the institution's accounts.
 
 ### Deployment and authorization
 
@@ -126,16 +126,73 @@ The versioned scripts, in execution order, are
 
 1. `Backend/Database/Migrations/AccountantLedger/20261218_01_AccountingTables.sql`
 2. `Backend/Database/Migrations/AccountantLedger/20261218_02_AccountingProcedures.sql`
+3. `Backend/Database/Migrations/AccountantLedger/20261218_03_FinanceWorkflows.sql`
 
-MySQL 8.0.16+ with InnoDB and enforced CHECK constraints is required. Verify the target has colleges (including currency_code) and users with signed BIGINT primary keys, and the existing workspace authorization tables. Check for conflicting acct_* objects and routine names before deployment. The first script uses CREATE TABLE IF NOT EXISTS, so an incompatible pre-existing table requires separate review. The second replaces only sp_acct_check_journal and sp_acct_balances. Both use SQL SECURITY INVOKER. The runner needs DDL and routine privileges. The API needs EXECUTE plus the relevant table access. DDL can commit independently. Back up, test on a disposable clone and verify both scripts before enabling users.
+MySQL 8.0.16+ with InnoDB and enforced CHECK constraints is required. Verify the target has colleges (including currency_code) and users with signed BIGINT primary keys, and the existing workspace authorization tables. Check for conflicting acct_* objects and routine names before deployment. The first script uses CREATE TABLE IF NOT EXISTS, so an incompatible pre-existing table requires separate review. The second replaces only sp_acct_check_journal and sp_acct_balances. Both use SQL SECURITY INVOKER. The runner needs DDL and routine privileges. The API needs EXECUTE plus the relevant table access. DDL can commit independently. Back up, test on a disposable clone and verify all three scripts before enabling users.
 
-**Run only after deployment approval.** From Backend, use this single command for both scripts. The directory contains only these migrations. Verify that remains true before running.
+**Single college.** Run from the repository root with .NET 8, PowerShell and the local development connection settings. Confirm the master catalog maps the selected ID to the expected tenant. Stop your local API before rebuilding if it locks the output. The wrapper stages only the three files directly under Database/Migrations because the CLI rejects subdirectories. It refuses overwrites and cleans up its unchanged copies. Run one deployment at a time.
 
-```powershell
-dotnet run -- --sync-tenant-schemas --scripts="Database/Migrations/AccountantLedger"
-```
+~~~powershell
+$college = [long](Read-Host 'Target college ID')
+dotnet build Backend/BTech.csproj
+if ($LASTEXITCODE) { throw 'Build failed' }
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Backend/Database/DeployAccountant.ps1 -CollegeId $college
+~~~
 
-MultiTenancyCliRunner passes one file or directory to SyncAllActiveTenantsAsync. This command targets **all active tenants** in the configured catalog. It has no college filter or dry-run mode. The runner sorts files by name, tracks the filename and checksum in tenant_schema_history and can skip identical applied scripts. Confirm the catalog, path, outcomes and history for each tenant. A missing path can resolve to zero files. Do not run the entire Migrations directory. No sync is needed for the isolated AccountantApi tests.
+Check DryRun, Success, DatabaseName, all three filenames and checksums. Stop on conflicts or unexpected objects. Skip application when all three actions are ALREADY_APPLIED. After reviewing a pending plan, use the following command.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Backend/Database/DeployAccountant.ps1 -CollegeId $college -Apply
+~~~
+
+The wrapper invokes dotnet run --no-build from Backend with --deploy-tenant-schema, --college-id, three ordered --script arguments and, by default, --dry-run. Application runs the same plan without --dry-run. Inspect any partial DDL before retrying.
+
+**All active tenants only.** Use this separate alternative only after reviewing every catalog target and the directory contents. It has no college filter or dry run. It sorts files by name and tracks checksums per tenant. Never target the whole Migrations tree.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Backend/Database/DeployAccountant.ps1 -AllActive -Apply
+~~~
+
+The wrapper calls dotnet run --no-build -- --sync-tenant-schemas --scripts=<temporary-directory> with only the three checksum-verified scripts. Check each outcome. The all-tenant runner skips matching applied checksums but can rerun a filename with a different checksum. Stop and investigate any mismatch in master history before sync.
+
+**Verification.** Select the mapped tenant as the active MySQL database. Supply the college ID as @college. History lives in the master catalog. Querying it without qualification on a tenant can produce error 1146. Expect three matching APPLIED entries, thirteen tables and both procedures. Compare history with the following offline check. Both runners hash line endings. The wrapper recreates the original deployed endings in staged copies and rejects any changed SQL. Raw checkout hashes can differ with Git settings.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Backend/Database/DeployAccountant.ps1 -VerifyOnly
+~~~
+
+~~~sql
+SELECT DATABASE(), college_id, currency_code, timezone FROM colleges WHERE college_id=@college;
+SELECT database_name,script_name,status,checksum,applied_at,error_message
+FROM cms_btech_master.tenant_schema_history
+WHERE college_id=@college AND database_name=DATABASE()
+AND script_name IN ('20261218_01_AccountingTables.sql','20261218_02_AccountingProcedures.sql','20261218_03_FinanceWorkflows.sql')
+ORDER BY applied_at,script_name;
+SELECT table_name FROM information_schema.tables
+WHERE table_schema=DATABASE() AND LEFT(table_name,5)='acct_';
+SELECT routine_name FROM information_schema.routines
+WHERE routine_schema=DATABASE() AND routine_name IN ('sp_acct_balances','sp_acct_check_journal');
+SELECT user_id,can_submit,can_review FROM acct_access WHERE college_id=@college;
+SELECT kind,state,COUNT(*) FROM acct_records WHERE college_id=@college GROUP BY kind,state;
+~~~
+
+**Onboarding warning.** UserAccessSchema checks the database of the current connection. The catalog can lack even users and user_module_permissions. The R10 onboarding repair assumes existing users. Do not run Database/AdminManagement/User_Access_Invitation_Diagnostics_R10.sql on the catalog to silence this warning. Have the onboarding owner check connection routing and prerequisites in the identity database separately. The ledger scripts target tenant databases only.
+
+**Permissions and first use.** Confirm active permission_modules and NON_TEACHING role view grants for fees, faculty_payroll and faculty_attendance. StaffWorkspace derives endpoint actions from the live Accountant designation and user overrides. Respect explicit denials. Check faculty_leaves view/create/edit separately, a matching faculty.user_id, college timezone, leave types, active policy and entitlements. Existing fee, finance, payroll and employee schemas and procedures listed in this guide must already be installed. The ledger migrations do not provision those modules.
+
+For newly authorized users only, a DBA can set @college, @preparer and @reviewer to approved IDs in the mapped tenant session and run this insert after validating both assignments. It requires distinct users in that college and leaves duplicate grants for manual review.
+
+~~~sql
+INSERT INTO acct_access(college_id,user_id,can_submit,can_review)
+SELECT u.college_id,u.user_id,u.user_id=@preparer,u.user_id=@reviewer
+FROM users u JOIN users other ON other.college_id=u.college_id
+ AND other.user_id=IF(u.user_id=@preparer,@reviewer,@preparer)
+WHERE u.college_id=@college AND u.user_id IN (@preparer,@reviewer) AND @preparer<>@reviewer;
+~~~
+
+Restart with dotnet run --project Backend/BTech.csproj --launch-profile https and run npm.cmd run dev from Frontend after installing locked dependencies. Sign in again. Under Expenses / General ledger, submit Fiscal periods and Chart of accounts records. A separate reviewer opens each submitted record and approves it. Submit balanced Journals for review and select the period in reports. Cash book filters posted lines by approved cash account. Fee receipts remain separate. No deposit slips or bank matching are created.
+
+Optional Windows verification uses python Backend/Tests/AccountantApi/run.py with MySQL 8 binaries and .NET 8. Fixture.sql is private test data loaded by this harness only. Never import it into a developer tenant. From Frontend run npx.cmd vitest run accountant staffPortalConfig and npm.cmd run build.
 
 Each request requires a bearer JWT, X-College-Id matching the active tenant, an active NON_TEACHING Accountant workspace assignment and fees view. The module middleware applies user restrictions. An additional **acct_access** row for (college_id,user_id) is mandatory even for reads. There are no default grants or public grant APIs. Have the authorized database administrator provision named users through the team's reviewed access process. Removing the row revokes accounting access. Use separate people for preparation and review.
 
@@ -152,7 +209,7 @@ The first successful submission pins the currency from colleges.currency_code. A
 
 Each row lists two endpoints. GET requires Read and takes AccountingPage (page default 1, pageSize default 25, maximum 100). It returns a PagedResult of newest records first. POST requires Submit and returns HTTP 201 with data containing id, state SUBMITTED and version. Use the returned ID for review. The code must be unique within the college and register, including rejected records. Supply a stable external reference, reconcile by code on conflict and never retry with a fresh code blindly.
 
-All request bodies extend AccountingSubmission with code (1-64 characters, first alphanumeric, then alphanumeric or . _ / -) and description (required, at most 500). Dates use yyyy-MM-dd. Positive money fields allow up to 16 integer digits and two decimals. GET items include id, code, currencyCode, description, state, createdBy, createdAt, version and the register fields below.
+All request bodies extend AccountingSubmission with code (1-64 characters, first alphanumeric, then alphanumeric or . _ / -) and description (required, at most 500). Dates use yyyy-MM-dd. Positive money fields allow up to 16 integer digits and two decimals. The register and ledger page also expose access (userId, canSubmit and canReview) and currencyCode. The client combines these flags with the active workspace permissions. GET items include id, code, currencyCode, description, state, createdBy, createdAt, version and the register fields below.
 
 | Methods and paths | POST DTO and additional fields | Data source and rules |
 |---|---|---|
@@ -199,15 +256,38 @@ AccountBalance rows contain accountId, code, name, category, isCash, opening, de
 2. On a disposable tenant create and approve a fiscal period, cash asset, income and expense accounts, fund and budget. Load a submitted journal's lines before approving it. Check the journal is absent from the ledger until approval.
 3. Verify trial totals match, income and expenses reconcile to the period surplus, the balance sheet equation holds, and the cash flow reconciles to cash accounts. Verify a tagged expense changes utilization only when posted. Refresh on review, period change and college change.
 4. Check maturity validation, observation ownership, evidence history, review rejection, period lock and cross-college denials. Do not send real financial data during verification.
-5. Connect the existing placeholder screens to these endpoints. The frontend was inspected read-only. The isolated API suite uses the application's SQL batch executor, MySQL and short-lived test JWTs signed with an ephemeral key and real module authorization. It does not issue production JWTs or exercise the React UI.
+5. Open Expenses & Payables for Budgets & funds, General ledger and Trial balance. The ledger tabs include Journals, Chart of accounts and Fiscal periods. Open Cash Book for investments, Financial Statements for period reports, and Reports & Audit for observations and finance documents. Tax administration requires an approved effective-dated configuration. The isolated API suite uses the application's SQL batch executor, MySQL and short-lived test JWTs signed with an ephemeral key and real module authorization. It does not issue production JWTs or exercise the React UI.
+
+### Finance workflows
+
+Install all three migrations before restarting. The third adds acct_workflows, acct_workflow_events and acct_workflow_files in the tenant. The API needs SELECT and INSERT on all three plus UPDATE on acct_workflows. Existing journals and the journal validation procedure are reused. Verify the original request tables expense_requests and staff_finance_requests are present. Deployment does not create grants or seed business records.
+
+All routes below use /api/v1/fee-accounting. A code is unique per college and kind. Use stable external references for deposits, payments and statement lines to prevent reimport. The register returns all available rows for a college. Plan pagination before large imports.
+
+| Request | Purpose |
+|---|---|
+| GET /workflows | Read items, access, currency, file metadata and events |
+| POST /workflows | Create a draft with entry containing kind, code, description, date and register fields |
+| PUT /workflows | Send id, revision and action. SAVE includes entry. SUBMIT freezes a draft. REVIEW precedes APPROVE. REJECT is terminal. |
+| POST /files | Attach workflowId, filename and base64 content to an owned draft |
+| GET /files/{id} | Download an authorized file as JSON with base64 content. Downloads create audit events. |
+
+Preparers need fees create and edit plus can_submit. Reviewers need fees edit plus can_review. The creator cannot review or approve. Use a third authorized reviewer for payment, distinct from the request creator and settlement approver. Provision this additional person separately through the same reviewed acct_access process with can_submit=0 and can_review=1. No destructive edit or delete is exposed after submission. Refresh after a conflict.
+
+* Fixed assets support draft editing, cost, residual, category, location, department and custodian. Select STRAIGHT_LINE explicitly. Each approved charge uses the difference between consecutive cumulative amounts rounded to cents away from zero, over the configured number of equal periods. Choose the period, expense debit and noncash contra-asset credit. Skipped periods are not accrued automatically. Disposal blocks future charges and records the reference. Acquisition and disposal journals require independent manual accounting.
+* Tax configurations store classification, applicability, rate and dates. Transactions use entered amounts. Deadlines are sorted by date. Export approved rows as JSON. No legal calculation, deadline inference or electronic filing is enabled.
+* Register a cash-classified bank account. Deposit transfers from a distinct cash account. Statement import accepts up to 100 plain CSV lines without a header or quoted commas in the order reference,YYYY-MM-DD,IN or OUT,positive amount,description. Each line saves as a separate draft. Refresh after interruption. Match the approved statement line to one posted journal by ID, bank, direction and amount. Unmatch before reversing a matched deposit. Reverse posts a compensating transfer in an open period.
+* Submit an original expense or staff claim first. In Expense or Claim enter its numeric request ID and proposed settlement. Approval caps cumulative payments. Payment debits an expense and credits cash with an explicit flow classification. Payment records an external disbursement. The system has no bank transfer integration.
+* Grants link an approved fund to an allocation. Record releases before utilizing posted payments. Export approved grant and linked rows as a non-statutory JSON draft.
+* Open any owned workflow draft to attach a PDF up to 2 MiB. Use simple names ending in .pdf. The tenant database holds immutable file IDs, SHA-256 hashes and bytes outside the web root. File ID identifies each attachment version. The original request reference lists remain metadata only. Header and size checks do not scan for malware. Apply institutional scanning and retention requirements before production.
 
 ### Team decisions before production use
 
-* **GST/TDS and statutory compliance remain blocked.** No applicable approved tax configuration was found. Obtain registrations, transaction tax bases and classifications, effective-dated rates and exemptions, withholding thresholds, liability and remittance mappings, calendar, filing permissions, evidence and amendment rules from the responsible team. No tax API, rate, filing or speculative tax schema was added.
-* **Book controls.** Approve account codes, fiscal dates, opening-balance import and reconciliation, two-person review permissions, correction/reversal and year-end close policy. No automatic journals, opening balances, retained-earnings transfers or closed-period reopening. Enter only approved manual journals. No multi-currency or FX support.
+* **GST/TDS and statutory compliance remain blocked.** No applicable approved tax configuration was found. Obtain registrations, transaction tax bases and classifications, effective-dated rates and exemptions, withholding thresholds, liability and remittance mappings, calendar, filing permissions, evidence and amendment rules from the responsible team. Only administrative records and manual classifications are supported.
+* **Book controls.** Approve account codes, fiscal dates, opening-balance import and reconciliation, two-person review permissions, correction/reversal and year-end close policy. There is no opening balance import, retained earnings transfer or closed-period reopening. No multi-currency or FX support.
 * **Statements.** Review cash equivalents, classifications, recognition basis, valuation, depreciation, fund presentation, comparatives and official layouts. These are ledger-derived management views. Do not represent them as audited or statutory statements. Cash flow shows classified net changes, without automated bank reconciliation.
 * **Budgets.** Confirm funds, restrictions, cost centres, allocation amendments, carry-forward, commitments, mandatory tagging and overspend policy. Utilization is informational. No automatic rejection for exceeding allocation or untagged expenditure.
 * **Investments.** Confirm bank source, interest accrual method, tax treatment, maturity, redemption, renewals and posting rules. Approval records a contract only. Principal is the recorded principal, never a calculated current valuation.
 * **Audit.** Confirm engagement and severity model, reviewer independence beyond two distinct users, reassignment, reopening, escalation, retention and evidence storage. The current workflow records findings, action notes, ownership and closure history only.
 
-Existing expense, refund and staff request tables remain request tracking. They do not supply settlement, reimbursement, repayment, grant certificates or fixed asset accounting.
+Refunds and advances remain request tracking. Expense and claim settlement states are tracked separately from original requests.

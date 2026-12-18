@@ -14,6 +14,18 @@ public sealed class AccountingController(AccountingService service) : Controller
     private async Task<IActionResult> List(string register, AccountingPage page) =>
         Ok(new { success=true, data=await service.Register(register,page) });
 
+    [HttpGet("workflows")]
+    public async Task<IActionResult> Workflows() => Ok(new {success=true,data=await service.Workflows()});
+    [HttpPost("workflows")]
+    public async Task<IActionResult> Draft(WorkflowInput input) => Ok(new {success=true,data=await service.Change(input,true)});
+    [HttpPut("workflows")]
+    public async Task<IActionResult> Transition(WorkflowInput input) => Ok(new {success=true,data=await service.Change(input,false)});
+    [HttpPost("files"),RequestSizeLimit(3000000)]
+    public async Task<IActionResult> Upload(FinanceFile input) => Ok(new {success=true,data=await service.Upload(input)});
+    [HttpGet("files/{id:long}")]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> Download(long id) => Ok(new {success=true,data=await service.Download(id)});
+
     [HttpGet("periods")]
     public Task<IActionResult> Periods([FromQuery] AccountingPage page) => List("periods",page);
 

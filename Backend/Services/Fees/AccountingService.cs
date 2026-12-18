@@ -5,7 +5,7 @@ using Session = BTech.Repositories.Implementations.AccountingRepository.Session;
 
 namespace BTech.Services.Fees;
 
-public sealed class AccountingService(AccountingRepository repository, IHttpContextAccessor accessor)
+public sealed partial class AccountingService(AccountingRepository repository, IHttpContextAccessor accessor)
 {
     private Task<object> Run(string action, string permission, Func<Session,Task<object>> work)
     {
@@ -28,6 +28,27 @@ public sealed class AccountingService(AccountingRepository repository, IHttpCont
         Run("view","view",s=>s.Register(kind,page));
     public Task<object> History(long id) => Run("view","view",s=>s.History(id));
     public Task<object> Lines(long id) => Run("view","view",s=>s.Lines(id));
+
+    private static async Task WriteJournal(Session s,long id,JournalSubmission j)
+    {
+        Require(Date(j.EntryDate),"Invalid entry date.");
+        await OpenPeriod(s,j.PeriodId);
+        Require(j.Lines.All(l=>l != null && l.AccountId>0 && l.BudgetId is not <=0 &&
+            ((Money(l.Debit) && l.Credit==0) || (Money(l.Credit) && l.Debit==0)) &&
+            l.FlowClass!=""),"Each line requires a valid account and exactly one positive debit or credit.");
+        Require(j.Lines.Sum(l=>l.Debit)==j.Lines.Sum(l=>l.Credit) &&
+            j.Lines.Select(l=>l.AccountId).Distinct().Count()>1,"Balance debits and credits across at least two accounts.");
+        await s.Execute("""
+            INSERT INTO acct_journals(college_id,id,period_id,entry_date) VALUES(@college,@id,@PeriodId,@EntryDate)
+            """,new {id,j.PeriodId,j.EntryDate});
+        int lineNo=0;
+        foreach (var l in j.Lines)
+            await s.Execute("""
+                INSERT INTO acct_lines(college_id,journal_id,line_no,account_id,debit,credit,budget_id,flow_class)
+                VALUES(@college,@id,@number,@AccountId,@Debit,@Credit,@BudgetId,@FlowClass)
+                """,new {id,number=++lineNo,l.AccountId,l.Debit,l.Credit,l.BudgetId,l.FlowClass});
+        await s.Execute("CALL sp_acct_check_journal(@college,@id)",new {id});
+    }
 
     private static async Task OpenPeriod(Session s,long periodId)
     {
@@ -104,23 +125,7 @@ public sealed class AccountingService(AccountingRepository repository, IHttpCont
                     """,new {id,b.PeriodId,b.FundId,b.AccountId,b.Allocation});
                 break;
             case JournalSubmission j:
-                Require(Date(j.EntryDate),"Invalid entry date.");
-                await OpenPeriod(s,j.PeriodId);
-                Require(j.Lines.All(l=>l != null && l.AccountId>0 && l.BudgetId is not <=0 &&
-                    ((Money(l.Debit) && l.Credit==0) || (Money(l.Credit) && l.Debit==0)) &&
-                    l.FlowClass!=""),"Each line requires a valid account and exactly one positive debit or credit.");
-                Require(j.Lines.Sum(l=>l.Debit)==j.Lines.Sum(l=>l.Credit) &&
-                    j.Lines.Select(l=>l.AccountId).Distinct().Count()>1,"Balance debits and credits across at least two accounts.");
-                await s.Execute("""
-                    INSERT INTO acct_journals(college_id,id,period_id,entry_date) VALUES(@college,@id,@PeriodId,@EntryDate)
-                    """,new {id,j.PeriodId,j.EntryDate});
-                int lineNo=0;
-                foreach (var l in j.Lines)
-                    await s.Execute("""
-                        INSERT INTO acct_lines(college_id,journal_id,line_no,account_id,debit,credit,budget_id,flow_class)
-                        VALUES(@college,@id,@number,@AccountId,@Debit,@Credit,@BudgetId,@FlowClass)
-                        """,new {id,number=++lineNo,l.AccountId,l.Debit,l.Credit,l.BudgetId,l.FlowClass});
-                await s.Execute("CALL sp_acct_check_journal(@college,@id)",new {id});
+                await WriteJournal(s,id,j);
                 break;
         }
         return await s.RecordEvent(id,"SUBMITTED","SUBMIT",body.Description);

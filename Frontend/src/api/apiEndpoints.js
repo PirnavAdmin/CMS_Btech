@@ -263,6 +263,7 @@ export const API_ENDPOINTS = Object.freeze({
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
     payslips: endpoint('/api/v1/faculty-payroll/payslips'),
     mySummary: endpoint('/api/v1/faculty-payroll/my-summary'),
+    myPayslip: id => endpoint('/api/v1/faculty-payroll/my-payslips/' + id),
     process: id => endpoint('/api/v1/faculty-payroll/' + id + '/process'),
     confirmPayment: id => endpoint('/api/v1/faculty-payroll/' + id + '/confirm-payment'),
     hold: id => endpoint('/api/v1/faculty-payroll/' + id + '/hold'),
@@ -1934,6 +1935,45 @@ export const feeConcessionApi = {
     return data
   },
 }
+// Reuse the signed-in request pipeline and its college and session checks.
+const bookUrl = path => endpoint(`/api/v1/fee-accounting/${path}`)
+export const accountingApi = {
+  workflows: async () => financialData(await request(bookUrl('workflows')), [], ['items','files','events']),
+  draft: async body => financialData(await jsonRequest(bookUrl('workflows'),'POST',body),['id','revision']),
+  change: async body => financialData(await jsonRequest(bookUrl('workflows'),'PUT',body),['id','revision']),
+  upload: async body => financialData(await jsonRequest(bookUrl('files'),'POST',body),['id']),
+  file: async id => financialData(await request(bookUrl('files/' + requiredId(id,'File ID'))),['workflowId']),
+  register: async (name, page = 1, pageSize = 25) =>
+    financialPage(await request(withQuery(bookUrl(name), { page, pageSize })), ['id', 'version', 'createdBy']),
+  options: async name => {
+    const rows = []
+    const seen = new Set()
+    for (let page = 1; ; page++) {
+      const result = await accountingApi.register(name, page, 100)
+      for (const row of result.items) {
+        if (seen.has(row.id)) throw new Error('Register changed. Refresh to load the latest options.')
+        seen.add(row.id)
+        rows.push(row)
+      }
+      if (page >= result.totalPages) return rows
+    }
+  },
+  submit: async (name, body) => financialData(await jsonRequest(bookUrl(name), 'POST', body), ['id', 'version']),
+  decide: async (id, body) => financialData(await jsonRequest(bookUrl(`records/${requiredId(id, 'Record ID')}/decision`), 'PUT', body), ['id', 'version']),
+  history: async id => listData(await request(bookUrl(`records/${requiredId(id, 'Record ID')}/history`))),
+  lines: async id => listData(await request(bookUrl(`journals/${requiredId(id, 'Journal ID')}/lines`))),
+  report: async (name, periodId, page = 1, accountId) => {
+    const ledger = name === 'general-ledger'
+    const params = { periodId: requiredId(periodId, 'Period ID'), ...(ledger ? { page, pageSize: 25, accountId: accountId || undefined } : {}) }
+    const result = await request(withQuery(bookUrl(`reports/${name}`), params))
+    if (ledger) return financialPage(result, ['journalId', 'accountId', 'debit', 'credit'])
+    const data = financialData(result, ['periodId'])
+    if (String(data.periodId) !== String(periodId) || typeof data.hasPostings !== 'boolean' || !Array.isArray(data.statement?.rows))
+      throw new Error('The accounting report is incomplete or for a different period.')
+    return data
+  },
+}
+
 export const feeFinanceApi = {
   requestAudit: async params => financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.requestAudit, params)), ['eventId', 'actorId']),
   documents: async params => financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.documents, params)), ['eventId', 'actorId']),
@@ -2345,6 +2385,7 @@ export const facultyPayrollApi = {
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
   getPayslips: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.payslips, params))),
+  getMyPayslip: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.myPayslip(requiredId(id, 'Payroll ID')))),
   getMySummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.mySummary, params))),
   approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
   confirmPayment: async (id, revisionNo, paymentReference) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPayment(requiredId(id, 'Payroll ID')), 'POST', { revisionNo, paymentReference })),

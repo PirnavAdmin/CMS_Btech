@@ -47,6 +47,9 @@ internal static class AccountingCases
         var fiscal = new {code="P1",description="First",startsOn="2026-01-01",endsOn="2026-01-31"};
         identity(92);
         await Post("periods",fiscal,403);
+        var grants = (await Get("periods")).GetProperty("access");
+        if (grants.GetProperty("canSubmit").GetBoolean() || !grants.GetProperty("canReview").GetBoolean() ||
+            grants.GetProperty("userId").GetInt64()!=92) throw new Exception("Incorrect register permissions");
         identity(90);
         var pending = await Post("periods",fiscal);
         await db.ExecuteAsync("UPDATE acct_access SET can_review=0 WHERE user_id=92 AND college_id=118");
@@ -122,6 +125,8 @@ internal static class AccountingCases
         var flow = await Statement("cash-flow");
         Equal(flow,"closing",105);
         Equal(flow,"netChange",0);
+        var contra=await Approve("accounts",new {code="CONTRA",description="Contra",category="ASSET"});
+        await WorkflowCases.Run(api,db,identity,periodId,cash,bank2,expense,contra,fundId);
         await Get(Report("general-ledger")+"&accountId="+foreign,404);
         await db.ExecuteAsync("UPDATE colleges SET currency_code='USD' WHERE college_id=118");
         await Post("funds",new {code="BAD",description="Currency changed"},409);

@@ -20,16 +20,19 @@ public sealed class AccountingRepository(ITenantConnectionFactory connections)
                 await db.QuerySingleAsync<long>(new CommandDefinition(
                     "SELECT college_id FROM colleges WHERE college_id=@college FOR UPDATE",
                     new { college }, tx, cancellationToken:ct));
-            var allowed = await db.ExecuteScalarAsync<int>(new CommandDefinition("""
-                SELECT COUNT(*) FROM acct_access WHERE college_id=@college AND user_id=@actor
+            var allowed = await db.QuerySingleOrDefaultAsync<BookAccess>(new CommandDefinition("""
+                SELECT user_id AS UserId,can_submit AS CanSubmit,can_review AS CanReview FROM acct_access WHERE college_id=@college AND user_id=@actor
                 AND (@permission='view' OR (@permission='submit' AND can_submit=1)
                      OR (@permission='review' AND can_review=1))
                 """, new { college, actor, permission }, tx, cancellationToken:ct));
-            if (allowed != 1) throw new ContractException(403,"ACCOUNTING_ACCESS","Accounting grant required.");
+            if (allowed is null) throw new ContractException(403,"ACCOUNTING_ACCESS","Accounting grant required.");
             // Pin the book to the college currency on first submission. A settings
             // change cannot silently relabel posted history or mix currencies.
             var book = await db.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
                 "SELECT currency_code FROM acct_records WHERE college_id=@college ORDER BY id LIMIT 1",
+                new {college},tx,cancellationToken:ct));
+            book ??= await db.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
+                "SELECT currency_code FROM acct_workflows WHERE college_id=@college ORDER BY id LIMIT 1",
                 new {college},tx,cancellationToken:ct));
             if (permission != "view")
             {
@@ -41,9 +44,13 @@ public sealed class AccountingRepository(ITenantConnectionFactory connections)
                     throw new ContractException(409,"BOOK_CURRENCY","Check the college and ledger currency before writing.");
                 book = currency;
             }
-            var result = await operation(new Session(db, tx, college, actor, book, ct));
+            var result = await operation(new Session(db, tx, college, actor, book, allowed, ct));
             await tx.CommitAsync(ct);
             return result;
+        }
+        catch (MySqlException e) when (e.Number is 1146 or 1305)
+        {
+            throw new ContractException(503,"ACCOUNTING_SCHEMA","Accounting is not installed for this college. Contact your administrator.");
         }
         catch (MySqlException e) when (e.Number is 1062 or 1213 or 1205)
         {
@@ -56,8 +63,20 @@ public sealed class AccountingRepository(ITenantConnectionFactory connections)
         }
     }
 
-    public sealed class Session(MySqlConnection db, MySqlTransaction tx, long college, long actor, string? currency, CancellationToken ct)
+    public sealed class BookAccess
     {
+        public long UserId { get; set; }
+        public bool CanSubmit { get; set; }
+        public bool CanReview { get; set; }
+    }
+
+    public sealed class Session(MySqlConnection db, MySqlTransaction tx, long college, long actor, string? currency, BookAccess access, CancellationToken ct)
+    {
+        public BookAccess Access => access;
+        public async Task<List<T>> Rows<T>(string sql,object? args=null) =>
+            (await db.QueryAsync<T>(Command(sql,args))).AsList();
+        public Task<long> Insert(string sql,object args) =>
+            db.ExecuteScalarAsync<long>(Command(sql+"; SELECT LAST_INSERT_ID()",args));
         public string? Currency { get; } = currency;
 
         private CommandDefinition Command(string sql, object? values = null)
@@ -154,7 +173,8 @@ public sealed class AccountingRepository(ITenantConnectionFactory connections)
             parameters.Add("skip",(long)(page.Page-1)*page.PageSize);
             var total = await db.ExecuteScalarAsync<long>(Command(count, values));
             var rows = await db.QueryAsync(Command(sql+" LIMIT @take OFFSET @skip", parameters));
-            return new PagedResult<dynamic> { Items=rows.AsList(), TotalCount=total, Page=page.Page, PageSize=page.PageSize };
+            var result = new PagedResult<dynamic> { Items=rows.AsList(), TotalCount=total, Page=page.Page, PageSize=page.PageSize };
+            return new { result.Items, result.TotalCount, result.Page, result.PageSize, result.TotalPages, access, currencyCode=Currency };
         }
 
         public Task<object> Ledger(long periodId,long? accountId,AccountingPage page)

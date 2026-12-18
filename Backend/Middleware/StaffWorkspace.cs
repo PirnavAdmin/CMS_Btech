@@ -98,6 +98,10 @@ internal static class StaffWorkspace
         var parts = path.TrimEnd('/').ToLowerInvariant().Split('/');
         return (method.ToUpperInvariant(), parts) switch
         {
+            ("GET", ["", "api", "v1", "fee-accounting", "workflows"]) => access.Fees,
+            ("GET", ["", "api", "v1", "fee-accounting", "files", var file]) => Id(file) && access.Fees,
+            ("POST", ["", "api", "v1", "fee-accounting", "workflows" or "files"]) => access.Create,
+            ("PUT", ["", "api", "v1", "fee-accounting", "workflows"]) => access.Edit,
             ("GET", ["", "api", "v1", "fee-accounting", "periods" or "accounts" or "funds" or "budgets" or "journals" or "investments" or "observations"]) => access.Fees,
             ("GET", ["", "api", "v1", "fee-accounting", "reports", "general-ledger" or "trial-balance" or "income-expenditure" or "balance-sheet" or "cash-flow"]) => access.Fees,
             ("GET", ["", "api", "v1", "fee-accounting", "records", var historyId, "history"]) => Id(historyId) && access.Fees,

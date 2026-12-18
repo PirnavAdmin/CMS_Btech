@@ -18,7 +18,7 @@ const receipt = { receiptId: 3, paymentId: 2, studentId: 9, receiptNumber: 'TEST
 const page = items => ({ items, totalCount: items.length, totalPages: items.length ? 1 : 0, page: 1, pageSize: 100 })
 const assignment = { studentId:9,studentFeeId:7,amount:20,paidAmount:0,feeBalance:20,fineBalance:0 }
 
-function setup({ payment = true, mismatch = false, designation = 'Accountant', operations = false, legacy = false, emptyReports = false } = {}) {
+function setup({ payment = true, mismatch = false, designation = 'Accountant', operations = false, legacy = false, incompletePayroll = false, emptyReports = false } = {}) {
   const assigned = legacy ? roles : ['NON_TEACHING']
   const token = 'header.' + btoa(JSON.stringify({ role: assigned, collegeId: 118 })) + '.signature'
   const session = normalizeLoginSession({ data: { accessToken: token, roles: assigned,
@@ -61,6 +61,8 @@ function setup({ payment = true, mismatch = false, designation = 'Accountant', o
       '/api/v1/fee-refunds': { ...request,refundRequestCode:'R1',refundRequestId:5,paymentId:2,studentId:9,originalPaymentAmount:10,requestedAmount:5 },
       '/api/v1/fee-finance/request-audit': page([{ eventId:1, actorId:90, source:'Refund',recordCode:'REF-AUDIT' }]),
       '/api/v1/fee-finance/document-references': page([{ eventId:1, actorId:90, source:'Expense',label:'Invoice reference' }]),
+      '/api/v1/faculty-payroll/my-summary': incompletePayroll ? {} : { payslips: [{ payrollId:7, payrollMonth:new Date().getFullYear()+'-01',status:'Paid' }] },
+      '/api/v1/faculty-payroll/my-payslips/7': { payrollId:7, payrollMonth:new Date().getFullYear()+'-01',status:'Paid' },
       '/api/v1/faculty-payroll/audit': page([{ eventId:1, actorId:90, source:'Payroll',revisionNo:2,currentStatus:'Processed' }]),
       '/api/v1/fee-collection/history': page([searchParams.has('paymentMode')
         ? {...receipt, transactionReference:'TEST-REF',paymentMode:searchParams.get('paymentMode')} : receipt]),
@@ -74,6 +76,21 @@ function setup({ payment = true, mismatch = false, designation = 'Accountant', o
     if (legacy) {
       delete results['/api/auth/me/access'].staffDesignation
       delete results['/api/auth/me/access'].accountantAccess
+    }
+    if (pathname.startsWith('/api/v1/fee-accounting/')) {
+      const resource = pathname.split('/').at(-1)
+      const access = { userId: 90, canSubmit: operations, canReview: false }
+      const period = { id: 7, code: 'P7', state: 'APPROVED', description: 'Period', version: 2, createdBy: 91 }
+      const row = { ...period, state: 'SUBMITTED', code: 'Review', description: 'Details' }
+      const accounts = [{ ...period, id:8, code:'BANK', category:'ASSET', isCash:true },
+        { ...period, id:9, code:'REV', category:'INCOME', isCash:false }]
+      const rows = resource === 'periods' ? [period] : resource === 'observations' ? [row] : resource === 'accounts' ? accounts : []
+      results[pathname] = { ...page(rows), pageSize: Number(searchParams.get('pageSize')), access, currencyCode: 'INR' }
+      if (pathname.includes('/reports/') && resource !== 'general-ledger')
+        results[pathname] = { periodId: 7, hasPostings: false, statement: { rows: [] } }
+      if (resource === 'workflows') results[pathname] = {items:[],access,events:[],files:[]}
+      if (resource === 'history') results[pathname] = [{ version: 2, actorId: 91, action: 'SUBMIT', state: 'SUBMITTED', note: 'Recorded' }]
+      if (options.method === 'POST') results[pathname] = { id: 12, revision:1, state: 'SUBMITTED', version: 5 }
     }
     if (!(pathname in results)) throw new Error('Unexpected request ' + pathname)
     return new Response(JSON.stringify({ success: true, data: results[pathname] }),
@@ -134,6 +151,89 @@ test.each([true, false])('login redirects through dashboard to guarded Accountan
   expect(calls.some(c => c.pathname === '/api/v1/fee-collection/dashboard')).toBe(true)
   expect(calls.some(c => c.pathname.includes('/campuses/'))).toBe(false)
   expect(calls.some(c => c.options.method === 'POST')).toBe(false)
+})
+
+test('personal payslips use employee detail even with management rights', async () => {
+  const calls = setup({ operations:true })
+  workspace('my-payroll')
+  fireEvent.click(await screen.findByRole('button', { name:'View Payslip' }))
+  await screen.findByRole('dialog')
+  expect(calls.some(c => c.pathname.endsWith('/my-payslips/7'))).toBe(true)
+  expect(calls.some(c => c.pathname.endsWith('/faculty-payroll/7'))).toBe(false)
+})
+
+test.each(['general-ledger','trial-balance','balance-sheet','income-expenditure','cash-flow'])(
+  'accounting %s loads approved periods and scopes reports to the selected college', async path => {
+    const calls = setup({ operations: true })
+    workspace(path)
+    const select = await screen.findByLabelText('Fiscal period')
+    fireEvent.change(select, { target: { value: '7' } })
+    await screen.findByText(path === 'general-ledger' ? 'No records for this selection.' : 'No posted entries through this period.')
+    const request = calls.find(c => c.pathname.endsWith('/reports/' + path))
+    expect(request.searchParams.get('periodId')).toBe('7')
+    expect(request.options.headers['X-College-Id']).toBe('118')
+    expect(request.options.headers.Authorization).toMatch(/^Bearer /)
+    expect(screen.queryByText(/illustrative statement/i)).toBeNull()
+  })
+
+test.each([['budgets','budgets'],['funds-grants','funds'],['investments','investments']])(
+  'read-only %s register does not enable writes', async (path,register) => {
+    const calls = setup()
+    workspace(path)
+    await screen.findByText('Submission access unavailable')
+    expect(screen.queryByText('New record')).toBeNull()
+    expect(calls.some(c => c.pathname === '/api/v1/fee-accounting/' + register)).toBe(true)
+  })
+
+test('funds submit with no client-provided user, state or college', async () => {
+  const calls = setup({ operations: true })
+  workspace('budgets')
+  fireEvent.click(await screen.findByRole('button', { name: 'Funds' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'New record' }))
+  fireEvent.change(await screen.findByLabelText('Code'), { target: { value: 'OPS' } })
+  fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Operations' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }))
+  await screen.findByText(/Record #12/)
+  const call = calls.find(c => c.pathname.endsWith('/funds') && c.options.method === 'POST')
+  expect(JSON.parse(call.options.body)).toEqual({ code:'OPS', description:'Operations' })
+  expect(call.options.headers['X-College-Id']).toBe('118')
+})
+
+test('journal form rejects unbalanced entries and sends only balanced classified lines', async () => {
+  const calls = setup({ operations:true })
+  workspace('general-ledger')
+  fireEvent.click(await screen.findByRole('button', { name:'Journals' }))
+  fireEvent.click(await screen.findByRole('button', { name:'New record' }))
+  const fill = (field,value) => fireEvent.change(field,{ target:{ value } })
+  fill(await screen.findByLabelText('Code'),'J-1')
+  fill(screen.getByLabelText('Description'),'Test')
+  fill(screen.getByLabelText('Period ID'),'7')
+  fill(screen.getByLabelText('Entry Date'),'2026-12-01')
+  fill(screen.getAllByLabelText('Account')[0],'8')
+  fill(screen.getAllByLabelText('Account')[1],'9')
+  fill(screen.getByLabelText('Cash flow'),'OPERATING')
+  fill(screen.getAllByLabelText('Debit')[0],'0.29')
+  fill(screen.getAllByLabelText('Credit')[1],'0.28')
+  const button = screen.getByRole('button', { name:'Submit for review' })
+  fireEvent.click(button)
+  await screen.findByText(/Balance debits/)
+  const submissions = () => calls.filter(c => c.pathname.endsWith('/journals') && c.options.method==='POST')
+  expect(submissions()).toHaveLength(0)
+  fill(screen.getAllByLabelText('Credit')[1],'0.29')
+  fireEvent.click(button)
+  await screen.findByText(/Record #12/)
+  expect(JSON.parse(submissions()[0].options.body).lines).toEqual([
+    { accountId:8, debit:0.29, credit:0, flowClass:'OPERATING',budgetId:null },
+    { accountId:9, debit:0, credit:0.29, flowClass:null,budgetId:null },
+  ])
+})
+
+test('submitters cannot review an audit observation from another user', async () => {
+  setup({ operations:true })
+  workspace('audit-findings')
+  fireEvent.click(await screen.findByRole('button', { name:'View' }))
+  await screen.findByText('Recorded')
+  expect(screen.queryByText('Record decision')).toBeNull()
 })
 
 function workspace(path = 'fee-collection') {
@@ -257,4 +357,56 @@ test('vendor maintenance and request-only finance adapters use scoped operations
   await accountantApi.createRefundRequest({paymentId:2,requestedAmount:5,reason:'Correction'})
   expect(calls.map(c => c.options.method)).toEqual(['POST','PUT','POST','POST','POST','POST'])
   expect(calls.every(c => c.options.headers['X-College-Id'] === '118')).toBe(true)
+})
+
+test('cash book requires an approved cash account before fetching posted entries', async () => {
+  const calls = setup({ operations: true })
+  workspace('cashbook')
+  fireEvent.change(await screen.findByLabelText('Fiscal period'), { target: { value: '7' } })
+  const ledger = () => calls.find(c => c.pathname.endsWith('/reports/general-ledger'))
+  expect(ledger()).toBeUndefined()
+  const account = screen.getByLabelText('Cash account')
+  expect(Array.from(account.options, o => o.value)).toEqual(['', '8'])
+  fireEvent.change(account, { target: { value: '8' } })
+  await screen.findByText('No records for this selection.')
+  expect(ledger().searchParams.get('accountId')).toBe('8')
+  expect(ledger().searchParams.get('periodId')).toBe('7')
+})
+
+test('missing payroll data is an error and cannot produce a payslip', async () => {
+  setup({ operations: true, incompletePayroll: true })
+  workspace('my-payroll')
+  await screen.findByText(/Payroll summary unavailable/)
+  expect(screen.queryByText('No payslips available')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'View Payslip' })).toBeNull()
+})
+
+test('asset register requires an explicit policy and saves an authenticated draft', async () => {
+  const calls=setup({operations:true})
+  workspace('asset-register')
+  fireEvent.click(await screen.findByText('New Asset'))
+  for (const [label,value] of [['Code / unique reference','A1'],['Name or description','Desk'],['Acquisition date','2026-02-01'],
+    ['Category','Furniture'],['Acquisition cost','120'],[/Depreciation policy/,'STRAIGHT_LINE'],['Useful life in equal periods','12'],['Residual value','0']])
+    fireEvent.change(screen.getByLabelText(label),{target:{value}})
+  fireEvent.click(screen.getByText('Save draft'))
+  await waitFor(()=>expect(calls.some(c=>c.pathname.endsWith('/workflows') && c.options.method==='POST' &&
+    JSON.parse(c.options.body).entry.life===12 && c.options.headers['X-College-Id']==='118')).toBe(true))
+})
+
+test.each([
+  ['tax-compliance','Tax'],['reconciliation','Bank'],['funds-grants','Grant'],
+  ['utilization-certificates','Grant'],['expenses','Expense'],['staff-claims','Claim'],
+])('opens the %s workflow with a tenant-bound register', async (path,kind)=>{
+  const calls=setup({operations:true})
+  workspace(path)
+  fireEvent.click(await screen.findByText('New '+kind))
+  expect(screen.getByText('Save draft')).toBeTruthy()
+  expect(calls.find(c=>c.pathname.endsWith('/workflows')).options.headers['X-College-Id']).toBe('118')
+})
+
+test('workflow view access alone does not allow asset creation',async()=>{
+  setup({operations:false})
+  workspace('asset-register')
+  await screen.findByLabelText('Filter register')
+  expect(screen.queryByText('New Asset')).toBeNull()
 })

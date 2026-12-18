@@ -43,7 +43,8 @@ foreach (var table in ("colleges departments courses branches users roles user_r
     "employee_profiles designations staff_access_profiles faculty students fee_categories fee_structures fee_assignments "+
     "fee_refund_requests fee_refund_request_history finance_vendors expense_requests expense_request_history expense_request_document_metadata "+
     "staff_finance_requests staff_finance_request_history staff_finance_request_document_metadata "+
-    "student_fees fee_fines fee_payments fee_receipts faculty_payroll faculty_payroll_audit faculty_attendance").Split(' '))
+    "student_fees fee_fines fee_payments fee_receipts faculty_payroll faculty_payroll_audit faculty_attendance "+
+    "academicyears faculty_subject_allocations faculty_leave_types faculty_leave_policies faculty_leave_policy_entitlements faculty_leave_requests").Split(' '))
 {
     var ddl = Regex.Match(sql, $"(?ms)^CREATE TABLE (?:IF NOT EXISTS )?`{table}` .*?^\\) ENGINE=[^;]+;");
     if (!ddl.Success) throw new Exception(table);
@@ -55,15 +56,24 @@ foreach (var name in new[]{"fc_dashboard","fc_pending","fc_fines","fc_history","
     var start = sql.IndexOf($"CREATE PROCEDURE `sp_{name}`",StringComparison.Ordinal);
     await db.ExecuteAsync(sql[start..sql.IndexOf(";;\nDELIMITER ;",start,StringComparison.Ordinal)]);
 }
+foreach (var name in new[]{"fn_flp_employee_type","fn_flp_academic_year_key"})
+{
+    var start = sql.IndexOf($"CREATE FUNCTION `{name}`",StringComparison.Ordinal);
+    await db.ExecuteAsync(sql[start..sql.IndexOf(";;\nDELIMITER ;",start,StringComparison.Ordinal)]);
+}
 await db.ExecuteAsync(File.ReadAllText("Fixture.sql"));
 
-foreach (var script in Directory.GetFiles("../../Database/Migrations/AccountantLedger","*.sql").Order())
-    await SqlScriptExecutor.ExecuteScriptAsync(db,File.ReadAllText(script));
+// Replay the exact deployment batches to catch non-repeatable DDL.
+for (var pass = 0; pass < 2; pass++)
+    foreach (var script in Directory.GetFiles("../../Database/Migrations/AccountantLedger","*.sql").Order())
+        await SqlScriptExecutor.ExecuteScriptAsync(db,File.ReadAllText(script));
 
 var builder = WebApplication.CreateBuilder();
 builder.Logging.ClearProviders().AddConsole().SetMinimumLevel(LogLevel.Error)
     .AddFilter("BTech.Controllers.V1.FacultyManagement.FacultyPayrollController",LogLevel.Critical);
 var services = builder.Services;
+var attendanceClock = new AttendanceClock();
+services.AddSingleton<TimeProvider>(attendanceClock);
 services.AddControllers(options => options.Filters.Add<BTech.Filters.ForeignRecordScopeFilter>()).AddApplicationPart(typeof(FeeCollectionController).Assembly);
 // Ephemeral credentials for this test process only.
 var key = new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32));
@@ -150,14 +160,15 @@ async Task<JsonElement> Api(string method,string path,int status,object? body=nu
     if(status>=400) return default;
     var result=JsonSerializer.Deserialize<JsonElement>(json);
     if(!result.GetProperty("success").GetBoolean()) throw new Exception(json);
-    return result.GetProperty("data");
+    return result.TryGetProperty("data", out var data) ? data : default;
 }
 
 var swagger = app.Services.GetRequiredService<Swashbuckle.AspNetCore.Swagger.ISwaggerProvider>().GetSwagger("accounting");
-if (swagger.Paths.Values.Sum(path => path.Operations.Count)!=22)
+if (swagger.Paths.Values.Sum(path => path.Operations.Count)!=27)
     throw new Exception("Unexpected accounting Swagger operations.");
 await AccountingCases.Run(Api,db,id => actor=id);
 await Cases.Run(Api,db);
+await AttendanceCases.Run(Api,db,attendanceClock);
 Console.WriteLine($"{passed} API requests passed with MySQL {db.ServerVersion}");
 
 public class FixtureCatalog : DispatchProxy

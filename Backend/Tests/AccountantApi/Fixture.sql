@@ -33,4 +33,11 @@ VALUES(119,2,'FOREIGN',91);
 INSERT INTO user_roles(user_id,role_id,status) VALUES(92,8,1);
 INSERT INTO employee_profiles(employee_profile_id,user_id,status) VALUES(2,92,1);
 INSERT INTO staff_access_profiles(employee_profile_id,role_id,designation_id,status) VALUES(2,8,1,1);
+INSERT INTO permission_modules(module_key,status) VALUES('faculty_attendance',1),('faculty_leaves',1);
+INSERT INTO role_permissions(role_id,college_id,module_key,can_view,can_create,can_edit)
+VALUES(8,118,'faculty_attendance',1,1,1),(8,118,'faculty_leaves',1,1,1);
+INSERT INTO faculty_leave_types(leave_type_id,college_id,name,code,status) VALUES('AL',118,'Annual','AL','Active');
+INSERT INTO faculty_leave_policies(policy_id,college_id,name,academic_year,applicable_to,from_date,to_date,status)
+VALUES('P1',118,'Staff','2026','Non-Teaching','2026-01-01','2026-12-31','Draft');
+INSERT INTO faculty_leave_policy_entitlements(policy_id,leave_type_id,entitlement) VALUES('P1','AL',10);
 SET FOREIGN_KEY_CHECKS=1;
