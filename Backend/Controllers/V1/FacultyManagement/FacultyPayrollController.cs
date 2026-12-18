@@ -279,6 +279,71 @@ public sealed class FacultyPayrollController : ControllerBase
         catch (MySqlException ex) { return Error(ex); }
     }
 
+    public sealed class BulkPayrollActionRequest
+    {
+        public List<long> PayrollIds { get; set; } = new();
+        public string? PaymentReference { get; set; }
+    }
+
+    [HttpPost("confirm-payment-bulk")]
+    public async Task<IActionResult> ConfirmPaymentBulk([FromBody] BulkPayrollActionRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var ids = (request?.PayrollIds ?? new List<long>()).Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0) return BadRequest(new { success = false, message = "Select at least one payroll record." });
+        var college = College();
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        var actor = CollegeDataScope.Actor(HttpContext);
+        var baseRef = string.IsNullOrWhiteSpace(request?.PaymentReference) ? $"BULK-{DateTime.UtcNow:yyyyMMddHHmm}" : request!.PaymentReference!.Trim();
+        int confirmed = 0, skipped = 0;
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            foreach (var id in ids)
+            {
+                var row = (await Read(null, "DETAIL", id)).FirstOrDefault();
+                if (row is null || !string.Equals(Convert.ToString(row.status), "PROCESSED", StringComparison.OrdinalIgnoreCase))
+                {
+                    skipped++;
+                    continue;
+                }
+                int rev = Convert.ToInt32(row.revisionNo);
+                await c.QuerySingleAsync("sp_payroll_transition", new { p_id = id, p_college = college, p_actor = actor, p_action = "PAY", p_reason = (string?)null, p_reference = $"{baseRef}-{id}", p_revision = rev }, commandType: CommandType.StoredProcedure);
+                var updated = (await Read(null, "DETAIL", id)).First();
+                await SendPayslipEmailAsync(updated);
+                await PublishPayslipNotificationAsync(updated, college.Value, actor);
+                confirmed++;
+            }
+            return Ok(new { success = true, message = $"Confirmed payment for {confirmed} record(s)." + (skipped > 0 ? $" Skipped {skipped} non-processed record(s)." : ""), data = new { confirmedCount = confirmed, skippedCount = skipped } });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPost("send-email-bulk")]
+    public async Task<IActionResult> SendEmailBulk([FromBody] BulkPayrollActionRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var ids = (request?.PayrollIds ?? new List<long>()).Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0) return BadRequest(new { success = false, message = "Select at least one payslip." });
+        int sent = 0, skipped = 0;
+        try
+        {
+            foreach (var id in ids)
+            {
+                var row = (await Read(null, "DETAIL", id)).FirstOrDefault();
+                if (row is null || !string.Equals(Convert.ToString(row.status), "PAID", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(Convert.ToString(row.email)))
+                {
+                    skipped++;
+                    continue;
+                }
+                await SendPayslipEmailAsync(row);
+                sent++;
+            }
+            return Ok(new { success = true, message = $"Sent payslip email to {sent} employee(s)." + (skipped > 0 ? $" Skipped {skipped} record(s)." : ""), data = new { sentCount = sent, skippedCount = skipped } });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
     [HttpGet("salary-structures")]
     public async Task<IActionResult> GetSalaryStructures([FromQuery] bool includeInactive = false)
     {
