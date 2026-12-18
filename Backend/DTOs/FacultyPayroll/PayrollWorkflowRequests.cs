@@ -92,3 +92,33 @@ public sealed class BulkGeneratePayslipsRequest
     public DateTime? PayDate { get; set; }
     public List<long>? FacultyIds { get; set; }
 }
+
+public sealed class FacultySalaryRevisionRequest
+{
+    public long? CollegeId { get; set; }
+    [Range(1, long.MaxValue)] public long FacultyId { get; set; }
+    [Range(0, double.MaxValue)] public decimal PreviousGross { get; set; }
+    [Range(0, double.MaxValue)] public decimal NewGross { get; set; }
+    public DateTime EffectiveFrom { get; set; }
+    [StringLength(500)] public string? Reason { get; set; }
+}
+
+public sealed class FacultyBonusRequest
+{
+    public long? CollegeId { get; set; }
+    [Range(1, long.MaxValue)] public long FacultyId { get; set; }
+    [Required, StringLength(80)] public string BonusType { get; set; } = "Festival";
+    [Range(0.01, double.MaxValue)] public decimal Amount { get; set; }
+    [Required, StringLength(7)] public string PayrollMonth { get; set; } = "";
+    [StringLength(500)] public string? Reason { get; set; }
+}
+
+public sealed class FacultySalaryAdvanceRequest
+{
+    public long? CollegeId { get; set; }
+    [Range(1, long.MaxValue)] public long FacultyId { get; set; }
+    [Required, StringLength(80)] public string AdvanceType { get; set; } = "Salary Advance";
+    [Range(0.01, double.MaxValue)] public decimal Amount { get; set; }
+    [Range(1, 60)] public int Installments { get; set; } = 1;
+    [StringLength(500)] public string? Reason { get; set; }
+}
