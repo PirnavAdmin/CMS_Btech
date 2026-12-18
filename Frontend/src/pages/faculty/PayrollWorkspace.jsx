@@ -546,6 +546,7 @@ export default function PayrollWorkspace() {
   const [loadedScope, setLoadedScope] = useState('')
   const [members, setMembers] = useState([]), [salary, setSalary] = useState(null), [salaryError, setSalaryError] = useState('')
   const [structureModal, setStructureModal] = useState(null), [structureError, setStructureError] = useState('')
+  const [deleteStructureTarget, setDeleteStructureTarget] = useState(null)
   const [assignmentModal, setAssignmentModal] = useState(null), [assignmentError, setAssignmentError] = useState('')
   const [query, setQuery] = useState(''), [filters, setFilters] = useState(emptyFilters), [page, setPage] = useState(1)
   const [selected, setSelected] = useState(null), [hold, setHold] = useState(null), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState('')
@@ -750,10 +751,11 @@ export default function PayrollWorkspace() {
   }
 
   const removeStructure = async row => {
-    if (!canCreate || !row.structureId || lock.current) return
+    if (!canCreate || !row?.structureId || lock.current) return
     lock.current = true; setBusy(true)
     try {
       await facultyPayrollApi.deleteSalaryStructure(row.structureId)
+      setDeleteStructureTarget(null)
       setNotice('Salary structure deleted.')
       await load()
     } catch (failure) {
@@ -851,6 +853,25 @@ export default function PayrollWorkspace() {
       if (version === generation.current) setHoldError(failure.message || 'Payroll hold failed.')
     }
     finally { lock.current = false; setBusy(false) }
+  }
+
+  const releaseHold = async row => {
+    if (!canHold || !ready || !isProcessing || statusKey(row) !== 'hold' || !row.payrollRecordId || lock.current) return
+    const revisionNo = Number(row.revisionNo)
+    if (!Number.isInteger(revisionNo) || revisionNo < 1) {
+      setApprovalError('Refresh payroll to load the record revision before releasing hold.')
+      return
+    }
+    lock.current = true; setBusy(true); setApprovalError('')
+    try {
+      await facultyPayrollApi.releaseHold(row.payrollRecordId, revisionNo)
+      setNotice('Payroll hold released.')
+      await load()
+    } catch (failure) {
+      setApprovalError(failure.message || 'Could not release payroll hold.')
+    } finally {
+      lock.current = false; setBusy(false)
+    }
   }
 
   const approvePayroll = async row => {
@@ -1107,7 +1128,7 @@ export default function PayrollWorkspace() {
                               otherDeductions: String(s.otherDeductions ?? 0),
                             })
                           }}><FiEdit2 aria-hidden="true" /> Edit</button>
-                          <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => removeStructure(s)}><FiTrash2 aria-hidden="true" /> Delete</button>
+                          <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => setDeleteStructureTarget(s)}><FiTrash2 aria-hidden="true" /> Delete</button>
                         </div></td>
                       </tr>
                     ))}
@@ -1177,7 +1198,8 @@ export default function PayrollWorkspace() {
                           <FiCheck aria-hidden="true" /> {approvingId === row.payrollRecordId ? 'Approving…' : 'Approve'}
                         </button>}
                         {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'processed' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => openPayment(row)}><FiCheck aria-hidden="true" /> Confirm Payment</button>}
-                        {isProcessing && canHold && row.payrollRecordId && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
+                        {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'hold' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => releaseHold(row)}><FiRotateCcw aria-hidden="true" /> Release Hold</button>}
+                        {isProcessing && canHold && row.payrollRecordId && statusKey(row) !== 'hold' && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
                       </div></td>
                     </tr>)}</tbody>
                   </table>
@@ -1203,6 +1225,32 @@ export default function PayrollWorkspace() {
     {confirmingPayment && <PayrollPaymentDialog record={payment.row} monthLabel={monthLabel} busy={busy}
       error={paymentError} onConfirm={confirmPayment} onClose={() => setPayment(null)} onRefresh={() => { setPayment(null); load() }} />}
     {selected && <PayrollDetailsDialog record={selected} month={month} onClose={() => setSelected(null)} />}
-    {hold && <ViewDialog title="Place payroll on hold" onClose={() => setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event => setReason(event.target.value)} /></label>{holdError && <p role="alert">{holdError}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy}>{busy ? 'Saving…' : 'Confirm hold'}</button></div></form></ViewDialog>}
+    {deleteStructureTarget && (
+      <ViewDialog
+        title="Delete Salary Structure"
+        subtitle={deleteStructureTarget.structureName}
+        icon={FiTrash2}
+        maxWidth="460px"
+        onClose={() => setDeleteStructureTarget(null)}
+        busy={busy}
+        showExport={false}
+        footerContent={
+          <div className="payroll-salary-actions">
+            <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => setDeleteStructureTarget(null)}>Cancel</button>
+            <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => removeStructure(deleteStructureTarget)}>
+              {busy ? 'Deleting…' : 'Confirm Delete'}
+            </button>
+          </div>
+        }
+      >
+        <p style={{ margin: 0 }}>
+          Are you sure you want to delete <strong>{deleteStructureTarget.structureName}</strong>?
+          {Number(deleteStructureTarget.assignedCount) > 0
+            ? ` Currently ${deleteStructureTarget.assignedCount} employee(s) reference this template.`
+            : ''}
+        </p>
+      </ViewDialog>
+    )}
+    {hold && <ViewDialog title="Place payroll on hold" onClose={() => setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event => setReason(event.target.value)} /></label>{holdError && <p role="alert">{holdError}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy || !reason.trim()}>{busy ? 'Saving…' : 'Confirm hold'}</button></div></form></ViewDialog>}
   </main></DashboardLayout>
 }
