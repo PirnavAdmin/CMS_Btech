@@ -1,3 +1,4 @@
+import PublicationGrades from './PublicationGrades'
 import { useScreenAccess } from '../../../auth/ScreenAccess'
 import NativeMarksDialog from '../../../components/ViewDialog'
 import { NavLink as react_router_domImports_NavLink, Link as react_router_domImports_Link, Navigate as react_router_domImports_Navigate, useSearchParams } from 'react-router-dom'
@@ -1186,6 +1187,11 @@ function MarksReviewWorkspace({ mode }) {
   const [publicationRevision, setPublicationRevision] = useState(0)
   const [publishExamId, setPublishExamId] = useState(null)
   const [publicationFailures, setPublicationFailures] = useState([])
+  const [gradeEditorOpen, setGradeEditorOpen] = useState(false)
+  const [gradeSaving, setGradeSaving] = useState(false)
+  const [gradesSaved, setGradesSaved] = useState(false)
+  const canCreateGradePolicy = canAction('/grade-result-management/grade-configuration', 'create')
+  const canEditGradePolicy = canAction('/grade-result-management/grade-configuration', 'edit')
   const [publishing, setPublishing] = useState(false)
   const publishInFlight = useRef(false)
   const publicationSelect = useRef(null)
@@ -1513,11 +1519,26 @@ function MarksReviewWorkspace({ mode }) {
   const publicationTargets = publicationOptions.filter(({ value }) => publishAll
     ? !publicationFailures.length || publicationFailures.some(failure => failure.value === value)
     : value === publishExamId)
-  const canConfirmPublication = !loading && !loadError && publicationTargets.length > 0
+  const publicationExamIds = new Set(publicationTargets.map(target => target.value))
+  const publicationYearIds = new Set(batches
+    .filter(batch => publicationExamIds.has(toId(batch.examId)))
+    .map(batch => toId(batch.academicYearId))
+    .filter(Boolean))
+  const gradeYearId = publicationYearIds.size === 1 ? [...publicationYearIds][0] : null
+  const canManagePublicationGrades = canPublish && Boolean(selectedCollegeId && gradeYearId) &&
+    (canCreateGradePolicy || canEditGradePolicy)
+  const canConfirmPublication = !loading && !loadError && publicationTargets.length > 0 && !gradeEditorOpen && !gradeSaving
+
+  function closePublicationDialog() {
+    setPublishExamId(null)
+    setGradeEditorOpen(false)
+    setGradesSaved(false)
+  }
 
   const publishExam = async () => {
     if (!canConfirmPublication || publishInFlight.current) return
     publishInFlight.current = true
+    setGradesSaved(false)
     setPublishing(true)
     try {
       const failures = []
@@ -1543,7 +1564,7 @@ function MarksReviewWorkspace({ mode }) {
         setPublicationRevision(revision => revision + 1)
       }
       setPublicationFailures(failures)
-      if (!failures.length) setPublishExamId(null)
+      if (!failures.length) closePublicationDialog()
     } finally {
       setPublishing(false)
       publishInFlight.current = false
@@ -1886,16 +1907,16 @@ function MarksReviewWorkspace({ mode }) {
             {publishExamId !== null && (
               <ViewDialog
                 title="Publish Exam Results"
-                onClose={() => setPublishExamId(null)}
-                busy={publishing}
-                maxWidth="480px"
+                onClose={closePublicationDialog}
+                busy={publishing || gradeSaving}
+                maxWidth={gradeEditorOpen ? '800px' : '480px'}
                 showExport={false}
                 initialFocusRef={publicationSelect}
                 descriptionId="marks-publication-description"
                 footerContent={(
                   <>
-                    <button type="button" className="erp-btn erp-btn--secondary" disabled={publishing}
-                      onClick={() => setPublishExamId(null)}>Cancel</button>
+                    <button type="button" className="erp-btn erp-btn--secondary" disabled={publishing || gradeSaving}
+                      onClick={closePublicationDialog}>Cancel</button>
                     <button type="button" className="erp-btn erp-btn--primary" disabled={publishing || !canConfirmPublication}
                       onClick={publishExam}>{publishing ? 'Publishing…' : publishAll && publicationFailures.length ? 'Retry Failed Examinations' : 'Confirm Publish'}</button>
                   </>
@@ -1903,9 +1924,10 @@ function MarksReviewWorkspace({ mode }) {
               >
                 <label className="marks-approval-filter">
                   <span className="marks-approval-filter-label">Examination</span>
-                  <select ref={publicationSelect} value={publishExamId} disabled={publishing} onChange={event => {
+                  <select ref={publicationSelect} value={publishExamId} disabled={publishing || gradeEditorOpen} onChange={event => {
                     setPublishExamId(event.target.value)
                     setPublicationFailures([])
+                    setGradesSaved(false)
                   }}>
                     <option value="">Select an examination</option>
                     <option value={ALL_PUBLICATION_EXAMS}>All examinations</option>
@@ -1919,7 +1941,22 @@ function MarksReviewWorkspace({ mode }) {
                   : 'Publish results across all subjects and sections for the selected examination.'}{' '}
                   Each examination requires full marks approval. Students will be able to view their own published results.
                 </p>
-                {publicationFailures.length > 0 && <div className="marks-approval-error" role="alert">
+                {canManagePublicationGrades && !gradeEditorOpen && (
+                  <button type="button" className="erp-btn erp-btn--secondary" disabled={publishing}
+                    onClick={() => { setGradesSaved(false); setGradeEditorOpen(true) }}>Manage Grade Scale</button>
+                )}
+                {gradeEditorOpen && canManagePublicationGrades && <PublicationGrades
+                  key={`${selectedCollegeId}:${gradeYearId}`}
+                  collegeId={selectedCollegeId}
+                  academicYearId={gradeYearId}
+                  canCreate={canCreateGradePolicy}
+                  canEdit={canEditGradePolicy}
+                  onSavingChange={setGradeSaving}
+                  onClose={() => setGradeEditorOpen(false)}
+                  onSaved={() => { setGradeEditorOpen(false); setGradesSaved(true) }}
+                />}
+                {gradesSaved && <p role="status">Grade scale saved. You can now confirm publication.</p>}
+                {publicationFailures.length > 0 && !gradeEditorOpen && !gradesSaved && <div className="marks-approval-error" role="alert">
                   {publishAll ? <ul>{publicationFailures.map(({ value, label, message }) => (
                     <li key={value}><strong>{label}</strong> — {message}</li>
                   ))}</ul> : publicationFailures[0].message}

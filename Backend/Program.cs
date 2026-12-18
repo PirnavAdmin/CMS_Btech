@@ -996,10 +996,25 @@ app.Logger.LogInformation("CMS runtime. Build={Build}, Environment={Environment}
     !string.IsNullOrWhiteSpace(app.Configuration["SmtpSettings:Username"]) && !string.IsNullOrWhiteSpace(app.Configuration["SmtpSettings:Password"]));
 try
 {
-    await using var schemaConnection = new MySqlConnector.MySqlConnection(connectionString);
-    await schemaConnection.OpenAsync();
-    await BTech.Services.Invitations.UserAccessSchema.RequireAsync(schemaConnection,app.Logger,"startup");
-    app.Logger.LogInformation("User access schema verified. Database={Database}, Build={Build}",schemaConnection.Database,BackendBuild.Id);
+    using var startupScope = app.Services.CreateScope();
+    var catalog = startupScope.ServiceProvider.GetRequiredService<BTech.MultiTenancy.ITenantCatalogService>();
+    var masterFactory = startupScope.ServiceProvider.GetRequiredService<BTech.MultiTenancy.IMasterConnectionFactory>();
+    var activeTenants = await catalog.GetAllActiveTenantsAsync();
+    if (activeTenants.Count == 0)
+    {
+        app.Logger.LogInformation("No active tenants registered yet; skipping tenant user access schema check. MasterDatabase={Database}, Build={Build}",
+            runtimeDb.Database, BackendBuild.Id);
+    }
+    else
+    {
+        var sampleTenant = activeTenants[0];
+        var tenantConnStr = masterFactory.BuildDatabaseConnectionString(sampleTenant.DatabaseName, sampleTenant.DatabaseHost, sampleTenant.DatabasePort);
+        await using var schemaConnection = new MySqlConnector.MySqlConnection(tenantConnStr);
+        await schemaConnection.OpenAsync();
+        await BTech.Services.Invitations.UserAccessSchema.RequireAsync(schemaConnection, app.Logger, "startup");
+        app.Logger.LogInformation("User access schema verified. TenantDatabase={Database}, ActiveTenants={Count}, Build={Build}",
+            schemaConnection.Database, activeTenants.Count, BackendBuild.Id);
+    }
 }
 catch(Exception ex) when(ex is MySqlConnector.MySqlException or BTech.Services.Invitations.UserAccessSchemaException)
 {

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BTech.MultiTenancy;
 using Dapper;
 
@@ -6,6 +7,11 @@ namespace BTech.Services;
 internal static class ResultPublication
 {
     internal sealed record Outcome(int PublishedCount, int StudentCount, int AlreadyPublishedCount);
+    private sealed class Exam
+    {
+        public long AcademicYearId { get; init; }
+    }
+
     private sealed record Mark(long MarkId, long StudentId, long SubjectId, long? SectionId,
         decimal MaximumMarks, decimal MarksObtained, string WorkflowStatus);
     private sealed record Schedule(long ScheduleId, long SubjectId, long? SectionId,
@@ -44,12 +50,12 @@ internal static class ResultPublication
             new(sql, parameters, transaction, cancellationToken: ct);
 
         // Serialize publication of the same examination and keep approval changes outside this transaction.
-        var exam = await connection.ExecuteScalarAsync<long?>(Command("""
-            SELECT exam_id FROM exams
+        var exam = await connection.QuerySingleOrDefaultAsync<Exam>(Command("""
+            SELECT academic_year_id AS AcademicYearId FROM exams
             WHERE exam_id = @ExamId AND college_id = @CollegeId AND status = 1 AND deleted_at IS NULL
             FOR UPDATE
             """, scope));
-        if (!exam.HasValue)
+        if (exam is null)
             throw new ContractException(404, "EXAM_NOT_FOUND", "The examination is unavailable in the selected college.");
 
         var marks = (await connection.QueryAsync<Mark>(Command("""
@@ -76,12 +82,6 @@ internal static class ResultPublication
             FOR UPDATE
             """, scope))).ToLookup(schedule => (schedule.SubjectId, schedule.SectionId));
 
-        var grades = (await connection.QueryAsync<Grade>(Command("""
-            SELECT grade_id AS GradeId, min_percentage AS Minimum, max_percentage AS Maximum, is_pass AS IsPass
-            FROM grades WHERE college_id = @CollegeId AND status = 1 AND deleted_at IS NULL
-            FOR SHARE
-            """, scope))).AsList();
-
         var results = (await connection.QueryAsync<ExistingResult>(Command("""
             SELECT r.result_id AS ResultId, r.exam_schedule_id AS ScheduleId, es.subject_id AS SubjectId,
                    r.student_id AS StudentId, r.maximum_marks AS MaximumMarks,
@@ -93,6 +93,77 @@ internal static class ResultPublication
             ORDER BY r.attempt_number DESC
             FOR UPDATE
             """, scope))).ToLookup(result => (result.SubjectId, result.StudentId));
+
+        IReadOnlyList<PublicationGradePolicy.Band>? policyBands = null;
+        List<Grade>? legacyGrades = null;
+        var versionIds = new Dictionary<PublicationGradePolicy.Band, long>();
+
+        async Task LoadGradeRulesAsync()
+        {
+            if (policyBands is not null || legacyGrades is not null)
+                return;
+
+            var payload = await connection.QuerySingleOrDefaultAsync<string>(Command("""
+                SELECT CAST(payload AS CHAR)
+                FROM cms_supplemental_api_records
+                WHERE resource = 'grade-policies' AND college_id = @CollegeId AND deleted_at IS NULL
+                  AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.academicYearId')) = CAST(@AcademicYearId AS CHAR)
+                  AND JSON_EXTRACT(payload, '$.applyToPublishing') = CAST('true' AS JSON)
+                ORDER BY record_id DESC
+                LIMIT 1
+                FOR SHARE
+                """, new { CollegeId = collegeId, exam.AcademicYearId }));
+
+            if (payload is not null)
+            {
+                try
+                {
+                    using var policy = JsonDocument.Parse(payload);
+                    policyBands = PublicationGradePolicy.ReadBands(policy.RootElement);
+                }
+                catch (Exception error) when (error is ArgumentException or JsonException)
+                {
+                    throw Conflict("GRADE_POLICY_INVALID",
+                        $"Review and save the grade scale for this exam's academic year. {error.Message}");
+                }
+
+                return;
+            }
+
+            legacyGrades = (await connection.QueryAsync<Grade>(Command("""
+                SELECT grade_id AS GradeId, min_percentage AS Minimum,
+                       max_percentage AS Maximum, is_pass AS IsPass
+                FROM grades
+                WHERE college_id = @CollegeId AND status = 1 AND deleted_at IS NULL
+                  AND publication_version = ''
+                FOR SHARE
+                """, scope))).AsList();
+        }
+
+        async Task<long> GetVersionIdAsync(PublicationGradePolicy.Band band)
+        {
+            if (versionIds.TryGetValue(band, out var id))
+                return id;
+
+            // Results reference immutable, inactive rows so other grading workflows only
+            // consider their existing active rules. Identical versions share a grade ID.
+            id = await connection.ExecuteScalarAsync<long>(Command("""
+                INSERT INTO grades
+                    (college_id, grade_code, grade_name, min_percentage, max_percentage, grade_point,
+                     is_pass, status, publication_version, created_by, updated_by)
+                VALUES (@CollegeId, @Code, @Code, @Minimum, @InclusiveMaximum, @Points,
+                        @IsPass, 0, @Version, @ActorId, @ActorId)
+                ON DUPLICATE KEY UPDATE grade_id = LAST_INSERT_ID(grade_id);
+                SELECT LAST_INSERT_ID();
+                """, new
+                {
+                    CollegeId = collegeId, band.Code, band.Minimum, band.InclusiveMaximum,
+                    band.Points, band.IsPass, band.Version, ActorId = actorId
+                }));
+
+            versionIds.Add(band, id);
+            return id;
+        }
 
         var published = 0;
         var alreadyPublished = 0;
@@ -137,18 +208,29 @@ internal static class ResultPublication
                 throw Conflict("INVALID_APPROVED_MARKS", $"Review the approved marks and schedule settings for mark {mark.MarkId}.");
 
             var percentage = Math.Round(mark.MarksObtained * 100 / mark.MaximumMarks, 2, MidpointRounding.AwayFromZero);
-            var matchingGrades = grades.Where(grade => percentage >= grade.Minimum && percentage <= grade.Maximum).ToList();
-            if (matchingGrades.Count != 1)
-                throw Conflict("GRADE_RULE_REQUIRED", $"Configure one active grade band in this college for {percentage:0.00}% before publishing.");
+            await LoadGradeRulesAsync();
 
-            var rule = matchingGrades[0];
-            if (schedule.PassingMarks is decimal passMark && (mark.MarksObtained >= passMark) != rule.IsPass)
-                throw Conflict("GRADE_RULE_CONFLICT", $"The grade band and exam passing marks disagree for mark {mark.MarkId}. Review the grade or schedule settings.");
+            var policyBand = policyBands?.SingleOrDefault(band =>
+                percentage >= band.Minimum && percentage <= band.InclusiveMaximum);
+            var legacyMatches = legacyGrades?.Where(grade =>
+                percentage >= grade.Minimum && percentage <= grade.Maximum).ToList();
+
+            if (policyBand is null && legacyMatches?.Count != 1)
+                throw Conflict("GRADE_RULE_REQUIRED",
+                    $"Save the approved grade scale for this exam's academic year. " +
+                    $"The current grade rules do not have exactly one match for {percentage:0.00}%.");
+
+            var isPass = policyBand?.IsPass ?? legacyMatches![0].IsPass;
+            if (schedule.PassingMarks is decimal passMark && (mark.MarksObtained >= passMark) != isPass)
+                throw Conflict("GRADE_RULE_CONFLICT",
+                    $"The grade band and exam passing marks disagree for mark {mark.MarkId}. Review the grade scale or schedule.");
+
+            var gradeId = policyBand is not null ? await GetVersionIdAsync(policyBand) : legacyMatches![0].GradeId;
 
             var values = new
             {
                 schedule.ScheduleId, mark.StudentId, mark.MaximumMarks, mark.MarksObtained,
-                Percent = percentage, rule.GradeId, ResultStatus = rule.IsPass ? "PASS" : "FAIL",
+                Percent = percentage, GradeId = gradeId, ResultStatus = isPass ? "PASS" : "FAIL",
                 ActorId = actorId, ResultId = existing?.ResultId
             };
             if (existing is null)

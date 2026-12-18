@@ -247,7 +247,7 @@ ORDER BY
                 ? Math.Round(
                     totalObtained * 100m
                     / totalMaximum,
-                    2)
+                    2, MidpointRounding.AwayFromZero)
 
                 : 0m;
 
@@ -843,34 +843,19 @@ WHERE er.student_id =
     // EXISTING - OVERALL GRADE
     // ============================================================
 
-    private static async Task<string?>
-        GetOverallGradeAsync(
-            MySqlConnection c,
-            decimal percentage,long examId)
+    private static Task<string?> GetOverallGradeAsync(
+        MySqlConnection connection, decimal percentage, long examId)
     {
-        return
-            await c.ExecuteScalarAsync<string?>(
-                @"
-SELECT
-    grade_code
-
-FROM grades
-
-WHERE college_id=(SELECT college_id FROM exams WHERE exam_id=@ExamId) AND @Percentage BETWEEN
-      min_percentage
-      AND max_percentage
-
-  AND status = 1
-
-  AND deleted_at IS NULL
-
-ORDER BY
-    min_percentage DESC
-
-LIMIT 1;",
-                new
-                {
-                    Percentage = percentage, ExamId=examId
-                });
+        return connection.ExecuteScalarAsync<string?>($"""
+            WITH result_rows AS (
+                SELECT college_id AS collegeId, academic_year_id AS academicYearId,
+                       @Percentage AS percentage
+                FROM exams
+                WHERE exam_id = @ExamId AND deleted_at IS NULL
+            )
+            SELECT {OverallResultGradeSql.SelectGrade}
+            FROM result_rows
+            {OverallResultGradeSql.JoinPolicy}
+            """, new { Percentage = percentage, ExamId = examId });
     }
 }

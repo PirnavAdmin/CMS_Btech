@@ -1,0 +1,49 @@
+.publication-grades {
+  display: grid;
+  gap: 0.75rem;
+  text-align: start;
+}
+
+.publication-grades fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+
+.publication-grades legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.publication-grades__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  align-items: end;
+  gap: 0.65rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--border-color, #cbd5e1);
+}
+
+.publication-grades__row label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.publication-grades__row :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.5rem;
+  color: inherit;
+  background: var(--surface, transparent);
+  border: 1px solid var(--border-color, #94a3b8);
+  border-radius: 0.35rem;
+}
+
+.publication-grades__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
