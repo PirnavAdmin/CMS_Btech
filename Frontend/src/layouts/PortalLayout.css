@@ -301,6 +301,19 @@
 @media (max-width: 992px) {
   #root .portal-shell--student .portal-content { margin-left: 0; }
   #root .portal-shell--student .portal-menu { display: grid; }
+  /* Keep the mobile navigation breakpoint in sync with the content breakpoint.
+     At exactly 992px the desktop sidebar used to remain visible over the page. */
+  #root .portal-shell--student .sidebar {
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(-100%);
+  }
+  #root .portal-shell--student .sidebar.is-open {
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(0);
+    transition-delay: 0s;
+  }
   #root .portal-shell--student .dashboard-header { padding-inline: 16px; }
   #root .portal-shell--student .portal-workspace { padding: 0 0 24px; }
 }
