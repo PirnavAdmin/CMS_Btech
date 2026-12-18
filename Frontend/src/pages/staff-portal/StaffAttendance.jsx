@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FiAlertCircle, FiCalendar, FiCheckCircle, FiChevronLeft, FiChevronRight, FiClock, FiEye, FiFileText, FiLogIn, FiLogOut, FiMapPin, FiRefreshCw } from 'react-icons/fi'
-import TablePagination, { PAGE_SIZE } from '../../components/TablePagination.jsx'
+import Pagination, { DEFAULT_PAGE_SIZE as PAGE_SIZE } from '../../components/common/Pagination.jsx'
 import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
 import { normalizeAttendanceRow } from '../../utils/facultyAttendance.js'
 import { formatTime12, calculateDuration } from '../portals/facultySelfAttendanceCalculations.js'
@@ -32,6 +32,7 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
   const [revision, setRevision] = useState(0)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [page, setPage] = useState(1)
+  const pageSize = PAGE_SIZE
   const [selectedDayRecord, setSelectedDayRecord] = useState(null)
   const [actionError, setActionError] = useState('')
   const [actionBusy, setActionBusy] = useState('')
@@ -106,7 +107,7 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
     .filter(record => statusFilter === 'ALL' || statusKey(record.status) === statusKey(statusFilter))
     .slice()
     .sort((a, b) => b.date.localeCompare(a.date)), [monthRecords, statusFilter])
-  const pagination = paginateAttendanceRecords(filteredRecords, page, PAGE_SIZE)
+  const pagination = paginateAttendanceRecords(filteredRecords, page, pageSize)
   const { page: currentPage, totalPages, rows: pageRecords, firstRecord, lastRecord } = pagination
 
   const monthCells = useMemo(() => {
@@ -279,7 +280,7 @@ export default function StaffAttendance({ embedded = false, onSummary }) {
             </tbody>
           </table>
         </div>
-        <TablePagination page={currentPage} totalPages={totalPages} onPageChange={setPage} />
+        <Pagination page={currentPage} totalPages={totalPages} pageSize={pageSize} onPageChange={setPage} recordCount={recordCount} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel="records" />
       </section>
 
       {selectedDayRecord && <div className="sa-overlay" onClick={() => setSelectedDayRecord(null)}>

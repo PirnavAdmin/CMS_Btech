@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FiPlus, FiX, FiSearch } from 'react-icons/fi';
 import { facultyLeaveApi } from '../../api/apiEndpoints.js';
+import PaginatedTable from '../../components/PaginatedTable.jsx';
 import './staff-leave.css';
 
 const d = (iso) => new Date(`${iso}T12:00:00`);
@@ -234,7 +235,7 @@ export default function StaffLeave({ embedded = false, onSummary }) {
               <span>{label}</span><strong>{loading || loadError ? '—' : value}</strong>
             </article>)}
         </div>}
-        <div className="sl-balance-table-wrap">
+        <PaginatedTable className="sl-balance-table-wrap">
           <table className="sl-balance-table">
             <thead><tr><th scope="col">Select</th><th scope="col">Leave Type</th><th scope="col">Used</th><th scope="col">Pending</th><th scope="col">Total</th><th scope="col">Available</th></tr></thead>
             <tbody>
@@ -247,10 +248,10 @@ export default function StaffLeave({ embedded = false, onSummary }) {
                   <td><span className={`sl-available-badge ${unavailable ? 'is-zero' : 'is-available'}`}>{b.left}</span></td>
                 </tr>;
               })}
-              {!loading && !loadError && balances.length === 0 && <tr className="sl-balance-empty-row"><td colSpan="6" className="sl-balance-empty">No leave balances are available for your account.</td></tr>}
+              {!loading && !loadError && balances.length === 0 && <tr data-pagination-empty="true" className="sl-balance-empty-row"><td colSpan="6" className="sl-balance-empty">No leave balances are available for your account.</td></tr>}
             </tbody>
           </table>
-        </div>
+        </PaginatedTable>
       </section>
 
           <div className="sl-card sl-history-card">
@@ -258,7 +259,7 @@ export default function StaffLeave({ embedded = false, onSummary }) {
               <div className="sl-history-heading">
                 <div className="sl-history-title">
                   <h2>Leave History</h2>
-                  <span className="sl-request-count">Showing {visible.length} of {requests.length} requests</span>
+                  <span className="sl-request-count">{visible.length} requests match the selected filters</span>
                 </div>
                 {embedded && <div className="sl-history-actions">
                   {selectedBalance && <span className="sl-selected-leave" aria-live="polite">Selected: {selectedBalance.type}</span>}
@@ -281,7 +282,7 @@ export default function StaffLeave({ embedded = false, onSummary }) {
             {visible.length === 0 ? (
               <p className="sl-empty">{loading ? "Loading leave requests…" : "No leave requests found."}</p>
             ) : (
-              <div className="sl-table-wrap">
+              <PaginatedTable className="sl-table-wrap" resetKey={`${q}|${fStatus}|${fYear}`}>
                 <table className="sl-table">
                   <thead><tr><th>Applied</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Status</th><th>Remarks</th><th /></tr></thead>
                   <tbody>
@@ -295,7 +296,7 @@ export default function StaffLeave({ embedded = false, onSummary }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </PaginatedTable>
             )}
           </div>
       {showForm && (
