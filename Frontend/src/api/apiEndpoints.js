@@ -272,6 +272,13 @@ export const API_ENDPOINTS = Object.freeze({
     salaryAssignments: endpoint('/api/v1/faculty-payroll/salary-assignments'),
     salaryAssignmentDetail: id => endpoint('/api/v1/faculty-payroll/salary-assignments/' + id),
     salaryAssignmentStatus: id => endpoint('/api/v1/faculty-payroll/salary-assignments/' + id + '/status'),
+    revisions: endpoint('/api/v1/faculty-payroll/revisions'),
+    approveRevision: id => endpoint('/api/v1/faculty-payroll/revisions/' + id + '/approve'),
+    bonuses: endpoint('/api/v1/faculty-payroll/bonuses'),
+    approveBonus: id => endpoint('/api/v1/faculty-payroll/bonuses/' + id + '/approve'),
+    advances: endpoint('/api/v1/faculty-payroll/advances'),
+    approveAdvance: id => endpoint('/api/v1/faculty-payroll/advances/' + id + '/approve'),
+    summary: endpoint('/api/v1/faculty-payroll/summary'),
     export: endpoint('/api/v1/faculty-payroll/export'),
   }),
   subjectManagementSubjects: Object.freeze({
@@ -510,7 +517,8 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     if (response.status >= 500) {
       if (!suppressApiFailureNotice) notifyApiUnavailable({ status: response.status, url, method, body, response })
       const genericMsg = typeof GENERIC_ERROR_MESSAGE !== 'undefined' ? GENERIC_ERROR_MESSAGE : 'Something went wrong. Please try again.'
-      const error = new Error(url.includes('/api/v1/timetable-management') ? validationMessage(body) || genericMsg : genericMsg)
+      const payrollServerMsg = url.includes('/api/v1/faculty-payroll') ? (validationMessage(body) || 'Payroll service error. Please verify the backend is updated and payroll migrations are applied.') : null
+      const error = new Error(url.includes('/api/v1/timetable-management') ? validationMessage(body) || genericMsg : payrollServerMsg || genericMsg)
       error.status = response.status
       error.code = typeof body?.code === 'string' ? body.code : undefined
       error.backendMessage = validationMessage(body)
@@ -529,6 +537,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] || 'The request could not be completed.'
     const academicFeeRequest = url.includes('/api/v1/academic-fee-plans')
     const librarySelfRequest = url.includes('/api/v1/library/me')
+    const payrollRequest = url.includes('/api/v1/faculty-payroll')
     const academicFeeFallback = academicFeeRequest ? {
       403: 'You do not have permission to manage this fee plan.',
       404: 'The fee plan or a referenced academic record could not be found.',
@@ -536,6 +545,10 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] : librarySelfRequest ? {
       403: 'No active Librarian staff profile is mapped to your user account in this college.',
       404: 'The Librarian attendance or leave endpoint was not found (404). Make sure the running API service is updated.',
+    }[response.status] : payrollRequest ? {
+      403: 'You do not have permission to access or modify Faculty Payroll.',
+      404: 'Payroll record or endpoint not found. Make sure the backend is restarted and up to date.',
+      409: 'This payroll record conflicts with an existing entry or was modified by another user.',
     }[response.status] : undefined
     const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
@@ -2359,6 +2372,16 @@ export const facultyPayrollApi = {
   getSalaryAssignments: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaryAssignments, params))),
   saveSalaryAssignment: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.salaryAssignments, 'POST', data)),
   updateSalaryAssignmentStatus: async (id, status) => jsonRequest(API_ENDPOINTS.facultyPayroll.salaryAssignmentStatus(requiredId(id, 'Assignment ID')), 'PATCH', { status }),
+  getRevisions: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.revisions, params))),
+  createRevision: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.revisions, 'POST', data)),
+  approveRevision: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.approveRevision(requiredId(id, 'Revision ID')), 'PATCH', {}),
+  getBonuses: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.bonuses, params))),
+  createBonus: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.bonuses, 'POST', data)),
+  approveBonus: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.approveBonus(requiredId(id, 'Bonus ID')), 'PATCH', {}),
+  getAdvances: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.advances, params))),
+  createAdvance: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.advances, 'POST', data)),
+  approveAdvance: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.approveAdvance(requiredId(id, 'Advance ID')), 'PATCH', {}),
+  getSummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.summary, params))),
   export: async params => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params)),
 }
 

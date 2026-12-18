@@ -1,5 +1,14 @@
 const fields = pairs => pairs.map(([label, value]) => ({ label, value }))
-export const collegeColumns = fields([['College','name'],['Code','code'],['Type','type'],['City','city'],['State','state'],['Email','email'],['Phone','contact'],['Status','status']])
+export const collegeColumns = [
+  { label: 'College', value: 'name', printWidth: 23 },
+  { label: 'Code', value: 'code', printWidth: 9 },
+  { label: 'Type', value: 'type', printWidth: 11 },
+  { label: 'City', value: 'city', printWidth: 10 },
+  { label: 'State', value: 'state', printWidth: 12 },
+  { label: 'Email', value: 'email', printWidth: 20 },
+  { label: 'Phone', value: 'contact', printWidth: 9, spreadsheetWidth: 22 },
+  { label: 'Status', value: 'status', printWidth: 6 },
+]
 export const yearColumns = fields([['Academic Year','name'],['Start Date','startDate'],['End Date','endDate'],['Status','status']])
 export const courseColumns = fields([['Course','name'],['Code','code'],['Short Name','shortName'],['Duration (Years)','durationValue'],['Total Semesters','semesters'],['Status','status']])
 export const departmentColumns = fields([['Department','name'],['Code','code'],['College','collegeName'],['Head / In-Charge','hodName'],['Status','status']])

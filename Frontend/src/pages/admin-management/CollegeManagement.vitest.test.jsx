@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AddCollege, CollegeInstitutionManagement } from './AdminManagement.jsx'
 import { getColleges, searchColleges, getCollegeById, deleteCollege, updateCollege, updateCollegeStatus } from '../../auth/collegeApi'
@@ -64,7 +65,7 @@ test.each(['light', 'dark'])('compact directory preserves full values and horizo
   expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Organization Name', 'Organization Code', 'Location', 'Contact', 'Status', 'Completion', 'Actions'])
   const summary = screen.getByLabelText('Organization summary')
   for (const label of ['Total Organizations', 'Active Organizations', 'Inactive Organizations']) expect(within(summary).getByText(label)).toBeTruthy()
-  expect(container.querySelector('.college-config-context').textContent).toContain('Selected College')
+  expect(within(screen.getByRole('region', { name: 'Organization Directory' })).queryByText(/Selected organization:/i)).toBeNull()
   expect(within(table).getByRole('button', { name: `View details for ${record.name}` }).title).toBe(record.name)
   expect(within(table).getByText(record.email).title).toBe(record.email)
   const actions = container.querySelector('.college-config-row-actions')
@@ -77,6 +78,45 @@ test.each(['light', 'dark'])('compact directory preserves full values and horizo
   for (const button of within(actions).getAllByRole('button')) expect(button.title).toBe(button.getAttribute('aria-label'))
   expect(within(screen.getByRole('region', { name: 'Organization Directory' })).getByRole('button', { name: 'Export' })).toBeTruthy()
   document.documentElement.removeAttribute('data-theme')
+})
+
+test('organization filters close on outside click or focus and retain the selected status', async () => {
+  const user = userEvent.setup()
+  mount()
+  const table = await screen.findByRole('table', { name: 'Organizations' })
+  const toggle = screen.getByRole('button', { name: 'Filters', exact: true })
+
+  await user.click(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  await user.click(within(table).getByRole('columnheader', { name: 'Organization Name' }))
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+  await user.click(toggle)
+  await user.click(screen.getByRole('button', { name: 'Inactive', exact: true }))
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  const search = screen.getByRole('searchbox', { name: 'Search organizations' })
+  fireEvent.focusIn(search)
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+  await user.click(toggle)
+  expect(screen.getByRole('button', { name: 'Inactive', pressed: true })).toBeTruthy()
+})
+
+test('organization filters stay open when selecting a type from the portaled list', async () => {
+  fixture.rows = Array.from({ length: 8 }, (_, index) => ({ ...college(index + 1), type: `Type ${index + 1}` }))
+  const user = userEvent.setup()
+  mount()
+  await screen.findByRole('table', { name: 'Organizations' })
+  const toggle = screen.getByRole('button', { name: 'Filters', exact: true })
+
+  await user.click(toggle)
+  await user.click(screen.getByRole('button', { name: 'Filter organizations by type' }))
+  await user.click(await screen.findByRole('option', { name: 'Type 3' }))
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText('Applied: Type 3')).toBeTruthy()
+  await user.click(document.body)
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
 })
 
 test('active filters can be cleared while preserving the directory and pagination', async () => {
@@ -211,18 +251,63 @@ test('final review retains backend values and save errors can be retried', async
   await screen.findByRole('heading', { name: 'Organization Configuration' })
 })
 
-test('Cancel closes the create dialog without replacing the organization directory', async () => {
+test('the create dialog confirms before discarding changes from Cancel, Close, or the backdrop', async () => {
   mount()
   const directory = await screen.findByRole('table', { name: 'Organizations' })
   fireEvent.click(screen.getByRole('button', { name: 'Add Organization' }))
   const modal = screen.getByRole('dialog', { name: 'Create Organization' })
   expect(screen.getByRole('table', { name: 'Organizations' })).toBe(directory)
   expect(document.body.style.overflow).toBe('hidden')
+
+  const fields = [
+    [/^Organization Name/, 'North College'],
+    [/^Organization Code/, 'NC01'],
+    [/^Contact Person/, 'North Admin'],
+    [/^Email/, 'admin@example.test'],
+    [/^Phone Number/, '9876543210'],
+  ]
+  for (const [label, value] of fields) {
+    fireEvent.change(within(modal).getByLabelText(label), { target: { value } })
+  }
+
+  // The native dialog receives clicks on its backdrop.
+  const dismissTargets = [
+    modal,
+    within(modal).getByRole('button', { name: 'Close details' }),
+  ]
+  for (const target of dismissTargets) {
+    fireEvent.click(target)
+    const confirmation = screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+    const keepEditing = within(confirmation).getByRole('button', { name: 'Continue Editing' })
+    expect(document.activeElement).toBe(keepEditing)
+    fireEvent.click(keepEditing)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Create Organization' })).toBe(modal)
+    for (const [label, value] of fields) {
+      expect(within(modal).getByLabelText(label).value).toBe(value)
+    }
+  }
+
   fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }))
+  const confirmation = screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard Changes' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create Organization' })).toBeNull())
   expect(document.body.style.overflow).toBe('')
   expect(screen.getByRole('table', { name: 'Organizations' })).toBe(directory)
   expect(userDirectoryApi.onboardCollege).not.toHaveBeenCalled()
+})
+
+test('the create dialog closes without confirmation when changes are reverted', async () => {
+  mount()
+  await screen.findByRole('table', { name: 'Organizations' })
+  fireEvent.click(screen.getByRole('button', { name: 'Add Organization' }))
+  const modal = screen.getByRole('dialog', { name: 'Create Organization' })
+  const name = within(modal).getByLabelText(/^Organization Name/)
+  fireEvent.change(name, { target: { value: 'North College' } })
+  fireEvent.change(name, { target: { value: '' } })
+  fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Create Organization' })).toBeNull()
 })
 
 

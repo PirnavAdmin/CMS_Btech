@@ -590,6 +590,252 @@ public sealed class FacultyPayrollController : ControllerBase
         catch (MySqlException ex) { return Error(ex); }
     }
 
+    [HttpGet("revisions")]
+    public async Task<IActionResult> GetRevisions()
+    {
+        try
+        {
+            var college = College();
+            if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+            await using var c = Db(); await c.OpenAsync();
+            var rows = await c.QueryAsync(
+                @"SELECT r.revision_id AS revisionId, r.college_id AS collegeId, r.faculty_id AS facultyId,
+                         f.faculty_code AS employeeId, f.faculty_name AS fullName, d.department_name AS department,
+                         r.previous_gross AS previousGross, r.new_gross AS newGross,
+                         r.increment_amount AS incrementAmount, r.increment_percent AS incrementPercent,
+                         DATE_FORMAT(r.effective_from, '%Y-%m-%d') AS effectiveFrom,
+                         r.reason, r.status, r.approved_at AS approvedAt, r.created_at AS createdAt
+                  FROM payroll_salary_revisions r
+                  JOIN faculty f ON f.faculty_id = r.faculty_id
+                  JOIN departments d ON d.department_id = f.department_id
+                  WHERE r.college_id = @CollegeId AND f.deleted_at IS NULL
+                  ORDER BY r.revision_id DESC",
+                new { CollegeId = college });
+            return Ok(new { success = true, message = "Salary revisions retrieved successfully.", data = rows });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPost("revisions")]
+    public async Task<IActionResult> CreateRevision([FromBody] FacultySalaryRevisionRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var college = College(request.CollegeId);
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        var diff = request.NewGross - request.PreviousGross;
+        var pct = request.PreviousGross > 0 ? Math.Round((diff / request.PreviousGross) * 100m, 2) : 0m;
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var id = await c.QuerySingleAsync<long>(
+                @"INSERT INTO payroll_salary_revisions
+                  (college_id, faculty_id, previous_gross, new_gross, increment_amount, increment_percent, effective_from, reason, status, created_by)
+                  VALUES
+                  (@CollegeId, @FacultyId, @PreviousGross, @NewGross, @Diff, @Pct, @EffectiveFrom, @Reason, 'Pending', @Actor);
+                  SELECT LAST_INSERT_ID();",
+                new { CollegeId = college, request.FacultyId, request.PreviousGross, request.NewGross, Diff = diff, Pct = pct, EffectiveFrom = request.EffectiveFrom.Date, Reason = request.Reason?.Trim(), Actor = CollegeDataScope.Actor(HttpContext) });
+            return StatusCode(201, new { success = true, message = "Salary revision created.", data = new { revisionId = id } });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPatch("revisions/{revisionId:long}/approve")]
+    public async Task<IActionResult> ApproveRevision(long revisionId)
+    {
+        if (!Admin()) return Forbid();
+        var college = College();
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var rev = await c.QuerySingleOrDefaultAsync(
+                "SELECT * FROM payroll_salary_revisions WHERE revision_id = @Id AND college_id = @CollegeId",
+                new { Id = revisionId, CollegeId = college });
+            if (rev is null) return NotFound(new { success = false, message = "Salary revision not found." });
+            if (string.Equals(Convert.ToString(rev.status), "Approved", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { success = false, message = "Salary revision is already approved." });
+
+            await c.ExecuteAsync(
+                "UPDATE payroll_salary_revisions SET status = 'Approved', approved_by = @Actor, approved_at = UTC_TIMESTAMP() WHERE revision_id = @Id AND college_id = @CollegeId",
+                new { Actor = CollegeDataScope.Actor(HttpContext), Id = revisionId, CollegeId = college });
+
+            decimal delta = Convert.ToDecimal(rev.new_gross) - Convert.ToDecimal(rev.previous_gross);
+            await c.ExecuteAsync(
+                @"UPDATE payroll_salary_assignments
+                  SET basic_pay = GREATEST(0, basic_pay + @Delta),
+                      gross_salary = GREATEST(0, gross_salary + @Delta),
+                      net_salary = GREATEST(0, net_salary + @Delta)
+                  WHERE college_id = @CollegeId AND faculty_id = @FacultyId",
+                new { Delta = delta, CollegeId = college, FacultyId = Convert.ToInt64(rev.faculty_id) });
+
+            return Ok(new { success = true, message = "Salary revision approved and assignment updated." });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpGet("bonuses")]
+    public async Task<IActionResult> GetBonuses([FromQuery] string? month)
+    {
+        try
+        {
+            var college = College();
+            if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+            await using var c = Db(); await c.OpenAsync();
+            var rows = await c.QueryAsync(
+                @"SELECT b.bonus_id AS bonusId, b.college_id AS collegeId, b.faculty_id AS facultyId,
+                         f.faculty_code AS employeeId, f.faculty_name AS fullName, d.department_name AS department,
+                         b.bonus_type AS bonusType, b.amount, b.payroll_month AS payrollMonth,
+                         b.reason, b.status, b.approved_at AS approvedAt, b.created_at AS createdAt
+                  FROM payroll_bonuses b
+                  JOIN faculty f ON f.faculty_id = b.faculty_id
+                  JOIN departments d ON d.department_id = f.department_id
+                  WHERE b.college_id = @CollegeId AND f.deleted_at IS NULL
+                    AND (@Month IS NULL OR @Month = '' OR b.payroll_month = @Month)
+                  ORDER BY b.bonus_id DESC",
+                new { CollegeId = college, Month = month });
+            return Ok(new { success = true, message = "Bonuses retrieved successfully.", data = rows });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPost("bonuses")]
+    public async Task<IActionResult> CreateBonus([FromBody] FacultyBonusRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var college = College(request.CollegeId);
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        try
+        {
+            Month(request.PayrollMonth);
+            await using var c = Db(); await c.OpenAsync();
+            var id = await c.QuerySingleAsync<long>(
+                @"INSERT INTO payroll_bonuses
+                  (college_id, faculty_id, bonus_type, amount, payroll_month, reason, status, created_by)
+                  VALUES
+                  (@CollegeId, @FacultyId, @BonusType, @Amount, @PayrollMonth, @Reason, 'Pending', @Actor);
+                  SELECT LAST_INSERT_ID();",
+                new { CollegeId = college, request.FacultyId, BonusType = request.BonusType.Trim(), request.Amount, request.PayrollMonth, Reason = request.Reason?.Trim(), Actor = CollegeDataScope.Actor(HttpContext) });
+            return StatusCode(201, new { success = true, message = "Bonus created.", data = new { bonusId = id } });
+        }
+        catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPatch("bonuses/{bonusId:long}/approve")]
+    public async Task<IActionResult> ApproveBonus(long bonusId)
+    {
+        if (!Admin()) return Forbid();
+        var college = College();
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var affected = await c.ExecuteAsync(
+                "UPDATE payroll_bonuses SET status = 'Approved', approved_by = @Actor, approved_at = UTC_TIMESTAMP() WHERE bonus_id = @Id AND college_id = @CollegeId AND status = 'Pending'",
+                new { Actor = CollegeDataScope.Actor(HttpContext), Id = bonusId, CollegeId = college });
+            if (affected == 0) return NotFound(new { success = false, message = "Pending bonus not found." });
+            return Ok(new { success = true, message = "Bonus approved." });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpGet("advances")]
+    public async Task<IActionResult> GetAdvances()
+    {
+        try
+        {
+            var college = College();
+            if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+            await using var c = Db(); await c.OpenAsync();
+            var rows = await c.QueryAsync(
+                @"SELECT a.advance_id AS advanceId, a.college_id AS collegeId, a.faculty_id AS facultyId,
+                         f.faculty_code AS employeeId, f.faculty_name AS fullName, d.department_name AS department,
+                         a.advance_type AS advanceType, a.amount, a.installments,
+                         a.monthly_deduction AS monthlyDeduction, a.balance_amount AS balanceAmount,
+                         a.reason, a.status, a.approved_at AS approvedAt, a.created_at AS createdAt
+                  FROM payroll_salary_advances a
+                  JOIN faculty f ON f.faculty_id = a.faculty_id
+                  JOIN departments d ON d.department_id = f.department_id
+                  WHERE a.college_id = @CollegeId AND f.deleted_at IS NULL
+                  ORDER BY a.advance_id DESC",
+                new { CollegeId = college });
+            return Ok(new { success = true, message = "Salary advances retrieved successfully.", data = rows });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPost("advances")]
+    public async Task<IActionResult> CreateAdvance([FromBody] FacultySalaryAdvanceRequest request)
+    {
+        if (!Admin()) return Forbid();
+        var college = College(request.CollegeId);
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        var monthly = Math.Round(request.Amount / request.Installments, 2);
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var id = await c.QuerySingleAsync<long>(
+                @"INSERT INTO payroll_salary_advances
+                  (college_id, faculty_id, advance_type, amount, installments, monthly_deduction, balance_amount, reason, status, created_by)
+                  VALUES
+                  (@CollegeId, @FacultyId, @AdvanceType, @Amount, @Installments, @Monthly, @Amount, @Reason, 'Pending', @Actor);
+                  SELECT LAST_INSERT_ID();",
+                new { CollegeId = college, request.FacultyId, AdvanceType = request.AdvanceType.Trim(), request.Amount, request.Installments, Monthly = monthly, Reason = request.Reason?.Trim(), Actor = CollegeDataScope.Actor(HttpContext) });
+            return StatusCode(201, new { success = true, message = "Salary advance request created.", data = new { advanceId = id } });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpPatch("advances/{advanceId:long}/approve")]
+    public async Task<IActionResult> ApproveAdvance(long advanceId)
+    {
+        if (!Admin()) return Forbid();
+        var college = College();
+        if (college is null) return BadRequest(new { success = false, message = "Select a college." });
+        try
+        {
+            await using var c = Db(); await c.OpenAsync();
+            var affected = await c.ExecuteAsync(
+                "UPDATE payroll_salary_advances SET status = 'Approved', approved_by = @Actor, approved_at = UTC_TIMESTAMP() WHERE advance_id = @Id AND college_id = @CollegeId AND status = 'Pending'",
+                new { Actor = CollegeDataScope.Actor(HttpContext), Id = advanceId, CollegeId = college });
+            if (affected == 0) return NotFound(new { success = false, message = "Pending salary advance not found." });
+            return Ok(new { success = true, message = "Salary advance approved." });
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
+    [HttpGet("summary")]
+    public async Task<IActionResult> GetSummary([FromQuery] string? month)
+    {
+        try
+        {
+            var rows = await Read(month, "PROCESSING");
+            decimal totalGross = rows.Sum(r => Convert.ToDecimal(r.grossSalary ?? 0m));
+            decimal totalDeductions = rows.Sum(r => Convert.ToDecimal(r.deductions ?? 0m));
+            decimal totalNet = rows.Sum(r => Convert.ToDecimal(r.netSalary ?? 0m));
+            var byStatus = rows.GroupBy(r => Convert.ToString(r.status) ?? "Unknown")
+                .Select(g => new { status = g.Key, count = g.Count(), net = g.Sum(x => Convert.ToDecimal(x.netSalary ?? 0m)) }).ToList();
+            var byDepartment = rows.GroupBy(r => Convert.ToString(r.department) ?? "General")
+                .Select(g => new
+                {
+                    department = g.Key,
+                    count = g.Count(),
+                    gross = g.Sum(x => Convert.ToDecimal(x.grossSalary ?? 0m)),
+                    deductions = g.Sum(x => Convert.ToDecimal(x.deductions ?? 0m)),
+                    net = g.Sum(x => Convert.ToDecimal(x.netSalary ?? 0m))
+                }).OrderByDescending(x => x.net).ToList();
+
+            return Ok(new
+            {
+                success = true,
+                message = "Payroll summary retrieved successfully.",
+                data = new { totalCount = rows.Count, totalGross, totalDeductions, totalNet, byStatus, byDepartment }
+            });
+        }
+        catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
     [HttpGet("export")]
     public async Task<IActionResult> Export([FromQuery]string? month)
     {
@@ -609,6 +855,13 @@ public sealed class FacultyPayrollController : ControllerBase
     {
         _log.LogError(ex,"Payroll database error {Code} correlation={CorrelationId}",ex.Number,HttpContext.TraceIdentifier);
         var conflict=ex.Number==1062||ex.SqlState=="45000";
-        return StatusCode(conflict?409:500,new{success=false,message=ex.Number==1062?"Duplicate salary or payment reference.":conflict?ex.Message:"Payroll operation failed.",correlationId=HttpContext.TraceIdentifier});
+        var schemaMissing = ex.Number is 1146 or 1054 or 1305;
+        var invalidRef = ex.Number == 1452;
+        var msg = ex.Number == 1062 ? "Duplicate salary or payment reference."
+            : ex.SqlState == "45000" ? ex.Message
+            : schemaMissing ? "Payroll database schema is out of date. Run the latest payroll tenant migrations."
+            : invalidRef ? "Referenced faculty member or salary structure does not exist."
+            : "Payroll database operation failed.";
+        return StatusCode(conflict?409:invalidRef?400:500,new{success=false,message=msg,correlationId=HttpContext.TraceIdentifier});
     }
 }
