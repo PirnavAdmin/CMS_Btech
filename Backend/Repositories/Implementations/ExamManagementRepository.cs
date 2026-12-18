@@ -24,6 +24,35 @@ public sealed class ExamManagementRepository
     private static Dictionary<string, object?> Row(object value) =>
         ((IDictionary<string, object>)value).ToDictionary(x => x.Key, x => (object?)x.Value);
 
+    public async Task NotifyFacultyForScheduleAsync(long scheduleId, long? actor, CancellationToken ct)
+    {
+        await using var c = Connection();
+        await c.OpenAsync(ct);
+        await c.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO faculty_module_notifications
+                (college_id, faculty_id, module_key, title, message, target_route,
+                 entity_type, entity_id, created_by)
+            SELECT DISTINCT e.college_id, fsa.faculty_id, 'exams',
+                CONCAT('Exam schedule ', CASE WHEN es.status=1 THEN 'updated' ELSE 'changed' END),
+                CONCAT(e.exam_name, ' · ', COALESCE(s.subject_name, 'Subject'),
+                       ' is scheduled for ', DATE_FORMAT(es.exam_date, '%Y-%m-%d'),
+                       ' ', TIME_FORMAT(es.start_time, '%H:%i')),
+                '/faculty-portal/exams', 'exam_schedule', es.exam_schedule_id, @Actor
+            FROM exam_schedules es
+            JOIN exams e ON e.exam_id=es.exam_id AND e.deleted_at IS NULL
+            JOIN faculty_subject_allocations fsa ON fsa.subject_id=es.subject_id
+            JOIN subjects s ON s.subject_id=es.subject_id
+            WHERE es.exam_schedule_id=@ScheduleId
+              AND es.deleted_at IS NULL
+              AND fsa.status=1
+              AND NOT EXISTS (
+                  SELECT 1 FROM faculty_module_notifications n
+                  WHERE n.entity_type='exam_schedule' AND n.entity_id=es.exam_schedule_id
+                    AND n.faculty_id=fsa.faculty_id AND n.created_at >= UTC_TIMESTAMP() - INTERVAL 30 SECOND
+              );
+            """, new { ScheduleId = scheduleId, Actor = actor }, cancellationToken: ct));
+    }
+
     // ---------------------------------------------------------------------
     // EXAM TYPES
     // ---------------------------------------------------------------------

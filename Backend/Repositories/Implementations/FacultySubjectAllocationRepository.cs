@@ -273,6 +273,16 @@ public sealed class FacultySubjectAllocationRepository
 
             await transaction.CommitAsync();
 
+            await connection.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+                (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id)
+                SELECT f.college_id,f.faculty_id,'subjects','Subject allocation updated',
+                       CONCAT('You were assigned ',COALESCE(s.subject_name,'a subject'),' for section ',COALESCE(sec.section_name,'your section'),'.'),
+                       '/faculty-portal/subjects','faculty_subject_allocation',@AllocationId
+                FROM faculty f JOIN subjects s ON s.subject_id=@SubjectId
+                LEFT JOIN sections sec ON sec.section_id=@SectionId
+                WHERE f.faculty_id=@FacultyId AND f.status=1 AND f.deleted_at IS NULL;",
+                new { AllocationId = allocationId, request.SubjectId, request.SectionId, request.FacultyId });
+
             return allocationId;
         }
         catch

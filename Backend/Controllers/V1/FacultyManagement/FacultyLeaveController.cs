@@ -174,6 +174,13 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
             const string sql=@"UPDATE faculty_leave_requests SET status=@Status,decision_date=UTC_TIMESTAMP(),rejection_reason=@Reason,updated_at=UTC_TIMESTAMP(),updated_by=@UpdatedBy WHERE leave_request_id=@id AND status='Pending';";
             var affected=await c.ExecuteAsync(sql,new{Status=status,Reason=status=="Rejected"?rejectionReason:null,UpdatedBy=CurrentUserId(),id});
             if(affected==0)return Conflict(new {success=false,message="Leave request was already decided."});
+            await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+                (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+                SELECT f.college_id,f.faculty_id,'leave',CONCAT('Leave request ',@Status),
+                       CONCAT('Your leave request ',r.request_code,' was ',LOWER(@Status),'.'),
+                       '/faculty-portal/leave','leave_request',r.leave_request_id,@UpdatedBy
+                FROM faculty_leave_requests r JOIN faculty f ON f.faculty_id=r.faculty_id
+                WHERE r.leave_request_id=@id", new { Status = status, UpdatedBy = CurrentUserId(), id });
             try
             {
                 var emp = await c.QueryFirstOrDefaultAsync<dynamic>(@"SELECT f.college_id AS collegeId, f.faculty_name AS fullName, f.faculty_code AS employeeId, f.designation

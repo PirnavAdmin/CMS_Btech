@@ -1,6 +1,6 @@
 import Link from './PermissionLink.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   FiArrowUpRight, FiBell, FiBriefcase, FiCalendar, FiCheckCircle, FiChevronDown, FiClock, FiFileText,
   FiInfo, FiLogOut, FiLock, FiMapPin, FiRefreshCw, FiTag, FiUser, FiUsers, FiVolume2, FiVolumeX, FiX,
@@ -54,7 +54,7 @@ function buildFeed({ system, announcements, meetingsAndEvents, localReadIds }) {
   const items = []
   for (const row of system) {
     const date = row.date && row.timestamp ? `${row.date}T${row.timestamp}:00` : row.date || row.createdAt
-    items.push(makeItem('system', row.id, row.title, row.message || row.description, row.type || 'Notification', date, row, isRead(row.read), 'system'))
+    items.push(makeItem('system', row.id, row.title, row.message || row.description, row.module || row.type || 'Notification', date, row, isRead(row.read), 'system'))
   }
   for (const row of announcements) {
     const id = row.announcementId ?? row.id
@@ -120,6 +120,14 @@ const notificationIcons = {
   meeting: FiUsers,
   event: FiCalendar,
   placement: FiBriefcase,
+  exams: FiCalendar,
+  timetable: FiCalendar,
+  payslips: FiFileText,
+  leave: FiCalendar,
+  library: FiFileText,
+  materials: FiFileText,
+  syllabus: FiFileText,
+  attendance: FiCheckCircle,
 }
 
 function NotificationDetail({ item, loading, error, onClose, onRetry }) {
@@ -191,6 +199,7 @@ function playNotificationSound(context, enabled) {
 }
 
 export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Faculty', onSignOut }) {
+  const navigate = useNavigate()
   const menu = useRef(null), trigger = useRef(null)
   const notifications = useRef(null), notificationTrigger = useRef(null)
   const notificationId = useId()
@@ -359,6 +368,15 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
     setSelectedNotification(null)
   }
 
+  function openTarget(item) {
+    const route = item.data?.targetRoute || item.data?.target_route
+    if (route) {
+      closeNotification()
+      setNotificationPanel({ locationKey, open: false })
+      navigate(route)
+    }
+  }
+
   async function openNotification(item) {
     const request = Symbol()
     detailRequest.current = request
@@ -442,9 +460,9 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
           : feed.length ? <div className="faculty-notification-list">
             {feed.map(item => <button key={item.key} type="button" className={`faculty-notification-item${item.read ? '' : ' is-unread'}`} onClick={event => {
               event.currentTarget.focus()
-              void openNotification(item)
+              void openNotification(item).then(() => openTarget(item))
             }}>
-              <span className="faculty-notification-item-icon"><FiBell aria-hidden="true" /></span>
+              <span className="faculty-notification-item-icon">{(() => { const Icon = notificationIcons[String(item.data?.module || item.data?.moduleKey || '').toLowerCase()] || FiBell; return <Icon aria-hidden="true" /> })()}</span>
               <span className="faculty-notification-item-content"><strong>{item.title}</strong><small>{item.category} · {formatDate(item.date)}</small><span>{item.preview || 'Open to view complete details.'}</span></span>
               {!item.read && <i className="faculty-notification-unread-dot" aria-label="Unread" />}
             </button>)}

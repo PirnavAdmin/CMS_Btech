@@ -159,7 +159,10 @@ SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT;
  CALL sp_tf_self_owner(p_user,p_college,v_faculty);
- SELECT notification_id AS id,title,message,notification_type AS type,notification_status AS status,CASE WHEN read_at IS NOT NULL OR notification_status='READ' THEN 1 ELSE 0 END AS `read`,DATE_FORMAT(COALESCE(sent_at,created_at),'%Y-%m-%d') AS date,DATE_FORMAT(COALESCE(sent_at,created_at),'%H:%i') AS timestamp FROM faculty_attendance_notifications WHERE faculty_id=v_faculty ORDER BY created_at DESC,notification_id DESC;
+ SELECT notification_id AS id,title,message,module_key AS module,target_route AS targetRoute,entity_type AS entityType,entity_id AS entityId,notification_status AS status,CASE WHEN read_at IS NOT NULL OR notification_status='READ' THEN 1 ELSE 0 END AS `read`,DATE_FORMAT(created_at,'%Y-%m-%d') AS date,DATE_FORMAT(created_at,'%H:%i') AS timestamp FROM faculty_module_notifications WHERE college_id=p_college AND faculty_id=v_faculty
+ UNION ALL
+ SELECT notification_id AS id,title,message,notification_type AS module,NULL AS targetRoute,NULL AS entityType,shortage_id AS entityId,notification_status AS status,CASE WHEN read_at IS NOT NULL OR notification_status='READ' THEN 1 ELSE 0 END AS `read`,DATE_FORMAT(COALESCE(sent_at,created_at),'%Y-%m-%d') AS date,DATE_FORMAT(COALESCE(sent_at,created_at),'%H:%i') AS timestamp FROM faculty_attendance_notifications WHERE faculty_id=v_faculty
+ ORDER BY date DESC,timestamp DESC,id DESC;
 END$$
 
 DROP PROCEDURE IF EXISTS sp_tf_self_notification_read$$
@@ -168,7 +171,8 @@ SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT;
  CALL sp_tf_self_owner(p_user,p_college,v_faculty);
- IF p_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM faculty_attendance_notifications WHERE notification_id=p_id AND faculty_id=v_faculty) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+ IF p_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM faculty_module_notifications WHERE notification_id=p_id AND college_id=p_college AND faculty_id=v_faculty) AND NOT EXISTS(SELECT 1 FROM faculty_attendance_notifications WHERE notification_id=p_id AND faculty_id=v_faculty) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TF_NOT_FOUND'; END IF;
+ UPDATE faculty_module_notifications SET notification_status='READ',read_at=COALESCE(read_at,UTC_TIMESTAMP()),updated_at=UTC_TIMESTAMP(),updated_by=p_user WHERE college_id=p_college AND faculty_id=v_faculty AND (p_id IS NULL OR notification_id=p_id) AND read_at IS NULL;
  UPDATE faculty_attendance_notifications SET notification_status='READ',read_at=COALESCE(read_at,UTC_TIMESTAMP()),updated_at=UTC_TIMESTAMP(),updated_by=p_user WHERE faculty_id=v_faculty AND (p_id IS NULL OR notification_id=p_id) AND read_at IS NULL;
 END$$
 
@@ -270,7 +274,7 @@ SQL SECURITY INVOKER
 BEGIN
 DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
  CALL sp_tf_self_scope(p_user,p_college,p_campus,p_year,v_faculty,v_year);
- SELECT DISTINCT es.exam_schedule_id AS id,e.exam_id AS examId,e.exam_name AS examName,e.exam_code AS examCode,et.type_name AS examTypeName,ay.academic_year_name AS academicYear,sem.semester_number AS semesterNumber,sem.semester_name AS semesterName,br.branch_code AS branchCode,br.branch_name AS branchName,a.subject_id AS subjectId,a.subject_code AS subjectCode,a.subject_name AS subjectName,a.section_id AS sectionId,a.section_name AS sectionName,es.maximum_marks AS maximumMarks,es.passing_marks AS passingMarks,DATE_FORMAT(es.exam_date,'%Y-%m-%d') AS date,TIME_FORMAT(es.start_time,'%H:%i') AS startTime,TIME_FORMAT(es.end_time,'%H:%i') AS endTime,es.instructions,halls.roomName,halls.classroomName,halls.classroomCode,halls.invigilators
+ SELECT DISTINCT es.exam_schedule_id AS id,e.exam_id AS examId,e.exam_name AS examName,e.exam_code AS examCode,et.type_name AS examTypeName,ay.academic_year_name AS academicYear,sem.semester_number AS semesterNumber,sem.semester_name AS semesterName,br.branch_code AS branchCode,br.branch_name AS branchName,a.subject_id AS subjectId,a.subject_code AS subjectCode,a.subject_name AS subjectName,a.section_id AS sectionId,a.section_name AS sectionName,es.maximum_marks AS maximumMarks,es.passing_marks AS passingMarks,DATE_FORMAT(es.exam_date,'%Y-%m-%d') AS date,TIME_FORMAT(es.start_time,'%H:%i') AS startTime,TIME_FORMAT(es.end_time,'%H:%i') AS endTime,es.instructions,halls.roomName AS room,halls.roomName,halls.classroomName,halls.classroomCode,halls.invigilators
  FROM vw_tf_self_allocations a JOIN exams e ON e.college_id=a.college_id AND e.academic_year_id=a.academic_year_id AND e.course_id=a.course_id AND e.branch_id=a.branch_id AND e.semester_id=a.semester_id AND e.status=1 AND e.deleted_at IS NULL
  JOIN exam_types et ON et.exam_type_id=e.exam_type_id AND et.college_id=e.college_id AND et.status=1 AND et.deleted_at IS NULL
  JOIN academicyears ay ON ay.academic_year_id=e.academic_year_id
@@ -279,7 +283,7 @@ DECLARE v_faculty BIGINT; DECLARE v_year BIGINT;
  JOIN exam_schedules es ON es.exam_id=e.exam_id AND es.subject_id=a.subject_id AND (es.section_id IS NULL OR es.section_id=a.section_id) AND es.status=1 AND es.deleted_at IS NULL
  LEFT JOIN (
    SELECT exam_schedule_id,
-     GROUP_CONCAT(DISTINCT COALESCE(NULLIF(classroom_name,''),classroom_code) ORDER BY COALESCE(NULLIF(classroom_name,''),classroom_code) SEPARATOR ', ') AS roomName,
+     GROUP_CONCAT(DISTINCT COALESCE(NULLIF(TRIM(classroom_name),''),NULLIF(TRIM(classroom_code),'')) ORDER BY COALESCE(NULLIF(TRIM(classroom_name),''),NULLIF(TRIM(classroom_code),'')) SEPARATOR ', ') AS roomName,
      GROUP_CONCAT(DISTINCT classroom_name ORDER BY classroom_name SEPARATOR ', ') AS classroomName,
      GROUP_CONCAT(DISTINCT classroom_code ORDER BY classroom_code SEPARATOR ', ') AS classroomCode,
      GROUP_CONCAT(DISTINCT invigilator_name ORDER BY invigilator_name SEPARATOR ', ') AS invigilators
