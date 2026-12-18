@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FiChevronLeft, FiChevronRight, FiClock, FiPrinter, FiSearch } from 'react-icons/fi'
 import { profileApi, studentExaminationApi, timetableManagementApi } from '../../api/apiEndpoints'
+import StudentTimetableStatus, { isTimetableSectionPending } from './StudentTimetableStatus.jsx'
 import './student-timetable.css'
 
 const calendarZone = 'Asia/Kolkata'
@@ -220,7 +221,9 @@ export default function StudentTimetable() {
     Promise.all([classes, loadPublishedPeriods(start)]).then(([days, periods]) => {
       if (current) setScheduleResult({ start, attempt, days: alignToPublishedPeriods(days, periods) })
     }).catch(error => {
-      if (current) setScheduleResult({ start, attempt, error: error.message || 'Unable to load your timetable.' })
+      if (current) setScheduleResult(isTimetableSectionPending(error)
+        ? { start, attempt, sectionPending: true }
+        : { start, attempt, error: true })
     })
     return () => { current = false }
   }, [start, attempt])
@@ -291,7 +294,7 @@ export default function StudentTimetable() {
   return <main className="portal-page student-dashboard student-timetable">
     <header className="st-heading">
       <div><h1>My Timetable</h1>{context && <p>{context}</p>}</div>
-      {!showExams && weekOffset === 0 && !schedule?.error && <section className="st-next" aria-label="Next class today">
+      {!showExams && weekOffset === 0 && !schedule?.error && !schedule?.sectionPending && <section className="st-next" aria-label="Next class today">
         <FiClock aria-hidden="true" />
         <div>
           <span>Next Class</span>
@@ -305,7 +308,7 @@ export default function StudentTimetable() {
     </header>
 
     <div className="st-toolbar">
-      {!showExams && <div className="st-week-nav">
+      {!showExams && !schedule?.sectionPending && <div className="st-week-nav">
         <button type="button" aria-label="Previous week" onClick={() => changeWeek(-1)}><FiChevronLeft aria-hidden="true" /></button>
         <strong>{weekLabel}</strong>
         <button type="button" aria-label="Next week" onClick={() => changeWeek(1)}><FiChevronRight aria-hidden="true" /></button>
@@ -324,7 +327,7 @@ export default function StudentTimetable() {
     </div>
 
     <section className="st-schedule" aria-label={showExams ? 'Exam schedule' : 'Class and lab timetable'}>
-      <div className="st-filters">
+      {(showExams || !schedule?.sectionPending) && <div className="st-filters">
         <label className="st-search"><FiSearch aria-hidden="true" /><span className="st-sr-only">Search timetable</span>
           <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search subject, faculty or room" />
         </label>
@@ -339,9 +342,11 @@ export default function StudentTimetable() {
         </>}
         <button type="button" onClick={() => { setQuery(''); setSubject(''); setType('') }} disabled={!query && !subject && !type}>Clear filters</button>
         <button type="button" disabled={!canPrint} onClick={() => window.print()}><FiPrinter aria-hidden="true" /> Print / PDF</button>
-      </div>
+      </div>}
 
       {!current ? <p className="st-state" role="status">Loading {showExams ? 'exams' : 'timetable'}…</p>
+        : !showExams && (current.sectionPending || current.error)
+          ? <StudentTimetableStatus pending={current.sectionPending} onRetry={() => setAttempt(value => value + 1)} />
         : current.error ? <div className="st-state st-state--error" role="alert">
           <span>{current.error}</span>
           <button type="button" onClick={() => showExams ? setExamAttempt(value => value + 1) : setAttempt(value => value + 1)}>Retry</button>

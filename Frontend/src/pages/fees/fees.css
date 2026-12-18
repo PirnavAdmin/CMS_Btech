@@ -703,8 +703,12 @@
   }
 
   /* Receipt Modal & Official ERP Receipt */
+  .fm-receipt-preview-dialog > :is(.shared-view-dialog__header, .shared-view-dialog__body, .shared-view-dialog__footer) {
+    padding: 10px 12px;
+  }
+  .fm-receipt-preview-dialog .shared-view-dialog__title { white-space: normal; overflow-wrap: anywhere; }
   .fm-receipt-wrap {
-    padding: 12px;
+    padding: 6px;
     background: var(--surface-soft);
     border-radius: 10px;
     display: flex;
@@ -876,6 +880,12 @@
     font-size: 11px;
     color: var(--text-secondary);
     font-weight: 700;
+  }
+
+  @media (max-width: 520px) {
+    .fm-receipt-preview-dialog .fm-receipt-card { padding: 14px; overflow-wrap: anywhere; }
+    .fm-receipt-preview-dialog :is(.fm-receipt-top, .fm-receipt-footer-grid) { flex-wrap: wrap; gap: 8px; }
+    .fm-receipt-preview-dialog .fm-receipt-table :is(th, td) { padding-inline: 5px; }
   }
 
   /* Student Fee Details Modal */

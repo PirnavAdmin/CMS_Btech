@@ -31,7 +31,7 @@ public sealed class ExamSchedulesViewsController : ControllerBase
     }
 
     private string ConnectionString => HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString()
-        ?? throw new InvalidOperationException("DefaultConnection is not configured.");
+        ?? throw new InvalidOperationException("Tenant database connection is not resolved.");
 
     private long CollegeId
     {
@@ -273,10 +273,10 @@ public async Task<IActionResult> GetHallAllocationsForExamination(
             var id = await connection.ExecuteScalarAsync<long>("""
                 INSERT INTO exam_hall_allocations
                 (exam_schedule_id, classroom_id, allocated_students, seat_start_number,
-                 seat_end_number, status, created_by, updated_by)
+                 seat_end_number, invigilator_faculty_id, status, created_by, updated_by)
                 VALUES
                 (@ExamScheduleId, @ClassroomId, @AllocatedStudents, @SeatStartNumber,
-                 @SeatEndNumber, @Status, @ActorId, @ActorId);
+                 @SeatEndNumber, @InvigilatorFacultyId, @Status, @ActorId, @ActorId);
                 SELECT LAST_INSERT_ID();
                 """, new
             {
@@ -285,6 +285,7 @@ public async Task<IActionResult> GetHallAllocationsForExamination(
                 request.AllocatedStudents,
                 request.SeatStartNumber,
                 request.SeatEndNumber,
+                request.InvigilatorFacultyId,
                 Status = request.Status ?? true,
                 ActorId
             }, transaction);
@@ -364,6 +365,7 @@ public async Task<IActionResult> GetHallAllocationsForExamination(
                     allocated_students = @AllocatedStudents,
                     seat_start_number = @SeatStartNumber,
                     seat_end_number = @SeatEndNumber,
+                    invigilator_faculty_id = @InvigilatorFacultyId,
                     status = @Status,
                     updated_by = @ActorId,
                     updated_at = CURRENT_TIMESTAMP
@@ -377,6 +379,7 @@ public async Task<IActionResult> GetHallAllocationsForExamination(
                 request.AllocatedStudents,
                 request.SeatStartNumber,
                 request.SeatEndNumber,
+                request.InvigilatorFacultyId,
                 Status = request.Status ?? true,
                 ActorId
             }, transaction);

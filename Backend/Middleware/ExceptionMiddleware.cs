@@ -26,6 +26,20 @@ namespace BTech.Middleware
             {
                 await _next(context);
             }
+            catch (BTech.MultiTenancy.TenantAccessDeniedException ex)
+            {
+                _logger.LogWarning("Cross-tenant access denied. Path={Path}, CorrelationId={CorrelationId}, Message={Message}",
+                    context.Request.Path, context.TraceIdentifier, ex.Message);
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    success = false,
+                    code = "TENANT_ACCESS_DENIED",
+                    message = ex.Message,
+                    statusCode = StatusCodes.Status403Forbidden,
+                    correlationId = context.TraceIdentifier
+                });
+            }
             catch (BTech.MultiTenancy.TenantSuspendedException ex)
             {
                 _logger.LogWarning("Tenant suspended. Path={Path}, Message={Message}", context.Request.Path, ex.Message);

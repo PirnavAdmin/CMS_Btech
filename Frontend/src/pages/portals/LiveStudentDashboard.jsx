@@ -11,6 +11,7 @@ import studentIllustration from '../../assets/student-dashboard-illustration.png
 import './student-dashboard.css'
 import './student-dashboard-overview.css'
 import StudentTimetable from './StudentTimetable'
+import StudentTimetableStatus, { isTimetableSectionPending } from './StudentTimetableStatus.jsx'
 import StudentAssignments from './StudentAssignments'
 import StudentExaminations from './StudentExaminations'
 import StudentStudyMaterials from './StudentStudyMaterials'
@@ -21,6 +22,7 @@ import StudentFeeManagement from './StudentFeeManagement'
 import StudentLibrary from './StudentLibrary'
 import StudentMessages from './StudentMessages'
 import StudentProfile from './StudentProfile'
+import StudentPlacements from './StudentPlacements.jsx'
 
 const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const display = value => value == null || String(value).trim() === '' ? 'Not available' : value
@@ -199,7 +201,10 @@ export default function LiveStudentDashboard() {
         if (!Array.isArray(rows)) throw new Error('The timetable response was incomplete.')
         if (isActive()) setState(current => ({ ...current, timetable: rows }))
       } catch (error) {
-        if (isActive()) setState(current => ({ ...current, timetableError: error.message || 'Could not load your timetable.' }))
+        if (isActive()) {
+          const sectionPending = isTimetableSectionPending(error)
+          setState(current => ({ ...current, timetableSectionPending: sectionPending, timetableError: sectionPending ? '' : 'load-failed' }))
+        }
       }
     } catch (error) {
       if (isActive()) setState(current => ({ ...current, loading: false, error: error.message || 'Could not load your profile.' }))
@@ -254,7 +259,8 @@ export default function LiveStudentDashboard() {
 
     <section className="so-summary" aria-label="Academic summary">
       <Summary icon={FiCalendar} title="Today’s classes" tone="blue" value={timetable?.length ?? '—'}
-        description={state.timetableError ? 'Unable to load timetable' : !timetable ? 'Loading timetable…' : 'Classes scheduled today'}
+        description={state.timetableSectionPending ? 'Awaiting section assignment' : state.timetableError
+          ? 'Unable to load timetable' : !timetable ? 'Loading timetable…' : 'Classes scheduled today'}
         to="/student-portal/timetable" />
       <Summary icon={FiCheckCircle} title="Attendance" tone="green"
         value={attendanceRows.length ? percentage(attended, attendanceRows.length) : '—'}
@@ -275,7 +281,9 @@ export default function LiveStudentDashboard() {
       <div className="so-stack">
         <section className="so-panel">
           <PanelHeading title="Today’s timetable" to="/student-portal/timetable" label="Full timetable" />
-          {state.timetableError ? <p className="so-message" role="alert">{state.timetableError}</p>
+          {state.timetableSectionPending ? <StudentTimetableStatus pending onRetry={() => setRetry(value => value + 1)} />
+            : state.timetableError === 'load-failed' ? <StudentTimetableStatus onRetry={() => setRetry(value => value + 1)} />
+            : state.timetableError ? <p className="so-message" role="alert">{state.timetableError}</p>
             : !timetable ? <p className="so-message" role="status">Loading timetable…</p>
             : !timetable.length ? <p className="so-message">No classes scheduled for today.</p>
             : <ol className="so-list so-schedule">{timetable.map((row, index) => (
@@ -332,6 +340,7 @@ export function LiveStudentModule({ screen, title }) {
   if (screen === 'materials') return <StudentStudyMaterials />
   if (screen === 'attendance') return <StudentAttendance />
   if (screen === 'results') return <StudentGradesReports />
+  if (screen === 'placements') return <StudentPlacements />
   if (screen === 'notifications') return <StudentAnnouncements />
   if (screen === 'fees') return <StudentFeeManagement />
   if (screen === 'library') return <StudentLibrary />

@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { authenticatedRequest, profileApi } from '../../../api/apiEndpoints.js'
-import { createLiveFacultyService } from './liveFacultyService.js'
+import { createLiveFacultyService, getUpcomingClasses } from './liveFacultyService.js'
 
 vi.mock('../../../api/apiEndpoints.js', () => ({
   API_BASE_URL: '', authenticatedRequest: vi.fn(), blobRequest: vi.fn(),
@@ -20,6 +20,45 @@ test('faculty dashboard reads live totals and carries the selected scope', async
   const result = await createLiveFacultyService({ collegeId: 7, academicYearId: 4 }).getDashboardSnapshot()
   expect(result.kpis.myStudents).toBe(14)
   expect(authenticatedRequest).toHaveBeenCalledWith('/api/v1/teaching-faculty/me/dashboard?collegeId=7&academicYearId=4', { method: 'GET' })
+})
+
+test('dashboard expands weekly timetable rows into the next future class occurrences', () => {
+  const classes = getUpcomingClasses([
+    { id: 1, day: 'Thursday', startTime: '09:00', endTime: '10:00', subjectName: 'Past class' },
+    { id: 2, dayOfWeek: 'THURSDAY', startTime: '11:00', endTime: '12:00', subjectName: 'Current day class', sectionName: 'CSE-3A' },
+    { id: 3, day: 'Friday', startTime: '09:30', endTime: '10:30', subjectName: 'Next day class' },
+  ], new Date('2026-12-17T05:00:00.000Z'))
+  expect(classes).toHaveLength(3)
+  expect(classes[0]).toMatchObject({ subjectName: 'Current day class', dateKey: '2026-12-17', time: '11:00 – 12:00', sectionName: 'CSE-3A' })
+  expect(classes[1]).toMatchObject({ subjectName: 'Next day class', dateKey: '2026-12-18' })
+  expect(classes[2]).toMatchObject({ subjectName: 'Past class', dateKey: '2026-12-24' })
+})
+
+test('dashboard normalizes database-style meeting fields and shows scheduled meeting details', async () => {
+  profileApi.getProfile.mockResolvedValue({ fullName: 'Faculty member' })
+  authenticatedRequest.mockImplementation(async url => {
+    if (url.includes('/dashboard?')) return { data: { myStudents: 1, academicYear: '2026-27' } }
+    if (url.includes('/meetings?')) return { data: [{ meeting_id: 31, meeting_title: 'Department Review', meeting_date: '2999-01-01', start_time: '10:30', end_time: '11:15', venue: 'Board Room', invitation_status: 'ACCEPTED' }] }
+    return { data: [] }
+  })
+  const snapshot = await createLiveFacultyService({ collegeId: 7, academicYearId: 4 }).getDashboardSnapshot()
+  expect(snapshot.upcomingMeetings).toEqual([expect.objectContaining({ id: '31', title: 'Department Review', time: '10:30 – 11:15', venue: 'Board Room' })])
+})
+
+test('faculty dashboard fetches an allocated room when the schedule response omits it', async () => {
+  profileApi.getProfile.mockResolvedValue({ fullName: 'Faculty member' })
+  authenticatedRequest.mockImplementation(async url => {
+    if (url.includes('/dashboard?')) return { data: { myStudents: 1, academicYear: '2026-27' } }
+    if (url.includes('/exam-schedules?')) return { data: [{ id: 45, examName: 'Mid Term', date: '2999-01-01', startTime: '09:00', endTime: '12:00' }] }
+    if (url.includes('/exam-schedules/hall-allocations?')) return { data: [{ exam_schedule_id: 45, classroom_name: 'Engineering Block · Room 204', classroom_code: 'EB-204', status: 1 }] }
+    return { data: [] }
+  })
+
+  const snapshot = await createLiveFacultyService({ collegeId: 7, academicYearId: 4 }).getDashboardSnapshot()
+
+  expect(authenticatedRequest).toHaveBeenCalledWith('/api/v1/teaching-faculty/me/exam-schedules?collegeId=7&academicYearId=4', { method: 'GET' })
+  expect(authenticatedRequest).toHaveBeenCalledWith('/api/v1/exam-schedules/hall-allocations?examScheduleId=45', { method: 'GET' })
+  expect(snapshot.upcomingExams).toEqual([expect.objectContaining({ id: '45', room: 'Engineering Block · Room 204' })])
 })
 
 test('material upload sends the actual file and section IDs as multipart data', async () => {
@@ -46,7 +85,7 @@ test('assignments use the faculty scope and send only the assignment write contr
 })
 
 test('faculty events and elective decisions use the live faculty and approval APIs', async () => {
-  authenticatedRequest.mockImplementation(async (url, options) => {
+  authenticatedRequest.mockImplementation(async url => {
     if (url.includes('/events?')) return { data: [{ eventId: 12, eventName: 'Project Expo', startAt: '2026-12-15T09:00:00', venue: 'Main Hall', registrationStatus: null }] }
     if (url.endsWith('/electives?collegeId=7&academicYearId=4')) return { data: [{ id: 25, selectionId: 25, subjectName: 'AI', status: 'PENDING' }] }
     return { data: { success: true } }

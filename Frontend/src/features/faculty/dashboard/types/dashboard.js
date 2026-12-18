@@ -6,6 +6,7 @@
  * @property {Array<object>} pendingActions
  * @property {Array<object>} upcomingExams
  * @property {Array<object>} upcomingMeetings
+ * @property {Array<object>} upcomingClasses
  * @property {Array<object>} shortageAlerts
  */
 

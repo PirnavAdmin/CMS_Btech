@@ -1,6 +1,5 @@
-import { FiAlertCircle, FiCheck, FiCreditCard, FiFileText, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiUsers } from 'react-icons/fi'
+import { FiAlertCircle, FiCheck, FiCreditCard, FiDownload, FiFileText, FiPlus, FiPrinter, FiRotateCcw, FiSearch, FiUsers } from 'react-icons/fi'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
@@ -25,13 +24,7 @@ const amount = value => value == null || value === '' || !Number.isFinite(Number
 const display = value => value == null || value === '' ? 'Unavailable' : String(value)
 const monthNow = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}` }
 const statusKey = row => String(row?.status ?? '').trim().toLowerCase()
-export function payslipReleased(row, now = new Date()) {
-  if (statusKey(row) !== 'paid') return false
-  const value = row.payDate ?? row.paymentDate ?? row.paidAt
-  if (!value) return false
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? new Date(String(value) + 'T00:00:00') : new Date(value)
-  return Number.isFinite(date.getTime()) && date <= now
-}
+export function payslipReleased(row) { return statusKey(row) === 'paid' }
 const tabs = [
   { label: 'Salary Records', icon: FiUsers },
   { label: 'Payroll Processing', icon: FiCreditCard },
@@ -150,6 +143,53 @@ function PayrollDetailFields({ fields }) {
   </dl>
 }
 
+const paymentReferenceLimit = 120
+
+function PayrollPaymentDialog({ record, monthLabel, busy, error, onConfirm, onRefresh, onClose }) {
+  const referenceRef = useRef(null)
+  const [reference, setReference] = useState('')
+  const paymentReference = reference.trim()
+  const needsRefresh = Boolean(error?.needsRefresh)
+  const employeeDetails = [record.employeeId, record.department].filter(Boolean).join(' · ')
+
+  const submit = event => {
+    event.preventDefault()
+    if (!busy && !needsRefresh && paymentReference && paymentReference.length <= paymentReferenceLimit) {
+      onConfirm(paymentReference)
+    }
+  }
+
+  return <ViewDialog title="Confirm payroll payment" subtitle={monthLabel} icon={FiCreditCard}
+    className="payroll-payment-dialog" maxWidth="560px" descriptionId="payroll-payment-instructions"
+    initialFocusRef={referenceRef} onClose={onClose} busy={busy} showExport={false}
+    footerContent={<div className="payroll-salary-actions">
+      <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button>
+      {needsRefresh ? (
+        <button type="button" className="erp-btn erp-btn--primary" onClick={onRefresh}><FiRotateCcw aria-hidden="true" /> Refresh payroll</button>
+      ) : (
+        <button type="submit" form="payroll-payment-form" className="erp-btn erp-btn--primary"
+          disabled={busy || !paymentReference || paymentReference.length > paymentReferenceLimit}>
+          {!busy && <FiCheck aria-hidden="true" />}{busy ? 'Confirming…' : 'Confirm payment'}
+        </button>
+      )}
+    </div>}>
+    <section className="payroll-payment-summary" aria-label="Payment details">
+      <div><h3>{display(record.fullName)}</h3>{employeeDetails && <p>{employeeDetails}</p>}</div>
+      <PayrollDetailFields fields={[[ 'Net salary', amount(record.netSalary) ]]} />
+    </section>
+    <form id="payroll-payment-form" className="payroll-salary-form" onSubmit={submit} aria-busy={busy}>
+      <div className="payroll-salary-field">
+        <label htmlFor="payroll-payment-reference">Payment reference</label>
+        <input id="payroll-payment-reference" ref={referenceRef} type="text" required autoComplete="off" spellCheck={false}
+          maxLength={paymentReferenceLimit} value={reference} onChange={event => setReference(event.target.value)}
+          readOnly={busy || needsRefresh} aria-describedby="payroll-payment-instructions" />
+        <p id="payroll-payment-instructions">Enter the bank or transaction reference for this completed payment.</p>
+      </div>
+      {error && <p className="payroll-salary-message payroll-salary-message--error" role="alert"><FiAlertCircle aria-hidden="true" />{error.message}</p>}
+    </form>
+  </ViewDialog>
+}
+
 function PayrollDetailsDialog({ record, month, onClose }) {
   const payrollMonth = record.payrollMonth || month
   const monthDate = new Date(`${payrollMonth}-01T00:00:00`)
@@ -197,7 +237,6 @@ function PayrollDetailsDialog({ record, month, onClose }) {
 
 export default function PayrollWorkspace() {
   const { selectedCollegeId, scopeRecords, activeDepartments = [] } = useAcademic(), { canAction } = useScreenAccess()
-  const navigate = useNavigate()
   const [tab,setTab] = useState('Salary Records'), [month,setMonth] = useState(monthNow)
   const [records,setRecords] = useState([]), [loading,setLoading] = useState(false), [error,setError] = useState('')
   const [loadedScope, setLoadedScope] = useState('')
@@ -207,6 +246,8 @@ export default function PayrollWorkspace() {
   const [holdError, setHoldError] = useState('')
   const [approvingId, setApprovingId] = useState(null)
   const [approvalError, setApprovalError] = useState('')
+  const [payment, setPayment] = useState(null)
+  const [paymentError, setPaymentError] = useState(null)
   const generation = useRef(0), lock = useRef(false)
   const scope = JSON.stringify([selectedCollegeId, month, tab])
   const scopedRecords = loadedScope === scope ? records : noRecords
@@ -219,14 +260,18 @@ export default function PayrollWorkspace() {
   const canHold = canAction('/faculty/payroll','edit')
   const canCreate = canAction('/faculty/payroll','create')
   const creatingSalary = canCreate && isSalary && salary && salary.collegeId === selectedCollegeId && salary.payrollMonth === month
+  const confirmingPayment = canHold && ready && isProcessing && payment?.scope === scope
   const clearFilters = useCallback(() => { setQuery(''); setFilters(emptyFilters); setPage(1) }, [])
   useEffect(() => { clearFilters() }, [selectedCollegeId, clearFilters])
   const load = useCallback(async () => {
     const version = ++generation.current
-    setLoadedScope(scope); setError(''); setApprovalError(''); setRecords([]); setMembers([]); setSelected(null); setLoading(true)
+    setLoadedScope(scope); setError(''); setApprovalError(''); setRecords([]); setMembers([]); setSelected(null); setPayment(null); setLoading(true)
     try {
       if (!selectedCollegeId) return
-      const fetchRows = tab === 'Salary Records' ? facultyPayrollApi.getSalaryRecords : tab === 'Payslips' ? facultyPayrollApi.getPayslips : facultyPayrollApi.getAll
+      // The legacy PAYSLIPS stored-procedure view also applies a pay-date release rule.
+      // Paid is the release authority now, so read the tenant-scoped payroll directory
+      // and apply the paid-only filter in the existing screen contract.
+      const fetchRows = tab === 'Salary Records' ? facultyPayrollApi.getSalaryRecords : facultyPayrollApi.getAll
       const [rows,faculty] = await Promise.all([fetchRows({month,collegeId:selectedCollegeId}), facultyService.list()])
       // Payroll feeds omit college IDs. Associate only by actual faculty identity/code.
       const scopedMembers = scopeRecords(faculty)
@@ -341,7 +386,7 @@ export default function PayrollWorkspace() {
       if (version !== generation.current) return
       if (statusKey(approved) !== 'processed') throw new Error('The server could not confirm approval. Refresh payroll to check the current status.')
       showSuccess('Payroll approved.')
-      navigate('/faculty')
+      await load()
     } catch (failure) {
       if (version === generation.current) setApprovalError(failure.message || 'Payroll approval failed.')
     } finally {
@@ -350,20 +395,43 @@ export default function PayrollWorkspace() {
       setBusy(false)
     }
   }
-  const confirmPayment = async row => {
+  const openPayment = row => {
     if (!canHold || !ready || !isProcessing || statusKey(row) !== 'processed' || !row.payrollRecordId || lock.current) return
-    const paymentReference = window.prompt('Enter payment reference:', '')?.trim()
-    if (!paymentReference) return
     const revisionNo = Number(row.revisionNo)
-    if (!Number.isInteger(revisionNo) || revisionNo < 1) { setApprovalError('Refresh payroll to load the record revision before confirming payment.'); return }
-    lock.current = true; setBusy(true); setApprovingId(row.payrollRecordId); setApprovalError('')
+    if (!Number.isInteger(revisionNo) || revisionNo < 1) {
+      setApprovalError('Refresh payroll to load the record revision before confirming payment.')
+      return
+    }
+    setApprovalError('')
+    setPaymentError(null)
+    setPayment({ row, revisionNo, scope, version: generation.current })
+  }
+  const confirmPayment = async reference => {
+    if (!confirmingPayment || lock.current || paymentError?.needsRefresh) return
+    const { row, revisionNo, version } = payment
+    if (version !== generation.current) return
+    lock.current = true
+    setBusy(true)
+    setPaymentError(null)
     try {
-      const paid = await facultyPayrollApi.confirmPayment(row.payrollRecordId, revisionNo, paymentReference)
-      if (statusKey(paid) !== 'paid') throw new Error('The server could not confirm payment. Refresh payroll to check the current status.')
-      showSuccess('Payment confirmed.')
+      const paid = await facultyPayrollApi.confirmPayment(row.payrollRecordId, revisionNo, reference)
+      if (version !== generation.current) return
+      if (statusKey(paid) !== 'paid') {
+        setPaymentError({ message: 'The server could not confirm payment. Refresh payroll to check the current status.', needsRefresh: true })
+        return
+      }
+      setPayment(null)
+      setNotice('Payment confirmed.')
       await load()
-    } catch (failure) { setApprovalError(failure.message || 'Payment confirmation failed.') }
-    finally { lock.current = false; setApprovingId(null); setBusy(false) }
+    } catch (failure) {
+      if (version === generation.current) setPaymentError({
+        message: failure.message || 'Payment confirmation failed.',
+        needsRefresh: failure.status === 409,
+      })
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
   }
   const changeTab = next => {
     if (next === tab) return
@@ -375,6 +443,22 @@ export default function PayrollWorkspace() {
     ...[['grossSalary', 'Gross salary'], ['deductions', 'Deductions'], ['netSalary', 'Net salary']]
       .map(([key, label]) => ({ label, value: row => row[key] ?? 'Unavailable' })),
   ]
+  const downloadPayslip = async row => {
+    if (!row.payrollRecordId) return
+    try {
+      const response = await facultyPayrollApi.downloadPayslip(row.payrollRecordId)
+      const blob = new Blob([response instanceof Blob ? response : response?.blob instanceof Blob ? response.blob : response], { type: 'application/pdf' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `payslip-${row.employeeId || row.payrollRecordId}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (failure) { setApprovalError(failure.message || 'Payslip download failed.') }
+  }
+
   return <DashboardLayout><main className="faculty-payroll">
     <PageHeader title="Faculty Payroll" compactSummary={summary} />
     <section className="payroll-directory" aria-labelledby="payroll-directory-title">
@@ -396,6 +480,9 @@ export default function PayrollWorkspace() {
           <ExportMenu rows={ready ? rows : noRecords} columns={exportColumns} screen="faculty-payroll" filename={`faculty-payroll-${month}`} title={`Faculty payroll ${month}`} scope="Filtered college records" loading={directoryLoading} />
           {isSalary && canCreate && selectedCollegeId && <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={openSalary}>
             <FiPlus aria-hidden="true" /> Add Salary Record
+          </button>}
+          {isPayslips && canCreate && selectedCollegeId && <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setTab('Salary Records'); openSalary() }}>
+            <FiPlus aria-hidden="true" /> Create Payslip Manually
           </button>}
         </div>
       </header>
@@ -449,9 +536,12 @@ export default function PayrollWorkspace() {
         : rows.length ? <>
           <div className="payroll-table" role="region" aria-label="Payroll records" tabIndex={0}>
             <table>
-              <thead><tr>{['Employee','Department','Working days','LOP','Gross','Deductions','Net salary','Status','Actions'].map((label, index) => <th key={label} scope="col" className={index >= 2 && index <= 6 ? 'payroll-number' : undefined}>{label}</th>)}</tr></thead>
+              <thead><tr>
+                {['Employee','Department','Working days','LOP','Gross','Deductions','Net salary','Status'].map((label, index) => <th key={label} scope="col" className={index >= 2 && index <= 6 ? 'payroll-number' : undefined}>{label}</th>)}
+                <th scope="col" className="payroll-actions-column">Actions</th>
+              </tr></thead>
               <tbody>{rows.slice((current - 1) * pageSize, current * pageSize).map((row, index) => <tr key={row.payrollRecordId || row.employeeId || index}>
-                <td><strong>{row.fullName}</strong><small>{row.employeeId}</small></td>
+                <td className="payroll-employee"><strong>{row.fullName}</strong>{row.employeeId && <small title={row.employeeId}>{row.employeeId}</small>}</td>
                 <td>{display(row.department)}</td>
                 <td className="payroll-number">{display(row.working)}</td>
                 <td className="payroll-number">{display(row.lop)}</td>
@@ -459,12 +549,13 @@ export default function PayrollWorkspace() {
                 <td className="payroll-number">{amount(row.deductions)}</td>
                 <td className="payroll-number"><strong>{amount(row.netSalary)}</strong></td>
                 <td><StatusBadge value={display(row.status)} tone={row.status ? undefined : 'unknown'} /></td>
-                <td><div className="payroll-row-actions">
+                <td className="payroll-actions-column"><div className="payroll-table-actions">
                   <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
+                  {isPayslips && statusKey(row) === 'paid' && <button type="button" className="erp-btn erp-btn--primary" onClick={() => downloadPayslip(row)}><FiDownload aria-hidden="true" /> Download payslip</button>}
                   {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
                     <FiCheck aria-hidden="true" /> {approvingId === row.payrollRecordId ? 'Approving…' : 'Approve'}
                   </button>}
-                  {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'processed' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => confirmPayment(row)}><FiCheck aria-hidden="true" /> Confirm Payment</button>}
+                  {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'processed' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => openPayment(row)}><FiCheck aria-hidden="true" /> Confirm Payment</button>}
                   {isProcessing && canHold && row.payrollRecordId && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
                 </div></td>
               </tr>)}</tbody>
@@ -483,6 +574,8 @@ export default function PayrollWorkspace() {
     </section>
     {creatingSalary && <SalaryRecordDialog salary={salary} members={members} monthLabel={monthLabel}
       busy={busy} error={salaryError} onChange={changeSalary} onSave={saveSalary} onClose={() => setSalary(null)} />}
+    {confirmingPayment && <PayrollPaymentDialog record={payment.row} monthLabel={monthLabel} busy={busy}
+      error={paymentError} onConfirm={confirmPayment} onClose={() => setPayment(null)} onRefresh={() => { setPayment(null); load() }} />}
     {selected && <PayrollDetailsDialog record={selected} month={month} onClose={() => setSelected(null)} />}
     {hold && <ViewDialog title="Place payroll on hold" onClose={()=>setHold(null)} busy={busy} showExport={false} hideFooter><form className="payroll-hold-form" onSubmit={saveHold}><label>Hold reason<textarea required value={reason} onChange={event=>setReason(event.target.value)} /></label>{holdError && <p role="alert">{holdError}</p>}<div className="payroll-row-actions"><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={()=>setHold(null)}>Cancel</button><button type="submit" className="erp-btn erp-btn--primary" disabled={busy}>{busy?'Saving…':'Confirm hold'}</button></div></form></ViewDialog>}
   </main></DashboardLayout>

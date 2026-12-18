@@ -16,6 +16,18 @@ const normalize = (data) => ({
   receiptFooterNote: String(data?.receiptFooterNote ?? DEFAULTS.receiptFooterNote),
 })
 
+const numOrBlank = (val) => (val === '' ? '' : Number(val))
+
+const validateFeePolicy = (v) => {
+  if (v.lateFeeGraceDays === '' || !Number.isFinite(Number(v.lateFeeGraceDays)) || v.lateFeeGraceDays < 0 || v.lateFeeGraceDays > 90) {
+    return 'Late Fee Grace Period (Days) must be between 0 and 90.'
+  }
+  if (v.lateFeePerDay === '' || !Number.isFinite(Number(v.lateFeePerDay)) || v.lateFeePerDay < 0 || v.lateFeePerDay > 10000) {
+    return 'Late Fee Charge Per Day must be between ₹0 and ₹10,000.'
+  }
+  return ''
+}
+
 export default function CollegeFeePolicySettings() {
   return (
     <PolicySettingsShell
@@ -26,6 +38,7 @@ export default function CollegeFeePolicySettings() {
       icon={Receipt}
       defaults={DEFAULTS}
       normalize={normalize}
+      validate={validateFeePolicy}
       loadPolicy={globalSettingsApi.getFeePolicy}
       savePolicy={globalSettingsApi.saveFeePolicy}
       saveLabel="Save Fee Policy"
@@ -35,14 +48,14 @@ export default function CollegeFeePolicySettings() {
           <label htmlFor="fee-grace-days">
             <span>Late Fee Grace Period (Days) *</span>
             <input id="fee-grace-days" type="number" min={0} max={90} value={values.lateFeeGraceDays}
-              onChange={e => setValues(prev => ({ ...prev, lateFeeGraceDays: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, lateFeeGraceDays: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Days after due date before late-fee penalty applies.</small>
           </label>
 
           <label htmlFor="fee-per-day">
             <span>Late Fee Charge Per Day (₹) *</span>
             <input id="fee-per-day" type="number" min={0} max={10000} step="0.01" value={values.lateFeePerDay}
-              onChange={e => setValues(prev => ({ ...prev, lateFeePerDay: Number(e.target.value) }))} />
+              onChange={e => setValues(prev => ({ ...prev, lateFeePerDay: numOrBlank(e.target.value) }))} />
             <small className="ns-muted">Daily overdue penalty amount charged after grace days.</small>
           </label>
 

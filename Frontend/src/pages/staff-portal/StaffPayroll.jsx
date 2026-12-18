@@ -171,6 +171,7 @@ export default function StaffPayroll({ employee }) {
   const [selectedYear, setSelectedYear] = useState(currentYear)
   const [selectedMonth, setSelectedMonth] = useState('all')
   const [recordsByYear, setRecordsByYear] = useState({})
+  const [summaryData, setSummaryData] = useState(null)
   const [loadingYears, setLoadingYears] = useState({})
   const [errorsByYear, setErrorsByYear] = useState({})
   const [selectedPayslip, setSelectedPayslip] = useState(null)
@@ -182,10 +183,12 @@ export default function StaffPayroll({ employee }) {
     setLoadingYears(previous => ({ ...previous, [year]: true }))
     setErrorsByYear(previous => ({ ...previous, [year]: '' }))
     try {
-      const records = await facultyPayrollApi.getMine({ year })
+      const summary = await facultyPayrollApi.getMySummary({ year })
+      const records = Array.isArray(summary?.payslips) ? summary.payslips : []
       const unique = [...new Map(records.map(row => [String(row.payrollId ?? row.id), row])).values()]
         .sort((left, right) => String(right.payrollMonth || '').localeCompare(String(left.payrollMonth || '')))
       setRecordsByYear(previous => ({ ...previous, [year]: unique }))
+      if (year === currentYear) setSummaryData(summary)
       setErrorsByYear(previous => ({ ...previous, [year]: '' }))
     } catch (error) {
       setRecordsByYear(previous => ({ ...previous, [year]: [] }))
@@ -207,8 +210,8 @@ export default function StaffPayroll({ employee }) {
       : currentYearError ? currentYearRows.length ? 'Partially connected' : currentYearRestricted ? 'Access restricted' : currentYearBackendOutdated ? 'Backend update required' : 'API unavailable'
         : currentYearChecked ? 'Payroll API connected' : 'API not checked'
   const integrationTone = loadingYears[currentYear] ? 'loading' : currentYearError ? currentYearRows.length ? 'partial' : currentYearRestricted ? 'restricted' : 'error' : currentYearChecked ? 'connected' : 'idle'
-  const currentMonthRecord = currentYearRows.find(row => String(row.payrollMonth) === currentMonth)
-  const lastPaidRecord = currentYearRows.find(row => String(row.status).toLowerCase() === 'paid')
+  const currentMonthRecord = summaryData?.currentMonthSalary || currentYearRows.find(row => String(row.payrollMonth) === currentMonth)
+  const lastPaidRecord = summaryData?.lastPaidSalary || currentYearRows.find(row => String(row.status).toLowerCase() === 'paid')
   const selectedRows = recordsByYear[selectedYear] || []
   const visibleRows = useMemo(() => selectedRows.filter(row => selectedMonth === 'all' || String(row.payrollMonth).endsWith(`-${selectedMonth}`)), [selectedRows, selectedMonth])
 
@@ -246,7 +249,7 @@ export default function StaffPayroll({ employee }) {
       <SummaryCard icon={Wallet} label="Current Month Salary" value={formatMoney(currentMonthRecord?.netSalary)} note={currentMonthRecord ? `Net pay · ${formatMonth(currentMonthRecord.payrollMonth)}` : 'No released payslip for this month'} loading={Boolean(loadingYears[currentYear])} />
       <SummaryCard icon={Banknote} label="Last Paid Salary" value={formatMoney(lastPaidRecord?.netSalary)} note={lastPaidRecord ? `Net pay · ${formatMonth(lastPaidRecord.payrollMonth)}` : `No paid payslip returned for ${currentYear}`} loading={Boolean(loadingYears[currentYear])} />
       <SummaryCard icon={FileText} label="Payment Status" value={currentMonthRecord?.status || 'No payment record'} note="Status from your Admin payroll record" loading={Boolean(loadingYears[currentYear])} />
-      <SummaryCard icon={CalendarClock} label="Next Expected Salary Date" value={currentMonthRecord?.scheduledPayday ? formatDate(currentMonthRecord.scheduledPayday) : 'Not available'} note={currentMonthRecord?.scheduledPayday ? 'Scheduled by payroll' : 'Not provided by payroll API'} loading={Boolean(loadingYears[currentYear])} />
+      <SummaryCard icon={CalendarClock} label="Next Expected Salary Date" value={summaryData?.nextExpectedSalaryDate ? formatDate(summaryData.nextExpectedSalaryDate) : currentMonthRecord?.scheduledPayday ? formatDate(currentMonthRecord.scheduledPayday) : 'Not available'} note={summaryData?.nextExpectedSalaryDate ? 'Scheduled by payroll' : currentMonthRecord?.scheduledPayday ? 'Scheduled by payroll' : 'Not provided by payroll API'} loading={Boolean(loadingYears[currentYear])} />
     </section>
 
     <section className="sp-payroll-panel" aria-labelledby="sp-payslips-title">
