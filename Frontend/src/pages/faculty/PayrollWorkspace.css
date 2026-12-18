@@ -336,3 +336,168 @@
   #root .faculty-payroll .compact-summary:not([hidden]) > .compact-summary__item:not([hidden]) { min-width: 0; flex: 1 1 0; padding-inline: 8px; }
   .payroll-salary-fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+
+.payroll-component-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.payroll-component-section h4 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.payroll-component-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.payroll-component-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .payroll-component-grid,
+  .payroll-component-grid--3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.payroll-detail-components {
+  margin-top: 10px;
+}
+
+.payroll-detail-components .payroll-detail-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.payroll-detail-components .payroll-detail-fields > div:last-child {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.payroll-summary-view {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+
+.payroll-summary-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.payroll-summary-kpi {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  display: grid;
+  gap: 4px;
+}
+
+.payroll-summary-kpi.is-net {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.payroll-summary-kpi span {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.payroll-summary-kpi strong {
+  font-size: 1.25rem;
+  font-weight: 750;
+  color: var(--text-primary);
+}
+
+.payroll-summary-charts {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 780px) {
+  .payroll-summary-kpis,
+  .payroll-summary-charts {
+    grid-template-columns: 1fr;
+  }
+}
+
+.payroll-chart-card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.payroll-chart-card h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.payroll-bar-list,
+.payroll-status-list {
+  display: grid;
+  gap: 10px;
+}
+
+.payroll-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  margin-bottom: 4px;
+}
+
+.payroll-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+
+.payroll-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand, #0f3a36);
+}
+
+.payroll-status-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.payroll-status-item > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.payroll-status-item small {
+  color: var(--text-secondary);
+}
+
+.payroll-chart-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}

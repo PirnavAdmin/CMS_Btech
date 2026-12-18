@@ -538,6 +538,11 @@ builder.Services.AddScoped<
     IFeeCollectionService,
     FeeCollectionService>();
 
+builder.Services.AddScoped<BTech.Repositories.Interfaces.IInventoryRepository, BTech.Repositories.Implementations.InventoryRepository>();
+builder.Services.AddScoped<BTech.Repositories.Interfaces.IInventoryOperationsRepository, BTech.Repositories.Implementations.InventoryOperationsRepository>();
+builder.Services.AddScoped<BTech.Services.InventoryService>();
+builder.Services.AddScoped<BTech.Services.InventoryOperationsService>();
+
 builder.Services.AddScoped<IFeeRefundRepository, FeeRefundRepository>();
 builder.Services.AddScoped<IFeeRefundService, FeeRefundService>();
 builder.Services.AddScoped<BTech.Repositories.Interfaces.IFeeConcessionRepository, BTech.Repositories.Implementations.FeeConcessionRepository>();

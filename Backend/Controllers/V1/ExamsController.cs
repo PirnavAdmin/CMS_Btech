@@ -215,10 +215,13 @@ public sealed class ExamsController : ControllerBase
     private async Task<Dictionary<string, object?>> FindExam(long examId)
     {
         RequirePositive(examId, "examId");
-        return (await _repository.ListExamsAsync(new ExamSearchRequest {
+        var row = (await _repository.ListExamsAsync(new ExamSearchRequest {
                 CollegeId = CollegeDataScope.Resolve(HttpContext)
             }, examId, Cancellation)).FirstOrDefault()
             ?? throw new ExamNotFoundException("examId", "Exam not found.");
+        row["schedules"] = await _repository.ListSchedulesAsync(examId, null, Cancellation);
+        row["rules"] = await _repository.ListRulesAsync(examId, null, Cancellation);
+        return row;
     }
 
     private static void RequirePositive(long id, string field)

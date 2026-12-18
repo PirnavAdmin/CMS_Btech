@@ -442,6 +442,13 @@ public sealed class ExamManagementRepository
                 TIME_FORMAT(es.end_time,'%H:%i:%s') AS endTime,
                 IF(es.reporting_time IS NULL,NULL,TIME_FORMAT(es.reporting_time,'%H:%i:%s')) AS reportingTime,
                 es.instructions,
+                (SELECT COUNT(*) FROM exam_hall_allocations eha WHERE eha.exam_schedule_id=es.exam_schedule_id AND eha.deleted_at IS NULL) AS hallAllocationCount,
+                (SELECT GROUP_CONCAT(DISTINCT cr2.classroom_name ORDER BY cr2.classroom_name SEPARATOR ', ')
+                   FROM exam_hall_allocations eha2 JOIN classrooms cr2 ON cr2.classroom_id=eha2.classroom_id
+                  WHERE eha2.exam_schedule_id=es.exam_schedule_id AND eha2.deleted_at IS NULL) AS allocatedRooms,
+                (SELECT GROUP_CONCAT(DISTINCT f2.faculty_name ORDER BY f2.faculty_name SEPARATOR ', ')
+                   FROM exam_hall_allocations eha3 JOIN faculty f2 ON f2.faculty_id=eha3.invigilator_faculty_id
+                  WHERE eha3.exam_schedule_id=es.exam_schedule_id AND eha3.deleted_at IS NULL) AS invigilators,
                 es.status AS statusValue,
                 CASE WHEN es.status=1 THEN 'Active' ELSE 'Inactive' END AS status,
                 es.created_at AS createdAt,
