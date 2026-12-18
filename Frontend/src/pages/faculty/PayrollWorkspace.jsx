@@ -24,6 +24,11 @@ const amount = value => value == null || value === '' || !Number.isFinite(Number
 const display = value => value == null || value === '' ? 'Unavailable' : String(value)
 const monthNow = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` }
 const statusKey = row => String(row?.status ?? '').trim().toLowerCase()
+const payrollErrorText = (failure, fallback) => {
+  const msg = String(failure?.backendMessage || failure?.message || '').trim()
+  if (!msg || msg === 'Something went wrong. Please try again.') return fallback
+  return msg
+}
 export function payslipReleased(row) { return statusKey(row) === 'paid' }
 
 const tabs = [
@@ -542,8 +547,107 @@ function PayrollDetailsDialog({ record, month, onClose }) {
   </ViewDialog>
 }
 
+function InteractivePayslipModal({ record, collegeName, collegeAddress, month, busy, onDownload, onSendEmail, onClose }) {
+  const payrollMonth = record.payrollMonth || month
+  const monthDate = new Date(`${payrollMonth}-01T00:00:00`)
+  const period = Number.isFinite(monthDate.getTime()) ? monthFormat.format(monthDate) : payrollMonth
+  const payDate = new Date(`${String(record.scheduledPayday || record.payDate || '').slice(0, 10)}T00:00:00Z`)
+  const otherAllow = num(record.conveyanceAllowance) + num(record.medicalAllowance) + num(record.otherAllowances)
+
+  return (
+    <ViewDialog
+      title={`Payslip Preview — ${display(record.fullName)} (${display(record.employeeId)})`}
+      subtitle={period}
+      icon={FiFileText}
+      className="payroll-payslip-modal"
+      maxWidth="780px"
+      onClose={onClose}
+      busy={busy}
+      showExport={false}
+      footerContent={
+        <div className="payroll-salary-actions">
+          {statusKey(record) === 'paid' && facultyPayrollApi.sendEmail && (
+            <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => onSendEmail(record)}>
+              <FiMail aria-hidden="true" /> Email Payslip
+            </button>
+          )}
+          <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => onDownload(record)}>
+            <FiDownload aria-hidden="true" /> Download PDF
+          </button>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={() => window.print()}>
+            <FiPrinter aria-hidden="true" /> Print / Save PDF
+          </button>
+        </div>
+      }
+    >
+      <div className="payslip-paper">
+        <div className="payslip-paper__header">
+          <h2>{(record.collegeName || collegeName || 'COLLEGE / INSTITUTION').toUpperCase()}</h2>
+          {(record.collegeAddress || collegeAddress) && <p>{record.collegeAddress || collegeAddress}</p>}
+          <p className="payslip-paper__period">Salary Payslip for the Month of {period}</p>
+        </div>
+
+        <div className="payslip-meta-grid">
+          <div className="payslip-meta-item"><span>Employee ID:</span><strong>{display(record.employeeId)}</strong></div>
+          <div className="payslip-meta-item"><span>Staff Name:</span><strong>{display(record.fullName)}</strong></div>
+          <div className="payslip-meta-item"><span>Department:</span><strong>{display(record.department)}</strong></div>
+          <div className="payslip-meta-item"><span>Designation:</span><strong>{display(record.designation)}</strong></div>
+          <div className="payslip-meta-item"><span>Pay Date:</span><strong>{Number.isFinite(payDate.getTime()) ? dateFormat.format(payDate) : '—'}</strong></div>
+          <div className="payslip-meta-item"><span>Payment Ref:</span><strong>{record.paymentReference || '—'}</strong></div>
+          <div className="payslip-meta-item"><span>Bank / Account:</span><strong>{record.bankName ? `${record.bankName} (${record.bankAccountNo || '—'})` : '—'}</strong></div>
+          <div className="payslip-meta-item"><span>Status:</span><StatusBadge value={display(record.status)} /></div>
+        </div>
+
+        <div className="payslip-tables-grid">
+          <div className="payslip-section">
+            <h4>EARNINGS</h4>
+            <table className="payslip-table">
+              <tbody>
+                <tr><td>Basic Pay</td><td>{amount(record.basicSalary ?? 0)}</td></tr>
+                <tr><td>House Rent Allowance (HRA)</td><td>{amount(record.hra ?? 0)}</td></tr>
+                <tr><td>Dearness Allowance (DA)</td><td>{amount(record.da ?? 0)}</td></tr>
+                <tr><td>Conveyance Allowance</td><td>{amount(record.conveyanceAllowance ?? 0)}</td></tr>
+                <tr><td>Medical Allowance</td><td>{amount(record.medicalAllowance ?? 0)}</td></tr>
+                <tr><td>Other Allowances</td><td>{amount(record.otherAllowances ?? otherAllow)}</td></tr>
+                <tr className="subtotal"><td>Total Gross Earnings</td><td>{amount(record.grossSalary)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="payslip-section">
+            <h4>DEDUCTIONS</h4>
+            <table className="payslip-table">
+              <tbody>
+                <tr><td>Provident Fund (PF)</td><td>{amount(record.pf ?? 0)}</td></tr>
+                <tr><td>Professional Tax (PT)</td><td>{amount(record.professionalTax ?? 0)}</td></tr>
+                <tr><td>TDS (Income Tax)</td><td>{amount(record.tds ?? 0)}</td></tr>
+                <tr><td>ESI</td><td>{amount(record.esi ?? 0)}</td></tr>
+                <tr><td>Other Deductions</td><td>{amount(record.otherDeductions ?? 0)}</td></tr>
+                <tr className="subtotal"><td>Total Deductions</td><td>{amount(record.deductions)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="payslip-net-box">
+          <div>
+            <span>Net Take-Home Salary</span>
+            <strong>{amount(record.netSalary)}</strong>
+          </div>
+          <div className="payslip-net-note">
+            <div>This is a computer-generated salary slip.</div>
+            <div>Authorized Signature &amp; Seal</div>
+          </div>
+        </div>
+      </div>
+    </ViewDialog>
+  )
+}
+
 export default function PayrollWorkspace() {
-  const { selectedCollegeId, scopeRecords, activeDepartments = [] } = useAcademic(), { canAction } = useScreenAccess()
+  const { selectedCollegeId, selectedCollege, scopeRecords, activeDepartments = [] } = useAcademic(), { canAction } = useScreenAccess()
+  const collegeName = selectedCollege?.collegeName || selectedCollege?.name || ''
+  const collegeAddress = [selectedCollege?.addressLine1, selectedCollege?.city, selectedCollege?.state].filter(Boolean).join(', ')
   const [tab, setTab] = useState('Salary Records'), [month, setMonth] = useState(monthNow)
   const [records, setRecords] = useState([]), [structures, setStructures] = useState([]), [assignments, setAssignments] = useState([])
   const [revisions, setRevisions] = useState([]), [bonuses, setBonuses] = useState([]), [advances, setAdvances] = useState([]), [summaryData, setSummaryData] = useState(null)
@@ -557,7 +661,7 @@ export default function PayrollWorkspace() {
   const [bonusModal, setBonusModal] = useState(null), [bonusError, setBonusError] = useState('')
   const [advanceModal, setAdvanceModal] = useState(null), [advanceError, setAdvanceError] = useState('')
   const [query, setQuery] = useState(''), [filters, setFilters] = useState(emptyFilters), [page, setPage] = useState(1)
-  const [selected, setSelected] = useState(null), [hold, setHold] = useState(null), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState('')
+  const [selected, setSelected] = useState(null), [viewingPayslip, setViewingPayslip] = useState(null), [hold, setHold] = useState(null), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState('')
   const [holdError, setHoldError] = useState('')
   const [approvingId, setApprovingId] = useState(null)
   const [approvalError, setApprovalError] = useState('')
@@ -656,7 +760,7 @@ export default function PayrollWorkspace() {
         .filter(row => !isProcessing || row.payrollId != null)
         .filter(row => tab !== 'Payslips' || payslipReleased(row))
         .map(row => ({ ...row, payrollRecordId: isProcessing ? row.payrollId : row.payrollId ?? row.id })))
-    } catch (failure) { if (version === generation.current) setError(failure.message || 'Payroll could not be loaded.') }
+    } catch (failure) { if (version === generation.current) setError(payrollErrorText(failure, 'Payroll could not be loaded. Please check the backend connection and payroll migrations.')) }
     finally { if (version === generation.current) setLoading(false) }
   }, [scope, selectedCollegeId, scopeRecords, month, tab, isProcessing, isStructures, isAssignments, isRevisions, isBonuses, isAdvances, isSummaryTab])
 
@@ -1499,7 +1603,11 @@ export default function PayrollWorkspace() {
                       <td className="payroll-number"><strong>{amount(row.netSalary)}</strong></td>
                       <td><StatusBadge value={display(row.status)} tone={row.status ? undefined : 'unknown'} /></td>
                       <td className="payroll-actions-column"><div className="payroll-table-actions">
-                        <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
+                        {isPayslips ? (
+                          <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setViewingPayslip(row)}>View payslip</button>
+                        ) : (
+                          <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setSelected(row)}>View payroll</button>
+                        )}
                         {isPayslips && statusKey(row) === 'paid' && <button type="button" className="erp-btn erp-btn--primary" onClick={() => downloadPayslip(row)}><FiDownload aria-hidden="true" /> Download payslip</button>}
                         {isPayslips && statusKey(row) === 'paid' && facultyPayrollApi.sendEmail && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={() => sendPayslipEmail(row)}><FiMail aria-hidden="true" /> Send Email</button>}
                         {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'draft' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => approvePayroll(row)}>
@@ -1533,6 +1641,18 @@ export default function PayrollWorkspace() {
     {confirmingPayment && <PayrollPaymentDialog record={payment.row} monthLabel={monthLabel} busy={busy}
       error={paymentError} onConfirm={confirmPayment} onClose={() => setPayment(null)} onRefresh={() => { setPayment(null); load() }} />}
     {selected && <PayrollDetailsDialog record={selected} month={month} onClose={() => setSelected(null)} />}
+    {viewingPayslip && (
+      <InteractivePayslipModal
+        record={viewingPayslip}
+        collegeName={collegeName}
+        collegeAddress={collegeAddress}
+        month={month}
+        busy={busy}
+        onDownload={downloadPayslip}
+        onSendEmail={sendPayslipEmail}
+        onClose={() => setViewingPayslip(null)}
+      />
+    )}
     {deleteStructureTarget && (
       <ViewDialog
         title="Delete Salary Structure"

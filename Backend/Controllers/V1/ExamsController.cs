@@ -117,6 +117,7 @@ public sealed class ExamsController : ControllerBase
     {
         RequirePositive(examId, "examId");
         var id = await _repository.CreateScheduleAsync(examId, request, Actor, Cancellation);
+        await _repository.NotifyFacultyForScheduleAsync(id, Actor, Cancellation);
         var row = (await _repository.ListSchedulesAsync(examId, id, Cancellation)).First();
         _logger.LogInformation("Exam schedule API create completed. ExamId={ExamId}, ScheduleId={ScheduleId}, Actor={Actor}, CorrelationId={CorrelationId}",
             examId, id, Actor, HttpContext.TraceIdentifier);
@@ -129,6 +130,7 @@ public sealed class ExamsController : ControllerBase
         RequirePositive(examId, "examId");
         RequirePositive(scheduleId, "scheduleId");
         await _repository.UpdateScheduleAsync(examId, scheduleId, request, Actor, Cancellation);
+        await _repository.NotifyFacultyForScheduleAsync(scheduleId, Actor, Cancellation);
         var row = (await _repository.ListSchedulesAsync(examId, scheduleId, Cancellation)).First();
         return Ok(new { success = true, message = "Exam schedule updated successfully.", data = row });
     });

@@ -6,7 +6,8 @@ import HeaderNotifications from './HeaderNotifications.jsx'
 
 const academic = vi.hoisted(() => ({ selectedCollegeId: null }))
 vi.mock('../context/AcademicContext.jsx', () => ({ useAcademic: () => academic }))
-vi.mock('../auth/auth.js', () => ({
+vi.mock('../auth/auth.js', async original => ({
+  ...await original(),
   decodeAccessClaims: () => ({ sub: 'signed-in-user' }),
   getAccessToken: () => 'session-token',
   getAuthStorage: () => sessionStorage,

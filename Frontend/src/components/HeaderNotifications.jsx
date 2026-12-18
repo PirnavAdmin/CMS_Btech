@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, CheckCheck, Clock, Megaphone } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { announcementsApi } from '../api/apiEndpoints.js'
+import { announcementsApi, studentModuleNotificationsApi } from '../api/apiEndpoints.js'
 import { useAcademic } from '../context/AcademicContext.jsx'
-import { decodeAccessClaims, getAccessToken, getAuthStorage } from '../auth/auth.js'
+import { accessTokenRole, decodeAccessClaims, getAccessToken, getAuthStorage } from '../auth/auth.js'
 import { loadPlatformNotifications } from '../pages/platform/platformNotifications.js'
 
 const HISTORY_LIMIT = 10
@@ -114,7 +114,9 @@ export default function HeaderNotifications({ platformMode = false, platformUser
         return
       }
 
-      const rows = await announcementsApi.list({ collegeId, pageSize: 25 })
+      const rows = accessTokenRole(getAccessToken()) === 'student'
+        ? await studentModuleNotificationsApi.list()
+        : await announcementsApi.list({ collegeId, pageSize: 25 })
       if (currentLoad.current !== load) return
       const list = Array.isArray(rows) ? rows : []
       const storedHistory = readStoredList(historyKey).slice(0, HISTORY_LIMIT)
@@ -200,13 +202,18 @@ export default function HeaderNotifications({ platformMode = false, platformUser
     const id = item?.id ?? item?.announcementId
     setUnreadItems(prev => prev.filter(row => idOf(row) !== key))
     saveReadNotifications([item])
-    if (!platformMode && id) announcementsApi.markRead(id, { collegeId }).catch(() => {})
+    if (!platformMode && id) {
+      const task = accessTokenRole(getAccessToken()) === 'student'
+        ? studentModuleNotificationsApi.setRead(id)
+        : announcementsApi.markRead(id, { collegeId })
+      task.catch(() => {})
+    }
   }
 
   const handleOpenItem = (item, fromHistory = false) => {
     const destination = platformMode
       ? idOf(item).startsWith('demo:') ? '/demo-requests' : renewalPath
-      : '/meetings-events'
+      : item?.targetRoute || '/meetings-events'
     setOpen(false)
     if (!fromHistory) markSingleAsRead(item)
     if (destination) navigate(destination)
@@ -219,7 +226,8 @@ export default function HeaderNotifications({ platformMode = false, platformUser
     saveReadNotifications(toMove)
     if (platformMode) return
     try {
-      await announcementsApi.markAllRead({ collegeId })
+      if (accessTokenRole(getAccessToken()) === 'student') await studentModuleNotificationsApi.markAllRead()
+      else await announcementsApi.markAllRead({ collegeId })
     } catch {
       /* keep optimistic FIFO state */
     }

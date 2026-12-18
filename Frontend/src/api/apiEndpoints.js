@@ -517,7 +517,8 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     if (response.status >= 500) {
       if (!suppressApiFailureNotice) notifyApiUnavailable({ status: response.status, url, method, body, response })
       const genericMsg = typeof GENERIC_ERROR_MESSAGE !== 'undefined' ? GENERIC_ERROR_MESSAGE : 'Something went wrong. Please try again.'
-      const error = new Error(url.includes('/api/v1/timetable-management') ? validationMessage(body) || genericMsg : genericMsg)
+      const payrollServerMsg = url.includes('/api/v1/faculty-payroll') ? (validationMessage(body) || 'Payroll service error. Please verify the backend is updated and payroll migrations are applied.') : null
+      const error = new Error(url.includes('/api/v1/timetable-management') ? validationMessage(body) || genericMsg : payrollServerMsg || genericMsg)
       error.status = response.status
       error.code = typeof body?.code === 'string' ? body.code : undefined
       error.backendMessage = validationMessage(body)
@@ -536,6 +537,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] || 'The request could not be completed.'
     const academicFeeRequest = url.includes('/api/v1/academic-fee-plans')
     const librarySelfRequest = url.includes('/api/v1/library/me')
+    const payrollRequest = url.includes('/api/v1/faculty-payroll')
     const academicFeeFallback = academicFeeRequest ? {
       403: 'You do not have permission to manage this fee plan.',
       404: 'The fee plan or a referenced academic record could not be found.',
@@ -543,6 +545,10 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] : librarySelfRequest ? {
       403: 'No active Librarian staff profile is mapped to your user account in this college.',
       404: 'The Librarian attendance or leave endpoint was not found (404). Make sure the running API service is updated.',
+    }[response.status] : payrollRequest ? {
+      403: 'You do not have permission to access or modify Faculty Payroll.',
+      404: 'Payroll record or endpoint not found. Make sure the backend is restarted and up to date.',
+      409: 'This payroll record conflicts with an existing entry or was modified by another user.',
     }[response.status] : undefined
     const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
@@ -2187,6 +2193,12 @@ export const studentNotificationsApi = {
     endpoint(`/api/v1/announcements/${requiredId(id, 'Announcement ID')}/${isRead ? 'read' : 'unread'}`),
     { method: 'PATCH' },
   )),
+}
+
+export const studentModuleNotificationsApi = {
+  list: async signal => normalizeRecord(await request(endpoint('/api/v1/student-portal/notifications'), { signal })),
+  setRead: async id => normalizeRecord(await request(endpoint(`/api/v1/student-portal/notifications/${requiredId(id, 'Notification ID')}/read`), { method: 'PATCH' })),
+  markAllRead: async () => normalizeRecord(await request(endpoint('/api/v1/student-portal/notifications/read-all'), { method: 'PATCH' })),
 }
 
 export const studentAnnouncementsApi = {

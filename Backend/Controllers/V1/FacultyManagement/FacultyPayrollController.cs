@@ -220,11 +220,29 @@ public sealed class FacultyPayrollController : ControllerBase
             await using var c=Db();await c.OpenAsync();
             await c.QuerySingleAsync("sp_payroll_transition",new{p_id=id,p_college=college,p_actor=CollegeDataScope.Actor(HttpContext),p_action=action,p_reason=reason,p_reference=reference?.Trim(),p_revision=revision},commandType:CommandType.StoredProcedure);
             var row=(await Read(null,"DETAIL",id)).First();
-            if (action == "PAY") await SendPayslipEmailAsync(row);
+            if (action == "PAY")
+            {
+                await SendPayslipEmailAsync(row);
+                await PublishPayslipNotificationAsync(row, college.Value, CollegeDataScope.Actor(HttpContext));
+            }
             _log.LogInformation("Payroll {Action} id={PayrollId} college={CollegeId} correlation={CorrelationId}",action,id,college,HttpContext.TraceIdentifier);
             return Ok(new{success=true,message="Payroll status updated successfully.",data=row});
         }
         catch(MySqlException ex){return Error(ex);}
+    }
+
+    private async Task PublishPayslipNotificationAsync(dynamic row, long college, long? actor)
+    {
+        var facultyId = Convert.ToInt64(row.facultyId ?? row.FacultyId ?? 0);
+        if (facultyId <= 0) return;
+        await using var c = Db(); await c.OpenAsync();
+        await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+            (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+            VALUES(@CollegeId,@FacultyId,'payslips','Payslip published',
+            'Your payslip is now available in the Faculty Payroll portal.',
+            '/faculty-portal/payslips','payslip',@PayrollId,@Actor)", new {
+                CollegeId = college, FacultyId = facultyId, PayrollId = Convert.ToInt64(row.payrollId ?? row.PayrollId ?? 0), Actor = actor
+            });
     }
 
     private async Task SendPayslipEmailAsync(dynamic row)
@@ -855,6 +873,13 @@ public sealed class FacultyPayrollController : ControllerBase
     {
         _log.LogError(ex,"Payroll database error {Code} correlation={CorrelationId}",ex.Number,HttpContext.TraceIdentifier);
         var conflict=ex.Number==1062||ex.SqlState=="45000";
-        return StatusCode(conflict?409:500,new{success=false,message=ex.Number==1062?"Duplicate salary or payment reference.":conflict?ex.Message:"Payroll operation failed.",correlationId=HttpContext.TraceIdentifier});
+        var schemaMissing = ex.Number is 1146 or 1054 or 1305;
+        var invalidRef = ex.Number == 1452;
+        var msg = ex.Number == 1062 ? "Duplicate salary or payment reference."
+            : ex.SqlState == "45000" ? ex.Message
+            : schemaMissing ? "Payroll database schema is out of date. Run the latest payroll tenant migrations."
+            : invalidRef ? "Referenced faculty member or salary structure does not exist."
+            : "Payroll database operation failed.";
+        return StatusCode(conflict?409:invalidRef?400:500,new{success=false,message=msg,correlationId=HttpContext.TraceIdentifier});
     }
 }
