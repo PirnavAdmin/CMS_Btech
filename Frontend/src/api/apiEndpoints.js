@@ -26,7 +26,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://optimize-dust-temporarily-zoo.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://designation-architects-belongs-appeared.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
