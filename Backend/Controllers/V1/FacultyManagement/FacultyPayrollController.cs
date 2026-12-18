@@ -855,6 +855,13 @@ public sealed class FacultyPayrollController : ControllerBase
     {
         _log.LogError(ex,"Payroll database error {Code} correlation={CorrelationId}",ex.Number,HttpContext.TraceIdentifier);
         var conflict=ex.Number==1062||ex.SqlState=="45000";
-        return StatusCode(conflict?409:500,new{success=false,message=ex.Number==1062?"Duplicate salary or payment reference.":conflict?ex.Message:"Payroll operation failed.",correlationId=HttpContext.TraceIdentifier});
+        var schemaMissing = ex.Number is 1146 or 1054 or 1305;
+        var invalidRef = ex.Number == 1452;
+        var msg = ex.Number == 1062 ? "Duplicate salary or payment reference."
+            : ex.SqlState == "45000" ? ex.Message
+            : schemaMissing ? "Payroll database schema is out of date. Run the latest payroll tenant migrations."
+            : invalidRef ? "Referenced faculty member or salary structure does not exist."
+            : "Payroll database operation failed.";
+        return StatusCode(conflict?409:invalidRef?400:500,new{success=false,message=msg,correlationId=HttpContext.TraceIdentifier});
     }
 }

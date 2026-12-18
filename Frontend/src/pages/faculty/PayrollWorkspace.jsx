@@ -24,6 +24,11 @@ const amount = value => value == null || value === '' || !Number.isFinite(Number
 const display = value => value == null || value === '' ? 'Unavailable' : String(value)
 const monthNow = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` }
 const statusKey = row => String(row?.status ?? '').trim().toLowerCase()
+const payrollErrorText = (failure, fallback) => {
+  const msg = String(failure?.backendMessage || failure?.message || '').trim()
+  if (!msg || msg === 'Something went wrong. Please try again.') return fallback
+  return msg
+}
 export function payslipReleased(row) { return statusKey(row) === 'paid' }
 
 const tabs = [
@@ -656,7 +661,7 @@ export default function PayrollWorkspace() {
         .filter(row => !isProcessing || row.payrollId != null)
         .filter(row => tab !== 'Payslips' || payslipReleased(row))
         .map(row => ({ ...row, payrollRecordId: isProcessing ? row.payrollId : row.payrollId ?? row.id })))
-    } catch (failure) { if (version === generation.current) setError(failure.message || 'Payroll could not be loaded.') }
+    } catch (failure) { if (version === generation.current) setError(payrollErrorText(failure, 'Payroll could not be loaded. Please check the backend connection and payroll migrations.')) }
     finally { if (version === generation.current) setLoading(false) }
   }, [scope, selectedCollegeId, scopeRecords, month, tab, isProcessing, isStructures, isAssignments, isRevisions, isBonuses, isAdvances, isSummaryTab])
 
