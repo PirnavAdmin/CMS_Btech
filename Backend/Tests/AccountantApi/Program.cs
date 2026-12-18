@@ -1,4 +1,8 @@
 using System.Reflection;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -53,12 +57,31 @@ foreach (var name in new[]{"fc_dashboard","fc_pending","fc_fines","fc_history","
 }
 await db.ExecuteAsync(File.ReadAllText("Fixture.sql"));
 
+foreach (var script in Directory.GetFiles("../../Database/Migrations/AccountantLedger","*.sql").Order())
+    await SqlScriptExecutor.ExecuteScriptAsync(db,File.ReadAllText(script));
+
 var builder = WebApplication.CreateBuilder();
 builder.Logging.ClearProviders().AddConsole().SetMinimumLevel(LogLevel.Error)
     .AddFilter("BTech.Controllers.V1.FacultyManagement.FacultyPayrollController",LogLevel.Critical);
 var services = builder.Services;
 services.AddControllers(options => options.Filters.Add<BTech.Filters.ForeignRecordScopeFilter>()).AddApplicationPart(typeof(FeeCollectionController).Assembly);
-services.AddAuthentication();
+// Ephemeral credentials for this test process only.
+var key = new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32));
+services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuerSigningKey=true, IssuerSigningKey=key,
+        ValidateIssuer=true, ValidIssuer="accountant-tests",
+        ValidateAudience=true, ValidAudience="accountant-api",
+        ValidateLifetime=true, ClockSkew=TimeSpan.Zero
+    };
+});
+services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("accounting",new Microsoft.OpenApi.Models.OpenApiInfo { Title="Accounting", Version="v1" });
+    options.DocInclusionPredicate((_,api) => api.RelativePath?.StartsWith("api/v1/fee-accounting/")==true);
+});
 services.Configure<MultiTenancySettings>(o=>o.Enabled=true);
 services.AddScoped<ITenantContext,TenantContext>();
 services.AddSingleton(DispatchProxy.Create<ITenantCatalogService,FixtureCatalog>());
@@ -68,6 +91,8 @@ services.AddDbContext<ApplicationDbContext>(o=>o.UseMySql(cs.ConnectionString,ne
 services.AddScoped<IFeeCollectionService,FeeCollectionService>();
 services.AddScoped<IFeeCollectionRepository,FeeCollectionRepository>();
 services.AddHttpContextAccessor();
+services.AddScoped<BTech.Repositories.Implementations.AccountingRepository>();
+services.AddScoped<BTech.Services.Fees.AccountingService>();
 services.AddScoped<FeePlanAccess>();
 services.AddScoped<IExpenseRequestRepository,ExpenseRequestRepository>();
 services.AddScoped<ExpenseRequestService>();
@@ -76,6 +101,7 @@ services.AddScoped<StaffFinanceRequestService>();
 await using var app=builder.Build();
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseRouting();
+app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseMiddleware<ModulePermissionMiddleware>();
 app.UseAuthorization();
@@ -84,14 +110,20 @@ app.UseEndpoints(routes=>routes.MapControllers());
 #pragma warning restore ASP0014
 var pipeline=((IApplicationBuilder)app).Build();
 int passed=0;
+long actor = 90;
 async Task<JsonElement> Api(string method,string path,int status,object? body=null,int college=118)
 {
     await using var scope=app.Services.CreateAsyncScope();
-    var ctx=new DefaultHttpContext { RequestServices=scope.ServiceProvider,
-        User=new ClaimsPrincipal(new ClaimsIdentity(new Claim[]{
-            new(ClaimTypes.NameIdentifier,"90"),new(ClaimTypes.Role,"NON_TEACHING"),new("collegeId","118")
-        },"Fixture")) };
+    var ctx=new DefaultHttpContext { RequestServices=scope.ServiceProvider };
     var request=ctx.Request;
+    if (actor!=0)
+    {
+        var token = new JwtSecurityToken("accountant-tests","accountant-api",
+            new Claim[] { new(ClaimTypes.NameIdentifier,actor.ToString()),new(ClaimTypes.Role,"NON_TEACHING"),
+                new("collegeId","118") }, expires:DateTime.UtcNow.AddMinutes(5),
+            signingCredentials:new SigningCredentials(key,SecurityAlgorithms.HmacSha256));
+        request.Headers.Authorization = "Bearer "+new JwtSecurityTokenHandler().WriteToken(token);
+    }
     request.Method=method;
     var parts=path.Split('?',2);
     request.Path="/api/v1/"+parts[0];
@@ -121,6 +153,10 @@ async Task<JsonElement> Api(string method,string path,int status,object? body=nu
     return result.GetProperty("data");
 }
 
+var swagger = app.Services.GetRequiredService<Swashbuckle.AspNetCore.Swagger.ISwaggerProvider>().GetSwagger("accounting");
+if (swagger.Paths.Values.Sum(path => path.Operations.Count)!=22)
+    throw new Exception("Unexpected accounting Swagger operations.");
+await AccountingCases.Run(Api,db,id => actor=id);
 await Cases.Run(Api,db);
 Console.WriteLine($"{passed} API requests passed with MySQL {db.ServerVersion}");
 

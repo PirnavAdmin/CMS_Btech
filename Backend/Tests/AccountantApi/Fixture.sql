@@ -30,4 +30,7 @@ INSERT INTO expense_request_history(college_id,expense_request_id,to_status,acti
 VALUES(119,2,'REQUESTED','CREATED',91);
 INSERT INTO expense_request_document_metadata(college_id,expense_request_id,label,created_by)
 VALUES(119,2,'FOREIGN',91);
+INSERT INTO user_roles(user_id,role_id,status) VALUES(92,8,1);
+INSERT INTO employee_profiles(employee_profile_id,user_id,status) VALUES(2,92,1);
+INSERT INTO staff_access_profiles(employee_profile_id,role_id,designation_id,status) VALUES(2,8,1,1);
 SET FOREIGN_KEY_CHECKS=1;
