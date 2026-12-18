@@ -92,7 +92,7 @@ public sealed class InventoryMovementDto
     private DateTime _createdAtUtc;
 
     public long MovementId { get; set; }
-    public string RequestId { get; set; } = "";
+    public Guid RequestId { get; set; }
     public long ItemId { get; set; }
     public string? ItemCode { get; set; }
     public string? ItemName { get; set; }
