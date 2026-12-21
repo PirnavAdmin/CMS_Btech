@@ -178,7 +178,8 @@ public sealed class AcademicFeePlanService(BTech.MultiTenancy.ITenantConnectionF
     public async Task<AcademicFeePlanDto> TransitionAsync(long id, long collegeId, string target, FeePlanTransitionRequest request)
     {
         await using var c = await OpenAsync();
-        var actor = await access.AuthorizeAsync(c, collegeId, "fees", "edit", target is "APPROVED" or "PUBLISHED" or "ARCHIVED" or "DRAFT");
+        var actor = await access.AuthorizeAsync(c, collegeId, "fees", "edit",
+            target is "APPROVED" or "PUBLISHED" or "ARCHIVED" or "DRAFT", approveSubmittedPlan: target == "APPROVED");
         await using var tx = await c.BeginTransactionAsync();
         await c.ExecuteScalarAsync<long>("SELECT college_id FROM colleges WHERE college_id=@collegeId FOR UPDATE", new { collegeId }, tx);
         var p = await AcademicFeePlanStore.GetAsync(c, id, collegeId, tx, true)

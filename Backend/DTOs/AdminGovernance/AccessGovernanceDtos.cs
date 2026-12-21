@@ -131,6 +131,14 @@ public sealed class StudentAccessRecordDto
     public string? Email { get; set; }
     public string ApprovalStatus { get; set; } = "Approved";
     public string EnrollmentStatus { get; set; } = "Enrolled";
+    public string AccessApprovalStatus { get; set; } = "Pending";
+    public string? AccessRejectionReason { get; set; }
+    public string? AccessResubmissionNotes { get; set; }
+    public int AccessResubmissionCount { get; set; }
+    public DateTime? AccessReviewedAt { get; set; }
+    public DateTime? AccessResubmittedAt { get; set; }
+    public string RollNumberAllocationStatus { get; set; } = "Not Allotted";
+    public string SectionAssignmentStatus { get; set; } = "Not Assigned";
     public long? RoleId { get; set; }
     public string? RoleName { get; set; }
     public string? RoleCode { get; set; }
@@ -149,4 +157,19 @@ public sealed class AccessGovernanceBootstrapDto
     public List<DesignationDto> Designations { get; set; } = [];
     public List<StaffAccessAssignmentDto> StaffAssignments { get; set; } = [];
     public List<StudentAccessRecordDto> StudentAccess { get; set; } = [];
+}
+
+public sealed class ApproveStudentAccessRequest
+{
+    public string? Remarks { get; set; }
+}
+
+public sealed class RejectStudentAccessRequest
+{
+    public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class ReconsiderStudentAccessRequest
+{
+    public string? Notes { get; set; }
 }

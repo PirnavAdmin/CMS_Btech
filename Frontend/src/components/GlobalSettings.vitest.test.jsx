@@ -63,20 +63,23 @@ test('settings and header selectors share changes in both directions', async () 
   await waitFor(() => expect(main.getByLabelText('Change college').value).toBe('8'))
   expect(main.getByLabelText('Change academic year').value).toBe('')
 })
-test('the header opens a single authorized institution and shows the campus picker only when there is a campus', async () => {
+test('header displays a single college as text and lists campuses only when multiple are available', async () => {
   const selectCampus = vi.fn()
   const overrides = { activeColleges: [colleges[0]], activeCampuses: [], selectCampus }
   const { rerender } = render(<Harness withHeader overrides={overrides} />)
   const header = within(screen.getByRole('banner', { name: 'Application context' }))
-  const institution = header.getByRole('button', { name: 'Change college' })
-  expect(institution.disabled).toBe(false)
+  expect(header.queryByRole('button', { name: 'Change college' })).toBeNull()
   expect(header.queryByRole('button', { name: 'Change campus' })).toBeNull()
-  fireEvent.click(institution)
-  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'College A' }))
-  expect(access.apply).not.toHaveBeenCalled()
+  fireEvent.click(header.getByText('College A'))
+  expect(screen.queryByRole('listbox')).toBeNull()
 
-  rerender(<Harness withHeader overrides={{ ...overrides, activeCampuses: [{ id: '3', name: 'Main Campus' }] }} />)
+  const main = { id: '3', name: 'Main Campus' }
+  rerender(<Harness withHeader overrides={{ ...overrides, activeCampuses: [main] }} />)
+  expect(header.queryByRole('button', { name: 'Change campus' })).toBeNull()
+  rerender(<Harness withHeader overrides={{ ...overrides, activeCampuses: [main, { id: '4', name: 'North Campus' }] }} />)
   fireEvent.click(header.getByRole('button', { name: 'Change campus' }))
+  expect(screen.getByRole('option', { name: 'North Campus' })).toBeTruthy()
+  expect(within(screen.getByRole('listbox')).queryByRole('option', { name: 'College A' })).toBeNull()
   fireEvent.click(screen.getByRole('option', { name: 'Main Campus' }))
   await waitFor(() => expect(selectCampus).toHaveBeenCalledWith('3'))
 

@@ -1,8 +1,8 @@
 import { useId, useRef, useState } from 'react'
 
-// Matches SaveSubscriptionDto.MaximumUsers (positive Int32).
-const maximumUsers = 2147483647
-const rangeMessage = 'Enter a whole number from 1 to 2,147,483,647.'
+// Matches SaveSubscriptionDto.MaximumUsers (positive whole number up to 100,000).
+const maximumUsers = 100000
+const rangeMessage = 'Enter a whole number from 1 to 100,000.'
 
 export default function MaximumUsersField({ value, onChange, requiredError }) {
   const id = useId()
@@ -12,7 +12,7 @@ export default function MaximumUsersField({ value, onChange, requiredError }) {
   const count = Number(value)
 
   function update(next) {
-    const invalid = next !== '' && (!/^[1-9][0-9]{0,9}$/.test(next) || Number(next) > maximumUsers)
+    const invalid = next !== '' && (!/^[1-9][0-9]{0,5}$/.test(next) || Number(next) > maximumUsers)
     const message = invalid ? rangeMessage : ''
     input.current.setCustomValidity(message)
     setError(message)
@@ -20,6 +20,14 @@ export default function MaximumUsersField({ value, onChange, requiredError }) {
   }
 
   function step(delta) {
+    if (!Number.isFinite(count) || count < 1) {
+      if (delta > 0) update('1')
+      return
+    }
+    if (count > maximumUsers) {
+      if (delta < 0) update(String(maximumUsers))
+      return
+    }
     const next = count + delta
     if (next >= 1 && next <= maximumUsers) update(String(next))
   }
@@ -34,7 +42,7 @@ export default function MaximumUsersField({ value, onChange, requiredError }) {
     <div className="subscription-stepper">
       <label htmlFor={id}><span>Maximum users <b aria-hidden="true">*</b></span></label>
       <div className="subscription-stepper__control">
-        <input ref={input} id={id} name="maximumUsers" type="text" inputMode="numeric" required
+        <input ref={input} id={id} name="maximumUsers" type="text" inputMode="numeric" maxLength={6} required
           role="spinbutton" aria-valuemin={1} aria-valuemax={maximumUsers} aria-valuenow={value === '' ? undefined : count}
           value={value} onChange={event => update(event.target.value)} onKeyDown={handleKeyDown} placeholder="e.g. 500"
           aria-invalid={Boolean(error)} aria-describedby={error ? id + '-error' : undefined} />

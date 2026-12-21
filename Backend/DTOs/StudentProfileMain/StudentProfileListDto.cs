@@ -11,6 +11,7 @@ namespace BTech.DTOs.StudentProfileMain
 
         public string? RegistrationNumber { get; set; }
         public string? AdmissionNumber { get; set; }
+        public string? RollNumber { get; set; }
 
         public long? CourseId { get; set; }
         public string? Course { get; set; }

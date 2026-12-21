@@ -12,7 +12,7 @@ vi.mock('../../auth/collegeApi.js', () => ({
   unwrapCollegeRecord: item => item,
 }))
 vi.mock('../../api/apiEndpoints.js', () => ({
-  subscriptionsApi: { list: async () => [], create: vi.fn() },
+  subscriptionsApi: { list: vi.fn().mockResolvedValue([]), create: vi.fn() },
 }))
 
 afterEach(() => {
@@ -63,4 +63,83 @@ test('Create subscription blocks past dates and accepts a term starting today', 
   expect(screen.getByText(message)).toBeTruthy()
   act(() => vi.advanceTimersByTime(1))
   expect(screen.queryByText(message)).toBeNull()
+})
+
+test('limits new subscriptions to Active and Trial while retaining all edit and filter options', async () => {
+  subscriptionsApi.list.mockResolvedValueOnce([{
+    subscriptionId: 8, organizationId: 1, organizationName: 'City College', planName: 'Growth',
+    status: 'Suspended', price: 100, maximumUsers: 25, billingCycle: 'Monthly',
+    startDate: '2026-10-01', endDate: '2026-12-31',
+  }])
+  render(<Subscriptions />)
+  const edit = await screen.findByRole('button', { name: 'Edit Subscription' })
+  const options = select => Array.from(select.options, option => option.value)
+  const statuses = ['Active', 'Trial', 'Suspended', 'Cancelled']
+  expect(options(screen.getByLabelText('Filter by status'))).toEqual(['All statuses', ...statuses])
+  fireEvent.click(screen.getByRole('button', { name: 'New subscription' }))
+  const status = screen.getByRole('button', { name: 'Create subscription' }).form.elements.namedItem('status')
+  expect(options(status)).toEqual(['Active', 'Trial'])
+  expect(status.value).toBe('Active')
+  fireEvent.change(status, { target: { value: 'Trial' } })
+  expect(status.value).toBe('Trial')
+  fireEvent.click(screen.getByRole('button', { name: 'Hide form' }))
+  fireEvent.click(edit)
+  const editStatus = screen.getByLabelText(/^Status/)
+  expect(options(editStatus)).toEqual(statuses)
+  expect(editStatus.value).toBe('Suspended')
+})
+
+test('protects unsaved edits on dismissal and discards only after confirmation', async () => {
+  subscriptionsApi.list.mockResolvedValueOnce([{
+    subscriptionId: 8, organizationId: 1, organizationName: 'City College', planName: 'Growth',
+    status: 'Active', price: 100, maximumUsers: 25, billingCycle: 'Monthly',
+    startDate: '2026-10-01', endDate: '2026-12-31',
+  }])
+  render(<Subscriptions />)
+  const edit = await screen.findByRole('button', { name: 'Edit Subscription' })
+  fireEvent.click(edit)
+  const modal = screen.getByRole('dialog', { name: 'Edit Subscription' })
+  const plan = screen.getByDisplayValue('Growth')
+  fireEvent.change(plan, { target: { value: 'Growth Plus' } })
+  fireEvent.click(modal)
+  expect(screen.getByRole('alertdialog').textContent).toContain('You have unsaved changes.')
+  fireEvent.click(screen.getByRole('button', { name: 'Stay' }))
+  expect(plan.value).toBe('Growth Plus')
+  fireEvent(modal, new Event('cancel', { cancelable: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(document.body.style.overflow).not.toBe('hidden')
+  fireEvent.click(edit)
+  expect(screen.getByDisplayValue('Growth')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('Clear Filters restores the directory from matching and empty results', async () => {
+  subscriptionsApi.list.mockResolvedValueOnce([
+    { subscriptionId: 1, organizationName: 'City College', planName: 'Growth', status: 'Cancelled', billingCycle: 'Monthly' },
+    { subscriptionId: 2, organizationName: 'Hill College', planName: 'Basic', status: 'Active', billingCycle: 'Yearly' },
+  ])
+  render(<Subscriptions />)
+  await screen.findByText('Hill College')
+  const clear = screen.getByRole('button', { name: 'Clear Filters' })
+  const search = screen.getByLabelText('Search subscriptions')
+  const status = screen.getByLabelText('Filter by status')
+  const cycle = screen.getByLabelText('Filter by billing cycle')
+  expect(clear.disabled).toBe(true)
+  fireEvent.change(search, { target: { value: 'Growth' } })
+  fireEvent.change(status, { target: { value: 'Cancelled' } })
+  fireEvent.change(cycle, { target: { value: 'Monthly' } })
+  expect(screen.getByText('City College')).toBeTruthy()
+  expect(screen.queryByText('Hill College')).toBeNull()
+  fireEvent.click(clear)
+  expect([search.value, status.value, cycle.value]).toEqual(['', 'All statuses', 'All billing cycles'])
+  expect(screen.getByText('Hill College')).toBeTruthy()
+  fireEvent.change(search, { target: { value: 'Missing' } })
+  expect(screen.getByText('No subscriptions match these filters')).toBeTruthy()
+  fireEvent.click(clear)
+  expect(screen.getByText('City College')).toBeTruthy()
+  expect(screen.getByText('Hill College')).toBeTruthy()
 })

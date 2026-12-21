@@ -175,6 +175,28 @@ export const LIBRARIAN_PORTAL_MODULES = buildPortalList([
   { id: 'notifications', category: 'Library Portal — Operations', name: 'Notifications & Notices' },
 ])
 
+const ACCOUNTANT_MODULE_IDS = [
+  'dashboard', 'my_profile', 'student-accounts', 'staff-accounts', 'expenses',
+  'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance',
+  'financial-statements', 'fee-reports', 'attendance-leave',
+]
+export const ACCOUNTANT_PORTAL_MODULES = ACCOUNTANT_MODULE_IDS.map(id => {
+  const labels = {
+    'student-accounts': ['Student Accounts', 'Student fee accounts, ledgers, collections and payment plans.'],
+    'staff-accounts': ['Staff Accounts', 'Staff payroll, claims, payslips and salary records.'],
+    expenses: ['Expenses & Payables', 'Expenses, general ledger, assets and payable records.'],
+    vendors: ['Vendors', 'Manage finance vendors and supplier records.'],
+    'funds-grants': ['Funds & Grants', 'Track grants, utilization and institutional funds.'],
+    cashbook: ['Cashbook & Investments', 'Cashbook entries, investments and treasury activity.'],
+    reconciliation: ['Bank Reconciliation', 'Reconcile bank transactions and settlement records.'],
+    'tax-compliance': ['Tax Compliance', 'Tax deductions, filings and compliance records.'],
+    'financial-statements': ['Financial Statements', 'Income and expenditure, balance sheet and cash-flow reports.'],
+    'fee-reports': ['Fee & Audit Reports', 'Fee collection, audit findings and financial reports.'],
+    'attendance-leave': ['Staff Attendance & Leave', 'View staff attendance, leave balances and requests.'],
+  }[id]
+  return { id, permissionKey: ['student-accounts', 'staff-accounts', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'].includes(id) ? 'fees' : id, name: labels?.[0] || (id === 'my_profile' ? 'My Profile' : 'Dashboard'), description: labels?.[1] || PORTAL_CATALOG_META[id]?.description || '', category: 'Accountant Portal' }
+})
+
 const STUDENT_ROLE_CODES = new Set(['STUDENT', 'CLASS_REP', 'CLASS_REPRESENTATIVE', 'CR'])
 const FACULTY_ROLE_CODES = new Set([
   'FACULTY', 'TEACHING_FACULTY', 'PROFESSOR', 'ASSISTANT_PROFESSOR', 'ASST_PROF',
@@ -215,6 +237,9 @@ export const resolvePortalScopeKey = (role) => {
   if (FACULTY_ROLE_CODES.has(code) || (role?.category === 'Teaching' && !['HOD', 'PRINCIPAL', 'DEAN'].includes(code))) {
     return 'faculty'
   }
+  if (code === 'FINANCE_OFFICER' || code === 'ACCOUNTANT' || /ACCOUNTANT|FINANCE\s*&?\s*ACCOUNTS/i.test(name)) {
+    return 'accountant'
+  }
   if (LIBRARIAN_ROLE_CODES.has(code) || /\bLIBRARIAN\b/i.test(name)) {
     return 'librarian'
   }
@@ -227,6 +252,7 @@ export const getRoleEligibleModules = (role, catalog) => {
   if (scope === 'faculty') return FACULTY_PORTAL_MODULES
   if (scope === 'librarian') return LIBRARIAN_PORTAL_MODULES
   if (scope === 'lab-assistant') return LAB_ASSISTANT_PORTAL_MODULES
+  if (scope === 'accountant') return ACCOUNTANT_PORTAL_MODULES
   return catalog
 }
 
@@ -244,6 +270,7 @@ export const getRoleScopeNotice = (role) => {
   if (scope === 'lab-assistant') {
     return 'Lab screens and Duty Roster share Laboratory Operations. Attendance and Leave have their own permissions.'
   }
+  if (scope === 'accountant') return 'Showing Accountant Portal screens only. Academic, student, and unrelated administrative modules are hidden.'
   return null
 }
 

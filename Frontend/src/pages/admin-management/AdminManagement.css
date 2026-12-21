@@ -1838,7 +1838,7 @@
 .rbac-org-admin-context {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
+  align-items: start;
   gap: 12px;
   padding: 14px 16px;
   border: 1px solid var(--border);
@@ -6515,3 +6515,269 @@ select.rbac-template-select:focus,
 }
 
 .department-type-switch { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 0; }
+
+.rbac-student-name-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.rbac-student-name-btn:hover,
+.rbac-student-name-btn:focus-visible {
+  color: var(--brand-hover, #125aa8);
+  text-decoration: underline;
+  outline: none;
+}
+
+.rbac-student-detail-modal {
+  width: 100%;
+  max-width: 100%;
+}
+
+.rbac-student-detail-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rbac-student-detail-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--brand, #125aa8);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.rbac-student-detail-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rbac-student-detail-hero-info h2 {
+  margin: 2px 0 6px;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.rbac-student-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rbac-student-detail-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.rbac-detail-retry-btn {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.rbac-student-detail-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rbac-student-detail-section {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.rbac-student-detail-section h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.rbac-student-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+}
+
+.rbac-student-detail-grid > div {
+  min-width: 0;
+}
+
+.rbac-student-detail-grid > div.wide {
+  grid-column: 1 / -1;
+}
+
+.rbac-student-detail-grid dt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.rbac-student-detail-grid dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.rbac-student-detail-footer {
+  justify-content: space-between;
+}
+
+.rbac-student-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .rbac-student-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 460px) {
+  .rbac-student-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Compact row spacing scoped exclusively to Administration -> Student Access */
+.rbac-table-wrap--students {
+  overflow-x: auto;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table {
+  width: 100%;
+  min-width: 1040px;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table thead th {
+  height: auto !important;
+  min-height: 36px;
+  padding: 8px 10px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table tbody td {
+  height: auto !important;
+  min-height: 40px;
+  padding: 6px 10px !important;
+  line-height: 1.25 !important;
+  vertical-align: middle !important;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-staff-profile-cell {
+  gap: 9px !important;
+  min-width: 180px;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-staff-avatar {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  font-size: 11px;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-profile-info {
+  gap: 1px;
+  min-width: 0;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-profile-title {
+  font-size: 13px;
+  line-height: 1.25 !important;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-profile-subtitle {
+  margin: 0 !important;
+  font-size: 11px;
+  line-height: 1.25 !important;
+  max-width: 240px;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-dept-name {
+  font-size: 12px;
+  line-height: 1.25 !important;
+  white-space: normal;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-student-year-cell {
+  gap: 1px;
+  line-height: 1.2;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-code-badge,
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-unassigned-tag,
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-tag {
+  padding: 2px 8px;
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-student-status-stack {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-student-access-status-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-actions-cell {
+  gap: 5px;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+#root .rbac-table-wrap--students .rbac-student-access-table .rbac-action-assign-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 1.2;
+}

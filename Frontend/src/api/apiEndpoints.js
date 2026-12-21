@@ -1,4 +1,4 @@
-import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
+﻿import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
@@ -26,7 +26,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://sail-properly-television-won.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://performance-serial-owner-level.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -867,8 +867,8 @@ export async function login({ identifier, password, rememberMe = false }) {
   authResponseDiagnostic('login response', response, body)
   if (!response.ok || body?.success === false) {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.login, method: 'POST', body, response })
-    const message = response.status === 401
-      ? 'The email, mobile number, or password is incorrect.'
+    const message = response.status === 401 || response.status === 403
+      ? 'Invalid login credentials. Please check your details and try again.'
       : response.status === 429
         ? 'Too many sign-in attempts. Please wait a moment and try again.'
         : 'We couldn’t sign you in right now. Please try again.'
@@ -2662,6 +2662,6 @@ export const globalSettingsApi = {
     dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), options)),
   saveNotificationPolicy: async (payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
-  sendTestEmail: async (payload) =>
+  sendTestEmail: async payload =>
     jsonRequest(endpoint('/api/college-settings/test-email'), 'POST', payload),
 };

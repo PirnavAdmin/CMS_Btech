@@ -1,4 +1,4 @@
-﻿import { API_BASE_URL, authenticatedRequest, blobRequest } from '../../api/apiEndpoints.js'
+import { API_BASE_URL, authenticatedRequest, blobRequest } from '../../api/apiEndpoints.js'
 
 const base = `${API_BASE_URL}/api/v1/lab-assistant`
 const request = async (path, options) => {
@@ -23,7 +23,7 @@ export const labAssistantApi = {
   addEquipment: payload => json('/equipment', 'POST', payload),
   maintenance: ({ equipmentId, description, priority, photo }) =>
     multipart('/maintenance', { equipmentId, description, priority }, photo),
-  stockUsage: id => json(`/stock/${id}/usage`, 'POST', { quantity: 1 }),
+  stockUsage: (id, classroomId) => json(`/stock/${id}/usage`, 'POST', { quantity: 1, classroomId }),
   stockRequest: (id, payload) => json(`/stock/${id}/requests`, 'POST', payload),
   checklist: (id, payload) => json(`/practicals/${id}/checklist`, 'PUT', payload),
   inspection: ({ classroomId, period, results, photo }) =>
