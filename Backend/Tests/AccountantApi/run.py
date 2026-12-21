@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix="accountant-api-") as folder:
     with sp.Popen(base + ["--no-monitor", "--named-pipe", f"--socket={pipe}"], cwd=folder) as server:
         try:
             sp.run(["dotnet", output / "AccountantApi.dll", pipe, str(data)],
-                   cwd=here, check=True, timeout=120)
+                   cwd=here, check=True, timeout=300)
         finally:
             if server.poll() is None:
                 sp.run([mysql / "mysqladmin.exe", "--no-defaults", "--protocol=PIPE",

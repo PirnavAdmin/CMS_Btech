@@ -849,6 +849,8 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.OperationFilter<CampusWorkspaceOperationFilter>();
+    options.SchemaFilter<BTech.Controllers.V1.FinanceFileSchemaFilter>();
+    options.OperationFilter<BTech.Documentation.AccountantOperationFilter>();
     // --------------------------------------------------------
     // JWT SECURITY DEFINITION
     // --------------------------------------------------------

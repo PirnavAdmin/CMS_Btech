@@ -1,0 +1,706 @@
+{
+  "GET /api/auth/me/access": {
+    "Access": "Current authenticated user.",
+    "Shape": "userId,profileCompleted,academicYearRestricted,assignedAcademicYearIds,roleCodes,staffDesignation,accountantAccess,collegeId,primaryCollegeId,mappedCollegeIds,academicYearCollegeIds,academicSetupCollegeIds,academicYearScope,roleClaimTypes,tokenRoleCodes,tokenCollegeId,buildId,buildModuleId,permissions,canManageAccess,canDelegateAccess,isSuperAdmin,isCollegeAdmin",
+    "Status": 200,
+    "Url": "/api/auth/me/access"
+  },
+  "GET /api/v1/academic-fee-plans": {
+    "Access": "Fees view.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/academic-fee-plans?collegeId=118&page=1&pageSize=100"
+  },
+  "GET /api/v1/faculty-attendance/self": {
+    "Access": "Linked employee and self-service attendance or leave permission. Use current policy, dates and college local time.",
+    "Shape": "employee,today,canPunchToday,records",
+    "Status": 200,
+    "Url": "/api/v1/faculty-attendance/self"
+  },
+  "GET /api/v1/faculty-leave/balances": {
+    "Access": "Linked employee and self-service attendance or leave permission. Use current policy, dates and college local time.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/faculty-leave/balances?self=true"
+  },
+  "GET /api/v1/faculty-leave/requests": {
+    "Access": "Linked employee and self-service attendance or leave permission. Use current policy, dates and college local time.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/faculty-leave/requests?self=true"
+  },
+  "GET /api/v1/faculty-leave/types": {
+    "Access": "Linked employee and self-service attendance or leave permission. Use current policy, dates and college local time.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/faculty-leave/types?status=Active"
+  },
+  "GET /api/v1/faculty-payroll": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll?month=2026-01"
+  },
+  "GET /api/v1/faculty-payroll/audit": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/audit"
+  },
+  "GET /api/v1/faculty-payroll/employees": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/employees"
+  },
+  "GET /api/v1/faculty-payroll/export": {
+    "Access": "Payroll export permission and yyyy-MM month.",
+    "Shape": "XLSX",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/export?month=2026-01"
+  },
+  "GET /api/v1/faculty-payroll/my-payslips/{payrollId}": {
+    "Access": "Personal payroll scope. Released slips require the linked employee and eligible pay date.",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/my-payslips/1"
+  },
+  "GET /api/v1/faculty-payroll/my-summary": {
+    "Access": "Personal payroll scope. Released slips require the linked employee and eligible pay date.",
+    "Shape": "currentMonthSalary,lastPaidSalary,paymentStatus,nextExpectedSalaryDate,payslips",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/my-summary?year=2026"
+  },
+  "GET /api/v1/faculty-payroll/payslips": {
+    "Access": "Personal payroll scope. Released slips require the linked employee and eligible pay date.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/payslips?month=2026-01"
+  },
+  "GET /api/v1/faculty-payroll/salary-records": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/salary-records?month=2026-01"
+  },
+  "GET /api/v1/faculty-payroll/{payrollId}": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/1"
+  },
+  "GET /api/v1/fee-accounting/accounts": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "items,totalCount,page,pageSize,totalPages,access,currencyCode",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/accounts"
+  },
+  "GET /api/v1/fee-accounting/budgets": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "items,totalCount,page,pageSize,totalPages,access,currencyCode",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/budgets"
+  },
+  "GET /api/v1/fee-accounting/files/{id}": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "workflowId,filename,content",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/files/1"
+  },
+  "GET /api/v1/fee-accounting/funds": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "items,totalCount,page,pageSize,totalPages,access,currencyCode",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/funds"
+  },
+  "GET /api/v1/fee-accounting/investments": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "items,totalCount,page,pageSize,totalPages,access,currencyCode",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/investments"
+  },
+  "GET /api/v1/fee-accounting/journals": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "items,totalCount,page,pageSize,totalPages,access,currencyCode",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/journals"
+  },
+  "GET /api/v1/fee-accounting/journals/{id}/lines": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/journals/21/lines"
+  },
+  "GET /api/v1/fee-accounting/observations": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "items,totalCount,page,pageSize,totalPages,access,currencyCode",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/observations"
+  },
+  "GET /api/v1/fee-accounting/periods": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "items,totalCount,page,pageSize,totalPages,access,currencyCode",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/periods"
+  },
+  "GET /api/v1/fee-accounting/records/{id}/history": {
+    "Access": "Fees and accounting register access.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/records/13/history"
+  },
+  "GET /api/v1/fee-accounting/reports/balance-sheet": {
+    "Access": "Fees and accounting register access. Select a fiscal period from periods. Statements use posted journals.",
+    "Shape": "periodId,currencyCode,periodState,hasPostings,statement",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/reports/balance-sheet?periodId=2"
+  },
+  "GET /api/v1/fee-accounting/reports/cash-flow": {
+    "Access": "Fees and accounting register access. Select a fiscal period from periods. Statements use posted journals.",
+    "Shape": "periodId,currencyCode,periodState,hasPostings,statement",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/reports/cash-flow?periodId=2"
+  },
+  "GET /api/v1/fee-accounting/reports/general-ledger": {
+    "Access": "Fees and accounting register access. Select a fiscal period from periods. Statements use posted journals.",
+    "Shape": "items,totalCount,page,pageSize,totalPages,access,currencyCode",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/reports/general-ledger?periodId=2"
+  },
+  "GET /api/v1/fee-accounting/reports/income-expenditure": {
+    "Access": "Fees and accounting register access. Select a fiscal period from periods. Statements use posted journals.",
+    "Shape": "periodId,currencyCode,periodState,hasPostings,statement",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/reports/income-expenditure?periodId=2"
+  },
+  "GET /api/v1/fee-accounting/reports/trial-balance": {
+    "Access": "Fees and accounting register access. Select a fiscal period from periods. Statements use posted journals.",
+    "Shape": "periodId,currencyCode,periodState,hasPostings,statement",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/reports/trial-balance?periodId=2"
+  },
+  "GET /api/v1/fee-accounting/workflows": {
+    "Access": "Fees and workflow access. Submitter for drafts, independent reviewer for decisions and payment authority for payment review.",
+    "Shape": "access,currency,items,events,files",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/workflows"
+  },
+  "GET /api/v1/fee-assignments/concessions": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-assignments/concessions?page=1&pageSize=25"
+  },
+  "GET /api/v1/fee-collection/dashboard": {
+    "Access": "Fees view.",
+    "Shape": "totalAssigned,totalConcession,totalPayable,totalCollected,totalPending,totalOverdue,totalFineAssessed,totalFineCollected,totalFinePending,studentsWithPending,studentsOverdue,paymentsCount,receiptsCount,collectionTrend,byCategory,byPaymentMode",
+    "Status": 200,
+    "Url": "/api/v1/fee-collection/dashboard"
+  },
+  "GET /api/v1/fee-collection/fines": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-collection/fines?pendingOnly=true"
+  },
+  "GET /api/v1/fee-collection/history": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-collection/history?paymentMode=UPI"
+  },
+  "GET /api/v1/fee-collection/payments/{paymentId}/receipt": {
+    "Access": "Fees view.",
+    "Shape": "receiptId,receiptNumber,paymentId,paymentCode,issuedAt,issuedByName,studentId,studentCode,studentName,feeCode,feeCategory,feeAmount,fineAmount,totalAmount,paymentMode,transactionReference,remarks",
+    "Status": 200,
+    "Url": "/api/v1/fee-collection/payments/1/receipt"
+  },
+  "GET /api/v1/fee-collection/pending": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-collection/pending?studentId=3&pageSize=100"
+  },
+  "GET /api/v1/fee-collection/receipts/{receiptId}": {
+    "Access": "Fees view.",
+    "Shape": "receiptId,receiptNumber,paymentId,paymentCode,issuedAt,issuedByName,studentId,studentCode,studentName,feeCode,feeCategory,feeAmount,fineAmount,totalAmount,paymentMode,transactionReference,remarks",
+    "Status": 200,
+    "Url": "/api/v1/fee-collection/receipts/1"
+  },
+  "GET /api/v1/fee-finance/document-references": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/document-references?page=1&pageSize=25"
+  },
+  "GET /api/v1/fee-finance/expense-requests": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/expense-requests?page=1&pageSize=25"
+  },
+  "GET /api/v1/fee-finance/expense-requests/{requestId}": {
+    "Access": "Fees view.",
+    "Shape": "expenseRequestId,collegeId,requestCode,category,description,amount,vendorId,vendorCode,vendorName,status,createdBy,createdAt,supportingDocuments,history",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/expense-requests/4"
+  },
+  "GET /api/v1/fee-finance/expense-requests/{requestId}/history": {
+    "Access": "Fees view.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/expense-requests/4/history"
+  },
+  "GET /api/v1/fee-finance/request-audit": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/request-audit"
+  },
+  "GET /api/v1/fee-finance/staff-requests": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/staff-requests?page=1&pageSize=25"
+  },
+  "GET /api/v1/fee-finance/staff-requests/{requestId}": {
+    "Access": "Fees view.",
+    "Shape": "requestId,collegeId,employeeProfileId,requesterUserId,requesterName,requesterEmployeeId,requestType,requestCode,category,description,amount,status,createdBy,createdAt,supportingDocuments,history",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/staff-requests/2"
+  },
+  "GET /api/v1/fee-finance/staff-requests/{requestId}/history": {
+    "Access": "Fees view.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/staff-requests/2/history"
+  },
+  "GET /api/v1/fee-finance/vendors": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/vendors?status=ACTIVE"
+  },
+  "GET /api/v1/fee-finance/vendors/{vendorId}": {
+    "Access": "Fees view.",
+    "Shape": "vendorId,collegeId,createdBy,createdAt,updatedBy,updatedAt,vendorCode,vendorName,contactName,email,phone,address,status",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/vendors/1"
+  },
+  "GET /api/v1/fee-refunds": {
+    "Access": "Fees view.",
+    "Shape": "items,page,pageSize,totalCount,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/fee-refunds?paymentId=1"
+  },
+  "GET /api/v1/fee-refunds/payments/{paymentId}/request-limit": {
+    "Access": "Fees view.",
+    "Shape": "paymentId,originalPaymentAmount,openRequestedAmount,remainingRequestAmount",
+    "Status": 200,
+    "Url": "/api/v1/fee-refunds/payments/1/request-limit"
+  },
+  "GET /api/v1/fee-refunds/{refundRequestId}": {
+    "Access": "Fees view.",
+    "Shape": "history,refundRequestId,refundRequestCode,collegeId,paymentId,paymentCode,studentId,studentCode,studentName,originalPaymentAmount,requestedAmount,reason,status,createdAt,createdBy",
+    "Status": 200,
+    "Url": "/api/v1/fee-refunds/2"
+  },
+  "GET /api/v1/fee-students/{studentId}/ledger": {
+    "Access": "Fees view.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/fee-students/1/ledger"
+  },
+  "GET /api/v1/profile": {
+    "Access": "Current authenticated user.",
+    "Shape": "userId,profileCompleted,employeeUserId,fullName,email,mobile,roles,dateOfBirth,gender,departmentId,departmentName,designation,address,houseNumber,permanentHouseNumber,permanentAddress,permanentPincode,permanentCity,permanentDistrict,permanentState,permanentCountry,pincode,city,district,state,aboutMe,bio,jobTitle,addressLine1,postalCode,country,collegeId,collegeName,assignedOrganization,profileImagePath,lastLoginAt,updatedAt,studentId,studentCode,status,registrationNumber,admissionNumber,admissionDate,createdAt,rollNumber,courseName,courseDurationYears,courseTotalSemesters,branchName,academicYearName,semesterName,sectionName,batch",
+    "Status": 200,
+    "Url": "/api/v1/profile"
+  },
+  "GET /api/v1/students": {
+    "Access": "Student directory view for the selected college.",
+    "Shape": "items,pageNumber,pageSize,totalRecords,totalPages",
+    "Status": 200,
+    "Url": "/api/v1/students?collegeId=118&pageNumber=1&pageSize=100"
+  },
+  "POST /api/v1/academic-fee-plans/{feeStructureId}/approve": {
+    "Access": "Fees edit and plan approval rights on a submitted plan.",
+    "Body": {
+      "expectedRevision": 2
+    },
+    "Shape": "feeStructureId,version,revision,status,createdBy,createdAt,updatedBy,updatedAt,collegeId,code,name,academicYearId,courseId,branchId,semesterId,feeCategoryId,batch,quota,studentCategory,cycle,paymentMode,currencyCode,effectiveFrom,effectiveTo,dueDate,totalAmount,components,installments,previousFeeStructureId,expectedRevision",
+    "Status": 200,
+    "Url": "/api/v1/academic-fee-plans/1/approve?collegeId=118"
+  },
+  "POST /api/v1/auth/login": {
+    "Access": "Synthetic login only. Supply your own identifier, password and college.",
+    "Body": {
+      "collegeId": 118,
+      "loginId": "E90",
+      "password": "<your password>"
+    },
+    "Shape": "designation,accessToken,refreshToken,expiresIn,accessTokenExpiresAt,userId,collegeId,employeeUserId,fullName,email,mobile,roles,rememberMe,profileCompleted,academicYearRestricted,assignedAcademicYearIds,mustChangePassword",
+    "Status": 200,
+    "Url": "/api/v1/auth/login"
+  },
+  "POST /api/v1/faculty-attendance/self/check-in": {
+    "Access": "Linked employee and self-service attendance or leave permission. Use current policy, dates and college local time.",
+    "Shape": "None",
+    "Status": 200,
+    "Url": "/api/v1/faculty-attendance/self/check-in"
+  },
+  "POST /api/v1/faculty-leave/requests": {
+    "Access": "Linked employee and self-service attendance or leave permission. Use current policy, dates and college local time.",
+    "Body": {
+      "facultyId": 5,
+      "fromDate": "2026-02-02",
+      "leaveTypeId": "AL",
+      "policyId": "P1",
+      "reason": "Personal",
+      "toDate": "2026-02-02"
+    },
+    "Shape": "id,requestId",
+    "Status": 201,
+    "Url": "/api/v1/faculty-leave/requests?self=true"
+  },
+  "POST /api/v1/faculty-payroll/salary-records": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Body": {
+      "collegeId": 118,
+      "deductions": 100,
+      "facultyId": 5,
+      "grossSalary": 5000,
+      "payDate": "2026-01-31",
+      "payrollMonth": "2026-01"
+    },
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Status": 201,
+    "Url": "/api/v1/faculty-payroll/salary-records"
+  },
+  "POST /api/v1/faculty-payroll/{payrollId}/confirm-payment": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Body": {
+      "paymentReference": "TEST-01",
+      "revisionNo": 4
+    },
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/1/confirm-payment"
+  },
+  "POST /api/v1/faculty-payroll/{payrollId}/process": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Body": {
+      "revisionNo": 1
+    },
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/1/process"
+  },
+  "POST /api/v1/fee-accounting/accounts": {
+    "Access": "Fees write and accounting submit grant.",
+    "Body": {
+      "category": "ASSET",
+      "code": "BANK",
+      "description": "Bank",
+      "isCash": true
+    },
+    "Shape": "id,state,version",
+    "Status": 201,
+    "Url": "/api/v1/fee-accounting/accounts"
+  },
+  "POST /api/v1/fee-accounting/budgets": {
+    "Access": "Fees write and accounting submit grant.",
+    "Body": {
+      "accountId": 7,
+      "allocation": 100,
+      "code": "B1",
+      "description": "Allocation",
+      "fundId": 8,
+      "periodId": 2
+    },
+    "Shape": "id,state,version",
+    "Status": 201,
+    "Url": "/api/v1/fee-accounting/budgets"
+  },
+  "POST /api/v1/fee-accounting/files": {
+    "Access": "Fees write and accounting submit grant. Own DRAFT only. Use a lowercase .pdf name and raw Base64 PDF (2 MiB decoded, 3,000,000 byte request limit).",
+    "Shape": "id",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/files"
+  },
+  "POST /api/v1/fee-accounting/funds": {
+    "Access": "Fees write and accounting submit grant.",
+    "Body": {
+      "code": "OPS",
+      "description": "Operations"
+    },
+    "Shape": "id,state,version",
+    "Status": 201,
+    "Url": "/api/v1/fee-accounting/funds"
+  },
+  "POST /api/v1/fee-accounting/investments": {
+    "Access": "Fees write and accounting submit grant.",
+    "Body": {
+      "code": "FD",
+      "description": "Certificate",
+      "institution": "Test",
+      "instrument": "FIXED_DEPOSIT",
+      "maturesOn": "2027-01-02",
+      "principal": 100,
+      "startsOn": "2026-01-02"
+    },
+    "Shape": "id,state,version",
+    "Status": 201,
+    "Url": "/api/v1/fee-accounting/investments"
+  },
+  "POST /api/v1/fee-accounting/journals": {
+    "Access": "Fees write and accounting submit grant.",
+    "Body": {
+      "code": "REJECT",
+      "description": "Receipt",
+      "entryDate": "2026-01-05",
+      "lines": [
+        {
+          "accountId": 5,
+          "debit": 125.25,
+          "flowClass": "OPERATING"
+        },
+        {
+          "accountId": 6,
+          "credit": 125.25
+        }
+      ],
+      "periodId": 2
+    },
+    "Shape": "id,state,version",
+    "Status": 201,
+    "Url": "/api/v1/fee-accounting/journals"
+  },
+  "POST /api/v1/fee-accounting/observations": {
+    "Access": "Fees write and accounting submit grant.",
+    "Body": {
+      "code": "A1",
+      "description": "Review",
+      "dueOn": "2026-01-30",
+      "evidenceRef": "DOC",
+      "ownerId": 90
+    },
+    "Shape": "id,state,version",
+    "Status": 201,
+    "Url": "/api/v1/fee-accounting/observations"
+  },
+  "POST /api/v1/fee-accounting/periods": {
+    "Access": "Fees write and accounting submit grant.",
+    "Body": {
+      "code": "P1",
+      "description": "First",
+      "endsOn": "2026-01-31",
+      "startsOn": "2026-01-01"
+    },
+    "Shape": "id,state,version",
+    "Status": 201,
+    "Url": "/api/v1/fee-accounting/periods"
+  },
+  "POST /api/v1/fee-accounting/workflows": {
+    "Access": "Fees and workflow access. Submitter for drafts, independent reviewer for decisions and payment authority for payment review.",
+    "Body": {
+      "entry": {
+        "amount": 10,
+        "category": "OPERATING",
+        "code": "W1",
+        "credit": 5,
+        "date": "2026-02-15",
+        "debit": 7,
+        "description": "test",
+        "end": "2026-03-31",
+        "kind": "Asset",
+        "life": 2,
+        "link": 0,
+        "parent": 0,
+        "period": 24,
+        "rate": 5,
+        "reference": "STRAIGHT_LINE"
+      }
+    },
+    "Shape": "id,state,journal,revision",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/workflows"
+  },
+  "POST /api/v1/fee-collection/fines": {
+    "Access": "Fees create or edit permission for this action.",
+    "Body": {
+      "amount": 10,
+      "reason": "Late fee",
+      "studentFeeId": 1
+    },
+    "Shape": "fineId,fineCode,studentFeeId,studentId,studentCode,studentName,feeCode,fineType,reason,amount,waivedAmount,netAmount,paidAmount,pendingAmount,assessedOn,dueDate,status",
+    "Status": 201,
+    "Url": "/api/v1/fee-collection/fines"
+  },
+  "POST /api/v1/fee-collection/fines/{fineId}/waive": {
+    "Access": "Fees create or edit permission for this action.",
+    "Body": {
+      "reason": "Review",
+      "waivedAmount": 10
+    },
+    "Shape": "fineId,fineCode,studentFeeId,studentId,studentCode,studentName,feeCode,fineType,reason,amount,waivedAmount,netAmount,paidAmount,pendingAmount,assessedOn,dueDate,status",
+    "Status": 200,
+    "Url": "/api/v1/fee-collection/fines/1/waive"
+  },
+  "POST /api/v1/fee-collection/payments": {
+    "Access": "Fees collection grant. Use studentFeeId from pending and a fresh transaction reference.",
+    "Body": {
+      "feeAmount": 100,
+      "paymentMode": "UPI",
+      "studentFeeId": 1,
+      "transactionReference": "API-001"
+    },
+    "Shape": "paymentId,paymentCode,studentFeeId,feeCode,studentId,studentCode,studentName,feeAmount,fineAmount,totalAmount,paymentDate,paymentMode,transactionReference,fineId,receiptId,receiptNumber",
+    "Status": 201,
+    "Url": "/api/v1/fee-collection/payments"
+  },
+  "POST /api/v1/fee-finance/expense-requests": {
+    "Access": "Fees create or edit permission for this action.",
+    "Body": {
+      "amount": 20,
+      "category": "Office",
+      "description": "Supplies"
+    },
+    "Shape": "expenseRequestId,collegeId,requestCode,category,description,amount,vendorId,vendorCode,vendorName,status,createdBy,createdAt,supportingDocuments,history",
+    "Status": 201,
+    "Url": "/api/v1/fee-finance/expense-requests"
+  },
+  "POST /api/v1/fee-finance/staff-requests": {
+    "Access": "Fees create or edit permission for this action.",
+    "Body": {
+      "amount": 20,
+      "category": "Travel",
+      "description": "Travel",
+      "requestType": "CLAIM"
+    },
+    "Shape": "requestId,collegeId,employeeProfileId,requesterUserId,requesterName,requesterEmployeeId,requestType,requestCode,category,description,amount,status,createdBy,createdAt,supportingDocuments,history",
+    "Status": 201,
+    "Url": "/api/v1/fee-finance/staff-requests"
+  },
+  "POST /api/v1/fee-finance/vendors": {
+    "Access": "Fees create or edit permission for this action.",
+    "Body": {
+      "status": "ACTIVE",
+      "vendorCode": "V01",
+      "vendorName": "Campus Paper"
+    },
+    "Shape": "vendorId,collegeId,createdBy,createdAt,updatedBy,updatedAt,vendorCode,vendorName,contactName,email,phone,address,status",
+    "Status": 201,
+    "Url": "/api/v1/fee-finance/vendors"
+  },
+  "POST /api/v1/fee-refunds": {
+    "Access": "Fees create and a payment with remaining request capacity. Creates a request only.",
+    "Body": {
+      "paymentId": 1,
+      "reason": "First reservation",
+      "requestedAmount": 10
+    },
+    "Shape": "refundRequestId,refundRequestCode,collegeId,paymentId,paymentCode,studentId,studentCode,studentName,originalPaymentAmount,requestedAmount,reason,status,createdAt,createdBy",
+    "Status": 201,
+    "Url": "/api/v1/fee-refunds"
+  },
+  "PUT /api/v1/faculty-attendance/self/check-out": {
+    "Access": "Linked employee and self-service attendance or leave permission. Use current policy, dates and college local time.",
+    "Shape": "None",
+    "Status": 200,
+    "Url": "/api/v1/faculty-attendance/self/check-out"
+  },
+  "PUT /api/v1/faculty-leave/self/cancel": {
+    "Access": "Linked employee and self-service attendance or leave permission. Use current policy, dates and college local time.",
+    "Body": {
+      "leaveRequestId": 1
+    },
+    "Shape": "None",
+    "Status": 200,
+    "Url": "/api/v1/faculty-leave/self/cancel"
+  },
+  "PUT /api/v1/faculty-payroll/{payrollId}/hold": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Body": {
+      "reason": "Review",
+      "revisionNo": 2
+    },
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/1/hold"
+  },
+  "PUT /api/v1/faculty-payroll/{payrollId}/release-hold": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Body": {
+      "revisionNo": 3
+    },
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/1/release-hold"
+  },
+  "PUT /api/v1/faculty-payroll/{payrollId}/salary": {
+    "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
+    "Body": {
+      "collegeId": 118,
+      "deductions": 100,
+      "facultyId": 5,
+      "grossSalary": 5100,
+      "payDate": "2026-02-28",
+      "payrollMonth": "2026-02",
+      "revisionNo": 1
+    },
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/3/salary"
+  },
+  "PUT /api/v1/fee-accounting/records/{id}/decision": {
+    "Access": "Independent reviewer with the current record version.",
+    "Body": {
+      "action": "APPROVE",
+      "note": "Reviewed evidence",
+      "version": 1
+    },
+    "Shape": "id,state,version",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/records/2/decision"
+  },
+  "PUT /api/v1/fee-accounting/workflows": {
+    "Access": "Fees and workflow access. Submitter for drafts, independent reviewer for decisions and payment authority for payment review.",
+    "Body": {
+      "action": "SAVE",
+      "entry": {
+        "amount": 10,
+        "category": "OPERATING",
+        "code": "W1",
+        "credit": 5,
+        "date": "2026-02-15",
+        "debit": 7,
+        "description": "test",
+        "end": "2026-03-31",
+        "kind": "Asset",
+        "life": 2,
+        "link": 0,
+        "parent": 0,
+        "period": 24,
+        "rate": 5,
+        "reference": "STRAIGHT_LINE"
+      },
+      "id": 1,
+      "revision": 1
+    },
+    "Shape": "id,state,journal,revision",
+    "Status": 200,
+    "Url": "/api/v1/fee-accounting/workflows"
+  },
+  "PUT /api/v1/fee-finance/vendors/{vendorId}": {
+    "Access": "Fees create or edit permission for this action.",
+    "Body": {
+      "status": "ACTIVE",
+      "vendorCode": "V01",
+      "vendorName": "Campus Paper Ltd"
+    },
+    "Shape": "vendorId,collegeId,createdBy,createdAt,updatedBy,updatedAt,vendorCode,vendorName,contactName,email,phone,address,status",
+    "Status": 200,
+    "Url": "/api/v1/fee-finance/vendors/1"
+  }
+}

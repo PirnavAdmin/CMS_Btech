@@ -4,7 +4,7 @@ using MySqlConnector;
 
 internal static class AccountingCases
 {
-    internal static async Task Run(Cases.Request api,MySqlConnection db,Action<long> identity)
+    internal static async Task Run(Cases.Request api,MySqlConnection db,Action<long> identity,string pdf)
     {
         const string root="fee-accounting/";
         Task<JsonElement> Get(string path,int status=200) => api("GET",root+path,status);
@@ -126,7 +126,9 @@ internal static class AccountingCases
         Equal(flow,"closing",105);
         Equal(flow,"netChange",0);
         var contra=await Approve("accounts",new {code="CONTRA",description="Contra",category="ASSET"});
-        await WorkflowCases.Run(api,db,identity,periodId,cash,bank2,expense,contra,fundId);
+        await Get("funds");
+        await Get("observations");
+        await WorkflowCases.Run(api,db,identity,periodId,cash,bank2,expense,contra,fundId,pdf);
         await Get(Report("general-ledger")+"&accountId="+foreign,404);
         await db.ExecuteAsync("UPDATE colleges SET currency_code='USD' WHERE college_id=118");
         await Post("funds",new {code="BAD",description="Currency changed"},409);

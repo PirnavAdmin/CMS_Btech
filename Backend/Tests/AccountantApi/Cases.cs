@@ -45,6 +45,10 @@ internal static class Cases
         if(before.GetProperty("totalAssigned").GetDecimal()!=500 || before.GetProperty("totalPending").GetDecimal()!=500 ||
            before.GetProperty("collectionTrend").GetArrayLength()!=0) throw new Exception(before.ToString());
         var paid=await api("POST",payment,201,pay);
+        await api("POST",payment,409,pay);
+        if(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fee_payments")!=1 ||
+           await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fee_receipts")!=1)
+            throw new Exception("Duplicate reference left a partial posting");
         var pid=paid.GetProperty("paymentId").GetInt64();
         var rid=paid.GetProperty("receiptId").GetInt64();
         foreach(var route in new[]{payment+$"/{pid}/receipt",$"fee-collection/receipts/{rid}"})
@@ -76,11 +80,32 @@ internal static class Cases
         if(rowBeforeRefund.GetProperty("paidAmount").GetDecimal()!=100 || rowBeforeRefund.GetProperty("balance").GetDecimal()!=400)
             throw new Exception(rowBeforeRefund.ToString());
         await api("GET",ledger,403,null,119);
+        await api("GET","fee-students/2/ledger",404);
+        // Switch within the same college after a payment, then return to the payer.
+        foreach (var id in new[] { 3, 1 })
+        {
+            var rows=await api("GET",$"fee-students/{id}/ledger",200);
+            var count=id==1 ? 1 : 0;
+            if(rows.GetArrayLength()!=count || (count==1 &&
+                (rows[0].GetProperty("studentId").GetInt64()!=id ||
+                 rows[0].GetProperty("paidAmount").GetDecimal()!=100 ||
+                 rows[0].GetProperty("balance").GetDecimal()!=400)))
+                throw new Exception($"Unexpected ledger for student {id}: {rows}");
+            foreach(var resource in new[]{"pending","history"})
+            {
+                var page=await api("GET",$"fee-collection/{resource}?studentId={id}&pageSize=100",200);
+                var items=page.GetProperty("items");
+                if(page.GetProperty("totalCount").GetInt32()!=count || items.GetArrayLength()!=count ||
+                    items.EnumerateArray().Any(item=>item.GetProperty("studentId").GetInt64()!=id))
+                    throw new Exception($"Unexpected {resource} for student {id}: {page}");
+            }
+        }
         const string refunds="fee-refunds";
         var limit=$"{refunds}/payments/{pid}/request-limit";
         await api("GET",limit,403,null,119);
         await api("GET",refunds+"/payments/9999/request-limit",404);
-        // Fixture reserves 10 on the first payment.
+        // Reserve only after the real fixture payment and its receipt exist.
+        await api("POST",refunds,201,new {paymentId=pid,requestedAmount=10m,reason="First reservation"});
         if((await api("GET",limit,200)).GetProperty("remainingRequestAmount").GetDecimal()!=90) throw new Exception("Initial limit");
         var request=new {paymentId=pid,requestedAmount=30m,reason="Duplicate payment reported"};
         await api("POST",refunds,403,request,119);
@@ -164,7 +189,18 @@ internal static class Cases
             throw new Exception("Unexpected unscheduled payday");
         await db.ExecuteAsync("UPDATE faculty SET user_id=92 WHERE faculty_id=5");
         await CheckFinanceDocuments(api, reports[1]);
-        foreach(var (report,total) in reports.Zip(new[]{4,2,5}))
+        await api("GET","fee-assignments/concessions?page=1&pageSize=25",200);
+        await api("GET","academic-fee-plans?collegeId=118&page=1&pageSize=100",200);
+        var approvedPlan=await api("POST","academic-fee-plans/1/approve?collegeId=118",200,new {expectedRevision=2});
+        if(approvedPlan.GetProperty("status").GetString()!="APPROVED" ||
+           await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM academic_fee_plan_audit WHERE fee_structure_id=1 AND actor_id=90")!=1)
+            throw new Exception("Plan approval missing");
+        await api("POST","academic-fee-plans/1/approve?collegeId=118",409,new {expectedRevision=2});
+        await api("GET",payroll+"employees",200);
+        await api("GET","faculty-payroll?month=2026-01",200);
+        await api("GET",salary+"?month=2026-01",200);
+        await api("GET",payroll+"export?month=2026-01",200);
+        foreach(var (report,total) in reports.Zip(new[]{6,2,5}))
         {
             await api("GET",report,403,null,119);
             await api("GET",report+"?pageSize=101",400);
@@ -189,6 +225,16 @@ internal static class Cases
         foreach(var (table,count) in new[]{("fee_payments",1),("fee_receipts",1),("fee_fines",1),("faculty_payroll",1),("faculty_payroll_audit",5)})
             if(await db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {table}")!=count)
                 throw new Exception($"Unexpected number of rows in {table}");
+        await api("POST","fee-finance/staff-requests",201,new {requestType="ADVANCE",category="Travel",description="Conference",amount=20});
+        await db.ExecuteAsync("DELETE FROM user_module_permissions WHERE user_id=90 AND module_key='faculty_payroll'");
+        var next=draft with {payrollMonth="2026-02",payDate="2026-02-28"};
+        var second=await api("POST",salary,201,next);
+        var edit=payroll+second.GetProperty("payrollId")+"/salary";
+        var update=new {next.collegeId,next.facultyId,next.payrollMonth,next.payDate,grossSalary=5100,next.deductions,revisionNo=1};
+        Check(await api("PUT",edit,200,update),"Draft",2);
+        await api("PUT",edit,409,update);
+        if((await api("GET",payroll+second.GetProperty("payrollId"),200)).GetProperty("netSalary").GetDecimal()!=5000)
+            throw new Exception("Salary edit did not persist");
     }
 
     private static async Task CheckFinanceDocuments(Request api, string documents)
@@ -214,6 +260,20 @@ internal static class Cases
             detail.GetProperty("requestCode").GetString() != created.GetProperty("requestCode").GetString())
             throw new Exception(detail.ToString());
         var submitted = await api("POST", staff, 201, claim);
+        foreach(var (root,id) in new[]{(expenses,created.GetProperty("expenseRequestId")),(staff,submitted.GetProperty("requestId"))})
+        {
+            await api("GET",root+"?page=1&pageSize=25",200);
+            await api("GET",root+"/"+id,200);
+            await api("GET",root+"/"+id+"/history",200);
+        }
+        const string vendors="fee-finance/vendors";
+        var vendor=new {vendorCode="V01",vendorName="Campus Paper",status="ACTIVE"};
+        var vendorId=(await api("POST",vendors,201,vendor)).GetProperty("vendorId").GetInt64();
+        await api("GET",vendors+"?status=ACTIVE",200);
+        var updated=vendor with {vendorName="Campus Paper Ltd"};
+        await api("PUT",vendors+"/"+vendorId,200,updated);
+        if((await api("GET",vendors+"/"+vendorId,200)).GetProperty("vendorName").GetString()!=updated.vendorName)
+            throw new Exception("Vendor edit lost");
         var page = await api("GET", documents, 200);
         var rows = page.GetProperty("items").EnumerateArray().ToDictionary(x => x.GetProperty("source").GetString()!);
         foreach (var (source, request, label) in new[] { ("Expense", created, "Invoice"), ("CLAIM", submitted, "Ticket") })
