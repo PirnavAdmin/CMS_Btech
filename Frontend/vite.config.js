@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const baseUrl = (env.VITE_API_BASE_URL || 'https://visits-ensuring-dozens-ministry.trycloudflare.com').trim().replace(/\/+$/, '')
+  const baseUrl = (env.VITE_API_BASE_URL || 'https://sail-properly-television-won.trycloudflare.com').trim().replace(/\/+$/, '')
 
   const secureApiProxy = !/^https:\/\/localhost(?::|\/|$)/i.test(baseUrl)
   return {
