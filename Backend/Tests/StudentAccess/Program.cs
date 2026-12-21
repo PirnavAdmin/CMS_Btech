@@ -4,12 +4,14 @@ using BTech.Controllers.V1;
 using BTech.DTOs.AdminGovernance;
 using BTech.Middleware;
 using BTech.MultiTenancy;
+using BTech.Repositories;
 using BTech.Repositories.Implementations;
 using BTech.Repositories.Interfaces;
 using BTech.Services.Implementations;
 using Dapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -79,6 +81,37 @@ Check(sql.Contains("NOT EXISTS", StringComparison.Ordinal) && sql.Contains("empl
 Check(sql.Contains("MAX(ssa2.student_section_assignment_id)", StringComparison.Ordinal)
     && sql.Contains("MIN(ur2.user_role_id)", StringComparison.Ordinal),
     "SQL query constrains 1-to-many joins to avoid duplicate student rows");
+Check(sql.Contains("LEFT JOIN student_profile_form_data spfd", StringComparison.Ordinal)
+    && sql.Contains("spfd.student_id = s.student_id", StringComparison.Ordinal)
+    && sql.Contains("LEFT JOIN users u", StringComparison.Ordinal),
+    "SQL query retrieves StudentId-scoped roll number sources without changing eligibility joins");
+
+// 3b. Verify StudentRollNumberResolver mapping invariants
+Check(StudentRollNumberResolver.ResolveRollNumber("26CSE001", null, null, null, "ADM2026002", "REG-2026-483277") == "26CSE001",
+    "Resolver returns allocated roll number from students.student_code");
+Check(StudentRollNumberResolver.ResolveRollNumber("ADM2026088", """{"academic":{"rollNumber":"26ECE014"}}""", null, null, "ADM2026088", "REG-2026-468699") == "26ECE014",
+    "Resolver retrieves StudentId-keyed roll number from student_profile_form_data when student_code is an admission number");
+Check(StudentRollNumberResolver.ResolveRollNumber("REG-2026-530868", null, "26IT003", null, "REG-2026-530868", "REG-2026-530868") == "26IT003",
+    "Resolver retrieves roll number from linked user login ID when student_code is a registration number");
+Check(StudentRollNumberResolver.ResolveRollNumber("STU002", null, null, "21B01A002", "ADM2021002", "REG2021002") == "21B01A002",
+    "Resolver falls back to student_academic_details.RollNumber when student_code is a generic STU code");
+Check(StudentRollNumberResolver.ResolveRollNumber("ADM2026088", """{"rollNumber":"ADM2026088"}""", "ADM2026088", null, "ADM2026088", "REG-2026-468699") == null,
+    "Resolver returns null (Not Allotted) when only admission/registration numbers exist");
+Check(StudentRollNumberResolver.ResolveRollNumber("REG-2026-633933", null, null, null, "REG-2026-633933", "REG-2026-633933") == null,
+    "Resolver returns null (Not Allotted) when roll number has genuinely not been allocated");
+
+// 3c. Verify automatic Student Profile roll prefix & read-only roll locking
+Check(StudentRollNumberResolver.BuildAutomaticRollPrefix("2026-27", "raghavendra engineering college", "RECE", "concret management", "CVE-CM") == "26REC01",
+    "Automatic prefix derives 26REC01 for 2026-27 REC Concrete Management (Civil)");
+Check(StudentRollNumberResolver.BuildAutomaticRollPrefix("2026-27", "raghavendra engineering college", "RECE", "CSE", "CSE") == "26REC05",
+    "Automatic prefix derives 26REC05 for 2026-27 REC CSE");
+Check(StudentRollNumberResolver.BuildAutomaticRollPrefix("2026-27", "IARE Engineering College", "IEC", "Signals and Systems (ECE-S/S)", "ECE-S/S") == "26IEC04",
+    "Automatic prefix derives 26IEC04 for ECE branch without substring collision");
+Check(StudentRollNumberResolver.BuildAutomaticRollPrefix("2026-27", "CMR University", "CMRU", "Computer Science and Engineering", "CSE") == "26CU05",
+    "Automatic prefix derives 26CU05 for Computer Science without 'ce' substring collision");
+var lockedJson = StudentRollNumberResolver.LockRollNumberInFormJson("""{"rollNumber":"MANUAL999","academic":{"rollNumber":"MANUAL999","branch":"CSE"}}""", "26REC0501");
+Check(StudentRollNumberResolver.ExtractFromFormDataJson(lockedJson) == "26REC0501",
+    "Profile update locks rollNumber to server-allocated canonical value and rejects manual overrides");
 
 // 4. Verify module permission mapping and cross-college controller isolation
 var moduleResolver = typeof(ModulePermissionMiddleware).GetMethod("ResolveModule", BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -107,6 +140,42 @@ controller.ControllerContext = new ControllerContext
 var actionResult = await controller.GetStudentAccess(collegeId: 7);
 Check(actionResult is OkObjectResult ok && ok.StatusCode == 200,
     "Controller GetStudentAccess returns 200 OK for valid scoped request");
+
+// 5. Verify Student Access workflow (Approve, Reject + reason, Reconsider; no AssignStudentRollNumber in Access; no separate RollNumber on Admissions)
+Check(typeof(AccessGovernanceController).GetMethod("AssignStudentRollNumber") == null,
+    "AccessGovernanceController does not expose AssignStudentRollNumber endpoint");
+Check(typeof(BTech.DTOs.StudentAdmission.StudentAdmissionResponseDto).GetProperty("RollNumber") == null,
+    "StudentAdmissionResponseDto does not expose a separate RollNumber property");
+
+var rejectEmptyFailed = false;
+try { await service.RejectStudentAccessAsync(101, 7, "   ", 99); }
+catch (ArgumentException) { rejectEmptyFailed = true; }
+Check(rejectEmptyFailed, "RejectStudentAccess requires a non-empty rejection reason");
+
+var approveRes = await controller.ApproveStudentAccess(101, collegeId: 7, new ApproveStudentAccessRequest { Remarks = "OK" });
+Check(approveRes is OkObjectResult appOk && appOk.Value is { } && ((StudentAccessRecordDto?)appOk.Value.GetType().GetProperty("data")?.GetValue(appOk.Value))?.AccessApprovalStatus == "Approved"
+    && ((StudentAccessRecordDto?)appOk.Value.GetType().GetProperty("data")?.GetValue(appOk.Value))?.RollNumberAllocationStatus == "Not Allotted",
+    "Controller ApproveStudentAccess approves access independently without fabricating roll allocation");
+
+var rejectRes = await controller.RejectStudentAccess(101, collegeId: 7, new RejectStudentAccessRequest { Reason = "Pending verification" });
+Check(rejectRes is OkObjectResult rejOk && ((StudentAccessRecordDto?)rejOk.Value?.GetType().GetProperty("data")?.GetValue(rejOk.Value))?.AccessApprovalStatus == "Rejected"
+    && ((StudentAccessRecordDto?)rejOk.Value?.GetType().GetProperty("data")?.GetValue(rejOk.Value))?.AccessRejectionReason == "Pending verification",
+    "Controller RejectStudentAccess captures rejection status and reason");
+
+var reconsiderRes = await controller.ReconsiderStudentAccess(101, collegeId: 7, new ReconsiderStudentAccessRequest { Notes = "Documents rechecked" });
+Check(reconsiderRes is OkObjectResult recOk && ((StudentAccessRecordDto?)recOk.Value?.GetType().GetProperty("data")?.GetValue(recOk.Value))?.AccessApprovalStatus == "Resubmitted",
+    "Controller ReconsiderStudentAccess reopens rejected student access");
+
+foreach (var workflowRoute in new[]
+{
+    "/api/v1/access-governance/student-access/25/approve",
+    "/api/v1/access-governance/student-access/25/reject",
+    "/api/v1/access-governance/student-access/25/reconsider"
+})
+{
+    Check((string?)moduleResolver.Invoke(null, new object[] { workflowRoute }) == "roles_permissions",
+        $"Student Access workflow route {workflowRoute} maps to roles_permissions module");
+}
 
 if (args.Contains("--live-tenants", StringComparer.OrdinalIgnoreCase))
 {
@@ -137,6 +206,10 @@ if (args.Contains("--live-tenants", StringComparer.OrdinalIgnoreCase))
         var repo = new AccessGovernanceRepository(tenantFactory, NullLogger<AccessGovernanceRepository>.Instance);
         var liveService = new AccessGovernanceService(repo, NullLogger<AccessGovernanceService>.Instance);
 
+        var profileRepo = new StudentProfileMainRepository(tenantFactory, NullLogger<StudentProfileMainRepository>.Instance);
+        var firstProfileLoad = (await profileRepo.GetAllAsync(tenant.CollegeId, null, null, null, null, null, null, null, null)).ToList();
+        var profileRows = (await profileRepo.GetAllAsync(tenant.CollegeId, null, null, null, null, null, null, null, null)).ToList();
+
         var studentRows = await liveService.GetStudentAccessAsync(tenant.CollegeId);
         var staffRows = await liveService.GetStaffAssignmentsAsync(tenant.CollegeId, null);
 
@@ -161,6 +234,71 @@ if (args.Contains("--live-tenants", StringComparer.OrdinalIgnoreCase))
 
         Check(studentRows.Count == counts.ApprovedStudents,
             $"Tenant {tenant.CollegeId} ({tenant.DatabaseName}): returned {studentRows.Count} eligible students (expected {counts.ApprovedStudents}; pending/draft={counts.PendingOrDraftAdmissions}, rejected={counts.RejectedAdmissions})");
+
+        if (studentRows.Count > 0)
+        {
+            var tenantConnStr = tenantFactory.GetMasterOrTenantConnectionString();
+            var dbOptions = new DbContextOptionsBuilder<BTech.Data.ApplicationDbContext>()
+                .UseMySql(tenantConnStr, ServerVersion.AutoDetect(tenantConnStr));
+            await using var dbContext = new BTech.Data.ApplicationDbContext(dbOptions.Options);
+            var admissionRepo = new StudentAdmissionRepository(dbContext);
+            var approvedAdmissions = await admissionRepo.GetAllAsync(null, "APPROVED", 1, 100, collegeId: tenant.CollegeId);
+
+            var allocatedRollsForApproved = studentRows
+                .Select(s => s.RollNumber)
+                .Where(r => !string.IsNullOrWhiteSpace(r))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Check(allocatedRollsForApproved.Count == studentRows.Count,
+                $"Tenant {tenant.CollegeId}: every approved enrolled student has a unique automatically persisted RollNumber ({allocatedRollsForApproved.Count}/{studentRows.Count})");
+
+            foreach (var acc in studentRows)
+            {
+                var firstProf = firstProfileLoad.FirstOrDefault(p => p.StudentId == acc.StudentId);
+                var prof = profileRows.FirstOrDefault(p => p.StudentId == acc.StudentId);
+                var preview = await profileRepo.GetPreviewAsync(acc.StudentId, tenant.CollegeId);
+                var adm = approvedAdmissions.Items.FirstOrDefault(a => a.AdmissionId == acc.AdmissionId);
+                var admDetail = acc.AdmissionId.HasValue ? await admissionRepo.GetByIdAsync(acc.AdmissionId.Value) : null;
+
+                var rawDiag = await conn.QuerySingleOrDefaultAsync<dynamic>("""
+                    SELECT c.college_name AS CollegeName, c.college_code AS CollegeCode,
+                           b.branch_name AS BranchName, b.branch_code AS BranchCode,
+                           ay.academic_year_name AS AcademicYearName,
+                           s.student_code AS RawStudentCode, u.employee_user_id AS UserLoginId
+                    FROM students s
+                    LEFT JOIN studentadmissions sa ON sa.AdmissionId = s.admission_id
+                    LEFT JOIN colleges c ON c.college_id = s.college_id
+                    LEFT JOIN branches b ON b.branch_id = COALESCE(s.branch_id, sa.AcademicBranchId)
+                    LEFT JOIN academicyears ay ON ay.academic_year_id = COALESCE(s.academic_year_id, sa.AcademicYearId)
+                    LEFT JOIN users u ON u.user_id = s.user_id
+                    WHERE s.student_id = @studentId LIMIT 1;
+                    """, new { studentId = acc.StudentId });
+                Console.WriteLine(
+                    $"  SYNC[{tenant.CollegeId}] StudentId={acc.StudentId} AdmId={acc.AdmissionId} Name={acc.StudentName} | " +
+                    $"College={rawDiag?.CollegeName} ({rawDiag?.CollegeCode}) | Branch={rawDiag?.BranchName} ({rawDiag?.BranchCode}) | Year={rawDiag?.AcademicYearName} | " +
+                    $"RawCode={rawDiag?.RawStudentCode} | UserLogin={rawDiag?.UserLoginId} | " +
+                    $"AdmNo={acc.AdmissionNumber} | RegNo={acc.RegistrationNumber} | " +
+                    $"AccessStatus={acc.AccessApprovalStatus} (RollStatus={acc.RollNumberAllocationStatus}, SectionStatus={acc.SectionAssignmentStatus}) | " +
+                    $"Roll=[Access:{acc.RollNumber ?? "NULL"}, Prof:{prof?.RollNumber ?? "NULL"}, Prev:{preview?.Summary?.RollNumber ?? "NULL"}] | " +
+                    $"Section=[Access:{acc.Section ?? "NULL"}, Prof:{prof?.Section ?? "NULL"}, Prev:{preview?.AcademicInformation?.Section ?? "NULL"}] | " +
+                    $"Sem=[Access:{acc.Semester?.ToString() ?? "NULL"}, Prof:{prof?.Semester?.ToString() ?? "NULL"}, Prev:{preview?.AcademicInformation?.Semester?.ToString() ?? "NULL"}]");
+
+                Check(!string.IsNullOrWhiteSpace(prof?.RollNumber)
+                    && StudentRollNumberResolver.NormalizeAllocatedRollNumber(prof.RollNumber, acc.AdmissionNumber, acc.RegistrationNumber) == prof.RollNumber,
+                    $"Tenant {tenant.CollegeId} ({acc.StudentName}): StudentProfile auto-assigned canonical RollNumber [{prof?.RollNumber}] distinct from AdmNo/RegNo");
+                Check(firstProf?.RollNumber == prof!.RollNumber,
+                    $"Tenant {tenant.CollegeId} ({acc.StudentName}): automatic RollNumber [{prof!.RollNumber}] is persistent and idempotent across reloads");
+                Check(acc.RollNumberAllocationStatus == "Allotted" && acc.RollNumber == prof.RollNumber && acc.RollNumber == preview!.Summary!.RollNumber,
+                    $"Tenant {tenant.CollegeId} ({acc.StudentName}): StudentAccess fetched RollNumber [{acc.RollNumber}] matching StudentProfile & preview");
+                Check(acc.SectionAssignmentStatus == (string.IsNullOrWhiteSpace(acc.Section) ? "Not Assigned" : "Assigned"),
+                    $"Tenant {tenant.CollegeId} ({acc.StudentName}): independent SectionAssignmentStatus [{acc.SectionAssignmentStatus}] matches Section");
+                Check(adm != null && admDetail != null,
+                    $"Tenant {tenant.CollegeId} ({acc.StudentName}): present in Approved Admissions list & detail with unchanged AdmNo={adm!.AdmissionNo}");
+                Check(acc.Section == prof.Section && acc.Section == preview!.AcademicInformation!.Section,
+                    $"Tenant {tenant.CollegeId} ({acc.StudentName}): Section [{acc.Section ?? "Not Assigned"}] matches between StudentAccess and StudentProfile");
+                Check(acc.Semester == prof.Semester && acc.Semester == preview!.AcademicInformation!.Semester,
+                    $"Tenant {tenant.CollegeId} ({acc.StudentName}): Semester [{acc.Semester?.ToString() ?? "Not Assigned"}] matches between StudentAccess and StudentProfile");
+            }
+        }
     }
 }
 
@@ -260,4 +398,10 @@ file sealed class StubAccessGovernanceRepository : IAccessGovernanceRepository
     public Task<int> CountDesignationAssignmentsAsync(long designationId) => Task.FromResult(0);
     public Task<bool> SoftDeleteDesignationAsync(long designationId, long collegeId, long? actorUserId) => Task.FromResult(false);
     public Task<StaffAccessAssignmentDto?> SaveStaffAssignmentAsync(long employeeProfileId, long collegeId, SaveStaffAccessAssignmentRequest request, long? actorUserId) => Task.FromResult<StaffAccessAssignmentDto?>(null);
+    public Task<StudentAccessRecordDto?> ApproveStudentAccessAsync(long studentId, long collegeId, string? remarks, long? actorUserId) =>
+        Task.FromResult<StudentAccessRecordDto?>(new StudentAccessRecordDto { StudentId = studentId, CollegeId = collegeId, AccessApprovalStatus = "Approved", RollNumberAllocationStatus = "Not Allotted" });
+    public Task<StudentAccessRecordDto?> RejectStudentAccessAsync(long studentId, long collegeId, string reason, long? actorUserId) =>
+        Task.FromResult<StudentAccessRecordDto?>(new StudentAccessRecordDto { StudentId = studentId, CollegeId = collegeId, AccessApprovalStatus = "Rejected", AccessRejectionReason = reason, RollNumberAllocationStatus = "Not Allotted" });
+    public Task<StudentAccessRecordDto?> ReconsiderStudentAccessAsync(long studentId, long collegeId, string? notes, long? actorUserId) =>
+        Task.FromResult<StudentAccessRecordDto?>(new StudentAccessRecordDto { StudentId = studentId, CollegeId = collegeId, AccessApprovalStatus = "Resubmitted", AccessResubmissionNotes = notes, RollNumberAllocationStatus = "Not Allotted" });
 }

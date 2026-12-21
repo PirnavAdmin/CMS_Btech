@@ -46,6 +46,10 @@ public sealed class InventoryOperationsController(InventoryOperationsService ser
     public Task<IActionResult> Assignments([FromQuery] InventoryOperationsQuery query, CancellationToken ct)
         => Run(() => service.Assignments(HttpContext, query, ct));
 
+    [HttpGet("employee-directory")]
+    public Task<IActionResult> EmployeeDirectory([FromQuery] InventoryOperationsQuery query, CancellationToken ct)
+        => Run(() => service.EmployeeDirectory(HttpContext, query, ct));
+
     [HttpPost("asset-assignments")]
     public Task<IActionResult> AssignAsset([FromBody] InventoryAssignmentRequest request, CancellationToken ct)
         => Run(() => service.AssignAsset(HttpContext, request, ct), 201);

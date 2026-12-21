@@ -70,7 +70,7 @@ internal static class ContractAudit
                         throw new Exception("Query example drift: "+group.Key+" "+name);
                 }
         }
-        if(groups.Length!=85) throw new Exception("Unexpected number of exercised routes: "+groups.Length);
+        if(groups.Length!=87) throw new Exception("Unexpected number of exercised routes: "+groups.Length);
         Console.WriteLine($"Verified {groups.Length} Swagger operations against successful requests and observed statuses");
     }
 }

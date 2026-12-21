@@ -5,11 +5,8 @@ import { MemoryRouter } from 'react-router-dom'
 import AcademicContext from '../context/AcademicContext.jsx'
 import InventoryManagement from '../pages/inventory/InventoryManagement.jsx'
 import { inventoryApi } from '../pages/inventory/inventoryApi.js'
-import { facultyService } from '../services/facultyService.js'
-import { userDirectoryApi } from '../api/apiEndpoints.js'
 
 vi.mock('../layouts/DashboardLayout.jsx', () => ({ default: ({ children }) => <main>{children}</main> }))
-vi.mock('../services/facultyService.js', () => ({ facultyService: { list: async () => [] }, normalizeFaculty: row => row }))
 
 const collegeId = 'inventory-workspace-test'
 const departments = [{ departmentId: 1, name: 'Library', status: 'Active' }]
@@ -23,8 +20,6 @@ function openInventory(path, grant = { view: true, create: true, edit: true, exp
 
 beforeEach(() => {
   localStorage.clear()
-  vi.spyOn(facultyService, 'list').mockResolvedValue([])
-  vi.spyOn(userDirectoryApi, 'getAll').mockResolvedValue([])
   for (const key of ['listItems', 'listCategories', 'listLocations', 'listMovements', 'dashboardSummary']) {
     vi.spyOn(inventoryApi, key).mockResolvedValue([])
   }
@@ -56,10 +51,10 @@ describe('Inventory Management', () => {
     inventoryApi.listItems.mockResolvedValue([{ id: 'I1', apiId: '1', name: 'Paper', active: true, stock: 2 }])
     openInventory('/inventory/register?type=stock', { view: true })
     await screen.findByText('Paper')
-    expect(screen.queryByRole('button', { name: /Add stock|Edit Paper|Deactivate|Issue stock|Receive stock/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Add stock|Edit Paper|Deactivate|Move stock|Assign asset/ })).toBeNull()
     expect(inventoryApi.listMovements).not.toHaveBeenCalled()
     expect(inventoryApi.pages).not.toHaveBeenCalled()
-    expect(facultyService.list).not.toHaveBeenCalled()
+    expect(inventoryApi.pages).not.toHaveBeenCalledWith('employee-directory')
   })
 
   it('requires edit to approve and create to raise a request', async () => {
@@ -71,18 +66,35 @@ describe('Inventory Management', () => {
 
   it('hides downloads when export is disabled', async () => {
     openInventory('/inventory/reports', { view: true })
-    await screen.findByText('Inventory API connected')
+    await screen.findByRole('heading', { name: 'CSV exports' })
     expect(screen.queryByRole('button', { name: /Download/ })).toBeNull()
   })
 
   it('loads staff only when assigning an asset', async () => {
     openInventory('/inventory/assignments')
-    await screen.findByText('Inventory API connected')
-    expect(facultyService.list).not.toHaveBeenCalled()
+    await screen.findByRole('heading', { name: 'Asset assignment history' })
+    expect(inventoryApi.pages).not.toHaveBeenCalledWith('employee-directory')
     fireEvent.click(screen.getByRole('button', { name: 'Assign asset' }))
     await screen.findByRole('dialog')
-    expect(userDirectoryApi.getAll).toHaveBeenCalledTimes(1)
-    expect(facultyService.list).toHaveBeenCalledTimes(1)
+    expect(inventoryApi.pages).toHaveBeenCalledWith('employee-directory')
+  })
+
+  it('keeps asset types, physical assets, and assignments inside the Assets register view', async () => {
+    openInventory('/inventory/register?type=assets')
+    expect(screen.getByRole('navigation', { name: 'Asset views' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add asset' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Assign asset' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Asset Assignments' })).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: 'Asset types' }))
+    await screen.findByRole('heading', { name: 'Asset types and models' })
+    expect(screen.getByRole('button', { name: 'Add asset type' })).toBeTruthy()
+  })
+
+  it('groups add, receive, and issue actions in the Stock register view', () => {
+    openInventory('/inventory/register?type=stock')
+    expect(screen.getByRole('button', { name: 'Add stock' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Receive stock' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Issue stock' })).toBeTruthy()
   })
 
   it.each([
@@ -90,7 +102,7 @@ describe('Inventory Management', () => {
     ['/inventory/register', 'Consumable stock'],
     ['/inventory/assets', 'Fixed assets'],
     ['/inventory/register?type=low-stock', 'Low stock'],
-    ['/inventory/assignments', 'Assignment history'],
+    ['/inventory/assignments', 'Asset assignment history'],
     ['/inventory/purchases', 'Department purchase requests'],
     ['/inventory/purchases?view=orders', 'Purchase orders'],
     ['/inventory/purchases?view=maintenance', 'Maintenance work orders'],

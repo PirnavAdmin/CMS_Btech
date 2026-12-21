@@ -280,6 +280,34 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         return result;
     }
 
+    public async Task<StudentAccessRecordDto> ApproveStudentAccessAsync(long studentId, long collegeId, string? remarks, long? actorUserId)
+    {
+        EnsureCollege(collegeId);
+        if (studentId <= 0) throw new ArgumentException("A valid student id is required.");
+        return await _repository.ApproveStudentAccessAsync(studentId, collegeId, Clean(remarks), actorUserId)
+            ?? throw new KeyNotFoundException("Eligible enrolled student was not found.");
+    }
+
+    public async Task<StudentAccessRecordDto> RejectStudentAccessAsync(long studentId, long collegeId, string reason, long? actorUserId)
+    {
+        EnsureCollege(collegeId);
+        if (studentId <= 0) throw new ArgumentException("A valid student id is required.");
+        var cleanReason = Clean(reason) ?? throw new ArgumentException("Rejection reason is required.");
+        if (cleanReason.Length > 500) throw new ArgumentException("Rejection reason must be 500 characters or fewer.");
+        return await _repository.RejectStudentAccessAsync(studentId, collegeId, cleanReason, actorUserId)
+            ?? throw new KeyNotFoundException("Eligible enrolled student was not found.");
+    }
+
+    public async Task<StudentAccessRecordDto> ReconsiderStudentAccessAsync(long studentId, long collegeId, string? notes, long? actorUserId)
+    {
+        EnsureCollege(collegeId);
+        if (studentId <= 0) throw new ArgumentException("A valid student id is required.");
+        var cleanNotes = Clean(notes);
+        if (cleanNotes?.Length > 500) throw new ArgumentException("Reconsideration notes must be 500 characters or fewer.");
+        return await _repository.ReconsiderStudentAccessAsync(studentId, collegeId, cleanNotes, actorUserId)
+            ?? throw new KeyNotFoundException("Eligible enrolled student was not found.");
+    }
+
     public async Task<StaffAccessAssignmentDto> SaveStaffAssignmentAsync(long employeeProfileId, long collegeId, SaveStaffAccessAssignmentRequest request, long? actorUserId)
     {
         EnsureCollege(collegeId);

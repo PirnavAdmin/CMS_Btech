@@ -17,4 +17,19 @@ export const accessGovernance = {
     if (filters.sectionId) query.sectionId = requireId(filters.sectionId, 'section')
     return unwrap(await call('access-governance/student-access', { query }))
   },
+  approveStudentAccess: async (studentId, collegeId, remarks = '') => unwrap(await call(`access-governance/student-access/${requireId(studentId, 'student')}/approve`, {
+    method: 'POST',
+    query: { collegeId: requireId(collegeId, 'college') },
+    body: { remarks: remarks ? String(remarks).trim() : null },
+  })),
+  rejectStudentAccess: async (studentId, collegeId, reason) => unwrap(await call(`access-governance/student-access/${requireId(studentId, 'student')}/reject`, {
+    method: 'POST',
+    query: { collegeId: requireId(collegeId, 'college') },
+    body: { reason: String(reason || '').trim() },
+  })),
+  reconsiderStudentAccess: async (studentId, collegeId, notes = '') => unwrap(await call(`access-governance/student-access/${requireId(studentId, 'student')}/reconsider`, {
+    method: 'POST',
+    query: { collegeId: requireId(collegeId, 'college') },
+    body: { notes: notes ? String(notes).trim() : null },
+  })),
 }

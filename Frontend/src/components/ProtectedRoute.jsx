@@ -21,7 +21,7 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
   const librarianStaffAccess = allowedRoles.includes('staff') && isLibrarian()
   if (allowedRoles.length > 0 && !allowedRoles.includes(userRole) && !librarianStaffAccess) {
     authDiagnostic('protected route role denied', { role: userRole, allowedRoles })
-    return <Navigate to="/unauthorized" replace />
+    return <Navigate to="/unauthorized" replace state={{ from: location, denial: { type: 'role', role: userRole, allowedRoles } }} />
   }
 
   return <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>

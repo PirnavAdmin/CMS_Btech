@@ -14,6 +14,8 @@ test('login reports missing and malformed identifier values precisely', () => {
   assert.match(validate(' ').identifier, /registered mobile number, email ID or student ID/)
   assert.match(validate('987654321').identifier, /valid 10-digit Indian mobile/)
   assert.match(validate('98765432101').identifier, /valid 10-digit Indian mobile/)
+  assert.match(validate('11111111111111111111111111').identifier, /valid 10-digit Indian mobile/)
+  assert.match(validate('9999999999').identifier, /valid 10-digit Indian mobile/)
   assert.match(validate('student@college').identifier, /valid email address/)
 })
 
