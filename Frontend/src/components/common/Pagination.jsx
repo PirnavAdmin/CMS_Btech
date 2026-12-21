@@ -11,7 +11,7 @@ export default function Pagination({ page, currentPage, totalPages = 1, onPageCh
   const end = recordCount ? lastRecord ?? Math.min(current * pageSize, recordCount) : 0
 
   return <div className="portal-pagination">
-    {Number.isFinite(recordCount) && <p className="portal-pagination__count">Showing {start}–{end} of {recordCount} {recordLabel}</p>}
+    {Number.isFinite(recordCount) && <p className="portal-pagination__count">Showing {start}â€“{end} of {recordCount} {recordLabel}</p>}
     <nav className="portal-pagination__controls" aria-label={`Table pagination, page ${current} of ${pages}`}>
       <button type="button" className="portal-pagination__step" aria-label="Previous page" onClick={() => onPageChange?.(Math.max(1, current - 1))} disabled={current === 1}>&lt;</button>
       <span className="portal-pagination__current" aria-current="page">{current}</span>
