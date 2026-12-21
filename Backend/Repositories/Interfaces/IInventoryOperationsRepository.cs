@@ -11,6 +11,7 @@ public interface IInventoryOperationsRepository
     Task<object> GetAsset(InventoryScope scope, long id, CancellationToken ct);
     Task<object> SaveAsset(InventoryScope scope, long? id, InventoryAssetRequest request, CancellationToken ct);
     Task<object> Assignments(InventoryScope scope, InventoryOperationsQuery query, CancellationToken ct);
+    Task<object> EmployeeDirectory(InventoryScope scope, InventoryOperationsQuery query, CancellationToken ct);
     Task<object> AssignAsset(InventoryScope scope, InventoryAssignmentRequest request, CancellationToken ct);
     Task<object> ReturnAsset(InventoryScope scope, long id, InventoryAssetReturnRequest request, CancellationToken ct);
     Task<object> Maintenance(InventoryScope scope, InventoryOperationsQuery query, CancellationToken ct);

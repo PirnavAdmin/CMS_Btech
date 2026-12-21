@@ -118,28 +118,65 @@ public sealed partial class InventoryOperationsRepository
 
     public Task<object> Assignments(InventoryScope s,InventoryOperationsQuery q,CancellationToken ct)=>Read(s,ct,()=>Page(s,ct,q,"""
         SELECT x.assignment_id AS assignmentId,x.asset_id AS assetId,a.asset_tag AS assetTag,x.assigned_to AS assignedTo,
+               x.employee_profile_id AS employeeProfileId,x.department_id AS departmentId,d.department_name AS departmentName,
+               x.location_id AS locationId,l.name AS locationName,
                x.responsible_person AS responsiblePerson,x.handover_condition AS handoverCondition,x.notes,
                x.assigned_at AS assignedAtUtc,x.returned_at AS returnedAtUtc,x.return_condition AS returnCondition,
                x.return_notes AS returnNotes,IF(x.returned_at IS NULL,'ASSIGNED','RETURNED') AS status
         FROM inventory_asset_assignments x JOIN inventory_assets a USING(college_id,campus_id,asset_id)
+        LEFT JOIN departments d ON d.department_id=x.department_id
+        LEFT JOIN inventory_locations l ON l.college_id=x.college_id AND l.campus_id=x.campus_id AND l.location_id=x.location_id
         WHERE x.college_id=@CollegeId AND x.campus_id=@CampusId
           AND (@Status IS NULL OR @Status=IF(x.returned_at IS NULL,'ASSIGNED','RETURNED'))
-          AND (@Search IS NULL OR INSTR(a.asset_tag,@Search)>0 OR INSTR(x.responsible_person,@Search)>0)
+          AND (@Search IS NULL OR INSTR(a.asset_tag,@Search)>0 OR INSTR(x.responsible_person,@Search)>0 OR INSTR(d.department_name,@Search)>0 OR INSTR(l.name,@Search)>0)
         ORDER BY x.assignment_id DESC LIMIT @Limit OFFSET @Offset
+        """));
+
+    public Task<object> EmployeeDirectory(InventoryScope s,InventoryOperationsQuery q,CancellationToken ct)=>Read(s,ct,()=>Page(s,ct,q,"""
+        SELECT ep.employee_profile_id AS employeeProfileId,u.full_name AS fullName,
+               ep.department_id AS departmentId,d.department_name AS departmentName,
+               ep.designation AS designation,'Active' AS employmentStatus
+        FROM employee_profiles ep
+        JOIN users u ON u.user_id=ep.user_id
+        LEFT JOIN departments d ON d.department_id=ep.department_id AND d.college_id=u.college_id
+        WHERE u.college_id=@CollegeId AND u.status=1 AND u.deleted_at IS NULL
+          AND ep.status=1 AND ep.deleted_at IS NULL
+          AND (@Search IS NULL OR INSTR(u.full_name,@Search)>0 OR INSTR(ep.designation,@Search)>0)
+        ORDER BY u.full_name,ep.employee_profile_id LIMIT @Limit OFFSET @Offset
         """));
 
     public Task<object> AssignAsset(InventoryScope s,InventoryAssignmentRequest r,CancellationToken ct)=>Write(s,ct,async tx=>
     {
+        if(!r.EmployeeProfileId.HasValue || !r.DepartmentId.HasValue || !r.LocationId.HasValue)
+            throw Invalid("Choose an active staff account, department, and inventory location.");
+        var employeeProfileId=await Database.QuerySingleOrDefaultAsync<long?>(Cmd(s,ct,"""
+            SELECT ep.employee_profile_id FROM employee_profiles ep
+            JOIN users u ON u.user_id=ep.user_id
+            WHERE ep.employee_profile_id=@Id AND ep.status=1 AND ep.deleted_at IS NULL
+              AND u.college_id=@CollegeId AND u.status=1 AND u.deleted_at IS NULL
+            """,new {Id=r.EmployeeProfileId.Value},tx)) ?? throw Invalid("Choose an active staff account in this college.");
+        var departmentId=await Database.QuerySingleOrDefaultAsync<long?>(Cmd(s,ct,"""
+            SELECT department_id FROM departments WHERE department_id=@Id AND college_id=@CollegeId AND status=1 AND deleted_at IS NULL
+            """,new {Id=r.DepartmentId.Value},tx)) ?? throw Invalid("Choose an active department in this college.");
+        await RequireLocation(s,ct,r.LocationId.Value,tx);
+        var locationName=await Database.QuerySingleOrDefaultAsync<string>(Cmd(s,ct,"""
+            SELECT name FROM inventory_locations WHERE college_id=@CollegeId AND campus_id=@CampusId AND location_id=@Id
+            """,new {Id=r.LocationId.Value},tx));
         var asset=await LockAsset(s,ct,r.AssetId,tx);
         if(asset.Status!="AVAILABLE") throw Conflict("Only an available asset can be assigned.");
         await Database.ExecuteAsync(Cmd(s,ct,"""
             INSERT INTO inventory_asset_assignments
-              (college_id,campus_id,asset_id,assigned_to,responsible_person,handover_condition,notes,assigned_by)
-            VALUES(@CollegeId,@CampusId,@AssetId,@AssignedTo,@ResponsiblePerson,@Condition,@Notes,@ActorId)
-            """,new {r.AssetId,AssignedTo=Required(r.AssignedTo,150,"assignedTo"),
+              (college_id,campus_id,asset_id,employee_profile_id,department_id,location_id,assigned_to,responsible_person,handover_condition,notes,assigned_by)
+            VALUES(@CollegeId,@CampusId,@AssetId,@EmployeeProfileId,@DepartmentId,@LocationId,@AssignedTo,@ResponsiblePerson,@Condition,@Notes,@ActorId)
+            """,new {r.AssetId,EmployeeProfileId=employeeProfileId,DepartmentId=departmentId,LocationId=r.LocationId.Value,
+                AssignedTo=Required(locationName??r.AssignedTo,150,"assignedTo"),
                 ResponsiblePerson=Required(r.ResponsiblePerson,150,"responsiblePerson"),
                 Condition=asset.Condition,Notes=Text(r.Notes,300,"notes")},tx));
         var id=await LastId(s,ct,tx);
+        await Database.ExecuteAsync(Cmd(s,ct,"""
+            UPDATE inventory_assets SET location_id=@LocationId
+            WHERE college_id=@CollegeId AND campus_id=@CampusId AND asset_id=@AssetId
+            """,new {r.AssetId,LocationId=r.LocationId.Value},tx));
         await PutAssetState(s,ct,r.AssetId,"ASSIGNED",asset.Condition,tx);
         return new {assignmentId=id,r.AssetId,status="ASSIGNED"};
     });
