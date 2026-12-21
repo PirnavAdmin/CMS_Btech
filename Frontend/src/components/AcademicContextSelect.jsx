@@ -99,7 +99,16 @@ export default function AcademicContextSelect({ kind, compact = false, activeOnl
       ? (isCampus ? 'No active campuses' : 'No colleges available')
       : selectedLabel
 
-  if (compact && isCampus && !items.length) return null
+  if (compact && isCampus && items.length < 2) return null
+  if (compact && isCollege && items.length === 1) {
+    const collegeName = nameOf(items[0])
+    return <div className="workspace-context-select workspace-context-select--college workspace-context-select--compact">
+      <div className="dashboard-header__college-name" title={collegeName}>
+        <Building2 size={14} aria-hidden="true" />
+        <span>{collegeName}</span>
+      </div>
+    </div>
+  }
 
   return <div className={`workspace-context-select workspace-context-select--${kind}${compact ? ' workspace-context-select--compact' : ''}${disabled ? ' is-disabled' : ''}${error || context.error ? ' has-notice' : ''}`}>
     {compact ? <SearchableSelect
