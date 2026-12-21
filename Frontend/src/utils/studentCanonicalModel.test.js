@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createEmptyCanonicalStudent,
+  isAllocatedRollNumber,
   normalizeCanonicalStudent,
   studentFullName,
   studentInitials,
@@ -112,4 +113,36 @@ test('parses and standardizes 10-digit mobile and date formats', () => {
   assert.equal(tenDigitMobile('9876543210'), '9876543210')
   assert.equal(dateInputValue('2024-08-15T10:30:00Z'), '2024-08-15')
   assert.equal(dateInputValue('15/08/2024'), '2024-08-15')
+})
+
+test('preserves genuinely allocated roll numbers and never fabricates dummy ones for admission/registration codes', () => {
+  assert.equal(isAllocatedRollNumber('26CSE001', 'ADM2026002', 'REG-2026-483277'), true)
+  assert.equal(isAllocatedRollNumber('ADM2026088', 'ADM2026088', 'REG-2026-468699'), false)
+  assert.equal(isAllocatedRollNumber('REG-2026-633933', 'REG-2026-633933', 'REG-2026-633933'), false)
+
+  const allocated = normalizeCanonicalStudent({
+    studentId: 2,
+    admissionId: 2,
+    status: 'APPROVED',
+    studentCode: '26CSE001',
+    admissionNumber: 'ADM2026002',
+    registrationNumber: 'REG-2026-483277',
+    branch: 'CSE',
+    academicYear: '2026-27',
+  })
+  assert.equal(allocated.rollNumber, '26CSE001')
+  assert.equal(allocated.academic.rollNumber, '26CSE001')
+
+  const unallocated = normalizeCanonicalStudent({
+    studentId: 25,
+    admissionId: 88,
+    status: 'APPROVED',
+    studentCode: 'ADM2026088',
+    admissionNumber: 'ADM2026088',
+    registrationNumber: 'REG-2026-468699',
+    branch: 'CSE',
+    academicYear: '2026-27',
+  })
+  assert.equal(unallocated.rollNumber, '')
+  assert.equal(unallocated.academic.rollNumber, '')
 })
