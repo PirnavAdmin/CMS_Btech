@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using BTech.DTOs.Subscriptions;
 using BTech.Repositories.Interfaces;
 using BTech.Services.Interfaces;
@@ -22,6 +23,9 @@ public sealed class SubscriptionService(ISubscriptionRepository repository) : IS
 
         if (string.IsNullOrWhiteSpace(request.PlanName))
             return "Enter a subscription plan name.";
+
+        if (!Regex.IsMatch(request.PlanName, @"\A[ ]*[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd} -]*\z"))
+            return "Start with a letter or digit. Use only letters, digits, spaces and hyphens.";
 
         var cycle = BillingCycles.FirstOrDefault(value =>
             value.Equals((request.BillingCycle ?? "").Trim(), StringComparison.OrdinalIgnoreCase));

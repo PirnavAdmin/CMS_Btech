@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiCheckCircle, FiCreditCard, FiFilter, FiPlus, FiRefreshCw, FiSearch, FiUsers, FiX } from 'react-icons/fi'
 import { Pencil, Trash2 } from 'lucide-react'
+import PlanNameField from './PlanNameField.jsx'
+import MaximumUsersField from './MaximumUsersField.jsx'
 import ViewDialog from '../../components/ViewDialog.jsx'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
@@ -47,12 +49,12 @@ const remainingDays = value => {
 
 function SubscriptionFields({ form, onChange }) {
   return <>
-    <label><span>Plan name <b>*</b></span><input name="planName" value={form.planName} onChange={onChange} maxLength="120" placeholder="e.g. Growth" required /></label>
+    <PlanNameField value={form.planName} onChange={onChange} />
     <label><span>Billing cycle <b>*</b></span><select name="billingCycle" value={form.billingCycle} onChange={onChange} required>
       <option>Monthly</option><option>Quarterly</option><option>Half-yearly</option><option>Yearly</option>
     </select></label>
     <label><span>Price (₹) <b>*</b></span><input name="price" type="number" min="0" max="9999999999.99" step="0.01" value={form.price} onChange={onChange} placeholder="0.00" required /></label>
-    <label><span>Maximum users <b>*</b></span><input name="maximumUsers" type="number" min="1" max="2147483647" step="1" value={form.maximumUsers} onChange={onChange} placeholder="e.g. 500" required /></label>
+    <MaximumUsersField value={form.maximumUsers} onChange={value => onChange({ target: { name: 'maximumUsers', value } })} />
     <label><span>Status <b>*</b></span><select name="status" value={form.status} onChange={onChange} required>
       <option>Active</option><option>Trial</option><option>Suspended</option><option>Cancelled</option>
     </select></label>
