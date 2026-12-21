@@ -1,7 +1,7 @@
 import AsyncState from '../components/AsyncState'
 import PlatformLogo from '../components/PlatformLogo.jsx'
 import { Link as react_router_domImports_Link, useNavigate as react_router_domImports_useNavigate, useSearchParams as react_router_domImports_useSearchParams, useLocation as react_router_domImports_useLocation } from 'react-router-dom'
-import { FiBookOpen as fiImports_FiBookOpen, FiLogIn as fiImports_FiLogIn, FiArrowLeft as fiImports_FiArrowLeft, FiActivity as fiImports_FiActivity, FiArrowRight as fiImports_FiArrowRight, FiAward as fiImports_FiAward, FiBarChart2 as fiImports_FiBarChart2, FiBriefcase as fiImports_FiBriefcase, FiCalendar as fiImports_FiCalendar, FiCheckCircle as fiImports_FiCheckCircle, FiChevronRight as fiImports_FiChevronRight, FiClock as fiImports_FiClock, FiExternalLink as fiImports_FiExternalLink, FiGrid as fiImports_FiGrid, FiLayers as fiImports_FiLayers, FiPieChart as fiImports_FiPieChart, FiPlus as fiImports_FiPlus, FiRefreshCw as fiImports_FiRefreshCw, FiSearch as fiImports_FiSearch, FiSliders as fiImports_FiSliders, FiStar as fiImports_FiStar, FiTrendingUp as fiImports_FiTrendingUp, FiUser as fiImports_FiUser, FiUserCheck as fiImports_FiUserCheck, FiUserPlus as fiImports_FiUserPlus, FiUsers as fiImports_FiUsers, FiZap as fiImports_FiZap, FiEye as fiImports_FiEye, FiEyeOff as fiImports_FiEyeOff, FiCheck as fiImports_FiCheck, FiHome as fiImports_FiHome, FiMenu as fiImports_FiMenu, FiTool as fiImports_FiTool, FiX as fiImports_FiX, FiBell as fiImports_FiBell, FiFileText as fiImports_FiFileText } from 'react-icons/fi'
+import { FiBookOpen as fiImports_FiBookOpen, FiLogIn as fiImports_FiLogIn, FiArrowLeft as fiImports_FiArrowLeft, FiActivity as fiImports_FiActivity, FiArrowRight as fiImports_FiArrowRight, FiAward as fiImports_FiAward, FiAlertTriangle as fiImports_FiAlertTriangle, FiBarChart2 as fiImports_FiBarChart2, FiBriefcase as fiImports_FiBriefcase, FiCalendar as fiImports_FiCalendar, FiCheckCircle as fiImports_FiCheckCircle, FiChevronRight as fiImports_FiChevronRight, FiClock as fiImports_FiClock, FiExternalLink as fiImports_FiExternalLink, FiGrid as fiImports_FiGrid, FiLayers as fiImports_FiLayers, FiPieChart as fiImports_FiPieChart, FiPlus as fiImports_FiPlus, FiRefreshCw as fiImports_FiRefreshCw, FiSearch as fiImports_FiSearch, FiSliders as fiImports_FiSliders, FiStar as fiImports_FiStar, FiTrendingUp as fiImports_FiTrendingUp, FiUser as fiImports_FiUser, FiUserCheck as fiImports_FiUserCheck, FiUserPlus as fiImports_FiUserPlus, FiUsers as fiImports_FiUsers, FiZap as fiImports_FiZap, FiEye as fiImports_FiEye, FiEyeOff as fiImports_FiEyeOff, FiCheck as fiImports_FiCheck, FiHome as fiImports_FiHome, FiMenu as fiImports_FiMenu, FiTool as fiImports_FiTool, FiX as fiImports_FiX, FiBell as fiImports_FiBell, FiFileText as fiImports_FiFileText } from 'react-icons/fi'
 import { FiSun, FiMoon } from 'react-icons/fi'
 import {
   FiChevronRight, FiBookOpen, FiEyeOff, FiFileText, FiBriefcase, FiEye,
@@ -38,6 +38,7 @@ const Link = react_router_domImports_Link
 const useNavigate = react_router_domImports_useNavigate
 const useSearchParams = react_router_domImports_useSearchParams
 const FiBookOpen = fiImports_FiBookOpen
+const FiAlertTriangle = fiImports_FiAlertTriangle
 const FiArrowLeft = fiImports_FiArrowLeft
 const FiCheckCircle = fiImports_FiCheckCircle
 const FiArrowRight = fiImports_FiArrowRight
@@ -1506,6 +1507,7 @@ const useToastState = useToastStateImports_default
 const useState = reactImports_useState
 const useEffect = reactImports_useEffect
 const useMemo = reactImports_useMemo
+const FiAlertTriangle = fiImports_FiAlertTriangle
 const Link = react_router_domImports_Link
 const useNavigate = react_router_domImports_useNavigate
 const signIn = authImports_signIn
@@ -1545,7 +1547,7 @@ function Login() {
     if (name === 'password') return loginSubmitted ? liveErrors.password : ''
     return (touched[name] || Boolean(values[name])) ? (liveErrors[name] || errors[name]) : errors[name]
   }
-  const [submitError, setSubmitError] = useToastState('', 'error')
+  const [submitError, setSubmitError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
   const greetingParts = greeting.split(' ')
@@ -1606,7 +1608,7 @@ function Login() {
     setLoginSubmitted(true)
     const nextErrors = validateLogin(values)
     setErrors(nextErrors)
-    if (nextErrors.identifier || nextErrors.password) { showWarning('Enter your login ID and password.'); return }
+    if (nextErrors.identifier || nextErrors.password) return
 
     setIsSubmitting(true)
     setSubmitError('')
@@ -1779,13 +1781,14 @@ function Login() {
               </button>
             </div>
 
-            {submitError && <p className="form-error" role="alert">{submitError}</p>}
             <button className="sign-in-button" type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
               {isSubmitting ? 'Signing in...' : 'Login to Digital Campus'}
             </button>
             <p className="access-note">© {new Date().getFullYear()} {collegeName}. All rights reserved.</p>
           </form>
         )}
+
+        {viewMode === 'login' && submitError && <div className="login-error-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSubmitError('') }}><section className="login-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="login-error-title" aria-describedby="login-error-message"><button className="login-error-close" type="button" aria-label="Close error message" onClick={() => setSubmitError('')}><FiX aria-hidden="true" /></button><span className="login-error-icon"><FiAlertTriangle aria-hidden="true" /></span><h2 id="login-error-title">Sign-in unsuccessful</h2><p id="login-error-message">{submitError}</p><button className="login-error-retry" type="button" onClick={() => { setSubmitError(''); document.getElementById('password')?.focus() }}>Try Again</button></section></div>}
 
         {viewMode === 'forgot-password' && <ForgotPassword onBack={resetOtpFlow} />}
 

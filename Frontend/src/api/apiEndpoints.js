@@ -867,8 +867,8 @@ export async function login({ identifier, password, rememberMe = false }) {
   authResponseDiagnostic('login response', response, body)
   if (!response.ok || body?.success === false) {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.login, method: 'POST', body, response })
-    const message = response.status === 401
-      ? 'The email, mobile number, or password is incorrect.'
+    const message = response.status === 401 || response.status === 403
+      ? 'Invalid login credentials. Please check your details and try again.'
       : response.status === 429
         ? 'Too many sign-in attempts. Please wait a moment and try again.'
         : 'We couldn’t sign you in right now. Please try again.'
