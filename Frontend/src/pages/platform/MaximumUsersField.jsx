@@ -20,6 +20,14 @@ export default function MaximumUsersField({ value, onChange, requiredError }) {
   }
 
   function step(delta) {
+    if (!Number.isFinite(count) || count < 1) {
+      if (delta > 0) update('1')
+      return
+    }
+    if (count > maximumUsers) {
+      if (delta < 0) update(String(maximumUsers))
+      return
+    }
     const next = count + delta
     if (next >= 1 && next <= maximumUsers) update(String(next))
   }

@@ -7,7 +7,7 @@ const granted = value => value === true || value === 1 || value === 'true' || va
 // their assigned module permissions.
 const workspaceScreens = {
   faculty: ['dashboard', 'students', 'subjects', 'syllabus', 'attendance', 'my-attendance', 'assignments', 'marks', 'timetable', 'library', 'announcements', 'materials', 'leave', 'payslips', 'events', 'meetings', 'exams', 'notifications', 'profile'],
-  student: ['dashboard', 'profile', 'subjects', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings', 'placements'],
+  student: ['dashboard', 'profile', 'subjects', 'syllabus', 'attendance', 'results', 'timetable', 'materials', 'fees', 'notifications', 'assignments', 'exams', 'library', 'messages', 'settings', 'placements', 'placement-training-resources'],
   staff: ['dashboard', 'profile', 'my-profile', 'attendance', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'notifications', 'meetings-events', 'documents', 'payroll', 'my-payroll', 'my-laboratories', 'lab-timetable', 'equipment-inventory', 'maintenance-requests', 'stock-management', 'practical-support', 'safety-inspection', 'laboratory-operations', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'procurement', 'vendors', 'staff-claims', 'budgets', 'general-ledger', 'trial-balance', 'funds-grants', 'utilization-certificates', 'cashbook', 'investments', 'reconciliation', 'tax-compliance', 'financial-statements', 'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'asset-register', 'fee-reports', 'attendance-leave'],
 }
 
@@ -82,6 +82,7 @@ const portalModules = {
   payslips: 'faculty_payroll',
   fees: 'fees',
   placements: 'placement',
+  'placement-training-resources': 'placement',
   settings: 'academic_settings',
 }
 export const additionalScreens = [
@@ -103,6 +104,7 @@ export function canViewScreen(path, role, permissions = {}, access = {}) {
   // Student placements are a self-service screen backed by the signed-in
   // student's placement overview and application endpoints.
   if (role === 'student' && pathname === '/student-portal/placements') return true
+  if (role === 'student' && pathname === '/student-portal/placement-training-resources') return true
   // The dashboard is the college-admin landing shell, not an optional module.
   // Keep module permissions responsible for dashboard widgets and feature links.
   if (pathname === '/admin/dashboard') return role === 'admin' && access.isSuperAdmin !== true

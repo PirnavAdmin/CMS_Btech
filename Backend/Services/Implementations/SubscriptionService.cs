@@ -21,8 +21,11 @@ public sealed class SubscriptionService(ISubscriptionRepository repository) : IS
                 ? "End date must be later than the start date."
                 : "End date must be on or after the start date.";
 
-        if (string.IsNullOrWhiteSpace(request.PlanName))
+        var planName = (request.PlanName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(planName))
             return "Enter a subscription plan name.";
+        if (planName.Length < 2 || !System.Text.RegularExpressions.Regex.IsMatch(planName, @"^[\p{L}][\p{L}\p{M}\p{Nd} -]{1,119}$"))
+            return "Plan name must be at least 2 characters, start with a letter, and contain only letters, digits, spaces, and hyphens.";
 
         if (!Regex.IsMatch(request.PlanName, @"\A[ ]*[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd} -]*\z"))
             return "Start with a letter or digit. Use only letters, digits, spaces and hyphens.";
