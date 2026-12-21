@@ -279,7 +279,7 @@
 .platform-subscriptions__clear { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:38px; border:1px solid var(--border-color,#d8d1b8); border-radius:9px; padding:0 13px; background:var(--surface,#fffdf7); color:var(--text-primary,#202b39); font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
 .platform-subscriptions__toggle:hover,
 .platform-subscriptions__refresh:hover,
-.platform-subscriptions__clear:hover { border-color:var(--brand,#625e47); color:var(--brand,#625e47); }
+.platform-subscriptions__clear:hover:enabled { border-color:var(--brand,#625e47); color:var(--brand,#625e47); }
 .platform-subscriptions__toggle:focus-visible,
 .platform-subscriptions__refresh:focus-visible,
 .platform-subscriptions__clear:focus-visible { outline:2px solid var(--brand,#625e47); outline-offset:2px; }
@@ -297,7 +297,7 @@
 .platform-subscriptions__form-actions button svg { font-size:15px; }
 .platform-subscriptions__empty-org { grid-column:1/-1; padding:0; }
 .platform-subscriptions__directory-heading { border-bottom:0; }
-.platform-subscriptions__filters { display:grid; grid-template-columns:minmax(220px,1fr) minmax(150px,190px) minmax(170px,210px) auto; align-items:center; gap:10px; padding:13px 20px; border-top:1px solid var(--border-color,#ded8c4); border-bottom:1px solid var(--border-color,#ded8c4); background:color-mix(in srgb,var(--surface,#fffdf7) 75%,#f4efd9); }
+.platform-subscriptions__filters { display:grid; grid-template-columns:minmax(220px,1fr) minmax(150px,190px) minmax(170px,210px) auto auto; align-items:center; gap:10px; padding:13px 20px; border-top:1px solid var(--border-color,#ded8c4); border-bottom:1px solid var(--border-color,#ded8c4); background:color-mix(in srgb,var(--surface,#fffdf7) 75%,#f4efd9); }
 .platform-subscriptions__filters > label { display:flex; align-items:center; gap:8px; min-width:0; color:var(--text-muted,#647084); }
 .platform-subscriptions__filters > label > svg { flex:0 0 auto; font-size:14px; }
 .platform-subscriptions__filters input,
@@ -341,7 +341,8 @@
 .platform-subscriptions__empty-icon { display:grid; width:42px; height:42px; margin-bottom:4px; place-items:center; border-radius:13px; background:#f4efd9; color:#625e47; font-size:19px; }
 .platform-subscriptions__empty-state > strong { color:var(--text-primary,#202b39); font-size:14px; }
 .platform-subscriptions__empty-state p { margin:0; color:var(--text-muted,#647084); font-size:12px; }
-.platform-subscriptions__clear { min-height:34px; margin-top:7px; }
+.platform-subscriptions__clear:disabled { opacity:.55; cursor:default; }
+
 .platform-subscriptions .platform-management__notice { display:flex; align-items:center; gap:8px; }
 .platform-subscriptions .platform-management__notice button { display:grid; width:28px; height:28px; margin-left:auto; place-items:center; border:0; border-radius:7px; background:transparent; color:inherit; cursor:pointer; }
 .platform-subscriptions .platform-management__notice button:hover { background:rgb(0 0 0 / 5%); }
@@ -354,10 +355,9 @@
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1160px) {
   .platform-subscriptions__filters { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .platform-subscriptions__search { grid-column:1/-1; }
-  .platform-subscriptions__refresh { grid-column:1/-1; }
 }
 
 @media (max-width: 640px) {
@@ -382,8 +382,6 @@
   .platform-subscriptions__form-actions { align-items:stretch; flex-direction:column; }
   .platform-subscriptions__form-actions button { width:100%; }
   .platform-subscriptions__filters { grid-template-columns:minmax(0,1fr); }
-  .platform-subscriptions__search,
-  .platform-subscriptions__refresh { grid-column:auto; }
 }
 .platform-demo-modal__backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:rgba(20,24,30,.48);overflow:auto}
 .platform-demo-modal{width:min(100%,440px);max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:0 20px 55px rgba(0,0,0,.24);color:var(--text-primary)}

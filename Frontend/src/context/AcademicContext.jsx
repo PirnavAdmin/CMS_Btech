@@ -70,6 +70,8 @@ const saveStoredContext = (collegeId, academicYearId) => {
 
 export const AcademicProvider = ({ children }) => {
   const [colleges, setColleges] = useState([])
+  const [campusRevision, setCampusRevision] = useState(0)
+  const refreshCampuses = useCallback(() => setCampusRevision(current => current + 1), [])
   const [campusDirectory, setCampusDirectory] = useState(null)
   const [academicYears, setAcademicYears] = useState([])
   const [departments, setDepartments] = useState([])
@@ -306,7 +308,7 @@ export const AcademicProvider = ({ children }) => {
         }
       })
     return () => { active = false }
-  }, [selectedCollegeId, collegeAuthorization?.isSuperAdmin])
+  }, [selectedCollegeId, collegeAuthorization?.isSuperAdmin, campusRevision])
 
   const scopeRecords = useMemo(() => {
     const hierarchy = { departments, courses, branches, semesters, sections }
@@ -464,6 +466,7 @@ export const AcademicProvider = ({ children }) => {
     college: selectedCollege,
     collegeId: selectedCollegeId,
     // Campuses
+    refreshCampuses,
     campuses,
     activeCampuses,
     selectedCampusId,
