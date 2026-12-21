@@ -669,7 +669,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     maintenance: maintenanceAction,
   }
   const actionsLabel = {
-    items: row => row.active ? 'Deactivate' : 'Reactivate', vendors: row => row.active ? 'Deactivate' : 'Reactivate', requests: row => canEdit && row.status === 'Pending approval' ? 'Approve' : canCreate && row.status === 'Approved' ? 'Create PO' : '',
+    items: row => row.active ? 'Deactivate' : 'Reactivate', vendors: row => row.active ? 'Deactivate' : 'Reactivate', requests: row => canEdit && row.status === 'Pending approval' ? 'Approve' : canCreate && row.status === 'Approved' && !String(row.purpose || '').startsWith('LAB STOCK REQUEST:') ? 'Create PO' : '',
 
     orders: row => row.status === 'Received' ? '' : 'Receive goods',
     assignments: row => row.status === 'Assigned' ? 'Record return' : '',

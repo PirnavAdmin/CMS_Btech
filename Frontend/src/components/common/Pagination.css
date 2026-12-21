@@ -1,9 +1,9 @@
-.portal-pagination { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; min-height:76px; padding:12px 10px; border-top:1px solid var(--border); background:var(--cms-subtle); }
-.portal-pagination__count { margin:0; color:var(--text-muted); font-size:12px; line-height:1.4; text-align:center; }
-.portal-pagination__controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; width:100%; }
-.portal-pagination__controls button { min-height:34px; min-width:34px; padding:0 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-soft); color:var(--text-primary); font:600 12px var(--font-family); cursor:pointer; transition:background-color .15s ease,border-color .15s ease,color .15s ease; }
+.portal-pagination { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:58px; padding:10px 14px; border-top:1px solid var(--border); background:var(--cms-subtle); }
+.portal-pagination__count { margin:0; color:var(--text-muted); font-size:12px; line-height:1.4; text-align:left; }
+.portal-pagination__controls { display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-left:auto; }
+.portal-pagination__controls button,.portal-pagination__current { display:grid; place-items:center; min-height:28px; min-width:28px; padding:0 7px; border:1px solid var(--border); border-radius:8px; background:var(--surface-soft); color:var(--text-primary); font:600 11px var(--font-family); }
+.portal-pagination__controls button { cursor:pointer; }
 .portal-pagination__controls button:hover:not(:disabled) { border-color:var(--cms-primary-border); color:var(--brand); background:var(--brand-soft); }
-.portal-pagination__controls button.portal-pagination__page.is-active { border-color:var(--cms-primary); background:var(--cms-primary); color:#fff; }
-.portal-pagination__controls button:disabled { cursor:not-allowed; opacity:.55; }
-.portal-pagination__ellipsis { min-width:18px; color:var(--text-muted); text-align:center; }
-@media(max-width:600px) { .portal-pagination { min-height:70px; padding:10px 5px; }.portal-pagination__controls { gap:4px; }.portal-pagination__controls button { min-width:31px; min-height:32px; padding:0 7px; }.portal-pagination__controls button.portal-pagination__step { padding:0 8px; } }
+.portal-pagination__controls button:disabled { cursor:not-allowed; opacity:.45; }
+.portal-pagination__current { background:transparent; border-color:transparent; }
+@media(max-width:600px) { .portal-pagination { min-height:50px; padding:8px 10px; }.portal-pagination__controls { gap:4px; }.portal-pagination__controls button,.portal-pagination__current { min-width:27px; min-height:27px; } }

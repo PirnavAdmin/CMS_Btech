@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiAlertCircle, FiArrowRight, FiCalendar, FiCheckCircle, FiClipboard, FiGrid, FiPackage, FiPlus, FiSearch, FiShield, FiTool } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import labOperationsBanner from '../../assets/lab-operations-dashboard.png'
@@ -82,7 +82,7 @@ function Records({ title, rows, columns, rowKey = row => row.id, action, empty =
         {action && <td>{action(row)}</td>}
       </tr>)}</tbody>
     </table>{!rows.length && <div className="la-inline-empty">{empty}</div>}</div>
-    <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={rows.length} firstRecord={firstRecord} lastRecord={lastRecord} />
+    <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={rows.length} firstRecord={firstRecord} lastRecord={lastRecord} showStepButtons={false} />
   </section>
 }
 
@@ -427,16 +427,17 @@ function LabAssistantWorkspace({ screen, employee }) {
 
       {stockRequest && <form className="la-card la-form" onSubmit={event => {
         event.preventDefault()
-        runAction(() => labAssistantApi.stockRequest(stockRequest.id, { quantity: Number(stockRequest.quantity), reason: stockRequest.reason }),
-          'Stock request submitted.', () => setStockRequest(null))
+        const [itemId, classroomId] = String(stockRequest.id).split(':').map(Number)
+        runAction(() => labAssistantApi.stockRequest(itemId, { quantity: Number(stockRequest.quantity), reason: stockRequest.reason, classroomId }),
+          itemId < 0 ? 'Stock request sent to Admin for review.' : 'Stock request submitted.', () => setStockRequest(null))
       }}>
-        <h2>Request consumables</h2>
-        {!workspace.stock.length && <p className="la-stock-request-empty" role="status">No consumable items are configured for this laboratory yet. Ask your laboratory administrator to add an item to inventory; you can submit a replenishment request once it appears here.</p>}
+        <h2>Request inventory stock</h2>
+        {!workspace.stock.length && <p className="la-stock-request-empty" role="status">No stock items are mapped to your assigned laboratories yet. Ask your inventory administrator to assign an item to a laboratory location.</p>}
         {workspace.stock.length > 0 && <div className="la-form-grid">
-          <label>Stock item <select required value={stockRequest.id} onChange={event => setStockRequest({ ...stockRequest, id: event.target.value })}><option value="">Select an item</option>
-            {workspace.stock.map(item => <option key={item.id} value={item.id}>{item.item} · {roomName(item.classroomId)}</option>)}</select></label>
+          <label>Inventory item <select required value={stockRequest.id} onChange={event => setStockRequest({ ...stockRequest, id: event.target.value })}><option value="">Select an item</option>
+            {workspace.stock.map(item => <option key={`${item.id}-${item.classroomId}`} value={`${item.id}:${item.classroomId}`}>{item.item} · {roomName(item.classroomId)}</option>)}</select></label>
           <label>Quantity <input required type="number" min="1" max="100000" step="1" value={stockRequest.quantity} onChange={event => setStockRequest({ ...stockRequest, quantity: event.target.value })} /></label>
-          <label className="la-form-wide">Reason <textarea required minLength={5} maxLength={1000} value={stockRequest.reason} onChange={event => setStockRequest({ ...stockRequest, reason: event.target.value })} /></label>
+          <label className="la-form-wide">Reason <textarea required minLength={5} maxLength={Number(String(stockRequest.id).split(':')[0]) < 0 ? 480 : 1000} value={stockRequest.reason} onChange={event => setStockRequest({ ...stockRequest, reason: event.target.value })} /></label>
         </div>}
         <div className="la-form-actions"><button type="button" className="la-button la-button-secondary" onClick={() => setStockRequest(null)}>{workspace.stock.length ? 'Cancel' : 'Close'}</button>{workspace.stock.length > 0 && <button className="la-button" disabled={controlsDisabled || !stockRequest.id || !Number.isInteger(Number(stockRequest.quantity)) || Number(stockRequest.quantity) < 1 || Number(stockRequest.quantity) > 100000 || stockRequest.reason.trim().length < 5}>Submit request</button>}</div>
       </form>}
@@ -492,9 +493,9 @@ function LabAssistantWorkspace({ screen, employee }) {
           ['Low stock', workspace.stock.filter(item => Number(item.available) <= Number(item.minimum)).length, 'amber'],
           ['Pending requests', workspace.stockRequests.filter(row => /pending/i.test(row.status || '')).length, 'purple'],
         ]} />
-        <Records title={title} rows={displayRows(workspace.stock)}
+        <Records title={title} rowKey={row => `${row.id}-${row.classroomId}`} rows={displayRows(workspace.stock)}
           columns={[[ 'Consumable', 'item' ], [ 'Laboratory', row => roomName(row.classroomId) ], [ 'Category', 'category' ], [ 'Available', 'available' ], [ 'Used', 'used' ], [ 'Minimum', 'minimum' ], [ 'Stock status', statusCell ]]}
-          action={row => <button type="button" className="la-text-button" disabled={controlsDisabled || row.available < 1} onClick={() => runAction(() => labAssistantApi.stockUsage(row.id), `Recorded one unit of ${row.item} used.`)}>Record use</button>} />
+          action={row => <button type="button" className="la-text-button" disabled={controlsDisabled || row.available < 1} onClick={() => runAction(() => labAssistantApi.stockUsage(row.id, row.classroomId), `Recorded one unit of ${row.item} used.`)}>Record use</button>} />
         <p className="la-info-note" role="note">Usage is recorded through the stock API. The current backend provides aggregate used quantities but no transaction-history endpoint.</p>
         <Records title="Stock request history" rows={displayRows(workspace.stockRequests)}
           columns={[[ 'Request ID', 'id' ], [ 'Item', 'item' ], [ 'Quantity', 'quantity' ], [ 'Reason', 'reason' ], [ 'Requested', row => displayDate(row.requested) ], [ 'Status', statusCell ]]} />

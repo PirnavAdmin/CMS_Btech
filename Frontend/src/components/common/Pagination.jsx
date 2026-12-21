@@ -7,27 +7,15 @@ export default function Pagination({ page, currentPage, totalPages = 1, onPageCh
   const current = Math.min(pages, Math.max(1, Number(page ?? currentPage) || 1))
   if (Number.isFinite(recordCount) && recordCount <= 0) return null
 
-  const tokens = pages <= 7
-    ? Array.from({ length: pages }, (_, index) => index + 1)
-    : [
-        1,
-        ...(current > 3 ? ['left-ellipsis'] : []),
-        ...Array.from({ length: 3 }, (_, index) => current + index - 1).filter(value => value > 1 && value < pages),
-        ...(current < pages - 2 ? ['right-ellipsis'] : []),
-        pages,
-      ]
-
   const start = recordCount ? firstRecord ?? ((current - 1) * pageSize + 1) : 0
   const end = recordCount ? lastRecord ?? Math.min(current * pageSize, recordCount) : 0
 
   return <div className="portal-pagination">
-    {Number.isFinite(recordCount) && <p className="portal-pagination__count">Showing {start}–{end} of {recordCount} {recordLabel}</p>}
-    <nav className="portal-pagination__controls" aria-label="Table pagination">
-      <button type="button" className="portal-pagination__step" onClick={() => onPageChange?.(Math.max(1, current - 1))} disabled={current === 1}>← Previous</button>
-      {tokens.map(token => typeof token === 'number'
-        ? <button type="button" key={token} className={`portal-pagination__page${token === current ? ' is-active' : ''}`} aria-label={`Page ${token}`} aria-current={token === current ? 'page' : undefined} onClick={() => onPageChange?.(token)}>{token}</button>
-        : <span className="portal-pagination__ellipsis" key={token}>…</span>)}
-      <button type="button" className="portal-pagination__step" onClick={() => onPageChange?.(Math.min(pages, current + 1))} disabled={current === pages}>Next →</button>
+    {Number.isFinite(recordCount) && <p className="portal-pagination__count">Showing {start}�{end} of {recordCount} {recordLabel}</p>}
+    <nav className="portal-pagination__controls" aria-label={`Table pagination, page ${current} of ${pages}`}>
+      <button type="button" className="portal-pagination__step" aria-label="Previous page" onClick={() => onPageChange?.(Math.max(1, current - 1))} disabled={current === 1}>&lt;</button>
+      <span className="portal-pagination__current" aria-current="page">{current}</span>
+      <button type="button" className="portal-pagination__step" aria-label="Next page" onClick={() => onPageChange?.(Math.min(pages, current + 1))} disabled={current === pages}>&gt;</button>
     </nav>
   </div>
 }
