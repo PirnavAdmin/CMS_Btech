@@ -231,6 +231,18 @@ _logger = logger;
                     target.View &= p.CanView==1;target.Create &= p.CanCreate==1;target.Edit &= p.CanEdit==1;target.Delete &= p.CanDelete==1;target.Export &= p.CanExport==1;
                 }
             }
+            string? staffDesignation = null;
+            StaffWorkspace.Access? accountantAccess = null;
+            if (StaffWorkspace.Applies(roleCodes))
+            {
+                dependency = "staff-workspace/designation";
+                var tenant = HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantContext>();
+                staffDesignation = await StaffWorkspace.DesignationAsync(connection, userId, effectiveCollegeId,
+                    tenant.CollegeId, cancellationToken);
+                accountantAccess = await StaffWorkspace.AccessAsync(connection, userId, effectiveCollegeId,
+                    staffDesignation, roleCodes, cancellationToken);
+                matrix["fees"] = new PermissionActionsDto { View = accountantAccess?.Fees == true };
+            }
             // Reading the assigned college's own record is a baseline College Admin
             // capability. The middleware permits only the known college metadata GET
             // routes after resolving their ownership; all writes keep their grants.
@@ -253,6 +265,8 @@ _logger = logger;
                     academicYearRestricted = account.AcademicYearRestricted,
                     assignedAcademicYearIds,
                     roleCodes,
+                    staffDesignation,
+                    accountantAccess,
                     collegeId = effectiveCollegeId,
                     primaryCollegeId = assignedCollegeId,
                     mappedCollegeIds,

@@ -12,6 +12,17 @@ namespace BTech.Controllers.V1;
 [Route("api/v1/fee-refunds")]
 public sealed class FeeRefundsController(IFeeRefundService service) : ControllerBase
 {
+    [HttpGet("payments/{paymentId:long}/request-limit")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Limit(long paymentId)
+    {
+        var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        var result = await service.LimitAsync(paymentId, collegeId);
+        return result is null
+            ? NotFound(new { success = false, message = "Original payment not found." })
+            : Ok(new { success = true, data = result });
+    }
+
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] FeeRefundRequestQuery query)
     {

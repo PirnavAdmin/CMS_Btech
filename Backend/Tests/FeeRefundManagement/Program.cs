@@ -48,4 +48,44 @@ Check((string?)actionResolver.Invoke(null, new object[] { "GET", route }) == "vi
 Check((string?)actionResolver.Invoke(null, new object[] { "POST", route }) == "create", "Refund request creation requires fees.create");
 Check((string?)moduleResolver.Invoke(null, new object[] { "/api/v1/fee-refunds/1" }) == "fees", "Refund detail route remains under fees permissions");
 
-Console.WriteLine($"{checks} refund validation, scope, and permission mapping checks passed.");
+var policy = typeof(ModulePermissionMiddleware).Assembly.GetType("BTech.Middleware.StaffWorkspace", true)!;
+var flags = BindingFlags.Static | BindingFlags.NonPublic;
+var allows = policy.GetMethod("Allows", flags)!;
+var accessType = policy.GetNestedType("Access", BindingFlags.NonPublic)!;
+var rights = Activator.CreateInstance(accessType, Enumerable.Repeat<object>(true, 10).ToArray());
+bool Allowed(string method, string path, object? access) =>
+    (bool)allows.Invoke(null, new[] { access, method, "/api/v1/" + path })!;
+foreach (var (verb, path) in new[] {
+    ("POST","fee-collection/payments"), ("POST","fee-collection/fines"), ("POST","fee-collection/fines/1/waive"),
+    ("POST","fee-refunds"), ("POST","fee-finance/vendors"), ("PUT","fee-finance/vendors/2"),
+    ("POST","academic-fee-plans/1/approve"),
+    ("POST","fee-finance/expense-requests"), ("POST","fee-finance/staff-requests"),
+    ("GET","faculty-payroll"), ("GET","faculty-payroll/employees"), ("GET","faculty-payroll/1"),
+    ("GET","faculty-payroll/payslips"), ("GET","faculty-payroll/export"),
+    ("POST","faculty-payroll/salary-records"), ("PUT","faculty-payroll/1/salary"),
+    ("POST","faculty-payroll/1/process"), ("POST","faculty-payroll/1/confirm-payment"),
+    ("PUT","faculty-payroll/1/hold"), ("PUT","faculty-payroll/1/release-hold"),
+    ("POST","faculty-attendance/self/check-in"), ("PUT","faculty-attendance/self/check-out") })
+{
+    Check(Allowed(verb,path,rights) && !Allowed(verb,path,null), verb+" "+path+" requires workspace authorization");
+    var module = moduleResolver.Invoke(null, new object[] { "/api/v1/"+path });
+    Check((string?)module == (path.StartsWith("faculty-payroll") ? "faculty_payroll" :
+        path.StartsWith("faculty-attendance") ? "faculty_attendance" : "fees"), "Mapped module "+path);
+}
+foreach (var path in new[] { "faculty-payroll/1/release-hold", "faculty-payroll/0/process", "faculty-payroll/1/approve",
+    "fee-collection/payments/1", "fee-refunds/1/approve", "academic-fee-plans/1/publish", "academic-fee-plans/1/archive",
+    "roles", "admin/users", "faculty-attendance", "faculty-leave/requests/1/approve" })
+    Check(!Allowed("POST",path,rights), "Excluded: "+path);
+var resolve = policy.GetMethod("AccessAsync",flags)!;
+foreach (var designation in new[] { "HR","Receptionist","Lab Assistant","Accounts","" })
+{
+    var task = (Task)resolve.Invoke(null, new object?[] { null,90L,118L,designation,
+        new[] { "NON_TEACHING","ACCOUNTANT_FEE_COLLECTOR" },CancellationToken.None })!;
+    await task;
+    Check(task.GetType().GetProperty("Result")!.GetValue(task)==null, "No finance access: "+designation);
+}
+var lookup = policy.GetMethod("DesignationAsync",flags)!;
+foreach (long? tenant in new long?[] {119L, null})
+    Check(await (Task<string?>)lookup.Invoke(null,new object?[]{ null,90L,118L,tenant,CancellationToken.None })! == null,
+        "Unresolved or cross-college assignment denied");
+Console.WriteLine($"{checks} refund and workspace authorization checks passed.");
