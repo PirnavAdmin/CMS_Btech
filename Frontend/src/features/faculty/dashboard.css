@@ -343,6 +343,40 @@
   font-size: 12px;
 }
 
+.faculty-dashboard-leave form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.faculty-dashboard-leave form label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.faculty-dashboard-leave input,
+.faculty-dashboard-leave select,
+.faculty-dashboard-leave textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.faculty-dashboard-leave-reason { grid-column: 1 / -1; }
+.faculty-dashboard-leave textarea { min-height: 62px; resize: vertical; }
+.faculty-dashboard-leave form > button { justify-self: start; }
+.faculty-dashboard-leave form > p { align-self: center; margin: 0; font-size: 11px; }
+.faculty-dashboard-leave form > p[role="alert"] { color: #b42332; }
+.faculty-dashboard-leave form > p[role="status"] { color: var(--brand); }
+
 .faculty-dashboard-empty-card .faculty-empty-state {
   padding: 16px 8px;
 }
@@ -454,6 +488,8 @@
 }
 
 @media (max-width: 700px) {
+  .faculty-dashboard-leave form { grid-template-columns: 1fr; }
+  .faculty-dashboard-leave-reason { grid-column: auto; }
   .faculty-dashboard-heading,
   .faculty-dashboard-welcome {
     align-items: flex-start;
