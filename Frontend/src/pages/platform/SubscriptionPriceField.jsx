@@ -7,8 +7,10 @@ const priceError = 'Enter a price from ₹0 to ₹9,999,999,999.99 with up to tw
 const maxPaise = 999_999_999_999
 
 function toPaise(value) {
-  const [rupees, fraction = ''] = String(value).split('.')
-  return Number(rupees) * 100 + Number(fraction.padEnd(2, '0'))
+  const [rupees, fraction = ''] = String(value || '').split('.')
+  const whole = Number(rupees) || 0
+  const cents = Number(fraction.slice(0, 2).padEnd(2, '0')) || 0
+  return whole * 100 + cents
 }
 
 export default function SubscriptionPriceField({ value, onChange, requiredError }) {
