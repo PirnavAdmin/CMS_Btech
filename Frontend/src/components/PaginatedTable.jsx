@@ -1,7 +1,7 @@
 import { Children, cloneElement, isValidElement, useEffect, useState } from 'react'
 import Pagination, { DEFAULT_PAGE_SIZE as PAGE_SIZE } from './common/Pagination.jsx'
 
-export default function PaginatedTable({ children, className = 'acct-table-wrap', recordLabel = 'records', resetKey = '' }) {
+export default function PaginatedTable({ children, className = 'acct-table-wrap', recordLabel = 'records', resetKey = '', countPlacement = 'above' }) {
   const elements = Children.toArray(children)
   const table = elements.find(child => isValidElement(child) && child.type === 'table')
   const tableChildren = table ? Children.toArray(table.props.children) : []
@@ -26,7 +26,7 @@ export default function PaginatedTable({ children, className = 'acct-table-wrap'
   return <div className="paginated-table-records">
     <div className={className}>{pagedTable}</div>
     {elements.filter(child => child !== table)}
-    <Pagination currentPage={currentPage} totalPages={totalPages} pageSize={PAGE_SIZE} onPageChange={setPage} recordCount={rows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel={recordLabel} />
+    <Pagination currentPage={currentPage} totalPages={totalPages} pageSize={PAGE_SIZE} onPageChange={setPage} recordCount={rows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel={recordLabel} countPlacement={countPlacement} />
   </div>
 }
 

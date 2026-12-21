@@ -12,7 +12,7 @@ import {
 import college_campus_hero_pngImports_default from '../assets/college-campus-hero.png'
 import useCollegeStateImports_default from '../hooks/useCollegeState'
 import { useEffect as reactImports_useEffect, useState as reactImports_useState, useMemo as reactImports_useMemo, useRef as reactImports_useRef } from 'react'
-import { getUserRole as authImports_getUserRole, signIn as authImports_signIn } from '../auth/auth'
+import { getUserRole as authImports_getUserRole, getUserRoleDisplayName as authImports_getUserRoleDisplayName, signIn as authImports_signIn } from '../auth/auth'
 import { ROLES as rolesImports_ROLES } from '../auth/roles'
 import DashboardLayoutImports_default from '../layouts/DashboardLayout'
 import PlatformDashboard from './platform/PlatformDashboard.jsx'
@@ -2051,13 +2051,27 @@ const UnauthorizedScreen = (() => {
 const Link = react_router_domImports_Link
 
 function Unauthorized() {
+  const location = react_router_domImports_useLocation()
+  const denial = location.state?.denial || {}
+  const fromPath = location.state?.from?.pathname || ''
+  const roleName = authImports_getUserRoleDisplayName()
+  const roleMismatch = denial.type === 'role'
+  const permissionLabel = denial.module ? String(denial.module).replace(/[_-]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()) : ''
   return (
     <div className="erp-message-page">
       <section className="erp-message-card">
         <span className="erp-message-code">403</span>
         <p className="erp-eyebrow">Access restricted</p>
         <h1>You cannot open this page</h1>
-        <p>Your current role does not have permission to use this module.</p>
+        <p>{roleMismatch
+          ? `Your signed-in role (${roleName}) is not allowed to open this portal.`
+          : permissionLabel
+            ? `Your signed-in role (${roleName}) needs ${denial.action || 'view'} permission for ${permissionLabel}.`
+            : 'Your current role does not have permission to use this module.'}</p>
+        {fromPath && <p className="erp-message-context">Requested page: <strong>{fromPath}</strong></p>}
+        {(roleMismatch || (denial.type === 'permission' && denial.module)) && <p className="erp-message-context">Ask your portal administrator to {roleMismatch
+          ? `confirm this account has the correct portal role${denial.allowedRoles?.length ? ` (${denial.allowedRoles.join(', ')})` : ''}.`
+          : `enable ${denial.action || 'view'} access for ${permissionLabel}.`}</p>}
         <Link className="erp-primary-link" to="/dashboard">Return to dashboard</Link>
       </section>
     </div>
