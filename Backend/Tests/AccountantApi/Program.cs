@@ -73,6 +73,11 @@ for (var pass = 0; pass < 2; pass++)
     foreach (var script in Directory.GetFiles("../../Database/Migrations/AccountantLedger","*.sql").Order())
         await SqlScriptExecutor.ExecuteScriptAsync(db,File.ReadAllText(script));
 
+var payrollSchema = File.ReadAllText("../../Database/Migrations/20261218_PayrollStructuresAndBreakdowns.sql");
+var assignmentStart = payrollSchema.IndexOf("CREATE TABLE IF NOT EXISTS payroll_salary_assignments", StringComparison.Ordinal);
+await db.ExecuteAsync(payrollSchema[assignmentStart..payrollSchema.IndexOf(';',assignmentStart)]);
+await SqlScriptExecutor.ExecuteScriptAsync(db,File.ReadAllText("../../Database/AccountantScreenGaps_REVIEW.sql"));
+
 var builder = WebApplication.CreateBuilder();
 builder.Logging.ClearProviders().AddConsole().SetMinimumLevel(LogLevel.Error)
     .AddFilter("BTech.Controllers.V1.FacultyManagement.FacultyPayrollController",LogLevel.Critical);
