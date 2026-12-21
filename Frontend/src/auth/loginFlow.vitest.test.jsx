@@ -68,14 +68,24 @@ test.each([false, true])('actual Login form reaches the authorized dashboard (pl
   await screen.findByRole('heading', { name: platform ? 'Platform Dashboard' : /Welcome back/ }, { timeout: 5000 })
 }, 20000)
 
-test('login keeps required-field feedback inline and blocks submission for an invalid mobile number', async () => {
+test('login disables submit until mandatory fields are filled and blocks submission for an invalid mobile number', async () => {
   const fetch = installApi()
   mount('/login')
-  fireEvent.click(screen.getByRole('button', { name: 'Login to Digital Campus' }))
+  const submitButton = screen.getByRole('button', { name: 'Login to Digital Campus' })
+  const identifierInput = screen.getByPlaceholderText('Enter college email, mobile number or ID')
+  const passwordInput = screen.getByPlaceholderText('Enter your password')
+
+  expect(submitButton.disabled).toBe(true)
+  fireEvent.blur(identifierInput)
   expect(await screen.findByText(/registered mobile number, email ID or student ID/)).toBeTruthy()
-  expect(screen.getByText('Password is required.')).toBeTruthy()
-  fireEvent.change(screen.getByPlaceholderText('Enter college email, mobile number or ID'), { target: { value: '123456789' } })
+
+  fireEvent.change(identifierInput, { target: { value: '123456789' } })
   expect(screen.getByText('Please enter a valid 10-digit Indian mobile number.')).toBeTruthy()
+  expect(submitButton.disabled).toBe(true)
+
+  fireEvent.change(passwordInput, { target: { value: 'secret123' } })
+  expect(submitButton.disabled).toBe(false)
+  fireEvent.click(submitButton)
   expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/auth/login'))).toBe(false)
 })
 
