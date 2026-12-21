@@ -59,6 +59,8 @@ builder.Services.AddScoped<SemesterRequestDiagnosticsFilter>();
 builder.Services.AddScoped<ApiErrorSanitizationFilter>();
 builder.Services.AddScoped<ForeignRecordScopeFilter>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<BTech.Repositories.Implementations.AccountingRepository>();
+builder.Services.AddScoped<BTech.Services.Fees.AccountingService>();
 
 builder.Services.AddScoped<IFacultyDocumentService, FacultyDocumentService>();
 builder.Services.AddScoped<IFacultyService, FacultyService>();
@@ -538,6 +540,11 @@ builder.Services.AddScoped<
     IFeeCollectionService,
     FeeCollectionService>();
 
+builder.Services.AddScoped<BTech.Repositories.Interfaces.IInventoryRepository, BTech.Repositories.Implementations.InventoryRepository>();
+builder.Services.AddScoped<BTech.Repositories.Interfaces.IInventoryOperationsRepository, BTech.Repositories.Implementations.InventoryOperationsRepository>();
+builder.Services.AddScoped<BTech.Services.InventoryService>();
+builder.Services.AddScoped<BTech.Services.InventoryOperationsService>();
+
 builder.Services.AddScoped<IFeeRefundRepository, FeeRefundRepository>();
 builder.Services.AddScoped<IFeeRefundService, FeeRefundService>();
 builder.Services.AddScoped<BTech.Repositories.Interfaces.IFeeConcessionRepository, BTech.Repositories.Implementations.FeeConcessionRepository>();
@@ -847,6 +854,8 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.OperationFilter<CampusWorkspaceOperationFilter>();
+    options.SchemaFilter<BTech.Controllers.V1.FinanceFileSchemaFilter>();
+    options.OperationFilter<BTech.Documentation.AccountantOperationFilter>();
     // --------------------------------------------------------
     // JWT SECURITY DEFINITION
     // --------------------------------------------------------

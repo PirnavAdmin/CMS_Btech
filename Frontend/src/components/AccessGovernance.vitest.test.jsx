@@ -370,3 +370,195 @@ test('student and faculty roles show only their scoped portal screens in the per
   expect(within(dialog).queryByText('Colleges & Institutions')).toBeNull()
 })
 
+test('student access tab displays only enrolled and approved students, avoids duplicates, and stays separate from staff access', async () => {
+  accessGovernance.getStudentAccess = vi.fn().mockResolvedValue([
+    {
+      studentId: 101,
+      admissionId: 501,
+      studentName: 'Aarav Sharma',
+      rollNumber: '26CS001',
+      admissionNumber: 'ADM2026001',
+      branch: 'Computer Science & Engineering',
+      section: 'Section A',
+      academicYear: '2026-27',
+      mobile: '9876543210',
+      email: 'aarav@college.edu',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Enrolled',
+    },
+    {
+      studentId: 101,
+      admissionId: 501,
+      studentName: 'Aarav Sharma',
+      rollNumber: '26CS001',
+      admissionNumber: 'ADM2026001',
+      branch: 'Computer Science & Engineering',
+      section: 'Section A',
+      academicYear: '2026-27',
+      mobile: '9876543210',
+      email: 'aarav@college.edu',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Enrolled',
+    },
+    {
+      studentId: 102,
+      admissionId: 502,
+      studentName: 'Pending Student',
+      admissionNumber: 'ADM2026002',
+      branch: 'ECE',
+      approvalStatus: 'Pending',
+      enrollmentStatus: 'Enrolled',
+    },
+    {
+      studentId: 103,
+      admissionId: 503,
+      studentName: 'Rejected Student',
+      admissionNumber: 'ADM2026003',
+      branch: 'ECE',
+      approvalStatus: 'Rejected',
+      enrollmentStatus: 'Enrolled',
+    },
+    {
+      studentId: 104,
+      admissionId: 504,
+      studentName: 'Not Enrolled Student',
+      admissionNumber: 'ADM2026004',
+      branch: 'CSE',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Not Enrolled',
+    },
+  ])
+
+  accessGovernance.bootstrap.mockResolvedValue({
+    roles: [{ id: 3, name: 'Faculty', code: 'FACULTY', category: 'Academic', status: 'Active', permissions: {} }],
+    designations: [{ id: 41, title: 'Assistant Professor', code: 'ASST_PROF', category: 'Teaching', level: 'Band 3 (Faculty)', status: 'Active' }],
+    staffAssignments: [
+      { employeeProfileId: 19, userId: 99, fullName: 'Dr. Meera Rao', employeeId: 'FAC019', department: 'CSE', roleId: 3, designationId: 41, scope: 'Department-scoped', isExplicitlyAssigned: true },
+      { employeeProfileId: 20, userId: 100, fullName: 'Kiran Lab Tech', employeeId: 'LAB020', department: 'ECE', roleId: 3, designationId: 41, scope: 'Department-scoped', isExplicitlyAssigned: true },
+    ],
+    studentAccess: [],
+  })
+
+  render(<RolesAndDesignations />)
+  await screen.findByText('Faculty')
+
+  // Staff Access shows only teaching/non-teaching staff
+  fireEvent.click(screen.getByRole('button', { name: /Staff Access/ }))
+  expect(screen.getByText('Dr. Meera Rao')).toBeTruthy()
+  expect(screen.getByText('Kiran Lab Tech')).toBeTruthy()
+  expect(screen.queryByText('Aarav Sharma')).toBeNull()
+
+  // Student Access fetches dynamically and shows only unique Enrolled + Approved students
+  fireEvent.click(screen.getByRole('button', { name: /Student Access/ }))
+  await waitFor(() => expect(accessGovernance.getStudentAccess).toHaveBeenCalledWith('7'))
+  const table = await screen.findByRole('table')
+  expect(within(table).getAllByText('Aarav Sharma')).toHaveLength(1)
+  expect(within(table).getByText('26CS001')).toBeTruthy()
+  expect(within(table).getByText('ADM2026001')).toBeTruthy()
+  expect(within(table).getByText('Computer Science & Engineering')).toBeTruthy()
+  expect(within(table).getByText('Section A')).toBeTruthy()
+  expect(within(table).getByText('2026-27')).toBeTruthy()
+  expect(within(table).getByText('9876543210')).toBeTruthy()
+  expect(within(table).getByText('aarav@college.edu')).toBeTruthy()
+  expect(within(table).getByText('Approved')).toBeTruthy()
+  expect(within(table).getByText('Enrolled')).toBeTruthy()
+
+  expect(within(table).queryByText('Pending Student')).toBeNull()
+  expect(within(table).queryByText('Rejected Student')).toBeNull()
+  expect(within(table).queryByText('Not Enrolled Student')).toBeNull()
+  expect(within(table).queryByText('Dr. Meera Rao')).toBeNull()
+  expect(within(table).queryByText('Kiran Lab Tech')).toBeNull()
+
+  delete accessGovernance.getStudentAccess
+})
+
+test('student access supports branch, section, academic year, search filters, and dynamic status refresh', async () => {
+  const cseStudent = {
+    studentId: 201,
+    admissionId: 601,
+    studentName: 'Aarav Sharma',
+    rollNumber: '26CS001',
+    admissionNumber: 'ADM2026001',
+    branch: 'CSE',
+    section: 'Section A',
+    academicYear: '2026-27',
+    mobile: '9876543210',
+    email: 'aarav@college.edu',
+    approvalStatus: 'Approved',
+    enrollmentStatus: 'Enrolled',
+  }
+  const eceStudent = {
+    studentId: 202,
+    admissionId: 602,
+    studentName: 'Divya Mandava',
+    rollNumber: '26EC001',
+    admissionNumber: 'ADM2026002',
+    branch: 'ECE',
+    section: 'Section B',
+    academicYear: '2025-26',
+    mobile: '9849988776',
+    email: 'divya@college.edu',
+    approvalStatus: 'Approved',
+    enrollmentStatus: 'Enrolled',
+  }
+  const newlyApprovedStudent = {
+    studentId: 203,
+    admissionId: 603,
+    studentName: 'Karthik Reddy',
+    rollNumber: '26CS002',
+    admissionNumber: 'ADM2026003',
+    branch: 'CSE',
+    section: 'Section A',
+    academicYear: '2026-27',
+    mobile: '9848012345',
+    email: 'karthik@college.edu',
+    approvalStatus: 'Approved',
+    enrollmentStatus: 'Enrolled',
+  }
+
+  accessGovernance.getStudentAccess = vi.fn()
+    .mockResolvedValueOnce([cseStudent, eceStudent])
+    .mockResolvedValueOnce([
+      { ...cseStudent, enrollmentStatus: 'Not Enrolled' },
+      eceStudent,
+      newlyApprovedStudent,
+    ])
+  accessGovernance.bootstrap.mockResolvedValue({ roles: [], designations: [], staffAssignments: [], studentAccess: [] })
+
+  render(<RolesAndDesignations />)
+  fireEvent.click(await screen.findByRole('button', { name: /Student Access/ }))
+  await screen.findByText('Aarav Sharma')
+  expect(screen.getByText('Divya Mandava')).toBeTruthy()
+
+  // Branch filter
+  fireEvent.change(screen.getByLabelText('Filter students by branch'), { target: { value: 'CSE' } })
+  expect(screen.getByText('Aarav Sharma')).toBeTruthy()
+  expect(screen.queryByText('Divya Mandava')).toBeNull()
+
+  // Reset branch filter and test Section + Academic Year + Search
+  fireEvent.change(screen.getByLabelText('Filter students by branch'), { target: { value: '' } })
+  fireEvent.change(screen.getByLabelText('Filter students by section'), { target: { value: 'Section B' } })
+  expect(screen.getByText('Divya Mandava')).toBeTruthy()
+  expect(screen.queryByText('Aarav Sharma')).toBeNull()
+
+  fireEvent.change(screen.getByLabelText('Filter students by section'), { target: { value: '' } })
+  fireEvent.change(screen.getByLabelText('Filter students by academic year'), { target: { value: '2026-27' } })
+  expect(screen.getByText('Aarav Sharma')).toBeTruthy()
+  expect(screen.queryByText('Divya Mandava')).toBeNull()
+
+  fireEvent.change(screen.getByLabelText('Filter students by academic year'), { target: { value: '' } })
+  fireEvent.change(screen.getByLabelText('Search students'), { target: { value: '26EC001' } })
+  expect(screen.getByText('Divya Mandava')).toBeTruthy()
+  expect(screen.queryByText('Aarav Sharma')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Search students'), { target: { value: '' } })
+
+  // Dynamic refresh reflects updated enrollment/approval eligibility
+  fireEvent.click(screen.getByRole('button', { name: /Refresh Students/i }))
+  await screen.findByText('Karthik Reddy')
+  expect(screen.getByText('Divya Mandava')).toBeTruthy()
+  expect(screen.queryByText('Aarav Sharma')).toBeNull()
+
+  delete accessGovernance.getStudentAccess
+})
+
+

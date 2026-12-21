@@ -4,10 +4,14 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <DefaultExcludesInProjectFolder>$(DefaultExcludesInProjectFolder);build-check-*\**;build-check-*</DefaultExcludesInProjectFolder>
     <UserSecretsId>BTech-CMS-Backend-2026</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Remove="Documentation/AccountantExamples.json" />
+    <EmbeddedResource Include="Documentation/AccountantExamples.json" LogicalName="AccountantExamples.json" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="Dapper" Version="2.1.79" />

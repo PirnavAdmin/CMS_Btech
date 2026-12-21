@@ -33,14 +33,16 @@ Stage 1 records existing labels and URLs. Academic Levels is excluded because no
 | marks | Marks Management | /marks-management/marks-entry | examinations | chart-no-axes-column | marks | admin | college |
 | results | Grades & Results | /results | examinations | medal | results | admin | college |
 | library | Library | /library | campus | library-big | library | admin | college |
-| meetings_events | Meetings / Events | /meetings-events | campus | calendar-check | meetings_events | admin | college |
+| meetings_events | Meetings / Events | /meetings-events | campus | calendar-check | meetings_events | admin, super_admin | college |
 | placement | Placement | /placement | campus | building-2 | placement | admin | college |
+| inventory | Inventory Management | /inventory | campus | boxes | inventory_management | admin | college |
 | user_access | User Access Management | /user-access | access | shield-check | roles_permissions | admin | platform-and-college |
 | roles_permissions | Permissions | /roles-designations | access | key-round | roles_permissions | admin | platform-and-college |
 | demo_requests | Demo Requests | /demo-requests | access | list-checks | colleges | admin | platform |
 | subscriptions | Subscriptions | /subscriptions | access | wallet-cards | colleges | admin | platform |
 | accounts_billing | Accounts & Billing | /accounts-billing | access | receipt-indian-rupee | colleges | admin | platform |
 | my_profile | My Profile | /my-profile | account | user-round | my_profile | admin | assigned-college |
+| platform_settings | Settings | /superadmin/settings | account | settings | academic_settings | super_admin | platform |
 | academic_settings | Settings | /settings | account | settings | academic_settings | admin | college |
 | my_subjects | My Subjects | /my-subjects | account | book-marked | Unmapped; existing guard only | faculty, student | assigned-college |
 | faculty_portal | Faculty Portal | /faculty-portal | workspaces | presentation | Unmapped; existing guard only | faculty | assigned-college |

@@ -45,11 +45,12 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] bool includeUsage = true)
     {
         var rows = await SubscriptionDetailsQuery.OrderByDescending(row => row.Subscription.CreatedAt)
             .ToListAsync();
-        await PopulateAccessedUsersAsync(rows, HttpContext.RequestAborted);
+        if (includeUsage)
+            await PopulateAccessedUsersAsync(rows, HttpContext.RequestAborted);
 
         return Ok(new { success = true, data = rows.Select(row => row.ToRecord()) });
     }
@@ -72,6 +73,13 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     {
         if (SubscriptionService.Normalize(request, requireLaterEndDate: false) is { } error)
             return BadRequest(new { success = false, message = error });
+
+        if (request.Status is not ("Active" or "Trial"))
+            return BadRequest(new { success = false, message = "New subscriptions must be Active or Trial." });
+
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Asia/Kolkata"));
+        if (request.StartDate < today || request.EndDate < today)
+            return BadRequest(new { success = false, message = "Past dates are not allowed. Select today or a future date." });
 
         var organizationName = await db.Colleges.AsNoTracking()
             .Where(item => item.CollegeId == request.OrganizationId && item.DeletedAt == null)
@@ -102,7 +110,7 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     public Task<IActionResult> Update(long id, [FromBody] SaveSubscriptionDto request, CancellationToken cancellationToken) =>
         ExecuteMutation(id, async actorId =>
         {
-            if (SubscriptionService.Normalize(request, requireLaterEndDate: true) is { } error)
+            if (SubscriptionService.Normalize(request, requireLaterEndDate: false) is { } error)
                 return BadRequest(new { success = false, message = error });
 
             var updated = await subscriptions.UpdateAsync(id, request, actorId, HttpContext.TraceIdentifier, cancellationToken);
@@ -128,6 +136,10 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
         try
         {
             return await execute(actorId);
+        }
+        catch (BTech.Repositories.Implementations.SubscriptionRuleException exception)
+        {
+            return StatusCode(exception.StatusCode, new { success = false, message = exception.Message });
         }
         catch (MySqlException exception) when (exception.Number is 60001 or 60002 or 60003 or 60004 or 60005 or 60006)
         {

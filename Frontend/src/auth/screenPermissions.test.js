@@ -84,6 +84,12 @@ test('a valid policy and personal workspace access coexist', () => {
   assert.equal(canViewScreen('/faculty-portal/marks', 'faculty', permissions), true)
 })
 
+test('student placement dashboard and training resources are self-service portal screens', () => {
+  assert.equal(canViewScreen('/student-portal/placements', 'student', {}), true)
+  assert.equal(canViewScreen('/student-portal/placement-training-resources', 'student', {}), true)
+  assert.equal(canViewScreen('/student-portal/placement-training-resources', 'faculty', {}), false)
+})
+
 test('personal attendance belongs to the faculty workspace', () => {
   assert.equal(canViewScreen('/faculty-portal/my-attendance', 'faculty', { faculty_attendance: { view: true } }), true)
   assert.equal(canViewScreen('/faculty-portal/my-attendance', 'faculty', { student_attendance: { view: true } }), true)

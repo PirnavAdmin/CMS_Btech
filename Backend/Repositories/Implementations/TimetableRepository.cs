@@ -558,6 +558,18 @@ public sealed class TimetableRepository : ITimetableRepository
     {
         await using var c = CreateConnection();
         await WithTimetableLockAsync(c, id, tx => c.ExecuteAsync(Cmd("sp_tt_publish", new { p_timetable_id = id, p_actor_id = actor, p_college_id = college, p_is_super_admin = superAdmin ? 1 : 0 }, tx)));
+        await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+            (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+            SELECT DISTINCT t.college_id,e.faculty_id,'timetable','Timetable published',
+                   CONCAT('A timetable for ',COALESCE(s.subject_name,'your subject'),' has been published.'),
+                   '/faculty-portal/timetable','timetable',t.timetable_id,@Actor
+            FROM timetables t JOIN timetable_entries e ON e.timetable_id=t.timetable_id AND e.status=1
+            LEFT JOIN subjects s ON s.subject_id=e.subject_id
+            WHERE t.timetable_id=@TimetableId AND t.status='PUBLISHED'
+              AND NOT EXISTS (SELECT 1 FROM faculty_module_notifications n
+                              WHERE n.entity_type='timetable' AND n.entity_id=t.timetable_id
+                                AND n.faculty_id=e.faculty_id AND n.created_at >= UTC_TIMESTAMP() - INTERVAL 30 SECOND);",
+            new { TimetableId = id, Actor = actor });
     }
 
     public async Task DeleteDraftAsync(long id, long? actor, long? college, bool superAdmin)

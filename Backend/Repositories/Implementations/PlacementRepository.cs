@@ -37,6 +37,21 @@ public sealed class PlacementRepository : IPlacementRepository
         return data;
     }
 
+    public async Task<T> RunStudentAsync<T>(long userId, long collegeId, bool write,
+        Func<PlacementSession, PlacementActor, PlacementStudent, Task<T>> action, CancellationToken ct)
+    {
+        await using var connection = _tenantConnections.CreateConnection();
+        await connection.OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var session = new PlacementSession(connection, transaction, ct);
+        // Keep the same lock order as staff application creation and selection.
+        if (write) await session.LockCollegeAsync(collegeId);
+        var student = await session.ResolveStudentAsync(userId, collegeId);
+        var data = await action(session, new PlacementActor(userId, collegeId), student);
+        await transaction.CommitAsync(ct);
+        return data;
+    }
+
     public async Task<T> RunFacultyReadAsync<T>(long userId,long? requestedCollegeId,Func<PlacementSession,PlacementActor,Task<T>> action,CancellationToken ct)
     {
         await using var c=_tenantConnections.CreateConnection();
@@ -105,6 +120,90 @@ public sealed class PlacementSession
     public async Task<PlacementStudent> Student(long studentId,long collegeId)
         =>await One<PlacementStudent>("SELECT student_id StudentId,college_id CollegeId,course_id CourseId,branch_id BranchId FROM students WHERE student_id=@studentId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL",new{studentId,collegeId})
         ?? throw new PlacementApiException(400,"Active student not found in this college.");
+    internal async Task<PlacementStudent> ResolveStudentAsync(long userId, long collegeId)
+    {
+        var matches = await Rows<PlacementStudent>("""
+            SELECT s.student_id AS StudentId, s.college_id AS CollegeId,
+                   s.course_id AS CourseId, s.branch_id AS BranchId
+            FROM students s
+            JOIN colleges c ON c.college_id = s.college_id AND c.status = 1 AND c.deleted_at IS NULL
+            JOIN users u ON u.user_id = s.user_id AND u.college_id = s.college_id
+                       AND u.status = 1 AND u.deleted_at IS NULL
+            WHERE s.user_id = @userId AND s.college_id = @collegeId
+              AND s.status = 1 AND s.deleted_at IS NULL
+              AND EXISTS (
+                SELECT 1 FROM user_roles ur JOIN roles r ON r.role_id = ur.role_id
+                WHERE ur.user_id = u.user_id AND ur.status = 1 AND ur.removed_at IS NULL
+                  AND r.role_code = 'STUDENT' AND r.status = 1 AND r.deleted_at IS NULL
+                  AND (r.college_id IS NULL OR r.college_id = @collegeId)
+              )
+            LIMIT 2
+            """, new { userId, collegeId });
+        if (matches.Count != 1)
+            throw new PlacementApiException(403, "Your account must be linked to one active student in this college.");
+        return matches[0];
+    }
+
+    internal Task<List<StudentPlacementDrive>> StudentDrivesAsync(PlacementStudent student, bool alreadyPlaced)
+        => Rows<StudentPlacementDrive>("""
+            WITH drive_options AS (
+                SELECT d.drive_id AS DriveId, co.company_name AS CompanyName, d.job_title AS JobTitle,
+                       d.job_location AS Location, d.drive_start_at AS DriveDate,
+                       CASE WHEN d.currency_code = 'INR'
+                            THEN ROUND(COALESCE(d.ctc_max, d.ctc_min) / 100000.0, 2) END AS PackageLpa,
+                       CASE
+                           WHEN e.eligibility_status IS NULL THEN NULL
+                           WHEN e.eligibility_status = 'ELIGIBLE' AND r.eligibility_rule_id IS NOT NULL
+                            AND (r.course_id IS NULL OR r.course_id = @CourseId)
+                            AND (r.branch_id IS NULL OR r.branch_id = @BranchId)
+                            AND (r.allow_already_placed = 1 OR @alreadyPlaced = 0) THEN 1
+                           ELSE 0
+                       END AS Eligible,
+                       CASE
+                           WHEN d.drive_status = 'REGISTRATION_OPEN'
+                            AND (d.application_open_at IS NULL OR d.application_open_at <= UTC_TIMESTAMP())
+                            AND (d.application_close_at IS NULL OR d.application_close_at >= UTC_TIMESTAMP()) THEN 1
+                           ELSE 0
+                       END AS RegistrationOpen,
+                       EXISTS (
+                           SELECT 1 FROM placement_applications a
+                           WHERE a.drive_id = d.drive_id AND a.student_id = @StudentId
+                       ) AS AlreadyApplied
+                FROM placement_drives d
+                JOIN companies co ON co.company_id = d.company_id AND co.college_id = d.college_id
+                                  AND co.status = 1 AND co.deleted_at IS NULL
+                LEFT JOIN placement_eligibility e ON e.drive_id = d.drive_id AND e.student_id = @StudentId
+                                                 AND e.deleted_at IS NULL
+                LEFT JOIN placement_eligibility_rules r ON r.eligibility_rule_id = e.matched_rule_id
+                                                       AND r.drive_id = d.drive_id
+                                                       AND r.status = 1 AND r.deleted_at IS NULL
+                WHERE d.college_id = @CollegeId AND d.deleted_at IS NULL
+                  AND d.drive_status IN ('PUBLISHED','REGISTRATION_OPEN','REGISTRATION_CLOSED','ONGOING')
+                  AND COALESCE(d.drive_end_at, d.drive_start_at) >= UTC_TIMESTAMP()
+            )
+            SELECT DriveId, CompanyName, JobTitle, Location, DriveDate, PackageLpa, Eligible,
+                   CASE WHEN Eligible = 1 AND RegistrationOpen = 1 AND AlreadyApplied = 0 THEN 1 ELSE 0 END AS CanApply,
+                   CASE WHEN AlreadyApplied = 1 THEN 'Already applied'
+                        WHEN RegistrationOpen = 0 THEN 'Applications closed'
+                        WHEN Eligible IS NULL THEN 'Eligibility pending'
+                        WHEN Eligible = 0 THEN 'Not eligible' END AS ApplyLabel
+            FROM drive_options
+            ORDER BY DriveDate, DriveId
+            """, new { student.CollegeId, student.StudentId, student.CourseId, student.BranchId, alreadyPlaced });
+
+    internal Task<List<StudentPlacementApplication>> StudentApplicationsAsync(PlacementStudent student)
+        => Rows<StudentPlacementApplication>("""
+            SELECT a.application_id AS ApplicationId, d.drive_id AS DriveId,
+                   d.company_id AS CompanyId, co.company_name AS CompanyName, d.job_title AS JobTitle,
+                   a.application_status AS ApplicationStatus, a.applied_at AS AppliedAt
+            FROM placement_applications a
+            JOIN placement_drives d ON d.drive_id = a.drive_id AND d.college_id = @CollegeId
+                                   AND d.deleted_at IS NULL
+            JOIN companies co ON co.company_id = d.company_id AND co.college_id = d.college_id
+            WHERE a.student_id = @StudentId AND a.deleted_at IS NULL
+            ORDER BY a.applied_at DESC, a.application_id DESC
+            """, new { student.StudentId, student.CollegeId });
+
     public async Task ValidateCompanyYear(SavePlacementDriveRequest r,long collegeId)
     {
         if(await Scalar("SELECT COUNT(*) FROM companies WHERE company_id=@CompanyId AND college_id=@collegeId AND status=1 AND deleted_at IS NULL",new{r.CompanyId,collegeId})==0)

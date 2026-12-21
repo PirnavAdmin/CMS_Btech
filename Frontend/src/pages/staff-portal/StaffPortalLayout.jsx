@@ -6,7 +6,6 @@ import { createContext, Fragment, useContext, useEffect, useRef, useState } from
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
 import { BookOpen, BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, Clock3, FileSearch, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
-import pirnavLogo from '../../assets/pirnav.png'
 import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
 import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
@@ -21,6 +20,7 @@ import './staff-portal.css'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 import NavigationIcon from '../../config/NavigationIcon.jsx'
 
+const pirnavLogo = `${import.meta.env.BASE_URL}pirnav.png`
 const StaffCollegeContext = createContext({ collegeName: '', collegeLogo: '' })
 export const useStaffCollegeInfo = () => useContext(StaffCollegeContext)
 const StaffFinanceModeContext = createContext('student')

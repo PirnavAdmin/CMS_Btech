@@ -19,6 +19,7 @@ export default function ViewDialog({
   hideFooter = false,
   showExport = true,
   busy = false,
+  closeOnBackdrop = true,
   className = '',
   bodyRef,
   footerContent,
@@ -72,7 +73,7 @@ export default function ViewDialog({
         if (!busy) onClose?.()
       } : undefined}
       onClick={(event) => {
-        if (!busy && event.target === dialog.current) onClose?.()
+        if (closeOnBackdrop && !busy && event.target === dialog.current) onClose?.()
       }}
     >
       <header className="shared-view-dialog__header">

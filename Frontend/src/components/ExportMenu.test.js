@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createElement } from 'react'
 import { transformWithOxc } from 'vite'
-import { toCsv } from '../utils/exportUtils.js'
-import { yearColumns } from '../utils/exportColumns.js'
+import { readSheet } from 'read-excel-file/node'
+import { exportToXlsx, printResults, toCsv } from '../utils/exportUtils.js'
+import { collegeColumns, yearColumns } from '../utils/exportColumns.js'
 
 // Exercise the actual JSX handlers with isolated hooks and local row data.
 const source = readFileSync(new URL('./ExportMenu.jsx', import.meta.url), 'utf8')
@@ -116,4 +117,64 @@ test('blocked print preview reports an error without success', async () => {
   assert.deepEqual(menu.errors, ['Allow pop-ups to open the print preview.'])
   assert.deepEqual(menu.successes, [])
   assert.equal(menu.prints.length, 0)
+})
+
+test('the Organizations print option gives every exported column room on a landscape page', async t => {
+  const rows = [
+    { name: 'North College of Engineering and Technology', email: 'admissions.office@example.edu', contact: '9876543210' },
+    { name: 'South College', email: 'office@example.edu', contact: '8765432109' },
+  ]
+  const menu = harness({ title: 'Organizations', filename: 'organizations', rows, columns: collegeColumns, printLandscape: true })
+  await menu.pdf.props.onClick()
+
+  const document = { open() {}, write: t.mock.fn(), close() {}, readyState: 'complete' }
+  const preview = { document, addEventListener() {}, focus() {}, print: t.mock.fn() }
+  globalThis.window = { open: () => preview }
+  t.after(() => { delete globalThis.window })
+  printResults(menu.prints[0])
+
+  const html = document.write.mock.calls[0].arguments[0]
+  assert.match(html, /@page\{size:landscape/)
+  assert.match(html, /\.print-table-fixed\{table-layout:fixed\}/)
+  const widths = [...html.matchAll(/<col style="width:(\d+)%">/g)].map(match => Number(match[1]))
+  assert.equal(widths.length, collegeColumns.length)
+  assert.equal(widths.reduce((total, width) => total + width, 0), 100)
+  assert.ok(widths[0] > widths[1] && widths[5] > widths[6])
+  assert.equal([...html.matchAll(/<th scope="col">/g)].length, collegeColumns.length)
+  assert.match(html, /<td>admissions\.office@example\.edu<\/td><td>9876543210<\/td>/)
+  assert.match(html, /<td>South College<\/td>/)
+  assert.equal(preview.print.mock.callCount(), 1)
+})
+
+test('the Organizations Excel export preserves phone numbers as text', async t => {
+  const contacts = ['9876543210', '06300000000', '+91 98765 43210']
+  const rows = contacts.map((contact, index) => ({ name: `College ${index + 1}`, contact, status: 'active' }))
+  const createObjectURL = t.mock.method(URL, 'createObjectURL', () => 'blob:organizations')
+  const link = { click: t.mock.fn(), remove() {} }
+  globalThis.document = { createElement: () => link, body: { append() {} } }
+  globalThis.window = { setTimeout() {} }
+  t.after(() => { delete globalThis.document; delete globalThis.window })
+
+  const menu = harness({
+    title: 'Organizations',
+    filename: 'organizations',
+    rows,
+    columns: collegeColumns,
+    reportType: 'Excel',
+    onDownload: exportToXlsx,
+    includeCsv: true,
+  })
+  assert.deepEqual(menu.labels, ['Export', 'Download Excel Sheet', 'Download CSV', 'Print / Save as PDF'])
+  await menu.buttons[1].props.onClick()
+  assert.equal(link.download, 'organizations.xlsx')
+  assert.equal(link.click.mock.callCount(), 1)
+  const workbook = createObjectURL.mock.calls[0].arguments[0]
+  assert.equal(workbook.type, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  const [headers, ...sheetRows] = await readSheet(workbook, 'Organizations')
+  const phoneColumn = headers.indexOf('Phone')
+  assert.notEqual(phoneColumn, -1)
+  assert.deepEqual(sheetRows.map(row => row[phoneColumn]), contacts)
+  await menu.csv.props.onClick()
+  assert.equal(menu.downloads.length, 1)
+  assert.match(menu.downloads[0].csv, /"9876543210"/)
 })

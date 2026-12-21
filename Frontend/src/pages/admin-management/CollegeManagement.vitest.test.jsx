@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AddCollege, CollegeInstitutionManagement } from './AdminManagement.jsx'
 import { getColleges, searchColleges, getCollegeById, deleteCollege, updateCollege, updateCollegeStatus } from '../../auth/collegeApi'
@@ -49,10 +50,10 @@ test('organization directory omits affiliation and keeps contact fields and five
   expect(within(table).queryByRole('columnheader', { name: 'Affiliation / University' })).toBeNull()
   expect(within(table).queryByText('Engineering University')).toBeNull()
   expect(within(table).getAllByText(/^office\d+@example\.edu$/)).toHaveLength(5)
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Next/ }))
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: 'Filters', exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: 'Inactive', exact: true }))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'inactive' } })
   expect(await screen.findByRole('heading', { name: 'No matching organizations' })).toBeTruthy()
 })
 
@@ -61,10 +62,10 @@ test.each(['light', 'dark'])('compact directory preserves full values and horizo
   const record = college(); record.name = 'A long engineering college name that must remain accessible'; fixture.rows = [record]
   const { container } = mount()
   const table = await screen.findByRole('table', { name: 'Organizations' })
-  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Organization Name', 'Organization Code', 'Location', 'Contact', 'Status', 'Completion', 'Actions'])
+  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Organization Name', 'Organization Code', 'Contact', 'Status', 'Actions'])
   const summary = screen.getByLabelText('Organization summary')
   for (const label of ['Total Organizations', 'Active Organizations', 'Inactive Organizations']) expect(within(summary).getByText(label)).toBeTruthy()
-  expect(container.querySelector('.college-config-context').textContent).toContain('Selected College')
+  expect(within(screen.getByRole('region', { name: 'Organization Directory' })).queryByText(/Selected organization:/i)).toBeNull()
   expect(within(table).getByRole('button', { name: `View details for ${record.name}` }).title).toBe(record.name)
   expect(within(table).getByText(record.email).title).toBe(record.email)
   const actions = container.querySelector('.college-config-row-actions')
@@ -79,15 +80,78 @@ test.each(['light', 'dark'])('compact directory preserves full values and horizo
   document.documentElement.removeAttribute('data-theme')
 })
 
-test('active filters can be cleared while preserving the directory and pagination', async () => {
-  fixture.rows = Array.from({ length: 6 }, (_, index) => college(index + 1)); mount()
+test('organization filters close on outside interaction or Escape and retain the selected status', async () => {
+  const user = userEvent.setup()
+  mount()
+  const table = await screen.findByRole('table', { name: 'Organizations' })
+  const toggle = screen.getByRole('button', { name: 'Filters', exact: true })
+
+  await user.click(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  const search = screen.getByRole('searchbox', { name: 'Search organizations' })
+  const filterPanel = document.getElementById(toggle.getAttribute('aria-controls'))
+  expect(search.compareDocumentPosition(filterPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(filterPanel.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  await user.click(within(table).getByRole('columnheader', { name: 'Organization Name' }))
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+  await user.click(toggle)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'inactive')
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.focusIn(search)
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+  await user.click(toggle)
+  const status = screen.getByRole('combobox', { name: 'Status' })
+  expect(status.value).toBe('inactive')
+  expect(within(toggle).getByLabelText('1 filter applied')).toBeTruthy()
+  status.focus()
+  await user.keyboard('{Escape}')
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(toggle)
+})
+
+test('organization filters stay open when selecting a type from the portaled list', async () => {
+  fixture.rows = Array.from({ length: 8 }, (_, index) => ({ ...college(index + 1), type: `Type ${index + 1}` }))
+  const user = userEvent.setup()
+  mount()
+  await screen.findByRole('table', { name: 'Organizations' })
+  const toggle = screen.getByRole('button', { name: 'Filters', exact: true })
+
+  await user.click(toggle)
+  await user.click(screen.getByRole('button', { name: 'Organization type' }))
+  await user.click(await screen.findByRole('option', { name: 'Type 3' }))
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText('Applied: Type 3')).toBeTruthy()
+  await user.click(document.body)
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+})
+
+test('the Status dropdown filters rows and resets pagination when changed or cleared', async () => {
+  fixture.rows = Array.from({ length: 7 }, (_, index) => college(index + 1))
+  fixture.rows[6].status = 0
+  mount()
   await screen.findByRole('table')
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
   fireEvent.click(screen.getByRole('button', { name: 'Filters', exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: 'Inactive', exact: true }))
+  expect(screen.getByRole('combobox', { name: 'Organization type' })).toBeTruthy()
+  const status = screen.getByRole('combobox', { name: 'Status' })
+  expect(within(status).getAllByRole('option').map(option => option.textContent)).toEqual(['All', 'Active', 'Inactive'])
+  expect(status.value).toBe('')
+  fireEvent.click(screen.getByRole('button', { name: /^Next/ }))
+  expect(screen.queryByRole('combobox', { name: 'Status' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Filters', exact: true }))
+  const statusOnPageTwo = screen.getByRole('combobox', { name: 'Status' })
+  fireEvent.change(statusOnPageTwo, { target: { value: 'active' } })
+  expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(6)
+  expect(screen.queryByRole('button', { name: 'View College G' })).toBeNull()
+  fireEvent.change(statusOnPageTwo, { target: { value: 'inactive' } })
   expect(screen.getByText('Applied: Inactive')).toBeTruthy()
+  expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
+  expect(screen.getByRole('button', { name: 'View College G' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }))
-  expect(screen.getByRole('button', { name: 'All', exact: true }).getAttribute('aria-pressed')).toBe('true')
+  expect(statusOnPageTwo.value).toBe('')
+  expect(document.activeElement).toBe(statusOnPageTwo)
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(6)
   expect(screen.queryByRole('button', { name: 'Clear Filters' })).toBeNull()
 })
@@ -211,18 +275,63 @@ test('final review retains backend values and save errors can be retried', async
   await screen.findByRole('heading', { name: 'Organization Configuration' })
 })
 
-test('Cancel closes the create dialog without replacing the organization directory', async () => {
+test('the create dialog confirms before discarding changes from Cancel, Close, or the backdrop', async () => {
   mount()
   const directory = await screen.findByRole('table', { name: 'Organizations' })
   fireEvent.click(screen.getByRole('button', { name: 'Add Organization' }))
   const modal = screen.getByRole('dialog', { name: 'Create Organization' })
   expect(screen.getByRole('table', { name: 'Organizations' })).toBe(directory)
   expect(document.body.style.overflow).toBe('hidden')
+
+  const fields = [
+    [/^Organization Name/, 'North College'],
+    [/^Organization Code/, 'NC01'],
+    [/^Contact Person/, 'North Admin'],
+    [/^Email/, 'admin@example.test'],
+    [/^Phone Number/, '9876543210'],
+  ]
+  for (const [label, value] of fields) {
+    fireEvent.change(within(modal).getByLabelText(label), { target: { value } })
+  }
+
+  // The native dialog receives clicks on its backdrop.
+  const dismissTargets = [
+    modal,
+    within(modal).getByRole('button', { name: 'Close details' }),
+  ]
+  for (const target of dismissTargets) {
+    fireEvent.click(target)
+    const confirmation = screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+    const keepEditing = within(confirmation).getByRole('button', { name: 'Continue Editing' })
+    expect(document.activeElement).toBe(keepEditing)
+    fireEvent.click(keepEditing)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Create Organization' })).toBe(modal)
+    for (const [label, value] of fields) {
+      expect(within(modal).getByLabelText(label).value).toBe(value)
+    }
+  }
+
   fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }))
+  const confirmation = screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard Changes' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create Organization' })).toBeNull())
   expect(document.body.style.overflow).toBe('')
   expect(screen.getByRole('table', { name: 'Organizations' })).toBe(directory)
   expect(userDirectoryApi.onboardCollege).not.toHaveBeenCalled()
+})
+
+test('the create dialog closes without confirmation when changes are reverted', async () => {
+  mount()
+  await screen.findByRole('table', { name: 'Organizations' })
+  fireEvent.click(screen.getByRole('button', { name: 'Add Organization' }))
+  const modal = screen.getByRole('dialog', { name: 'Create Organization' })
+  const name = within(modal).getByLabelText(/^Organization Name/)
+  fireEvent.change(name, { target: { value: 'North College' } })
+  fireEvent.change(name, { target: { value: '' } })
+  fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Create Organization' })).toBeNull()
 })
 
 

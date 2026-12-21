@@ -146,6 +146,15 @@ input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear {
 @keyframes signed-out-toast { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 640px) { .logout-success { top: 16px; right: 16px; } }
 .form-error { margin: -4px 0 0; padding: 12px 14px; border: 1px solid var(--danger-border); border-radius: 9px; background: #fffbfa; }
+.login-error-backdrop { position: fixed; inset: 0; z-index: 10010; display: grid; place-items: center; padding: 20px; background: rgba(18, 27, 42, .42); backdrop-filter: blur(3px); }
+.login-error-dialog { position: relative; width: min(420px, 100%); padding: 28px 24px 22px; border: 1px solid #ead5d2; border-radius: 16px; background: var(--surface, #fff); color: var(--text-primary, #1b2938); box-shadow: 0 22px 65px rgba(16, 27, 42, .24); text-align: center; animation: signed-out-toast .18s ease-out; }
+.login-error-close { position: absolute; top: 11px; right: 11px; display: grid; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted, #657487); cursor: pointer; }
+.login-error-close:hover { background: #f5efee; color: #a52d27; }
+.login-error-icon { display: grid; width: 48px; height: 48px; place-items: center; margin: 0 auto 12px; border-radius: 50%; background: #fff0ee; color: #bd342b; font-size: 23px; }
+.login-error-dialog h2 { margin: 0; font-size: 1.25rem; }
+.login-error-dialog p { margin: 9px 0 20px; color: var(--text-secondary, #59697b); line-height: 1.5; }
+.login-error-retry { min-width: 132px; min-height: 42px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--brand, #68634b); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.login-error-retry:focus-visible, .login-error-close:focus-visible { outline: 3px solid var(--border, #d7cfb5); outline-offset: 2px; }
 .login-form input[aria-invalid="true"] { border-color: #d92d20; box-shadow: 0 0 0 3px #d92d201a; }
 .sign-in-button:disabled { cursor: wait; opacity: .72; }
 .sign-in-button:focus-visible, .password-toggle:focus-visible, .login-options a:focus-visible, .remember-me input:focus-visible { outline: 3px solid var(--border); outline-offset: 3px; }

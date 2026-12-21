@@ -219,6 +219,20 @@ public sealed class MarksRepository : IMarksRepository
         var result = await multi.ReadSingleAsync<MarksApprovalResultDto>();
         result.ProcessedMarkIds = (await multi.ReadAsync<long>()).ToList();
         result.Errors = (await multi.ReadAsync<BulkMarkErrorDto>()).ToList();
+        if (procedure is "sp_marks_approve" or "sp_marks_submit")
+        {
+            await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+                (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+                SELECT DISTINCT f.college_id,a.faculty_id,'marks','Marks workflow updated',
+                       CONCAT('Marks for ',COALESCE(s.subject_name,'your subject'),' require your attention.'),
+                       '/faculty-portal/marks','marks',@SubjectId,@Actor
+                FROM faculty_subject_allocations a JOIN faculty f ON f.faculty_id=a.faculty_id
+                LEFT JOIN subjects s ON s.subject_id=a.subject_id
+                WHERE a.subject_id=@SubjectId AND (@SectionId IS NULL OR a.section_id=@SectionId)
+                  AND a.status=1 AND f.status=1 AND f.deleted_at IS NULL
+                  AND (@CollegeId IS NULL OR f.college_id=@CollegeId);",
+                new { SubjectId = r.SubjectId, SectionId = r.SectionId, CollegeId = collegeId, Actor = actorId });
+        }
         _logger.LogInformation("Marks workflow committed. Procedure={Procedure}, ActorId={ActorId}, CollegeId={CollegeId}, ExamId={ExamId}, ProcessedCount={ProcessedCount}",
             procedure, actorId, collegeId, r.ExamId, result.ProcessedCount);
         return result;

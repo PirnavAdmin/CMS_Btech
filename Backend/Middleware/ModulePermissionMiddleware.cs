@@ -238,7 +238,8 @@ public sealed class ModulePermissionMiddleware
          or "/api/v1/library/settings");
 
             if (roleCodes.Contains("STUDENT") &&
-                (module == "library" ? !studentLibraryRead : !StudentModules.Contains(module)))
+                (module == "library" ? !studentLibraryRead :
+                    !StudentModules.Contains(module) && !IsStudentPlacementRequest(context.Request.Method, path)))
             {
                 await Deny(context, StatusCodes.Status403Forbidden,
                     "Student accounts may only access student-portal modules.");
@@ -315,6 +316,26 @@ public sealed class ModulePermissionMiddleware
                 new { userId, collegeId, module }, cancellationToken: context.RequestAborted));
             // User settings can narrow the live role ceiling, never elevate it.
             if (userOverride.HasValue && userOverride != 1) granted = 0;
+            if (StaffWorkspace.Applies(roleCodes) && (module is "fees" or "faculty_payroll" ||
+                (module == "faculty_attendance" && path.StartsWith("/api/v1/faculty-attendance/self/", StringComparison.OrdinalIgnoreCase))))
+            {
+                dependency = "staff-workspace/designation";
+                var designation = await StaffWorkspace.DesignationAsync(connection, userId, collegeId,
+                    tenantContext.CollegeId, context.RequestAborted);
+                var rights = await StaffWorkspace.AccessAsync(connection, userId, collegeId, designation,
+                    roleCodes, context.RequestAborted);
+                // The personal payslip tab shares this endpoint with the payroll register.
+                var personalPayslips = path.TrimEnd('/').Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase)
+                    && context.Request.Query["management"] != "true";
+                if (!personalPayslips && StaffWorkspace.Allows(rights, context.Request.Method, path) && (userOverride is null or 1))
+                {
+                    granted = 1;
+                    context.Items[StaffWorkspace.AuthorizedItem] =
+                        new StaffWorkspace.Authorization(module, action, collegeId!.Value, userId);
+                }
+                else if (module == "fees" && (rights?.Fees != true || action != "view"))
+                    granted = 0;
+            }
             _logger.LogWarning(
     "PERMISSION DEBUG: UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Column={Column}, Granted={Granted}, UserOverride={UserOverride}, Roles={Roles}",
     userId,
@@ -353,7 +374,7 @@ public sealed class ModulePermissionMiddleware
                 (path.Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase) ||
                  path.Equals("/api/v1/faculty-payroll/mine", StringComparison.OrdinalIgnoreCase) ||
                  path.Equals("/api/v1/faculty-payroll/my-summary", StringComparison.OrdinalIgnoreCase) ||
-                 System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                 System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/(?:my-payslips/)?\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
                 granted = 1;
             if (granted != 1)
             {
@@ -412,8 +433,19 @@ public sealed class ModulePermissionMiddleware
         (request.Path.Value ?? "").StartsWith("/api/v1/syllabus-documents/", StringComparison.OrdinalIgnoreCase) &&
         string.Equals(request.Query["portal"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsStudentPlacementApplyPath(string path) =>
+        path.ToLowerInvariant().Split('/') is ["", "api", "v1", "student-portal", "placements", "drives", var driveId, "applications"]
+        && long.TryParse(driveId, out var id) && id > 0;
+
+    private static bool IsStudentPlacementRequest(string method, string path) =>
+        (HttpMethods.IsGet(method) && path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase)) ||
+        (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path));
+
     private static string? ResolveModule(string path)
     {
+        if (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
+            IsStudentPlacementApplyPath(path))
+            return "placement";
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
             return "examinations";
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
@@ -544,6 +576,9 @@ public sealed class ModulePermissionMiddleware
 
     private static string ResolveAction(string method, string path)
     {
+        // Self-service applications use the Placement view grant. The service
+        // resolves the authenticated student's own record before saving.
+        if (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path)) return "view";
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
         var assignmentPath = p.Split('/');
@@ -634,6 +669,3 @@ public sealed class ModulePermissionMiddleware
         await context.Response.WriteAsJsonAsync(new { success = false, message, statusCode = status, correlationId = context.TraceIdentifier });
     }
 }
-
-
-

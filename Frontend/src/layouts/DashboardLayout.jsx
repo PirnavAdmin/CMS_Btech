@@ -211,6 +211,19 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false)
   const accountMenuRef = useRef(null)
 
+  useEffect(() => {
+    const closeOnOutsideInteraction = event => {
+      const menu = accountMenuRef.current
+      if (menu?.open && !menu.contains(event.target)) menu.open = false
+    }
+    document.addEventListener('click', closeOnOutsideInteraction, true)
+    document.addEventListener('focusin', closeOnOutsideInteraction, true)
+    return () => {
+      document.removeEventListener('click', closeOnOutsideInteraction, true)
+      document.removeEventListener('focusin', closeOnOutsideInteraction, true)
+    }
+  }, [])
+
   // Change password state
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState(empty)
@@ -418,7 +431,14 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
             <HeaderInstitutionSelectors />
             <HeaderAcademicYear />
           </div>}
-          <HeaderNotifications />
+          <HeaderNotifications
+            platformMode={platformMode}
+            platformUserId={platformMode ? accountAccess?.userId : undefined}
+            showDemoAlerts={platformMode && canView('/demo-requests')}
+            renewalPath={platformMode && canView('/subscriptions')
+              ? canView('/accounts-billing') ? '/accounts-billing' : '/subscriptions'
+              : ''}
+          />
           <ThemeColorPicker />
 
           <details className="account-menu" ref={accountMenuRef}>

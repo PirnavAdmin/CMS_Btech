@@ -258,6 +258,15 @@ internal sealed class LibraryStore
             INSERT INTO library_issues (college_id,book_id,student_id,member_type,faculty_id,profile_id,issued_by,issue_date,due_date,remarks)
             VALUES (@CollegeId,@BookId,@studentId,@memberType,@facultyId,@profileId,@actor,@issueDate,@dueDate,@Remarks); SELECT LAST_INSERT_ID();
             """, new { r.CollegeId, r.BookId, studentId, memberType, facultyId, profileId, actor, issueDate = r.IssueDate.Date, dueDate = r.DueDate.Date, r.Remarks }, tx);
+        if (memberType.Equals("Faculty", StringComparison.OrdinalIgnoreCase) && facultyId.HasValue)
+        {
+            await db.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+                (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+                SELECT @CollegeId,@FacultyId,'library','Library item issued',
+                       CONCAT('A library item has been issued to you until ',DATE_FORMAT(@DueDate,'%Y-%m-%d'),'.'),
+                       '/faculty-portal/library','library_issue',@IssueId,@Actor;",
+                new { CollegeId = r.CollegeId, FacultyId = facultyId.Value, DueDate = r.DueDate.Date, IssueId = id, Actor = actor }, tx);
+        }
         await db.ExecuteAsync("UPDATE library_books SET available_copies=available_copies-1,updated_by=@actor WHERE book_id=@BookId", new { actor, r.BookId }, tx);
         await Audit(db, tx, r.CollegeId, actor, "ISSUE", id, "ISSUED", new { r.CollegeId, r.BookId, memberType, profileId, studentId, facultyId, r.IssueDate, r.DueDate, r.Remarks },
             r.BookId, studentId, id, memberType: memberType, facultyId: facultyId, profileId: profileId);

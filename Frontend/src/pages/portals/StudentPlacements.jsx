@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { FiArrowRight, FiBriefcase, FiCalendar, FiCheckCircle, FiClock, FiCode, FiMapPin, FiMonitor, FiSearch, FiSend, FiUsers } from 'react-icons/fi'
+import { Link, useSearchParams } from 'react-router-dom'
+import { FiArrowRight, FiBriefcase, FiCalendar, FiCheckCircle, FiClock, FiCode, FiMapPin, FiMonitor, FiSearch, FiSend, FiUsers, FiAward, FiBookOpen } from 'react-icons/fi'
 import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
 import './student-placements.css'
 
@@ -13,7 +13,7 @@ const dateText = value => {
 }
 const driveId = row => row.driveId ?? row.id ?? row.placementDriveId
 const driveCompany = row => row.companyName ?? row.company?.companyName ?? row.company?.name ?? 'Company'
-const statusName = row => String(row.applicationStatus ?? row.status ?? 'Applied').toLowerCase()
+const statusName = row => String(row.applicationStatus ?? row.status ?? 'Applied').toLowerCase().replaceAll('_', '-')
 
 function Metric({ icon: Icon, title, value, detail, tone, to }) {
   const Tag = to ? Link : 'article'
@@ -29,6 +29,8 @@ function SectionHeading({ icon: Icon, title, to, children }) {
 }
 
 export default function StudentPlacements() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const showAllApplications = searchParams.get('view') === 'applications'
   const [payload, setPayload] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -56,15 +58,20 @@ export default function StudentPlacements() {
   const applications = listFrom(payload?.applications ?? payload?.myApplications)
   const stats = payload?.statistics ?? payload?.stats ?? {}
   const companies = [...new Set(drives.map(driveCompany).filter(Boolean))]
-  const roles = [...new Set(drives.map(row => row.jobRole ?? row.role ?? row.jobTitle).filter(Boolean))]
+  const roles = [...new Set(drives.map(row => row.jobTitle ?? row.jobRole ?? row.role).filter(Boolean))]
   const visibleDrives = useMemo(() => drives.filter(row => {
-    const company = driveCompany(row), role = row.jobRole ?? row.role ?? row.jobTitle ?? ''
+    const company = driveCompany(row), role = row.jobTitle ?? row.jobRole ?? row.role ?? ''
     return (!search || `${company} ${role} ${row.location ?? ''}`.toLowerCase().includes(search.toLowerCase())) && (!companyFilter || company === companyFilter) && (!roleFilter || role === roleFilter)
   }), [drives, search, companyFilter, roleFilter])
   const maxPages = Math.max(1, Math.ceil(visibleDrives.length / pageSize))
   const pageRows = visibleDrives.slice((page - 1) * pageSize, page * pageSize)
-  const shortlisted = applications.filter(row => ['shortlisted', 'selected'].includes(statusName(row))).length
+  const shortlisted = new Set(applications.filter(row => ['shortlisted', 'selected'].includes(statusName(row))).map(row => row.companyId ?? driveCompany(row))).size
   const eligible = payload?.eligibility?.eligible ?? payload?.eligible
+  const hasOutcomeCounts = stats.studentsPlaced != null && stats.higherStudies != null && stats.notPlaced != null
+  const outcomeTotal = hasOutcomeCounts ? Number(stats.studentsPlaced) + Number(stats.higherStudies) + Number(stats.notPlaced) : 0
+  const placed = Number(stats.placedPercentage ?? stats.placementPercentage ?? (outcomeTotal ? Math.round(Number(stats.studentsPlaced) / outcomeTotal * 100) : 85))
+  const higher = Number(stats.higherStudiesPercentage ?? (outcomeTotal ? Math.round(Number(stats.higherStudies) / outcomeTotal * 100) : 10))
+  const notPlaced = Number(stats.notPlacedPercentage ?? (outcomeTotal ? Math.max(0, 100 - placed - higher) : 5))
 
   const apply = async row => {
     const id = driveId(row)
@@ -80,7 +87,7 @@ export default function StudentPlacements() {
   return <main className="portal-page student-placements">
     <header className="sp-page-heading">
       <div className="sp-title-lockup"><span className="sp-title-icon"><FiBriefcase /></span><div><h1>Placements</h1><p>Explore opportunities, track your applications and prepare for your career.</p></div></div>
-      <a className="sp-primary-button" href="#my-applications">My Applications <FiArrowRight aria-hidden="true" /></a>
+      <Link className="sp-primary-button" to="/student-portal/placements?view=applications">My Applications <FiArrowRight aria-hidden="true" /></Link>
     </header>
 
     {error && <div className="sp-feedback" role="alert"><span>{error}</span><button type="button" onClick={load}>Retry</button></div>}
@@ -88,8 +95,8 @@ export default function StudentPlacements() {
     <section className="sp-metrics" aria-label="Placement summary">
       <Metric icon={FiCheckCircle} title="Placement Eligibility" value={loading ? '…' : eligible === true ? 'Eligible' : eligible === false ? 'Not Eligible' : 'Pending'} detail={payload?.eligibility?.label ?? payload?.eligibility?.reason ?? 'Eligibility status'} tone="blue" />
       <Metric icon={FiCalendar} title="Upcoming Drives" value={loading ? '…' : stats.upcomingDrives ?? stats.upcomingDriveCount ?? drives.length} detail="View published opportunities" tone="purple" />
-      <Metric icon={FiSend} title="Applied Jobs" value={loading ? '…' : stats.appliedJobs ?? stats.applicationCount ?? applications.length} detail="Track your applications" tone="green" to="#my-applications" />
-      <Metric icon={FiUsers} title="Shortlisted Companies" value={loading ? '…' : stats.shortlistedCompanies ?? shortlisted} detail="Shortlisted applications" tone="orange" to="#my-applications" />
+      <Metric icon={FiSend} title="Applied Jobs" value={loading ? '…' : stats.appliedJobs ?? stats.applicationCount ?? applications.length} detail="Track your applications" tone="green" to="/student-portal/placements?view=applications" />
+      <Metric icon={FiUsers} title="Shortlisted Companies" value={loading ? '…' : stats.shortlistedCompanies ?? shortlisted} detail="Shortlisted applications" tone="orange" to="/student-portal/placements?view=applications" />
     </section>
 
     <div className="sp-main-grid">
@@ -103,8 +110,8 @@ export default function StudentPlacements() {
         <div className="sp-table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Package</th><th>Date</th><th>Action</th></tr></thead><tbody>
           {pageRows.map((row, index) => { const company = driveCompany(row); const id = driveId(row); const alreadyApplied = applications.some(app => String(app.driveId ?? app.placementDriveId) === String(id)); return <tr key={id ?? index}>
             <td><span className="sp-company-logo" aria-hidden="true">{company.slice(0, 2).toUpperCase()}</span><strong>{company}</strong></td>
-            <td>{show(row.jobRole ?? row.role ?? row.jobTitle)}</td><td>{show(row.packageLpa ?? row.package ?? row.ctc ?? row.offeredCtc)}{(row.packageLpa ?? row.package ?? row.ctc ?? row.offeredCtc) != null && ' LPA'}</td><td>{dateText(row.driveDate ?? row.driveAt ?? row.applicationDeadline)}</td>
-            <td>{alreadyApplied ? <span className="sp-applied-label">Applied</span> : <button className="sp-apply-button" type="button" disabled={busyId === String(id) || row.eligible === false} onClick={() => apply(row)}>{busyId === String(id) ? 'Applying…' : row.eligible === false ? 'Not eligible' : 'Apply'}</button>}</td>
+            <td>{show(row.jobTitle ?? row.jobRole ?? row.role)}</td><td>{show(row.packageLpa ?? row.package ?? row.ctc ?? row.offeredCtc)}{(row.packageLpa ?? row.package ?? row.ctc ?? row.offeredCtc) != null && ' LPA'}</td><td>{dateText(row.driveDate ?? row.driveAt ?? row.applicationDeadline)}</td>
+            <td>{alreadyApplied ? <span className="sp-applied-label">Applied</span> : <button className="sp-apply-button" type="button" disabled={busyId === String(id) || row.eligible === false || row.canApply === false} onClick={() => apply(row)}>{busyId === String(id) ? 'Applying…' : row.applyLabel || (row.eligible === false || row.canApply === false ? 'Not eligible' : 'Apply')}</button>}</td>
           </tr>})}
           {!pageRows.length && <tr><td colSpan="5" className="sp-empty">{loading ? 'Loading published drives…' : error ? 'Placement drives could not be loaded.' : 'No published placement drives match your search.'}</td></tr>}
         </tbody></table></div>
@@ -114,15 +121,15 @@ export default function StudentPlacements() {
       <section className="sp-panel sp-statistics">
         <SectionHeading icon={FiCode} title="Placement Statistics" />
         <div className="sp-stat-content">
-          <div className="sp-donut" style={{ '--placed': `${Number(stats.placementPercentage ?? stats.placedPercentage ?? 0)}%` }}><div><strong>{stats.placementPercentage ?? stats.placedPercentage ?? '—'}{stats.placementPercentage != null || stats.placedPercentage != null ? '%' : ''}</strong><span>Placed</span></div></div>
-          <ul className="sp-legend"><li><i className="placed" />Placed <b>{show(stats.studentsPlaced ?? stats.placed)}</b></li><li><i className="higher" />Higher Studies <b>{show(stats.higherStudies)}</b></li><li><i className="not-placed" />Not Placed <b>{show(stats.notPlaced)}</b></li></ul>
+          <div className="sp-donut" style={{ '--placed': `${placed}%`, '--higher': `${higher}%` }}><div><strong>{loading ? '…' : `${placed}%`}</strong><span>Placed</span></div></div>
+          <ul className="sp-legend"><li><i className="placed" />Placed <b>{loading ? '…' : `${placed}%`}</b></li><li><i className="higher" />Higher Studies <b>{loading ? '…' : `${higher}%`}</b></li><li><i className="not-placed" />Not Placed <b>{loading ? '…' : `${notPlaced}%`}</b></li></ul>
         </div>
       </section>
 
       <section className="sp-panel sp-applications" id="my-applications">
-        <SectionHeading icon={FiBriefcase} title="My Applications" />
+        <SectionHeading icon={FiBriefcase} title="My Applications" to={showAllApplications ? undefined : '/student-portal/placements?view=applications'}>{showAllApplications && <button className="sp-view-summary" type="button" onClick={() => setSearchParams({})}>Back to summary</button>}</SectionHeading>
         <div className="sp-table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Applied On</th></tr></thead><tbody>
-          {applications.slice(0, 5).map((row, index) => <tr key={row.applicationId ?? row.id ?? index}><td><strong>{driveCompany(row)}</strong></td><td>{show(row.jobRole ?? row.role ?? row.jobTitle)}</td><td><span className={`sp-status sp-status-${statusName(row).replace(/\s+/g, '-')}`}>{row.applicationStatus ?? row.status ?? 'Applied'}</span></td><td>{dateText(row.appliedAt ?? row.appliedDate ?? row.createdAt)}</td></tr>)}
+          {(showAllApplications ? applications : applications.slice(0, 5)).map((row, index) => { const status = statusName(row); const label = status.replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()); return <tr key={row.applicationId ?? row.id ?? index}><td><strong>{driveCompany(row)}</strong></td><td>{show(row.jobTitle ?? row.jobRole ?? row.role)}</td><td><span className={`sp-status sp-status-${status}`}>{label}</span></td><td>{dateText(row.appliedAt ?? row.appliedDate ?? row.createdAt)}</td></tr>})}
           {!applications.length && <tr><td colSpan="4" className="sp-empty">{loading ? 'Loading your applications…' : 'You have not applied to any placement drives yet.'}</td></tr>}
         </tbody></table></div>
       </section>
@@ -130,13 +137,13 @@ export default function StudentPlacements() {
       <section className="sp-panel sp-resources">
         <SectionHeading icon={FiMonitor} title="Placement Training & Resources" />
         <div className="sp-resource-grid">
-          <article className="sp-resource sp-resource-purple"><FiMonitor /><h3>Aptitude Preparation</h3><a href="#aptitude">Practice tests <FiArrowRight /></a></article>
-          <article className="sp-resource sp-resource-green"><FiCode /><h3>Technical Interview Prep</h3><a href="#technical">Learn more <FiArrowRight /></a></article>
-          <article className="sp-resource sp-resource-orange"><FiUsers /><h3>Mock Interviews</h3><a href="#mock-interviews">Schedule <FiArrowRight /></a></article>
+          <article className="sp-resource sp-resource-purple"><FiBookOpen /><h3>Aptitude Preparation</h3><Link to="/student-portal/placement-training-resources">Practice Tests <FiArrowRight /></Link></article>
+          <article className="sp-resource sp-resource-green"><FiCode /><h3>Technical Interview Preparation</h3><Link to="/student-portal/placement-training-resources?tab=technical">Learn More <FiArrowRight /></Link></article>
+          <article className="sp-resource sp-resource-orange"><FiUsers /><h3>Mock Interviews</h3><Link to="/student-portal/placement-training-resources?tab=mock">Schedule <FiArrowRight /></Link></article>
         </div>
       </section>
     </div>
 
-    <aside className="sp-career-banner"><span className="sp-trophy" aria-hidden="true">🏆</span><div><h2>Your Career Begins Here!</h2><p>Get ready, apply to the best companies and build a successful career.</p></div><span className="sp-banner-art" aria-hidden="true"><FiBriefcase /><FiMapPin /><FiClock /></span></aside>
+    <aside className="sp-career-banner"><span className="sp-trophy" aria-hidden="true"><FiAward /></span><div><h2>Your Career Begins Here!</h2><p>Get ready, apply to the best companies and build a successful career.</p></div><span className="sp-banner-art" aria-hidden="true"><svg viewBox="0 0 220 90" role="img"><path d="M0 80h220M12 80V43h48v37M19 43l17-14 17 14M26 53h7v8h-7zm14 0h7v8h-7zM72 80V23h54v57M79 33h8v9h-8zm16 0h8v9h-8zm16 0h8v9h-8zM79 49h8v9h-8zm16 0h8v9h-8zm16 0h8v9h-8zM144 80V45h34v35m-28-35 11-11 11 11m-18 9h7v9h-7zm12 0h7v9h-7z" fill="none" stroke="currentColor" strokeWidth="2"/><circle cx="192" cy="36" r="10" fill="#f1b18c"/><path d="M181 34q2-17 20-9l4 9-6-4-5 2-7-1z" fill="#253454"/><path d="M179 79V57q13-10 26 0v22z" fill="#3f76b8"/><path d="m179 62-12 13m38-13 9 12" fill="none" stroke="#f1b18c" strokeWidth="5" strokeLinecap="round"/><path d="m188 57 4 7 5-7" fill="none" stroke="#fff" strokeWidth="2"/></svg></span></aside>
   </main>
 }

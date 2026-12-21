@@ -1,4 +1,4 @@
-.student-placements { --sp-blue: #0757d5; --sp-navy: #101a42; --sp-line: #dce5f3; --sp-muted: #62718d; color: var(--sp-navy); }
+.student-placements { --sp-blue: #0757d5; --sp-navy: #101a42; --sp-line: #dce5f3; --sp-muted: #62718d; box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; color: var(--sp-navy); }
 .sp-page-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0 0 20px; }
 .sp-title-lockup { display:flex; align-items:center; gap:12px; min-width:0; }
 .sp-title-icon { display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:#e8f1ff; color:var(--sp-blue); font-size:23px; flex:none; }
@@ -40,6 +40,15 @@
 .sp-career-banner { position:relative; display:flex; align-items:center; gap:14px; min-height:76px; margin-top:14px; padding:14px 18px; overflow:hidden; border:1px solid #d7e6ff; border-radius:13px; background:linear-gradient(105deg,#e9f2ff,#dceaff 65%,#cbdff8); }.sp-trophy { display:grid; place-items:center; width:42px; height:42px; flex:none; border-radius:50%; background:#fff8e8; font-size:25px; }.sp-career-banner h2 { margin:0; font-size:17px; color:var(--sp-navy); }.sp-career-banner p { margin:4px 0 0; color:#425474; font-size:12px; }.sp-banner-art { display:flex; align-items:flex-end; gap:12px; margin-left:auto; padding:0 18px; color:#4d84c8; font-size:30px; opacity:.55; }
 @media (max-width: 1000px) { .sp-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }.sp-main-grid { grid-template-columns:minmax(0,1fr); }.sp-applications,.sp-resources { grid-column:1; } }
 @media (max-width: 620px) { .sp-page-heading { align-items:flex-start; flex-direction:column; }.sp-primary-button { align-self:stretch; }.sp-metrics { gap:8px; }.sp-metric { min-height:80px; padding:10px; gap:8px; }.sp-metric-icon { width:34px; height:34px; font-size:17px; }.sp-metric-copy small { font-size:10px; }.sp-metric-copy strong { font-size:18px; }.sp-metric-copy span { font-size:10px; }.sp-filters { grid-template-columns:1fr 1fr; }.sp-search { grid-column:1/-1; }.sp-stat-content { gap:12px; }.sp-donut { width:115px; }.sp-resource-grid { grid-template-columns:1fr; }.sp-resource { min-height:85px; }.sp-table-footer { align-items:flex-start; flex-direction:column; }.sp-banner-art { display:none; } }
+
+@media (max-width: 380px) {
+  .student-placements .sp-metrics { grid-template-columns: minmax(0, 1fr); }
+  .student-placements .sp-stat-content { justify-content: flex-start; gap: 10px; }
+  .student-placements .sp-donut { width: 96px; }
+  .student-placements .sp-legend { min-width: 0; flex: 1; gap: 8px; }
+  .student-placements .sp-section-heading { align-items: flex-start; }
+  .student-placements .sp-section-heading h2 { font-size: 14px; }
+}
 
 /* Keep the desktop dashboard density close to the supplied reference. */
 @media (min-width: 1001px) {
@@ -85,3 +94,12 @@
   #root .portal-shell--student .student-placements .sp-career-banner h2 { font-size: 14px; }
   #root .portal-shell--student .student-placements .sp-career-banner p { font-size: 10px; }
 }
+.sp-drives .sp-table-wrap table { min-width: 500px; }
+.sp-applications .sp-table-wrap table { min-width: 430px; }
+.sp-banner-art svg { display: block; width: min(220px, 28vw); height: 76px; }
+.sp-donut { background: conic-gradient(var(--sp-blue) 0 var(--placed), #19b879 var(--placed) calc(var(--placed) + var(--higher)), #dce3ee calc(var(--placed) + var(--higher)) 100%); }
+.sp-view-summary { border: 0; padding: 0; background: transparent; color: var(--sp-blue); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.sp-primary-button:hover, .sp-apply-button:hover:not(:disabled) { background: #0649b4; border-color: #0649b4; }
+.sp-metric:focus-visible, .sp-primary-button:focus-visible, .sp-resource a:focus-visible, .sp-view-summary:focus-visible { outline: 3px solid #8bb8ff; outline-offset: 2px; }
+.sp-status-interview-scheduled, .sp-status-in-progress { color: #a75c00; background: #fff0d9; }
+.sp-status-under-review { color: #405b9a; background: #e8efff; }

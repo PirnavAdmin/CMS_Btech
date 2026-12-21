@@ -61,11 +61,13 @@ function PlacementContent({ academic }) {
   const [pageSize, setPageSize] = useState(10)
   const [dialog, setDialog] = useState(null)
   const [notice, setNotice] = useState('')
+  const [selectedAppIds, setSelectedAppIds] = useState([])
   const canCreate = canAction(route, 'create')
   const canEdit = canAction(route, 'edit')
   const canDelete = canAction(route, 'delete')
   const ready = key => !state.loading && !state.waitingForContext && !state.error && !data.resourceErrors?.[key]
   const branches = academic.branches || []
+  const branchOptions = formatBranchOptions(branches, academic.courses)
   const branchName = id => branches.find(row => String(row.branchId || row.id) === String(id))?.branchName || branches.find(row => String(row.branchId || row.id) === String(id))?.name || (id ? `Branch ${id}` : '')
   const rows = data[tab].map(row => ({
     ...row,
@@ -161,6 +163,24 @@ function PlacementContent({ academic }) {
     driveStartAt: placementDateLabel(row.driveStartAt), scheduledAt: placementDateLabel(row.scheduledAt),
     offerDate: placementDateLabel(row.offerDate), joiningDate: placementDateLabel(row.joiningDate),
   }))
+  const shortlistableIds = tab === 'applications' && canEdit
+    ? visible.filter(row => ['APPLIED', 'UNDER_REVIEW'].includes(status(row.applicationStatus))).map(row => String(row.id))
+    : []
+  const toggleAppId = id => setSelectedAppIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
+  const bulkShortlist = async () => {
+    const targets = data.applications.filter(row => selectedAppIds.includes(String(row.id)) && ['APPLIED', 'UNDER_REVIEW'].includes(status(row.applicationStatus)))
+    if (!targets.length) return
+    await run(async () => {
+      for (const app of targets) {
+        const currentStatus = status(app.applicationStatus)
+        if (currentStatus === 'APPLIED') {
+          await api.call(`placements/applications/${app.id}/status`, { method: 'PATCH', query: { collegeId: scope.collegeId }, body: { status: 'UNDER_REVIEW', reason: null } })
+        }
+        await api.call(`placements/applications/${app.id}/status`, { method: 'PATCH', query: { collegeId: scope.collegeId }, body: { status: 'SHORTLISTED', reason: null } })
+      }
+      setSelectedAppIds([])
+    }, `Shortlisted ${targets.length} application(s).`)
+  }
   const [, viewTitle, ViewIcon] = tabs.find(([key]) => key === tab)
   return <DashboardLayout>
     <div className="campus-service campus-service--placement placement-workspace">
@@ -226,22 +246,22 @@ function PlacementContent({ academic }) {
           filters={tab === 'companies' ? null : <>
             <FilterSelect name="Company" value={filters.companyId} options={data.companies.map(row => ({ value: row.id, label: row.name }))} onChange={value => changeFilter('companyId', value)} />
             {tab === 'applications' && <FilterSelect name="Drive" value={filters.driveId} options={data.drives.map(row => ({ value: row.id, label: row.title }))} onChange={value => changeFilter('driveId', value)} />}
-            {['drives', 'applications'].includes(tab) && <FilterSelect name="Branch" value={filters.branchId} options={branches.map(row => ({ value: String(row.branchId || row.id), label: row.branchName || row.name }))} onChange={value => changeFilter('branchId', value)} />}
+            {['drives', 'applications'].includes(tab) && <FilterSelect name="Branch" value={filters.branchId} options={branchOptions} onChange={value => changeFilter('branchId', value)} />}
             {['drives', 'interviews'].includes(tab) && <label>Date<input type="date" value={filters.date} onChange={event => changeFilter('date', event.target.value)} /></label>}
             {tab === 'applications' && <FilterSelect name="Eligibility" value={filters.eligibility} options={['ELIGIBLE', 'NOT_ELIGIBLE', 'PENDING']} onChange={value => changeFilter('eligibility', value)} />}
             {tab === 'interviews' && <FilterSelect name="Round" value={filters.round} options={[...new Set(rows.map(row => row.roundName).filter(Boolean))]} onChange={value => changeFilter('round', value)} />}
             {tab === 'offers' && <FilterSelect name="Batch" value={filters.batch} options={[...new Set(rows.map(row => row.batch).filter(value => value != null && String(value).trim() !== '').map(String))]} onChange={value => changeFilter('batch', value)} />}
             <FilterSelect name={tab === 'offers' ? 'Offer Status' : 'Status'} value={filters.status} options={[...new Set([...(({
-              drives: ['Draft', 'Registration Open', 'Registration Closed', 'Ongoing', 'Completed', 'Cancelled'],
+              drives: ['Draft', 'Published', 'Registration Open', 'Registration Closed', 'Ongoing', 'Completed', 'Cancelled'],
               applications: ['Applied', 'Under Review', 'Shortlisted', 'Interview Scheduled', 'In Progress', 'On Hold', 'Selected', 'Rejected', 'Withdrawn'],
               interviews: ['Scheduled', 'Completed', 'Cancelled', 'No Show'],
               offers: ['NOT_ISSUED', 'ISSUED', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'REVOKED'],
             })[tab] || []), ...rows.map(row => tab === 'offers' ? row.offerStatus : row.status).filter(Boolean)])]} onChange={value => changeFilter('status', value)} />
             {tab === 'offers' && <FilterSelect name="Placement Status" value={filters.placementStatus} options={[...new Set(['Selected', 'Joined', 'On Hold', 'Rejected', ...rows.map(row => row.placementStatus).filter(Boolean)])]} onChange={value => changeFilter('placementStatus', value)} />}
           </>}
-          actions={canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={viewTitle} filename={`placements-${tab}`} />} />
+          actions={<>{tab === 'applications' && canEdit && selectedAppIds.length > 0 && <button type="button" className="placement-primary" disabled={state.saving} onClick={bulkShortlist}><FiCheck aria-hidden="true" /> Shortlist Selected ({selectedAppIds.length})</button>}{canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={viewTitle} filename={`placements-${tab}`} />}</>} />
         {ready(tab) && visible.length > 0 && <div className="placement-table-scroll campus-service-scroll" role="region" aria-label={`${viewTitle} table`} tabIndex={0}><table className="placement-table campus-service-table">
-          <thead><tr>{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
+          <thead><tr>{tab === 'applications' && canEdit && <th scope="col"><input type="checkbox" aria-label="Select all shortlistable applications" checked={shortlistableIds.length > 0 && shortlistableIds.every(id => selectedAppIds.includes(id))} onChange={() => setSelectedAppIds(current => shortlistableIds.every(id => current.includes(id)) ? current.filter(id => !shortlistableIds.includes(id)) : [...new Set([...current, ...shortlistableIds])])} /></th>}{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
           <tbody>{ready(tab) && visible.map(row => {
             const activeRulesCount = tab === 'drives' ? data.rules.filter(rule => String(rule.driveId) === String(row.id) && rule.status !== 0 && rule.status !== false).length : 0
             const driveReadyNote = tab === 'drives'
@@ -250,7 +270,9 @@ function PlacementContent({ academic }) {
                 : status(row.driveStatus) === 'PUBLISHED' ? 'Open registration next' : ''
               : ''
             const rowActions = actionsFor(row)
+            const canBulkShortlist = tab === 'applications' && canEdit && ['APPLIED', 'UNDER_REVIEW'].includes(status(row.applicationStatus))
             return <tr key={row.id}>
+            {tab === 'applications' && canEdit && <td>{canBulkShortlist ? <input type="checkbox" aria-label={`Select ${row.studentName || row.id}`} checked={selectedAppIds.includes(String(row.id))} onChange={() => toggleAppId(String(row.id))} /> : null}</td>}
             {headings[tab].map(([key]) => <td key={key}>{
               key === 'title' ? <><strong>{row.title}</strong>{row.role && row.role !== row.title && <small>{row.role}</small>}</>
               : ['name', 'studentName'].includes(key) ? <strong>{clean(row[key])}</strong>
@@ -299,6 +321,25 @@ function PlacementContent({ academic }) {
       {dialog?.mode === 'action' && <PlacementAction dialog={dialog} data={data} scope={scope} run={run} allowed={dialog.operation === 'delete' ? canDelete : canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
     </div>
   </DashboardLayout>
+}
+
+function formatBranchOptions(branches = [], courses = []) {
+  const counts = branches.reduce((acc, row) => {
+    const key = String(row.branchName || row.name || '').trim().toLowerCase()
+    if (key) acc[key] = (acc[key] || 0) + 1
+    return acc
+  }, {})
+  return branches.map(row => {
+    const name = String(row.branchName || row.name || '').trim()
+    const key = name.toLowerCase()
+    let labelText = name
+    if (key && counts[key] > 1 && row.courseId) {
+      const course = courses.find(c => String(c.courseId || c.id) === String(row.courseId))
+      const tag = course?.courseCode || course?.courseName || course?.name
+      if (tag) labelText = `${name} (${tag})`
+    }
+    return { value: String(row.branchId || row.id), label: labelText }
+  })
 }
 
 function FilterSelect({ name, value, options, onChange }) {
@@ -592,7 +633,7 @@ function EligibilityRules({ drive, data, academic, scope, run, canCreate, canEdi
       {editing && <form id="placement-rule-form" className="placement-form" onSubmit={save}><fieldset disabled={busy || pending}>
         {field('ruleName', 'Rule Name *', { required: true, maxLength: 150 })}
         <Choice name="courseId" title="Eligible Course" form={editing} setForm={setForm} options={(academic.courses || []).map(row => ({ value: String(row.courseId || row.id), label: row.courseName || row.name }))} />
-        <Choice name="branchId" title="Eligible Branch" form={editing} setForm={setForm} options={(academic.branches || []).filter(row => !editing.courseId || String(row.courseId) === String(editing.courseId)).map(row => ({ value: String(row.branchId || row.id), label: row.branchName || row.name }))} />
+        <Choice name="branchId" title="Eligible Branch" form={editing} setForm={setForm} options={formatBranchOptions((academic.branches || []).filter(row => !editing.courseId || String(row.courseId) === String(editing.courseId)), academic.courses)} />
         {field('graduationYear', 'Passing Year', { type: 'number', min: 1900, max: 9999, step: 1 })}
         {field('minCgpa', 'Minimum CGPA', { type: 'number', min: 0, max: 10, step: '.01' })}{field('minPercentage', 'Minimum Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}
         {field('minTenthPercentage', 'Minimum Class 10 Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}{field('minTwelfthPercentage', 'Minimum Class 12 Percentage', { type: 'number', min: 0, max: 100, step: '.01' })}

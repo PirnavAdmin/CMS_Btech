@@ -34,6 +34,7 @@ export default function SearchableSelect({
   placeholder = 'Select an option',
   searchPlaceholder = 'Search...',
   hideSearch = true,
+  closeOnScroll = false,
   minMenuWidth = 0,
   disabled = false,
   loading = false,
@@ -90,20 +91,22 @@ export default function SearchableSelect({
       }, window.innerHeight, menuPlacement, minMenuWidth))
     }
     const onScroll = event => {
-      if (!menuRef.current?.contains(event.target)) position()
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
+      if (closeOnScroll) setOpen(false)
+      else position()
     }
     position()
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', position)
     window.visualViewport?.addEventListener('resize', position)
-    window.visualViewport?.addEventListener('scroll', position)
+    window.visualViewport?.addEventListener('scroll', onScroll)
     return () => {
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', position)
       window.visualViewport?.removeEventListener('resize', position)
-      window.visualViewport?.removeEventListener('scroll', position)
+      window.visualViewport?.removeEventListener('scroll', onScroll)
     }
-  }, [open, options, query, loading, menuPlacement, minMenuWidth])
+  }, [open, options, query, loading, menuPlacement, minMenuWidth, closeOnScroll])
 
   useEffect(() => {
     if (!open) return undefined

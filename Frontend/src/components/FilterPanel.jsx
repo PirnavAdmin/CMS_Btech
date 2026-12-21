@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useId, useState } from 'react'
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react'
 import { FiChevronDown, FiFilter, FiRotateCcw } from 'react-icons/fi'
 import './FilterPanel.css'
 
@@ -17,10 +17,39 @@ export default function FilterPanel({
   actions = null,
   leadingActions = null,
   renderActions,
-  hideClear = false
+  hideClear = false,
+  dismissOnOutside = false
 }) {
   const [open, setOpen] = useState(false)
+  const panelRef = useRef(null)
+  const contentRef = useRef(null)
+  const toggleRef = useRef(null)
   const contentId = useId()
+
+  useEffect(() => {
+    if (!open || !dismissOnOutside) return
+
+    const panel = panelRef.current
+    const document = panel.ownerDocument
+    const dismiss = ({ target }) => {
+      if (toggleRef.current?.contains(target) || contentRef.current?.contains(target)) return
+
+      // A select inside the panel can render its menu in a portal.
+      const openSelects = panel.querySelectorAll('[aria-haspopup="listbox"][aria-expanded="true"][aria-controls]')
+      const insideSelect = Array.from(openSelects).some(select =>
+        document.getElementById(select.getAttribute('aria-controls'))?.contains(target),
+      )
+      if (!insideSelect) setOpen(false)
+    }
+
+    document.addEventListener('click', dismiss, true)
+    document.addEventListener('focusin', dismiss, true)
+    return () => {
+      document.removeEventListener('click', dismiss, true)
+      document.removeEventListener('focusin', dismiss, true)
+    }
+  }, [open, dismissOnOutside])
+
   const explicitSlots = search !== undefined || filters !== undefined
   const nodes = Children.toArray(children)
   const primary = nodes[0]
@@ -40,13 +69,14 @@ export default function FilterPanel({
   const hasFilterFields = filterNodes.length > 0
   const filterToggle = hasFilterFields && (
     <button
+      ref={toggleRef}
       type="button"
       className={`filter-disclosure__toggle ${toggleClassName}`.trim()}
       onClick={() => setOpen((value) => !value)}
       aria-expanded={open}
       aria-controls={contentId}
     >
-      <FiFilter /> Filters{Number.isFinite(activeCount) ? activeCount > 0 && <span className="filter-disclosure__count" aria-label={`${activeCount} filters applied`}>{activeCount}</span> : active && <i aria-label="Filters applied" />}
+      <FiFilter /> Filters{Number.isFinite(activeCount) ? activeCount > 0 && <span className="filter-disclosure__count" aria-label={`${activeCount} ${activeCount === 1 ? 'filter' : 'filters'} applied`}>{activeCount}</span> : active && <i aria-label="Filters applied" />}
       <FiChevronDown className="filter-disclosure__chevron" />
     </button>
   )
@@ -55,7 +85,14 @@ export default function FilterPanel({
   )
 
   return (
-    <section className={`filter-disclosure ${open ? 'open' : ''} ${className}`}>
+    <section ref={panelRef} className={`filter-disclosure ${open ? 'open' : ''} ${className}`} onKeyDown={event => {
+      if (!dismissOnOutside || !open || event.key !== 'Escape' || event.defaultPrevented) return
+      if (panelRef.current.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+      toggleRef.current?.focus()
+    }}>
       <div className="filter-disclosure__bar">
         {heading}
         <div className="filter-disclosure__search">{searchNode}</div>
@@ -65,7 +102,7 @@ export default function FilterPanel({
         {!renderActions && clearButton}
       </div>
       {open && hasFilterFields && (
-        <div className="filter-disclosure__content" id={contentId}>
+        <div ref={contentRef} className="filter-disclosure__content" id={contentId}>
           <div className="filter-disclosure__content-inner">
             {filterNodes}
             {!explicitSlots && !hideClear && onClear && active && (

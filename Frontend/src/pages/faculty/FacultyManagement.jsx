@@ -2940,6 +2940,26 @@ function FacultyManagementWorkspace({ staffType = null }) {
       clear()
       back(targetCat)
     } catch (error) {
+      // Faculty creation and the optional extended profile are separate API
+      // writes. If the second write fails, refresh the real faculty record so
+      // an already-saved staff member is visible in the directory while the
+      // form remains open for a safe retry.
+      const partialId = pendingFaculty.current?.id
+      if (partialId) {
+        const partial = await facultyService.getById(partialId).catch(() => null)
+        if (partial) {
+          const partialCategory = data.employeeCategory || employeeCategoryOf(partial) || 'Teaching'
+          const partialRecord = normalize({
+            ...mergeFacultyData(partial, facultyData),
+            id: String(partialId),
+            facultyId: String(partialId),
+            employeeCategory: partialCategory,
+          })
+          setFaculty(rows => rows.some(row => String(row.id) === String(partialId))
+            ? rows.map(row => String(row.id) === String(partialId) ? { ...row, ...partialRecord } : row)
+            : [partialRecord, ...rows])
+        }
+      }
       setLoadError(pageDependency12.facultySaveErrorMessage(error))
       // Retain entered fields and photo while retrying the saved employee ID.
     } finally { saveLock.current = false; setSaving(false) }

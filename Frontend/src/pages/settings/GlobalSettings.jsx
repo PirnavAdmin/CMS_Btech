@@ -19,6 +19,7 @@ import PlatformLogo from '../../components/PlatformLogo.jsx'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { demoRequestsApi, uploadPlatformLogo } from '../../api/apiEndpoints.js'
+import { showSuccess } from '../../utils/toast'
 import './GlobalSettings.css'
 
 export default function GlobalSettings() {
@@ -148,7 +149,7 @@ function CollegeSettings({ screenAccess }) {
         <div><Settings2 aria-hidden="true" /><h2 id="working-context-heading">Working Context</h2></div>
         {!loading && <div className="configuration-context-actions">
           {showResetYear && <button type="button" className="erp-btn erp-btn--secondary" onClick={() => applyAcademicContext(selectedCollegeId, defaultActiveYearId)}><RotateCcw size={14} aria-hidden="true" /> Reset to Active Year</button>}
-          {refreshHierarchy && <button type="button" className="erp-btn erp-btn--secondary" onClick={refreshHierarchy}><RotateCcw size={14} aria-hidden="true" /> Refresh Context</button>}
+          {refreshHierarchy && <button type="button" className="erp-btn erp-btn--secondary" onClick={async () => { await refreshHierarchy(); showSuccess('Working context refreshed.') }}><RotateCcw size={14} aria-hidden="true" /> Refresh Context</button>}
         </div>}
       </header>
       {loading ? <AsyncState status="loading" title="Loading authorized academic context…" /> : error ? <AsyncState status="error" message={error} onRetry={refreshHierarchy} /> : <>

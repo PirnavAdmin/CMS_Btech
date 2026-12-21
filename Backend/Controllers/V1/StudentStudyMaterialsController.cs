@@ -18,8 +18,15 @@ public sealed class StudentStudyMaterialsController(
         FROM tf_self_materials m
         JOIN subjects sub ON sub.subject_id=m.subject_id AND sub.college_id=m.college_id
         JOIN faculty f ON f.faculty_id=m.faculty_id AND f.college_id=m.college_id
-        JOIN student_section_assignments sa ON sa.student_id=@StudentId
-            AND sa.academic_year_id=m.academic_year_id AND sa.status=1 AND sa.removed_at IS NULL
+        JOIN (
+            SELECT student_id, section_id, academic_year_id
+            FROM student_section_assignments
+            WHERE student_id=@StudentId AND status=1 AND removed_at IS NULL
+            UNION
+            SELECT student_id, section_id, academic_year_id
+            FROM student_sections
+            WHERE student_id=@StudentId AND is_active=1
+        ) sa ON sa.academic_year_id=m.academic_year_id
         JOIN tf_self_material_sections ms ON ms.material_id=m.material_id AND ms.section_id=sa.section_id
         JOIN sections s ON s.section_id=sa.section_id AND s.college_id=m.college_id
         LEFT JOIN academicyears ay ON ay.academic_year_id=m.academic_year_id AND ay.college_id=m.college_id

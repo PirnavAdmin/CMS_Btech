@@ -243,7 +243,7 @@ const entries = [
     id: "meetings_events", label: "Meetings / Events", icon: "calendar-check",
     path: "/meetings-events", section: "campus", order: 20,
     permission: {"module":"meetings_events","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
-    roles: ["admin"], scope: "college", navigation: true,
+    roles: ["admin", "super_admin"], scope: "college", navigation: true,
     component: "src/pages/campus/CampusWorkspace.jsx", exportName: "MeetingsEventsWorkspace",
     aliases: [], children: [], prerequisites: ["college"],
     sidebarRoles: ["admin", "faculty", "student", "staff"],
@@ -260,7 +260,7 @@ const entries = [
   {
     id: "inventory", label: "Inventory Management", icon: "boxes",
     path: "/inventory", section: "campus", order: 40,
-    permission: {"module":"inventory","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
+    permission: {"module":"inventory_management","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
     roles: ["admin"], scope: "college", navigation: true,
     component: "src/pages/inventory/InventoryManagement.jsx", exportName: "default",
     aliases: [], children: [], prerequisites: ["college"],

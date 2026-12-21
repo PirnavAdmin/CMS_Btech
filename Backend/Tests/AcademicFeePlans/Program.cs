@@ -11,7 +11,7 @@ using BTech.Services.Implementations;
 using Dapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
+using BTech.MultiTenancy;
 using Microsoft.Extensions.Logging.Abstractions;
 using MySqlConnector;
 
@@ -118,8 +118,7 @@ void Login(long user,long college)
     context.Items[ModulePermissionMiddleware.CurrentCollegeItem]=college;contextAccessor.HttpContext=context;
 }
 Login(admin.user,aScope.college);
-var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{{"ConnectionStrings:DefaultConnection",cs}}).Build();
-var access=new FeePlanAccess(contextAccessor);var service=new AcademicFeePlanService(config,access,NullLogger<AcademicFeePlanService>.Instance);
+var access=new FeePlanAccess(contextAccessor);var service=new AcademicFeePlanService(new FeePlanTestConnections(cs),access,NullLogger<AcademicFeePlanService>.Instance);
 AcademicFeePlanRequest Scoped(string code)
 {
     var p=Valid();p.CollegeId=aScope.college;p.AcademicYearId=aScope.year;p.CourseId=aScope.course;p.BranchId=aScope.branch;p.SemesterId=aScope.semester;p.FeeCategoryId=category;p.Code=prefix+code;
@@ -203,7 +202,10 @@ var replaced=await admissions.UpdateAsync(saved.AdmissionId,replace,admin.user);
 Check(replaced!.AcademicFeePlan!.Plan.TotalAmount==0.40m&&replaced.FeeStructureId==version2.FeeStructureId,"Explicit draft reassignment creates fresh snapshot");
 Check(await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM admission_fee_plan_audit WHERE admission_id=@id",new{id=saved.AdmissionId})==2,"Assignment and reassignment history persisted");
 Login(adminB.user,bScope.college);await RejectAsync(()=>coordinator.GetAuthorizedAsync(saved.AdmissionId),403,"Admission snapshot inaccessible from another college");Login(admin.user,aScope.college);
-var draftRequest=Scoped("EDIT");var editable=await service.SaveAsync(draftRequest);draftRequest.ExpectedRevision=editable.Revision;draftRequest.Name="Edited plan";
+var draftRequest=Scoped("EDIT");
+await RejectAsync(()=>service.SaveAsync(draftRequest),409,"Independent draft cannot overlap the published plan");
+draftRequest.SemesterId=aScope.semester2;
+var editable=await service.SaveAsync(draftRequest);draftRequest.ExpectedRevision=editable.Revision;draftRequest.Name="Edited plan";
 editable=await service.SaveAsync(draftRequest,editable.FeeStructureId);
 await RejectAsync(()=>service.SaveAsync(draftRequest,editable.FeeStructureId),409,"Stale draft revision rejected");
 Check(await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM academic_fee_plan_audit WHERE fee_structure_id=@id",new{id=editable.FeeStructureId})==2,"Draft edit audit persisted atomically");
@@ -245,4 +247,16 @@ sealed class FeeApprovalSetupCapture : BTech.Services.Interfaces.IAccountSetupSe
  public Task SendSetupLinkAsync(long userId,string accountType){Count++;return Task.CompletedTask;}
  public Task SendPasswordResetLinkAsync(long userId,string accountType)=>Task.CompletedTask;
  public Task<(bool Success,string Message)> CompleteSetupAsync(string loginId,string token,string newPassword,string confirmNewPassword)=>Task.FromResult((true,"Captured"));
+}
+
+// Only the disposable database validated above is available to the service.
+sealed class FeePlanTestConnections(string connectionString) : ITenantConnectionFactory
+{
+    public MySqlConnection CreateConnection() => new(connectionString);
+    public string GetConnectionString() => connectionString;
+    public string GetConnectionStringForCollege(long id) => throw new NotSupportedException();
+    public string GetMasterOrTenantConnectionString() => throw new NotSupportedException();
+    public Task<MySqlConnection> OpenConnectionAsync(CancellationToken ct) => throw new NotSupportedException();
+    public Task<MySqlConnection> OpenConnectionForCollegeAsync(long id, CancellationToken ct) => throw new NotSupportedException();
+    public Task<MySqlConnection> OpenMasterOrTenantAsync(CancellationToken ct) => throw new NotSupportedException();
 }

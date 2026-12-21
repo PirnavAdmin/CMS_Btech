@@ -21,6 +21,7 @@ import useToastStateImports_default from '../../hooks/useToastState'
 import { useLayoutEffect as reactImports_useLayoutEffect, useEffect as reactImports_useEffect, useMemo as reactImports_useMemo, useState as reactImports_useState, useRef as reactImports_useRef, Fragment as reactImports_Fragment, useCallback as reactImports_useCallback } from 'react'
 import ExportMenuImports_default, { PrintDetailsButton as ExportMenuImports_PrintDetailsButton } from '../../components/ExportMenu'
 import { yearColumns as exportColumnsImports_yearColumns, collegeColumns as exportColumnsImports_collegeColumns, collegeSettingsColumns as exportColumnsImports_collegeSettingsColumns, departmentColumns as exportColumnsImports_departmentColumns } from '../../utils/exportColumns'
+import { exportToXlsx } from '../../utils/exportUtils'
 import DashboardLayoutImports_default from '../../layouts/DashboardLayout'
 import PageHeaderImports_default from '../../components/PageHeader'
 import StatusBadgeImports_default from '../../components/StatusBadge'
@@ -2071,7 +2072,7 @@ const mapRecordToForm = (record) => ({
 
 function CollegeInstitutionManagement({ initialView = 'list' }) {
   const navigate = useNavigate()
-  const { collegeAccess, selectedCollege } = AcademicContextImports_useAcademic()
+  const { collegeAccess } = AcademicContextImports_useAcademic()
   const { access: effectiveAccess, canAction } = screenAccessImports_useScreenAccess()
   const assignedCollegeId = getUserCollegeId()
   const isSuperAdmin = collegeAccess?.isSuperAdmin === true || effectiveAccess?.isSuperAdmin === true
@@ -2097,6 +2098,7 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
   const [searchTerm, setSearchTerm] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const statusFilterRef = useRef(null)
   const [collegeDraft, setCollegeDraft] = useState(readNewCollegeDraft)
   const [collegeForm, setCollegeForm] = useState(null)
 
@@ -2268,6 +2270,7 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
     (!statusFilter || college.status === statusFilter)
   )
   const availableCollegeTypes = [...new Set(colleges.map((college) => college.type).filter(Boolean))]
+  const activeCollegeFilters = [typeFilter, statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean)
   const visibleCollegeDraft = collegeDraft
 
   // Calculate pagination details
@@ -2671,39 +2674,60 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
             <section className="college-config-directory" aria-labelledby="college-directory-title">
               <header className="college-config-directory-header">
                 <h2 id="college-directory-title">Organization Directory</h2>
-                {selectedCollege?.name && <p className="college-config-context">Selected organization: {selectedCollege.name}</p>}
                 <div className="college-config-actions">
                   {canCreateCollege && <button type="button" className="erp-btn erp-btn--primary" onClick={openAdd}><Plus aria-hidden="true" /> Add Organization</button>}
                 </div>
               </header>
-              <div className="college-config-search-row">
-                <label className="college-config-search"><FiSearch aria-hidden="true" /><input type="search" placeholder="Search by organization name or code…" value={searchTerm} onChange={handleSearchChange} aria-label="Search organizations" /></label>
-                <div className="college-config-toolbar-actions">
-                  <ExportMenu rows={filteredColleges} columns={collegeColumns} title="Organizations" filename="organizations" loading={isCollegesLoading || Boolean(collegeError)} />
-                  <FilterPanelImports_default
-                    className="college-config-toolbar-filter"
-                    active={Boolean(typeFilter || statusFilter)}
-                    onClear={() => { setTypeFilter(''); setStatusFilter(''); setCurrentPage(1) }}
-                    hideClear
-                    search={null}
-                    filters={<div className="college-config-toolbar">
-                      <ProjectSelect aria-label="Filter organizations by type" value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setCurrentPage(1) }}>
-                        <option value="">All organization types</option>
+              <FilterPanelImports_default
+                className="college-config-toolbar-filter"
+                dismissOnOutside
+                activeCount={activeCollegeFilters.length}
+                search={<label className="college-config-search"><FiSearch aria-hidden="true" /><input type="search" placeholder="Search by organization name or code…" value={searchTerm} onChange={handleSearchChange} aria-label="Search organizations" /></label>}
+                renderActions={filterToggle => (
+                  <div className="college-config-toolbar-actions">
+                    <ExportMenu
+                      rows={filteredColleges}
+                      columns={collegeColumns}
+                      title="Organizations"
+                      filename="organizations"
+                      loading={isCollegesLoading || Boolean(collegeError)}
+                      reportType="Excel"
+                      onDownload={filteredColleges.length ? exportToXlsx : undefined}
+                      includeCsv
+                      printLandscape
+                    />
+                    {filterToggle}
+                  </div>
+                )}
+                filters={<div className="college-config-filter-panel">
+                  <div className="college-config-filter-fields">
+                    <div className="college-config-filter-field">
+                      <label htmlFor="organization-type-filter">Organization type</label>
+                      <ProjectSelect id="organization-type-filter" aria-label="Organization type" value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setCurrentPage(1) }}>
+                        <option value="">All types</option>
                         {availableCollegeTypes.map(type => <option key={type}>{type}</option>)}
                       </ProjectSelect>
-                      <div className="college-config-filter-tabs" role="group" aria-label="Organization status">
-                        {[['', 'All'], ['active', 'Active'], ['inactive', 'Inactive']].map(([value, label]) => (
-                          <button key={label} type="button" aria-pressed={statusFilter === value} onClick={() => { setStatusFilter(value); setCurrentPage(1) }}>{label}</button>
-                        ))}
-                      </div>
-                      {(typeFilter || statusFilter) && <span className="college-config-filter-summary" role="status">
-                        Applied: {[typeFilter, statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean).join(' · ')}
-                      </span>}
-                      {(typeFilter || statusFilter) && <button type="button" className="filter-disclosure__clear-btn" onClick={() => { setTypeFilter(''); setStatusFilter(''); setCurrentPage(1) }}><FiRotateCcw aria-hidden="true" /> Clear Filters</button>}
-                    </div>}
-                  />
-                </div>
-              </div>
+                    </div>
+                    <div className="college-config-filter-field">
+                      <label htmlFor="organization-status-filter">Status</label>
+                      <ProjectSelect id="organization-status-filter" ref={statusFilterRef} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setCurrentPage(1) }}>
+                        <option value="">All</option>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                      </ProjectSelect>
+                    </div>
+                  </div>
+                  {activeCollegeFilters.length > 0 && <div className="college-config-filter-footer">
+                    <span className="college-config-filter-summary" role="status">Applied: {activeCollegeFilters.join(' · ')}</span>
+                    <button type="button" className="filter-disclosure__clear-btn" onClick={() => {
+                      setTypeFilter('')
+                      setStatusFilter('')
+                      setCurrentPage(1)
+                      statusFilterRef.current?.focus()
+                    }}><FiRotateCcw aria-hidden="true" /> Clear Filters</button>
+                  </div>}
+                </div>}
+              />
             {isCollegesLoading ? (
               <div className="cm-empty">
                 <p>Loading organizations...</p>
@@ -2728,7 +2752,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                   { key:'code', label:'Organization Code', className:'college-col-code', render:college => <code className="college-config-truncate" title={college.code}>{college.code}</code> },
                   { key:'contact', label:'Contact', className:'college-col-contact', render:college => <div><span className="college-config-truncate" title={college.contact}>{college.contact || '—'}</span><small className="college-config-email college-config-truncate" title={college.email}>{college.email || '—'}</small></div> },
                   { key:'status', label:'Status', className:'college-col-status', render:college => <StatusBadge value={college.status === 'active' ? 'Active' : 'Inactive'} /> },
-                  completionColumn,
                 ]} rowActions={college => (
                   <div className="college-config-row-actions">
                     <button type="button" className="table-action-btn" title={`View ${college.name}`} aria-label={`View ${college.name}`} onClick={() => openDetails(college)}><FiEye /></button>
@@ -5255,9 +5278,12 @@ function RolesAndDesignationsWorkspace() {
     }
     return permissions
   }
-  const [activeTab, setActiveTab] = useState('roles') // 'roles' | 'designations' | 'assignments'
+  const [activeTab, setActiveTab] = useState('roles') // 'roles' | 'designations' | 'assignments' | 'students'
   const [query, setQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [studentBranchFilter, setStudentBranchFilter] = useState('')
+  const [studentSectionFilter, setStudentSectionFilter] = useState('')
+  const [studentYearFilter, setStudentYearFilter] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
@@ -5270,10 +5296,14 @@ function RolesAndDesignationsWorkspace() {
   const [organizationAdminError, setOrganizationAdminError] = useState('')
   const permissionCollegeId = isSuperAdmin ? selectedOrganizationId : selectedCollegeId
   const [roles, setRoles] = useState([]), [designations, setDesignations] = useState([]), [assignments, setAssignments] = useState({})
+  const [studentAccessList, setStudentAccessList] = useState([])
+  const [isLoadingStudents, setIsLoadingStudents] = useState(false)
+  const [studentAccessError, setStudentAccessError] = useState('')
   const [governanceBusy, setGovernanceBusy] = useState(false)
   const governanceLock = reactImports_useRef(false), activeGovernanceCollege = reactImports_useRef(permissionCollegeId)
   activeGovernanceCollege.current = permissionCollegeId
   const activeRolesLoadRequest = reactImports_useRef(0)
+  const activeStudentAccessRequest = reactImports_useRef(0)
   const [facultyList, setFacultyList] = useCollegeState([])
   const [departments, setDepartments] = useCollegeState([])
   const [isLoadingFaculty, setIsLoadingFaculty] = useState(false)
@@ -5412,14 +5442,51 @@ function RolesAndDesignationsWorkspace() {
       setDesignations((data.designations || []).map(row=>({...row,id:String(row.id),defaultRole:row.defaultRoleId ? String(row.defaultRoleId):''})))
       setFacultyList((data.staffAssignments || []).map(row=>({...row,id:String(row.employeeProfileId),collegeId:Number(permissionCollegeId)})))
       setAssignments(Object.fromEntries((data.staffAssignments || []).map(row=>[String(row.employeeProfileId),{...row,roleId:row.roleId == null ? '' : String(row.roleId),designationId:row.designationId == null ? '' : String(row.designationId)}])))
-    } catch(error) {if (String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return;setRoles([]);setDesignations([]);setFacultyList([]);setAssignments({});setRolesLoadError(error.message || 'Access governance could not be loaded.')}
+      if (Array.isArray(data.studentAccess)) setStudentAccessList(data.studentAccess)
+    } catch(error) {if (String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return;setRoles([]);setDesignations([]);setFacultyList([]);setAssignments({});setStudentAccessList([]);setRolesLoadError(error.message || 'Access governance could not be loaded.')}
     finally {if (requestId === activeRolesLoadRequest.current) setIsLoadingFaculty(false)}
   }, [permissionCollegeId, isSuperAdmin, selectedOrganizationId, organizations, organizationLoadError, setFacultyList])
+
+  const loadStudentAccess = useCallback(async () => {
+    if (isSuperAdmin || !permissionCollegeId) {
+      setStudentAccessList([])
+      setStudentAccessError('')
+      setIsLoadingStudents(false)
+      return
+    }
+    if (typeof accessGovernance.getStudentAccess !== 'function') return
+    const requestId = ++activeStudentAccessRequest.current
+    setStudentAccessError('')
+    setIsLoadingStudents(true)
+    try {
+      const rows = await accessGovernance.getStudentAccess(permissionCollegeId)
+      if (requestId !== activeStudentAccessRequest.current || String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return
+      setStudentAccessList(Array.isArray(rows) ? rows : [])
+    } catch (error) {
+      if (requestId !== activeStudentAccessRequest.current || String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return
+      setStudentAccessError(error?.message || 'Student access records could not be loaded.')
+    } finally {
+      if (requestId === activeStudentAccessRequest.current) setIsLoadingStudents(false)
+    }
+  }, [isSuperAdmin, permissionCollegeId])
+
   useEffect(() => {
     loadRoles()
     if (isSuperAdmin) setDepartments([])
     else academicService.getDepartments().then(setDepartments).catch(()=>setDepartments([]))
   }, [loadRoles, isSuperAdmin, setDepartments])
+
+  useEffect(() => {
+    if (!isSuperAdmin && activeTab === 'students') loadStudentAccess()
+  }, [activeTab, isSuperAdmin, loadStudentAccess])
+
+  useEffect(() => {
+    if (isSuperAdmin) return undefined
+    const unsubscribe = eventBusImports_default.on(eventBusImports_ERP_EVENTS.STUDENT_UPDATED, () => {
+      loadStudentAccess()
+    })
+    return () => unsubscribe?.()
+  }, [isSuperAdmin, loadStudentAccess])
 
   useEffect(() => {
     if (isSuperAdmin && activeTab !== 'roles') setActiveTab('roles')
@@ -5428,7 +5495,7 @@ function RolesAndDesignationsWorkspace() {
   // Reset pagination on tab / search / filter change
   useEffect(() => {
     setCurrentPage(1)
-  }, [activeTab, query, categoryFilter, pageSize])
+  }, [activeTab, query, categoryFilter, studentBranchFilter, studentSectionFilter, studentYearFilter, pageSize])
 
   // Count helper: How many staff members have this role assigned
   const countStaffWithRole = (roleId) => {
@@ -5851,6 +5918,10 @@ function RolesAndDesignationsWorkspace() {
     if (!canEditAccess || isSavingPerms || governanceLock.current) return
     setPermsModalError('')
     const isBoolStatus = editingPermissionsRole.status === 'Active' || editingPermissionsRole.status === true || editingPermissionsRole.status === 1
+    // The API accepts only canonical ERP module keys. Portal-only accountant
+    // labels use their supported finance key and must not be sent as custom IDs.
+    const supportedPermissions = Object.fromEntries(Object.entries(editingPermissionsRole.permissions || {})
+      .filter(([key]) => SYSTEM_MODULES.some(module => modulePermissionKey(module) === key)))
     const payload = {
       name: editingPermissionsRole.name,
       roleName: editingPermissionsRole.name,
@@ -5861,7 +5932,7 @@ function RolesAndDesignationsWorkspace() {
       description: editingPermissionsRole.description || '',
       status: isBoolStatus,
       isActive: isBoolStatus,
-      permissions: typeof editingPermissionsRole.permissions === 'object' ? JSON.stringify(editingPermissionsRole.permissions) : editingPermissionsRole.permissions || '{}',
+      permissions: JSON.stringify(supportedPermissions),
     }
     const isExistingNumeric = Number.isInteger(Number(editingPermissionsRole.id)) && Number(editingPermissionsRole.id) > 0
 
@@ -6279,8 +6350,70 @@ function RolesAndDesignationsWorkspace() {
     return counts
   }, [facultyList, assignments])
 
+  const eligibleStudentAccessList = useMemo(() => {
+    const seenStudentIds = new Set()
+    const seenAdmissionIds = new Set()
+    return (studentAccessList || []).filter((student) => {
+      if (!student) return false
+      const enrollment = String(student.enrollmentStatus || '').trim().toLowerCase()
+      const approval = String(student.approvalStatus || '').trim().toLowerCase()
+      if (enrollment !== 'enrolled' || approval !== 'approved') return false
+      const sId = student.studentId != null ? String(student.studentId).trim() : ''
+      const admId = student.admissionId != null ? String(student.admissionId).trim() : ''
+      if (sId && seenStudentIds.has(sId)) return false
+      if (admId && seenAdmissionIds.has(admId)) return false
+      if (sId) seenStudentIds.add(sId)
+      if (admId) seenAdmissionIds.add(admId)
+      return true
+    })
+  }, [studentAccessList])
+
+  const studentBranchOptions = useMemo(() => (
+    [...new Set(eligibleStudentAccessList.map((s) => String(s.branch || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  ), [eligibleStudentAccessList])
+
+  const studentSectionOptions = useMemo(() => (
+    [...new Set(eligibleStudentAccessList.map((s) => String(s.section || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  ), [eligibleStudentAccessList])
+
+  const studentYearOptions = useMemo(() => (
+    [...new Set(eligibleStudentAccessList.map((s) => String(s.academicYear || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  ), [eligibleStudentAccessList])
+
+  const studentAccessRows = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return eligibleStudentAccessList.filter((student) => {
+      if (studentBranchFilter && String(student.branch || '').trim() !== studentBranchFilter) return false
+      if (studentSectionFilter && String(student.section || '').trim() !== studentSectionFilter) return false
+      if (studentYearFilter && String(student.academicYear || '').trim() !== studentYearFilter) return false
+      if (!term) return true
+      const haystack = [
+        student.studentName,
+        student.rollNumber,
+        student.studentCode,
+        student.admissionNumber,
+        student.registrationNumber,
+        student.branch,
+        student.department,
+        student.section,
+        student.academicYear,
+        student.mobile,
+        student.email,
+        student.approvalStatus,
+        student.enrollmentStatus,
+      ].filter(Boolean).join(' ').toLowerCase()
+      return haystack.includes(term)
+    })
+  }, [eligibleStudentAccessList, query, studentBranchFilter, studentSectionFilter, studentYearFilter])
+
   // Paginated Slices
-  const activeDataset = activeTab === 'roles' ? filteredRoles : activeTab === 'designations' ? filteredDesignations : staffAssignmentRows
+  const activeDataset = activeTab === 'roles'
+    ? filteredRoles
+    : activeTab === 'designations'
+      ? filteredDesignations
+      : activeTab === 'students'
+        ? studentAccessRows
+        : staffAssignmentRows
   const exportColumns = activeTab === 'roles' ? [
     { label: 'System Access Role', value: 'name' },
     { label: 'Role Code', value: 'code' },
@@ -6295,6 +6428,17 @@ function RolesAndDesignationsWorkspace() {
     { label: 'Level', value: 'level' },
     { label: 'Department', value: row => row.department || 'All Departments' },
     { label: 'Status', value: 'status' },
+  ] : activeTab === 'students' ? [
+    { label: 'Student Name', value: 'studentName' },
+    { label: 'Roll Number', value: row => row.rollNumber || 'Not Allotted' },
+    { label: 'Admission Number', value: row => row.admissionNumber || '—' },
+    { label: 'Branch', value: row => row.branch || '—' },
+    { label: 'Section', value: row => row.section || 'Not Assigned' },
+    { label: 'Academic Year', value: row => row.academicYear || '—' },
+    { label: 'Mobile', value: row => row.mobile || '—' },
+    { label: 'Email', value: row => row.email || '—' },
+    { label: 'Approval Status', value: 'approvalStatus' },
+    { label: 'Enrollment Status', value: 'enrollmentStatus' },
   ] : [
     { label: 'Staff Name', value: 'fullName' },
     { label: 'Email', value: 'email' },
@@ -6358,8 +6502,9 @@ function RolesAndDesignationsWorkspace() {
       { label: 'DESIGNATIONS', value: designations.length, tone: 'default' },
       { label: 'ASSIGNED', value: assignedCount, tone: 'active' },
       { label: 'STAFF', value: facultyList.length, tone: 'default' },
+      { label: 'STUDENTS', value: eligibleStudentAccessList.length, tone: 'default' },
     ]
-  }, [roleDirectory.length, isSuperAdmin, designations.length, assignedCount, facultyList.length])
+  }, [roleDirectory.length, isSuperAdmin, designations.length, assignedCount, facultyList.length, eligibleStudentAccessList.length])
 
   // Recommended role for currently selected designation in assignment modal
   const recommendedRoleForSelectedDes = useMemo(() => {
@@ -6374,7 +6519,7 @@ function RolesAndDesignationsWorkspace() {
         {/* Page Header with Top-Right Compact Summary */}
         <PageHeader
           title="Permissions"
-          subtitle={isSuperAdmin ? 'Configure screen permissions for each organization’s College Admin.' : 'Manage roles, designations, and staff access across modules.'}
+          subtitle={isSuperAdmin ? 'Configure screen permissions for each organization’s College Admin.' : 'Manage roles, designations, staff access, and eligible student access across modules.'}
           compactSummary={compactSummaryItems}
         />
 
@@ -6464,6 +6609,20 @@ function RolesAndDesignationsWorkspace() {
               >
                 <FiUserCheck /> Staff Access <span className="rbac-tab-count">{staffAssignmentRows.length}</span>
               </button>}
+              {!isSuperAdmin && <button
+                type="button"
+                className={`rbac-tab-btn ${activeTab === 'students' ? 'is-active' : ''}`}
+                onClick={() => {
+                  setActiveTab('students')
+                  setQuery('')
+                  setCategoryFilter('')
+                  setStudentBranchFilter('')
+                  setStudentSectionFilter('')
+                  setStudentYearFilter('')
+                }}
+              >
+                <FiBookOpen /> Student Access <span className="rbac-tab-count">{eligibleStudentAccessList.length}</span>
+              </button>}
             </div>
 
             <div className="rbac-header-actions">
@@ -6477,6 +6636,16 @@ function RolesAndDesignationsWorkspace() {
                   <FiPlus /> Add Designation
                 </button>
               )}
+              {activeTab === 'students' && !isSuperAdmin && (
+                <button
+                  type="button"
+                  className="sa-primary rbac-action-btn"
+                  disabled={isLoadingStudents}
+                  onClick={loadStudentAccess}
+                >
+                  <FiRotateCcw /> {isLoadingStudents ? 'Refreshing…' : 'Refresh Students'}
+                </button>
+              )}
             </div>
           </div>}
 
@@ -6487,8 +6656,24 @@ function RolesAndDesignationsWorkspace() {
                 <FiSearch aria-hidden="true" />
                 <input
                   type="search"
-                  aria-label={activeTab === 'roles' ? 'Search system roles' : activeTab === 'designations' ? 'Search designations' : 'Search staff'}
-                  placeholder={activeTab === 'roles' ? 'Search system roles by name, code, description...' : activeTab === 'designations' ? 'Search designations by title, code...' : 'Search staff by name, employee ID, department...'}
+                  aria-label={
+                    activeTab === 'roles'
+                      ? 'Search system roles'
+                      : activeTab === 'designations'
+                        ? 'Search designations'
+                        : activeTab === 'students'
+                          ? 'Search students'
+                          : 'Search staff'
+                  }
+                  placeholder={
+                    activeTab === 'roles'
+                      ? 'Search system roles by name, code, description...'
+                      : activeTab === 'designations'
+                        ? 'Search designations by title, code...'
+                        : activeTab === 'students'
+                          ? 'Search students by name, roll no, admission no, branch, contact...'
+                          : 'Search staff by name, employee ID, department...'
+                  }
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -6499,7 +6684,7 @@ function RolesAndDesignationsWorkspace() {
                 )}
               </div>
 
-              {!isSuperAdmin && activeTab !== 'assignments' && (
+              {!isSuperAdmin && (activeTab === 'roles' || activeTab === 'designations') && (
                 <ProjectSelect
                   className="rbac-filter-select"
                   value={categoryFilter}
@@ -6521,6 +6706,44 @@ function RolesAndDesignationsWorkspace() {
                     </>
                   )}
                 </ProjectSelect>
+              )}
+
+              {!isSuperAdmin && activeTab === 'students' && (
+                <>
+                  <ProjectSelect
+                    className="rbac-filter-select"
+                    value={studentBranchFilter}
+                    onChange={(e) => setStudentBranchFilter(e.target.value)}
+                    aria-label="Filter students by branch"
+                  >
+                    <option value="">All Branches</option>
+                    {studentBranchOptions.map((branch) => (
+                      <option key={branch} value={branch}>{branch}</option>
+                    ))}
+                  </ProjectSelect>
+                  <ProjectSelect
+                    className="rbac-filter-select"
+                    value={studentSectionFilter}
+                    onChange={(e) => setStudentSectionFilter(e.target.value)}
+                    aria-label="Filter students by section"
+                  >
+                    <option value="">All Sections</option>
+                    {studentSectionOptions.map((section) => (
+                      <option key={section} value={section}>{section}</option>
+                    ))}
+                  </ProjectSelect>
+                  <ProjectSelect
+                    className="rbac-filter-select"
+                    value={studentYearFilter}
+                    onChange={(e) => setStudentYearFilter(e.target.value)}
+                    aria-label="Filter students by academic year"
+                  >
+                    <option value="">All Academic Years</option>
+                    {studentYearOptions.map((year) => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </ProjectSelect>
+                </>
               )}
             </div>
 
@@ -6872,6 +7095,128 @@ function RolesAndDesignationsWorkspace() {
                 </tbody>
               </table>
             </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* TAB 4: STUDENT ACCESS DIRECTORY TABLE */}
+          {/* ============================================================== */}
+          {activeTab === 'students' && (
+            <>
+              {studentAccessError && (
+                <div className="rbac-load-error-strip" role="alert">
+                  <span>
+                    <FiAlertCircle /> Server Notice: {studentAccessError}
+                  </span>
+                  <button type="button" onClick={loadStudentAccess}>
+                    <FiRotateCcw /> Retry Student Sync
+                  </button>
+                </div>
+              )}
+              <div className="sa-table-wrap rbac-table-wrap" role="region" aria-label="Student access table" tabIndex={0}>
+                <table className="rbac-data-table">
+                  <thead>
+                    <tr>
+                      <th className="rbac-col-left">Student Name</th>
+                      <th className="rbac-col-center">Roll Number</th>
+                      <th className="rbac-col-center">Admission Number</th>
+                      <th className="rbac-col-left">Branch</th>
+                      <th className="rbac-col-center">Section</th>
+                      <th className="rbac-col-center">Academic Year</th>
+                      <th className="rbac-col-left">Student Contact Details</th>
+                      <th className="rbac-col-center">Approval / Enrollment Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedData.map((student) => {
+                      const initials = String(student.studentName || 'ST')
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((part) => part[0])
+                        .join('')
+                        .toUpperCase() || 'ST'
+                      return (
+                        <tr key={student.studentId || student.admissionId}>
+                          <td className="rbac-col-left">
+                            <div className="sa-student rbac-staff-profile-cell">
+                              <div className="sa-profile-avatar rbac-staff-avatar">
+                                {initials}
+                              </div>
+                              <div className="rbac-profile-info">
+                                <strong className="rbac-profile-title">{student.studentName || 'Unnamed Student'}</strong>
+                                {student.registrationNumber ? (
+                                  <small className="rbac-profile-subtitle">Reg: {student.registrationNumber}</small>
+                                ) : null}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="rbac-col-center">
+                            {student.rollNumber ? (
+                              <span className="rbac-code-badge">{student.rollNumber}</span>
+                            ) : (
+                              <span className="rbac-unassigned-tag">Not Allotted</span>
+                            )}
+                          </td>
+                          <td className="rbac-col-center">
+                            <span className="rbac-code-badge">{student.admissionNumber || '—'}</span>
+                          </td>
+                          <td className="rbac-col-left">
+                            <div className="rbac-profile-info">
+                              <span className="rbac-dept-name">{student.branch || '—'}</span>
+                              {student.department ? (
+                                <small className="rbac-profile-subtitle">{student.department}</small>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="rbac-col-center">
+                            {student.section ? (
+                              <span className="rbac-tag rbac-tag--academic">{student.section}</span>
+                            ) : (
+                              <span className="rbac-unassigned-tag">Not Assigned</span>
+                            )}
+                          </td>
+                          <td className="rbac-col-center">
+                            <div className="rbac-student-year-cell">
+                              <span className="rbac-dept-name">{student.academicYear || '—'}</span>
+                              {student.semester ? (
+                                <small className="rbac-profile-subtitle">Semester {student.semester}</small>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="rbac-col-left">
+                            <div className="rbac-profile-info">
+                              <strong className="rbac-dept-name">{student.mobile || 'No mobile'}</strong>
+                              <small className="rbac-profile-subtitle">{student.email || 'No email registered'}</small>
+                            </div>
+                          </td>
+                          <td className="rbac-col-center">
+                            <div className="rbac-student-status-stack">
+                              <span className="rbac-tag rbac-tag--student">{student.approvalStatus || 'Approved'}</span>
+                              <span className="rbac-tag rbac-tag--nonteaching">{student.enrollmentStatus || 'Enrolled'}</span>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    {!paginatedData.length && (
+                      <tr>
+                        <td colSpan={8} className="rbac-empty-td">
+                          <div className="sa-empty rbac-clean-empty">
+                            <FiBookOpen />
+                            <h3>{isLoadingStudents ? 'Loading Eligible Students...' : 'No Eligible Students Found'}</h3>
+                            <p>
+                              {isLoadingStudents
+                                ? 'Fetching enrolled and approved students from Student Profiles Directory...'
+                                : 'Only students with Enrollment Status = Enrolled and Admission Status = Approved appear under Student Access.'}
+                            </p>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {/* ============================================================== */}

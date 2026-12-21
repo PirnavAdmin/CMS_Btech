@@ -18,7 +18,7 @@ public sealed class SaveSubscriptionDto
     [Range(typeof(decimal), "0", "9999999999.99")]
     public decimal Price { get; set; }
 
-    [Range(1, int.MaxValue)]
+    [Range(1, 100000, ErrorMessage = "Maximum users must be between 1 and 100,000.")]
     public int MaximumUsers { get; set; }
 
     [Required]

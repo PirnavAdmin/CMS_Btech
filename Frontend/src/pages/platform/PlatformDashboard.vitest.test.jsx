@@ -22,10 +22,8 @@ function timestamp(daysAgo) {
 }
 
 const mount = (canView = () => true) => render(<MemoryRouter><PlatformDashboard canView={canView} /></MemoryRouter>)
-const metrics = () => within(screen.getByRole('region', { name: 'Platform metrics' }))
-
 beforeEach(() => {
-  getColleges.mockReset().mockResolvedValue({ data: { success: true, data: [{ collegeId: 7 }] } })
+  getColleges.mockReset()
   subscriptionsApi.list.mockReset().mockResolvedValue([
     { subscriptionId: 1, status: 'Active', organizationName: 'Due today', endDate: day(0) },
     { subscriptionId: 2, status: 'Trial', organizationName: 'Due at the boundary', endDate: day(30) },
@@ -40,18 +38,18 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-test('shows platform counts, renewal boundaries, and the selected demand period', async () => {
+test('shows renewal boundaries and the selected demand period without summary cards', async () => {
   mount()
   const demand = within(screen.getByRole('region', { name: 'Demo demand' }))
   const renewals = within(screen.getByRole('region', { name: 'Upcoming renewals' }))
-  expect(await metrics().findByRole('link', { name: /Organizations 1 In the organization directory/ })).toBeTruthy()
-  expect(await metrics().findByRole('link', { name: /Active subscriptions 2 1 in trial/ })).toBeTruthy()
-  expect(await metrics().findByRole('link', { name: /Pending demo requests 1 2 total requests/ })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'Platform metrics' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Manage organizations' })).toBeTruthy()
+  expect(getColleges).not.toHaveBeenCalled()
   expect(await renewals.findByText('Due today')).toBeTruthy()
   expect(renewals.getByText('Due at the boundary')).toBeTruthy()
   expect(renewals.queryByText('Due later')).toBeNull()
   expect(renewals.queryByText('Cancelled plan')).toBeNull()
-  expect(demand.getAllByRole('listitem')).toHaveLength(6)
+  expect(await demand.findAllByRole('listitem')).toHaveLength(6)
   expect(demand.getAllByText(/: 1 request$/)).toHaveLength(2)
   fireEvent.change(demand.getByRole('combobox'), { target: { value: '7' } })
   expect(demand.getAllByRole('listitem')).toHaveLength(7)
@@ -62,8 +60,8 @@ test('keeps successful data visible when a source fails and refreshes on retry',
   demoRequestsApi.list.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce([])
   mount()
   expect((await screen.findByRole('alert')).textContent).toContain('Could not load demo requests')
-  expect(metrics().getByRole('link', { name: /Pending demo requests — Data unavailable/ })).toBeTruthy()
-  expect(metrics().getByRole('link', { name: /Active subscriptions 2/ })).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'Demo demand' })).getByText('Data unavailable.')).toBeTruthy()
+  expect(await screen.findByText('Due today')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Refresh dashboard' }))
   expect(await screen.findByText('No requests in this period')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
@@ -71,9 +69,10 @@ test('keeps successful data visible when a source fails and refreshes on retry',
 })
 
 test('only requests data for permitted workspaces', async () => {
-  mount(path => path === '/college-institution-management')
-  await metrics().findByRole('link', { name: /Organizations 1/ })
-  expect(subscriptionsApi.list).not.toHaveBeenCalled()
+  mount(path => path === '/subscriptions')
+  expect(await screen.findByText('Due today')).toBeTruthy()
+  expect(subscriptionsApi.list).toHaveBeenCalledOnce()
+  expect(getColleges).not.toHaveBeenCalled()
   expect(demoRequestsApi.list).not.toHaveBeenCalled()
   expect(screen.queryByRole('heading', { name: 'Demo demand' })).toBeNull()
 })

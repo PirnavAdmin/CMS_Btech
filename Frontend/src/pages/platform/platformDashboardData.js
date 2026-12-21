@@ -1,16 +1,6 @@
 import { demoRequestsApi, subscriptionsApi } from '../../api/apiEndpoints.js'
-import { getColleges } from '../../auth/collegeApi.js'
 
 export const DASHBOARD_SOURCES = {
-  organizations: {
-    label: 'Organizations', path: '/college-institution-management',
-    load: async () => {
-      const response = await getColleges()
-      const rows = response?.data?.data ?? response?.data ?? response
-      if (!Array.isArray(rows)) throw new Error('The organization directory returned an unexpected response.')
-      return rows
-    },
-  },
   subscriptions: { label: 'Subscriptions', path: '/subscriptions', load: () => subscriptionsApi.list() },
   demos: { label: 'Demo requests', path: '/demo-requests', load: () => demoRequestsApi.list() },
 }
@@ -29,15 +19,14 @@ export function dateLabel(value) {
   return Number.isFinite(day) ? fullDate.format(day * DAY) : 'Date unavailable'
 }
 
-export function summarizeSubscriptions(rows, now) {
+export function upcomingRenewals(rows, now) {
   const today = calendarDay(now)
   const active = rows.filter(row => statusKey(row.status) === 'active')
   const trials = rows.filter(row => statusKey(row.status) === 'trial')
-  const renewals = [...active, ...trials]
+  return [...active, ...trials]
     .map(row => ({ ...row, daysLeft: dateOnlyDay(row.endDate) - today }))
     .filter(row => row.daysLeft >= 0 && row.daysLeft <= 30)
     .sort((left, right) => left.daysLeft - right.daysLeft)
-  return { active: active.length, trials: trials.length, renewals }
 }
 
 export function recentDemoRequests(rows) {

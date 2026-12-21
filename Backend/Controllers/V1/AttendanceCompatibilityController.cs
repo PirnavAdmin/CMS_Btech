@@ -173,6 +173,16 @@ public sealed class AttendanceCompatibilityController : ControllerBase
                 else return BadRequest(new { success = false, message = "Invalid attendance status." });
             }
 
+            await connection.ExecuteAsync(@"INSERT INTO faculty_module_notifications
+                (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
+                SELECT f.college_id,f.faculty_id,'attendance','Attendance recorded',
+                       CONCAT('Attendance for ',COALESCE(s.subject_name,'your subject'),' was recorded for ',COALESCE(sec.section_name,'your section'),'.'),
+                       '/faculty-portal/attendance','attendance_session',@SessionId,@Actor
+                FROM faculty f JOIN subjects s ON s.subject_id=@SubjectId
+                JOIN sections sec ON sec.section_id=@SectionId
+                WHERE f.faculty_id=@FacultyId AND f.status=1 AND f.deleted_at IS NULL;",
+                new { SessionId = sessionId, Actor = CurrentUserId(), FacultyId = request.FacultyId, SubjectId = subjectId.Value, SectionId = request.SectionId }, transaction);
+
             await transaction.CommitAsync();
             return Ok(new { success = true, message = "Attendance recorded and saved successfully.", data = new { attendanceSessionId = sessionId } });
         }

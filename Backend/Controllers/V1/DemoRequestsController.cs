@@ -255,54 +255,10 @@ namespace BTech.Controllers
 
                 try
                 {
-                    var emailBody = $@"
-<html>
-<body style='font-family: Arial, sans-serif;'>
-
-<h2>Pirnav Digital Campus</h2>
-
-<p>Dear {demoRequest.FullName},</p>
-
-<p>
-Thank you for requesting a personalized demo of
-<strong>Pirnav Digital Campus</strong>.
-</p>
-
-<p>Your request has been successfully received.</p>
-
-<table>
-<tr>
-<td><strong>Request ID:</strong></td>
-<td>{demoRequest.DemoRequestId}</td>
-</tr>
-
-<tr>
-<td><strong>Institution:</strong></td>
-<td>{demoRequest.InstitutionName}</td>
-</tr>
-
-<tr>
-<td><strong>Status:</strong></td>
-<td>PENDING</td>
-</tr>
-</table>
-
-<p>
-Our team will contact you shortly.
-</p>
-
-<p>
-Regards,<br/>
-<strong>Pirnav Digital Campus</strong>
-</p>
-
-</body>
-</html>";
-
                     await _emailService.SendEmailAsync(
                         demoRequest.Email,
                         "Pirnav Digital Campus - Demo Request Received",
-                        emailBody);
+                        DemoRequestConfirmationEmail.Build(demoRequest, _configuration));
                 }
                 catch
                 {
@@ -592,6 +548,16 @@ Regards,<br/>
                     success = false,
                     message =
                         "Demo date and time are required."
+                });
+            }
+
+            var today = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Asia/Kolkata").Date;
+            if (request.DemoDate.Date < today)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Past dates are not allowed. Please select today or a future date."
                 });
             }
 

@@ -23,7 +23,7 @@ const formatDate = value => {
 }
 const formatMoney = value => value == null || value === '' ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value))
 function errorText(error) {
-  if (error?.status === 404) return 'The connected payroll API does not have the employee payroll endpoint yet. Deploy or restart the updated backend and apply the payroll migration.'
+  if (error?.status === 404) return error?.message || 'This payroll record was not found for your staff account. Refresh the list and try again.'
   return error?.message || 'Payroll information could not be loaded. Please try again later.'
 }
 
@@ -211,7 +211,7 @@ export default function StaffPayroll({ employee }) {
   const currentYearBackendOutdated = /employee payroll endpoint|payroll migration/i.test(currentYearError)
   const integrationStatus = loadingYears[currentYear] ? 'Checking payroll API'
       : currentYearError ? currentYearRows.length ? 'Partially connected' : currentYearRestricted ? 'Access restricted' : currentYearBackendOutdated ? 'Backend update required' : 'API unavailable'
-        : currentYearChecked ? 'Payroll API connected' : 'API not checked'
+        : currentYearChecked ? currentYearRows.length ? 'Payroll API connected' : 'API connected · no payroll records returned' : 'API not checked'
   const integrationTone = loadingYears[currentYear] ? 'loading' : currentYearError ? currentYearRows.length ? 'partial' : currentYearRestricted ? 'restricted' : 'error' : currentYearChecked ? 'connected' : 'idle'
   const currentMonthRecord = summaryData?.currentMonthSalary || currentYearRows.find(row => String(row.payrollMonth) === currentMonth)
   const lastPaidRecord = summaryData?.lastPaidSalary || currentYearRows.find(row => String(row.status).toLowerCase() === 'paid')
@@ -274,7 +274,7 @@ export default function StaffPayroll({ employee }) {
       {!loadingYears[selectedYear] && !errorsByYear[selectedYear] && !selectedRows.length && <div className="sp-payroll-state"><FileText size={22} /><strong>No payroll records available</strong><span>No salary records were returned for {selectedYear}. Ask your administrator to confirm the salary record is assigned to your staff account.</span></div>}
       {!loadingYears[selectedYear] && selectedRows.length > 0 && <div className="sp-payroll-table-wrap"><table className="sp-payroll-table"><thead><tr><th>Month and year</th><th>Gross salary</th><th>Total deductions</th><th>Net salary</th><th>Payment status</th><th>Payment date</th><th>Actions</th></tr></thead><tbody>
         {pageRows.map(row => <tr key={row.payrollId ?? row.id}><td><strong>{formatMonth(row.payrollMonth)}</strong></td><td>{formatMoney(row.grossSalary)}</td><td>{formatMoney(row.deductions)}</td><td><strong>{formatMoney(row.netSalary)}</strong></td><td><span className="sp-payroll-status">{display(row.status)}</span></td><td>{formatDate(row.paidAt || row.scheduledPayday)}</td><td><div className="sp-payroll-row-actions"><button type="button" onClick={() => openDetails(row)} disabled={detailLoading} title="View payroll details">View Details</button><button type="button" onClick={() => download(row)} disabled={!row.releaseEligible} title={row.releaseEligible ? 'Download payslip PDF' : 'Payslip available after payment and release'} aria-label={`Download payslip PDF for ${formatMonth(row.payrollMonth)}`}><ArrowDownToLine size={14} /></button></div></td></tr>)}
-      </tbody></table>{visibleRows.length === 0 ? <div className="sp-payroll-filter-empty">No payslips for {monthNames[Number(selectedMonth) - 1]} {selectedYear}.</div> : <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={visibleRows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel="payslips" />}</div>}
+      </tbody></table>{visibleRows.length === 0 ? <div className="sp-payroll-filter-empty">No payslips for {monthNames[Number(selectedMonth) - 1]} {selectedYear}.</div> : <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={visibleRows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel="payslips" showStepButtons={false} />}</div>}
     </section>
 
     {detailLoading && <div className="sp-payroll-toast" role="status"><span className="sp-payroll-spinner" />Loading payslip details…</div>}
