@@ -104,9 +104,49 @@ public sealed class SaveStaffAccessAssignmentRequest
     public string Scope { get; set; } = "Department-scoped";
 }
 
+public sealed class StudentAccessRecordDto
+{
+    public long StudentId { get; set; }
+    public long? AdmissionId { get; set; }
+    public long? UserId { get; set; }
+    public long CollegeId { get; set; }
+    public string StudentName { get; set; } = string.Empty;
+    public string? StudentCode { get; set; }
+    public string? RollNumber { get; set; }
+    public string? AdmissionNumber { get; set; }
+    public string? RegistrationNumber { get; set; }
+    public long? CourseId { get; set; }
+    public string? Course { get; set; }
+    public long? BranchId { get; set; }
+    public string? Branch { get; set; }
+    public string? BranchCode { get; set; }
+    public long? DepartmentId { get; set; }
+    public string? Department { get; set; }
+    public long? SectionId { get; set; }
+    public string? Section { get; set; }
+    public int? Semester { get; set; }
+    public long? AcademicYearId { get; set; }
+    public string? AcademicYear { get; set; }
+    public string? Mobile { get; set; }
+    public string? Email { get; set; }
+    public string ApprovalStatus { get; set; } = "Approved";
+    public string EnrollmentStatus { get; set; } = "Enrolled";
+    public long? RoleId { get; set; }
+    public string? RoleName { get; set; }
+    public string? RoleCode { get; set; }
+    public string AccountStatus { get; set; } = string.Empty;
+    public string InvitationStatus { get; set; } = string.Empty;
+    public string EmailStatus { get; set; } = string.Empty;
+    public bool MustChangePassword { get; set; }
+    public int RetryAfterSeconds { get; set; }
+    public bool CanResendRegistrationEmail { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
 public sealed class AccessGovernanceBootstrapDto
 {
     public List<AccessRoleDto> Roles { get; set; } = [];
     public List<DesignationDto> Designations { get; set; } = [];
     public List<StaffAccessAssignmentDto> StaffAssignments { get; set; } = [];
+    public List<StudentAccessRecordDto> StudentAccess { get; set; } = [];
 }

@@ -1,5 +1,7 @@
-import { Bell } from 'lucide-react'
+import { useState } from 'react'
+import { Bell, Send } from 'lucide-react'
 import { globalSettingsApi } from '../../api/apiEndpoints.js'
+import { showError, showSuccess } from '../../utils/toast.js'
 import PolicySettingsShell from './PolicySettingsShell.jsx'
 
 const DEFAULTS = {
@@ -34,6 +36,29 @@ const validateNotificationPolicy = (v) => {
 }
 
 export default function CollegeNotificationPolicySettings() {
+  const [testEmail, setTestEmail] = useState('')
+  const [sendingTest, setSendingTest] = useState(false)
+
+  const handleSendTest = async (values) => {
+    const target = String(testEmail || values.supportContactEmail || '').trim()
+    if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+      showError('Enter a valid recipient email address to send a test email.')
+      return
+    }
+    setSendingTest(true)
+    try {
+      const res = await globalSettingsApi.sendTestEmail({
+        recipientEmail: target,
+        senderName: values.alertSenderName || 'Academic Office',
+      })
+      showSuccess(res?.message || `Test email sent to ${target}.`)
+    } catch (err) {
+      showError(err?.message || 'Unable to send test email.')
+    } finally {
+      setSendingTest(false)
+    }
+  }
+
   return (
     <PolicySettingsShell
       title="Notification & Parent Alert Settings"
@@ -99,6 +124,22 @@ export default function CollegeNotificationPolicySettings() {
               onChange={e => setValues(prev => ({ ...prev, supportContactEmail: e.target.value }))} />
             <small className="ns-muted">Optional college helpdesk email displayed in automated alert footers.</small>
           </label>
+
+          <div className="ns-form-wide" style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
+            <label htmlFor="notif-test-email" style={{ flex: '1 1 240px', margin: 0 }}>
+              <span>Verify SMTP Delivery (Test Email)</span>
+              <input id="notif-test-email" type="email" maxLength={150}
+                value={testEmail}
+                placeholder={values.supportContactEmail || 'Enter email to receive a test alert'}
+                onChange={e => setTestEmail(e.target.value)} />
+            </label>
+            <button type="button" className="erp-btn erp-btn--secondary" disabled={sendingTest}
+              onClick={() => handleSendTest(values)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', height: '40px' }}>
+              <Send size={15} />
+              {sendingTest ? 'Sending…' : 'Send Test Email'}
+            </button>
+          </div>
         </>
       )}
     />

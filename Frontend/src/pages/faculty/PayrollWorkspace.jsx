@@ -667,6 +667,7 @@ export default function PayrollWorkspace() {
   const [approvalError, setApprovalError] = useState('')
   const [payment, setPayment] = useState(null)
   const [paymentError, setPaymentError] = useState(null)
+  const [selectedPayrollIds, setSelectedPayrollIds] = useState([])
   const generation = useRef(0), lock = useRef(false)
   const scope = JSON.stringify([selectedCollegeId, month, tab])
   const scopedRecords = loadedScope === scope ? records : noRecords
@@ -687,8 +688,8 @@ export default function PayrollWorkspace() {
   const canCreate = canAction('/faculty/payroll', 'create')
   const creatingSalary = canCreate && isSalary && salary && salary.collegeId === selectedCollegeId && salary.payrollMonth === month
   const confirmingPayment = canHold && ready && isProcessing && payment?.scope === scope
-  const clearFilters = useCallback(() => { setQuery(''); setFilters(emptyFilters); setPage(1) }, [])
-  useEffect(() => { clearFilters() }, [selectedCollegeId, clearFilters])
+  const clearFilters = useCallback(() => { setQuery(''); setFilters(emptyFilters); setPage(1); setSelectedPayrollIds([]) }, [])
+  useEffect(() => { clearFilters() }, [selectedCollegeId, tab, month, clearFilters])
 
   const load = useCallback(async () => {
     const version = ++generation.current
@@ -1272,6 +1273,37 @@ export default function PayrollWorkspace() {
               </button>
             </>
           )}
+          {isProcessing && canHold && selectedPayrollIds.length > 0 && (
+            <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={async () => {
+              if (!facultyPayrollApi.confirmPaymentBulk) return
+              setBusy(true); setNotice(''); setApprovalError('')
+              try {
+                const res = await facultyPayrollApi.confirmPaymentBulk(selectedPayrollIds)
+                setSelectedPayrollIds([])
+                await load()
+                showSuccess(res?.message || 'Selected payroll records marked Paid.')
+              } catch (err) {
+                showError(payrollErrorText(err, 'Bulk payment confirmation failed.'))
+              } finally { setBusy(false) }
+            }}>
+              <FiCheck aria-hidden="true" /> Mark Selected Paid ({selectedPayrollIds.length})
+            </button>
+          )}
+          {isPayslips && canHold && selectedPayrollIds.length > 0 && (
+            <button type="button" className="erp-btn erp-btn--secondary" disabled={!ready || busy} onClick={async () => {
+              if (!facultyPayrollApi.sendEmailBulk) return
+              setBusy(true); setNotice(''); setApprovalError('')
+              try {
+                const res = await facultyPayrollApi.sendEmailBulk(selectedPayrollIds)
+                setSelectedPayrollIds([])
+                showSuccess(res?.message || 'Payslip emails sent.')
+              } catch (err) {
+                showError(payrollErrorText(err, 'Bulk email delivery failed.'))
+              } finally { setBusy(false) }
+            }}>
+              <FiMail aria-hidden="true" /> Email Selected ({selectedPayrollIds.length})
+            </button>
+          )}
           {isPayslips && canCreate && selectedCollegeId && (
             <button type="button" className="erp-btn erp-btn--primary" disabled={!ready || busy} onClick={() => { setTab('Salary Records'); openSalary() }}>
               <FiPlus aria-hidden="true" /> Create Payslip Manually
@@ -1555,7 +1587,27 @@ export default function PayrollWorkspace() {
                 </div>
                 <div className="payroll-summary-charts">
                   <section className="payroll-chart-card">
-                    <h3>Department-wise Net Payout ({monthLabel})</h3>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                      <h3 style={{ margin: 0 }}>Department-wise Net Payout ({monthLabel})</h3>
+                      <ExportMenu
+                        rows={(summaryData?.byDepartment || []).map(d => ({
+                          department: d.department,
+                          employees: d.count,
+                          gross: d.gross,
+                          deductions: d.deductions,
+                          net: d.net,
+                        }))}
+                        columns={[
+                          { key: 'department', label: 'Department' },
+                          { key: 'employees', label: 'Employees' },
+                          { key: 'gross', label: 'Gross Salary' },
+                          { key: 'deductions', label: 'Deductions' },
+                          { key: 'net', label: 'Net Payout' },
+                        ]}
+                        title={`Monthly Payroll Summary (${monthLabel})`}
+                        filename={`payroll-summary-${month}`}
+                      />
+                    </div>
                     {(summaryData?.byDepartment || []).length ? (
                       <div className="payroll-bar-list">
                         {(() => {
@@ -1590,10 +1642,30 @@ export default function PayrollWorkspace() {
                 <div className="payroll-table" role="region" aria-label="Payroll records" tabIndex={0}>
                   <table>
                     <thead><tr>
+                      {(isProcessing || isPayslips) && canHold && (
+                        <th scope="col" style={{ width: '36px' }}>
+                          <input type="checkbox" aria-label="Select all eligible rows"
+                            checked={(() => {
+                              const pageRows = rows.slice((current - 1) * pageSize, current * pageSize)
+                              const elig = pageRows.filter(r => r.payrollRecordId && statusKey(r) === (isProcessing ? 'processed' : 'paid')).map(r => r.payrollRecordId)
+                              return elig.length > 0 && elig.every(id => selectedPayrollIds.includes(id))
+                            })()}
+                            onChange={() => {
+                              const pageRows = rows.slice((current - 1) * pageSize, current * pageSize)
+                              const elig = pageRows.filter(r => r.payrollRecordId && statusKey(r) === (isProcessing ? 'processed' : 'paid')).map(r => r.payrollRecordId)
+                              setSelectedPayrollIds(cur => elig.every(id => cur.includes(id)) ? cur.filter(id => !elig.includes(id)) : [...new Set([...cur, ...elig])])
+                            }} />
+                        </th>
+                      )}
                       {['Employee', 'Department', 'Working days', 'LOP', 'Gross', 'Deductions', 'Net salary', 'Status'].map((label, index) => <th key={label} scope="col" className={index >= 2 && index <= 6 ? 'payroll-number' : undefined}>{label}</th>)}
                       <th scope="col" className="payroll-actions-column">Actions</th>
                     </tr></thead>
-                    <tbody>{rows.slice((current - 1) * pageSize, current * pageSize).map((row, index) => <tr key={row.payrollRecordId || row.employeeId || index}>
+                    <tbody>{rows.slice((current - 1) * pageSize, current * pageSize).map((row, index) => {
+                      const rowSelectable = (isProcessing || isPayslips) && canHold && row.payrollRecordId && statusKey(row) === (isProcessing ? 'processed' : 'paid')
+                      return <tr key={row.payrollRecordId || row.employeeId || index}>
+                      {(isProcessing || isPayslips) && canHold && (
+                        <td>{rowSelectable ? <input type="checkbox" aria-label={`Select ${row.fullName || row.employeeId}`} checked={selectedPayrollIds.includes(row.payrollRecordId)} onChange={() => setSelectedPayrollIds(cur => cur.includes(row.payrollRecordId) ? cur.filter(id => id !== row.payrollRecordId) : [...cur, row.payrollRecordId])} /> : null}</td>
+                      )}
                       <td className="payroll-employee"><strong>{row.fullName}</strong>{row.employeeId && <small title={row.employeeId}>{row.employeeId}</small>}</td>
                       <td>{display(row.department)}</td>
                       <td className="payroll-number">{display(row.working)}</td>
@@ -1620,7 +1692,7 @@ export default function PayrollWorkspace() {
                         {isProcessing && canHold && row.payrollRecordId && statusKey(row) === 'hold' && <button type="button" className="erp-btn erp-btn--primary" disabled={busy} onClick={() => releaseHold(row)}><FiRotateCcw aria-hidden="true" /> Release Hold</button>}
                         {isProcessing && canHold && row.payrollRecordId && statusKey(row) !== 'hold' && <button type="button" className="erp-btn erp-btn--secondary" disabled={busy || statusKey(row) === 'paid'} onClick={() => { setHold(row); setReason(row.holdReason || ''); setHoldError('') }}>Place hold</button>}
                       </div></td>
-                    </tr>)}</tbody>
+                    </tr>})}</tbody>
                   </table>
                 </div>
                 {pages > 1 && <TablePagination page={current} totalPages={pages} onPageChange={setPage} />}

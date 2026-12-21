@@ -551,6 +551,16 @@ namespace BTech.Controllers
                 });
             }
 
+            var today = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Asia/Kolkata").Date;
+            if (request.DemoDate.Date < today)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Past dates are not allowed. Please select today or a future date."
+                });
+            }
+
             var demoRequest =
                 await _db.DemoRequests
                 .FirstOrDefaultAsync(x =>

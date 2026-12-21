@@ -1,6 +1,6 @@
-.table-pagination-wrap { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; min-height:76px; padding:12px 10px; border-top:1px solid var(--border); background:var(--cms-subtle); }
-.table-pagination-summary { color:var(--text-muted); font-size:12px; text-align:center; }
-.table-pagination { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; width:100%; }
+.table-pagination-wrap { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; box-sizing:border-box; gap:10px; width:100%; min-height:76px; padding:12px 10px; border-top:1px solid var(--border); background:var(--cms-subtle); }
+.table-pagination-summary { color:var(--text-muted); font-size:12px; text-align:left; margin-right:auto; }
+.table-pagination { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; min-width:0; max-width:100%; margin-left:auto; }
 .table-pagination button { min-height:34px; min-width:34px; padding:0 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-soft); color:var(--text-primary); font:600 12px var(--font-family); cursor:pointer; transition:background-color .15s ease,border-color .15s ease,color .15s ease; }
 .table-pagination button:hover:not(:disabled) { border-color:var(--cms-primary-border); color:var(--brand); background:var(--brand-soft); }
 .table-pagination button.is-active { border-color:var(--cms-primary); background:var(--cms-primary); color:#fff; }

@@ -211,6 +211,19 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false)
   const accountMenuRef = useRef(null)
 
+  useEffect(() => {
+    const closeOnOutsideInteraction = event => {
+      const menu = accountMenuRef.current
+      if (menu?.open && !menu.contains(event.target)) menu.open = false
+    }
+    document.addEventListener('click', closeOnOutsideInteraction, true)
+    document.addEventListener('focusin', closeOnOutsideInteraction, true)
+    return () => {
+      document.removeEventListener('click', closeOnOutsideInteraction, true)
+      document.removeEventListener('focusin', closeOnOutsideInteraction, true)
+    }
+  }, [])
+
   // Change password state
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState(empty)

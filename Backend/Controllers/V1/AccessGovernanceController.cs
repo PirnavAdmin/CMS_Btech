@@ -176,6 +176,19 @@ public sealed class AccessGovernanceController : ControllerBase
         return Ok(new { success = true, message = "Staff access assignments retrieved successfully.", data });
     }
 
+    [HttpGet("student-access")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetStudentAccess(
+        [FromQuery] long? collegeId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] long? branchId = null,
+        [FromQuery] long? academicYearId = null,
+        [FromQuery] long? sectionId = null)
+    {
+        var data = await _service.GetStudentAccessAsync(ResolveCollegeId(collegeId), search, branchId, academicYearId, sectionId);
+        return Ok(new { success = true, message = "Student access records retrieved successfully.", data });
+    }
+
     [HttpPut("staff-assignments/{employeeProfileId:long}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> SaveStaffAssignment(long employeeProfileId, [FromQuery] long? collegeId, [FromBody] SaveStaffAccessAssignmentRequest request)

@@ -636,6 +636,317 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         return rows.FirstOrDefault(x => x.EmployeeProfileId == employeeProfileId);
     }
 
+    public const string StudentAccessSql = """
+        SELECT s.student_id AS StudentId,
+               s.admission_id AS AdmissionId,
+               s.user_id AS UserId,
+               s.college_id AS CollegeId,
+               s.student_code AS StudentCode,
+               COALESCE(NULLIF(TRIM(s.full_name), ''), TRIM(CONCAT_WS(' ', sa.FirstName, NULLIF(TRIM(sa.LastName), '')))) AS StudentName,
+               COALESCE(NULLIF(TRIM(sa.AdmissionNo), ''), '') AS AdmissionNumber,
+               COALESCE(NULLIF(TRIM(sa.RegistrationNo), ''), '') AS RegistrationNumber,
+               COALESCE(s.course_id, sa.AcademicCourseId) AS CourseId,
+               c.course_name AS Course,
+               COALESCE(s.branch_id, sa.AcademicBranchId) AS BranchId,
+               b.branch_name AS Branch,
+               b.branch_code AS BranchCode,
+               b.department_id AS DepartmentId,
+               d.department_name AS Department,
+               sec.section_id AS SectionId,
+               sec.section_name AS Section,
+               sec.semester AS Semester,
+               COALESCE(s.academic_year_id, sa.AcademicYearId) AS AcademicYearId,
+               ay.academic_year_name AS AcademicYear,
+               COALESCE(NULLIF(TRIM(s.mobile), ''), NULLIF(TRIM(sa.MobileNumber), '')) AS Mobile,
+               COALESCE(NULLIF(TRIM(s.email), ''), NULLIF(TRIM(sa.StudentEmail), ''), NULLIF(TRIM(sa.Email), '')) AS Email,
+               sa.AdmissionStatus AS RawAdmissionStatus,
+               sa.IsApproved AS IsAdmissionApproved,
+               sa.IsRejected AS IsAdmissionRejected,
+               s.status AS RawStudentStatus,
+               sp.ProfileStatus AS ProfileStatus,
+               ur.role_id AS RoleId,
+               r.role_name AS RoleName,
+               r.role_code AS RoleCode,
+               s.updated_at AS UpdatedAt
+        FROM students s
+        INNER JOIN studentadmissions sa
+            ON sa.AdmissionId = s.admission_id
+        LEFT JOIN student_profiles sp
+            ON sp.StudentId = s.student_id
+           AND sp.IsDeleted = 0
+        LEFT JOIN courses c
+            ON c.course_id = COALESCE(s.course_id, sa.AcademicCourseId)
+        LEFT JOIN branches b
+            ON b.branch_id = COALESCE(s.branch_id, sa.AcademicBranchId)
+        LEFT JOIN departments d
+            ON d.department_id = b.department_id
+        LEFT JOIN academicyears ay
+            ON ay.academic_year_id = COALESCE(s.academic_year_id, sa.AcademicYearId)
+        LEFT JOIN student_section_assignments ssa
+            ON ssa.student_section_assignment_id = (
+                SELECT MAX(ssa2.student_section_assignment_id)
+                FROM student_section_assignments ssa2
+                WHERE ssa2.student_id = s.student_id
+                  AND ssa2.academic_year_id = COALESCE(s.academic_year_id, sa.AcademicYearId)
+                  AND ssa2.status = 1
+                  AND ssa2.removed_at IS NULL
+            )
+        LEFT JOIN sections sec
+            ON sec.section_id = COALESCE(ssa.section_id, sa.SectionId)
+           AND sec.deleted_at IS NULL
+        LEFT JOIN user_roles ur
+            ON ur.user_role_id = (
+                SELECT MIN(ur2.user_role_id)
+                FROM user_roles ur2
+                INNER JOIN roles r2
+                    ON r2.role_id = ur2.role_id
+                   AND r2.deleted_at IS NULL
+                   AND r2.status = 1
+                WHERE ur2.user_id = s.user_id
+                  AND ur2.status = 1
+                  AND ur2.removed_at IS NULL
+                  AND UPPER(r2.role_code) = 'STUDENT'
+            )
+        LEFT JOIN roles r
+            ON r.role_id = ur.role_id
+           AND r.deleted_at IS NULL
+        WHERE s.college_id = @collegeId
+          AND s.deleted_at IS NULL
+          AND s.status = 1
+          AND sa.IsDeleted = 0
+          AND sa.IsActive = 1
+          AND sa.IsRejected = 0
+          AND UPPER(TRIM(COALESCE(NULLIF(sa.AdmissionStatus, ''), sa.Status, ''))) = 'APPROVED'
+          AND (sp.StudentProfileId IS NULL OR (sp.IsActive = 1 AND UPPER(TRIM(COALESCE(sp.ProfileStatus, ''))) NOT IN ('INACTIVE', 'SUSPENDED')))
+          AND (s.user_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM employee_profiles ep
+              WHERE ep.user_id = s.user_id
+                AND ep.deleted_at IS NULL
+                AND ep.status = 1
+          ))
+          AND (@branchId IS NULL OR COALESCE(s.branch_id, sa.AcademicBranchId) = @branchId)
+          AND (@academicYearId IS NULL OR COALESCE(s.academic_year_id, sa.AcademicYearId) = @academicYearId)
+          AND (@sectionId IS NULL OR sec.section_id = @sectionId)
+        ORDER BY s.full_name ASC, s.student_id DESC;
+        """;
+
+    public async Task<List<StudentAccessRecordDto>> GetStudentAccessAsync(
+        long collegeId,
+        string? search = null,
+        long? branchId = null,
+        long? academicYearId = null,
+        long? sectionId = null)
+    {
+        await using var connection = CreateConnection();
+        var rows = (await connection.QueryAsync<StudentAccessRow>(StudentAccessSql, new { collegeId, branchId, academicYearId, sectionId })).ToList();
+
+        var academicByAdmNo = new Dictionary<string, StudentAcademicDetailRow>(StringComparer.OrdinalIgnoreCase);
+        var academicByRegNo = new Dictionary<string, StudentAcademicDetailRow>(StringComparer.OrdinalIgnoreCase);
+        if (rows.Count > 0)
+        {
+            var admNos = rows.Select(x => x.AdmissionNumber?.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var regNos = rows.Select(x => x.RegistrationNumber?.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (admNos.Length > 0 || regNos.Length > 0)
+            {
+                var detailRows = await connection.QueryAsync<StudentAcademicDetailRow>("""
+                    SELECT AcademicId, RollNumber, RegistrationNumber, AdmissionNumber, Branch, Section, AcademicYear
+                    FROM student_academic_details
+                    WHERE (@hasAdm = 1 AND AdmissionNumber IN @admNos)
+                       OR (@hasReg = 1 AND RegistrationNumber IN @regNos)
+                    ORDER BY AcademicId DESC;
+                    """, new
+                {
+                    hasAdm = admNos.Length > 0 ? 1 : 0,
+                    admNos = admNos.Length > 0 ? admNos : new[] { string.Empty },
+                    hasReg = regNos.Length > 0 ? 1 : 0,
+                    regNos = regNos.Length > 0 ? regNos : new[] { string.Empty }
+                });
+                foreach (var detail in detailRows)
+                {
+                    if (!string.IsNullOrWhiteSpace(detail.AdmissionNumber) && !academicByAdmNo.ContainsKey(detail.AdmissionNumber.Trim()))
+                        academicByAdmNo[detail.AdmissionNumber.Trim()] = detail;
+                    if (!string.IsNullOrWhiteSpace(detail.RegistrationNumber) && !academicByRegNo.ContainsKey(detail.RegistrationNumber.Trim()))
+                        academicByRegNo[detail.RegistrationNumber.Trim()] = detail;
+                }
+            }
+        }
+
+        var invStates = new Dictionary<long, BTech.Services.Invitations.InvitationMetadataRow>();
+        var userIds = rows.Where(x => x.UserId is > 0).Select(x => x.UserId!.Value).Distinct().ToArray();
+        if (userIds.Length > 0)
+        {
+            var metaRows = await connection.QueryAsync<BTech.Services.Invitations.InvitationMetadataRow>("""
+                SELECT u.user_id AS UserId,
+                       u.email AS Email,
+                       u.status AS UserStatus,
+                       u.deleted_at AS DeletedAt,
+                       u.must_change_password AS MustChangePassword,
+                       COALESCE(c.status=1 AND c.deleted_at IS NULL,0) AS CollegeActive,
+                       (EXISTS(SELECT 1 FROM college_user_mappings m JOIN college_settings cs ON cs.college_setting_id=m.college_setting_id
+                               WHERE m.user_id=u.user_id AND m.status=1 AND m.removed_at IS NULL AND cs.status=1 AND cs.college_id=u.college_id)) AS Mapped,
+                       i.purpose AS Purpose,
+                       i.delivery_status AS DeliveryStatus,
+                       i.created_at AS IssuedAt,
+                       i.last_attempt_at AS LastEmailAttempt,
+                       i.expires_at AS ExpiresAt,
+                       i.consumed_at AS ConsumedAt,
+                       i.smtp_accepted_at AS SmtpAcceptedAt,
+                       COALESCE(i.attempt_count,0) AS AttemptCount,
+                       EXISTS(SELECT 1 FROM user_access_audits a WHERE a.target_user_id=u.user_id AND a.action='password_setup_completed') AS SetupCompletedEvidence
+                FROM users u
+                LEFT JOIN colleges c ON c.college_id=u.college_id
+                LEFT JOIN user_access_invitations i ON i.user_id=u.user_id
+                WHERE u.user_id IN @userIds;
+                """, new { userIds });
+            foreach (var meta in metaRows)
+            {
+                if (!invStates.ContainsKey(meta.UserId))
+                    invStates[meta.UserId] = meta;
+            }
+        }
+
+        var result = new List<StudentAccessRecordDto>(rows.Count);
+        var seenStudentIds = new HashSet<long>();
+        var seenAdmissionIds = new HashSet<long>();
+
+        foreach (var r in rows)
+        {
+            if (!seenStudentIds.Add(r.StudentId))
+                continue;
+            if (r.AdmissionId is > 0 && !seenAdmissionIds.Add(r.AdmissionId.Value))
+                continue;
+
+            StudentAcademicDetailRow? detail = null;
+            if (!string.IsNullOrWhiteSpace(r.AdmissionNumber))
+                academicByAdmNo.TryGetValue(r.AdmissionNumber.Trim(), out detail);
+            if (detail is null && !string.IsNullOrWhiteSpace(r.RegistrationNumber))
+                academicByRegNo.TryGetValue(r.RegistrationNumber.Trim(), out detail);
+
+            var rawRoll = detail?.RollNumber?.Trim();
+            var rawCode = r.StudentCode?.Trim();
+            var rollNumber = !string.IsNullOrWhiteSpace(rawRoll)
+                ? rawRoll
+                : (!string.IsNullOrWhiteSpace(rawCode) && !IsAdmissionOrInternalCode(rawCode) ? rawCode : null);
+
+            BTech.Services.Invitations.InvitationMetadataRow? invRow = null;
+            if (r.UserId is > 0)
+                invStates.TryGetValue(r.UserId.Value, out invRow);
+            var computed = invRow is not null ? BTech.Services.Invitations.UserInvitationStatusHelper.Compute(invRow) : null;
+
+            result.Add(new StudentAccessRecordDto
+            {
+                StudentId = r.StudentId,
+                AdmissionId = r.AdmissionId,
+                UserId = r.UserId,
+                CollegeId = r.CollegeId,
+                StudentName = r.StudentName,
+                StudentCode = rawCode,
+                RollNumber = rollNumber,
+                AdmissionNumber = string.IsNullOrWhiteSpace(r.AdmissionNumber) ? detail?.AdmissionNumber : r.AdmissionNumber,
+                RegistrationNumber = string.IsNullOrWhiteSpace(r.RegistrationNumber) ? detail?.RegistrationNumber : r.RegistrationNumber,
+                CourseId = r.CourseId,
+                Course = r.Course,
+                BranchId = r.BranchId,
+                Branch = string.IsNullOrWhiteSpace(r.Branch) ? detail?.Branch : r.Branch,
+                BranchCode = r.BranchCode,
+                DepartmentId = r.DepartmentId,
+                Department = r.Department,
+                SectionId = r.SectionId,
+                Section = string.IsNullOrWhiteSpace(r.Section) ? detail?.Section : r.Section,
+                Semester = r.Semester,
+                AcademicYearId = r.AcademicYearId,
+                AcademicYear = string.IsNullOrWhiteSpace(r.AcademicYear) ? detail?.AcademicYear : r.AcademicYear,
+                Mobile = r.Mobile,
+                Email = r.Email,
+                ApprovalStatus = "Approved",
+                EnrollmentStatus = "Enrolled",
+                RoleId = r.RoleId,
+                RoleName = string.IsNullOrWhiteSpace(r.RoleName) ? (r.UserId is > 0 ? "Student" : null) : r.RoleName,
+                RoleCode = string.IsNullOrWhiteSpace(r.RoleCode) ? (r.UserId is > 0 ? "STUDENT" : null) : r.RoleCode,
+                AccountStatus = computed?.AccountStatus ?? (r.UserId is > 0 ? "Active" : "Not Provisioned"),
+                InvitationStatus = computed?.InvitationStatus ?? string.Empty,
+                EmailStatus = computed?.EmailStatus ?? string.Empty,
+                MustChangePassword = invRow?.MustChangePassword ?? false,
+                RetryAfterSeconds = computed?.RetryAfterSeconds ?? 0,
+                CanResendRegistrationEmail = computed?.CanResendRegistrationEmail ?? false,
+                UpdatedAt = r.UpdatedAt
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            result = result.Where(r =>
+                (r.StudentName != null && r.StudentName.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.RollNumber != null && r.RollNumber.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.StudentCode != null && r.StudentCode.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.AdmissionNumber != null && r.AdmissionNumber.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.RegistrationNumber != null && r.RegistrationNumber.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.Branch != null && r.Branch.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.Section != null && r.Section.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.AcademicYear != null && r.AcademicYear.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.Mobile != null && r.Mobile.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (r.Email != null && r.Email.Contains(term, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+        }
+
+        return result;
+    }
+
+    private static bool IsAdmissionOrInternalCode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        var trimmed = value.Trim();
+        if (IsInternalHashOrGuid(trimmed)) return true;
+        return System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^(ADM|REG)[-_]?\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
+    private sealed class StudentAccessRow
+    {
+        public long StudentId { get; set; }
+        public long? AdmissionId { get; set; }
+        public long? UserId { get; set; }
+        public long CollegeId { get; set; }
+        public string? StudentCode { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string? AdmissionNumber { get; set; }
+        public string? RegistrationNumber { get; set; }
+        public long? CourseId { get; set; }
+        public string? Course { get; set; }
+        public long? BranchId { get; set; }
+        public string? Branch { get; set; }
+        public string? BranchCode { get; set; }
+        public long? DepartmentId { get; set; }
+        public string? Department { get; set; }
+        public long? SectionId { get; set; }
+        public string? Section { get; set; }
+        public int? Semester { get; set; }
+        public long? AcademicYearId { get; set; }
+        public string? AcademicYear { get; set; }
+        public string? Mobile { get; set; }
+        public string? Email { get; set; }
+        public string? RawAdmissionStatus { get; set; }
+        public bool IsAdmissionApproved { get; set; }
+        public bool IsAdmissionRejected { get; set; }
+        public byte RawStudentStatus { get; set; }
+        public string? ProfileStatus { get; set; }
+        public long? RoleId { get; set; }
+        public string? RoleName { get; set; }
+        public string? RoleCode { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+
+    private sealed class StudentAcademicDetailRow
+    {
+        public int AcademicId { get; set; }
+        public string? RollNumber { get; set; }
+        public string? RegistrationNumber { get; set; }
+        public string? AdmissionNumber { get; set; }
+        public string? Branch { get; set; }
+        public string? Section { get; set; }
+        public string? AcademicYear { get; set; }
+    }
+
     private sealed class RolePermissionRow
     {
         public string ModuleKey { get; set; } = string.Empty;

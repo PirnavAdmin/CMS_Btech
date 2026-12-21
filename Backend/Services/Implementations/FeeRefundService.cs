@@ -6,6 +6,12 @@ namespace BTech.Services.Implementations;
 
 public sealed class FeeRefundService(IFeeRefundRepository repository, ILogger<FeeRefundService> logger) : IFeeRefundService
 {
+    public Task<RefundRequestLimitDto?> LimitAsync(long paymentId, long collegeId)
+    {
+        FeeRefundRules.ValidateQuery(new FeeRefundRequestQuery { PaymentId = paymentId }, collegeId);
+        return repository.LimitAsync(paymentId, collegeId);
+    }
+
     public Task<PagedResult<FeeRefundRequestDto>> ListAsync(FeeRefundRequestQuery query, long collegeId)
     {
         FeeRefundRules.ValidateQuery(query, collegeId);

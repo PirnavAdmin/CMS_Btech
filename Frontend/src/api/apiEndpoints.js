@@ -26,7 +26,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://visits-ensuring-dozens-ministry.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://sail-properly-television-won.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -262,9 +262,11 @@ export const API_ENDPOINTS = Object.freeze({
     mySummary: endpoint('/api/v1/faculty-payroll/my-summary'),
     process: id => endpoint('/api/v1/faculty-payroll/' + id + '/process'),
     confirmPayment: id => endpoint('/api/v1/faculty-payroll/' + id + '/confirm-payment'),
+    confirmPaymentBulk: endpoint('/api/v1/faculty-payroll/confirm-payment-bulk'),
     hold: id => endpoint('/api/v1/faculty-payroll/' + id + '/hold'),
     releaseHold: id => endpoint('/api/v1/faculty-payroll/' + id + '/release-hold'),
     sendEmail: id => endpoint('/api/v1/faculty-payroll/' + id + '/send-email'),
+    sendEmailBulk: endpoint('/api/v1/faculty-payroll/send-email-bulk'),
     payslipPdf: id => endpoint('/api/v1/faculty-payroll/' + id + '/payslip/pdf'),
     generateBulk: endpoint('/api/v1/faculty-payroll/payslips/generate-bulk'),
     salaryStructures: endpoint('/api/v1/faculty-payroll/salary-structures'),
@@ -538,6 +540,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     const academicFeeRequest = url.includes('/api/v1/academic-fee-plans')
     const librarySelfRequest = url.includes('/api/v1/library/me')
     const payrollRequest = url.includes('/api/v1/faculty-payroll')
+    const studentAccessRequest = url.includes('/api/v1/access-governance/student-access')
     const academicFeeFallback = academicFeeRequest ? {
       403: 'You do not have permission to manage this fee plan.',
       404: 'The fee plan or a referenced academic record could not be found.',
@@ -549,6 +552,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       403: 'You do not have permission to access or modify Faculty Payroll.',
       404: 'Payroll record or endpoint not found. Make sure the backend is restarted and up to date.',
       409: 'This payroll record conflicts with an existing entry or was modified by another user.',
+    }[response.status] : studentAccessRequest ? {
+      403: 'You do not have permission to view Student Access for this college.',
+      404: 'Student Access endpoint was not found (404). Rebuild and restart the backend API service.',
     }[response.status] : undefined
     const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
@@ -861,8 +867,8 @@ export async function login({ identifier, password, rememberMe = false }) {
   authResponseDiagnostic('login response', response, body)
   if (!response.ok || body?.success === false) {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.login, method: 'POST', body, response })
-    const message = response.status === 401
-      ? 'The email, mobile number, or password is incorrect.'
+    const message = response.status === 401 || response.status === 403
+      ? 'Invalid login credentials. Please check your details and try again.'
       : response.status === 429
         ? 'Too many sign-in attempts. Please wait a moment and try again.'
         : 'We couldn’t sign you in right now. Please try again.'
@@ -2365,9 +2371,11 @@ export const facultyPayrollApi = {
   getMySummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.mySummary, params))),
   approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
   confirmPayment: async (id, revisionNo, paymentReference) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPayment(requiredId(id, 'Payroll ID')), 'POST', { revisionNo, paymentReference })),
+  confirmPaymentBulk: async (payrollIds, paymentReference) => jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPaymentBulk, 'POST', { payrollIds, paymentReference }),
   hold: async (id, reason) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason }),
   releaseHold: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.releaseHold(requiredId(id, 'Payroll ID')), 'PUT', { revisionNo })),
   sendEmail: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.sendEmail(requiredId(id, 'Payroll ID')), 'POST', {}),
+  sendEmailBulk: async payrollIds => jsonRequest(API_ENDPOINTS.facultyPayroll.sendEmailBulk, 'POST', { payrollIds }),
   downloadPdf: async id => blobRequest(API_ENDPOINTS.facultyPayroll.payslipPdf(requiredId(id, 'Payroll ID'))),
   downloadPayslip: async id => blobRequest(API_ENDPOINTS.facultyPayroll.payslipPdf(requiredId(id, 'Payroll ID'))),
   generateBulk: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.generateBulk, 'POST', data)),
@@ -2654,4 +2662,6 @@ export const globalSettingsApi = {
     dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), options)),
   saveNotificationPolicy: async (payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
+  sendTestEmail: async (payload) =>
+    jsonRequest(endpoint('/api/college-settings/test-email'), 'POST', payload),
 };

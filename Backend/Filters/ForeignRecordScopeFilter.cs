@@ -128,6 +128,12 @@ public sealed class ForeignRecordScopeFilter(
         var http=context.HttpContext;var path=(http.Request.Path.Value??"").ToLowerInvariant();
         if(!path.StartsWith("/api/v1/faculty-attendance")&&!path.StartsWith("/api/v1/faculty-payroll")&&!path.StartsWith("/api/v1/faculty-leave"))return;
         var manage=new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(http,x));
+        // ModulePermissionMiddleware verifies the assignment and exact method/path.
+        if (path.StartsWith("/api/v1/faculty-payroll", StringComparison.Ordinal) &&
+            scope is > 0 && scope == tenantContext.CollegeId &&
+            http.Items[StaffWorkspace.AuthorizedItem] is StaffWorkspace.Authorization { Module: "faculty_payroll" } grant &&
+            grant.CollegeId == scope && grant.UserId == CollegeDataScope.Actor(http))
+            manage = true;
         if(!manage&&!HttpMethods.IsGet(http.Request.Method)&&
             (path.Contains("/policies")||path.Contains("/types")||path.EndsWith("/approve")||path.EndsWith("/reject")||path.Contains("payroll")))
             throw new ContractException(403,"EMPLOYEE_ADMIN_REQUIRED","An authorized employee administrator must perform this action.");

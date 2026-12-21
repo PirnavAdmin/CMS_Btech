@@ -50,10 +50,10 @@ test('organization directory omits affiliation and keeps contact fields and five
   expect(within(table).queryByRole('columnheader', { name: 'Affiliation / University' })).toBeNull()
   expect(within(table).queryByText('Engineering University')).toBeNull()
   expect(within(table).getAllByText(/^office\d+@example\.edu$/)).toHaveLength(5)
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Next/ }))
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: 'Filters', exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: 'Inactive', exact: true }))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'inactive' } })
   expect(await screen.findByRole('heading', { name: 'No matching organizations' })).toBeTruthy()
 })
 
@@ -62,7 +62,7 @@ test.each(['light', 'dark'])('compact directory preserves full values and horizo
   const record = college(); record.name = 'A long engineering college name that must remain accessible'; fixture.rows = [record]
   const { container } = mount()
   const table = await screen.findByRole('table', { name: 'Organizations' })
-  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Organization Name', 'Organization Code', 'Location', 'Contact', 'Status', 'Completion', 'Actions'])
+  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Organization Name', 'Organization Code', 'Contact', 'Status', 'Actions'])
   const summary = screen.getByLabelText('Organization summary')
   for (const label of ['Total Organizations', 'Active Organizations', 'Inactive Organizations']) expect(within(summary).getByText(label)).toBeTruthy()
   expect(within(screen.getByRole('region', { name: 'Organization Directory' })).queryByText(/Selected organization:/i)).toBeNull()
@@ -80,7 +80,7 @@ test.each(['light', 'dark'])('compact directory preserves full values and horizo
   document.documentElement.removeAttribute('data-theme')
 })
 
-test('organization filters close on outside click or focus and retain the selected status', async () => {
+test('organization filters close on outside interaction or Escape and retain the selected status', async () => {
   const user = userEvent.setup()
   mount()
   const table = await screen.findByRole('table', { name: 'Organizations' })
@@ -88,18 +88,27 @@ test('organization filters close on outside click or focus and retain the select
 
   await user.click(toggle)
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  const search = screen.getByRole('searchbox', { name: 'Search organizations' })
+  const filterPanel = document.getElementById(toggle.getAttribute('aria-controls'))
+  expect(search.compareDocumentPosition(filterPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(filterPanel.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   await user.click(within(table).getByRole('columnheader', { name: 'Organization Name' }))
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
 
   await user.click(toggle)
-  await user.click(screen.getByRole('button', { name: 'Inactive', exact: true }))
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'inactive')
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
-  const search = screen.getByRole('searchbox', { name: 'Search organizations' })
   fireEvent.focusIn(search)
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
 
   await user.click(toggle)
-  expect(screen.getByRole('button', { name: 'Inactive', pressed: true })).toBeTruthy()
+  const status = screen.getByRole('combobox', { name: 'Status' })
+  expect(status.value).toBe('inactive')
+  expect(within(toggle).getByLabelText('1 filter applied')).toBeTruthy()
+  status.focus()
+  await user.keyboard('{Escape}')
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(toggle)
 })
 
 test('organization filters stay open when selecting a type from the portaled list', async () => {
@@ -110,7 +119,7 @@ test('organization filters stay open when selecting a type from the portaled lis
   const toggle = screen.getByRole('button', { name: 'Filters', exact: true })
 
   await user.click(toggle)
-  await user.click(screen.getByRole('button', { name: 'Filter organizations by type' }))
+  await user.click(screen.getByRole('button', { name: 'Organization type' }))
   await user.click(await screen.findByRole('option', { name: 'Type 3' }))
 
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
@@ -119,15 +128,30 @@ test('organization filters stay open when selecting a type from the portaled lis
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
 })
 
-test('active filters can be cleared while preserving the directory and pagination', async () => {
-  fixture.rows = Array.from({ length: 6 }, (_, index) => college(index + 1)); mount()
+test('the Status dropdown filters rows and resets pagination when changed or cleared', async () => {
+  fixture.rows = Array.from({ length: 7 }, (_, index) => college(index + 1))
+  fixture.rows[6].status = 0
+  mount()
   await screen.findByRole('table')
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
   fireEvent.click(screen.getByRole('button', { name: 'Filters', exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: 'Inactive', exact: true }))
+  expect(screen.getByRole('combobox', { name: 'Organization type' })).toBeTruthy()
+  const status = screen.getByRole('combobox', { name: 'Status' })
+  expect(within(status).getAllByRole('option').map(option => option.textContent)).toEqual(['All', 'Active', 'Inactive'])
+  expect(status.value).toBe('')
+  fireEvent.click(screen.getByRole('button', { name: /^Next/ }))
+  expect(screen.queryByRole('combobox', { name: 'Status' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Filters', exact: true }))
+  const statusOnPageTwo = screen.getByRole('combobox', { name: 'Status' })
+  fireEvent.change(statusOnPageTwo, { target: { value: 'active' } })
+  expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(6)
+  expect(screen.queryByRole('button', { name: 'View College G' })).toBeNull()
+  fireEvent.change(statusOnPageTwo, { target: { value: 'inactive' } })
   expect(screen.getByText('Applied: Inactive')).toBeTruthy()
+  expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
+  expect(screen.getByRole('button', { name: 'View College G' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }))
-  expect(screen.getByRole('button', { name: 'All', exact: true }).getAttribute('aria-pressed')).toBe('true')
+  expect(statusOnPageTwo.value).toBe('')
+  expect(document.activeElement).toBe(statusOnPageTwo)
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(6)
   expect(screen.queryByRole('button', { name: 'Clear Filters' })).toBeNull()
 })

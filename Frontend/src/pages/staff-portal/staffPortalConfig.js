@@ -20,7 +20,6 @@ const extraModules = {
   'network-support': ['Network Support', 'Network support requests assigned to your team.'],
 }
 const icons = STAFF_NAVIGATION
-const accountantDemoKeys = new Set(['student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'])
 const labAttendanceLeave = { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
   path: '/staff-portal/attendance-leave', desc: 'Review your attendance, balances and leave requests.' }
 const labOperationKeys = new Set(['dashboard', 'duty-roster', ...LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key)
@@ -114,8 +113,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
     const allowed = new Set(permissions
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
-    const accountantRole = isAccountantStaff(identity)
-    items = items.filter(item => item.key === 'dashboard' || item.key === 'my-payroll' || accountantRole && accountantDemoKeys.has(item.key) || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+    items = items.filter(item => item.key === 'dashboard' || item.key === 'my-payroll' && allowed.has(item.key) || allowed.has(item.key) || allowed.has(item.permissionKey) || allowed.has(item.path) || allowed.has(item.label)
       || (item.key === 'my-attendance' && allowed.has('faculty_attendance'))
       || (item.key === 'leave' && allowed.has('faculty_leaves'))
       || (item.key === 'attendance-leave' && (allowed.has('faculty_attendance') || allowed.has('faculty_leaves') || allowed.has('my-attendance') || allowed.has('leave')))

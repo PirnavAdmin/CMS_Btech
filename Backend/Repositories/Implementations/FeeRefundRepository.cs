@@ -26,6 +26,11 @@ public sealed class FeeRefundRepository(ApplicationDbContext context) : IFeeRefu
         finally { if (close) await connection.CloseAsync(); }
     }
 
+    public Task<RefundRequestLimitDto?> LimitAsync(long paymentId, long collegeId) =>
+        WithConnection(connection => connection.QuerySingleOrDefaultAsync<RefundRequestLimitDto>(
+            "sp_fee_refund_request_limit", new { p_college_id = collegeId, p_payment_id = paymentId },
+            commandType: CommandType.StoredProcedure));
+
     public Task<PagedResult<FeeRefundRequestDto>> ListAsync(FeeRefundRequestQuery query, long collegeId) => WithConnection(async connection =>
     {
         const string where = "r.college_id=@collegeId AND (@status IS NULL OR r.status=@status) AND (@paymentId IS NULL OR r.payment_id=@paymentId)";
@@ -33,6 +38,10 @@ public sealed class FeeRefundRepository(ApplicationDbContext context) : IFeeRefu
         var total = await connection.ExecuteScalarAsync<long>($"""
             SELECT COUNT(*)
             FROM fee_refund_requests r
+            JOIN fee_payments p ON p.payment_id=r.payment_id
+            JOIN student_fees sf ON sf.student_fee_id=p.student_fee_id
+            JOIN fee_assignments fa ON fa.fee_assignment_id=sf.fee_assignment_id
+            JOIN students s ON s.student_id=fa.student_id AND s.college_id=r.college_id
             WHERE {where};
             """, args);
         var items = (await connection.QueryAsync<FeeRefundRequestDto>($"""
@@ -135,7 +144,7 @@ public sealed class FeeRefundRepository(ApplicationDbContext context) : IFeeRefu
                 JOIN fee_assignments fa ON fa.fee_assignment_id=sf.fee_assignment_id
                 JOIN students s ON s.student_id=fa.student_id AND s.college_id=r.college_id
                 WHERE r.refund_request_id=@refundRequestId AND r.college_id=@collegeId;
-                """, new { refundRequestId, collegeId });
+                """, new { refundRequestId, collegeId }, transaction);
             transaction.Commit();
             return result;
         }
