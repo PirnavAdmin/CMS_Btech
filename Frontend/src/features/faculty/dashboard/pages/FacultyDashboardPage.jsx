@@ -59,47 +59,39 @@ function RecentAnnouncementsPanel() {
   </section>
 }
 
-function LeaveApplicationPanel() {
-  const [options, setOptions] = useState({ types: [], policies: [] })
-  const [form, setForm] = useState({ typeId: '', policyId: '', from: '', to: '', reason: '' })
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
+function LeaveSummaryPanel() {
+  const [data, setData] = useState({ balances: [], requests: [] })
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    teachingService.leaveOptions().then(data => {
-      if (!active) return
-      const types = data.types || [], policies = data.policies || []
-      setOptions({ types, policies })
-      setForm(current => ({ ...current, typeId: current.typeId || String(types[0]?.id ?? types[0]?.leaveTypeId ?? ''), policyId: current.policyId || String(policies[0]?.id ?? policies[0]?.policyId ?? '') }))
-    }).catch(reason => { if (active) setError(reason.message || 'Leave options could not be loaded.') })
+    teachingService.getLeaveData()
+      .then(result => { if (active) setData({ balances: result.balances || [], requests: result.requests || [] }) })
+      .catch(reason => { if (active) setError(reason.message || 'Leave details could not be loaded.') })
     return () => { active = false }
   }, [])
-  const submit = async event => {
-    event.preventDefault(); setBusy(true); setError(''); setMessage('')
-    const start = new Date(`${form.from}T00:00:00`), end = new Date(`${form.to}T00:00:00`)
-    let days = 0
-    for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
-      const day = date.getDay(), saturdayOfMonth = Math.ceil(date.getDate() / 7)
-      if (day !== 0 && !(day === 6 && [2, 4].includes(saturdayOfMonth))) days += 1
-    }
-    try {
-      await teachingService.requestLeave({ ...form, days })
-      setMessage('Leave request submitted.'); setForm(current => ({ ...current, from: '', to: '', reason: '' }))
-    } catch (reason) { setError(reason.message || 'Unable to submit leave request.') }
-    finally { setBusy(false) }
-  }
+  const pending = data.requests.filter(row => String(row.status || '').toLowerCase() === 'pending').length
+  const approved = data.requests.filter(row => String(row.status || '').toLowerCase() === 'approved').length
+  const available = data.balances.reduce((total, row) => total + Math.max(0, Number(row.entitlement || 0) - Number(row.used || 0) - Number(row.pending || 0)), 0)
+  const recent = [...data.requests].sort((a, b) => String(b.applied ?? b.appliedOn ?? '').localeCompare(String(a.applied ?? a.appliedOn ?? ''))).slice(0, 3)
   return <section className="faculty-dashboard-panel faculty-dashboard-leave">
-    <header><div><p className="faculty-dashboard-eyebrow">LEAVE</p><h2>Apply for leave</h2></div><Link to="/faculty-portal/leave">Leave history <FiArrowRight aria-hidden="true" /></Link></header>
-    <form onSubmit={submit}>
-      <label>Leave type<select required value={form.typeId} onChange={event => setForm({ ...form, typeId: event.target.value })}><option value="">Select type</option>{options.types.map((row, i) => <option key={row.id ?? row.leaveTypeId ?? i} value={row.id ?? row.leaveTypeId}>{row.name ?? row.leaveTypeName ?? row.leaveTypeCode ?? 'Leave'}</option>)}</select></label>
-      <label>Leave policy<select required value={form.policyId} onChange={event => setForm({ ...form, policyId: event.target.value })}><option value="">Select policy</option>{options.policies.map((row, i) => <option key={row.id ?? row.policyId ?? i} value={row.id ?? row.policyId}>{row.name ?? row.policyName ?? row.academicYear ?? 'Active policy'}</option>)}</select></label>
-      <label>From<input required type="date" value={form.from} onChange={event => setForm({ ...form, from: event.target.value })} /></label>
-      <label>To<input required type="date" min={form.from || undefined} value={form.to} onChange={event => setForm({ ...form, to: event.target.value })} /></label>
-      <label className="faculty-dashboard-leave-reason">Reason<textarea required minLength={8} value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} /></label>
-      <button className="faculty-dashboard-primary" type="submit" disabled={busy || !options.types.length || !options.policies.length}>{busy ? 'Submitting…' : 'Submit leave request'}</button>
-      {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    </form>
+    <header><div><p className="faculty-dashboard-eyebrow">LEAVE</p><h2>Leave summary</h2></div><Link to="/faculty-portal/leave">View leave details <FiArrowRight aria-hidden="true" /></Link></header>
+    <div className="faculty-dashboard-leave-summary" aria-label="Leave summary">
+      <article><span>Applied</span><strong>{data.requests.length}</strong></article>
+      <article><span>Pending</span><strong>{pending}</strong></article>
+      <article><span>Approved</span><strong>{approved}</strong></article>
+      <article><span>Days available</span><strong>{available}</strong></article>
+    </div>
+    <div className="faculty-dashboard-leave-recent">
+      <h3>Recent requests</h3>
+      {recent.length ? <ul>{recent.map((row, index) => {
+        const status = String(row.status || 'Unknown')
+        return <li key={row.id ?? row.leaveRequestId ?? row.requestId ?? index}>
+          <span><strong>{row.leaveTypeName ?? row.typeName ?? 'Leave'}</strong><small>{String(row.from ?? row.fromDate ?? '').slice(0, 10)} – {String(row.to ?? row.toDate ?? '').slice(0, 10)}</small></span>
+          <b className={`is-${status.toLowerCase()}`}>{status}</b>
+        </li>
+      })}</ul> : <p>No leave requests submitted yet.</p>}
+    </div>
+    {error && <p className="faculty-dashboard-leave-error" role="alert">{error}</p>}
   </section>
 }
 
@@ -177,7 +169,7 @@ function DashboardContent({ snapshot, facultyName }) {
     </div>
 
     <div className="faculty-dashboard-lower">
-      <LeaveApplicationPanel />
+      <LeaveSummaryPanel />
       <RecentAnnouncementsPanel />
     </div>
   </div>
