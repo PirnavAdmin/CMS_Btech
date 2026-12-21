@@ -46,6 +46,10 @@
 .acct-statement-cards .acct-table{height:100%;table-layout:fixed}
 .acct-statement-cards .acct-table thead tr{height:42px}
 .acct-statement-cards .acct-table tbody tr{height:48px}
+.acct-statement-table-card .paginated-table-records{display:flex;flex:1;flex-direction:column;min-width:0;height:auto;overflow:visible}
+.acct-statement-table-card .acct-statement-table-wrap{flex:1;min-width:0;height:auto;max-height:none;overflow:visible}
+.acct-statement-table-card .acct-table{height:auto}
+.acct-statement-table-card .acct-table tbody{height:auto}
 .acct-statement-cards .acct-table tfoot tr{height:44px}
 .acct-statement-cards .acct-table th:first-child{width:68%}
 .acct-statement-cards .acct-table th:nth-child(2),.acct-statement-cards .acct-table td:nth-child(2){text-align:right}
@@ -53,6 +57,9 @@
 .acct-statement-cards .acct-table tbody{height:100%}
 .acct-statement-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,.36fr);align-items:center;gap:14px;padding:3px 0}
 .acct-statement-summary span{gap:3px}
+.acct-statement-table-card .acct-table th,.acct-statement-table-card .acct-table td{white-space:normal;overflow-wrap:anywhere}
+.acct-statement-table-card .acct-table td:nth-child(2),.acct-statement-table-card .acct-table tfoot th:last-child{white-space:nowrap}
+@media(max-width:700px){.acct-statement-table-card .acct-table{min-width:0;width:100%;table-layout:fixed}}
 @media(max-width:700px){.acct-two-col.acct-statement-cards{grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr}.acct-statement-cards .acct-table{min-width:0}.acct-statement-cards .acct-table td:first-child{white-space:normal;overflow-wrap:anywhere}.acct-statement-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.acct-statement-summary{grid-template-columns:1fr}}
 .acct-workflow-tabs{display:flex;gap:6px;overflow:auto;margin:0 0 14px;padding:5px;border:1px solid var(--border);border-radius:10px;background:var(--surface);scrollbar-width:thin}.acct-workflow-tabs button{flex:0 0 auto;border:0;border-radius:7px;padding:9px 12px;background:transparent;color:var(--text-secondary);font:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}.acct-workflow-tabs button:hover{background:var(--surface-soft);color:var(--text-primary)}.acct-workflow-tabs button.is-active{background:#0f8f87;color:#fff;box-shadow:0 2px 5px #0b766c25}

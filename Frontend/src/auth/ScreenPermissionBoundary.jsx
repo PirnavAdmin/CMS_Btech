@@ -1,7 +1,7 @@
 import { Fragment, useContext } from 'react'
 import AcademicContext from '../context/AcademicContext.jsx'
 import { Navigate, useLocation } from 'react-router-dom'
-import { requiredActionForScreen } from './screenPermissions.js'
+import { permissionModuleForScreen, requiredActionForScreen } from './screenPermissions.js'
 import { useScreenAccess } from './ScreenAccess.jsx'
 import DashboardLayout from '../layouts/DashboardLayout.jsx'
 import { MODULE_REGISTRY } from '../config/moduleRegistry.js'
@@ -17,6 +17,7 @@ export default function ScreenPermissionBoundary({ children }) {
   const page = MODULE_REGISTRY.filter(entry => pathname === entry.path || pathname.startsWith(entry.path + '/'))
     .sort((a, b) => b.path.length - a.path.length)[0]
   const action = requiredActionForScreen(pathname)
+  const requiredModule = page?.permission?.module || permissionModuleForScreen(pathname)
   if (canAction(pathname, action)) return <Fragment key={collegeId || 'unselected'}>{typeof children === 'function' ? children({ access, canView }) : children}</Fragment>
   if (loading) return <main className="screen-access-loading" role="status" aria-busy="true">
     <span className="screen-access-loading__spinner" aria-hidden="true" />
@@ -33,6 +34,6 @@ export default function ScreenPermissionBoundary({ children }) {
     </main>)
   )
   const dashboard = pathname.match(/^\/(admin|superadmin)\/dashboard\/?$/)?.[1]
-  authDiagnostic('screen permission denied', { dashboard, role: getUserRole(), isSuperAdmin: access?.isSuperAdmin, module: page?.permission?.module, action })
-  return <Navigate to="/unauthorized" replace />
+  authDiagnostic('screen permission denied', { dashboard, role: getUserRole(), isSuperAdmin: access?.isSuperAdmin, module: requiredModule, action })
+  return <Navigate to="/unauthorized" replace state={{ from: { pathname }, denial: { type: 'permission', role: getUserRole(), module: requiredModule, action } }} />
 }

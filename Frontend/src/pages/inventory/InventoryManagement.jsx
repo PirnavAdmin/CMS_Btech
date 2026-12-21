@@ -4,6 +4,7 @@ import { Activity, AlertTriangle, ArrowDownToLine, ArrowLeftRight, Boxes, Check,
 import AcademicContext from '../../context/AcademicContext.jsx'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import ViewDialog from '../../components/ViewDialog.jsx'
+import Pagination from '../../components/common/Pagination.jsx'
 import { CampusServiceHeader } from '../campus/CampusServiceUI.jsx'
 import { loadInventory, saveInventory, inventoryTotals } from './inventoryDemoStore.js'
 import { facultyService, normalizeFaculty } from '../../services/facultyService.js'
@@ -261,14 +262,16 @@ function Table({ title, rows, fields, onAction, onReject, onEdit, actionLabel, p
         </tr>)}</tbody>
       </table>
     </div> : <Empty title={filtered ? 'No matching records' : emptyTitle} detail={filtered ? 'Try a different search or status.' : emptyDetail} />}
-    {setPage && shown.length > 0 && <footer className="inv-pagination">
-      <span>{totalPages > 1 ? <>{start + 1}–{start + shown.length} of {rows.length}</> : <>{rows.length} {rows.length === 1 ? 'record' : 'records'}</>}</span>
-      {totalPages > 1 && <div>
-        <button type="button" className="inv-icon-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} aria-label={'Previous page of ' + title.toLowerCase()}><ChevronLeft size={16} /></button>
-        <span>Page {currentPage} of {totalPages}</span>
-        <button type="button" className="inv-icon-button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} aria-label={'Next page of ' + title.toLowerCase()}><ChevronRight size={16} /></button>
-      </div>}
-    </footer>}
+    {setPage && shown.length > 0 && <Pagination
+      currentPage={currentPage}
+      totalPages={totalPages}
+      pageSize={PAGE_SIZE}
+      onPageChange={setPage}
+      recordCount={sortedRows.length}
+      firstRecord={start + 1}
+      lastRecord={start + shown.length}
+      recordLabel="records"
+    />}
   </section>
 }
 

@@ -31,7 +31,7 @@ export default function PortalRoute({ roles, permissionCheckedByChild = false })
   }
   if (!roles.includes(role)) {
     authDiagnostic('portal role denied', { role, allowedRoles: roles })
-    return <Navigate to="/unauthorized" replace />
+    return <Navigate to="/unauthorized" replace state={{ from: location, denial: { type: 'role', role, allowedRoles: roles } }} />
   }
   return permissionCheckedByChild || accountantWorkspace ? <Outlet /> : <ScreenPermissionBoundary><Outlet /></ScreenPermissionBoundary>
 }
