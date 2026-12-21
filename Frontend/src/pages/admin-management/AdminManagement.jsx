@@ -5918,6 +5918,10 @@ function RolesAndDesignationsWorkspace() {
     if (!canEditAccess || isSavingPerms || governanceLock.current) return
     setPermsModalError('')
     const isBoolStatus = editingPermissionsRole.status === 'Active' || editingPermissionsRole.status === true || editingPermissionsRole.status === 1
+    // The API accepts only canonical ERP module keys. Portal-only accountant
+    // labels use their supported finance key and must not be sent as custom IDs.
+    const supportedPermissions = Object.fromEntries(Object.entries(editingPermissionsRole.permissions || {})
+      .filter(([key]) => SYSTEM_MODULES.some(module => modulePermissionKey(module) === key)))
     const payload = {
       name: editingPermissionsRole.name,
       roleName: editingPermissionsRole.name,
@@ -5928,7 +5932,7 @@ function RolesAndDesignationsWorkspace() {
       description: editingPermissionsRole.description || '',
       status: isBoolStatus,
       isActive: isBoolStatus,
-      permissions: typeof editingPermissionsRole.permissions === 'object' ? JSON.stringify(editingPermissionsRole.permissions) : editingPermissionsRole.permissions || '{}',
+      permissions: JSON.stringify(supportedPermissions),
     }
     const isExistingNumeric = Number.isInteger(Number(editingPermissionsRole.id)) && Number(editingPermissionsRole.id) > 0
 

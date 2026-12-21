@@ -17,6 +17,7 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
         "faculty_directory", "faculty_attendance", "faculty_leaves", "faculty_payroll",
         "student_admissions", "student_profiles", "student_attendance", "student_promotions",
         "examinations", "marks", "results", "fees",
+        "student-accounts", "staff-accounts", "expenses", "vendors", "funds-grants", "cashbook", "reconciliation", "tax-compliance", "financial-statements", "fee-reports", "attendance-leave",
         "library", "meetings_events", "placement",
         "roles_permissions", "academic_settings", "lab_operations", "inventory_management"
     ];
