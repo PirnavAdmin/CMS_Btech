@@ -43,7 +43,7 @@ export default function SubscriptionPriceField({ value, onChange, requiredError 
   return (
     <div className="subscription-stepper">
       <label htmlFor={id}><span>Price (₹) <b aria-hidden="true">*</b></span></label>
-      <input ref={input} id={id} name="price" type="text" inputMode="decimal" required
+      <input ref={input} id={id} name="price" type="text" inputMode="decimal" maxLength={13} required
         role="spinbutton" aria-valuemin={0} aria-valuemax={maxPaise / 100}
         aria-valuenow={value === '' || value === '.' ? undefined : paise / 100}
         value={value} onChange={event => update(event.target.value)} onKeyDown={handleKeyDown}
