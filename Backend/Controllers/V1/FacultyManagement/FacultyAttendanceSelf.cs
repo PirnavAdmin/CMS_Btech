@@ -7,21 +7,19 @@ namespace BTech.Controllers.V1.FacultyManagement;
 
 public partial class FacultyAttendanceController
 {
-    private static DateTime CollegeAttendanceNow => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromMinutes(330)).DateTime;
-
     [HttpGet("self")]
     public async Task<IActionResult> GetSelfAttendance([FromQuery] DateTime? month, CancellationToken ct)
     {
-        var today = CollegeAttendanceNow.Date;
+        var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        var userId = CollegeDataScope.Actor(HttpContext);
+        await using var db = Connection();
+        await db.OpenAsync(ct);
+        var today = (await EmployeeLocalTime.Now(HttpContext, db, collegeId)).Date;
         var requested = month ?? today;
         if (requested.Year is < 1900 or > 9998)
             return BadRequest(new { success = false, message = "Choose a valid attendance month." });
         var first = new DateTime(requested.Year, requested.Month, 1);
         var end = first.AddMonths(1);
-        var collegeId = CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
-        var userId = CollegeDataScope.Actor(HttpContext);
-        await using var db = Connection();
-        await db.OpenAsync(ct);
         var employee = await FindAttendanceEmployee(db, collegeId, userId, null, ct);
         if (employee == null) return SelfAttendanceLinkError();
 
@@ -51,7 +49,7 @@ public partial class FacultyAttendanceController
         var employee = await FindAttendanceEmployee(db, collegeId, userId, tx, ct);
         if (employee == null) return SelfAttendanceLinkError();
 
-        var now = CollegeAttendanceNow;
+        var now = await EmployeeLocalTime.Now(HttpContext, db, collegeId, tx);
         var today = now.Date;
         if (!CanPunchOn(today, employee.JoiningDate))
             return Conflict(new { success = false, message = "Attendance punches are unavailable today. Verify your joining date and workday with your administrator." });

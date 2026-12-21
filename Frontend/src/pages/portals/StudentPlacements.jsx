@@ -137,9 +137,9 @@ export default function StudentPlacements() {
       <section className="sp-panel sp-resources">
         <SectionHeading icon={FiMonitor} title="Placement Training & Resources" />
         <div className="sp-resource-grid">
-          <article className="sp-resource sp-resource-purple"><FiBookOpen /><h3>Aptitude Preparation</h3><a href="#aptitude">Practice Tests <FiArrowRight /></a></article>
-          <article className="sp-resource sp-resource-green"><FiCode /><h3>Technical Interview Preparation</h3><a href="#technical">Learn More <FiArrowRight /></a></article>
-          <article className="sp-resource sp-resource-orange"><FiUsers /><h3>Mock Interviews</h3><a href="#mock-interviews">Schedule <FiArrowRight /></a></article>
+          <article className="sp-resource sp-resource-purple"><FiBookOpen /><h3>Aptitude Preparation</h3><Link to="/student-portal/placement-training-resources">Practice Tests <FiArrowRight /></Link></article>
+          <article className="sp-resource sp-resource-green"><FiCode /><h3>Technical Interview Preparation</h3><Link to="/student-portal/placement-training-resources?tab=technical">Learn More <FiArrowRight /></Link></article>
+          <article className="sp-resource sp-resource-orange"><FiUsers /><h3>Mock Interviews</h3><Link to="/student-portal/placement-training-resources?tab=mock">Schedule <FiArrowRight /></Link></article>
         </div>
       </section>
     </div>

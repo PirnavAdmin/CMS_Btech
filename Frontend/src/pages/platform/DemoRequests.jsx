@@ -169,20 +169,22 @@ export default function DemoRequests() {
         {loading ? <p className="platform-management__state" role="status">Loading demo requests…</p> :
           <div className="platform-management__table-wrap platform-demo-requests__table-wrap" role="region" aria-label="Demo requests table" tabIndex={0}><table className="platform-management__table platform-demo-requests__table">
             <thead><tr><th>Contact</th><th>Organization</th><th>Role</th><th>Requested demo</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead>
-            <tbody>{pageRows.map(row => <tr key={row.requestId}>
+            <tbody>{pageRows.map(row => {
+              const rowStatus = String(row.status || 'PENDING').trim().toUpperCase()
+              return <tr key={row.requestId}>
               <td><strong>{row.fullName || 'Unnamed contact'}</strong><small>{row.email || '—'}{row.mobile ? ` · ${row.mobile}` : ''}</small></td>
               <td>{row.institutionName || '—'}</td>
               <td>{row.role || '—'}</td>
               <td>{row.demoDate ? `${dateLabel(row.demoDate)}${row.demoTime ? ` · ${String(row.demoTime).slice(0, 5)}` : ''}` : 'Not scheduled'}</td>
-              <td><span className={`platform-management__status platform-management__status--${String(row.status || 'pending').toLowerCase()}`}>{statusLabel(row.status)}</span></td>
+              <td><span className={`platform-management__status platform-management__status--${rowStatus.toLowerCase()}`}>{statusLabel(rowStatus)}</span></td>
               <td>{dateLabel(row.createdAt)}</td>
               <td><div className="platform-demo-requests__actions">
-                {row.status === 'PENDING' && <button className="platform-demo-action platform-demo-action--accept" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'ACCEPTED')}>Accept</button>}
-                {['PENDING', 'ACCEPTED'].includes(row.status) && <button className="platform-demo-action platform-demo-action--contact" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'CONTACTED')}>Mark as Contacted</button>}
-                {['PENDING', 'ACCEPTED', 'CONTACTED'].includes(row.status) && <button className="platform-demo-action platform-demo-action--schedule" disabled={busyId === row.requestId} onClick={() => openSchedule(row)}>Schedule</button>}
-                {row.status === 'SCHEDULED' && <button className="platform-demo-action platform-demo-action--complete" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'COMPLETED')}>Complete</button>}
+                {rowStatus === 'PENDING' && <button className="platform-demo-action platform-demo-action--accept" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'ACCEPTED')}>Accept</button>}
+                {['PENDING', 'ACCEPTED'].includes(rowStatus) && <button className="platform-demo-action platform-demo-action--contact" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'CONTACTED')}>Mark as Contacted</button>}
+                {['PENDING', 'ACCEPTED', 'CONTACTED'].includes(rowStatus) && <button className="platform-demo-action platform-demo-action--schedule" disabled={busyId === row.requestId} onClick={() => openSchedule(row)}>Schedule</button>}
+                {rowStatus === 'SCHEDULED' && <button className="platform-demo-action platform-demo-action--complete" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'COMPLETED')}>Complete</button>}
               </div></td>
-            </tr>)}</tbody>
+            </tr>})}</tbody>
           </table>{!visibleRequests.length && <p className="platform-management__state">{requests.length ? 'No requests match these filters.' : 'No demo requests have been submitted yet.'}</p>}
           {visibleRequests.length > 0 && <div className="platform-demo-pagination"><span>Showing {pageStart + 1}-{pageStart + pageRows.length} of {visibleRequests.length}</span><div><button disabled={activePage === 1} onClick={() => setPage(activePage - 1)}>Previous</button><strong>Page {activePage} of {pageCount}</strong><button disabled={activePage >= pageCount} onClick={() => setPage(activePage + 1)}>Next</button></div></div>}
           </div>}

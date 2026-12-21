@@ -37,15 +37,17 @@ const navigationIcons = {
 }
 
 const studentNavigationGroups = [
+  { id: 'placements', label: 'Placements', keys: ['placements', 'placement-training-resources'] },
   { id: 'learning-resources', label: 'Learning Resources', keys: ['materials', 'library'] },
   { id: 'student-services', label: 'Student Services', keys: ['notifications', 'fees'] },
 ]
-const studentAcademicKeys = ['subjects', 'syllabus', 'timetable', 'assignments', 'exams', 'attendance', 'results', 'placements']
+const studentAcademicKeys = ['subjects', 'syllabus', 'timetable', 'assignments', 'exams', 'attendance', 'results']
 const studentSidebarIconModules = {
   dashboard: 'dashboard', academics: 'workspace_academic_structure', subjects: 'subjects',
   syllabus: 'workspace_academic_structure', timetable: 'timetable', assignments: 'marks',
   exams: 'examinations', materials: 'subjects', attendance: 'student_attendance', results: 'results',
   placements: 'placement',
+  'placement-training-resources': 'placement',
   notifications: 'meetings_events', fees: 'fees', library: 'library', settings: 'settings',
   'learning-resources': 'library', 'student-services': 'workspace_administration',
 }

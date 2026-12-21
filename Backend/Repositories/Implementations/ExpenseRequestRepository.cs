@@ -68,11 +68,15 @@ public sealed class ExpenseRequestRepository : IExpenseRequestRepository
         return new ExpenseRequestPageDto { Items = rows.AsList(), Page = query.Page, PageSize = query.PageSize, TotalCount = total };
     }
 
-    public async Task<ExpenseRequestDto?> GetAsync(DbConnection connection, long expenseRequestId, long collegeId, CancellationToken cancellationToken)
+    public Task<ExpenseRequestDto?> GetAsync(DbConnection connection, long expenseRequestId, long collegeId, CancellationToken cancellationToken) =>
+        ReadAsync(connection, expenseRequestId, collegeId, cancellationToken, null);
+
+    private static async Task<ExpenseRequestDto?> ReadAsync(DbConnection connection, long expenseRequestId,
+        long collegeId, CancellationToken cancellationToken, DbTransaction? transaction)
     {
         var row = await connection.QuerySingleOrDefaultAsync<ExpenseRequestDto>(new CommandDefinition(
             SelectSql + " WHERE e.expense_request_id=@expenseRequestId AND e.college_id=@collegeId",
-            new { expenseRequestId, collegeId }, cancellationToken: cancellationToken));
+            new { expenseRequestId, collegeId }, transaction, cancellationToken: cancellationToken));
         if (row is null) return null;
         row.SupportingDocuments = (await connection.QueryAsync<ExpenseDocumentMetadataDto>(new CommandDefinition("""
             SELECT document_metadata_id AS DocumentMetadataId,label AS Label,document_type AS DocumentType,
@@ -80,14 +84,14 @@ public sealed class ExpenseRequestRepository : IExpenseRequestRepository
             FROM expense_request_document_metadata
             WHERE expense_request_id=@expenseRequestId AND college_id=@collegeId
             ORDER BY document_metadata_id
-            """, new { expenseRequestId, collegeId }, cancellationToken: cancellationToken))).AsList();
+            """, new { expenseRequestId, collegeId }, transaction, cancellationToken: cancellationToken))).AsList();
         row.History = (await connection.QueryAsync<ExpenseRequestHistoryDto>(new CommandDefinition("""
             SELECT history_id AS HistoryId,from_status AS FromStatus,to_status AS ToStatus,action AS Action,
                    note AS Note,created_by AS CreatedBy,created_at AS CreatedAt
             FROM expense_request_history
             WHERE expense_request_id=@expenseRequestId AND college_id=@collegeId
             ORDER BY history_id
-            """, new { expenseRequestId, collegeId }, cancellationToken: cancellationToken))).AsList();
+            """, new { expenseRequestId, collegeId }, transaction, cancellationToken: cancellationToken))).AsList();
         return row;
     }
 
@@ -113,8 +117,9 @@ public sealed class ExpenseRequestRepository : IExpenseRequestRepository
 
         await connection.ExecuteAsync(new CommandDefinition(CreateHistorySql,
             new { collegeId, expenseRequestId, actorId }, transaction, cancellationToken: cancellationToken));
-        var saved = await GetAsync(connection, expenseRequestId, collegeId, cancellationToken);
+        var saved = await ReadAsync(connection, expenseRequestId, collegeId, cancellationToken, transaction)
+            ?? throw new InvalidOperationException("The expense request could not be retrieved before commit.");
         await transaction.CommitAsync(cancellationToken);
-        return saved!;
+        return saved;
     }
 }
