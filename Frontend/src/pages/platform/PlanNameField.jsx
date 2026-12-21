@@ -3,11 +3,11 @@ import { useId } from 'react'
 // Keep in sync with SubscriptionService.Normalize.
 const planNamePattern = /^ *[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd} -]*$/u
 
-export default function PlanNameField({ value, onChange }) {
+export default function PlanNameField({ value, onChange, requiredError }) {
   const id = useId()
   const error = value && !planNamePattern.test(value)
     ? 'Start with a letter or digit. Use only letters, digits, spaces and hyphens.'
-    : ''
+    : requiredError || ''
 
   return (
     <label htmlFor={id}>

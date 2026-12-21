@@ -74,6 +74,10 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
         if (SubscriptionService.Normalize(request, requireLaterEndDate: false) is { } error)
             return BadRequest(new { success = false, message = error });
 
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Asia/Kolkata"));
+        if (request.StartDate < today || request.EndDate < today)
+            return BadRequest(new { success = false, message = "Past dates are not allowed. Select today or a future date." });
+
         var organizationName = await db.Colleges.AsNoTracking()
             .Where(item => item.CollegeId == request.OrganizationId && item.DeletedAt == null)
             .Select(item => item.CollegeName)

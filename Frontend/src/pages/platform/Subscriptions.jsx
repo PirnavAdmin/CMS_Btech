@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiCheckCircle, FiCreditCard, FiFilter, FiPlus, FiRefreshCw, FiSearch, FiUsers, FiX } from 'react-icons/fi'
 import { Pencil, Trash2 } from 'lucide-react'
+import SubscriptionDates from './SubscriptionDates.jsx'
+import { subscriptionToday, pastDateMessage } from './subscriptionCalendar.js'
+import SubscriptionPriceField from './SubscriptionPriceField.jsx'
 import PlanNameField from './PlanNameField.jsx'
 import MaximumUsersField from './MaximumUsersField.jsx'
 import ViewDialog from '../../components/ViewDialog.jsx'
@@ -47,19 +50,24 @@ const remainingDays = value => {
   return Math.ceil((date.getTime() - today.getTime()) / 86400000)
 }
 
-function SubscriptionFields({ form, onChange }) {
+const requiredFields = {
+  organizationId: 'Organization', planName: 'Plan name', billingCycle: 'Billing cycle',
+  price: 'Price', maximumUsers: 'Maximum users', status: 'Status',
+  startDate: 'Start date', endDate: 'End date',
+}
+
+function SubscriptionFields({ form, onChange, creating = false, errors = {} }) {
   return <>
-    <PlanNameField value={form.planName} onChange={onChange} />
+    <PlanNameField requiredError={errors.planName} value={form.planName} onChange={onChange} />
     <label><span>Billing cycle <b>*</b></span><select name="billingCycle" value={form.billingCycle} onChange={onChange} required>
       <option>Monthly</option><option>Quarterly</option><option>Half-yearly</option><option>Yearly</option>
     </select></label>
-    <label><span>Price (₹) <b>*</b></span><input name="price" type="number" min="0" max="9999999999.99" step="0.01" value={form.price} onChange={onChange} placeholder="0.00" required /></label>
-    <MaximumUsersField value={form.maximumUsers} onChange={value => onChange({ target: { name: 'maximumUsers', value } })} />
+    <SubscriptionPriceField requiredError={errors.price} value={form.price} onChange={value => onChange({ target: { name: 'price', value } })} />
+    <MaximumUsersField requiredError={errors.maximumUsers} value={form.maximumUsers} onChange={value => onChange({ target: { name: 'maximumUsers', value } })} />
     <label><span>Status <b>*</b></span><select name="status" value={form.status} onChange={onChange} required>
       <option>Active</option><option>Trial</option><option>Suspended</option><option>Cancelled</option>
     </select></label>
-    <label><span>Start date <b>*</b></span><input name="startDate" type="date" value={form.startDate} onChange={onChange} required /></label>
-    <label><span>End date <b>*</b></span><input name="endDate" type="date" value={form.endDate} onChange={onChange} min={form.startDate || undefined} required /></label>
+    <SubscriptionDates errors={errors} form={form} onChange={onChange} creating={creating} />
   </>
 }
 
@@ -78,6 +86,9 @@ export default function Subscriptions() {
   const [organizations, setOrganizations] = useState([])
   const [subscriptions, setSubscriptions] = useState([])
   const [form, setForm] = useState(emptyForm)
+  const [attempted, setAttempted] = useState(false)
+  const missing = Object.keys(requiredFields).filter(name => !String(form[name] ?? '').trim())
+  const errors = attempted ? Object.fromEntries(missing.map(name => [name, requiredFields[name] + ' is required.'])) : {}
   const [formOpen, setFormOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -88,6 +99,12 @@ export default function Subscriptions() {
   const [statusFilter, setStatusFilter] = useState('All statuses')
   const [cycleFilter, setCycleFilter] = useState('All billing cycles')
   const [page, setPage] = useState(1)
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 3000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
 
   const refresh = async () => {
     setRefreshing(true)
@@ -162,6 +179,13 @@ export default function Subscriptions() {
 
   const submit = async event => {
     event.preventDefault()
+    setAttempted(true)
+    if (missing.length || !event.currentTarget.checkValidity()) return
+    const today = subscriptionToday()
+    if (form.startDate < today || form.endDate < today) {
+      setError(pastDateMessage)
+      return
+    }
     setError('')
     setNotice('')
     setSaving(true)
@@ -174,6 +198,7 @@ export default function Subscriptions() {
       })
       if (created?.subscriptionId) setSubscriptions(current => [created, ...current])
       setForm(emptyForm())
+      setAttempted(false)
       setFormOpen(false)
       setNotice('Subscription created successfully.')
       if (!created?.subscriptionId) {
@@ -277,18 +302,22 @@ export default function Subscriptions() {
               <span className="platform-subscriptions__icon"><FiCreditCard /></span>
               <div><span className="platform-subscriptions__eyebrow">PLAN SETUP</span><h2>Create subscription</h2><p>Assign a plan, billing term, and user limit to an organization.</p></div>
             </div>
-            <button type="button" className="platform-subscriptions__toggle" onClick={() => setFormOpen(value => !value)} aria-expanded={formOpen}>
+            <button type="button" className="platform-subscriptions__toggle" onClick={() => { setAttempted(false); setFormOpen(value => !value) }} aria-expanded={formOpen}>
               {formOpen ? <FiX /> : <FiPlus />}{formOpen ? 'Hide form' : 'New subscription'}
             </button>
           </div>
           {formOpen && <div className="platform-subscriptions__form-layout">
-            <form className="platform-management__form platform-subscriptions__form" onSubmit={submit}>
-              <label><span>Organization <b>*</b></span><select name="organizationId" value={form.organizationId} onChange={updateField} required disabled={loading || organizationOptions.length === 0}>
+            <form className="platform-management__form platform-subscriptions__form" noValidate onSubmit={submit}>
+              <label><span>Organization <b>*</b></span><select name="organizationId" aria-invalid={Boolean(errors.organizationId)} aria-describedby={errors.organizationId ? 'organization-required' : undefined} value={form.organizationId} onChange={updateField} required disabled={loading || organizationOptions.length === 0}>
                 <option value="">Select organization</option>{organizationOptions.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
-              </select></label>
-              <SubscriptionFields form={form} onChange={updateField} />
+              </select>
+                {errors.organizationId && <small id="organization-required" className="platform-subscriptions__field-error">{errors.organizationId}</small>}
+              </label>
+              <SubscriptionFields creating errors={errors} form={form} onChange={updateField} />
               <div className="platform-management__form-actions platform-subscriptions__form-actions">
-                <span>All fields are required.</span>
+                {attempted && missing.length > 0
+                  ? <div role="alert" className="platform-subscriptions__field-error">Please complete the following fields: {missing.map(name => requiredFields[name]).join(', ')}.</div>
+                  : <span>All fields are required.</span>}
                 <button type="submit" disabled={saving || loading || refreshing || mutating || organizationOptions.length === 0}>{saving ? 'Saving…' : <><FiCheckCircle />Create subscription</>}</button>
               </div>
               {!loading && organizationOptions.length === 0 && <p className="platform-management__hint platform-subscriptions__empty-org">No organizations are available. Add an organization before creating a subscription.</p>}

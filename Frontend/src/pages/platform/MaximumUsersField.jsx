@@ -4,10 +4,11 @@ import { useId, useRef, useState } from 'react'
 const maximumUsers = 2147483647
 const rangeMessage = 'Enter a whole number from 1 to 2,147,483,647.'
 
-export default function MaximumUsersField({ value, onChange }) {
+export default function MaximumUsersField({ value, onChange, requiredError }) {
   const id = useId()
   const input = useRef(null)
-  const [error, setError] = useState('')
+  const [inputError, setError] = useState('')
+  const error = inputError || requiredError
   const count = Number(value)
 
   function update(next) {
@@ -30,9 +31,9 @@ export default function MaximumUsersField({ value, onChange }) {
   }
 
   return (
-    <div className="subscription-users">
+    <div className="subscription-stepper">
       <label htmlFor={id}><span>Maximum users <b aria-hidden="true">*</b></span></label>
-      <div className="subscription-users__control">
+      <div className="subscription-stepper__control">
         <input ref={input} id={id} name="maximumUsers" type="text" inputMode="numeric" required
           role="spinbutton" aria-valuemin={1} aria-valuemax={maximumUsers} aria-valuenow={value === '' ? undefined : count}
           value={value} onChange={event => update(event.target.value)} onKeyDown={handleKeyDown} placeholder="e.g. 500"
