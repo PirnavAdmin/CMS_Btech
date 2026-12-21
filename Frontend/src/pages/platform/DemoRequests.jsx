@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
+import SearchableSelect from '../../components/SearchableSelect.jsx'
+import StatusConfirmDialog from '../../components/StatusConfirmDialog.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { demoRequestsApi } from '../../api/apiEndpoints.js'
 import './PlatformManagement.css'
+
+const demoCalendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' })
+const demoToday = () => demoCalendar.format(new Date())
+const pastDateMessage = 'Past dates are not allowed. Please select today or a future date.'
 
 const dateLabel = value => {
   if (!value) return 'Not scheduled'
@@ -11,6 +17,18 @@ const dateLabel = value => {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 const statusLabel = value => String(value || 'Pending').replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase())
+
+const statusOptions = [
+  'All statuses',
+  ...['PENDING', 'ACCEPTED', 'CONTACTED', 'SCHEDULED', 'COMPLETED', 'REJECTED']
+    .map(value => ({ value, label: statusLabel(value) })),
+]
+
+const scheduleValues = row => ({
+  date: row.demoDate?.slice?.(0, 10) || '',
+  time: row.demoTime?.slice?.(0, 5) || '',
+  remarks: row.remarks || '',
+})
 
 export default function DemoRequests() {
   const { access, canView, loading: accessLoading } = useScreenAccess()
@@ -23,7 +41,11 @@ export default function DemoRequests() {
   const [status, setStatus] = useState('All statuses')
   const [busyId, setBusyId] = useState(null)
   const [scheduleRow, setScheduleRow] = useState(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [scheduleError, setScheduleError] = useState('')
+  const today = demoToday()
   const [scheduleForm, setScheduleForm] = useState({ date: '', time: '', remarks: '' })
+  const pastDate = Boolean(scheduleForm.date && scheduleForm.date < today)
   const [page, setPage] = useState(1)
   const pageSize = 5
 
@@ -33,28 +55,38 @@ export default function DemoRequests() {
   }, [scheduleRow])
 
   const refresh = async () => setRequests(await demoRequestsApi.list())
-  const accept = async row => {
+  const updateStatus = async (row, nextStatus) => {
+    setError('')
     setBusyId(row.requestId)
-    try { await demoRequestsApi.updateStatus(row.requestId, { status: 'ACCEPTED' }); await refresh() }
-    catch (reason) { setError(reason.message || 'Unable to accept demo request.') }
+    try { await demoRequestsApi.updateStatus(row.requestId, { status: nextStatus, remarks: row.remarks }); await refresh() }
+    catch (reason) { setError(reason.message || 'Unable to update demo request status.') }
     finally { setBusyId(null) }
   }
   const openSchedule = row => {
+    setScheduleError('')
     setScheduleRow(row)
-    setScheduleForm({ date: row.demoDate?.slice?.(0, 10) || '', time: row.demoTime?.slice?.(0, 5) || '', remarks: row.remarks || '' })
+    setScheduleForm(scheduleValues(row))
+  }
+  const requestClose = () => {
+    if (busyId === scheduleRow.requestId) return
+    const initial = scheduleValues(scheduleRow)
+    if (Object.keys(initial).some(key => initial[key] !== scheduleForm[key])) {
+      setConfirmDiscard(true)
+    } else {
+      setScheduleRow(null)
+    }
   }
   const schedule = async event => {
     event.preventDefault()
     if (!scheduleForm.date || !scheduleForm.time || !scheduleRow) return
+    if (scheduleForm.date < demoToday()) {
+      setScheduleError(pastDateMessage)
+      return
+    }
+    setScheduleError('')
     setBusyId(scheduleRow.requestId)
     try { await demoRequestsApi.schedule(scheduleRow.requestId, { demoDate: scheduleForm.date, demoTime: `${scheduleForm.time}:00`, remarks: scheduleForm.remarks }); setScheduleRow(null); await refresh() }
-    catch (reason) { setError(reason.message || 'Unable to schedule demo request.') }
-    finally { setBusyId(null) }
-  }
-  const complete = async row => {
-    setBusyId(row.requestId)
-    try { await demoRequestsApi.updateStatus(row.requestId, { status: 'COMPLETED' }); await refresh() }
-    catch (reason) { setError(reason.message || 'Unable to complete demo request.') }
+    catch (reason) { setScheduleError(reason.message || 'Unable to schedule demo request.') }
     finally { setBusyId(null) }
   }
 
@@ -124,49 +156,70 @@ export default function DemoRequests() {
           </label>
           <label className="platform-management__select-label">
             <span>Status</span>
-            <select value={status} onChange={event => setStatus(event.target.value)}>
-              <option>All statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="ACCEPTED">Accepted</option>
-              <option value="CONTACTED">Contacted</option>
-              <option value="SCHEDULED">Scheduled</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="REJECTED">Rejected</option>
-            </select>
+            <SearchableSelect
+              label="Status"
+              value={status}
+              options={statusOptions}
+              onChange={setStatus}
+              closeOnScroll
+            />
           </label>
         </div>
 
         {loading ? <p className="platform-management__state" role="status">Loading demo requests…</p> :
           <div className="platform-management__table-wrap platform-demo-requests__table-wrap" role="region" aria-label="Demo requests table" tabIndex={0}><table className="platform-management__table platform-demo-requests__table">
             <thead><tr><th>Contact</th><th>Organization</th><th>Role</th><th>Requested demo</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead>
-            <tbody>{pageRows.map(row => <tr key={row.requestId}>
+            <tbody>{pageRows.map(row => {
+              const rowStatus = String(row.status || 'PENDING').trim().toUpperCase()
+              return <tr key={row.requestId}>
               <td><strong>{row.fullName || 'Unnamed contact'}</strong><small>{row.email || '—'}{row.mobile ? ` · ${row.mobile}` : ''}</small></td>
               <td>{row.institutionName || '—'}</td>
               <td>{row.role || '—'}</td>
               <td>{row.demoDate ? `${dateLabel(row.demoDate)}${row.demoTime ? ` · ${String(row.demoTime).slice(0, 5)}` : ''}` : 'Not scheduled'}</td>
-              <td><span className={`platform-management__status platform-management__status--${String(row.status || 'pending').toLowerCase()}`}>{statusLabel(row.status)}</span></td>
+              <td><span className={`platform-management__status platform-management__status--${rowStatus.toLowerCase()}`}>{statusLabel(rowStatus)}</span></td>
               <td>{dateLabel(row.createdAt)}</td>
               <td><div className="platform-demo-requests__actions">
-                {row.status === 'PENDING' && <button className="platform-demo-action platform-demo-action--accept" disabled={busyId === row.requestId} onClick={() => accept(row)}>Accept</button>}
-                {['PENDING', 'ACCEPTED'].includes(row.status) && <button className="platform-demo-action platform-demo-action--schedule" disabled={busyId === row.requestId} onClick={() => openSchedule(row)}>Schedule</button>}
-                {row.status === 'SCHEDULED' && <button className="platform-demo-action platform-demo-action--complete" disabled={busyId === row.requestId} onClick={() => complete(row)}>Complete</button>}
+                {rowStatus === 'PENDING' && <button className="platform-demo-action platform-demo-action--accept" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'ACCEPTED')}>Accept</button>}
+                {['PENDING', 'ACCEPTED'].includes(rowStatus) && <button className="platform-demo-action platform-demo-action--contact" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'CONTACTED')}>Mark as Contacted</button>}
+                {['PENDING', 'ACCEPTED', 'CONTACTED'].includes(rowStatus) && <button className="platform-demo-action platform-demo-action--schedule" disabled={busyId === row.requestId} onClick={() => openSchedule(row)}>Schedule</button>}
+                {rowStatus === 'SCHEDULED' && <button className="platform-demo-action platform-demo-action--complete" disabled={busyId === row.requestId} onClick={() => updateStatus(row, 'COMPLETED')}>Complete</button>}
               </div></td>
-            </tr>)}</tbody>
+            </tr>})}</tbody>
           </table>{!visibleRequests.length && <p className="platform-management__state">{requests.length ? 'No requests match these filters.' : 'No demo requests have been submitted yet.'}</p>}
           {visibleRequests.length > 0 && <div className="platform-demo-pagination"><span>Showing {pageStart + 1}-{pageStart + pageRows.length} of {visibleRequests.length}</span><div><button disabled={activePage === 1} onClick={() => setPage(activePage - 1)}>Previous</button><strong>Page {activePage} of {pageCount}</strong><button disabled={activePage >= pageCount} onClick={() => setPage(activePage + 1)}>Next</button></div></div>}
           </div>}
       </section>}
-      {scheduleRow && <div className="platform-demo-modal__backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && setScheduleRow(null)}>
+      {scheduleRow && <div className="platform-demo-modal__backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && requestClose()}>
         <section className="platform-demo-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-demo-title">
-          <header><div><h2 id="schedule-demo-title">Schedule demo</h2><p>{scheduleRow.institutionName || 'Demo request'}</p></div><button type="button" aria-label="Close" onClick={() => setScheduleRow(null)}>×</button></header>
+          <header><div><h2 id="schedule-demo-title">Schedule demo</h2><p>{scheduleRow.institutionName || 'Demo request'}</p></div><button type="button" aria-label="Close" onClick={requestClose}>×</button></header>
           <form onSubmit={schedule}>
-            <label>Demo date<input type="date" value={scheduleForm.date} onChange={event => setScheduleForm(form => ({ ...form, date: event.target.value }))} required /></label>
-            <label>Demo time<input type="time" value={scheduleForm.time} onChange={event => setScheduleForm(form => ({ ...form, time: event.target.value }))} required /></label>
+            <label><span>Demo date <b aria-hidden="true">*</b></span><input type="date" min={today} value={scheduleForm.date}
+              aria-invalid={pastDate} aria-describedby={pastDate ? 'demo-date-error' : undefined}
+              onChange={event => {
+                const date = event.target.value
+                setScheduleError('')
+                setScheduleForm(form => ({ ...form, date }))
+              }} required /></label>
+            {(pastDate || scheduleError) && <div id="demo-date-error" role="alert" className="platform-management__notice platform-management__notice--error">
+              {pastDate ? pastDateMessage : scheduleError}
+            </div>}
+            <label><span>Demo time <b aria-hidden="true">*</b></span><input type="time" value={scheduleForm.time} onChange={event => setScheduleForm(form => ({ ...form, time: event.target.value }))} required /></label>
             <label>Remarks <textarea value={scheduleForm.remarks} onChange={event => setScheduleForm(form => ({ ...form, remarks: event.target.value }))} placeholder="Optional remarks" /></label>
-            <footer><button type="button" onClick={() => setScheduleRow(null)}>Cancel</button><button type="submit" disabled={busyId === scheduleRow.requestId}>Schedule demo</button></footer>
+            <footer><button type="button" onClick={requestClose}>Cancel</button><button type="submit" disabled={busyId === scheduleRow.requestId}>Schedule demo</button></footer>
           </form>
         </section>
       </div>}
+      {confirmDiscard && <StatusConfirmDialog
+        title="Discard changes?"
+        message="You have unsaved changes. Are you sure you want to discard them?"
+        cancelLabel="Continue Editing"
+        confirmLabel="Discard"
+        onCancel={() => setConfirmDiscard(false)}
+        onConfirm={() => {
+          setConfirmDiscard(false)
+          setScheduleRow(null)
+        }}
+      />}
     </main>
   </DashboardLayout>
 }
