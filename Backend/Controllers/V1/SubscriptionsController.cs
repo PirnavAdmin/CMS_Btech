@@ -74,6 +74,9 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
         if (SubscriptionService.Normalize(request, requireLaterEndDate: false) is { } error)
             return BadRequest(new { success = false, message = error });
 
+        if (request.Status is not ("Active" or "Trial"))
+            return BadRequest(new { success = false, message = "New subscriptions must be Active or Trial." });
+
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Asia/Kolkata"));
         if (request.StartDate < today || request.EndDate < today)
             return BadRequest(new { success = false, message = "Past dates are not allowed. Select today or a future date." });
