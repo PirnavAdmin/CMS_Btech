@@ -107,7 +107,7 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
     public Task<IActionResult> Update(long id, [FromBody] SaveSubscriptionDto request, CancellationToken cancellationToken) =>
         ExecuteMutation(id, async actorId =>
         {
-            if (SubscriptionService.Normalize(request, requireLaterEndDate: true) is { } error)
+            if (SubscriptionService.Normalize(request, requireLaterEndDate: false) is { } error)
                 return BadRequest(new { success = false, message = error });
 
             var updated = await subscriptions.UpdateAsync(id, request, actorId, HttpContext.TraceIdentifier, cancellationToken);
@@ -133,6 +133,10 @@ public sealed class SubscriptionsController(ApplicationDbContext db, ISubscripti
         try
         {
             return await execute(actorId);
+        }
+        catch (BTech.Repositories.Implementations.SubscriptionRuleException exception)
+        {
+            return StatusCode(exception.StatusCode, new { success = false, message = exception.Message });
         }
         catch (MySqlException exception) when (exception.Number is 60001 or 60002 or 60003 or 60004 or 60005 or 60006)
         {
