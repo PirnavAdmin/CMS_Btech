@@ -94,3 +94,12 @@
   #root .portal-shell--student .student-placements .sp-career-banner h2 { font-size: 14px; }
   #root .portal-shell--student .student-placements .sp-career-banner p { font-size: 10px; }
 }
+.sp-drives .sp-table-wrap table { min-width: 500px; }
+.sp-applications .sp-table-wrap table { min-width: 430px; }
+.sp-banner-art svg { display: block; width: min(220px, 28vw); height: 76px; }
+.sp-donut { background: conic-gradient(var(--sp-blue) 0 var(--placed), #19b879 var(--placed) calc(var(--placed) + var(--higher)), #dce3ee calc(var(--placed) + var(--higher)) 100%); }
+.sp-view-summary { border: 0; padding: 0; background: transparent; color: var(--sp-blue); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.sp-primary-button:hover, .sp-apply-button:hover:not(:disabled) { background: #0649b4; border-color: #0649b4; }
+.sp-metric:focus-visible, .sp-primary-button:focus-visible, .sp-resource a:focus-visible, .sp-view-summary:focus-visible { outline: 3px solid #8bb8ff; outline-offset: 2px; }
+.sp-status-interview-scheduled, .sp-status-in-progress { color: #a75c00; background: #fff0d9; }
+.sp-status-under-review { color: #405b9a; background: #e8efff; }
