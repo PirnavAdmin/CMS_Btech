@@ -36,7 +36,7 @@ public sealed class SubscriptionService(ISubscriptionRepository repository) : IS
         if (status == null) return "Select a valid subscription status.";
 
         if (request.Price < 0 || request.Price > 9999999999.99m) return "Price must be nonnegative and within the supported range.";
-        if (request.MaximumUsers <= 0) return "Maximum users must be a positive integer.";
+        if (request.MaximumUsers <= 0 || request.MaximumUsers > 100000) return "Maximum users must be between 1 and 100,000.";
         request.BillingCycle = cycle;
         request.Status = status;
         return null;
