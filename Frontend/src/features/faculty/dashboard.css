@@ -343,6 +343,39 @@
   font-size: 12px;
 }
 
+.faculty-dashboard-leave-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  margin: 2px 0 11px;
+}
+
+.faculty-dashboard-leave-summary article {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.faculty-dashboard-leave-summary span { color: var(--text-secondary); font-size: 9px; font-weight: 650; }
+.faculty-dashboard-leave-summary strong { color: var(--text-primary); font-size: 16px; line-height: 1.1; }
+.faculty-dashboard-leave-recent { margin: 0 0 4px; }
+.faculty-dashboard-leave-recent h3 { margin: 0 0 5px; color: var(--text-primary); font-size: 12px; }
+.faculty-dashboard-leave-recent ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.faculty-dashboard-leave-recent li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.faculty-dashboard-leave-recent li > span { display: grid; gap: 3px; min-width: 0; }
+.faculty-dashboard-leave-recent li strong { overflow: hidden; color: var(--text-primary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.faculty-dashboard-leave-recent li small,
+.faculty-dashboard-leave-recent > p { margin: 0; color: var(--text-secondary); font-size: 10px; }
+.faculty-dashboard-leave-recent li b { flex: 0 0 auto; padding: 4px 8px; border-radius: 20px; background: var(--surface-soft); color: var(--text-secondary); font-size: 9px; text-transform: capitalize; }
+.faculty-dashboard-leave-recent li b.is-pending { background: #fff4d6; color: #8a6400; }
+.faculty-dashboard-leave-recent li b.is-approved { background: #e5f5ee; color: #19744b; }
+.faculty-dashboard-leave-recent li b.is-rejected { background: #fdebed; color: #a42636; }
+.faculty-dashboard-leave-error { margin: 8px 0 0; color: #b42332; font-size: 11px; }
+
 .faculty-dashboard-leave form {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -488,6 +521,7 @@
 }
 
 @media (max-width: 700px) {
+  .faculty-dashboard-leave-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .faculty-dashboard-leave form { grid-template-columns: 1fr; }
   .faculty-dashboard-leave-reason { grid-column: auto; }
   .faculty-dashboard-heading,

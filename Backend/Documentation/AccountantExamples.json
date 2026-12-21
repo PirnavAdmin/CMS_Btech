@@ -1,4 +1,16 @@
 {
+  "GET /api/v1/fee-collection/installment-plans": {
+    "Access": "Accountant fees view. Scheduled principal only. Use the last assignmentId as afterId.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/fee-collection/installment-plans?academicYearId=1"
+  },
+  "GET /api/v1/faculty-payroll/staff-bank-details": {
+    "Access": "Accountant payroll view. Masked accounts only. Use the last facultyId as afterId.",
+    "Shape": "Array",
+    "Status": 200,
+    "Url": "/api/v1/faculty-payroll/staff-bank-details"
+  },
   "GET /api/auth/me/access": {
     "Access": "Current authenticated user.",
     "Shape": "userId,profileCompleted,academicYearRestricted,assignedAcademicYearIds,roleCodes,staffDesignation,accountantAccess,collegeId,primaryCollegeId,mappedCollegeIds,academicYearCollegeIds,academicSetupCollegeIds,academicYearScope,roleClaimTypes,tokenRoleCodes,tokenCollegeId,buildId,buildModuleId,permissions,canManageAccess,canDelegateAccess,isSuperAdmin,isCollegeAdmin",
