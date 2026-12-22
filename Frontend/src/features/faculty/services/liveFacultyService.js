@@ -85,7 +85,10 @@ export function useLiveFacultyService() {
 }
 
 export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
-  const urlFor = (path, { includeCampus = true } = {}) => {
+  // Faculty self-service endpoints derive ownership from the signed-in user.
+  // Avoid adding a remembered campus unless a caller explicitly asks for it:
+  // stale or cross-college selections make these reads fail with 403.
+  const urlFor = (path, { includeCampus = false } = {}) => {
     const query = new URLSearchParams()
     if (collegeId) query.set('collegeId', collegeId)
     if (academicYearId) query.set('academicYearId', academicYearId)
@@ -205,7 +208,7 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
     },
     async getEvents() {
       // College events are intentionally not campus-filtered by the self-service procedure.
-      return list(await read('events', 'GET', undefined, { includeCampus: false })).map(row => ({
+      return list(await read('events')).map(row => ({
         ...row,
         id: asId(row.id ?? row.eventId),
         title: row.title || row.eventName || 'Campus event',
@@ -225,7 +228,7 @@ export function createLiveFacultyService({ collegeId, academicYearId } = {}) {
     async getMeetingsAndEvents() {
       const [meetings, events] = await Promise.all([
         read('meetings'),
-        read('events', 'GET', undefined, { includeCampus: false }),
+        read('events'),
       ])
       return {
         meetings: list(meetings).map(row => {
