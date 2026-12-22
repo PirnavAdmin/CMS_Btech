@@ -184,6 +184,8 @@ export const API_ENDPOINTS = Object.freeze({
     staffRequests: endpoint('/api/v1/fee-finance/staff-requests'),
     staffRequest: id => endpoint(`/api/v1/fee-finance/staff-requests/${encodeURIComponent(id)}`),
     staffRequestHistory: id => endpoint(`/api/v1/fee-finance/staff-requests/${encodeURIComponent(id)}/history`),
+    requestAudit: endpoint('/api/v1/fee-finance/request-audit'),
+    documentReferences: endpoint('/api/v1/fee-finance/document-references'),
   }),
   studentAcademicInformation: Object.freeze({ detail: (id) => endpoint(`/api/v1/student-academic-information/${id}`), update: (id) => endpoint(`/api/v1/student-academic-information/${id}`) }),
   students: Object.freeze({
@@ -1970,6 +1972,20 @@ export const feeConcessionApi = {
   },
 }
 export const feeFinanceApi = {
+  allRequestAudit: params => allFinancialPages(feeFinanceApi.requestAudit, params, 'eventKey'),
+  allDocumentReferences: params => allFinancialPages(feeFinanceApi.documentReferences, params, 'eventKey'),
+  requestAudit: async params => {
+    const data = financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.requestAudit, params)), ['eventId', 'actorId'], ['items'])
+    if (data.items.some(row => typeof row.source !== 'string' || typeof row.recordCode !== 'string' || typeof row.eventType !== 'string' || typeof row.recordedAt !== 'string' || Number.isNaN(Date.parse(row.recordedAt)))) throw new Error('Request audit records are incomplete.')
+    data.items = data.items.map(row => ({ ...row, eventKey: `${row.source}:${row.eventId}` }))
+    return data
+  },
+  documentReferences: async params => {
+    const data = financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.documentReferences, params)), ['eventId', 'actorId'], ['items'])
+    if (data.items.some(row => typeof row.source !== 'string' || typeof row.recordCode !== 'string' || typeof row.label !== 'string' || typeof row.recordedAt !== 'string' || Number.isNaN(Date.parse(row.recordedAt)))) throw new Error('Document reference records are incomplete.')
+    data.items = data.items.map(row => ({ ...row, eventKey: `${row.source}:${row.eventId}` }))
+    return data
+  },
   vendorList: async params => {
     const data = financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.vendors, params)), [
       'vendorId', 'collegeId', 'createdBy',
@@ -2042,6 +2058,11 @@ export const feeFinanceApi = {
       throw new Error('Staff request details are incomplete.')
     }
     return data
+  },
+  staffRequestHistory: async id => {
+    const rows = (await request(API_ENDPOINTS.feeFinance.staffRequestHistory(requiredId(id, 'Staff request ID'))))?.data
+    if (!Array.isArray(rows) || rows.some(row => !Number.isSafeInteger(row.historyId) || row.historyId <= 0 || typeof row.action !== 'string' || typeof row.toStatus !== 'string')) throw new Error('Staff request history is incomplete.')
+    return rows
   },
   createStaffRequest: async payload => {
     const data = financialData(await request(API_ENDPOINTS.feeFinance.staffRequests, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }), [
