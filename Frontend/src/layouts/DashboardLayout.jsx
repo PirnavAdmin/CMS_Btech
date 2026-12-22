@@ -244,8 +244,10 @@ export default function DashboardLayout({ children, hideBreadcrumb = false }) {
     return () => { active = false }
   }, [])
 
-  const globalLinks = MODULE_REGISTRY.filter(module => module.navigation || module.id === 'my_profile')
-  const globalResults = globalQuery.trim() ? globalLinks.filter(module => module.label.toLowerCase().includes(globalQuery.trim().toLowerCase()) && canView(module.path))
+  const globalLinks = platformMode
+    ? [...PLATFORM_SIDEBAR_ENTRIES, ...MODULE_REGISTRY.filter(module => module.id === 'my_profile')]
+    : MODULE_REGISTRY.filter(module => (module.navigation || module.id === 'my_profile') && (!module.roles?.length || module.roles.includes(userRole)))
+  const globalResults = globalQuery.trim() ? globalLinks.filter(module => module.label.toLowerCase().includes(globalQuery.trim().toLowerCase()) && (platformMode || canView(module.path)))
     .slice(0, 10).map(module => [t(module.label), module.path, module.permission?.module]) : []
   const rules = useMemo(
     () => requirements(values.newPassword),
