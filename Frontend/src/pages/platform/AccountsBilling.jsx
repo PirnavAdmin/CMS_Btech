@@ -31,18 +31,18 @@ const USER_PAGE_SIZE = 200
 const MAX_USER_PAGES = 100
 const DEFAULT_FILTERS = Object.freeze({ search: '', college: 'all', plan: 'all', status: 'all', expiry: 'all', cycle: 'all', sort: 'name', direction: 'asc' })
 const ACCOUNT_EXPORT_COLUMNS = [
-  { label: 'College', value: account => account.name },
-  { label: 'College code', value: account => account.code },
-  { label: 'Assigned admin', value: account => account.admin?.name || 'Not assigned' },
-  { label: 'Admin email', value: account => account.admin?.email },
-  { label: 'Plan', value: account => account.subscription?.planName || 'No plan' },
-  { label: 'Billing cycle', value: account => account.subscription?.billingCycle },
-  { label: 'Renewal date', value: account => account.subscription ? dateLabel(account.subscription.endDate) : 'Not set' },
-  { label: 'Days remaining', value: account => account.subscription ? daysLabel(account.daysRemaining) : 'Not set' },
-  { label: 'Status', value: account => account.subscription?.status || 'No subscription' },
-  { label: 'Active users', value: account => account.activeUserCount },
-  { label: 'User limit', value: account => account.subscription?.maximumUsers },
-  { label: 'Usage', value: account => account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%` },
+  { label: 'College', printWidth: 13, value: account => account.name },
+  { label: 'College code', printWidth: 7, value: account => account.code },
+  { label: 'Assigned admin', printWidth: 9, value: account => account.admin?.name || 'Not assigned' },
+  { label: 'Admin email', printWidth: 15, value: account => account.admin?.email },
+  { label: 'Plan', printWidth: 7, value: account => account.subscription?.planName || 'No plan' },
+  { label: 'Billing cycle', printWidth: 7, value: account => account.subscription?.billingCycle },
+  { label: 'Renewal date', printWidth: 8, value: account => account.subscription ? dateLabel(account.subscription.endDate) : 'Not set' },
+  { label: 'Days remaining', printWidth: 8, value: account => account.subscription ? daysLabel(account.daysRemaining) : 'Not set' },
+  { label: 'Status', printWidth: 9, value: account => account.subscription?.status || 'No subscription' },
+  { label: 'Active users', printWidth: 5, value: account => account.activeUserCount },
+  { label: 'User limit', printWidth: 5, value: account => account.subscription?.maximumUsers },
+  { label: 'Usage', printWidth: 7, value: account => account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%` },
 ]
 
 function listFrom(response) {
@@ -570,7 +570,7 @@ function TableControls({ filters, setFilter, rows, loading, filtersOpen, onToggl
   return <div className="ab-table-toolbar">
     <label className="ab-table-search"><FiSearch aria-hidden="true" /><span className="ab-sr-only">Search accounts</span><input value={filters.search} onChange={event => setFilter('search', event.target.value)} placeholder="Search college, code, admin, or plan" />{filters.search && <button type="button" className="ab-table-search__clear" onClick={() => setFilter('search', '')} aria-label="Clear search"><FiX /></button>}</label>
     <div className="ab-table-toolbar__actions">
-      <ExportMenu rows={rows} columns={ACCOUNT_EXPORT_COLUMNS} title="College Accounts" filename="college-accounts" loading={loading} scope="Current filtered results" />
+      <ExportMenu rows={rows} columns={ACCOUNT_EXPORT_COLUMNS} title="College Accounts" filename="college-accounts" loading={loading} scope="Current filtered results" printLandscape />
       <button type="button" className={`ab-filters-btn ${filtersOpen ? 'is-active' : ''} ${activeFilterCount > 0 ? 'has-active' : ''}`} onClick={onToggleFilters} aria-expanded={filtersOpen} aria-controls={filterPanelId}>
         <FiFilter aria-hidden="true" /><span>Filters</span>{activeFilterCount > 0 && <span className="ab-filter-count">{activeFilterCount}</span>}<FiChevronDown className={`ab-filter-chevron ${filtersOpen ? 'is-rotated' : ''}`} aria-hidden="true" />
       </button>
