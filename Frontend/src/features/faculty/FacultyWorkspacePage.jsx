@@ -102,9 +102,9 @@ async function loadScreen(screen, liveService) {
   }
 }
 
-function FeatureTable({ columns, rows, empty = 'No records available' }) {
+function FeatureTable({ columns, rows, empty = 'No records available', className = '' }) {
   if (!rows.length) return <FacultyEmptyState title={empty} />
-  return <div className="fw-table-scroll"><table className="fw-table"><thead><tr>{columns.map(column => <th key={column.key} scope="col">{column.label}</th>)}</tr></thead><tbody>
+  return <div className="fw-table-scroll"><table className={`fw-table ${className}`.trim()}><thead><tr>{columns.map(column => <th key={column.key} scope="col">{column.label}</th>)}</tr></thead><tbody>
     {rows.map((row, index) => <tr key={row.id || row.rollNumber || index}>{columns.map(column => <td key={column.key} data-label={typeof column.label === 'string' ? column.label : column.key}>{column.render ? column.render(row) : row[column.key] ?? '—'}</td>)}</tr>)}
   </tbody></table></div>
 }
@@ -113,8 +113,8 @@ function SectionSelect({ sections, value, onChange, label = 'Class section' }) {
   return <label className="fw-field"><span>{label}</span><select value={value} onChange={event => onChange(event.target.value)}><option value="">All assigned sections</option>{sections.map(row => <option key={row.id} value={row.id}>{row.shortName || row.name}</option>)}</select></label>
 }
 
-function Tabs({ items, value, onChange }) {
-  return <div className="fw-tabs" role="tablist">{items.map(tab => <button key={tab} type="button" role="tab" aria-selected={value === tab} className={value === tab ? 'is-active' : ''} onClick={() => onChange(tab)}>{tab}</button>)}</div>
+function Tabs({ items, value, onChange, className = '' }) {
+  return <div className={`fw-tabs ${className}`.trim()} role="tablist">{items.map(tab => <button key={tab} type="button" role="tab" aria-selected={value === tab} className={value === tab ? 'is-active' : ''} onClick={() => onChange(tab)}>{tab}</button>)}</div>
 }
 
 function StudentsScreen({ data, searchParams, setSearchParams }) {
@@ -1086,14 +1086,14 @@ function MeetingsScreen({ data, action, service }) {
   const [eventTab, setEventTab] = useState('Overview')
   return <>
     <FeatureHeading eyebrow="CAMPUS CALENDAR" title="Meetings & Events" subtitle="Review invitations, event schedules and meeting documents." />
-    <Tabs items={['Meetings', 'Events']} value={tab} onChange={setTab} />
+    <Tabs items={['Meetings', 'Events']} value={tab} onChange={setTab} className="fw-meetings-tabs" />
     {tab === 'Meetings' && <section className="fw-card">
       <FeatureTable columns={[
         { key: 'date', label: 'Date' }, { key: 'title', label: 'Meeting' }, { key: 'organizer', label: 'Organizer' },
         { key: 'time', label: 'Time' }, { key: 'venue', label: 'Venue' },
         { key: 'myAttendance', label: 'My response', render: row => <Status>{row.myAttendance}</Status> },
         { key: 'action', label: 'Details', render: row => <TableActionsGroup><TableActionButton type="view" ariaLabel={`View meeting ${row.title}`} onClick={() => { setSelected(row); setResponse('ACCEPTED') }} /></TableActionsGroup> },
-      ]} rows={meetings} empty="No meetings scheduled" />
+      ]} rows={meetings} empty="No meetings scheduled" className="fw-meetings-table" />
     </section>}
     {tab === 'Events' && <>
       <section className="fw-card"><FeatureTable columns={[
@@ -1102,7 +1102,7 @@ function MeetingsScreen({ data, action, service }) {
         { key: 'status', label: 'Status' },
         { key: 'details', label: 'Details', render: row => <TableActionsGroup><TableActionButton type="view" ariaLabel={`View event ${row.title}`} onClick={() => { setSelectedEvent(row); setEventTab('Overview') }} /></TableActionsGroup> },
         { key: 'action', label: 'Registration', render: row => row.registered ? 'Registered' : 'Managed by event administration' },
-      ]} rows={events} empty="No upcoming events" /></section>
+      ]} rows={events} empty="No upcoming events" className="fw-meetings-table" /></section>
     </>}
     {selected && <PortalDialog title={selected.title} onClose={() => setSelected(null)}>
       <DetailPairs rows={[
@@ -1120,10 +1120,10 @@ function MeetingsScreen({ data, action, service }) {
       }}>Save response</button></div>
     </PortalDialog>}
     {selectedEvent && <PortalDialog title={selectedEvent.title} onClose={() => setSelectedEvent(null)}>
-      <Tabs items={['Overview', 'Schedule', 'Participants', 'Gallery']} value={eventTab} onChange={setEventTab} />
+      <Tabs items={['Overview', 'Schedule', 'Participants', 'Gallery']} value={eventTab} onChange={setEventTab} className="fw-meetings-tabs" />
       {eventTab === 'Overview' && <><DetailPairs rows={[['Dates', selectedEvent.date], ['Location', selectedEvent.location], ['Faculty role', selectedEvent.role], ['Registrations', selectedEvent.registrationsCount], ['Status', selectedEvent.status]]} /><p>{selectedEvent.description}</p></>}
-      {eventTab === 'Schedule' && <FeatureTable columns={[{ key: 'time', label: 'Time' }, { key: 'activity', label: 'Activity' }, { key: 'venue', label: 'Venue' }]} rows={selectedEvent.schedule.map((row, index) => ({ ...row, id: `${selectedEvent.id}-slot-${index}` }))} empty="No event schedule published" />}
-      {eventTab === 'Participants' && <FeatureTable columns={[{ key: 'name', label: 'Participant' }, { key: 'role', label: 'Registration' }]} rows={selectedEvent.participants.map((name, index) => ({ id: `${selectedEvent.id}-attendee-${index}`, name, role: 'Registered' }))} empty="No participants registered" />}
+      {eventTab === 'Schedule' && <FeatureTable columns={[{ key: 'time', label: 'Time' }, { key: 'activity', label: 'Activity' }, { key: 'venue', label: 'Venue' }]} rows={selectedEvent.schedule.map((row, index) => ({ ...row, id: `${selectedEvent.id}-slot-${index}` }))} empty="No event schedule published" className="fw-meetings-table" />}
+      {eventTab === 'Participants' && <FeatureTable columns={[{ key: 'name', label: 'Participant' }, { key: 'role', label: 'Registration' }]} rows={selectedEvent.participants.map((name, index) => ({ id: `${selectedEvent.id}-attendee-${index}`, name, role: 'Registered' }))} empty="No participants registered" className="fw-meetings-table" />}
       {eventTab === 'Gallery' && <div className="fw-subject-grid">{selectedEvent.gallery.map((caption, index) => <article className="fw-subject-card" key={`${selectedEvent.id}-gallery-${index}`}><span className="fw-subject-code">Event gallery · {index + 1}</span><h3>{caption}</h3><p>Gallery preview item</p></article>)}</div>}
     </PortalDialog>}
   </>
@@ -1210,7 +1210,7 @@ function FacultyCurrentWorkspacePage() {
   const title = titleFor(screen)
   if (['403', '404', 'session-expired'].includes(screen)) return <FacultyPortalLayout title={title}><main className="portal-page fw-page"><UnavailableScreen screen={screen} /></main></FacultyPortalLayout>
   if (!routes.some(route => route.screen === screen) || screen === 'dashboard') return <FacultyPortalLayout title="Page not found"><main className="portal-page fw-page"><UnavailableScreen screen="404" /></main></FacultyPortalLayout>
-  return <FacultyPortalLayout title={title}><main className={`portal-page fw-page${screen === 'subjects' ? ' fw-subjects-page' : ''}${screen === 'my-attendance' ? ' fw-my-attendance-page' : ''}`}>
+  return <FacultyPortalLayout title={title}><main className={`portal-page fw-page${screen === 'subjects' ? ' fw-subjects-page' : ''}${screen === 'my-attendance' ? ' fw-my-attendance-page' : ''}${screen === 'meetings' ? ' fw-meetings-screen' : ''}`}>
     {loading && !data ? <section className="fw-card" aria-busy="true"><FacultyCardSkeleton count={4} height="110px" /></section> : error && !data ? <section className="fw-error-card" role="alert"><FiAlertCircle /><div><h2>Could not load {title.toLowerCase()}</h2><p>{error}</p><button className="fw-button fw-button-primary" onClick={reload}>Retry</button></div></section> : <>
       {error && <p className="fw-inline-error" role="alert">{error}</p>}
       {notice && <p className="fw-inline-success" role="status"><FiCheckCircle />{notice}</p>}

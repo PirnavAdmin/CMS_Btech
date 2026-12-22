@@ -81,7 +81,8 @@
 .sp-modal > header span { color: #69809d; font-size: .65rem; font-weight: 800; letter-spacing: .09em; }
 .sp-modal > header h2 { margin: 3px 0; color: #17345f; font-size: 1.2rem; }
 .sp-modal > header p { margin: 0; color: #71829a; font-size: .75rem; }
-.sp-modal > header button { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid #dce5ef; border-radius: 8px; background: #fff; color: #52647c; cursor: pointer; }
+.sp-modal > header button { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; line-height: 1; border: 1px solid #dce5ef; border-radius: 8px; background: #fff; color: #52647c; cursor: pointer; }
+.sp-modal > header button svg { display: block; width: 16px; height: 16px; margin: auto; }
 .sp-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 15px; padding: 18px 22px; }
 .sp-edit-grid label { min-width: 0; display: grid; gap: 5px; color: #49617f; font-size: .74rem; font-weight: 650; }
 .sp-edit-grid input, .sp-edit-grid textarea { width: 100%; min-height: 38px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d7e1ed; border-radius: 7px; background: #fff; color: #243b59; font: inherit; font-size: .8rem; }

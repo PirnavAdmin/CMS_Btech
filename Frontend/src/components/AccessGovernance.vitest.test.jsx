@@ -803,4 +803,117 @@ test('student access details modal fetches profile and admission data, renders r
   delete accessGovernance.rejectStudentAccess
 })
 
+test('roles table displays Assigned Users column with 0 Users, 1 User, and 2 Users including staff and active students', async () => {
+  accessGovernance.bootstrap.mockResolvedValue({
+    roles: [
+      { id: 3, name: 'Teaching Faculty', code: 'FACULTY', category: 'Academic', level: 'Level 4 (Academic Staff)', status: 'Active', permissions: {} },
+      { id: 4, name: 'Department Head', code: 'HOD', category: 'Academic', level: 'Level 3 (Department Leadership)', status: 'Active', permissions: {} },
+      { id: 5, name: 'Student Access Role', code: 'STUDENT', category: 'Student', level: 'Level 5 (End User)', status: 'Active', permissions: {} },
+    ],
+    designations: [],
+    staffAssignments: [
+      { employeeProfileId: 101, userId: 1001, fullName: 'Prof. One', roleId: 3, designationId: 41, isExplicitlyAssigned: true },
+    ],
+    studentAccess: [
+      { studentId: 201, admissionId: 501, userId: 2001, studentName: 'Aarav', approvalStatus: 'Approved', enrollmentStatus: 'Enrolled', accessApprovalStatus: 'Approved', accountStatus: 'Active', roleId: 5 },
+      { studentId: 202, admissionId: 502, userId: 2002, studentName: 'Divya', approvalStatus: 'Approved', enrollmentStatus: 'Enrolled', accessApprovalStatus: 'Approved', accountStatus: 'Active', roleId: 5 },
+      { studentId: 203, admissionId: 503, userId: 2003, studentName: 'Rejected Student', approvalStatus: 'Approved', enrollmentStatus: 'Enrolled', accessApprovalStatus: 'Rejected', accountStatus: 'Active', roleId: 5 },
+      { studentId: 204, admissionId: 504, userId: null, studentName: 'Unprovisioned Student', approvalStatus: 'Approved', enrollmentStatus: 'Enrolled', accessApprovalStatus: 'Pending', accountStatus: 'Not Provisioned', roleId: null },
+    ],
+  })
+
+  render(<RolesAndDesignations />)
+  await screen.findByText('Department Head')
+
+  const table = screen.getByRole('table')
+  expect(within(table).getByRole('columnheader', { name: 'Assigned Users' })).toBeTruthy()
+  expect(within(table).queryByRole('columnheader', { name: 'Assigned Staff' })).toBeNull()
+
+  const hodRow = within(table).getByText('Department Head', { selector: '.rbac-profile-title' }).closest('tr')
+  const facultyRow = within(table).getByText('Teaching Faculty', { selector: '.rbac-profile-title' }).closest('tr')
+  const studentRow = within(table).getByText('Student Access Role', { selector: '.rbac-profile-title' }).closest('tr')
+
+  expect(within(hodRow).getByText('0 Users')).toBeTruthy()
+  expect(within(facultyRow).getByText('1 User')).toBeTruthy()
+  expect(within(studentRow).getByText('2 Users')).toBeTruthy()
+})
+
+test('granting and revoking Student Access updates the Student role Assigned Users count', async () => {
+  let serverRoles = [
+    { id: 3, name: 'Teaching Faculty', code: 'FACULTY', category: 'Academic', level: 'Level 4 (Academic Staff)', status: 'Active', userCount: 1, permissions: {} },
+    { id: 5, name: 'Student Access Role', code: 'STUDENT', category: 'Student', level: 'Level 5 (End User)', status: 'Active', userCount: 0, permissions: {} },
+  ]
+  let serverStudents = [
+    {
+      studentId: 25,
+      admissionId: 88,
+      userId: 501,
+      studentName: 'Poorna Sai',
+      rollNumber: '26CSE002',
+      admissionNumber: 'ADM2026088',
+      branch: 'CSE',
+      section: 'Section A',
+      academicYear: '2026-27',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Enrolled',
+      accessApprovalStatus: 'Rejected',
+      accessRejectionReason: 'Needs review',
+      accountStatus: 'Active',
+      roleId: null,
+    },
+  ]
+
+  accessGovernance.bootstrap.mockImplementation(async () => ({
+    roles: serverRoles.map(r => ({ ...r })),
+    designations: [],
+    staffAssignments: [{ employeeProfileId: 101, userId: 1001, fullName: 'Prof. One', roleId: 3, isExplicitlyAssigned: true }],
+    studentAccess: serverStudents.map(s => ({ ...s })),
+  }))
+  accessGovernance.getRoles = vi.fn(async () => serverRoles.map(r => ({ ...r })))
+  accessGovernance.getStudentAccess = vi.fn(async () => serverStudents.map(s => ({ ...s })))
+  accessGovernance.approveStudentAccess = vi.fn(async (id) => {
+    serverStudents = serverStudents.map(s => s.studentId === id ? { ...s, accessApprovalStatus: 'Approved', accessRejectionReason: null, roleId: 5 } : s)
+    serverRoles = serverRoles.map(r => r.id === 5 ? { ...r, userCount: 1 } : r)
+    return serverStudents[0]
+  })
+  accessGovernance.rejectStudentAccess = vi.fn(async (id, _cid, reason) => {
+    serverStudents = serverStudents.map(s => s.studentId === id ? { ...s, accessApprovalStatus: 'Rejected', accessRejectionReason: reason, roleId: null } : s)
+    serverRoles = serverRoles.map(r => r.id === 5 ? { ...r, userCount: 0 } : r)
+    return serverStudents[0]
+  })
+
+  render(<RolesAndDesignations />)
+  await screen.findByText('Student Access Role')
+  expect(within(screen.getByText('Student Access Role', { selector: '.rbac-profile-title' }).closest('tr')).getByText('0 Users')).toBeTruthy()
+  expect(within(screen.getByText('Teaching Faculty', { selector: '.rbac-profile-title' }).closest('tr')).getByText('1 User')).toBeTruthy()
+
+  // Grant Student Access -> count updates to 1 User
+  fireEvent.click(screen.getByRole('button', { name: /Student Access/ }))
+  const studentTable = await screen.findByRole('table')
+  fireEvent.click(within(studentTable).getByRole('button', { name: 'Approve access for Poorna Sai' }))
+  await waitFor(() => expect(accessGovernance.getRoles).toHaveBeenCalledWith('7'))
+
+  fireEvent.click(screen.getByRole('button', { name: /Roles & Permissions/ }))
+  expect(within(screen.getByText('Student Access Role', { selector: '.rbac-profile-title' }).closest('tr')).getByText('1 User')).toBeTruthy()
+
+  // Revoke (Reject) Student Access -> count updates back to 0 Users
+  fireEvent.click(screen.getByRole('button', { name: /Student Access/ }))
+  const studentTable2 = await screen.findByRole('table')
+  fireEvent.click(within(studentTable2).getByRole('button', { name: 'Reject access for Poorna Sai' }))
+  const rejectDialog = await screen.findByRole('dialog')
+  fireEvent.change(within(rejectDialog).getByLabelText(/Rejection Reason/), { target: { value: 'Access revoked' } })
+  fireEvent.click(within(rejectDialog).getByRole('button', { name: /Confirm Rejection/ }))
+  await waitFor(() => expect(accessGovernance.rejectStudentAccess).toHaveBeenCalledWith(25, '7', 'Access revoked'))
+  await waitFor(() => expect(accessGovernance.getRoles).toHaveBeenCalledTimes(2))
+
+  fireEvent.click(screen.getByRole('button', { name: /Roles & Permissions/ }))
+  expect(within(screen.getByText('Student Access Role', { selector: '.rbac-profile-title' }).closest('tr')).getByText('0 Users')).toBeTruthy()
+  expect(within(screen.getByText('Teaching Faculty', { selector: '.rbac-profile-title' }).closest('tr')).getByText('1 User')).toBeTruthy()
+
+  delete accessGovernance.getRoles
+  delete accessGovernance.getStudentAccess
+  delete accessGovernance.approveStudentAccess
+  delete accessGovernance.rejectStudentAccess
+})
+
 

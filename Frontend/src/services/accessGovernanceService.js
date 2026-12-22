@@ -2,6 +2,7 @@ import { call, requireId, unwrap } from './scopedModulesService'
 // These routes and DTOs are implemented by AccessGovernanceController.
 export const accessGovernance = {
   bootstrap: async collegeId => unwrap(await call('access-governance/bootstrap', {query:{collegeId:requireId(collegeId,'college')}})),
+  getRoles: async collegeId => unwrap(await call('access-governance/roles', collegeId ? { query: { collegeId: requireId(collegeId, 'college') } } : undefined)),
   saveDesignation: async (value,collegeId) => {
     const id=Number(value.id), body={collegeId:requireId(collegeId,'college'),title:value.title,code:value.code,category:value.category,level:value.level,departmentId:value.departmentId ? requireId(value.departmentId,'department') : null,department:value.department || null,defaultRoleId:value.defaultRole ? requireId(value.defaultRole,'default role') : null,status:value.status}
     return unwrap(await call(`access-governance/designations${Number.isSafeInteger(id)&&id>0?'/'+id:''}`,{method:Number.isSafeInteger(id)&&id>0?'PUT':'POST',body}))

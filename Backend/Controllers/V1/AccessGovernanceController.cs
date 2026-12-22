@@ -36,10 +36,13 @@ public sealed class AccessGovernanceController : ControllerBase
 
     [HttpGet("roles")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetRoles([FromQuery] string? search = null, [FromQuery] string? category = null, [FromQuery] string? status = null)
+    public async Task<IActionResult> GetRoles([FromQuery] string? search = null, [FromQuery] string? category = null, [FromQuery] string? status = null, [FromQuery] long? collegeId = null)
     {
         var actor = await GetActorContextAsync();
-        var data = await _service.GetRolesAsync(search, category, status, actor.IsSuperAdmin ? null : actor.CollegeId);
+        if (!actor.IsSuperAdmin && collegeId.HasValue && collegeId.Value != actor.CollegeId)
+            return Forbid();
+        var effectiveCollegeId = actor.IsSuperAdmin ? collegeId : actor.CollegeId;
+        var data = await _service.GetRolesAsync(search, category, status, effectiveCollegeId);
         return Ok(new { success = true, message = "Roles retrieved successfully.", data });
     }
 
