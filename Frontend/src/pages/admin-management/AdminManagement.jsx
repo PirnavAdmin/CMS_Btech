@@ -5507,12 +5507,15 @@ function RolesAndDesignationsWorkspace() {
     setCurrentPage(1)
   }, [activeTab, query, categoryFilter, studentBranchFilter, studentSectionFilter, studentYearFilter, studentAccessStatusFilter, pageSize])
 
-  // Count helper: How many staff members have this role assigned
-  const countStaffWithRole = (roleId) => {
-    if (!roleId) return 0
+  // Count helper: How many active users (staff and students) have this role assigned
+  const countUsersWithRole = (role) => {
+    if (!role) return 0
+    const roleKey = typeof role === 'object' ? String(role.id ?? role.roleId ?? '') : String(role)
+    if (!roleKey) return 0
+    if (roleUserCountMap[roleKey] != null) return roleUserCountMap[roleKey]
     return facultyList.filter((staff) => {
       const assigned = assignments[staff.id]
-      return String(assigned?.roleId) === String(roleId)
+      return String(assigned?.roleId) === roleKey
     }).length
   }
 
@@ -5777,9 +5780,9 @@ function RolesAndDesignationsWorkspace() {
     if (!canDeleteAccess) return
     setRoleDeleteError('')
     if (role.isSystem) return showError('System default roles cannot be deleted.')
-    const assignedStaffCount = countStaffWithRole(role.id)
-    if (assignedStaffCount > 0) {
-      return showError(`Cannot delete role "${role.name}" because it is currently assigned to ${assignedStaffCount} staff member(s). Reassign them first.`)
+    const assignedUserCount = countUsersWithRole(role)
+    if (assignedUserCount > 0) {
+      return showError(`Cannot delete role "${role.name}" because it is currently assigned to ${assignedUserCount} ${assignedUserCount === 1 ? 'user' : 'users'}. Reassign them first.`)
     }
     setDeletingRole(role)
   }
@@ -5792,10 +5795,10 @@ function RolesAndDesignationsWorkspace() {
       return showError('System default roles cannot be deleted.')
     }
 
-    const assignedStaffCount = countStaffWithRole(deletingRole.id)
-    if (assignedStaffCount > 0) {
-      setRoleDeleteError(`Cannot delete "${deletingRole.name}" because ${assignedStaffCount} staff member(s) are actively assigned to it.`)
-      return showError(`Cannot delete "${deletingRole.name}" because it is currently assigned to ${assignedStaffCount} staff member(s).`)
+    const assignedUserCount = countUsersWithRole(deletingRole)
+    if (assignedUserCount > 0) {
+      setRoleDeleteError(`Cannot delete "${deletingRole.name}" because ${assignedUserCount} ${assignedUserCount === 1 ? 'user is' : 'users are'} actively assigned to it.`)
+      return showError(`Cannot delete "${deletingRole.name}" because it is currently assigned to ${assignedUserCount} ${assignedUserCount === 1 ? 'user' : 'users'}.`)
     }
 
     const isNumeric = Number.isInteger(Number(deletingRole.id)) && Number(deletingRole.id) > 0
@@ -6319,6 +6322,58 @@ function RolesAndDesignationsWorkspace() {
     setStudentDetailLoading(false)
   }
 
+  const isActiveStudentRoleAssignment = (student) => {
+    if (!student || student.roleId == null || String(student.roleId).trim() === '') return false
+    const approvalStatus = String(student.accessApprovalStatus || '').trim().toLowerCase()
+    if (approvalStatus === 'rejected' || approvalStatus === 'resubmitted') return false
+    const accountStatus = String(student.accountStatus || '').trim().toLowerCase()
+    if (accountStatus === 'suspended' || accountStatus === 'deactivated' || accountStatus === 'not provisioned') return false
+    return true
+  }
+
+  const formatAssignedUserCount = (count) => {
+    const numericCount = Number(count) || 0
+    return numericCount === 1 ? '1 User' : `${numericCount} Users`
+  }
+
+  const refreshRoleUserCounts = useCallback(async (previousStudent, updatedStudent) => {
+    if (typeof accessGovernance.getRoles === 'function') {
+      try {
+        const latestRoles = await accessGovernance.getRoles(permissionCollegeId)
+        if (Array.isArray(latestRoles)) {
+          const countById = new Map()
+          latestRoles.forEach((r) => {
+            const id = r?.id ?? r?.roleId
+            if (id != null && typeof r.userCount === 'number') {
+              countById.set(String(id), r.userCount)
+            }
+          })
+          setRoles((current) => current.map((role) => {
+            const nextCount = countById.get(String(role.id)) ?? countById.get(String(role.roleId))
+            return nextCount == null ? role : { ...role, userCount: nextCount }
+          }))
+          return
+        }
+      } catch {
+        // Keep existing role state if count refresh fails; student access state is already updated.
+      }
+    }
+
+    const prevActive = isActiveStudentRoleAssignment(previousStudent)
+    const nextActive = isActiveStudentRoleAssignment(updatedStudent)
+    const prevRoleId = prevActive ? String(previousStudent.roleId) : null
+    const nextRoleId = nextActive ? String(updatedStudent.roleId) : null
+    if (prevRoleId === nextRoleId) return
+    setRoles((current) => current.map((role) => {
+      if (typeof role.userCount !== 'number') return role
+      const idMatch = (id) => id != null && (String(role.id) === id || String(role.roleId) === id)
+      let delta = 0
+      if (prevRoleId && idMatch(prevRoleId)) delta -= 1
+      if (nextRoleId && idMatch(nextRoleId)) delta += 1
+      return delta === 0 ? role : { ...role, userCount: Math.max(0, role.userCount + delta) }
+    }))
+  }, [permissionCollegeId])
+
   const applyUpdatedStudentAccess = (updatedRow, fallbackStudent) => {
     if (updatedRow && updatedRow.studentId) {
       setStudentAccessList((prev) => prev.map((row) => (
@@ -6345,6 +6400,7 @@ function RolesAndDesignationsWorkspace() {
       const updated = await accessGovernance.approveStudentAccess(student.studentId, permissionCollegeId)
       applyUpdatedStudentAccess(updated, student)
       await loadStudentAccess()
+      await refreshRoleUserCounts(student, updated)
       showSuccess(`Student access approved for ${student.studentName || 'student'}.`)
     } catch (error) {
       showError(error?.message || 'Unable to approve student access.')
@@ -6379,6 +6435,7 @@ function RolesAndDesignationsWorkspace() {
       const updated = await accessGovernance.rejectStudentAccess(target.studentId, permissionCollegeId, reason)
       applyUpdatedStudentAccess(updated, target)
       await loadStudentAccess()
+      await refreshRoleUserCounts(target, updated)
       showSuccess(`Student access rejected for ${target.studentName || 'student'}.`)
       setStudentRejectTarget(null)
       setStudentRejectReason('')
@@ -6411,6 +6468,7 @@ function RolesAndDesignationsWorkspace() {
       const updated = await accessGovernance.reconsiderStudentAccess(target.studentId, permissionCollegeId, notes)
       applyUpdatedStudentAccess(updated, target)
       await loadStudentAccess()
+      await refreshRoleUserCounts(target, updated)
       showSuccess(`Student access reopened for reconsideration (${target.studentName || 'student'}).`)
       setStudentReconsiderTarget(null)
       setStudentReconsiderNotes('')
@@ -6515,18 +6573,6 @@ function RolesAndDesignationsWorkspace() {
     })
   }, [facultyList, assignments, roles, designations, query, formatStaffEmployeeId])
 
-  const roleStaffCountMap = useMemo(() => {
-    const counts = {}
-    facultyList.forEach((staff) => {
-      const assigned = assignments[staff.id]
-      if (assigned?.roleId) {
-        const key = String(assigned.roleId)
-        counts[key] = (counts[key] || 0) + 1
-      }
-    })
-    return counts
-  }, [facultyList, assignments])
-
   const eligibleStudentAccessList = useMemo(() => {
     const seenStudentIds = new Set()
     const seenAdmissionIds = new Set()
@@ -6544,6 +6590,46 @@ function RolesAndDesignationsWorkspace() {
       return true
     })
   }, [studentAccessList])
+
+  const clientRoleUserCountMap = useMemo(() => {
+    const userSets = {}
+    const addMember = (roleId, memberKey) => {
+      if (!roleId) return
+      const key = String(roleId)
+      if (!userSets[key]) userSets[key] = new Set()
+      userSets[key].add(memberKey)
+    }
+    facultyList.forEach((staff) => {
+      const assigned = assignments[staff.id]
+      if (assigned?.roleId) {
+        const memberKey = staff.userId != null ? `user:${staff.userId}` : `staff:${staff.id}`
+        addMember(assigned.roleId, memberKey)
+      }
+    })
+    eligibleStudentAccessList.forEach((student) => {
+      if (isActiveStudentRoleAssignment(student)) {
+        const memberKey = student.userId != null ? `user:${student.userId}` : `student:${student.studentId}`
+        addMember(student.roleId, memberKey)
+      }
+    })
+    const counts = {}
+    Object.entries(userSets).forEach(([roleId, members]) => {
+      counts[roleId] = members.size
+    })
+    return counts
+  }, [facultyList, assignments, eligibleStudentAccessList])
+
+  const roleUserCountMap = useMemo(() => {
+    const counts = { ...clientRoleUserCountMap }
+    roles.forEach((role) => {
+      if (typeof role?.userCount === 'number' && Number.isFinite(role.userCount)) {
+        const normalizedCount = Math.max(0, role.userCount)
+        if (role.id != null) counts[String(role.id)] = normalizedCount
+        if (role.roleId != null) counts[String(role.roleId)] = normalizedCount
+      }
+    })
+    return counts
+  }, [roles, clientRoleUserCountMap])
 
   const studentBranchOptions = useMemo(() => (
     [...new Set(eligibleStudentAccessList.map((s) => String(s.branch || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
@@ -6599,7 +6685,7 @@ function RolesAndDesignationsWorkspace() {
     { label: 'Role Code', value: 'code' },
     { label: 'Category', value: 'category' },
     { label: 'Hierarchy Level', value: 'level' },
-    { label: 'Assigned Staff', value: (row) => roleStaffCountMap[String(row.id)] || roleStaffCountMap[String(row.roleId)] || 0 },
+    { label: 'Assigned Users', value: (row) => roleUserCountMap[String(row.id)] ?? roleUserCountMap[String(row.roleId)] ?? 0 },
     { label: 'Status', value: 'status' },
   ] : activeTab === 'designations' ? [
     { label: 'Designation', value: 'title' },
@@ -6965,7 +7051,7 @@ function RolesAndDesignationsWorkspace() {
                     <th className="rbac-col-center">Role Code</th>
                     <th className="rbac-col-center">Category</th>
                     <th className="rbac-col-left">Hierarchy Level</th>
-                    <th className="rbac-col-center">Assigned Staff</th>
+                    <th className="rbac-col-center">Assigned Users</th>
                     <th className="rbac-col-center">Permission Matrix</th>
                     <th className="rbac-col-center">Status</th>
                     <th className="rbac-col-center">Actions</th>
@@ -6977,7 +7063,7 @@ function RolesAndDesignationsWorkspace() {
                     const activePermCount = countVisiblePermissions(role.permissions, roleEligibleMods)
                     const visual = getRoleVisualConfig(role)
                     const RoleIcon = visual.icon
-                    const assignedStaffCount = roleStaffCountMap[String(role.id)] || roleStaffCountMap[String(role.roleId)] || 0
+                    const assignedUserCount = roleUserCountMap[String(role.id)] ?? roleUserCountMap[String(role.roleId)] ?? 0
                     return (
                       <tr key={role.id}>
                         <td className="rbac-col-left">
@@ -7002,8 +7088,8 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-level-text">{role.level}</span>
                         </td>
                         <td className="rbac-col-center">
-                          <span className={`rbac-assigned-pill ${assignedStaffCount > 0 ? 'is-assigned' : 'is-unassigned'}`}>
-                            {assignedStaffCount > 0 ? `${assignedStaffCount} Staff` : '0 Assigned'}
+                          <span className={`rbac-assigned-pill ${assignedUserCount > 0 ? 'is-assigned' : 'is-unassigned'}`}>
+                            {formatAssignedUserCount(assignedUserCount)}
                           </span>
                         </td>
                         <td className="rbac-col-center">
@@ -8429,11 +8515,11 @@ function RolesAndDesignationsWorkspace() {
                   Are you sure you want to permanently delete role <strong>"{deletingRole.name}"</strong>? This action will remove the access profile from the system.
                 </p>
 
-                {countStaffWithRole(deletingRole.id) > 0 && (
+                {countUsersWithRole(deletingRole) > 0 && (
                   <div className="rbac-delete-warning-banner">
                     <FiAlertCircle />
                     <span>
-                      Notice: <strong>{countStaffWithRole(deletingRole.id)} staff members</strong> currently have this role assigned. Deletion is blocked until they are reassigned.
+                      Notice: <strong>{countUsersWithRole(deletingRole)} {countUsersWithRole(deletingRole) === 1 ? 'user' : 'users'}</strong> currently {countUsersWithRole(deletingRole) === 1 ? 'has' : 'have'} this role assigned. Deletion is blocked until they are reassigned.
                     </span>
                   </div>
                 )}
@@ -8451,7 +8537,7 @@ function RolesAndDesignationsWorkspace() {
                 <button
                   type="button"
                   className="rbac-btn-delete-confirm"
-                  disabled={isDeletingRole || countStaffWithRole(deletingRole.id) > 0}
+                  disabled={isDeletingRole || countUsersWithRole(deletingRole) > 0}
                   onClick={handleConfirmDeleteRole}
                 >
                   <FiTrash2 /> {isDeletingRole ? 'Deleting on Server…' : 'Confirm & Delete'}
