@@ -2097,7 +2097,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
   const [editLogoFile, setEditLogoFile] = useState(null)
   const [errors, setErrors] = useToastState({}, 'error')
   const [searchTerm, setSearchTerm] = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const statusFilterRef = useRef(null)
   const [collegeDraft, setCollegeDraft] = useState(readNewCollegeDraft)
@@ -2267,11 +2266,9 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
   }
 
   const filteredColleges = colleges.filter((college) =>
-    (!typeFilter || college.type === typeFilter) &&
     (!statusFilter || college.status === statusFilter)
   )
-  const availableCollegeTypes = [...new Set(colleges.map((college) => college.type).filter(Boolean))]
-  const activeCollegeFilters = [typeFilter, statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean)
+  const activeCollegeFilters = [statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean)
   const visibleCollegeDraft = collegeDraft
 
   // Calculate pagination details
@@ -2703,13 +2700,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                 filters={<div className="college-config-filter-panel">
                   <div className="college-config-filter-fields">
                     <div className="college-config-filter-field">
-                      <label htmlFor="organization-type-filter">Organization type</label>
-                      <ProjectSelect id="organization-type-filter" aria-label="Organization type" value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setCurrentPage(1) }}>
-                        <option value="">All types</option>
-                        {availableCollegeTypes.map(type => <option key={type}>{type}</option>)}
-                      </ProjectSelect>
-                    </div>
-                    <div className="college-config-filter-field">
                       <label htmlFor="organization-status-filter">Status</label>
                       <ProjectSelect id="organization-status-filter" ref={statusFilterRef} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setCurrentPage(1) }}>
                         <option value="">All</option>
@@ -2721,7 +2711,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                   {activeCollegeFilters.length > 0 && <div className="college-config-filter-footer">
                     <span className="college-config-filter-summary" role="status">Applied: {activeCollegeFilters.join(' · ')}</span>
                     <button type="button" className="filter-disclosure__clear-btn" onClick={() => {
-                      setTypeFilter('')
                       setStatusFilter('')
                       setCurrentPage(1)
                       statusFilterRef.current?.focus()
@@ -2743,8 +2732,8 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
             ) : filteredColleges.length === 0 ? (
               <EmptyStateImports_default
                 className="college-config-empty"
-                title={searchTerm || typeFilter || statusFilter ? 'No matching organizations' : 'No organizations found'}
-                description={searchTerm || typeFilter || statusFilter ? 'Try a different search or adjust the filters.' : isAssignedCollegeAdmin ? 'No assigned or created organizations were found.' : visibleCollegeDraft?.values && canCreateCollege ? 'Resume your draft above to finish adding an organization.' : undefined}
+                title={searchTerm || statusFilter ? 'No matching organizations' : 'No organizations found'}
+                description={searchTerm || statusFilter ? 'Try a different search or adjust the filters.' : isAssignedCollegeAdmin ? 'No assigned or created organizations were found.' : visibleCollegeDraft?.values && canCreateCollege ? 'Resume your draft above to finish adding an organization.' : undefined}
               />
             ) : (
               <>
