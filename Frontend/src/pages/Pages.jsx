@@ -1221,7 +1221,7 @@ const resetPassword = authApiImports_resetPassword
 const notifyApiUnavailable = apiFailureNoticeImports_notifyApiUnavailable
 const isValidContact = (value, method) => method === 'email'
   ? /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/.test(value)
-  : /^[6-9]\d{9}$/.test(value)
+  : /^[6-9]\d{9}$/.test(value) && !/^(\d)\1{9}$/.test(value)
 
 function ForgotPassword({ onBack }) {
   const [method, setMethod] = useState('email')
@@ -1403,9 +1403,9 @@ function ForgotPassword({ onBack }) {
     <form className="login-form" onSubmit={requestOtp} noValidate>
       <header><h2>Forgot your password?</h2><p>Choose where you would like to receive your verification code.</p></header>
       <div className="recovery-tabs verification-method-tabs" role="tablist" aria-label="Verification method"><button type="button" role="tab" aria-selected={method === 'email'} className={method === 'email' ? 'active' : ''} onClick={() => switchMethod('email')}>Email</button><button type="button" role="tab" aria-selected={method === 'mobile'} className={method === 'mobile' ? 'active' : ''} onClick={() => switchMethod('mobile')}>Mobile</button></div>
-      <label htmlFor="recovery-contact"><span>{method === 'email' ? 'Email ID' : 'Mobile number'}</span><input id="recovery-contact" type="text" inputMode={method === 'email' ? 'email' : 'numeric'} autoComplete={method === 'email' ? 'email' : 'tel'} maxLength={method === 'mobile' ? 10 : undefined} placeholder={method === 'email' ? 'Enter email ID' : 'Enter mobile number'} value={contact} onBlur={() => setContactTouched(true)} onChange={(event) => { setContact(method === 'mobile' ? event.target.value.replace(/\D/g, '') : event.target.value); setContactTouched(true); setError('') }} aria-invalid={Boolean(activeContactError)} /></label>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <button className="sign-in-button" type="submit" disabled={loading}>{loading ? 'Sending...' : 'Send Verification Code'}</button>
+      <label htmlFor="recovery-contact"><span>{method === 'email' ? 'Email ID' : 'Mobile number'}</span><input id="recovery-contact" type="text" inputMode={method === 'email' ? 'email' : 'numeric'} autoComplete={method === 'email' ? 'email' : 'tel'} maxLength={method === 'mobile' ? 10 : undefined} placeholder={method === 'email' ? 'Enter email ID' : 'Enter mobile number'} value={contact} onBlur={() => setContactTouched(true)} onChange={(event) => { setContact(method === 'mobile' ? event.target.value.replace(/\D/g, '') : event.target.value); setContactTouched(true); setError('') }} aria-invalid={Boolean(activeContactError)} aria-describedby={activeContactError ? 'recovery-contact-error' : undefined} /></label>
+      {activeContactError && <p id="recovery-contact-error" className={error && !contactErrorMsg ? 'form-error' : 'field-error'} role="alert">{activeContactError}</p>}
+      <button className="sign-in-button" type="submit" disabled={loading || !isValidContact(contact.trim(), method)}>{loading ? 'Sending...' : 'Send Verification Code'}</button>
       <button type="button" className="text-button back-to-login" onClick={onBack}><FiArrowLeft aria-hidden="true" /> Back to Sign In</button>
     </form>
   )
@@ -1544,7 +1544,7 @@ function Login() {
   const markTouched = (name) => setTouched(prev => ({ ...prev, [name]: true }))
   const liveErrors = useMemo(() => validateLogin(values), [values])
   const getFieldError = (name) => {
-    if (name === 'password') return loginSubmitted ? liveErrors.password : ''
+    if (name === 'password') return touched.password || loginSubmitted ? liveErrors.password : ''
     return (touched[name] || Boolean(values[name])) ? (liveErrors[name] || errors[name]) : errors[name]
   }
   const [submitError, setSubmitError] = useState('')
@@ -1711,9 +1711,10 @@ function Login() {
             </header>
 
             <label htmlFor="identifier">
-              <span>College Email / Mobile / ID</span>
+              <span>College Email / Mobile / ID <span className="required-asterisk" aria-hidden="true">*</span></span>
               <input
                 id="identifier"
+                aria-required="true"
                 type="text"
                 name="identifier"
                 value={values.identifier}
@@ -1728,10 +1729,11 @@ function Login() {
             {getFieldError('identifier') && <p id="identifier-error" className="field-error" role="alert">{getFieldError('identifier')}</p>}
 
             <label htmlFor="password">
-              <span>Password</span>
+              <span>Password <span className="required-asterisk" aria-hidden="true">*</span></span>
               <span className="password-input">
                 <input
                   id="password"
+                  aria-required="true"
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   value={values.password}
@@ -1751,15 +1753,15 @@ function Login() {
                 >
                   {showPassword ? (
                     <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M2.5 12s3.4-7.5 9.5-7.5S21.5 12 21.5 12 18.1 19.5 12 19.5 2.5 12 2.5 12Z" />
+                      <circle cx="12" cy="12" r="2.7" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m3 3 18 18" />
                       <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
                       <path d="M9.9 4.2A10.9 10.9 0 0 1 12 4c5.1 0 8.5 4.2 9.5 7.1a1.9 1.9 0 0 1 0 1.3 15.5 15.5 0 0 1-2.1 3.7" />
                       <path d="M6.2 6.2A15.3 15.3 0 0 0 2.5 11.1a1.9 1.9 0 0 0 0 1.3C3.5 15.3 6.9 19.5 12 19.5c1.1 0 2.2-.2 3.2-.6" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M2.5 12s3.4-7.5 9.5-7.5S21.5 12 21.5 12 18.1 19.5 12 19.5 2.5 12 2.5 12Z" />
-                      <circle cx="12" cy="12" r="2.7" />
                     </svg>
                   )}
                 </button>
@@ -1781,7 +1783,7 @@ function Login() {
               </button>
             </div>
 
-            <button className="sign-in-button" type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+            <button className="sign-in-button" type="submit" disabled={isSubmitting || Boolean(liveErrors.identifier || liveErrors.password)} aria-busy={isSubmitting}>
               {isSubmitting ? 'Signing in...' : 'Login to Digital Campus'}
             </button>
             <p className="access-note">© {new Date().getFullYear()} {collegeName}. All rights reserved.</p>

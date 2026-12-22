@@ -11,16 +11,18 @@ public sealed partial class InventoryOperationsRepository
 {
     private const decimal MoneyLimit = 9999999999999999.99m;
     private const string RequestHead = """
-        SELECT purchase_request_id AS purchaseRequestId,request_number AS requestNumber,purpose,department,status,
-               requested_by AS requestedBy,requested_at AS requestedAtUtc,decided_by AS decidedBy,
-               decided_at AS decidedAtUtc,decision_notes AS decisionNotes
-        FROM inventory_purchase_requests
+        SELECT pr.purchase_request_id AS purchaseRequestId,pr.request_number AS requestNumber,pr.purpose,pr.department,pr.status,
+               pr.requested_by AS requestedBy,u.full_name AS requestedByName,pr.requested_at AS requestedAtUtc,pr.decided_by AS decidedBy,
+               pr.decided_at AS decidedAtUtc,pr.decision_notes AS decisionNotes
+        FROM inventory_purchase_requests pr
+        LEFT JOIN users u ON u.user_id=pr.requested_by
         """;
     private const string OrderHead = """
-        SELECT purchase_order_id AS purchaseOrderId,purchase_request_id AS purchaseRequestId,vendor_id AS vendorId,
-               order_number AS orderNumber,expected_date AS expectedDate,subtotal,gst_rate AS gstRate,total_amount AS totalAmount,
-               status,created_at AS createdAtUtc,created_by AS createdBy
-        FROM inventory_purchase_orders
+        SELECT o.purchase_order_id AS purchaseOrderId,o.purchase_request_id AS purchaseRequestId,pr.request_number AS requestNumber,o.vendor_id AS vendorId,
+               o.order_number AS orderNumber,o.expected_date AS expectedDate,o.subtotal,o.gst_rate AS gstRate,o.total_amount AS totalAmount,
+               o.status,o.created_at AS createdAtUtc,o.created_by AS createdBy
+        FROM inventory_purchase_orders o
+        LEFT JOIN inventory_purchase_requests pr ON pr.college_id=o.college_id AND pr.campus_id=o.campus_id AND pr.purchase_request_id=o.purchase_request_id
         """;
     private const string ReceiptHead = """
         SELECT receipt_id AS receiptId,purchase_order_id AS purchaseOrderId,location_id AS locationId,
@@ -29,15 +31,15 @@ public sealed partial class InventoryOperationsRepository
         """;
 
     public Task<object> PurchaseRequests(InventoryScope s,InventoryOperationsQuery q,CancellationToken ct)=>Read(s,ct,()=>Page(s,ct,q,$"""
-        {RequestHead} WHERE college_id=@CollegeId AND campus_id=@CampusId
-          AND (@Status IS NULL OR status=@Status)
-          AND (@Search IS NULL OR INSTR(request_number,@Search)>0 OR INSTR(purpose,@Search)>0)
-        ORDER BY purchase_request_id DESC LIMIT @Limit OFFSET @Offset
+        {RequestHead} WHERE pr.college_id=@CollegeId AND pr.campus_id=@CampusId
+          AND (@Status IS NULL OR pr.status=@Status)
+          AND (@Search IS NULL OR INSTR(pr.request_number,@Search)>0 OR INSTR(pr.purpose,@Search)>0)
+        ORDER BY pr.purchase_request_id DESC LIMIT @Limit OFFSET @Offset
         """));
 
     public Task<object> GetPurchaseRequest(InventoryScope s,long id,CancellationToken ct)=>Read(s,ct,async ()=>
     {
-        var request=await One(s,ct,RequestHead+" WHERE college_id=@CollegeId AND campus_id=@CampusId AND purchase_request_id=@Id",new {Id=id},"purchase request");
+        var request=await One(s,ct,RequestHead+" WHERE pr.college_id=@CollegeId AND pr.campus_id=@CampusId AND pr.purchase_request_id=@Id",new {Id=id},"purchase request");
         return new {request,lines=await RequestLines(s,ct,id)};
     });
 
@@ -84,14 +86,14 @@ public sealed partial class InventoryOperationsRepository
     });
 
     public Task<object> PurchaseOrders(InventoryScope s,InventoryOperationsQuery q,CancellationToken ct)=>Read(s,ct,()=>Page(s,ct,q,$"""
-        {OrderHead} WHERE college_id=@CollegeId AND campus_id=@CampusId
-          AND (@Status IS NULL OR status=@Status) AND (@Search IS NULL OR INSTR(order_number,@Search)>0)
-        ORDER BY purchase_order_id DESC LIMIT @Limit OFFSET @Offset
+        {OrderHead} WHERE o.college_id=@CollegeId AND o.campus_id=@CampusId
+          AND (@Status IS NULL OR o.status=@Status) AND (@Search IS NULL OR INSTR(o.order_number,@Search)>0 OR INSTR(COALESCE(pr.request_number,''),@Search)>0)
+        ORDER BY o.purchase_order_id DESC LIMIT @Limit OFFSET @Offset
         """));
 
     public Task<object> GetPurchaseOrder(InventoryScope s,long id,CancellationToken ct)=>Read(s,ct,async ()=>
     {
-        var order=await One(s,ct,OrderHead+" WHERE college_id=@CollegeId AND campus_id=@CampusId AND purchase_order_id=@Id",new {Id=id},"purchase order");
+        var order=await One(s,ct,OrderHead+" WHERE o.college_id=@CollegeId AND o.campus_id=@CampusId AND o.purchase_order_id=@Id",new {Id=id},"purchase order");
         var rows=await OrderLines(s,ct,id);
         return new {order,lines=rows.Select(x=>new {x.ItemId,x.Quantity,x.UnitPrice,x.Received,x.Damaged,remaining=x.Quantity-x.Received})};
     });

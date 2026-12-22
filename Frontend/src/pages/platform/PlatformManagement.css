@@ -398,13 +398,18 @@
 .platform-demo-requests__actions {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 6px;
+  width: 100%;
   min-width: max-content;
 }
 
+.platform-demo-requests__actions:empty {
+  justify-content: center;
+}
+
 .platform-demo-requests__actions:empty::before {
-  content: '?';
+  content: '\2014';
   color: var(--text-secondary);
 }
 

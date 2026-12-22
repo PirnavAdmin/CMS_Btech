@@ -78,6 +78,7 @@ export function normalizeInventoryItem(row) {
     return { ...common, recordKind: 'asset', serial: String(value(row, 'serialNumber', 'serial') ?? ''), purchased: value(row, 'purchaseDate', 'purchased'), cost: Number(value(row, 'purchaseValue', 'purchasePrice', 'cost') ?? 0), warranty: value(row, 'warrantyUntil', 'warrantyEndDate', 'warranty'), status: state }
   }
   const quantity = Number(value(row, 'totalStock', 'quantityOnHand', 'currentStock', 'stockQuantity', 'quantity', 'stock') ?? 0)
+  const rawUnit = String(value(row, 'unitOfMeasure', 'unit') ?? '').trim()
   return {
     ...common,
     recordKind: 'stock',
@@ -85,7 +86,9 @@ export function normalizeInventoryItem(row) {
     stock: quantity,
     minimum: Number(value(row, 'reorderLevel', 'minimumStock', 'minStock', 'reorderThreshold', 'minimum') ?? 0),
     reorder: Number(value(row, 'reorderQuantity', 'reorder') ?? 0),
-    unit: String(value(row, 'unitOfMeasure', 'unit') ?? 'piece'),
+    // Some older responses return the stock quantity in the unit field. Avoid
+    // rendering confusing values such as "10 10" in the register.
+    unit: rawUnit && !/^\d+(?:\.\d+)?$/.test(rawUnit) ? rawUnit : 'piece',
     price: Number(value(row, 'unitPrice', 'purchasePrice', 'price') ?? 0),
     supplier: String(value(row, 'supplierName', 'vendorName', 'supplier') ?? ''),
     active: activeValue === undefined ? !['inactive', 'archived', 'disabled'].includes(String(status ?? '').toLowerCase()) : asBoolean(activeValue),
@@ -164,5 +167,24 @@ export const inventoryApi = {
   },
   createMovement: body => request('/movements', 'POST', body),
   async dashboardSummary() { return unwrap(await request('/dashboard-summary')) },
+  async listFinancePages(path, { silentStatuses = [403, 404] } = {}) {
+    const rows = []
+    for (let page = 1; page <= 20; page++) {
+      const separator = path.includes('?') ? '&' : '?'
+      const url = `${API_BASE_URL}/api/v1/fee-finance/${path}${separator}page=${page}&pageSize=100`
+      const result = unwrap(await authenticatedRequest(url, { method: 'GET', silentStatuses, suppressApiFailureNotice: true }))
+      const items = Array.isArray(result?.items) ? result.items : Array.isArray(result) ? result : []
+      rows.push(...items)
+      const totalPages = Number(result?.totalPages)
+      if (!items.length || (Number.isFinite(totalPages) && page >= totalPages) || (!Number.isFinite(totalPages) && items.length < 100)) {
+        return { items: rows, totalCount: Number.isFinite(Number(result?.totalCount)) ? Number(result.totalCount) : rows.length }
+      }
+    }
+    return { items: rows, totalCount: rows.length }
+  },
+  async getFinanceDetail(path) {
+    const url = `${API_BASE_URL}/api/v1/fee-finance/${path}`
+    return unwrap(await authenticatedRequest(url, { method: 'GET', silentStatuses: [403, 404], suppressApiFailureNotice: true }))
+  },
 }
 

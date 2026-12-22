@@ -6224,6 +6224,11 @@
 #root .faculty-portal-shell .fw-tabs button { min-height: 34px; padding-inline: 13px; }
 #root .faculty-portal-shell .fw-tabs button.is-active { color: var(--brand); box-shadow: 0 1px 4px rgb(18 43 66 / 10%); }
 :root[data-theme="dark"] #root .faculty-portal-shell .fw-tabs button.is-active { color: var(--brand); }
+#root .faculty-portal-shell .fw-meetings-screen .fw-table { font-size: 12px; }
+#root .faculty-portal-shell .fw-meetings-screen .fw-table th { height: 42px; padding: 10px 12px; font-size: 10px; letter-spacing: .06em; }
+#root .faculty-portal-shell .fw-meetings-screen .fw-table td { padding: 10px 12px; font-size: 12px; line-height: 1.35; }
+#root .faculty-portal-shell .fw-meetings-screen .fw-tabs { gap: 4px; padding: 3px; }
+#root .faculty-portal-shell .fw-meetings-screen .fw-tabs button { min-height: 30px; padding-inline: 10px; font-size: 10px; }
 @media (max-width: 700px) {
   #root .faculty-portal-shell .fw-heading { align-items: flex-start; flex-direction: column; }
   #root .faculty-portal-shell .fw-heading-actions { width: 100%; }

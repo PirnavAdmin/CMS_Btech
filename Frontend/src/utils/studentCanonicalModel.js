@@ -518,6 +518,17 @@ export const createEmptyCanonicalStudent = () => {
   }
 }
 
+export const isAllocatedRollNumber = (value, admissionNumber = '', registrationNumber = '') => {
+  const trimmed = String(value ?? '').trim()
+  if (!trimmed) return false
+  const upper = trimmed.toUpperCase()
+  if (admissionNumber && trimmed.toLowerCase() === String(admissionNumber).trim().toLowerCase()) return false
+  if (registrationNumber && trimmed.toLowerCase() === String(registrationNumber).trim().toLowerCase()) return false
+  if (/^(ADM|REG|APP)[-_]?\d/i.test(upper)) return false
+  if (/^(USR|SYS_)?[0-9a-f]{16,}$/i.test(trimmed) || /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(trimmed)) return false
+  return true
+}
+
 export const generateCanonicalRollNumber = ({
   rollNumber,
   academicYear,
@@ -673,34 +684,24 @@ export const normalizeCanonicalStudent = (source = {}) => {
   const admDate = isApproved ? dateInputValue(firstFilled(raw.admissionDate, raw.application?.admissionDate, summary.admissionDate, raw.updatedAt, '')) : ''
 
   // 3. Roll Number (Hall ticket / Examination PIN):
-  // Allotted when the student's admission is APPROVED and they are officially enrolled into academic branches.
+  // Only preserve a genuinely allocated roll number; never fabricate one or treat
+  // an Admission / Registration / internal code as an allocated Roll Number.
   const explicitRoll = firstFilled(
     academicRaw.rollNumber,
     academicRaw.rollNo,
     raw.rollNumber,
     raw.rollNo,
     raw.studentRollNumber,
-    raw.studentCode,
     summary.rollNumber,
     summary.rollNo,
     header.rollNumber,
     header.rollNo,
+    isAllocatedRollNumber(raw.studentCode, admNumber, regNumber) ? raw.studentCode : '',
     ''
   )
-  const resolvedRollNumber = (explicitRoll && !String(explicitRoll).toUpperCase().startsWith('ADM-') && !String(explicitRoll).toUpperCase().startsWith('REG-'))
-    ? String(explicitRoll)
-    : (isApproved
-        ? generateCanonicalRollNumber({
-            rollNumber: explicitRoll,
-            academicYear: firstFilled(academicRaw.academicYear, raw.academicYear, ''),
-            collegeName: firstFilled(admissionRaw.college, raw.college, ''),
-            branch: referenceLabel(academicRaw.branch, raw.branch),
-            branchCode: firstFilled(academicRaw.branchCode, raw.branchCode, ''),
-            admissionNumber: admNumber,
-            registrationNumber: regNumber,
-            id: raw.id,
-          })
-        : '')
+  const resolvedRollNumber = isAllocatedRollNumber(explicitRoll, admNumber, regNumber)
+    ? String(explicitRoll).trim()
+    : ''
 
   // Parents
   const fatherRaw = parentRaw.father ?? {}

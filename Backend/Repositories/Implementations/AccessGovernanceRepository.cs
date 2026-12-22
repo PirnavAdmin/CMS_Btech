@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using BTech.DTOs.AdminGovernance;
+using BTech.Repositories;
 using BTech.Repositories.Interfaces;
 using Dapper;
 using MySqlConnector;
@@ -7,6 +9,7 @@ namespace BTech.Repositories.Implementations;
 
 public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 {
+    private static readonly ConcurrentDictionary<string, byte> _ensuredStudentAccessSchemas = new(StringComparer.OrdinalIgnoreCase);
     private readonly BTech.MultiTenancy.ITenantConnectionFactory _tenantConnections;
     private readonly ILogger<AccessGovernanceRepository> _logger;
 
@@ -20,23 +23,18 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 
     public async Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, byte? status, long? collegeId = null)
     {
-        const string sql = """
-            SELECT r.role_id AS Id, r.role_name AS Name, r.role_code AS Code,
-                   COALESCE(r.category,'') AS Category, COALESCE(r.hierarchy_level,'') AS Level,
-                   r.description AS Description,
-                   CASE WHEN r.status=1 THEN 'Active' ELSE 'Inactive' END AS Status,
-                   COALESCE(r.is_system,0) AS IsSystem,
-                   CAST(COUNT(DISTINCT CASE WHEN ur.status=1 AND ur.removed_at IS NULL THEN ur.user_id END) AS SIGNED) AS UserCount
-            FROM roles r
-            LEFT JOIN user_roles ur ON ur.role_id=r.role_id
-            WHERE r.deleted_at IS NULL
-              AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
-              AND (@status IS NULL OR r.status=@status)
-              AND (@category IS NULL OR @category='' OR r.category=@category)
-            GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system
-            ORDER BY r.is_system DESC,r.role_name;
-            """;
         await using var connection = CreateConnection();
+        var (hasStudentsTable, hasStudentAccessApprovalsTable) = await GetStudentSchemaFlagsAsync(connection);
+        var sql = BuildRoleSelectSql(
+            whereClause: """
+                r.deleted_at IS NULL
+                AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
+                AND (@status IS NULL OR r.status=@status)
+                AND (@category IS NULL OR @category='' OR r.category=@category)
+                """,
+            orderByClause: "ORDER BY r.is_system DESC,r.role_name;",
+            hasStudentsTable: hasStudentsTable,
+            hasStudentAccessApprovalsTable: hasStudentAccessApprovalsTable);
         var rows = (await connection.QueryAsync<AccessRoleDto>(sql, new { category, status, collegeId })).ToList();
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -53,21 +51,106 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 
     public async Task<AccessRoleDto?> GetRoleAsync(long roleId, long? collegeId = null)
     {
-        const string sql = """
+        await using var connection = CreateConnection();
+        var (hasStudentsTable, hasStudentAccessApprovalsTable) = await GetStudentSchemaFlagsAsync(connection);
+        var sql = BuildRoleSelectSql(
+            whereClause: """
+                r.role_id=@roleId AND r.deleted_at IS NULL
+                AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
+                """,
+            orderByClause: ";",
+            hasStudentsTable: hasStudentsTable,
+            hasStudentAccessApprovalsTable: hasStudentAccessApprovalsTable);
+        return await connection.QuerySingleOrDefaultAsync<AccessRoleDto>(sql, new { roleId, collegeId });
+    }
+
+    private static async Task<(bool HasStudentsTable, bool HasStudentAccessApprovalsTable)> GetStudentSchemaFlagsAsync(MySqlConnection connection)
+    {
+        var tables = (await connection.QueryAsync<string>("""
+            SELECT TABLE_NAME
+            FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME IN ('students', 'student_access_approvals');
+            """)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return (tables.Contains("students"), tables.Contains("student_access_approvals"));
+    }
+
+    public static string BuildRoleSelectSql(
+        string whereClause,
+        string orderByClause,
+        bool hasStudentsTable,
+        bool hasStudentAccessApprovalsTable)
+    {
+        var studentStatusCondition = hasStudentsTable
+            ? """
+                AND (
+                    UPPER(TRIM(r.role_code)) <> 'STUDENT'
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM students s_chk
+                        WHERE s_chk.user_id = u.user_id
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM students s_act
+                        WHERE s_act.user_id = u.user_id
+                          AND s_act.deleted_at IS NULL
+                          AND s_act.status = 1
+                          AND (@collegeId IS NULL OR s_act.college_id = @collegeId)
+                    )
+                )
+              """
+            : string.Empty;
+
+        var studentApprovalCondition = hasStudentsTable && hasStudentAccessApprovalsTable
+            ? """
+                AND (
+                    UPPER(TRIM(r.role_code)) <> 'STUDENT'
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM students s_rej
+                        INNER JOIN student_access_approvals saa ON saa.student_id = s_rej.student_id
+                        WHERE s_rej.user_id = u.user_id
+                          AND s_rej.deleted_at IS NULL
+                          AND (@collegeId IS NULL OR saa.college_id = @collegeId)
+                          AND UPPER(TRIM(COALESCE(saa.access_status, ''))) IN ('REJECTED', 'RESUBMITTED')
+                    )
+                )
+              """
+            : string.Empty;
+
+        return $"""
             SELECT r.role_id AS Id, r.role_name AS Name, r.role_code AS Code,
                    COALESCE(r.category,'') AS Category, COALESCE(r.hierarchy_level,'') AS Level,
                    r.description AS Description,
                    CASE WHEN r.status=1 THEN 'Active' ELSE 'Inactive' END AS Status,
                    COALESCE(r.is_system,0) AS IsSystem,
-                   CAST(COUNT(DISTINCT CASE WHEN ur.status=1 AND ur.removed_at IS NULL THEN ur.user_id END) AS SIGNED) AS UserCount
+                   CAST(COUNT(DISTINCT CASE
+                       WHEN ur.status=1
+                        AND ur.removed_at IS NULL
+                        AND u.user_id IS NOT NULL
+                        AND (@collegeId IS NULL OR u.college_id=@collegeId OR EXISTS (
+                            SELECT 1
+                            FROM college_user_mappings m
+                            INNER JOIN college_settings cs ON cs.college_setting_id=m.college_setting_id
+                            WHERE m.user_id=u.user_id
+                              AND m.status=1
+                              AND m.removed_at IS NULL
+                              AND cs.status=1
+                              AND cs.college_id=@collegeId
+                        ))
+                        {studentStatusCondition}
+                        {studentApprovalCondition}
+                       THEN ur.user_id
+                   END) AS SIGNED) AS UserCount
             FROM roles r
             LEFT JOIN user_roles ur ON ur.role_id=r.role_id
-            WHERE r.role_id=@roleId AND r.deleted_at IS NULL
-              AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
-            GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system;
+            LEFT JOIN users u ON u.user_id=ur.user_id AND u.status=1 AND u.deleted_at IS NULL
+            WHERE {whereClause}
+            GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system
+            {orderByClause}
             """;
-        await using var connection = CreateConnection();
-        return await connection.QuerySingleOrDefaultAsync<AccessRoleDto>(sql, new { roleId, collegeId });
     }
 
     public async Task<bool> RoleNameExistsAsync(string roleName, long? excludeRoleId = null, long? collegeId = null)
@@ -223,7 +306,12 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 
     public async Task<int> CountActiveRoleAssignmentsAsync(long roleId)
     {
-        const string sql = "SELECT COUNT(*) FROM user_roles WHERE role_id=@roleId AND status=1 AND removed_at IS NULL;";
+        const string sql = """
+            SELECT COUNT(DISTINCT ur.user_id)
+            FROM user_roles ur
+            INNER JOIN users u ON u.user_id=ur.user_id AND u.status=1 AND u.deleted_at IS NULL
+            WHERE ur.role_id=@roleId AND ur.status=1 AND ur.removed_at IS NULL;
+            """;
         await using var connection = CreateConnection();
         return await connection.ExecuteScalarAsync<int>(sql, new { roleId });
     }
@@ -642,6 +730,8 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                s.user_id AS UserId,
                s.college_id AS CollegeId,
                s.student_code AS StudentCode,
+               u.employee_user_id AS UserLoginId,
+               spfd.form_data AS FormDataJson,
                COALESCE(NULLIF(TRIM(s.full_name), ''), TRIM(CONCAT_WS(' ', sa.FirstName, NULLIF(TRIM(sa.LastName), '')))) AS StudentName,
                COALESCE(NULLIF(TRIM(sa.AdmissionNo), ''), '') AS AdmissionNumber,
                COALESCE(NULLIF(TRIM(sa.RegistrationNo), ''), '') AS RegistrationNumber,
@@ -654,7 +744,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                d.department_name AS Department,
                sec.section_id AS SectionId,
                sec.section_name AS Section,
-               sec.semester AS Semester,
+               COALESCE(sec.semester, sem.semester_number) AS Semester,
                COALESCE(s.academic_year_id, sa.AcademicYearId) AS AcademicYearId,
                ay.academic_year_name AS AcademicYear,
                COALESCE(NULLIF(TRIM(s.mobile), ''), NULLIF(TRIM(sa.MobileNumber), '')) AS Mobile,
@@ -674,6 +764,11 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         LEFT JOIN student_profiles sp
             ON sp.StudentId = s.student_id
            AND sp.IsDeleted = 0
+        LEFT JOIN student_profile_form_data spfd
+            ON spfd.student_id = s.student_id
+        LEFT JOIN users u
+            ON u.user_id = s.user_id
+           AND u.deleted_at IS NULL
         LEFT JOIN courses c
             ON c.course_id = COALESCE(s.course_id, sa.AcademicCourseId)
         LEFT JOIN branches b
@@ -694,6 +789,8 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         LEFT JOIN sections sec
             ON sec.section_id = COALESCE(ssa.section_id, sa.SectionId)
            AND sec.deleted_at IS NULL
+        LEFT JOIN semesters sem
+            ON sem.semester_id = sec.semester_id
         LEFT JOIN user_roles ur
             ON ur.user_role_id = (
                 SELECT MIN(ur2.user_role_id)
@@ -738,37 +835,42 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         long? sectionId = null)
     {
         await using var connection = CreateConnection();
+        await EnsureStudentAccessSchemaAsync(connection);
         var rows = (await connection.QueryAsync<StudentAccessRow>(StudentAccessSql, new { collegeId, branchId, academicYearId, sectionId })).ToList();
 
-        var academicByAdmNo = new Dictionary<string, StudentAcademicDetailRow>(StringComparer.OrdinalIgnoreCase);
-        var academicByRegNo = new Dictionary<string, StudentAcademicDetailRow>(StringComparer.OrdinalIgnoreCase);
+        var academicByAdmNo = new Dictionary<string, StudentAcademicSnapshotResolver.AcademicDetailRow>(StringComparer.OrdinalIgnoreCase);
+        var academicByRegNo = new Dictionary<string, StudentAcademicSnapshotResolver.AcademicDetailRow>(StringComparer.OrdinalIgnoreCase);
+        var promotionsByStudentId = new Dictionary<long, StudentAcademicSnapshotResolver.PromotionSemesterRow>();
+        var approvalsByStudentId = new Dictionary<long, StudentAccessApprovalRow>();
         if (rows.Count > 0)
         {
-            var admNos = rows.Select(x => x.AdmissionNumber?.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var regNos = rows.Select(x => x.RegistrationNumber?.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (admNos.Length > 0 || regNos.Length > 0)
+            var studentIds = rows.Select(x => x.StudentId).Where(id => id > 0).Distinct().ToArray();
+            if (studentIds.Length > 0)
             {
-                var detailRows = await connection.QueryAsync<StudentAcademicDetailRow>("""
-                    SELECT AcademicId, RollNumber, RegistrationNumber, AdmissionNumber, Branch, Section, AcademicYear
-                    FROM student_academic_details
-                    WHERE (@hasAdm = 1 AND AdmissionNumber IN @admNos)
-                       OR (@hasReg = 1 AND RegistrationNumber IN @regNos)
-                    ORDER BY AcademicId DESC;
-                    """, new
-                {
-                    hasAdm = admNos.Length > 0 ? 1 : 0,
-                    admNos = admNos.Length > 0 ? admNos : new[] { string.Empty },
-                    hasReg = regNos.Length > 0 ? 1 : 0,
-                    regNos = regNos.Length > 0 ? regNos : new[] { string.Empty }
-                });
-                foreach (var detail in detailRows)
-                {
-                    if (!string.IsNullOrWhiteSpace(detail.AdmissionNumber) && !academicByAdmNo.ContainsKey(detail.AdmissionNumber.Trim()))
-                        academicByAdmNo[detail.AdmissionNumber.Trim()] = detail;
-                    if (!string.IsNullOrWhiteSpace(detail.RegistrationNumber) && !academicByRegNo.ContainsKey(detail.RegistrationNumber.Trim()))
-                        academicByRegNo[detail.RegistrationNumber.Trim()] = detail;
-                }
+                var approvalRows = await connection.QueryAsync<StudentAccessApprovalRow>("""
+                    SELECT student_id AS StudentId,
+                           access_status AS AccessStatus,
+                           rejection_reason AS RejectionReason,
+                           resubmission_notes AS ResubmissionNotes,
+                           resubmission_count AS ResubmissionCount,
+                           reviewed_at AS ReviewedAt,
+                           resubmitted_at AS ResubmittedAt
+                    FROM student_access_approvals
+                    WHERE student_id IN @studentIds
+                      AND college_id = @collegeId;
+                    """, new { studentIds, collegeId });
+                foreach (var appRow in approvalRows)
+                    approvalsByStudentId[appRow.StudentId] = appRow;
             }
+
+            (academicByAdmNo, academicByRegNo) = await StudentAcademicSnapshotResolver.LoadAcademicDetailsAsync(
+                connection,
+                rows.Select(x => x.AdmissionNumber),
+                rows.Select(x => x.RegistrationNumber));
+
+            var missingSemesterIds = rows.Where(x => !x.Semester.HasValue).Select(x => x.StudentId).ToArray();
+            if (missingSemesterIds.Length > 0)
+                promotionsByStudentId = await StudentAcademicSnapshotResolver.LoadApprovedPromotionsAsync(connection, missingSemesterIds);
         }
 
         var invStates = new Dictionary<long, BTech.Services.Invitations.InvitationMetadataRow>();
@@ -816,22 +918,33 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             if (r.AdmissionId is > 0 && !seenAdmissionIds.Add(r.AdmissionId.Value))
                 continue;
 
-            StudentAcademicDetailRow? detail = null;
-            if (!string.IsNullOrWhiteSpace(r.AdmissionNumber))
-                academicByAdmNo.TryGetValue(r.AdmissionNumber.Trim(), out detail);
-            if (detail is null && !string.IsNullOrWhiteSpace(r.RegistrationNumber))
-                academicByRegNo.TryGetValue(r.RegistrationNumber.Trim(), out detail);
+            var detail = StudentAcademicSnapshotResolver.MatchAcademicDetail(
+                academicByAdmNo,
+                academicByRegNo,
+                r.AdmissionNumber,
+                r.RegistrationNumber);
+            promotionsByStudentId.TryGetValue(r.StudentId, out var promo);
+            approvalsByStudentId.TryGetValue(r.StudentId, out var approval);
 
-            var rawRoll = detail?.RollNumber?.Trim();
             var rawCode = r.StudentCode?.Trim();
-            var rollNumber = !string.IsNullOrWhiteSpace(rawRoll)
-                ? rawRoll
-                : (!string.IsNullOrWhiteSpace(rawCode) && !IsAdmissionOrInternalCode(rawCode) ? rawCode : null);
+            var rollNumber = StudentRollNumberResolver.ResolveRollNumber(
+                r.StudentCode,
+                r.FormDataJson,
+                r.UserLoginId,
+                detail?.RollNumber,
+                r.AdmissionNumber,
+                r.RegistrationNumber);
+            var resolvedSection = string.IsNullOrWhiteSpace(r.Section) ? detail?.Section : r.Section;
+            var accessApprovalStatus = NormalizeAccessApprovalStatus(approval?.AccessStatus);
 
             BTech.Services.Invitations.InvitationMetadataRow? invRow = null;
             if (r.UserId is > 0)
                 invStates.TryGetValue(r.UserId.Value, out invRow);
             var computed = invRow is not null ? BTech.Services.Invitations.UserInvitationStatusHelper.Compute(invRow) : null;
+
+            var hasActiveStudentRole = r.RoleId is > 0
+                && !accessApprovalStatus.Equals("Rejected", StringComparison.OrdinalIgnoreCase)
+                && !accessApprovalStatus.Equals("Resubmitted", StringComparison.OrdinalIgnoreCase);
 
             result.Add(new StudentAccessRecordDto
             {
@@ -852,17 +965,25 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                 DepartmentId = r.DepartmentId,
                 Department = r.Department,
                 SectionId = r.SectionId,
-                Section = string.IsNullOrWhiteSpace(r.Section) ? detail?.Section : r.Section,
-                Semester = r.Semester,
+                Section = resolvedSection,
+                Semester = r.Semester ?? promo?.ToSemesterNumber,
                 AcademicYearId = r.AcademicYearId,
                 AcademicYear = string.IsNullOrWhiteSpace(r.AcademicYear) ? detail?.AcademicYear : r.AcademicYear,
                 Mobile = r.Mobile,
                 Email = r.Email,
                 ApprovalStatus = "Approved",
                 EnrollmentStatus = "Enrolled",
-                RoleId = r.RoleId,
-                RoleName = string.IsNullOrWhiteSpace(r.RoleName) ? (r.UserId is > 0 ? "Student" : null) : r.RoleName,
-                RoleCode = string.IsNullOrWhiteSpace(r.RoleCode) ? (r.UserId is > 0 ? "STUDENT" : null) : r.RoleCode,
+                AccessApprovalStatus = accessApprovalStatus,
+                AccessRejectionReason = approval?.RejectionReason,
+                AccessResubmissionNotes = approval?.ResubmissionNotes,
+                AccessResubmissionCount = approval?.ResubmissionCount ?? 0,
+                AccessReviewedAt = approval?.ReviewedAt,
+                AccessResubmittedAt = approval?.ResubmittedAt,
+                RollNumberAllocationStatus = !string.IsNullOrWhiteSpace(rollNumber) ? "Allotted" : "Not Allotted",
+                SectionAssignmentStatus = !string.IsNullOrWhiteSpace(resolvedSection) ? "Assigned" : "Not Assigned",
+                RoleId = hasActiveStudentRole ? r.RoleId : null,
+                RoleName = hasActiveStudentRole ? (string.IsNullOrWhiteSpace(r.RoleName) ? "Student" : r.RoleName) : null,
+                RoleCode = hasActiveStudentRole ? (string.IsNullOrWhiteSpace(r.RoleCode) ? "STUDENT" : r.RoleCode) : null,
                 AccountStatus = computed?.AccountStatus ?? (r.UserId is > 0 ? "Active" : "Not Provisioned"),
                 InvitationStatus = computed?.InvitationStatus ?? string.Empty,
                 EmailStatus = computed?.EmailStatus ?? string.Empty,
@@ -893,13 +1014,330 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         return result;
     }
 
-    private static bool IsAdmissionOrInternalCode(string? value)
+    public async Task<StudentAccessRecordDto?> ApproveStudentAccessAsync(
+        long studentId,
+        long collegeId,
+        string? remarks,
+        long? actorUserId)
     {
-        if (string.IsNullOrWhiteSpace(value)) return true;
-        var trimmed = value.Trim();
-        if (IsInternalHashOrGuid(trimmed)) return true;
-        return System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^(ADM|REG)[-_]?\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        await using var connection = CreateConnection();
+        await EnsureStudentAccessSchemaAsync(connection);
+        if (connection.State != System.Data.ConnectionState.Open)
+            await connection.OpenAsync();
+
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            var target = await LoadEligibleStudentTargetAsync(connection, transaction, studentId, collegeId);
+            if (target is null)
+            {
+                await transaction.RollbackAsync();
+                return null;
+            }
+
+            await connection.ExecuteAsync("""
+                INSERT INTO student_access_approvals (
+                    student_id, college_id, access_status, rejection_reason,
+                    reviewed_by, reviewed_at, created_at, updated_at
+                ) VALUES (
+                    @studentId, @collegeId, 'Approved', NULL,
+                    @actorUserId, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                )
+                ON DUPLICATE KEY UPDATE
+                    college_id = VALUES(college_id),
+                    access_status = 'Approved',
+                    rejection_reason = NULL,
+                    reviewed_by = VALUES(reviewed_by),
+                    reviewed_at = CURRENT_TIMESTAMP,
+                    updated_at = CURRENT_TIMESTAMP;
+                """, new { studentId, collegeId, actorUserId }, transaction);
+
+            if (target.UserId is > 0)
+            {
+                await connection.ExecuteAsync("""
+                    UPDATE users
+                    SET status = 1, updated_at = CURRENT_TIMESTAMP, updated_by = @actorUserId
+                    WHERE user_id = @userId AND deleted_at IS NULL;
+                    """, new { userId = target.UserId.Value, actorUserId }, transaction);
+
+                var studentRoleId = await connection.ExecuteScalarAsync<long?>(
+                    "SELECT role_id FROM roles WHERE UPPER(TRIM(role_code)) = 'STUDENT' AND status = 1 AND deleted_at IS NULL LIMIT 1;",
+                    transaction: transaction);
+                if (studentRoleId is > 0)
+                {
+                    var reactivated = await connection.ExecuteAsync("""
+                        UPDATE user_roles
+                        SET status = 1,
+                            removed_at = NULL,
+                            removed_by = NULL,
+                            updated_at = CURRENT_TIMESTAMP,
+                            updated_by = @actorUserId
+                        WHERE user_id = @userId
+                          AND role_id = @roleId;
+                        """, new { userId = target.UserId.Value, roleId = studentRoleId.Value, actorUserId }, transaction);
+                    if (reactivated == 0)
+                    {
+                        await connection.ExecuteAsync("""
+                            INSERT INTO user_roles (user_id, role_id, status, assigned_at, assigned_by, updated_at, updated_by, removed_at, removed_by)
+                            VALUES (@userId, @roleId, 1, CURRENT_TIMESTAMP, @actorUserId, CURRENT_TIMESTAMP, @actorUserId, NULL, NULL);
+                            """, new { userId = target.UserId.Value, roleId = studentRoleId.Value, actorUserId }, transaction);
+                    }
+                }
+
+                await TryAuditStudentAccessAsync(connection, transaction, actorUserId, target.UserId.Value, collegeId, "student_access_approved");
+            }
+
+            await transaction.CommitAsync();
+            _logger.LogInformation("Student access approved. StudentId={StudentId}, CollegeId={CollegeId}, ActorUserId={ActorUserId}", studentId, collegeId, actorUserId);
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+
+        return (await GetStudentAccessAsync(collegeId)).FirstOrDefault(x => x.StudentId == studentId);
     }
+
+    public async Task<StudentAccessRecordDto?> RejectStudentAccessAsync(
+        long studentId,
+        long collegeId,
+        string reason,
+        long? actorUserId)
+    {
+        await using var connection = CreateConnection();
+        await EnsureStudentAccessSchemaAsync(connection);
+        if (connection.State != System.Data.ConnectionState.Open)
+            await connection.OpenAsync();
+
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            var target = await LoadEligibleStudentTargetAsync(connection, transaction, studentId, collegeId);
+            if (target is null)
+            {
+                await transaction.RollbackAsync();
+                return null;
+            }
+
+            await connection.ExecuteAsync("""
+                INSERT INTO student_access_approvals (
+                    student_id, college_id, access_status, rejection_reason,
+                    reviewed_by, reviewed_at, created_at, updated_at
+                ) VALUES (
+                    @studentId, @collegeId, 'Rejected', @reason,
+                    @actorUserId, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                )
+                ON DUPLICATE KEY UPDATE
+                    college_id = VALUES(college_id),
+                    access_status = 'Rejected',
+                    rejection_reason = VALUES(rejection_reason),
+                    reviewed_by = VALUES(reviewed_by),
+                    reviewed_at = CURRENT_TIMESTAMP,
+                    updated_at = CURRENT_TIMESTAMP;
+                """, new { studentId, collegeId, reason, actorUserId }, transaction);
+
+            if (target.UserId is > 0)
+            {
+                await connection.ExecuteAsync("""
+                    UPDATE user_roles ur
+                    INNER JOIN roles r ON r.role_id = ur.role_id
+                    SET ur.status = 0,
+                        ur.removed_at = CURRENT_TIMESTAMP,
+                        ur.removed_by = @actorUserId,
+                        ur.updated_at = CURRENT_TIMESTAMP,
+                        ur.updated_by = @actorUserId
+                    WHERE ur.user_id = @userId
+                      AND UPPER(TRIM(r.role_code)) = 'STUDENT'
+                      AND ur.status = 1
+                      AND ur.removed_at IS NULL;
+                    """, new { userId = target.UserId.Value, actorUserId }, transaction);
+
+                await TryAuditStudentAccessAsync(connection, transaction, actorUserId, target.UserId.Value, collegeId, "student_access_rejected");
+            }
+
+            await transaction.CommitAsync();
+            _logger.LogInformation("Student access rejected. StudentId={StudentId}, CollegeId={CollegeId}, ActorUserId={ActorUserId}", studentId, collegeId, actorUserId);
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+
+        return (await GetStudentAccessAsync(collegeId)).FirstOrDefault(x => x.StudentId == studentId);
+    }
+
+    public async Task<StudentAccessRecordDto?> ReconsiderStudentAccessAsync(
+        long studentId,
+        long collegeId,
+        string? notes,
+        long? actorUserId)
+    {
+        await using var connection = CreateConnection();
+        await EnsureStudentAccessSchemaAsync(connection);
+        if (connection.State != System.Data.ConnectionState.Open)
+            await connection.OpenAsync();
+
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            var target = await LoadEligibleStudentTargetAsync(connection, transaction, studentId, collegeId);
+            if (target is null)
+            {
+                await transaction.RollbackAsync();
+                return null;
+            }
+
+            var currentStatus = await connection.ExecuteScalarAsync<string?>(
+                "SELECT access_status FROM student_access_approvals WHERE student_id = @studentId AND college_id = @collegeId FOR UPDATE;",
+                new { studentId, collegeId }, transaction);
+            if (!string.Equals(NormalizeAccessApprovalStatus(currentStatus), "Rejected", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Only rejected student access records can be resubmitted for reconsideration.");
+
+            await connection.ExecuteAsync("""
+                UPDATE student_access_approvals
+                SET access_status = 'Resubmitted',
+                    resubmission_notes = COALESCE(@notes, resubmission_notes),
+                    resubmission_count = resubmission_count + 1,
+                    resubmitted_by = @actorUserId,
+                    resubmitted_at = CURRENT_TIMESTAMP,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE student_id = @studentId AND college_id = @collegeId;
+                """, new { studentId, collegeId, notes, actorUserId }, transaction);
+
+            if (target.UserId is > 0)
+                await TryAuditStudentAccessAsync(connection, transaction, actorUserId, target.UserId.Value, collegeId, "student_access_reconsidered");
+
+            await transaction.CommitAsync();
+            _logger.LogInformation("Student access reopened for reconsideration. StudentId={StudentId}, CollegeId={CollegeId}, ActorUserId={ActorUserId}", studentId, collegeId, actorUserId);
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+
+        return (await GetStudentAccessAsync(collegeId)).FirstOrDefault(x => x.StudentId == studentId);
+    }
+
+    private static async Task EnsureStudentAccessSchemaAsync(MySqlConnection connection)
+    {
+        if (connection.State != System.Data.ConnectionState.Open)
+            await connection.OpenAsync();
+
+        var cacheKey = string.IsNullOrWhiteSpace(connection.Database)
+            ? null
+            : $"{connection.DataSource}|{connection.Database}";
+        if (cacheKey is not null && _ensuredStudentAccessSchemas.ContainsKey(cacheKey))
+            return;
+
+        await connection.ExecuteAsync("""
+            CREATE TABLE IF NOT EXISTS student_access_approvals (
+                student_access_approval_id BIGINT NOT NULL AUTO_INCREMENT,
+                student_id BIGINT NOT NULL,
+                college_id BIGINT NOT NULL,
+                access_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+                rejection_reason VARCHAR(500) NULL,
+                resubmission_notes VARCHAR(500) NULL,
+                resubmission_count INT NOT NULL DEFAULT 0,
+                reviewed_by BIGINT NULL,
+                reviewed_at DATETIME NULL,
+                resubmitted_by BIGINT NULL,
+                resubmitted_at DATETIME NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (student_access_approval_id),
+                UNIQUE KEY uq_student_access_approval_student (student_id),
+                KEY ix_student_access_approval_college_status (college_id, access_status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+            """);
+
+        if (cacheKey is not null)
+            _ensuredStudentAccessSchemas[cacheKey] = 1;
+    }
+
+    private static async Task<EligibleStudentTargetRow?> LoadEligibleStudentTargetAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        long studentId,
+        long collegeId)
+    {
+        return await connection.QuerySingleOrDefaultAsync<EligibleStudentTargetRow>("""
+            SELECT s.student_id AS StudentId,
+                   s.admission_id AS AdmissionId,
+                   s.user_id AS UserId,
+                   s.college_id AS CollegeId,
+                   COALESCE(s.academic_year_id, sa.AcademicYearId) AS AcademicYearId,
+                   s.student_code AS StudentCode,
+                   u.employee_user_id AS UserLoginId,
+                   CASE WHEN spfd.student_id IS NOT NULL THEN 1 ELSE 0 END AS HasFormDataRow,
+                   spfd.form_data AS FormDataJson,
+                   sa.AdmissionNo AS AdmissionNumber,
+                   sa.RegistrationNo AS RegistrationNumber
+            FROM students s
+            INNER JOIN studentadmissions sa
+                ON sa.AdmissionId = s.admission_id
+            LEFT JOIN student_profiles sp
+                ON sp.StudentId = s.student_id
+               AND sp.IsDeleted = 0
+            LEFT JOIN student_profile_form_data spfd
+                ON spfd.student_id = s.student_id
+            LEFT JOIN users u
+                ON u.user_id = s.user_id
+               AND u.deleted_at IS NULL
+            WHERE s.student_id = @studentId
+              AND s.college_id = @collegeId
+              AND s.deleted_at IS NULL
+              AND s.status = 1
+              AND sa.IsDeleted = 0
+              AND sa.IsActive = 1
+              AND sa.IsRejected = 0
+              AND UPPER(TRIM(COALESCE(NULLIF(sa.AdmissionStatus, ''), sa.Status, ''))) = 'APPROVED'
+              AND (sp.StudentProfileId IS NULL OR (sp.IsActive = 1 AND UPPER(TRIM(COALESCE(sp.ProfileStatus, ''))) NOT IN ('INACTIVE', 'SUSPENDED')))
+              AND (s.user_id IS NULL OR NOT EXISTS (
+                  SELECT 1 FROM employee_profiles ep
+                  WHERE ep.user_id = s.user_id
+                    AND ep.deleted_at IS NULL
+                    AND ep.status = 1
+              ))
+            LIMIT 1
+            FOR UPDATE OF s;
+            """, new { studentId, collegeId }, transaction);
+    }
+
+    private static string NormalizeAccessApprovalStatus(string? rawStatus)
+    {
+        var normalized = rawStatus?.Trim() ?? string.Empty;
+        if (normalized.Equals("Approved", StringComparison.OrdinalIgnoreCase)) return "Approved";
+        if (normalized.Equals("Rejected", StringComparison.OrdinalIgnoreCase)) return "Rejected";
+        if (normalized.Equals("Resubmitted", StringComparison.OrdinalIgnoreCase)) return "Resubmitted";
+        return "Pending";
+    }
+
+    private static async Task TryAuditStudentAccessAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        long? actorUserId,
+        long targetUserId,
+        long collegeId,
+        string action)
+    {
+        var auditExists = await connection.ExecuteScalarAsync<int>("""
+            SELECT COUNT(*) FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_access_audits';
+            """, transaction: transaction);
+        if (auditExists == 0)
+            return;
+
+        await connection.ExecuteAsync("""
+            INSERT INTO user_access_audits (actor_user_id, target_user_id, college_id, action, correlation_id)
+            VALUES (@actorUserId, @targetUserId, @collegeId, @action, NULL);
+            """, new { actorUserId, targetUserId, collegeId, action }, transaction);
+    }
+
+    private static bool IsAdmissionOrInternalCode(string? value) =>
+        StudentRollNumberResolver.IsAdmissionOrInternalCode(value);
 
     private sealed class StudentAccessRow
     {
@@ -908,6 +1346,8 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         public long? UserId { get; set; }
         public long CollegeId { get; set; }
         public string? StudentCode { get; set; }
+        public string? UserLoginId { get; set; }
+        public string? FormDataJson { get; set; }
         public string StudentName { get; set; } = string.Empty;
         public string? AdmissionNumber { get; set; }
         public string? RegistrationNumber { get; set; }
@@ -936,15 +1376,30 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         public DateTime? UpdatedAt { get; set; }
     }
 
-    private sealed class StudentAcademicDetailRow
+    private sealed class StudentAccessApprovalRow
     {
-        public int AcademicId { get; set; }
-        public string? RollNumber { get; set; }
-        public string? RegistrationNumber { get; set; }
+        public long StudentId { get; set; }
+        public string? AccessStatus { get; set; }
+        public string? RejectionReason { get; set; }
+        public string? ResubmissionNotes { get; set; }
+        public int ResubmissionCount { get; set; }
+        public DateTime? ReviewedAt { get; set; }
+        public DateTime? ResubmittedAt { get; set; }
+    }
+
+    private sealed class EligibleStudentTargetRow
+    {
+        public long StudentId { get; set; }
+        public long? AdmissionId { get; set; }
+        public long? UserId { get; set; }
+        public long CollegeId { get; set; }
+        public long AcademicYearId { get; set; }
+        public string? StudentCode { get; set; }
+        public string? UserLoginId { get; set; }
+        public bool HasFormDataRow { get; set; }
+        public string? FormDataJson { get; set; }
         public string? AdmissionNumber { get; set; }
-        public string? Branch { get; set; }
-        public string? Section { get; set; }
-        public string? AcademicYear { get; set; }
+        public string? RegistrationNumber { get; set; }
     }
 
     private sealed class RolePermissionRow

@@ -81,6 +81,17 @@ export function PlatformSettings() {
   </main></DashboardLayout>
 }
 
+const RECIPIENT_EMAIL_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9._%+-]{0,62}[a-zA-Z0-9])?@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/
+
+function validateRecipientEmail(value) {
+  const trimmed = String(value || '').trim()
+  if (!trimmed) return 'Please enter a recipient email address.'
+  if (trimmed.includes('..') || !RECIPIENT_EMAIL_PATTERN.test(trimmed)) {
+    return 'Please enter a valid recipient email address (unsupported special characters are not allowed).'
+  }
+  return ''
+}
+
 function DemoRequestRecipient() {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(true)
@@ -99,6 +110,11 @@ function DemoRequestRecipient() {
   const save = async event => {
     event.preventDefault()
     if (loading || saving) return
+    const validationError = validateRecipientEmail(email)
+    if (validationError) {
+      setNotice({ error: true, message: validationError })
+      return
+    }
     setSaving(true)
     setNotice(null)
     try {
@@ -111,12 +127,13 @@ function DemoRequestRecipient() {
     }
   }
 
+  const emailError = notice?.error ? notice.message : ''
   return <section className="configuration-card" aria-labelledby="platform-demo-heading">
     <header><ClipboardList aria-hidden="true" /><h2 id="platform-demo-heading">Demo Request Email</h2></header>
     <p>New demo requests submitted on the landing page will be emailed to this address.</p>
-    <form className="configuration-recipient" onSubmit={save} aria-busy={loading || saving}>
+    <form className="configuration-recipient" onSubmit={save} noValidate aria-busy={loading || saving}>
       <label htmlFor="demo-recipient-email">Recipient email</label>
-      <input id="demo-recipient-email" type="email" value={email} maxLength={254} required disabled={loading || saving} onChange={event => { setEmail(event.target.value); setNotice(null) }} />
+      <input id="demo-recipient-email" type="email" value={email} maxLength={254} required disabled={loading || saving} aria-invalid={Boolean(emailError)} onChange={event => { setEmail(event.target.value); setNotice(null) }} />
       <footer><button className="erp-btn erp-btn--primary" type="submit" disabled={loading || saving || !email.trim()}>{saving ? 'Saving…' : 'Save recipient'}</button></footer>
       {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.message}</p>}
     </form>

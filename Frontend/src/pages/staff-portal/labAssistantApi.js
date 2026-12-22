@@ -21,8 +21,10 @@ const multipart = (path, fields, photo) => {
 export const labAssistantApi = {
   workspace: (date, days, signal) => request(`/workspace?${new URLSearchParams({ date, days })}`, { signal }),
   addEquipment: payload => json('/equipment', 'POST', payload),
-  maintenance: ({ equipmentId, description, priority, photo }) =>
-    multipart('/maintenance', { equipmentId, description, priority }, photo),
+  updateEquipment: (id, payload) => json(`/equipment/${id}`, 'PUT', payload),
+  deleteEquipment: id => request(`/equipment/${id}`, { method: 'DELETE' }),
+  maintenance: ({ equipmentId, inventoryAssetId, description, priority, photo }) =>
+    multipart('/maintenance', { equipmentId, inventoryAssetId: inventoryAssetId || '', description, priority }, photo),
   stockUsage: (id, classroomId) => json(`/stock/${id}/usage`, 'POST', { quantity: 1, classroomId }),
   stockRequest: (id, payload) => json(`/stock/${id}/requests`, 'POST', payload),
   checklist: (id, payload) => json(`/practicals/${id}/checklist`, 'PUT', payload),

@@ -33,6 +33,9 @@ public sealed class InventoryOperationsService(InventoryService inventory, IInve
     public Task<object> Assignments(HttpContext context, InventoryOperationsQuery query, CancellationToken ct)
         => repository.Assignments(inventory.ResolveScope(context), query, ct);
 
+    public Task<object> EmployeeDirectory(HttpContext context, InventoryOperationsQuery query, CancellationToken ct)
+        => repository.EmployeeDirectory(inventory.ResolveScope(context), query, ct);
+
     public Task<object> AssignAsset(HttpContext context, InventoryAssignmentRequest request, CancellationToken ct)
         => repository.AssignAsset(inventory.ResolveScope(context), request, ct);
 
