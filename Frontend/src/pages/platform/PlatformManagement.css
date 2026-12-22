@@ -404,7 +404,7 @@
 }
 
 .platform-demo-requests__actions:empty::before {
-  content: '?';
+  content: '\2014';
   color: var(--text-secondary);
 }
 
