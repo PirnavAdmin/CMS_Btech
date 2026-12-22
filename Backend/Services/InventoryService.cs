@@ -48,6 +48,11 @@ public sealed class InventoryService(IInventoryRepository repository, IConfigura
             (!CollegeDataScope.HasRole(context, "COLLEGE_ADMIN") || CollegeDataScope.HasRole(context, "STUDENT")))
             throw new ContractException(403, "INVENTORY_ADMIN_REQUIRED", "An inventory administrator is required.");
 
+        return ResolveWorkspace(context);
+    }
+
+    internal InventoryScope ResolveWorkspace(HttpContext context)
+    {
         var collegeId = CollegeDataScope.Resolve(context, required: true)!.Value;
         var actorId = CollegeDataScope.Actor(context);
         var campus = CampusWorkspaceScope.From(context);
