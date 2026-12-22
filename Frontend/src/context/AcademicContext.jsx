@@ -273,8 +273,9 @@ export const AcademicProvider = ({ children }) => {
     return () => { hierarchyRequest.current++; contextChangeRequest.current++; unsubscribe(); window.removeEventListener('storage', syncStorage) }
   }, [loadHierarchy])
 
+  const canListCampuses = collegeAuthorization?.isSuperAdmin === true || collegeAuthorization?.isCollegeAdmin === true
   useEffect(() => {
-    if (!selectedCollegeId || !getAccessToken()) {
+    if (!canListCampuses || !selectedCollegeId || !getAccessToken()) {
       setCampusDirectory(null)
       setSelectedCampusId('')
       return undefined
@@ -308,7 +309,7 @@ export const AcademicProvider = ({ children }) => {
         }
       })
     return () => { active = false }
-  }, [selectedCollegeId, collegeAuthorization?.isSuperAdmin, campusRevision])
+  }, [selectedCollegeId, canListCampuses, collegeAuthorization?.isSuperAdmin, campusRevision])
 
   const scopeRecords = useMemo(() => {
     const hierarchy = { departments, courses, branches, semesters, sections }

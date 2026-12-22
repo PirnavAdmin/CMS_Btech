@@ -6,14 +6,14 @@ import { AcademicProvider, useAcademic } from '../context/AcademicContext.jsx'
 import { useScreenAccess } from './ScreenAccess.jsx'
 import ProtectedRoute from '../components/ProtectedRoute.jsx'
 import PortalRoute from '../components/portals/PortalRoute.jsx'
-import { authAccessApi, roleApi } from '../api/apiEndpoints.js'
+import { authAccessApi, campusApi, roleApi } from '../api/apiEndpoints.js'
 import academicService from '../services/academicService.js'
 import { getCollegeById } from './collegeApi.js'
 import eventBus, { ERP_EVENTS } from '../services/eventBus.js'
 
 const session = vi.hoisted(() => ({ role: 'admin', token: 'account-1', assigned: '7', authenticated: true }))
 vi.mock('./auth.js', async original => ({ ...await original(), getAccessToken: () => session.token, getUserRole: () => session.role, getUserCollegeId: () => session.assigned, isAuthenticated: () => session.authenticated }))
-vi.mock('../api/apiEndpoints.js', async original => ({ ...await original(), authAccessApi: { get: vi.fn() }, roleApi: { getAll: vi.fn() } }))
+vi.mock('../api/apiEndpoints.js', async original => ({ ...await original(), campusApi: { list: vi.fn().mockResolvedValue([]) }, authAccessApi: { get: vi.fn() }, roleApi: { getAll: vi.fn() } }))
 vi.mock('../services/academicService.js', () => ({ filterActiveOnly: rows => (rows || []).filter(row => row.status !== 'Inactive'), default: { getColleges: vi.fn(), getAcademicYears: vi.fn(), getDepartments: vi.fn(), getCourses: vi.fn(), getBranches: vi.fn(), getSemesters: vi.fn(), getSections: vi.fn(), clearCache: vi.fn(), resolveHierarchyNames: vi.fn() } }))
 vi.mock('./collegeApi.js', async original => ({ ...await original(), getCollegeById: vi.fn() }))
 afterEach(cleanup)
@@ -47,10 +47,19 @@ test('503 college failure is service unavailable, without trying the platform co
  expect(academicService.getColleges).not.toHaveBeenCalled()
 })
 
+test('Accountant with a stored college never requests the Admin campus directory', async () => {
+ session.role = 'staff'
+ authAccessApi.get.mockResolvedValue({ ...access(), isCollegeAdmin: false })
+ write('7'); mountContext(); await waitFor(() => expect(scope().loading).toBe(false))
+ expect(scope().selected).toBe('7')
+ expect(campusApi.list).not.toHaveBeenCalled()
+})
+
 test('College Admin options contain only the server-confirmed assigned college', async () => {
  write('7'); mountContext(); await waitFor(() => expect(scope().loading).toBe(false))
  expect(scope().options).toEqual(['7']); expect(scope().selected).toBe('7'); expect(scope().departments).toEqual(['72'])
  expect(scope().years).toEqual(['71'])
+ expect(campusApi.list).toHaveBeenCalledWith(expect.objectContaining({ collegeId: '7', isSuperAdmin: false }))
  expect(getCollegeById).toHaveBeenCalledWith('7'); expect(academicService.getColleges).not.toHaveBeenCalled()
  fireEvent.click(screen.getByRole('button', { name: 'Choose unrelated college' }));
  await screen.findByRole('alert'); expect(scope().college).toBe('7'); expect(authAccessApi.get).not.toHaveBeenCalledWith('9')

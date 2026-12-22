@@ -1,5 +1,5 @@
 import ThemeColorPicker from '../../components/ThemeColorPicker'
-import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName } from '../../auth/auth.js'
+import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName, signOut } from '../../auth/auth.js'
 import { profileApi } from '../../api/apiEndpoints.js'
 import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi.js'
 import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react'
@@ -528,7 +528,8 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               className="primary"
               onClick={() => {
                 setLogoutOpen(false)
-                navigate('/login')
+                signOut()
+                navigate('/login', { replace: true })
               }}
             >
               Confirm Sign Out
