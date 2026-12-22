@@ -395,6 +395,7 @@ export default function AccountsBilling() {
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [activeTab, setActiveTab] = useState('overview')
+  const [renewalsSeen, setRenewalsSeen] = useState(false)
   const [selectedAccount, setSelectedAccount] = useState(null)
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -497,7 +498,7 @@ export default function AccountsBilling() {
 
       {permitted && <>
         <nav className="ab-tabs" aria-label="Accounts and billing sections" role="tablist">
-          {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={activeTab === id} className={activeTab === id ? 'is-active' : ''} onClick={() => { setActiveTab(id); setPage(1) }}>{label}{id === 'renewals' && renewalAccounts.length > 0 && <span>{renewalAccounts.length}</span>}</button>)}
+          {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={activeTab === id} className={activeTab === id ? 'is-active' : ''} onClick={() => { setActiveTab(id); setPage(1); if (id === 'renewals') setRenewalsSeen(true) }}>{label}{id === 'renewals' && !renewalsSeen && renewalAccounts.length > 0 && <span>{renewalAccounts.length}</span>}</button>)}
         </nav>
 
         {activeTab === 'overview' && <>
