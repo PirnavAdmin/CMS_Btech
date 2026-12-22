@@ -18,14 +18,6 @@ if (typeof window !== 'undefined' && window.localStorage) {
 }
 
 const normalizeBaseUrl = (value = '') => value.trim().replace(/\/+$/, '')
-const studentPhotoCacheKey = () => {
-  const userId = getAuthStorage()?.getItem('btech-user-id')
-  return userId ? `btech-student-profile-photo:${userId}` : ''
-}
-const cachedStudentPhoto = () => {
-  try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
-  catch { return '' }
-}
 const DEFAULT_API_BASE_URL = 'https://performance-serial-owner-level.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'

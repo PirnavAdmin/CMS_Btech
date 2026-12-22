@@ -26,11 +26,9 @@ export function useScreenAccess() {
   const preview = isPortalPreview()
   const canView = useCallback(path => {
     path = String(path || '')
-    if ((role === 'staff' && isPersonalWorkspace(path, role)) ||
-        (role === 'faculty' && /^\/faculty-portal\/payslips\/?$/.test(path)) ||
-        (path === '/my-profile' && role)) return true
-    // Retain the existing explicit development preview for known personal portal
-    // pages only. Preview never grants a shared administrative module or action.
+    if (isPersonalWorkspace(path, role) || (path === '/my-profile' && role)) return true
+    // The opt-in development preview may render mapped pages in that role's portal.
+    // It never grants write actions or changes production access.
     if (preview && path.startsWith(`/${role}-portal/`)) return Boolean(permissionModuleForScreen(path))
     return result.status === 'ready' && canViewScreen(path, role, permissions, access)
   }, [role, preview, result.status, permissions, access])

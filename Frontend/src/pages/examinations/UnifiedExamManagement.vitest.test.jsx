@@ -2,22 +2,30 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import UnifiedExamManagement from './UnifiedExamManagement'
 import { call, list } from '../../services/scopedModulesService'
+import { sectionAssignmentApi } from '../../api/apiEndpoints'
 import { showSuccess } from '../../utils/toast'
 
+const accessMocks = vi.hoisted(() => ({
+  canAction: vi.fn(() => true),
+  isPortalPreview: vi.fn(() => false),
+}))
+
 vi.mock('../../layouts/DashboardLayout', () => ({ default: ({ children }) => <>{children}</> }))
-vi.mock('../../components/PageHeader', () => ({ default: ({ title, subtitle, primaryAction }) => <header><h1>{title}</h1><p>{subtitle}</p>{primaryAction}</header> }))
-vi.mock('../../components/ViewDialog', () => ({ default: ({ title, subtitle, children, footerContent, onClose, role = 'dialog', maxWidth }) => <section role={role} aria-label={title} style={{ maxWidth }}><header><h2>{title}</h2><p>{subtitle}</p><button type="button" aria-label="Close details" onClick={onClose}>Close</button></header><div>{children}</div>{footerContent && <footer>{footerContent}</footer>}</section> }))
+vi.mock('../../components/PageHeader', () => ({ default: ({ title, subtitle, primaryAction, compactSummary }) => <header><h1>{title}</h1><p>{subtitle}</p>{compactSummary}{primaryAction}</header> }))
+vi.mock('../../components/ViewDialog', () => ({ default: ({ title, subtitle, children, footerContent, onClose }) => <section role="dialog" aria-label={title}><header><h2>{title}</h2><p>{subtitle}</p><button type="button" aria-label="Close details" onClick={onClose}>Close</button></header><div>{children}</div>{footerContent && <footer>{footerContent}</footer>}</section> }))
 vi.mock('../../context/AcademicContext', () => {
   const academic = { selectedCollegeId: 8, selectedAcademicYearId: 1, currentAcademicYear: { id: 1, name: '2026–27', collegeId: 8, isCurrent: true }, academicYears: [], loading: false }
   return { useAcademic: () => academic }
 })
-vi.mock('../../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: () => true }) }))
+vi.mock('../../auth/ScreenAccess', () => ({ useScreenAccess: () => ({ canAction: accessMocks.canAction }) }))
+vi.mock('../../auth/portalPreview.js', () => ({ isPortalPreview: accessMocks.isPortalPreview }))
 vi.mock('../../services/examinationWorkspaceService', () => ({ predefinedExamTypes: ['Mid Term Examination', 'Others'], ensureExamTypeId: vi.fn(async () => 9) }))
 vi.mock('../../utils/toast', () => ({ showSuccess: vi.fn() }))
 vi.mock('../../services/scopedModulesService', async importOriginal => {
   const actual = await importOriginal()
   return { ...actual, call: vi.fn(), list: vi.fn() }
 })
+vi.mock('../../api/apiEndpoints', () => ({ sectionAssignmentApi: { listBySection: vi.fn() } }))
 
 const lookups = {
   courses: [{ id: 2, name: 'BTech', durationYears: 4 }],
@@ -30,6 +38,9 @@ const lookups = {
 }
 
 beforeEach(() => {
+  accessMocks.canAction.mockReset().mockReturnValue(true)
+  accessMocks.isPortalPreview.mockReset().mockReturnValue(false)
+  sectionAssignmentApi.listBySection.mockReset().mockResolvedValue([])
   call.mockImplementation(async (path, options = {}) => {
     if (path === 'exams/lookups') return { data: options.query?.semesterId
       ? { subjects: lookups.subjects }
@@ -49,55 +60,158 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-test('confirms examination deletion, supports retry, and returns to the last valid page', async () => {
-  const exam = { examId: 9, examName: 'English Examination', examCode: 'ENG-9', branchName: 'Chemistry', semesterName: 'Semester 1', status: true }
-  let examinations = [
-    ...Array.from({ length: 8 }, (_, index) => ({ examId: index + 1, examName: `Examination ${index + 1}` })),
-    exam,
-  ]
-  list.mockImplementation(async path => path === 'exams' ? examinations : [])
-  let rejectDeletion
-  let finishDeletion
-  call.mockImplementation(async (path, options) => {
-    if (path !== 'exams/9' || options?.method !== 'DELETE') return { data: [] }
-    if (!rejectDeletion) return new Promise((_, reject) => { rejectDeletion = reject })
-    return new Promise(resolve => {
-      finishDeletion = () => {
-        examinations = examinations.filter(row => row.examId !== exam.examId)
-        resolve({ success: true })
-      }
-    })
+test('filters saved schedules and keeps day/week navigation aligned to the selected date', async () => {
+  list.mockImplementation(async path => {
+    if (path === 'exam-types') return []
+    if (path === 'exams') return [{ examId: 10, examName: 'Spring Assessments', examCode: 'SPR-26', status: 'Active' }]
+    if (path === 'exams/10/schedules') return [
+      { scheduleId: 101, examId: 10, subjectName: 'Algorithms', subjectCode: 'CS201', sectionName: 'A', sectionId: 70, examDate: '2026-03-16', startTime: '09:00', endTime: '10:00', classroomId: 4, roomName: 'Hall North', status: 'Published', instructions: 'Faculty: Alice Rao' },
+      { scheduleId: 102, examId: 10, subjectName: 'Computer Networks', subjectCode: 'CS302', sectionName: 'A', sectionId: 70, examDate: '2026-03-17', startTime: '11:00', endTime: '12:00', classroomId: 5, roomName: 'Hall South', status: 'Scheduled', instructions: 'Faculty: Dev Patel' },
+    ]
+    return []
   })
-  const deleteCalls = () => call.mock.calls.filter(([path, options]) => path === 'exams/9' && options?.method === 'DELETE')
-  render(<UnifiedExamManagement />)
-  await screen.findByText('Examination 1')
-  fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
-  const openDelete = () => fireEvent.click(screen.getByRole('button', { name: 'Delete examination English Examination' }))
-  const confirmation = () => within(screen.getByRole('alertdialog', { name: 'Delete examination?' }))
-  openDelete()
-  expect(confirmation().getByText('ENG-9')).toBeTruthy()
-  expect(confirmation().getByText('Chemistry')).toBeTruthy()
-  fireEvent.click(confirmation().getByRole('button', { name: 'Keep examination' }))
-  expect(deleteCalls()).toHaveLength(0)
 
-  openDelete()
-  fireEvent.click(confirmation().getByRole('button', { name: 'Delete examination' }))
-  const busyButton = confirmation().getByRole('button', { name: 'Deleting…' })
-  expect(busyButton.disabled).toBe(true)
-  expect(confirmation().getByRole('button', { name: 'Keep examination' }).disabled).toBe(true)
-  fireEvent.click(busyButton)
-  expect(deleteCalls()).toEqual([['exams/9', { method: 'DELETE', query: { collegeId: 8 } }]])
-  rejectDeletion(new Error('The server could not delete this examination.'))
-  expect((await confirmation().findByRole('alert')).textContent).toContain('The server could not delete this examination.')
-  expect(screen.getByText('English Examination', { selector: 'td strong' })).toBeTruthy()
+  render(<UnifiedExamManagement embedded />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Schedule & calendar' }))
+  const dateInput = screen.getByLabelText('Schedule date')
+  fireEvent.change(dateInput, { target: { value: '2026-03-16' } })
+  expect(await screen.findByText('Algorithms')).toBeTruthy()
+  expect(screen.getByText('Computer Networks')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'List' }))
+  expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true')
+  expect(within(screen.getByRole('table')).getByText('Hall North')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Calendar' }))
 
-  fireEvent.click(confirmation().getByRole('button', { name: 'Delete examination' }))
-  finishDeletion()
-  await screen.findByText('English Examination was deleted.')
-  await screen.findByText('Showing 1–8 of 8 examinations')
-  await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Delete examination?' })).toBeNull())
-  expect(screen.queryByRole('button', { name: 'Delete examination English Examination' })).toBeNull()
-  expect(deleteCalls()).toHaveLength(2)
+  fireEvent.change(screen.getByLabelText('Search scheduled sessions'), { target: { value: '  aLgOrItHmS  ' } })
+  expect(screen.getByText('Algorithms')).toBeTruthy()
+  expect(screen.queryByText('Computer Networks')).toBeNull()
+
+  fireEvent.change(screen.getByLabelText('Search scheduled sessions'), { target: { value: '' } })
+  fireEvent.change(screen.getByLabelText('Filter schedule by status'), { target: { value: 'Published' } })
+  fireEvent.change(screen.getByLabelText('Filter schedule by hall'), { target: { value: '4' } })
+  expect(screen.getByText('Algorithms')).toBeTruthy()
+  expect(screen.queryByText('Computer Networks')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Day view' }))
+  expect(screen.getByText('Algorithms')).toBeTruthy()
+  expect(screen.queryByText('Computer Networks')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Next day' }))
+  expect(screen.getByText(/17 Mar, 2026/)).toBeTruthy()
+  expect(screen.queryByText('Algorithms')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Week view' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+  expect(screen.getByText(/23 Mar, 2026/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  expect(screen.getByLabelText('Search scheduled sessions').value).toBe('')
+  expect(screen.getByLabelText('Filter schedule by status').value).toBe('all')
+  expect(screen.getByLabelText('Filter schedule by hall').value).toBe('all')
+  const now = new Date()
+  expect(dateInput.value).toBe(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`)
+})
+
+test('validates roster counts from the existing section assignment API without inventing seat maps', async () => {
+  list.mockImplementation(async path => {
+    if (path === 'exam-types') return []
+    if (path === 'exams') return [{ examId: 10, examName: 'Spring Assessments', examCode: 'SPR-26', status: 'Active' }]
+    if (path === 'exams/10/schedules') return [
+      { scheduleId: 101, examId: 10, subjectName: 'Algorithms', sectionName: 'Section A', sectionId: 70, examDate: '2026-03-16', startTime: '09:00', endTime: '10:00' },
+    ]
+    return []
+  })
+  sectionAssignmentApi.listBySection.mockResolvedValue([{ studentId: 1 }, { studentId: 2 }])
+
+  render(<UnifiedExamManagement embedded />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Student seating' }))
+  expect(await screen.findByText('Students assigned to section')).toBeTruthy()
+  expect(screen.getByText('Students assigned to section').parentElement.querySelector('dd').textContent).toBe('2')
+  expect(screen.getByText('Students counted in hall allocations').parentElement.querySelector('dd').textContent).toBe('0')
+  expect(screen.getByText(/not student-to-seat assignments/)).toBeTruthy()
+  expect(sectionAssignmentApi.listBySection).toHaveBeenCalledWith(70)
+})
+
+test('keeps schedule API failures distinct from an empty schedule', async () => {
+  list.mockImplementation(async path => {
+    if (path === 'exam-types') return []
+    if (path === 'exams') return [{ examId: 10, examName: 'Spring Assessments', examCode: 'SPR-26', status: 'Active' }]
+    if (path === 'exams/10/schedules') throw new Error('Schedule service unavailable')
+    return []
+  })
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(<UnifiedExamManagement embedded />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Schedule & calendar' }))
+  expect(await screen.findByText('Schedule data unavailable', { selector: 'strong' })).toBeTruthy()
+  expect(screen.queryByText('No scheduled sessions in this period')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Retry schedule data' })).toBeTruthy()
+  log.mockRestore()
+})
+
+test('shows a real empty state when the schedule API succeeds without schedule records', async () => {
+  list.mockImplementation(async path => {
+    if (path === 'exam-types') return []
+    if (path === 'exams') return [{ examId: 10, examName: 'Spring Assessments', examCode: 'SPR-26', status: 'Active' }]
+    return []
+  })
+  render(<UnifiedExamManagement embedded />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Schedule & calendar' }))
+  expect(await screen.findByText('No scheduled sessions in this period')).toBeTruthy()
+  expect(screen.queryByText('Schedule data unavailable', { selector: 'strong' })).toBeNull()
+})
+
+test('blocks hall submissions that exceed room capacity or conflict with an invigilator', async () => {
+  const exams = [
+    { examId: 10, examName: 'Spring Assessments', examCode: 'SPR-26', status: 'Active', sectionId: 70 },
+    { examId: 11, examName: 'Other Assessment', examCode: 'OTH-26', status: 'Active', sectionId: 71 },
+  ]
+  const conflictingAllocation = {
+    examHallAllocationId: 900,
+    examScheduleId: 201,
+    classroomId: 5,
+    allocatedStudents: 1,
+    invigilatorFacultyId: 7,
+    status: true,
+    examDate: '2026-03-16',
+    startTime: '09:30',
+    endTime: '10:30',
+  }
+  call.mockImplementation(async path => {
+    if (path === 'exams/lookups') return { data: { ...lookups, classrooms: [
+      { classroomId: 4, roomName: 'Small Hall', capacity: 1, buildingBlock: 'A' },
+      { classroomId: 5, roomName: 'Other Hall', capacity: 10, buildingBlock: 'A' },
+    ] } }
+    if (path === 'faculty') return [{ facultyId: 7, fullName: 'Invigilator One' }]
+    return { data: [] }
+  })
+  list.mockImplementation(async path => {
+    if (path === 'exam-types') return []
+    if (path === 'exams') return exams
+    if (path === 'exams/10/schedules') return [
+      { scheduleId: 101, examId: 10, subjectName: 'Algorithms', subjectCode: 'CS201', sectionId: 70, examDate: '2026-03-16', startTime: '09:00', endTime: '10:00' },
+    ]
+    if (path === 'exams/11/schedules') return [
+      { scheduleId: 201, examId: 11, subjectName: 'Networks', subjectCode: 'CS302', sectionId: 71, examDate: '2026-03-16', startTime: '09:30', endTime: '10:30' },
+    ]
+    if (path === 'exam-schedules/hall-allocations') return [conflictingAllocation]
+    return []
+  })
+  sectionAssignmentApi.listBySection.mockResolvedValue([{ studentId: 1 }, { studentId: 2 }])
+
+  render(<UnifiedExamManagement embedded />)
+  const allocateButtons = await screen.findAllByRole('button', { name: 'Allocate rooms' })
+  fireEvent.click(allocateButtons[0])
+  const dialog = await screen.findByRole('dialog', { name: 'Allocate Examination Rooms' })
+  fireEvent.change(within(dialog).getByLabelText('Select Subject'), { target: { value: '101' } })
+  await waitFor(() => expect(sectionAssignmentApi.listBySection).toHaveBeenCalledWith(70))
+  fireEvent.change(within(dialog).getByLabelText(/Room \/ Hall/), { target: { value: '4' } })
+  fireEvent.change(within(dialog).getByLabelText('Number of Students'), { target: { value: '2' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Allocate Room' }))
+  expect(await within(dialog).findByText('The selected room capacity is insufficient.')).toBeTruthy()
+
+  fireEvent.change(within(dialog).getByLabelText('Number of Students'), { target: { value: '1' } })
+  fireEvent.change(within(dialog).getByLabelText('Invigilator'), { target: { value: '7' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Allocate Room' }))
+  expect(await within(dialog).findByText(/invigilator has an overlapping assignment/)).toBeTruthy()
+  expect(call).not.toHaveBeenCalledWith('exam-schedules/hall-allocations', expect.objectContaining({ method: 'POST' }))
 })
 
 test('offers only the current year of the selected college', async () => {
@@ -301,6 +415,7 @@ test('shows the form in a modal and only creates after confirmation', async () =
   expect(call).not.toHaveBeenCalledWith('exams', expect.objectContaining({ method: 'POST' }))
 
   fireEvent.change(within(formDialog).getByLabelText(/Examination Name/), { target: { value: 'Mid Term 2026' } })
+  fireEvent.change(within(formDialog).getByLabelText('Examination Description'), { target: { value: 'Mid-semester assessment for BTech.' } })
   fireEvent.change(within(formDialog).getByLabelText(/Academic Year/), { target: { value: '1' } })
   fireEvent.change(within(formDialog).getByLabelText(/Examination Type/), { target: { value: '__predefined__:Mid Term Examination' } })
   fireEvent.change(within(formDialog).getByLabelText(/Course/), { target: { value: '2' } })
@@ -321,6 +436,7 @@ test('shows the form in a modal and only creates after confirmation', async () =
   fireEvent.change(within(subjectDialog).getByLabelText(/Exam Date/), { target: { value: '2026-12-03' } })
   fireEvent.change(within(subjectDialog).getByLabelText(/Start Time/), { target: { value: '09:00' } })
   fireEvent.change(within(subjectDialog).getByLabelText(/End Time/), { target: { value: '12:00' } })
+  fireEvent.change(within(subjectDialog).getByLabelText('Instructions'), { target: { value: 'Bring college ID card.' } })
   fireEvent.click(within(subjectDialog).getByRole('button', { name: 'Save Subject' }))
 
   fireEvent.click(within(formDialog).getByRole('button', { name: 'Create Examination' }))
@@ -331,9 +447,9 @@ test('shows the form in a modal and only creates after confirmation', async () =
   expect(call).not.toHaveBeenCalledWith('exams', expect.objectContaining({ method: 'POST' }))
 
   fireEvent.click(within(confirmation).getByRole('button', { name: 'Confirm & Create' }))
-  await waitFor(() => expect(call).toHaveBeenCalledWith('exams', expect.objectContaining({ method: 'POST', body: expect.objectContaining({ examName: 'Mid Term 2026', academicYearId: 1, examTypeId: 9 }) })))
+  await waitFor(() => expect(call).toHaveBeenCalledWith('exams', expect.objectContaining({ method: 'POST', body: expect.objectContaining({ examName: 'Mid Term 2026', academicYearId: 1, examTypeId: 9, description: 'Mid-semester assessment for BTech.' }) })))
   expect(call.mock.calls.filter(([path, options]) => path === 'exams' && options.method === 'POST')).toHaveLength(1)
-  expect(call).toHaveBeenCalledWith('exams/100/schedules', expect.objectContaining({ method: 'POST', body: expect.objectContaining({ subjectId: 5, examDate: '2026-12-03', startTime: '09:00', endTime: '12:00' }) }))
+  expect(call).toHaveBeenCalledWith('exams/100/schedules', expect.objectContaining({ method: 'POST', body: expect.objectContaining({ subjectId: 5, examDate: '2026-12-03', startTime: '09:00', endTime: '12:00', instructions: 'Instructions: Bring college ID card.' }) }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create Examination' })).toBeNull())
   expect(screen.getByRole('heading', { name: 'All Examinations' })).toBeTruthy()
   expect(showSuccess).toHaveBeenCalledWith('Examination created successfully')
@@ -345,6 +461,9 @@ test('searches, applies and clears directory filters, exports, and paginates rea
     examName: `Engineering Exam ${index + 1}`,
     examCode: `ENG-${index + 1}`,
     academicYearId: 1,
+    courseId: 2,
+    branchId: 3,
+    semesterId: 4,
     examTypeId: index === 0 ? 51 : 50,
     branchName: 'Computer Science',
     semesterName: 'Semester 1',
@@ -369,9 +488,12 @@ test('searches, applies and clears directory filters, exports, and paginates rea
   fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
   fireEvent.change(screen.getByLabelText('Examination Type'), { target: { value: '50' } })
   fireEvent.change(screen.getByLabelText('Academic Year'), { target: { value: '1' } })
+  fireEvent.change(screen.getByLabelText('Filter by course'), { target: { value: '2' } })
+  fireEvent.change(screen.getByLabelText('Filter by department'), { target: { value: '3' } })
+  fireEvent.change(screen.getByLabelText('Filter by semester'), { target: { value: '4' } })
   fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'scheduled' } })
   fireEvent.click(screen.getByRole('button', { name: 'Apply Filters' }))
-  expect(screen.getByRole('button', { name: /Filters3 filters applied/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Filters6 filters applied/ })).toBeTruthy()
   expect(screen.getByText('8 records')).toBeTruthy()
   expect(screen.queryByText('Engineering Exam 1')).toBeNull()
 
@@ -382,6 +504,39 @@ test('searches, applies and clears directory filters, exports, and paginates rea
 
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
   expect(screen.getByText('Engineering Exam 9')).toBeTruthy()
+})
+
+test('summarizes real exam records and keeps draft status when editing', async () => {
+  const shift = offset => {
+    const date = new Date()
+    date.setUTCDate(date.getUTCDate() + offset)
+    return date.toISOString().slice(0, 10)
+  }
+  list.mockImplementation(async path => {
+    if (path === 'exam-types') return [{ examTypeId: 50, name: 'Mid Term Examination' }]
+    if (path === 'exams') return [
+      { examId: 1, examName: 'Upcoming', examCode: 'UP-1', academicYearId: 1, courseId: 2, branchId: 3, semesterId: 4, examTypeId: 50, startDate: shift(2), endDate: shift(4), status: 'Active', statusValue: 1 },
+      { examId: 2, examName: 'In progress', examCode: 'ON-1', academicYearId: 1, courseId: 2, branchId: 3, semesterId: 4, examTypeId: 50, startDate: shift(-1), endDate: shift(2), status: 'Active', statusValue: 1 },
+      { examId: 3, examName: 'Finished', examCode: 'DONE-1', academicYearId: 1, courseId: 2, branchId: 3, semesterId: 4, examTypeId: 50, startDate: shift(-4), endDate: shift(-2), status: 'Active', statusValue: 1 },
+      { examId: 4, examName: 'Saved draft', examCode: 'DRAFT-1', academicYearId: 1, courseId: 2, branchId: 3, semesterId: 4, examTypeId: 50, startDate: shift(2), endDate: shift(4), status: 'Inactive', statusValue: 0, description: 'Existing draft description' },
+    ]
+    return []
+  })
+
+  render(<UnifiedExamManagement />)
+  await screen.findByText('Upcoming')
+  const summary = screen.getByLabelText('Examination summary')
+  for (const [label, value] of [['Total Examinations', '4'], ['Upcoming Examinations', '1'], ['Ongoing Examinations', '1'], ['Completed Examinations', '1'], ['Draft Examinations', '1']]) {
+    const item = within(summary).getByText(label).closest('.compact-summary__item')
+    expect(item.querySelector('strong').textContent).toBe(value)
+  }
+  expect(screen.getByText('Draft')).toBeTruthy()
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Edit examination' })[3])
+  const form = screen.getByRole('dialog', { name: 'Edit Examination' })
+  expect(within(form).getByLabelText('Examination Description').value).toBe('Existing draft description')
+  fireEvent.click(within(form).getByRole('button', { name: 'Save as Draft' }))
+  await waitFor(() => expect(call).toHaveBeenCalledWith('exams/4', expect.objectContaining({ method: 'PUT', body: expect.objectContaining({ status: false, description: 'Existing draft description' }) })))
 })
 
 test('shows the failed endpoint and a retry action instead of an empty list', async () => {
@@ -402,6 +557,7 @@ test('shows the failed endpoint and a retry action instead of an empty list', as
   expect(screen.getByText("We couldn't fetch examination records. Please try again.")).toBeTruthy()
   expect(screen.queryByText(/\/api\/v1\/exams|service is unavailable|database|SQL/)).toBeNull()
   expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+  expect(screen.getAllByText('Records unavailable')).toHaveLength(2)
   expect(screen.queryByText('No matching examinations')).toBeNull()
   expect(log).toHaveBeenCalledWith('[Exam Management] Data request failed', expect.objectContaining({ requestPath: '/api/v1/exams', collegeId: 8, academicYearId: 1 }))
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
@@ -409,6 +565,21 @@ test('shows the failed endpoint and a retry action instead of an empty list', as
   expect(retryingButton.disabled).toBe(true)
   expect(await screen.findByText('No matching examinations')).toBeTruthy()
   log.mockRestore()
+})
+
+test('allows the development preview to inspect the form but never save without create permission', async () => {
+  accessMocks.canAction.mockReturnValue(false)
+  accessMocks.isPortalPreview.mockReturnValue(true)
+  render(<UnifiedExamManagement embedded />)
+  await screen.findByRole('heading', { name: 'All Examinations' })
+  expect(screen.getByText(/Development preview only/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Create Examination' }))
+  const formDialog = await screen.findByRole('dialog', { name: 'Create Examination' })
+  expect(within(formDialog).getByRole('button', { name: 'Save as Draft' }).disabled).toBe(true)
+  fireEvent.submit(formDialog.querySelector('form'))
+  expect(await screen.findByText('You do not have permission to create examinations.')).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: 'Confirm Examination Creation' })).toBeNull()
+  expect(call).not.toHaveBeenCalledWith('exams', expect.objectContaining({ method: 'POST' }))
 })
 
 

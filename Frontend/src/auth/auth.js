@@ -29,7 +29,7 @@ export function normalizeUserRole(role) {
   if (['admin', 'administrator', 'college_admin', 'collegeadmin', 'college_administrator'].includes(normalizedRole)) return 'admin'
   if (librarianLabel(rawRole)) return 'staff'
   if (/^college_[1-9]\d*_/.test(normalizedRole)) return 'staff'
-  if (['staff', 'non_teaching', 'non_teaching_staff', 'nonteaching', 'nonteaching_staff', 'nonteachingstaff', 'principal', 'hod', 'accountant', 'librarian'].includes(normalizedRole)) return 'staff'
+  if (['staff', 'non_teaching', 'non_teaching_staff', 'nonteaching', 'nonteaching_staff', 'nonteachingstaff', 'principal', 'hod', 'accountant', 'librarian', 'examination_head'].includes(normalizedRole)) return 'staff'
   return normalizedRole
 }
 const normalizeStoredRole = normalizeUserRole
