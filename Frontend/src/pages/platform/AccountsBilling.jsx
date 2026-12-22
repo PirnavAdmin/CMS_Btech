@@ -350,6 +350,60 @@ function Detail({ label, value }) {
   return <div className="ab-detail"><dt>{label}</dt><dd>{value || 'Not available'}</dd></div>
 }
 
+function ReportSummaryStrip({ accounts, usersUnavailable }) {
+  const activeOrTrial = accounts.filter(a => ['Active', 'Trial'].includes(a.subscription?.status)).length
+  const attention = accounts.filter(a => ['Expired', 'Cancelled'].includes(a.subscription?.status) || (a.daysRemaining != null && a.daysRemaining <= 30)).length
+  const totalUsers = accounts.reduce((sum, a) => sum + (Number(a.activeUserCount) || 0), 0)
+  const totalLimit = accounts.reduce((sum, a) => sum + (Number(a.subscription?.maximumUsers) || 0), 0)
+  const utilization = !usersUnavailable && totalLimit > 0 ? `${Math.round((totalUsers / totalLimit) * 100)}%` : 'Unavailable'
+  return <div className="ab-report-kpis">
+    <article><span>In report scope</span><strong>{accounts.length}</strong><small>Filtered organizations</small></article>
+    <article><span>Active &amp; trial</span><strong>{activeOrTrial}</strong><small>Current plans</small></article>
+    <article><span>Needs attention</span><strong>{attention}</strong><small>Expired, cancelled, or ≤30d</small></article>
+    <article><span>Seat utilization</span><strong>{utilization}</strong><small>{usersUnavailable ? 'Users unavailable' : `${totalUsers} / ${totalLimit} seats`}</small></article>
+  </div>
+}
+
+function PlanBreakdownReport({ accounts, usersUnavailable, loading }) {
+  if (loading) return <div className="ab-empty"><p>Generating plan breakdown…</p></div>
+  if (!accounts.length) return <EmptyState icon={FiSearch} title="No matching organizations">Adjust filters to generate a report.</EmptyState>
+  const groups = new Map()
+  accounts.forEach(account => {
+    const plan = account.subscription?.planName || 'No subscription'
+    const cycle = account.subscription?.billingCycle || '—'
+    const key = `${plan}::${cycle}`
+    const row = groups.get(key) || { key, plan, cycle, total: 0, active: 0, trial: 0, attention: 0, users: 0, limit: 0 }
+    row.total += 1
+    const status = account.subscription?.status
+    if (status === 'Active') row.active += 1
+    else if (status === 'Trial') row.trial += 1
+    else if (status === 'Expired' || status === 'Cancelled') row.attention += 1
+    row.users += Number(account.activeUserCount) || 0
+    row.limit += Number(account.subscription?.maximumUsers) || 0
+    groups.set(key, row)
+  })
+  const rows = [...groups.values()].sort((a, b) => b.total - a.total || a.plan.localeCompare(b.plan))
+  return <div className="ab-table-scroll" role="region" aria-label="Plan breakdown report" tabIndex={0}>
+    <table className="ab-table">
+      <thead><tr><th>Plan</th><th>Billing cycle</th><th>Colleges</th><th>Active</th><th>Trial</th><th>Expired / Cancelled</th><th>Active users</th><th>Seat limit</th><th>Utilization</th></tr></thead>
+      <tbody>{rows.map(row => {
+        const pct = !usersUnavailable && row.limit > 0 ? `${Math.round((row.users / row.limit) * 100)}%` : '—'
+        return <tr key={row.key}>
+          <td><strong>{row.plan}</strong></td>
+          <td>{row.cycle}</td>
+          <td><strong>{row.total}</strong></td>
+          <td>{row.active}</td>
+          <td>{row.trial}</td>
+          <td>{row.attention}</td>
+          <td>{usersUnavailable ? 'Unavailable' : row.users}</td>
+          <td>{row.limit || '—'}</td>
+          <td>{pct}</td>
+        </tr>
+      })}</tbody>
+    </table>
+  </div>
+}
+
 function AccountsTable({ accounts, onOpen, page, setPage, loading, usersUnavailable = false, emptyMessage = 'No college accounts match these filters.' }) {
   const pageCount = Math.max(1, Math.ceil(accounts.length / PAGE_SIZE))
   const rows = accounts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -544,11 +598,12 @@ export default function AccountsBilling() {
         </section>}
 
         {activeTab === 'reports' && <section className="ab-card ab-card--directory">
-          <div className="ab-card__heading"><div><h2>Accounts report</h2><p>Export organization, subscription, expiry, and usage fields available from connected APIs.</p></div></div>
+          <div className="ab-card__heading"><div><h2>Accounts report</h2><p>Plan-wise subscription summary and filtered exports across connected organizations.</p></div><span className="ab-count">{visibleAccounts.length} accounts in scope</span></div>
           <div className="ab-report-controls"><label><span>Revenue period</span><select value={reportPeriod} onChange={event => setReportPeriod(event.target.value)}><option value="month">This month</option><option value="quarter">This quarter</option><option value="year">This year</option></select></label><p><FiAlertCircle />Revenue for {reportPeriod === 'month' ? 'this month' : reportPeriod === 'quarter' ? 'this quarter' : 'this year'} is unavailable because payment records are not connected.</p></div>
+          <ReportSummaryStrip accounts={visibleAccounts} usersUnavailable={usersUnavailable} />
           <TableControls filters={filters} setFilter={setFilter} rows={visibleAccounts} loading={showLoading} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(value => !value)} activeFilterCount={activeDropdownFilterCount(filters)} filterPanelId="ab-report-filter-panel" />
           {filtersOpen && <div className="ab-filter-panel" id="ab-report-filter-panel" role="region" aria-label="College account filters"><FilterPanelHeader activeCount={activeDropdownFilterCount(filters)} onClear={clearFilters} /><FilterBar filters={filters} setFilter={setFilter} accounts={accounts} plans={plans} cycles={cycles} oneLine /></div>}
-          <AccountsTable accounts={visibleAccounts} onOpen={openAccount} page={page} setPage={setPage} loading={showLoading} usersUnavailable={usersUnavailable} />
+          <PlanBreakdownReport accounts={visibleAccounts} usersUnavailable={usersUnavailable} loading={showLoading} />
         </section>}
 
         {activeTab === 'audit' && <section className="ab-card">
