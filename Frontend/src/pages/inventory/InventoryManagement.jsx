@@ -40,7 +40,7 @@ const WORKLISTS = {
     label: 'Accounts views',
     views: [
       ['invoices', '/inventory/accounts', 'Invoices'],
-      ['payment-requests', '/inventory/accounts?view=payment-requests', 'Payment requests'],
+      ['payment-requests', '/inventory/accounts?view=payment-requests', 'Payment verification'],
       ['payments', '/inventory/accounts?view=payments', 'Payment history'],
     ],
   },
@@ -65,9 +65,9 @@ const columns = {
   invoices: [['id', 'Invoice'], ['po', 'Purchase order'], ['vendor', 'Vendor'], ['date', 'Invoice date'], ['total', 'Invoice total'], ['paid', 'Paid'], ['balance', 'Balance'], ['status', 'Status']],
   payments: [['id', 'Payment'], ['invoice', 'Invoice'], ['date', 'Payment date'], ['amount', 'Amount'], ['method', 'Method'], ['reference', 'Bank reference']],
   movements: [['id', 'Movement'], ['date', 'Date'], ['item', 'Item'], ['type', 'Movement type'], ['qty', 'Quantity'], ['reference', 'Reference'], ['department', 'Department / store']],
-  paymentRequests: [['id', 'Request'], ['invoice', 'Invoice'], ['vendor', 'Vendor'], ['requestedBy', 'Requested by'], ['date', 'Requested'], ['amount', 'Amount'], ['status', 'Status']],
+  paymentRequests: [['id', 'Payment'], ['invoice', 'Invoice'], ['vendor', 'Vendor'], ['requestedBy', 'Recorded by'], ['date', 'Recorded'], ['amount', 'Amount'], ['method', 'Method'], ['reference', 'Bank reference'], ['status', 'Status']],
   requests: [['id', 'Request'], ['department', 'Department'], ['requestedBy', 'Requested by'], ['date', 'Date'], ['purpose', 'Purpose'], ['lines', 'Requested items'], ['amount', 'Estimate'], ['status', 'Status']],
-  orders: [['id', 'PO number'], ['vendor', 'Vendor'], ['date', 'Order date'], ['expected', 'Expected'], ['received', 'Delivery'], ['gstRate', 'GST %'], ['gstAmount', 'GST value'], ['amount', 'Order value'], ['status', 'Status']],
+  orders: [['id', 'PO number'], ['request', 'Purchase request'], ['vendor', 'Vendor'], ['date', 'Order date'], ['expected', 'Expected'], ['received', 'Delivery / GRN'], ['gstRate', 'GST %'], ['gstAmount', 'GST value'], ['amount', 'Order value'], ['status', 'Status']],
 }
 const moneyKeys = new Set(['price', 'cost', 'amount', 'total', 'paid', 'balance', 'outstanding', 'gstAmount'])
 const dateKeys = new Set(['date', 'expected', 'warranty', 'reported', 'purchased', 'due', 'returned'])
@@ -108,7 +108,7 @@ function WorklistTabs({ worklist, current }) {
 }
 
 const FORM_FIELDS = {
-  item: [['id', 'Item code', 'text', true], ['name', 'Item name', 'text', true], ['categoryId', 'Category', 'select:categories', true], ['subcategory', 'Description', 'text', false], ['unit', 'Unit', 'text', true], ['stock', 'Opening quantity', 'number', true], ['minimum', 'Reorder level', 'number', true], ['locationId', 'Opening stock location', 'select:sites', false]],
+  item: [['id', 'Item code', 'text', true], ['name', 'Item name', 'text', true], ['categoryId', 'Category', 'select:categories', true], ['subcategory', 'Description', 'text', false], ['unit', 'Unit', 'text', true], ['stock', 'Opening quantity', 'number', true], ['minimum', 'Reorder level', 'number', true], ['locationId', 'Opening stock location', 'select:sites', true]],
   asset: [['id', 'Asset ID', 'text', true], ['itemId', 'Asset catalog item', 'select:catalog', true], ['serial', 'Serial number', 'text', true], ['locationId', 'Location', 'select:sites', true], ['warranty', 'Warranty until', 'date', false], ['condition', 'Condition', 'select:Good|Fair|Needs service|Damaged', true]],
   category: [['code', 'Category code', 'text', true], ['name', 'Category name', 'text', true]],
   location: [['code', 'Location code', 'text', true], ['name', 'Location name', 'text', true]],
@@ -119,7 +119,8 @@ const FORM_FIELDS = {
   purchaseOrder: [['orderNumber', 'Order number', 'text', true], ['vendorId', 'Choose supplier', 'select:suppliers', true], ['expected', 'Expected delivery date', 'date', false], ['gstRate', 'GST rate (%)', 'select:0|5|12|18|28', true]],
   assetReturn: [['condition', 'Condition on return', 'select:Good|Fair|Needs service|Damaged', true], ['returnNotes', 'Return notes', 'text', false]],
   maintenance: [['asset', 'Asset ID', 'text', true], ['title', 'Issue / service details', 'text', true], ['priority', 'Priority', 'select:LOW|NORMAL|HIGH|URGENT', true], ['description', 'Description', 'text', false]],
-  invoice: [['id', 'Invoice number', 'text', true], ['po', 'Purchase order reference', 'text', true], ['vendor', 'Vendor', 'text', true], ['date', 'Invoice date', 'date', true], ['total', 'Invoice total (₹)', 'number', true]],
+  invoice: [['id', 'Invoice number', 'text', true], ['po', 'Purchase order', 'select:purchaseOrders', true], ['vendor', 'Vendor', 'text', true], ['date', 'Invoice date', 'date', true], ['total', 'Invoice total (₹)', 'number', true]],
+  payment: [['invoice', 'Supplier invoice', 'select:invoices', true], ['date', 'Payment date', 'date', true], ['amount', 'Payment amount (₹)', 'number', true], ['method', 'Payment method', 'select:NEFT|RTGS|Bank transfer|UPI|Cheque', true], ['reference', 'Bank / UTR reference', 'text', true], ['recordedBy', 'Recorded by', 'text', true]],
   assignment: [['asset', 'Asset', 'text', true], ['department', 'Department', 'select:departments', true], ['locationId', 'Location', 'select:sites', true], ['person', 'Responsible staff member', 'select:employees', true]],
   issue: [['item', 'Stock item', 'text', true], ['sourceId', 'From location', 'select:balances', true], ['locationId', 'Destination', 'select:sites', true], ['qty', 'Quantity issued', 'number', true], ['reference', 'Issue reference', 'text', true]],
   stockReceipt: [['item', 'Stock item', 'text', true], ['qty', 'Quantity received', 'number', true], ['locationId', 'Receiving location', 'select:sites', true], ['reference', 'Receipt reference', 'text', true]],
@@ -141,10 +142,10 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
     let current = true
     inventoryApi.getItem(form.item).then(({ locations, unit }) => {
       if (!current) return
-      const rows = locations.filter(row => row.quantity > 0).map(row => ({
-        id: String(row.locationId), quantity: row.quantity, name: row.locationName + ' · ' + row.quantity + ' ' + unit,
+      const rows = locations.filter(row => Number(row.quantity) > 0).map(row => ({
+        id: String(row.locationId), quantity: Number(row.quantity), name: `${row.locationName} · ${row.quantity} ${unit}`,
       }))
-      setBalances({ rows, message: 'No available stock at any location.' })
+      setBalances({ rows, message: rows.length ? '' : 'This item has no available balance at any location. Receive stock first.' })
     }).catch(error => {
       if (current) setBalances({ rows: [], message: error.message || 'Failed to load balances.' })
     })
@@ -183,9 +184,11 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
         } finally { setSaving(false) }
       }}>
         <div className="inv-form-grid">{fields.map(([key, label, type, required]) => {
+          const fieldRequired = required && !(kind === 'item' && key === 'locationId' && Number(form.stock) === 0)
           const locationSelect = type === 'select:locations' || kind === 'assignment' && key === 'assignedTo' && data.locations?.length > 0
           const select = type.startsWith('select:') || Boolean(locationSelect)
           const poSelect = kind === 'invoice' && key === 'po'
+          const invoiceSelect = kind === 'payment' && key === 'invoice'
           const vendorSelect = key === 'vendor' && ['invoice', 'request'].includes(kind)
           const assetSelect = ['assignment', 'maintenance'].includes(kind) && key === 'asset'
           const itemSelect = ['issue', 'stockReceipt'].includes(kind) && key === 'item'
@@ -194,17 +197,19 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
             'select:catalog': data.catalog.filter(i => i.recordKind === 'asset' && i.active).map(i => ({ id: i.apiId, name: i.id + ' · ' + i.name })),
             'select:sites': data.locations.filter(site => String(site.id) !== form.sourceId),
             'select:balances': balances.rows,
-            'select:suppliers': data.vendors.filter(v => v.active).map(v => ({ id: v.apiId, name: v.name })),
+            'select:suppliers': data.vendors.filter(v => v.active !== false).map(v => ({ id: v.apiId ?? v.name, name: v.name })),
+            'select:purchaseOrders': data.orders.filter(order => order.status === 'Received').map(order => ({ id: order.id, name: [order.id, order.vendor, INR.format(order.amount)].join(' · ') })),
+            'select:invoices': data.invoices.filter(invoice => invoice.status !== 'Pending owner verification' && Number(invoice.total) > Number(invoice.paid)).map(invoice => ({ id: invoice.id, name: `${invoice.id} · ${invoice.vendor} · balance ${INR.format(Number(invoice.total) - Number(invoice.paid))}` })),
           }[type]
-          const dynamic = Boolean(choices) || ['select:departments', 'select:employees', 'select:vendors'].includes(type) || poSelect || vendorSelect || assetSelect || itemSelect || categorySelect || locationSelect
+          const dynamic = Boolean(choices) || ['select:departments', 'select:employees', 'select:vendors'].includes(type) || poSelect || invoiceSelect || vendorSelect || assetSelect || itemSelect || categorySelect || locationSelect
           const directoryField = ['select:departments', 'select:employees'].includes(type)
           const options = choices || (type === 'select:departments' ? data.departments : type === 'select:employees' ? data.employees : type === 'select:vendors' || vendorSelect ? data.vendors.map(vendor => ({ id: vendor.name, name: vendor.name })) : poSelect ? data.orders.filter(order => order.status === 'Received').map(order => ({ id: order.id, name: `${order.id} · ${order.vendor} · ${INR.format(order.amount)}`, vendor: order.vendor })) : assetSelect ? (kind === 'assignment' ? data.assets.filter(asset => !['Assigned', 'Maintenance', 'Archived'].includes(asset.status)) : data.assets.filter(asset => asset.status !== 'Assigned' && !data.maintenance.some(row => row.asset === asset.id && !['Resolved', 'Cancelled'].includes(row.status)))) : itemSelect ? data.items.filter(item => item.active) : [])
           if (categorySelect) options.push(...data.categories)
           if (locationSelect) options.push(...data.locations)
           const optionValue = option => type === 'select:employees' ? option.employeeProfileId : ['assignmentDepartment', 'catalogCategoryId'].includes(key) ? option.id : type === 'select:departments' || locationSelect ? option.name : itemSelect ? option.apiId : option.id
           const optionLabel = option => type === 'select:employees' ? `${option.fullName}${option.designation ? ` · ${option.designation}` : ''}${option.department ? ` · ${option.department}` : ''}` : itemSelect ? `${option.id} · ${option.name} · ${option.stock} ${option.unit} available` : assetSelect ? `${option.id} · ${option.name}` : option.code ? option.code + ' · ' + option.name : option.name
-          return <Fragment key={key}><label className={key === 'purpose' || key === 'title' || key === 'resolution' ? 'inv-span-2' : ''}><span>{label}{required && ' *'}</span>
-            {select || itemSelect || assetSelect || poSelect || vendorSelect ? <><select disabled={key === "itemId" && Boolean(original)} required={required} value={form[key] || ''} onChange={event => { update(key, event.target.value); if (poSelect) update('vendor', data.orders.find(order => order.id === event.target.value)?.vendor || '') }}><option value="">{dynamic ? `Select ${label.toLowerCase()}` : 'Select an option'}</option>{dynamic && form[key] && !options.some(option => String(optionValue(option)) === String(form[key])) && <option value={form[key]}>Current value: {form[key]} (not in active directory)</option>}{dynamic ? options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>) : select ? type.slice(7).split('|').map(value => <option key={value}>{value}</option>) : options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>)}</select>{dynamic && !options.length && <small className="inv-field-help">{type === 'select:balances' ? balances.message : categorySelect ? 'Use + Category in the register to create a group first.' : type === 'select:sites' ? 'Add a different location in the inventory register.' : type === 'select:catalog' ? 'Add an asset catalog item first.' : poSelect ? 'No fully received purchase orders are available for invoicing.' : itemSelect ? 'No active stock items are available to issue.' : assetSelect ? 'No eligible fixed assets are available for this action.' : directoryField && data.directoryLoading ? 'Loading this college’s directory…' : directoryField && data.directoryError ? data.directoryError : type === 'select:suppliers' || type === 'select:vendors' || vendorSelect ? 'No vendors are registered yet. Add a vendor in Requests & Procurement first.' : `No active ${label.toLowerCase()} are available. Check this college’s Admin directory.`}</small>}</> : ['purpose', 'title', 'resolution', 'returnNotes'].includes(key) ? <textarea required={required} placeholder={examples[key] || 'Add a short note'} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} /> : <input required={required} readOnly={(key === 'id' && Boolean(original)) || (kind === 'item' && ['stock', 'unit'].includes(key) && Boolean(original))} max={key === 'qty' && kind === 'issue' ? balances.rows.find(row => row.id === form.sourceId)?.quantity : undefined} type={type} placeholder={examples[key] || ''} min={type === 'number' ? (key === 'qty' ? '0.01' : '0') : undefined} step={type === 'number' ? (key === 'qty' ? '0.01' : '0.01') : undefined} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} />}
+          return <Fragment key={key}><label className={key === 'purpose' || key === 'title' || key === 'resolution' ? 'inv-span-2' : ''}><span>{label}{fieldRequired && ' *'}</span>
+            {select || itemSelect || assetSelect || poSelect || invoiceSelect || vendorSelect ? <><select disabled={key === "itemId" && Boolean(original)} required={fieldRequired} value={form[key] || ''} onChange={event => { update(key, event.target.value); if (poSelect) update('vendor', data.orders.find(order => order.id === event.target.value)?.vendor || '') }}><option value="">{dynamic ? `Select ${label.toLowerCase()}` : 'Select an option'}</option>{dynamic && form[key] && !options.some(option => String(optionValue(option)) === String(form[key])) && <option value={form[key]}>Current value: {form[key]} (not in active directory)</option>}{dynamic ? options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>) : select ? type.slice(7).split('|').map(value => <option key={value}>{value}</option>) : options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>)}</select>{dynamic && !options.length && <small className="inv-field-help">{type === 'select:balances' ? balances.message : categorySelect ? 'Use + Category in the register to create a group first.' : type === 'select:sites' ? 'Add a different location in the inventory register.' : type === 'select:catalog' ? 'Add an asset catalog item first.' : poSelect ? 'No fully received purchase orders are available for invoicing.' : invoiceSelect ? 'No unpaid supplier invoices are available.' : itemSelect ? 'No active stock items are available to issue.' : assetSelect ? 'No eligible fixed assets are available for this action.' : directoryField && data.directoryLoading ? 'Loading this college’s directory…' : directoryField && data.directoryError ? data.directoryError : type === 'select:suppliers' || type === 'select:vendors' || vendorSelect ? 'No vendors are registered yet. Add a vendor in Requests & Procurement first.' : `No active ${label.toLowerCase()} are available. Check this college’s Admin directory.`}</small>}</> : ['purpose', 'title', 'resolution', 'returnNotes'].includes(key) ? <textarea required={fieldRequired} placeholder={examples[key] || 'Add a short note'} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} /> : <input required={fieldRequired} readOnly={(key === 'id' && Boolean(original)) || (kind === 'item' && ['stock', 'unit'].includes(key) && Boolean(original))} max={key === 'qty' && kind === 'issue' ? balances.rows.find(row => row.id === form.sourceId)?.quantity : undefined} type={type} placeholder={examples[key] || ''} min={type === 'number' ? (key === 'qty' ? '0.01' : '0') : undefined} step={type === 'number' ? (key === 'qty' ? '0.01' : '0.01') : undefined} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} />}
             {helper[key] && <small className="inv-field-help">{helper[key]}</small>}
           </label></Fragment>
         })}</div>
@@ -402,7 +407,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
   const [apiLookups, setApiLookups] = useState({ collegeId: '', categories: [], locations: [], summary: null })
   const setData = updater => setCollegeData(current => {
     const next = typeof updater === 'function' ? updater(current[collegeId] || initialData(collegeId)) : updater
-    try { saveInventory(collegeId, { ...loadInventory(collegeId), invoices: next.invoices }) } catch { setNotice('Browser storage is unavailable; demo changes may not persist after you leave this page.') }
+    try { saveInventory(collegeId, { ...loadInventory(collegeId), ...next }) } catch { setNotice('Browser storage is unavailable; demo changes may not persist after you leave this page.') }
     return { ...current, [collegeId]: next }
   })
   useEffect(() => { if (!notice) return undefined; const timer = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(timer) }, [notice])
@@ -424,10 +429,26 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       const locations = locationsResult.status === 'fulfilled' ? locationsResult.value : []
       const operations = await loadOperations(items, includeRequestLines, () => active, needed)
       if (!active) return
+      // Keep the review screens inspectable in a fresh college workspace. Live
+      // records always win; demo rows only fill an otherwise empty API list.
+      const demo = loadInventory(collegeId)
+      for (const key of ['vendors', 'assets', 'assignments', 'maintenance', 'requests', 'orders', 'receipts']) {
+        if (needed.includes(key) && !operations.data[key]?.length) operations.data[key] = (demo[key] || []).map(row => ({ ...row, isDemo: true }))
+      }
+      const stockRows = items.filter(row => row.recordKind !== 'asset')
+      const stockCatalog = items.length ? items : demo.items.map((row, index) => ({
+        ...row, apiId: undefined, recordKind: 'consumable', active: row.active !== false,
+        minimum: row.minimum, stock: row.stock, isDemo: true, demoIndex: index,
+      }))
+      const demoCatalog = [...stockCatalog, ...demo.assets.map(row => ({
+        id: row.id, name: row.name, category: row.category, subcategory: row.serial,
+        unit: 'piece', active: true, recordKind: 'asset', isDemo: true,
+      }))]
       setCollegeData(current => ({ ...current, [collegeId]: {
-        ...current[collegeId], ...operations.data, catalog: items,
-        items: items.filter(row => row.recordKind !== 'asset'),
-        movements: movementsOk ? labelMovements(movementsResult.value, locations, items) : [],
+        ...current[collegeId], ...operations.data,
+        catalog: items.length ? items : demoCatalog,
+        items: stockRows.length ? stockRows : stockCatalog,
+        movements: movementsOk && movementsResult.value.length ? labelMovements(movementsResult.value, locations, items) : demo.movements,
       } }))
       const failures = [itemsResult, categoriesResult, locationsResult, movementsResult, summaryResult].filter(result => result.status === 'rejected')
       for (const message of operations.failures) failures.push({ reason: { message } })
@@ -436,7 +457,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       setApiLookups({
         collegeId,
         categories: categoriesResult.status === 'fulfilled' ? categoriesResult.value : [],
-        locations: locationsResult.status === 'fulfilled' ? locationsResult.value : [],
+        locations: locationsResult.status === 'fulfilled' && locationsResult.value.length ? locationsResult.value : [{ id: 'DEMO-STORE', code: 'STORE-01', name: 'Central Store' }, { id: 'DEMO-CSE', code: 'CSE-LAB-2', name: 'CSE Lab 2' }],
         summary: summaryResult.status === 'fulfilled' ? summaryResult.value : null,
       })
       if (!itemsOk) setNotice(`Inventory API could not load stock records: ${firstError}`)
@@ -497,7 +518,42 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     if (!(editing ? canEdit : canCreate)) return 'You do not have permission to save this record.'
     const normalized = { ...form }
     if (collegeId === 'unselected') return 'Select a college first.'
-    if (!['category', 'location', 'item', 'catalog', 'issue', 'stockReceipt', 'invoice'].includes(kind)) {
+    if (original?.isDemo && kind === 'purchaseOrder') {
+      const vendor = data.vendors.find(row => String(row.apiId ?? row.name) === String(form.vendorId))
+      if (!vendor) return 'Choose a supplier.'
+      const request = original
+      const subtotal = Number(request.amount || request.lines?.reduce((sum, line) => sum + Number(line.qty) * Number(line.price), 0) || 0)
+      const gstRate = Number(form.gstRate || 0)
+      const order = { id: form.orderNumber, request: request.id, vendor: vendor.name, date: new Date().toISOString().slice(0, 10), expected: form.expected || '', status: 'Ordered', received: '', amount: Math.round(subtotal * (1 + gstRate / 100)), gstRate, gstAmount: Math.round(subtotal * gstRate / 100), lines: request.lines.map(line => ({ ...line, unit: data.items.find(item => item.name === line.item)?.unit || 'piece', receivedQty: 0, damagedQty: 0 })), isDemo: true }
+      setData(current => ({ ...current, requests: current.requests.map(row => row.id === request.id ? { ...row, status: 'Ordered' } : row), orders: [order, ...current.orders] }))
+      setNotice(`${order.id} created from ${request.id}.`)
+      setDialog(null)
+      return
+    }
+    if (original?.isDemo && kind === 'receipt') {
+      const accepted = form.lines.reduce((sum, line) => sum + Number(line.qty || 0), 0)
+      if (!(accepted > 0)) return 'Enter at least one accepted quantity.'
+      const receivedLines = original.lines.map((line, index) => ({ ...line, receivedQty: Number(line.receivedQty || 0) + Number(form.lines[index]?.qty || 0), damagedQty: Number(line.damagedQty || 0) + Number(form.lines[index]?.damagedQty || 0) }))
+      const complete = receivedLines.every(line => Number(line.receivedQty) + Number(line.damagedQty) >= Number(line.qty))
+      const receipt = { id: form.reference, referenceNumber: form.reference, purchaseOrder: original.id, location: data.locations.find(row => String(row.id) === String(form.locationId))?.name || 'Central Store', date: new Date().toISOString().slice(0, 10), isDemo: true }
+      setData(current => ({ ...current, orders: current.orders.map(row => row.id === original.id ? { ...row, lines: receivedLines, status: complete ? 'Received' : 'Partially received', received: receipt.id } : row), receipts: [receipt, ...current.receipts], movements: [...form.lines.filter(line => Number(line.qty) > 0).map(line => ({ id: `MOV-${Date.now()}-${line.item}`, date: receipt.date, item: line.item, type: 'Receipt', qty: Number(line.qty), reference: receipt.id, department: receipt.location })), ...current.movements] }))
+      setNotice(`${receipt.id} saved. Stock received into ${receipt.location}.`)
+      setDialog(null)
+      return
+    }
+    if (original?.isDemo && kind === 'maintenanceResult') {
+      setData(current => ({ ...current, maintenance: current.maintenance.map(row => row.id === original.id ? { ...row, status: 'Resolved', assignedTo: form.provider, cost: Number(form.cost || 0), resolution: form.resolution } : row) }))
+      setNotice(`${original.id} marked resolved.`)
+      setDialog(null)
+      return
+    }
+    if (original?.isDemo && kind === 'assetReturn') {
+      setData(current => ({ ...current, assignments: current.assignments.map(row => row.id === original.id ? { ...row, status: 'Returned', returnCondition: form.condition, returnNotes: form.returnNotes, returned: new Date().toISOString().slice(0, 10) } : row), assets: current.assets.map(row => row.id === original.asset ? { ...row, status: 'In store', condition: form.condition } : row) }))
+      setNotice(`${original.asset} return recorded.`)
+      setDialog(null)
+      return
+    }
+    if (!['category', 'location', 'item', 'catalog', 'issue', 'stockReceipt', 'invoice', 'payment'].includes(kind)) {
       try {
         await saveOperation(kind, form, original, formData)
         setDialog(null)
@@ -510,7 +566,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     }
     if (kind === 'item') { for (const key of ['stock', 'minimum']) normalized[key] = Number(form[key] || 0); normalized.active = original ? original.active !== false : true }
 
-    if (kind === 'invoice') { normalized.total = Number(form.total || 0); normalized.paid = 0; normalized.status = 'Pending Accounts verification' }
+    if (kind === 'invoice') { normalized.total = Number(form.total || 0); normalized.paid = 0; normalized.status = 'Pending owner verification' }
 
     if (kind === 'invoice' && !original) {
       const order = data.orders.find(row => row.id === normalized.po)
@@ -590,6 +646,21 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         return `Could not record the stock movement: ${error?.message || 'Inventory API request failed.'}`
       }
     }
+    if (kind === 'payment') {
+      const invoice = data.invoices.find(row => row.id === form.invoice)
+      const amount = Number(form.amount)
+      if (!invoice || invoice.status === 'Pending owner verification') return 'Choose an owner-verified invoice with an outstanding balance.'
+      if (!(amount > 0) || amount > Number(invoice.total) - Number(invoice.paid)) return `Enter a payment up to the remaining balance of ${INR.format(Math.max(0, Number(invoice.total) - Number(invoice.paid)))}.`
+      const payment = {
+        id: `PAY-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`,
+        invoice: invoice.id, vendor: invoice.vendor, requestedBy: String(form.recordedBy || '').trim(),
+        date: form.date, amount, method: form.method, reference: String(form.reference || '').trim(), status: 'Pending owner verification',
+      }
+      setData(current => ({ ...current, paymentRequests: [payment, ...current.paymentRequests] }))
+      setNotice(`${payment.id} recorded by Accounts and queued for owner verification.`)
+      setDialog(null)
+      return
+    }
     if (kind !== 'invoice') return 'Unsupported action.'
     setData(current => ({ ...current, invoices: [normalized, ...current.invoices] }))
     setNotice('Invoice saved in the Accounts demo only.')
@@ -599,6 +670,10 @@ function InventoryWorkspace({ academic, collegeId, access }) {
   const createRecord = kind => {
     const year = new Date().getFullYear()
     const prefix = { catalog: 'CATALOG', item: 'ITM', asset: `AST-${year}`, vendor: 'VEN', request: `PR-${year}`, maintenance: 'MNT', invoice: `INV-${String(year).slice(-2)}`, assignment: 'ASN' }[kind]
+    if (kind === 'payment') {
+      setDialog({ kind, initial: { date: new Date().toISOString().slice(0, 10), amount: '', method: 'NEFT', reference: '', recordedBy: '' } })
+      return
+    }
     if (kind === 'category' || kind === 'location') {
       const code = `${kind === 'category' ? 'CAT' : 'LOC'}-${Date.now().toString().slice(-6)}`
       setDialog({ kind, initial: { code, name: '' } })
@@ -623,11 +698,24 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     } catch (error) { setNotice(error.message || 'Status update failed.') }
   }
   const handleRequest = request => {
+    if (request.status === 'Pending approval' && request.isDemo) {
+      setData(current => ({ ...current, requests: current.requests.map(row => row.id === request.id ? { ...row, status: 'Approved' } : row) }))
+      setNotice(`${request.id} approved. Create its purchase order from this row.`)
+      return
+    }
     if (request.status === 'Pending approval') return changeStatus('purchase-requests/' + request.apiId + '/decision', { status: 'APPROVED' })
     if (request.status === 'Approved') setDialog({ kind: 'purchaseOrder', original: request, initial: { orderNumber: 'PO-' + request.id, gstRate: '18' } })
   }
   const rejectRequest = original => setDialog({ kind: 'reject', original, initial: { notes: '' } })
   const receiveOrder = async order => {
+    if (order.isDemo) {
+      const lines = order.lines.map(line => ({ ...line, qty: '', damagedQty: '', remaining: Math.max(0, Number(line.qty) - Number(line.receivedQty || 0) - Number(line.damagedQty || 0)) })).filter(line => line.remaining > 0)
+      if (!lines.length) return setNotice('No remaining items to receive.')
+      const locations = apiLookups.collegeId === collegeId ? apiLookups.locations : []
+      const location = locations.find(row => /central store/i.test(row.name)) || locations[0]
+      setDialog({ kind: 'receipt', original: order, initial: { reference: `GRN-${Date.now()}`, requestId: requestUuid(), locationId: location?.id || '', lines } })
+      return
+    }
     try {
       const lines = await orderLines(order, data.catalog)
       if (!lines.length) return setNotice('No remaining items to receive.')
@@ -639,6 +727,32 @@ function InventoryWorkspace({ academic, collegeId, access }) {
   const assignmentAction = original => setDialog({ kind: 'assetReturn', original, initial: { condition: 'Good' } })
   const maintenanceAction = original => setDialog({ kind: 'maintenanceResult', original,
     initial: { condition: 'Good', provider: original.assignedTo || '', cost: String(original.cost || 0) } })
+  const verifyInvoice = original => {
+    if (!canEdit || original.status !== 'Pending owner verification') return
+    setData(current => ({ ...current, invoices: current.invoices.map(row => row.id === original.id ? { ...row, status: 'Verified' } : row) }))
+    setNotice(`${original.id} verified.`)
+  }
+  const verifyPayment = row => {
+    if (!canEdit || !['Payment requested', 'Pending owner verification'].includes(row.status)) return
+    const invoice = data.invoices.find(item => item.id === row.invoice)
+    if (!invoice) return setNotice(`Cannot verify ${row.id}: its invoice was not found.`)
+    const amount = Number(row.amount)
+    const balance = Math.max(0, Number(invoice.total) - Number(invoice.paid))
+    if (!(amount > 0) || amount > balance) return setNotice(`Cannot verify ${row.id}: payment must be positive and no greater than the invoice balance (${INR.format(balance)}).`)
+    setData(current => ({ ...current,
+      paymentRequests: current.paymentRequests.map(payment => payment.id === row.id ? { ...payment, status: 'Verified' } : payment),
+      payments: current.payments.some(payment => payment.id === row.id) ? current.payments : [
+        { id: row.id, invoice: row.invoice, date: row.date, amount, method: row.method || 'Not recorded', reference: row.reference || '' },
+        ...current.payments,
+      ],
+      invoices: current.invoices.map(item => item.id === row.invoice ? {
+        ...item,
+        paid: Number(item.paid) + amount,
+        status: Number(item.paid) + amount >= Number(item.total) ? 'Paid' : 'Partially paid',
+      } : item),
+    }))
+    setNotice(`${row.id} verified and applied to ${invoice.id}.`)
+  }
   const exportRows = (rows, label) => {
     if (!canExport) return
     if (!rows.length) { setNotice('There are no rows to export.'); return }
@@ -659,13 +773,17 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     orders: row => row.status === 'Received' ? setNotice(`${row.id} has already been received.`) : receiveOrder(row),
     assignments: assignmentAction,
     maintenance: maintenanceAction,
+    invoices: verifyInvoice,
+    paymentRequests: verifyPayment,
   }
   const actionsLabel = {
-    items: row => row.active ? 'Deactivate' : 'Reactivate', vendors: row => row.active ? 'Deactivate' : 'Reactivate', requests: row => canEdit && row.status === 'Pending approval' ? 'Approve' : canCreate && row.status === 'Approved' && !String(row.purpose || '').startsWith('LAB STOCK REQUEST:') ? 'Create PO' : '',
+    items: row => row.active ? 'Deactivate' : 'Reactivate', vendors: row => row.active ? 'Deactivate' : 'Reactivate', requests: row => canEdit && row.status === 'Pending approval' ? 'Approve' : canCreate && row.status === 'Approved' && !String(row.purpose || '').startsWith('LAB STOCK REQUEST:') ? 'Create purchase order' : '',
 
     orders: row => row.status === 'Received' ? '' : 'Receive goods',
     assignments: row => row.status === 'Assigned' ? 'Record return' : '',
     maintenance: row => ['Resolved', 'Cancelled'].includes(row.status) ? '' : 'Resolve',
+    invoices: row => row.status === 'Pending owner verification' ? 'Verify invoice' : '',
+    paymentRequests: row => ['Payment requested', 'Pending owner verification'].includes(row.status) ? 'Verify payment' : '',
   }
   const recordTable = (key, { rows = data[key] || [], sharedSearch = false, onEdit, toolbarActions, ...options }) => {
     const stateKey = tableKey(key)
@@ -813,12 +931,12 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         title: 'Payment history', emptyTitle: 'No payments recorded yet',
       })
       if (activeView === 'payment-requests') return recordTable('paymentRequests', {
-        title: 'Payment requests', emptyTitle: 'No payment requests yet',
-        filterOptions: ['Payment requested', 'Approved', 'Paid', 'Rejected'],
+        title: 'Payments awaiting owner verification', emptyTitle: 'No payments are awaiting verification',
+        filterOptions: ['Payment requested', 'Pending owner verification', 'Verified', 'Paid', 'Rejected'],
       })
       return recordTable('invoices', {
-        title: 'Supplier invoices', emptyTitle: 'No supplier invoices yet',
-        filterOptions: ['Pending Accounts verification', 'Verified', 'Partially paid', 'Paid'],
+        title: 'Supplier invoices for verification', emptyTitle: 'No supplier invoices have been submitted by Accounts yet',
+        filterOptions: ['Pending owner verification', 'Verified', 'Partially paid', 'Paid'],
       })
     }
 
@@ -856,17 +974,18 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     ['Awaiting verification', totals.pendingInvoices ?? 'Not connected', ClipboardList],
     ['Outstanding balance', totals.outstanding == null ? 'Not connected' : INR.format(totals.outstanding), CreditCard],
     ['Paid invoices', data.invoices.filter(row => row.status === 'Paid').length, Check],
-    ['Payment requests awaiting action', totals.pendingPaymentRequests, FilePlus2],
+    ['Payments awaiting verification', totals.pendingPaymentRequests, FilePlus2],
   ] : undefined
   const primaryActions = {
     inventory: undefined,
     assignments: addButton('assignment', 'Assign asset'),
     procurement: {
-      requests: addButton('request', 'New purchase request'),
-      maintenance: addButton('maintenance', 'New maintenance request'),
+      requests: undefined,
+      orders: canCreate && <Link className="inv-button inv-button--primary" to="/inventory/purchases">Purchase requests</Link>,
+      maintenance: undefined,
       vendors: addButton('vendor', 'Add vendor'),
     }[procurementTab],
-    accounts: activeView === 'invoices' && <><Link className="inv-button" to="/inventory/purchases?view=orders">Purchase orders</Link>{addButton('invoice', 'Record invoice')}</>,
+    accounts: activeView === 'invoices' ? <><Link className="inv-button" to="/inventory/purchases?view=orders">Purchase orders</Link>{addButton('invoice', 'Record supplier invoice')}</> : activeView === 'payment-requests' && addButton('payment', 'Record supplier payment'),
   }[pageKey]
 
   return <DashboardLayout><div className={`campus-service inventory-page inventory-page--${pageKey}`}>
@@ -876,7 +995,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         <Metric label="Total inventory" value={totals.totalInventory} note={totals.itemCount + ' stock items · ' + totals.assetCount + ' fixed assets'} icon={Boxes} to="/inventory/register" />
         <Metric label="Reorder alerts" value={totals.lowStock} note={totals.outOfStock + ' out of stock'} icon={AlertTriangle} to="/inventory/register?type=low-stock" />
         <Metric label="Requests awaiting review" value={totals.pendingRequests ?? 'Not connected'} icon={FilePlus2} to="/inventory/purchases" />
-        <Metric label="Outstanding invoices" value={totals.outstanding == null ? 'Not connected' : INR.format(totals.outstanding)} note={totals.pendingInvoices == null ? 'Payment API not supplied' : `${totals.pendingInvoices} awaiting Accounts verification`} icon={CreditCard} to="/inventory/accounts" />
+        <Metric label="Outstanding invoices" value={totals.outstanding == null ? 'Not connected' : INR.format(totals.outstanding)} note={totals.pendingInvoices == null ? 'Payment API not supplied' : `${totals.pendingInvoices} awaiting owner verification`} icon={CreditCard} to="/inventory/accounts" />
       </nav>}
     </CampusServiceHeader>
     <nav className="inv-nav" aria-label="Inventory sections">
