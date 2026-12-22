@@ -39,6 +39,8 @@ namespace BTech.Repositories
             {
                 using var connection = CreateConnection();
 
+                await StudentRollNumberResolver.EnsureAutomaticRollNumbersAsync(connection, collegeId);
+
                 var parameters = new DynamicParameters();
 
                 parameters.Add("p_college_id", collegeId);
@@ -51,12 +53,14 @@ namespace BTech.Repositories
                 parameters.Add("p_section_id", sectionId);
                 parameters.Add("p_status", status);
 
-                var result = await connection.QueryAsync<StudentProfileListDto>(
+                var rows = (await connection.QueryAsync<StudentProfileListDto>(
                     "sp_student_profile_get_all",
                     parameters,
-                    commandType: CommandType.StoredProcedure);
+                    commandType: CommandType.StoredProcedure)).ToList();
 
-                return result;
+                await EnrichListAcademicAndRollAsync(connection, rows);
+
+                return rows;
             }
             catch (Exception ex)
             {
@@ -77,6 +81,8 @@ namespace BTech.Repositories
             {
                 using var connection = CreateConnection();
 
+                await StudentRollNumberResolver.EnsureAutomaticRollNumbersAsync(connection, collegeId);
+
                 var parameters = new DynamicParameters();
 
                 parameters.Add("p_student_id", studentId);
@@ -91,6 +97,19 @@ namespace BTech.Repositories
                 {
                     return null;
                 }
+
+                var previewSnapshots = await StudentAcademicSnapshotResolver.LoadSnapshotsAsync(
+                    connection,
+                    new[] { row.StudentId },
+                    Array.Empty<long>());
+                var snapshot = previewSnapshots.FirstOrDefault();
+                var resolvedRollNumber = StudentRollNumberResolver.ResolveRollNumber(
+                    snapshot?.StudentCode ?? row.StudentCode,
+                    row.FrontendFormDataJson ?? snapshot?.FormDataJson,
+                    snapshot?.UserLoginId,
+                    row.RollNumber ?? row.AcademicRollNumber ?? snapshot?.RollNumber,
+                    row.AdmissionNumber ?? snapshot?.AdmissionNumber,
+                    row.RegistrationNumber ?? snapshot?.RegistrationNumber);
 
                 return new StudentProfilePreviewDto
                 {
@@ -107,7 +126,7 @@ namespace BTech.Repositories
                     {
                         RegistrationNumber = row.RegistrationNumber,
                         AdmissionNumber = row.AdmissionNumber,
-                        RollNumber = row.RollNumber,
+                        RollNumber = resolvedRollNumber,
                         ProfileCompletionPercentage =
                             row.ProfileCompletionPercentage,
                         StudentStatus = row.StudentStatus,
@@ -126,10 +145,10 @@ namespace BTech.Repositories
                         Branch = row.Branch,
                         AcademicYearId = row.AcademicYearId,
                         AcademicYear = row.AcademicYear,
-                        Semester = row.Semester,
-                        SectionId = row.SectionId,
-                        Section = row.Section,
-                        RollNumber = row.RollNumber,
+                        Semester = row.Semester ?? snapshot?.SemesterNumber,
+                        SectionId = row.SectionId ?? snapshot?.SectionId,
+                        Section = !string.IsNullOrWhiteSpace(row.Section) ? row.Section : snapshot?.SectionName,
+                        RollNumber = resolvedRollNumber,
                         RegistrationNumber = row.RegistrationNumber
                     },
 
@@ -179,6 +198,12 @@ namespace BTech.Repositories
             try
             {
                 await using var connection = CreateConnection();
+                await StudentRollNumberResolver.EnsureAutomaticRollNumbersAsync(connection, collegeId, changedBy);
+                var authoritativeRoll = await StudentRollNumberResolver.GetAuthoritativeRollNumberAsync(
+                    connection, studentId, collegeId);
+                var formDataJson = StudentRollNumberResolver.LockRollNumberInFormJson(
+                    request.Student?.GetRawText(), authoritativeRoll);
+
                 var updated = await connection.QueryFirstOrDefaultAsync<int?>(
                     "sp_student_profile_full_update_v2",
                     new
@@ -204,7 +229,7 @@ namespace BTech.Repositories
                         p_changed_by = changedBy,
                         p_ip_address = ipAddress,
                         p_user_agent = userAgent,
-                        p_form_data = request.Student?.GetRawText(),
+                        p_form_data = formDataJson,
                         p_profile_photo = request.ProfilePhoto ?? request.Photo
                     },
                     commandType: CommandType.StoredProcedure);
@@ -219,6 +244,37 @@ namespace BTech.Repositories
                     studentId,
                     collegeId);
                 throw;
+            }
+        }
+
+        private static async Task EnrichListAcademicAndRollAsync(
+            MySqlConnection connection,
+            List<StudentProfileListDto> rows)
+        {
+            if (rows.Count == 0) return;
+
+            var studentIds = rows.Select(r => r.StudentId).Where(id => id > 0).Distinct().ToArray();
+            var snapshots = await StudentAcademicSnapshotResolver.LoadSnapshotsAsync(
+                connection,
+                studentIds,
+                Array.Empty<long>());
+            var byStudentId = snapshots.ToDictionary(s => s.StudentId);
+
+            foreach (var row in rows)
+            {
+                byStudentId.TryGetValue(row.StudentId, out var snapshot);
+                row.SectionId ??= snapshot?.SectionId;
+                if (string.IsNullOrWhiteSpace(row.Section) && !string.IsNullOrWhiteSpace(snapshot?.SectionName))
+                    row.Section = snapshot.SectionName;
+                row.Semester ??= snapshot?.SemesterNumber;
+
+                row.RollNumber = StudentRollNumberResolver.ResolveRollNumber(
+                    snapshot?.StudentCode ?? row.StudentCode,
+                    snapshot?.FormDataJson,
+                    snapshot?.UserLoginId,
+                    snapshot?.RollNumber,
+                    row.AdmissionNumber ?? snapshot?.AdmissionNumber,
+                    row.RegistrationNumber ?? snapshot?.RegistrationNumber);
             }
         }
     }

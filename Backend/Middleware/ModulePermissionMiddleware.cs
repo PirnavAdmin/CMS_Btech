@@ -316,6 +316,26 @@ public sealed class ModulePermissionMiddleware
                 new { userId, collegeId, module }, cancellationToken: context.RequestAborted));
             // User settings can narrow the live role ceiling, never elevate it.
             if (userOverride.HasValue && userOverride != 1) granted = 0;
+            if (StaffWorkspace.Applies(roleCodes) && (module is "fees" or "faculty_payroll" ||
+                (module == "faculty_attendance" && path.StartsWith("/api/v1/faculty-attendance/self/", StringComparison.OrdinalIgnoreCase))))
+            {
+                dependency = "staff-workspace/designation";
+                var designation = await StaffWorkspace.DesignationAsync(connection, userId, collegeId,
+                    tenantContext.CollegeId, context.RequestAborted);
+                var rights = await StaffWorkspace.AccessAsync(connection, userId, collegeId, designation,
+                    roleCodes, context.RequestAborted);
+                // The personal payslip tab shares this endpoint with the payroll register.
+                var personalPayslips = path.TrimEnd('/').Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase)
+                    && context.Request.Query["management"] != "true";
+                if (!personalPayslips && StaffWorkspace.Allows(rights, context.Request.Method, path) && (userOverride is null or 1))
+                {
+                    granted = 1;
+                    context.Items[StaffWorkspace.AuthorizedItem] =
+                        new StaffWorkspace.Authorization(module, action, collegeId!.Value, userId);
+                }
+                else if (module == "fees" && (rights?.Fees != true || action != "view"))
+                    granted = 0;
+            }
             _logger.LogWarning(
     "PERMISSION DEBUG: UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Column={Column}, Granted={Granted}, UserOverride={UserOverride}, Roles={Roles}",
     userId,
@@ -354,7 +374,7 @@ public sealed class ModulePermissionMiddleware
                 (path.Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase) ||
                  path.Equals("/api/v1/faculty-payroll/mine", StringComparison.OrdinalIgnoreCase) ||
                  path.Equals("/api/v1/faculty-payroll/my-summary", StringComparison.OrdinalIgnoreCase) ||
-                 System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                 System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/(?:my-payslips/)?\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
                 granted = 1;
             if (granted != 1)
             {

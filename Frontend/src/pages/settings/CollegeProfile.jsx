@@ -281,6 +281,11 @@ export function CampusManagement() {
       </div>}
     </section>
     {canAdd && addingFor === collegeId && <AddCampusDialog collegeId={collegeId} isSuperAdmin={isSuperAdmin}
-      onClose={() => setAddingFor('')} onSaved={() => { setAddingFor(''); setPage(1); setRevision(value => value + 1) }} />}
+      onClose={() => setAddingFor('')} onSaved={() => {
+        setAddingFor('')
+        setPage(1)
+        setRevision(value => value + 1)
+        context.refreshCampuses?.()
+      }} />}
   </main></DashboardLayout>
 }

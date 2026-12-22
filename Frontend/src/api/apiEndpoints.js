@@ -1,4 +1,4 @@
-import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
+﻿import { accountInvitationFailure, invitationDeliveryMessage } from '../utils/accountInvitationFailure.js'
 import { GENERIC_ERROR_MESSAGE, userErrorMessage } from '../utils/userError.js'
 import { collegeRequest } from '../utils/collegeRequest.js'
 import { selectedCollegeId, createCollegeScope, collegeField } from '../utils/collegeScope.js'
@@ -2662,6 +2662,6 @@ export const globalSettingsApi = {
     dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), options)),
   saveNotificationPolicy: async (payload, collegeId) =>
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
-  sendTestEmail: async (payload) =>
+  sendTestEmail: async payload =>
     jsonRequest(endpoint('/api/college-settings/test-email'), 'POST', payload),
 };

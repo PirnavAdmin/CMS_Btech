@@ -33,8 +33,9 @@ export async function loadOperations(catalog, includeRequestLines, isActive = ()
   const byAsset = new Map(assets.map(a => [a.apiId, a]))
   const assignments = result.assignments.map(a => {
     const asset = byAsset.get(a.assetId)
-    if (asset && a.status === 'ASSIGNED') asset.department = a.notes || a.assignedTo
+    if (asset && a.status === 'ASSIGNED') asset.department = a.departmentName || a.notes || a.assignedTo
     return { ...a, apiId: a.assignmentId, id: 'ASN-' + a.assignmentId, asset: a.assetTag, name: asset?.name,
+      department: a.departmentName || a.notes, location: a.locationName || a.assignedTo,
       person: a.responsiblePerson, date: day(a.assignedAtUtc), returned: day(a.returnedAtUtc),
       condition: label(a.handoverCondition), returnCondition: label(a.returnCondition), status: label(a.status) }
   })
@@ -75,18 +76,41 @@ export async function orderLines(order, catalog) {
   }))
 }
 
-export function saveOperation(kind, form, row, data) {
+export async function saveOperation(kind, form, row, data) {
   const call = inventoryApi.operation
   const save = (path, body) => row ? call(path + '/' + row.apiId, 'PUT', body) : call(path, 'POST', body)
   const assetId = form.asset ? data.assets.find(a => a.id === form.asset)?.apiId : undefined
+  const resolveAssignment = (targetAssetId, departmentValue, locationValue) => {
+    const department = data.departments.find(item => String(item.id) === String(departmentValue) || item.name === departmentValue)
+    const location = data.locations.find(item => String(item.id) === String(locationValue))
+    const employee = data.employees.find(item => String(item.employeeProfileId) === String(form.person))
+    if (!department || !location || !employee) throw new Error('Choose an active department, existing location, and staff account.')
+    return {
+      assetId: Number(targetAssetId), employeeProfileId: employee.employeeProfileId,
+      departmentId: Number(department.id), locationId: Number(location.id),
+      assignedTo: location.name, responsiblePerson: employee.fullName, notes: department.name,
+    }
+  }
   switch (kind) {
     case 'vendor':
       return save('vendors', { code: form.id, name: form.name, contactName: form.contact, phone: form.phone, email: form.email, gstin: form.gstin })
-    case 'asset':
-      return save('assets', { itemId: Number(form.itemId), locationId: Number(form.locationId), assetTag: form.id,
+    case 'asset': {
+      const created = await save('assets', { itemId: Number(form.itemId), locationId: Number(form.locationId), assetTag: form.id,
         serialNumber: form.serial, warrantyUntil: form.warranty || null, condition: conditionCode(form.condition) })
+      if (row || !(form.assignmentDepartment || form.assignmentLocationId || form.person)) return created
+      try {
+        const newAssetId = Number(created?.assetId ?? created?.id)
+        if (!Number.isSafeInteger(newAssetId) || newAssetId <= 0) throw new Error('The API did not return the new asset ID.')
+        await call('asset-assignments', 'POST', resolveAssignment(newAssetId, form.assignmentDepartment, form.assignmentLocationId))
+      } catch (cause) {
+        const error = new Error(`The asset was registered, but its assignment failed: ${cause?.message || 'Inventory API request failed.'}`)
+        error.assetCreated = true
+        throw error
+      }
+      return created
+    }
     case 'assignment':
-      return call('asset-assignments', 'POST', { assetId, assignedTo: form.assignedTo, responsiblePerson: form.person, notes: form.department })
+      return call('asset-assignments', 'POST', resolveAssignment(assetId, form.department, form.locationId))
     case 'assetReturn':
       return call('asset-assignments/' + row.apiId + '/return', 'PATCH', { condition: conditionCode(form.condition), notes: form.returnNotes })
     case 'maintenance':

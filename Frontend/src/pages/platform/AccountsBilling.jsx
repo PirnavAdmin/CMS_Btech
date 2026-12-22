@@ -1,17 +1,20 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   FiAlertCircle, FiArrowUpRight, FiCalendar, FiCheckCircle,
   FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiDownload,
-  FiFileText, FiFilter, FiSearch, FiX,
+  FiEye, FiFileText, FiFilter, FiSearch, FiX,
 } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
+import ViewDialog from '../../components/ViewDialog.jsx'
 import ExportMenu from '../../components/ExportMenu.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { subscriptionsApi, userDirectoryApi } from '../../api/apiEndpoints.js'
-import { fetchCollegeLogo, getCollegeLogoUrl, getColleges, isBackendCollegeLogo, unwrapCollegeRecord } from '../../auth/collegeApi.js'
+import { fetchCollegeLogo, getCollegeLogoUrl, getCollegeById, getColleges, isBackendCollegeLogo, unwrapCollegeRecord } from '../../auth/collegeApi.js'
 import { collegeLogoValue } from '../../utils/collegeLogo.js'
+import { exportToXlsx } from '../../utils/exportUtils.js'
 import { buildBillingAccounts, filterBillingAccounts, summarizeBillingAccounts } from './accountsBillingData.js'
 import './AccountsBilling.css'
 
@@ -28,18 +31,18 @@ const USER_PAGE_SIZE = 200
 const MAX_USER_PAGES = 100
 const DEFAULT_FILTERS = Object.freeze({ search: '', college: 'all', plan: 'all', status: 'all', expiry: 'all', cycle: 'all', sort: 'name', direction: 'asc' })
 const ACCOUNT_EXPORT_COLUMNS = [
-  { label: 'College', value: account => account.name },
-  { label: 'College code', value: account => account.code },
-  { label: 'Assigned admin', value: account => account.admin?.name || 'Not assigned' },
-  { label: 'Admin email', value: account => account.admin?.email },
-  { label: 'Plan', value: account => account.subscription?.planName || 'No plan' },
-  { label: 'Billing cycle', value: account => account.subscription?.billingCycle },
-  { label: 'Renewal date', value: account => account.subscription ? dateLabel(account.subscription.endDate) : 'Not set' },
-  { label: 'Days remaining', value: account => account.subscription ? daysLabel(account.daysRemaining) : 'Not set' },
-  { label: 'Status', value: account => account.subscription?.status || 'No subscription' },
-  { label: 'Active users', value: account => account.activeUserCount },
-  { label: 'User limit', value: account => account.subscription?.maximumUsers },
-  { label: 'Usage', value: account => account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%` },
+  { label: 'College', printWidth: 13, spreadsheetWidth: 28, value: account => account.name },
+  { label: 'College code', printWidth: 7, spreadsheetWidth: 15, value: account => account.code },
+  { label: 'Assigned admin', printWidth: 9, spreadsheetWidth: 22, value: account => account.admin?.name || 'Not assigned' },
+  { label: 'Admin email', printWidth: 15, spreadsheetWidth: 28, value: account => account.admin?.email },
+  { label: 'Plan', printWidth: 7, spreadsheetWidth: 18, value: account => account.subscription?.planName || 'No plan' },
+  { label: 'Billing cycle', printWidth: 7, spreadsheetWidth: 15, value: account => account.subscription?.billingCycle },
+  { label: 'Renewal date', printWidth: 8, spreadsheetWidth: 18, value: account => account.subscription ? dateLabel(account.subscription.endDate) : 'Not set' },
+  { label: 'Days remaining', printWidth: 8, spreadsheetWidth: 18, value: account => account.subscription ? daysLabel(account.daysRemaining) : 'Not set' },
+  { label: 'Status', printWidth: 9, spreadsheetWidth: 18, value: account => account.subscription?.status || 'No subscription' },
+  { label: 'Active users', printWidth: 5, spreadsheetWidth: 14, value: account => account.activeUserCount },
+  { label: 'User limit', printWidth: 5, spreadsheetWidth: 14, value: account => account.subscription?.maximumUsers },
+  { label: 'Usage', printWidth: 7, spreadsheetWidth: 14, value: account => account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%` },
 ]
 
 function listFrom(response) {
@@ -112,22 +115,6 @@ function EmptyState({ icon: Icon = FiFileText, title, children }) {
 
 function StatusBadge({ value }) {
   return <span className={`ab-status ab-status--${statusClass(value)}`}>{value || 'Unknown'}</span>
-}
-
-function subscriptionExplanation(account) {
-  const subscription = account.subscription
-  if (!subscription) return 'No subscription record is linked to this college in the subscription service.'
-  const status = subscription.status.toLowerCase()
-  if (status === 'cancelled' || status === 'suspended') return `The subscription record is marked ${status}. This saved status takes precedence over any date-based status calculation.`
-  if (status === 'expired') return `The recorded expiry date was ${dateLabel(subscription.endDate)}. The dashboard classifies the subscription as expired once that date is before today.`
-  if (status === 'scheduled') return `The recorded start date is ${dateLabel(subscription.startDate)}, which is later than today. The subscription is shown as scheduled until it starts.`
-  if (status === 'trial') return `The subscription service reports a trial. Its recorded end date is ${dateLabel(subscription.endDate)}${account.daysRemaining === 0 ? ', which is today' : account.daysRemaining > 0 ? `, in ${account.daysRemaining} days` : ''}.`
-  if (status === 'active') {
-    if (account.daysRemaining === 0) return 'The subscription service reports Active and the recorded expiry date is today.'
-    if (account.daysRemaining > 0) return `The subscription service reports Active and its recorded expiry date has not passed (${account.daysRemaining} days remaining).`
-    return 'The subscription service reports Active, but no expiry date is available to calculate remaining time.'
-  }
-  return `The status “${subscription.status}” comes from the saved subscription record.`
 }
 
 function SnapshotCharts({ summary, loading }) {
@@ -288,65 +275,133 @@ function AnalyticsCharts({ accounts, usersUnavailable, usersTruncated, loading }
 }
 
 function AccountDetails({ account, onClose, onManage, usersUnavailable }) {
-  useEffect(() => {
-    const onKeyDown = event => { if (event.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  const [profile, setProfile] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const { subscription, admin } = account
 
-  const subscription = account.subscription
-  return <div className="ab-drawer-layer" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <aside className="ab-drawer" role="dialog" aria-modal="true" aria-labelledby="ab-drawer-title">
-      <header className="ab-drawer__header">
-        <div className="ab-drawer__identity"><CollegeLogo account={account} size="large" /><div><span>College account</span><h2 id="ab-drawer-title">{account.name}</h2><small>{account.code || 'No college code'}</small></div></div>
-        <button type="button" className="ab-icon-button" onClick={onClose} aria-label="Close account details"><FiX /></button>
-      </header>
-      <div className="ab-drawer__body">
-        <section className="ab-detail-section">
-          <div className="ab-section-heading"><div><h3>Subscription</h3><p>Current plan and usage from the subscription record.</p></div><StatusBadge value={subscription?.status || 'No subscription'} /></div>
-          <p className="ab-status-explanation">{subscriptionExplanation(account)}</p>
-          {subscription ? <div className="ab-detail-grid">
-            <Detail label="Plan" value={subscription.planName} />
-            <Detail label="Billing cycle" value={subscription.billingCycle || 'Not set'} />
-            <Detail label="Subscription price" value={money(subscription.price)} />
-            <Detail label="Tax details" value="Unavailable — no tax source" />
-            <Detail label="Start date" value={dateLabel(subscription.startDate)} />
-            <Detail label="Expiry date" value={dateLabel(subscription.endDate)} />
-            <Detail label="Days remaining" value={daysLabel(account.daysRemaining)} />
-            <Detail label="Active users / limit" value={`${usersUnavailable ? 'Unavailable' : account.activeUserCount} / ${subscription.maximumUsers ?? 'Not set'}`} />
-          </div> : <EmptyState title="No subscription record">Create or assign a plan from the existing Subscriptions module.</EmptyState>}
-          <button type="button" className="ab-button ab-button--primary" onClick={onManage}>Manage subscription <FiArrowUpRight /></button>
-        </section>
-        <section className="ab-detail-section">
-          <h3>College and administrator</h3>
-          <div className="ab-detail-grid">
-            <Detail label="College email" value={account.email || 'Not available'} />
-            <Detail label="Contact number" value={account.phone || 'Not available'} />
-            <Detail label="Assigned administrator" value={account.admin?.name || 'Not assigned'} />
-            <Detail label="Administrator email" value={account.admin?.email || 'Not available'} />
-          </div>
-        </section>
-        <section className="ab-detail-section">
-          <h3>Subscription history</h3>
-          {account.subscriptionHistory.length ? <div className="ab-history-list">{account.subscriptionHistory.map((item, index) => <article key={item.subscriptionId ?? item.SubscriptionId ?? item.id ?? `${item.planName}-${index}`}>
-            <span className="ab-history-list__dot" aria-hidden="true" /><div><strong>{item.planName}</strong><small>{dateLabel(item.startDate)} – {dateLabel(item.endDate)} · {item.billingCycle || 'Cycle not set'}</small></div><StatusBadge value={item.status} />
-          </article>)}</div> : <p className="ab-muted">No subscription history is available.</p>}
-          <p className="ab-data-note">Renewal events and previous plan changes are not separately recorded by the available API.</p>
-          <div className="ab-explanation-copy"><strong>How usage is calculated</strong><p>Active users are directory accounts marked Active or Profile Pending. Suspended accounts and pending invitations are excluded. Usage is active users divided by the subscription’s maximum user count, capped at 100%. Student and Faculty are role-based counts; separate quotas are not available.</p></div>
-        </section>
-        <UnavailableSection title="Payment history and invoices" text="No payment or invoice ledger is connected. Payment status, tax, balances, transaction references, and downloads cannot be shown." />
-        <UnavailableSection title="Billing audit log" text="No billing audit history API is available for this account." />
-      </div>
-    </aside>
-  </div>
+  useEffect(() => {
+    let current = true
+    getCollegeById(account.id).then(response => {
+      if (!current) return
+      const record = unwrapCollegeRecord(response?.data ?? response)
+      const id = record?.collegeId ?? record?.CollegeId ?? record?.id
+      if (!record || (id != null && String(id) !== String(account.id))) {
+        setFailed(true)
+        return
+      }
+      setProfile(record)
+    }).catch(() => { if (current) setFailed(true) })
+    return () => { current = false }
+  }, [account.id])
+
+  const college = { ...account.source, ...profile }
+  const contact = college.contactDetails || college.contactInfo || college
+  const address = college.addressDetails || college.addressInfo || college
+  const location = [address.addressLine1 || address.address, address.addressLine2, address.city,
+    address.district, address.state, address.pincode || address.pinCode].filter(Boolean).join(', ')
+
+  return createPortal(<ViewDialog title="College details" className="ab-account-dialog"
+    onClose={onClose} showExport={false} maxWidth="860px"
+    footerActions={<button type="button" className="erp-btn erp-btn--primary" onClick={onManage}>
+      Manage subscription <FiArrowUpRight aria-hidden="true" />
+    </button>}>
+    <div className="ab-account-content">
+      <section className="ab-detail-section">
+        <div className="ab-account-heading">
+          <CollegeLogo account={account} size="large" />
+          <div><h3>{college.collegeName || account.name}</h3><span>{college.collegeCode || account.code || 'No college code'}</span></div>
+          <StatusBadge value={subscription?.status || 'No subscription'} />
+        </div>
+        {!profile && <p role="status">{failed ? 'Full profile unavailable. Showing directory details.' : 'Loading college profile...'}</p>}
+        <dl className="ab-detail-grid">
+          <Detail label="College email" value={contact.email || contact.collegeEmail || account.email} />
+          <Detail label="Contact number" value={contact.contactNumber || contact.phoneNumber || contact.phone || contact.mobile || account.phone} />
+          <Detail label="Assigned administrator" value={admin?.name || (usersUnavailable ? 'Unavailable' : 'Not assigned')} />
+          <Detail label="Administrator email" value={admin?.email} />
+          <Detail label="Address" value={location} />
+          <Detail label="Website" value={contact.website || college.website} />
+        </dl>
+      </section>
+      <section className="ab-detail-section">
+        <h3>Subscription and usage</h3>
+        {subscription ? <dl className="ab-detail-grid">
+          <Detail label="Plan" value={subscription.planName} />
+          <Detail label="Billing cycle" value={subscription.billingCycle} />
+          <Detail label="Price" value={money(subscription.price)} />
+          <Detail label="Active users / limit" value={(usersUnavailable ? 'Unavailable' : account.activeUserCount) + ' / ' + (subscription.maximumUsers ?? 'Not set')} />
+          <Detail label="Start date" value={dateLabel(subscription.startDate)} />
+          <Detail label="End date" value={dateLabel(subscription.endDate)} />
+        </dl> : <p>No subscription is linked to this college.</p>}
+      </section>
+      {account.subscriptionHistory.length > 0 && <details className="ab-detail-section ab-account-history">
+        <summary>Subscription history ({account.subscriptionHistory.length})</summary>
+        <div className="ab-history-list">{account.subscriptionHistory.map((item, index) =>
+          <article key={item.subscriptionId ?? item.SubscriptionId ?? item.id ?? index}>
+            <span className="ab-history-list__dot" aria-hidden="true" />
+            <div><strong>{item.planName}</strong><small>{dateLabel(item.startDate)} &ndash; {dateLabel(item.endDate)} &middot; {item.billingCycle || 'Cycle not set'}</small></div>
+            <StatusBadge value={item.status} />
+          </article>)}</div>
+      </details>}
+    </div>
+  </ViewDialog>, document.body)
 }
 
 function Detail({ label, value }) {
-  return <div className="ab-detail"><span>{label}</span><strong>{value}</strong></div>
+  return <div className="ab-detail"><dt>{label}</dt><dd>{value || 'Not available'}</dd></div>
 }
 
-function UnavailableSection({ title, text }) {
-  return <section className="ab-detail-section ab-unavailable-section"><h3>{title}</h3><p><FiAlertCircle aria-hidden="true" />{text}</p></section>
+function ReportSummaryStrip({ accounts, usersUnavailable }) {
+  const activeOrTrial = accounts.filter(a => ['Active', 'Trial'].includes(a.subscription?.status)).length
+  const attention = accounts.filter(a => ['Expired', 'Cancelled'].includes(a.subscription?.status) || (a.daysRemaining != null && a.daysRemaining <= 30)).length
+  const totalUsers = accounts.reduce((sum, a) => sum + (Number(a.activeUserCount) || 0), 0)
+  const totalLimit = accounts.reduce((sum, a) => sum + (Number(a.subscription?.maximumUsers) || 0), 0)
+  const utilization = !usersUnavailable && totalLimit > 0 ? `${Math.round((totalUsers / totalLimit) * 100)}%` : 'Unavailable'
+  return <div className="ab-report-kpis">
+    <article><span>In report scope</span><strong>{accounts.length}</strong><small>Filtered organizations</small></article>
+    <article><span>Active &amp; trial</span><strong>{activeOrTrial}</strong><small>Current plans</small></article>
+    <article><span>Needs attention</span><strong>{attention}</strong><small>Expired, cancelled, or ≤30d</small></article>
+    <article><span>Seat utilization</span><strong>{utilization}</strong><small>{usersUnavailable ? 'Users unavailable' : `${totalUsers} / ${totalLimit} seats`}</small></article>
+  </div>
+}
+
+function PlanBreakdownReport({ accounts, usersUnavailable, loading }) {
+  if (loading) return <div className="ab-empty"><p>Generating plan breakdown…</p></div>
+  if (!accounts.length) return <EmptyState icon={FiSearch} title="No matching organizations">Adjust filters to generate a report.</EmptyState>
+  const groups = new Map()
+  accounts.forEach(account => {
+    const plan = account.subscription?.planName || 'No subscription'
+    const cycle = account.subscription?.billingCycle || '—'
+    const key = `${plan}::${cycle}`
+    const row = groups.get(key) || { key, plan, cycle, total: 0, active: 0, trial: 0, attention: 0, users: 0, limit: 0 }
+    row.total += 1
+    const status = account.subscription?.status
+    if (status === 'Active') row.active += 1
+    else if (status === 'Trial') row.trial += 1
+    else if (status === 'Expired' || status === 'Cancelled') row.attention += 1
+    row.users += Number(account.activeUserCount) || 0
+    row.limit += Number(account.subscription?.maximumUsers) || 0
+    groups.set(key, row)
+  })
+  const rows = [...groups.values()].sort((a, b) => b.total - a.total || a.plan.localeCompare(b.plan))
+  return <div className="ab-table-scroll" role="region" aria-label="Plan breakdown report" tabIndex={0}>
+    <table className="ab-table">
+      <thead><tr><th>Plan</th><th>Billing cycle</th><th>Colleges</th><th>Active</th><th>Trial</th><th>Expired / Cancelled</th><th>Active users</th><th>Seat limit</th><th>Utilization</th></tr></thead>
+      <tbody>{rows.map(row => {
+        const pct = !usersUnavailable && row.limit > 0 ? `${Math.round((row.users / row.limit) * 100)}%` : '—'
+        return <tr key={row.key}>
+          <td><strong>{row.plan}</strong></td>
+          <td>{row.cycle}</td>
+          <td><strong>{row.total}</strong></td>
+          <td>{row.active}</td>
+          <td>{row.trial}</td>
+          <td>{row.attention}</td>
+          <td>{usersUnavailable ? 'Unavailable' : row.users}</td>
+          <td>{row.limit || '—'}</td>
+          <td>{pct}</td>
+        </tr>
+      })}</tbody>
+    </table>
+  </div>
 }
 
 function AccountsTable({ accounts, onOpen, page, setPage, loading, usersUnavailable = false, emptyMessage = 'No college accounts match these filters.' }) {
@@ -361,14 +416,14 @@ function AccountsTable({ accounts, onOpen, page, setPage, loading, usersUnavaila
           <th>College</th><th>Code</th><th>Assigned admin</th><th>Plan</th><th>Renewal</th><th>Status</th><th>Usage</th><th>Actions</th>
         </tr></thead>
         <tbody>{rows.map(account => <tr key={account.id}>
-          <td><button type="button" className="ab-college-cell" onClick={() => onOpen(account)}><CollegeLogo account={account} /><span><strong>{account.name}</strong><small>{account.email || 'College details'}</small></span></button></td>
+          <td><button type="button" className="ab-college-cell" aria-haspopup="dialog" onClick={() => onOpen(account)}><CollegeLogo account={account} /><span><strong>{account.name}</strong><small>{account.email || 'College details'}</small></span></button></td>
           <td>{account.code || '—'}</td>
           <td>{account.admin ? <><strong>{account.admin.name}</strong><small>{account.admin.email || 'Email not available'}</small></> : <span className="ab-muted">Not assigned</span>}</td>
           <td>{account.subscription ? <><strong>{account.subscription.planName || 'Plan not named'}</strong><small>{account.subscription.billingCycle || 'Cycle not set'}</small></> : <span className="ab-muted">No plan</span>}</td>
           <td>{account.subscription ? <><strong>{dateLabel(account.subscription.endDate)}</strong><small className={account.daysRemaining != null && account.daysRemaining <= 7 ? 'ab-days--urgent' : ''}>{daysLabel(account.daysRemaining)}</small></> : <span className="ab-muted">Not set</span>}</td>
           <td><StatusBadge value={account.subscription?.status || 'No subscription'} /></td>
           <td>{usersUnavailable || account.usagePercentage == null ? <span className="ab-muted">{usersUnavailable ? 'Unavailable' : '—'}</span> : <div className="ab-usage-cell"><span>{account.usagePercentage}%</span><i><b style={{ width: `${account.usagePercentage}%` }} /></i><small>{account.activeUserCount} / {account.subscription.maximumUsers}</small></div>}</td>
-          <td><button type="button" className="ab-button ab-button--quiet" onClick={() => onOpen(account)}>View details <FiArrowUpRight /></button></td>
+          <td><button type="button" className="ab-button ab-view-details" aria-haspopup="dialog" aria-label={'View details for ' + account.name} onClick={() => onOpen(account)}><FiEye aria-hidden="true" /> View details</button></td>
         </tr>)}</tbody>
       </table>
       {loading && <div className="ab-table-loading" role="status"><span /> Loading account records…</div>}
@@ -394,6 +449,7 @@ export default function AccountsBilling() {
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [activeTab, setActiveTab] = useState('overview')
+  const [renewalsSeen, setRenewalsSeen] = useState(false)
   const [selectedAccount, setSelectedAccount] = useState(null)
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -458,17 +514,30 @@ export default function AccountsBilling() {
   }
   const openAccount = account => setSelectedAccount(account)
   const goManageSubscription = () => navigate('/subscriptions')
-  const exportReport = () => {
-    const headers = ['College', 'College Code', 'Administrator', 'Admin Email', 'Plan', 'Billing Cycle', 'Subscription Start', 'Expiry', 'Days Remaining', 'Status', 'Active Users', 'User Limit', 'Usage Percentage', 'Payment Status']
-    const rows = visibleAccounts.map(account => [account.name, account.code, account.admin?.name, account.admin?.email, account.subscription?.planName, account.subscription?.billingCycle, account.subscription?.startDate, account.subscription?.endDate, account.daysRemaining, account.subscription?.status || 'No subscription', usersUnavailable ? 'Unavailable' : account.activeUserCount, account.subscription?.maximumUsers, usersUnavailable || account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%`, 'Not tracked'])
-    const csv = [headers, ...rows].map(row => row.map(safeCsv).join(',')).join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `accounts-billing-${new Date().toISOString().slice(0, 10)}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+  const exportReport = async () => {
+    if (!visibleAccounts.length) return
+    const columns = [
+      { label: 'College', spreadsheetWidth: 28, value: account => account.name },
+      { label: 'College Code', spreadsheetWidth: 14, value: account => account.code },
+      { label: 'Administrator', spreadsheetWidth: 22, value: account => account.admin?.name || 'Not assigned' },
+      { label: 'Admin Email', spreadsheetWidth: 28, value: account => account.admin?.email || '' },
+      { label: 'Plan', spreadsheetWidth: 18, value: account => account.subscription?.planName || 'No subscription' },
+      { label: 'Billing Cycle', spreadsheetWidth: 14, value: account => account.subscription?.billingCycle || '' },
+      { label: 'Subscription Start', spreadsheetWidth: 18, value: account => account.subscription?.startDate ? dateLabel(account.subscription.startDate) : '' },
+      { label: 'Expiry', spreadsheetWidth: 18, value: account => account.subscription?.endDate ? dateLabel(account.subscription.endDate) : '' },
+      { label: 'Days Remaining', spreadsheetWidth: 16, value: account => account.subscription ? (account.daysRemaining ?? '') : '' },
+      { label: 'Status', spreadsheetWidth: 16, value: account => account.subscription?.status || 'No subscription' },
+      { label: 'Active Users', spreadsheetWidth: 14, value: account => usersUnavailable ? 'Unavailable' : account.activeUserCount },
+      { label: 'User Limit', spreadsheetWidth: 14, value: account => account.subscription?.maximumUsers ?? '' },
+      { label: 'Usage Percentage', spreadsheetWidth: 18, value: account => usersUnavailable || account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%` },
+      { label: 'Payment Status', spreadsheetWidth: 16, value: () => 'Not tracked' },
+    ]
+    await exportToXlsx({
+      rows: visibleAccounts,
+      columns,
+      filename: `accounts-billing-${new Date().toISOString().slice(0, 10)}`,
+      title: 'Accounts & Billing',
+    })
   }
 
   const showLoading = accessLoading || permitted && loading
@@ -483,7 +552,7 @@ export default function AccountsBilling() {
 
       {permitted && <>
         <nav className="ab-tabs" aria-label="Accounts and billing sections" role="tablist">
-          {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={activeTab === id} className={activeTab === id ? 'is-active' : ''} onClick={() => { setActiveTab(id); setPage(1) }}>{label}{id === 'renewals' && renewalAccounts.length > 0 && <span>{renewalAccounts.length}</span>}</button>)}
+          {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={activeTab === id} className={activeTab === id ? 'is-active' : ''} onClick={() => { setActiveTab(id); setPage(1); if (id === 'renewals') setRenewalsSeen(true) }}>{label}{id === 'renewals' && !renewalsSeen && renewalAccounts.length > 0 && <span>{renewalAccounts.length}</span>}</button>)}
         </nav>
 
         {activeTab === 'overview' && <>
@@ -529,11 +598,12 @@ export default function AccountsBilling() {
         </section>}
 
         {activeTab === 'reports' && <section className="ab-card ab-card--directory">
-          <div className="ab-card__heading"><div><h2>Accounts report</h2><p>Export organization, subscription, expiry, and usage fields available from connected APIs.</p></div></div>
+          <div className="ab-card__heading"><div><h2>Accounts report</h2><p>Plan-wise subscription summary and filtered exports across connected organizations.</p></div><span className="ab-count">{visibleAccounts.length} accounts in scope</span></div>
           <div className="ab-report-controls"><label><span>Revenue period</span><select value={reportPeriod} onChange={event => setReportPeriod(event.target.value)}><option value="month">This month</option><option value="quarter">This quarter</option><option value="year">This year</option></select></label><p><FiAlertCircle />Revenue for {reportPeriod === 'month' ? 'this month' : reportPeriod === 'quarter' ? 'this quarter' : 'this year'} is unavailable because payment records are not connected.</p></div>
+          <ReportSummaryStrip accounts={visibleAccounts} usersUnavailable={usersUnavailable} />
           <TableControls filters={filters} setFilter={setFilter} rows={visibleAccounts} loading={showLoading} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(value => !value)} activeFilterCount={activeDropdownFilterCount(filters)} filterPanelId="ab-report-filter-panel" />
           {filtersOpen && <div className="ab-filter-panel" id="ab-report-filter-panel" role="region" aria-label="College account filters"><FilterPanelHeader activeCount={activeDropdownFilterCount(filters)} onClear={clearFilters} /><FilterBar filters={filters} setFilter={setFilter} accounts={accounts} plans={plans} cycles={cycles} oneLine /></div>}
-          <AccountsTable accounts={visibleAccounts} onOpen={openAccount} page={page} setPage={setPage} loading={showLoading} usersUnavailable={usersUnavailable} />
+          <PlanBreakdownReport accounts={visibleAccounts} usersUnavailable={usersUnavailable} loading={showLoading} />
         </section>}
 
         {activeTab === 'audit' && <section className="ab-card">
@@ -542,7 +612,7 @@ export default function AccountsBilling() {
         </section>}
       </>}
 
-      {selectedAccount && <AccountDetails account={selectedAccount} onClose={() => setSelectedAccount(null)} onManage={goManageSubscription} usersUnavailable={usersUnavailable} />}
+      {selectedAccount && <AccountDetails key={selectedAccount.id} account={selectedAccount} onClose={() => setSelectedAccount(null)} onManage={goManageSubscription} usersUnavailable={usersUnavailable} />}
     </main>
   </DashboardLayout>
 }
@@ -555,7 +625,7 @@ function TableControls({ filters, setFilter, rows, loading, filtersOpen, onToggl
   return <div className="ab-table-toolbar">
     <label className="ab-table-search"><FiSearch aria-hidden="true" /><span className="ab-sr-only">Search accounts</span><input value={filters.search} onChange={event => setFilter('search', event.target.value)} placeholder="Search college, code, admin, or plan" />{filters.search && <button type="button" className="ab-table-search__clear" onClick={() => setFilter('search', '')} aria-label="Clear search"><FiX /></button>}</label>
     <div className="ab-table-toolbar__actions">
-      <ExportMenu rows={rows} columns={ACCOUNT_EXPORT_COLUMNS} title="College Accounts" filename="college-accounts" loading={loading} scope="Current filtered results" />
+      <ExportMenu rows={rows} columns={ACCOUNT_EXPORT_COLUMNS} title="College Accounts" filename="college-accounts" loading={loading} scope="Current filtered results" reportType="Excel" onDownload={rows.length ? exportToXlsx : undefined} includeCsv printLandscape />
       <button type="button" className={`ab-filters-btn ${filtersOpen ? 'is-active' : ''} ${activeFilterCount > 0 ? 'has-active' : ''}`} onClick={onToggleFilters} aria-expanded={filtersOpen} aria-controls={filterPanelId}>
         <FiFilter aria-hidden="true" /><span>Filters</span>{activeFilterCount > 0 && <span className="ab-filter-count">{activeFilterCount}</span>}<FiChevronDown className={`ab-filter-chevron ${filtersOpen ? 'is-rotated' : ''}`} aria-hidden="true" />
       </button>

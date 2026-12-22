@@ -4,6 +4,7 @@ import { FiAlertTriangle, FiArrowRight, FiBell, FiBookOpen, FiCalendar, FiCheckC
 import FacultyPortalLayout from '../../components/FacultyPortalLayout.jsx'
 import { getAuthStorage } from '../../../../auth/auth.js'
 import { announcementsApi } from '../../../../api/apiEndpoints.js'
+import { teachingService } from '../../../../services/portals/teachingService.js'
 import campusHero from '../../../../assets/college-campus-hero.png'
 import FacultyCardSkeleton from '../../components/FacultyCardSkeleton.jsx'
 import FacultyEmptyState from '../../components/FacultyEmptyState.jsx'
@@ -55,6 +56,42 @@ function RecentAnnouncementsPanel() {
         {!row.isRead && <b>New</b>}
       </li>)}
     </ul> : <FacultyEmptyState title="No announcements available" description="Published announcements for teaching faculty will appear here." />}
+  </section>
+}
+
+function LeaveSummaryPanel() {
+  const [data, setData] = useState({ balances: [], requests: [] })
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    teachingService.getLeaveData()
+      .then(result => { if (active) setData({ balances: result.balances || [], requests: result.requests || [] }) })
+      .catch(reason => { if (active) setError(reason.message || 'Leave details could not be loaded.') })
+    return () => { active = false }
+  }, [])
+  const pending = data.requests.filter(row => String(row.status || '').toLowerCase() === 'pending').length
+  const approved = data.requests.filter(row => String(row.status || '').toLowerCase() === 'approved').length
+  const available = data.balances.reduce((total, row) => total + Math.max(0, Number(row.entitlement || 0) - Number(row.used || 0) - Number(row.pending || 0)), 0)
+  const recent = [...data.requests].sort((a, b) => String(b.applied ?? b.appliedOn ?? '').localeCompare(String(a.applied ?? a.appliedOn ?? ''))).slice(0, 3)
+  return <section className="faculty-dashboard-panel faculty-dashboard-leave">
+    <header><div><p className="faculty-dashboard-eyebrow">LEAVE</p><h2>Leave summary</h2></div><Link to="/faculty-portal/leave">View leave details <FiArrowRight aria-hidden="true" /></Link></header>
+    <div className="faculty-dashboard-leave-summary" aria-label="Leave summary">
+      <article><span>Applied</span><strong>{data.requests.length}</strong></article>
+      <article><span>Pending</span><strong>{pending}</strong></article>
+      <article><span>Approved</span><strong>{approved}</strong></article>
+      <article><span>Days available</span><strong>{available}</strong></article>
+    </div>
+    <div className="faculty-dashboard-leave-recent">
+      <h3>Recent requests</h3>
+      {recent.length ? <ul>{recent.map((row, index) => {
+        const status = String(row.status || 'Unknown')
+        return <li key={row.id ?? row.leaveRequestId ?? row.requestId ?? index}>
+          <span><strong>{row.leaveTypeName ?? row.typeName ?? 'Leave'}</strong><small>{String(row.from ?? row.fromDate ?? '').slice(0, 10)} – {String(row.to ?? row.toDate ?? '').slice(0, 10)}</small></span>
+          <b className={`is-${status.toLowerCase()}`}>{status}</b>
+        </li>
+      })}</ul> : <p>No leave requests submitted yet.</p>}
+    </div>
+    {error && <p className="faculty-dashboard-leave-error" role="alert">{error}</p>}
   </section>
 }
 
@@ -132,16 +169,7 @@ function DashboardContent({ snapshot, facultyName }) {
     </div>
 
     <div className="faculty-dashboard-lower">
-      <section className="faculty-dashboard-panel">
-        <header><div><p className="faculty-dashboard-eyebrow">TO DO</p><h2>Pending actions</h2></div></header>
-        {snapshot.pendingActions.length ? <ul>
-          {snapshot.pendingActions.map(action => <li key={action.id}>
-            <span className="faculty-dashboard-alert-icon"><FiAlertTriangle aria-hidden="true" /></span>
-            <span><strong>{action.title}</strong><small>{action.description}</small></span>
-            <Link to={action.actionUrl}>{action.actionLabel}<FiArrowRight aria-hidden="true" /></Link>
-          </li>)}
-        </ul> : <FacultyEmptyState title="All caught up" description="There are no pending teaching actions." />}
-      </section>
+      <LeaveSummaryPanel />
       <RecentAnnouncementsPanel />
     </div>
   </div>

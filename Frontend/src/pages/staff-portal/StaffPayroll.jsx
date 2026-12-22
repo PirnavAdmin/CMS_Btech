@@ -80,11 +80,20 @@ function downloadPayslipPdf(row, collegeName = '') {
     text(x + 10, top - 169, 8, totalLabel.toUpperCase(), { bold: true })
     text(x + width - 110, top - 169, 9, amount(totalValue), { bold: true, color: '0.08 0.35 0.59' })
   }
+  const gross = Number(row.grossSalary) || 0
+  const hra = Number(row.hra) || 0
+  const otherAllowBase = Number(row.otherAllowances) || 0
+  const basic = Number(row.basicSalary) || (hra + otherAllowBase === 0 ? gross : 0)
+  const otherAllow = otherAllowBase + Math.max(0, gross - (basic + hra + otherAllowBase))
+  const totalDed = Number(row.deductions) || 0
+  const pf = Number(row.pf) || 0
+  const pt = Number(row.professionalTax) || 0
+  const otherDed = (Number(row.otherDeductions) || 0) + Math.max(0, totalDed - (pf + pt + (Number(row.otherDeductions) || 0)))
   drawTable(48, 'Earnings', [
-    ['Basic salary', row.basicSalary], ['House rent allowance', row.hra], ['Other allowances', row.otherAllowances],
+    ['Basic salary', basic], ['House rent allowance', hra], ['Other allowances', otherAllow],
   ], 'Gross salary', row.grossSalary)
   drawTable(306, 'Deductions', [
-    ['Provident fund', row.pf], ['Professional tax', row.professionalTax], ['Other deductions', row.otherDeductions],
+    ['Provident fund', pf], ['Professional tax', pt], ['Other deductions', otherDed],
   ], 'Total deductions', row.deductions)
 
   rect(48, 322, 499, 51, '0.91 0.96 0.94')
@@ -149,12 +158,25 @@ function PayslipDetails({ row, onClose, collegeName, collegeLogo }) {
           ['Employee name', row.fullName], ['Employee ID', row.employeeId], ['Designation', row.designation], ['Department', row.department], ['Pay period', formatMonth(row.payrollMonth)],
         ].map(([label, value]) => detail(label, value))}</dl></section>
         <div className="sp-payslip-breakdown">
-          <section><header><span>01</span><h3>Earnings</h3></header><table><tbody>{[
-            moneyRow('Basic salary', row.basicSalary), moneyRow('HRA', row.hra), moneyRow('Other allowances', row.otherAllowances), moneyRow('Gross salary', row.grossSalary, true),
-          ]}</tbody></table></section>
-          <section><header><span>02</span><h3>Deductions</h3></header><table><tbody>{[
-            moneyRow('Provident fund', row.pf), moneyRow('Professional tax', row.professionalTax), moneyRow('Other deductions', row.otherDeductions), moneyRow('Total deductions', row.deductions, true),
-          ]}</tbody></table></section>
+          {(() => {
+            const gross = Number(row.grossSalary) || 0
+            const hra = Number(row.hra) || 0
+            const otherAllowBase = Number(row.otherAllowances) || 0
+            const basic = Number(row.basicSalary) || (hra + otherAllowBase === 0 ? gross : 0)
+            const otherAllow = otherAllowBase + Math.max(0, gross - (basic + hra + otherAllowBase))
+            const totalDed = Number(row.deductions) || 0
+            const pf = Number(row.pf) || 0
+            const pt = Number(row.professionalTax) || 0
+            const otherDed = (Number(row.otherDeductions) || 0) + Math.max(0, totalDed - (pf + pt + (Number(row.otherDeductions) || 0)))
+            return <>
+              <section><header><span>01</span><h3>Earnings</h3></header><table><tbody>{[
+                moneyRow('Basic salary', basic), moneyRow('HRA', hra), moneyRow('Other allowances', otherAllow), moneyRow('Gross salary', row.grossSalary, true),
+              ]}</tbody></table></section>
+              <section><header><span>02</span><h3>Deductions</h3></header><table><tbody>{[
+                moneyRow('Provident fund', pf), moneyRow('Professional tax', pt), moneyRow('Other deductions', otherDed), moneyRow('Total deductions', row.deductions, true),
+              ]}</tbody></table></section>
+            </>
+          })()}
         </div>
         <section className="sp-payslip-net"><div><span>NET PAY</span><small>Take-home pay for this period</small></div><strong>{formatMoney(row.netSalary)}</strong></section>
         <section className="sp-payslip-payment"><h3>Payment information</h3><dl>{[
@@ -274,7 +296,7 @@ export default function StaffPayroll({ employee }) {
       {!loadingYears[selectedYear] && !errorsByYear[selectedYear] && !selectedRows.length && <div className="sp-payroll-state"><FileText size={22} /><strong>No payroll records available</strong><span>No salary records were returned for {selectedYear}. Ask your administrator to confirm the salary record is assigned to your staff account.</span></div>}
       {!loadingYears[selectedYear] && selectedRows.length > 0 && <div className="sp-payroll-table-wrap"><table className="sp-payroll-table"><thead><tr><th>Month and year</th><th>Gross salary</th><th>Total deductions</th><th>Net salary</th><th>Payment status</th><th>Payment date</th><th>Actions</th></tr></thead><tbody>
         {pageRows.map(row => <tr key={row.payrollId ?? row.id}><td><strong>{formatMonth(row.payrollMonth)}</strong></td><td>{formatMoney(row.grossSalary)}</td><td>{formatMoney(row.deductions)}</td><td><strong>{formatMoney(row.netSalary)}</strong></td><td><span className="sp-payroll-status">{display(row.status)}</span></td><td>{formatDate(row.paidAt || row.scheduledPayday)}</td><td><div className="sp-payroll-row-actions"><button type="button" onClick={() => openDetails(row)} disabled={detailLoading} title="View payroll details">View Details</button><button type="button" onClick={() => download(row)} disabled={!row.releaseEligible} title={row.releaseEligible ? 'Download payslip PDF' : 'Payslip available after payment and release'} aria-label={`Download payslip PDF for ${formatMonth(row.payrollMonth)}`}><ArrowDownToLine size={14} /></button></div></td></tr>)}
-      </tbody></table>{visibleRows.length === 0 ? <div className="sp-payroll-filter-empty">No payslips for {monthNames[Number(selectedMonth) - 1]} {selectedYear}.</div> : <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={visibleRows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel="payslips" />}</div>}
+      </tbody></table>{visibleRows.length === 0 ? <div className="sp-payroll-filter-empty">No payslips for {monthNames[Number(selectedMonth) - 1]} {selectedYear}.</div> : <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={visibleRows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel="payslips" showStepButtons={false} />}</div>}
     </section>
 
     {detailLoading && <div className="sp-payroll-toast" role="status"><span className="sp-payroll-spinner" />Loading payslip details…</div>}

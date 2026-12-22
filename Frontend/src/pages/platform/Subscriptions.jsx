@@ -65,7 +65,8 @@ function SubscriptionFields({ form, onChange, creating = false, errors = {} }) {
     <SubscriptionPriceField requiredError={errors.price} value={form.price} onChange={value => onChange({ target: { name: 'price', value } })} />
     <MaximumUsersField requiredError={errors.maximumUsers} value={form.maximumUsers} onChange={value => onChange({ target: { name: 'maximumUsers', value } })} />
     <label><span>Status <b>*</b></span><select name="status" value={form.status} onChange={onChange} required>
-      <option>Active</option><option>Trial</option><option>Suspended</option><option>Cancelled</option>
+      <option>Active</option><option>Trial</option>
+      {!creating && <><option>Suspended</option><option>Cancelled</option></>}
     </select></label>
     <SubscriptionDates errors={errors} form={form} onChange={onChange} creating={creating} />
   </>
@@ -80,6 +81,7 @@ export default function Subscriptions() {
   const canDelete = permitted && canAction('/subscriptions', 'delete')
   const [action, setAction] = useState(null)
   const [editForm, setEditForm] = useState(emptyForm)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [actionError, setActionError] = useState('')
   const [mutating, setMutating] = useState(false)
   const mutation = useRef(false)
@@ -163,6 +165,14 @@ export default function Subscriptions() {
     if (page > totalPages) setPage(totalPages)
   }, [page, totalPages])
 
+  const hasFilters = search !== '' || statusFilter !== 'All statuses' || cycleFilter !== 'All billing cycles'
+  const clearFilters = () => {
+    setSearch('')
+    setStatusFilter('All statuses')
+    setCycleFilter('All billing cycles')
+    setPage(1)
+  }
+
   const updateFilter = (setFilter, value) => {
     setFilter(value)
     setPage(1)
@@ -216,24 +226,28 @@ export default function Subscriptions() {
   }
 
   const openAction = (type, row) => {
-    if (type === 'edit') {
-      setEditForm({
-        organizationId: row.organizationId,
-        planName: row.planName,
-        billingCycle: row.billingCycle,
-        price: row.price,
-        maximumUsers: row.maximumUsers,
-        status: row.status,
-        startDate: row.startDate?.slice(0, 10) ?? '',
-        endDate: row.endDate?.slice(0, 10) ?? '',
-      })
-    }
+    const initial = type === 'edit' ? {
+      organizationId: row.organizationId,
+      planName: row.planName,
+      billingCycle: row.billingCycle,
+      price: row.price,
+      maximumUsers: row.maximumUsers,
+      status: row.status,
+      startDate: row.startDate?.slice(0, 10) ?? '',
+      endDate: row.endDate?.slice(0, 10) ?? '',
+    } : null
+    if (initial) setEditForm(initial)
     setActionError('')
-    setAction({ type, row })
+    setAction({ type, row, initial })
   }
 
   const closeAction = () => {
-    if (!mutation.current) setAction(null)
+    if (mutation.current) return
+    if (action.initial && Object.keys(action.initial).some(key => String(editForm[key]) !== String(action.initial[key]))) {
+      setConfirmDiscard(true)
+      return
+    }
+    setAction(null)
   }
 
   const submitAction = async event => {
@@ -344,6 +358,9 @@ export default function Subscriptions() {
             <label><FiCreditCard /><span className="platform-management__sr-only">Filter by billing cycle</span><select value={cycleFilter} onChange={event => updateFilter(setCycleFilter, event.target.value)}>
               <option>All billing cycles</option><option>Monthly</option><option>Quarterly</option><option>Half-yearly</option><option>Yearly</option>
             </select></label>
+            <button type="button" className="platform-subscriptions__clear" onClick={clearFilters} disabled={!hasFilters}>
+              <FiX aria-hidden="true" /> Clear Filters
+            </button>
             <button type="button" className="platform-subscriptions__refresh" onClick={() => refresh().catch(reason => setError(reason.message || 'Subscriptions could not be refreshed.'))} disabled={refreshing || loading || mutating || saving} aria-label="Refresh subscriptions" title="Refresh subscriptions">
               <FiRefreshCw className={refreshing ? 'is-spinning' : ''} />{refreshing ? 'Refreshing' : 'Refresh'}
             </button>
@@ -373,7 +390,6 @@ export default function Subscriptions() {
               <span className="platform-subscriptions__empty-icon"><FiCreditCard /></span>
               <strong>{subscriptions.length ? 'No subscriptions match these filters' : 'No subscriptions yet'}</strong>
               <p>{subscriptions.length ? 'Clear a filter or try a different search.' : 'Create the first subscription to start tracking plans and renewals.'}</p>
-              {subscriptions.length > 0 && <button type="button" className="platform-subscriptions__clear" onClick={() => { setSearch(''); setStatusFilter('All statuses'); setCycleFilter('All billing cycles'); setPage(1) }}>Clear filters</button>}
               {!subscriptions.length && canCreate && !formOpen && <button type="button" className="platform-subscriptions__clear" onClick={() => setFormOpen(true)}>Create subscription</button>}
             </div>}</div>}
           {!loading && visibleSubscriptions.length > 0 && <div className="erp-table-pagination-wrap">
@@ -406,6 +422,24 @@ export default function Subscriptions() {
               <p>Remove the <strong>{action.row.planName}</strong> subscription for <strong>{action.row.organizationName}</strong> from the directory?</p>}
             {actionError && <p className="platform-management__notice platform-management__notice--error" role="alert">{actionError}</p>}
           </form>
+        </ViewDialog>}
+        {confirmDiscard && <ViewDialog
+          title="Discard changes?"
+          role="alertdialog"
+          descriptionId="subscription-discard-message"
+          maxWidth="440px"
+          showExport={false}
+          closeOnBackdrop={false}
+          onClose={() => setConfirmDiscard(false)}
+          footerContent={<>
+            <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setConfirmDiscard(false)}>Stay</button>
+            <button type="button" className="erp-btn erp-btn--danger" onClick={() => {
+              setConfirmDiscard(false)
+              setAction(null)
+            }}>Discard Changes</button>
+          </>}
+        >
+          <p id="subscription-discard-message">You have unsaved changes. Are you sure you want to discard them?</p>
         </ViewDialog>}
       </>}
     </main>

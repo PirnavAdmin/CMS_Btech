@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
     maxWorkers: 2,
     setupFiles: ['./tests/browser-environment.js'],
     include: [
+      'src/pages/inventory/**/*.vitest.test.{js,jsx}',
+      'src/pages/staff-portal/**/*.vitest.test.{js,jsx}',
       'src/pages/examinations/**/*.vitest.test.{js,jsx}',
       'src/pages/settings/**/*.vitest.test.{js,jsx}',
       'src/pages/fees/**/*.vitest.test.{js,jsx}',

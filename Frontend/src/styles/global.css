@@ -160,7 +160,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 .status-active, .status-badge.active, .status-badge.approved { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 13%, var(--bg-surface)); }
 .status-inactive, .status-badge.inactive, .status-badge.rejected { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, var(--bg-surface)); }
 .status-pending, .status-badge.pending, .status-upcoming { color: var(--color-warning); background: color-mix(in srgb, var(--color-warning) 13%, var(--bg-surface)); }
-.pagination, .cm-pagination, .department-pagination, .section-pagination, .sa-pagination, .sp-pagination { display: flex; min-height: 50px; align-items: center; justify-content: center; gap: 10px; padding: 9px 16px; border-top: 1px solid var(--border-color); background: var(--bg-muted); color: var(--text-muted-global); }
+.pagination, .cm-pagination, .department-pagination, .section-pagination, .sa-pagination, .sp-pagination { display: flex; min-height: 50px; align-items: center; justify-content: flex-end; gap: 10px; padding: 9px 16px; border-top: 1px solid var(--border-color); background: var(--bg-muted); color: var(--text-muted-global); }
 .pagination button, .cm-pagination button, .department-pagination button, .section-pagination button, .sa-pagination button, .sp-pagination button { min-width: 32px; height: 32px; padding: 0 9px; border: 1px solid var(--border-strong-global); border-radius: var(--radius-control); color: var(--color-primary); background: var(--bg-surface); font: inherit; cursor: pointer; }
 .pagination button.active, .cm-pagination button.active, .department-pagination button.active, .section-pagination button.active { color: var(--text-on-dark); border-color: var(--color-primary); background: var(--brand-solid); }
 .filter-bar, .filter-panel { border: 1px solid var(--border-color); border-radius: var(--radius-surface); background: var(--bg-muted); }
@@ -1115,4 +1115,20 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 
 :is(label, div):has(> input:is([type="search"], [placeholder^="search" i], [aria-label^="search" i])) > svg {
   flex-shrink: 0;
+}
+
+/* Keep page buttons together at the right edge, including stacked mobile footers. */
+#root :is(
+  .ab-pagination, .platform-demo-pagination, .uem-pagination, .em-pagination,
+  .inv-pagination, .fw-pager, .fc-pager, .sa-pagination, .sassign-pagination,
+  .sat-pagination, .sl-pagination, .tf-pagination, .sp-pagination, .section-pagination,
+  .fa-pagination, .ser-register-pagination, .user-directory__pagination
+) > :is(div, nav):last-child,
+#root :is(.library-pagination__controls, .librarian-faculty-pagination__controls,
+  .acct-pagination__controls, .rbac-pagination-controls, .cm-pagination-controls) {
+  margin-left: auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 8px;
 }

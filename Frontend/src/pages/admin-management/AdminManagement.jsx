@@ -29,7 +29,8 @@ import FilterPanelImports_default from '../../components/FilterPanel'
 import TablePaginationImports_default, { PAGE_SIZE as TablePaginationImports_PAGE_SIZE } from '../../components/TablePagination'
 import StatusConfirmDialogImports_default from '../../components/StatusConfirmDialog'
 import InfoCardImports_default from '../../components/InfoCard'
-import { academicYearApi as apiEndpointsImports_academicYearApi, studentApi as apiEndpointsImports_studentApi, facultyApi as apiEndpointsImports_facultyApi, courseApi as apiEndpointsImports_courseApi, roleApi as apiEndpointsImports_roleApi, userDirectoryApi as apiEndpointsImports_userDirectoryApi, sectionApi as apiEndpointsImports_sectionApi, sectionAssignmentApi as apiEndpointsImports_sectionAssignmentApi } from '../../api/apiEndpoints'
+import { academicYearApi as apiEndpointsImports_academicYearApi, studentApi as apiEndpointsImports_studentApi, studentProfilesApi as apiEndpointsImports_studentProfilesApi, studentAdmissionApi as apiEndpointsImports_studentAdmissionApi, studentParentApi as apiEndpointsImports_studentParentApi, facultyApi as apiEndpointsImports_facultyApi, courseApi as apiEndpointsImports_courseApi, roleApi as apiEndpointsImports_roleApi, userDirectoryApi as apiEndpointsImports_userDirectoryApi, sectionApi as apiEndpointsImports_sectionApi, sectionAssignmentApi as apiEndpointsImports_sectionAssignmentApi } from '../../api/apiEndpoints'
+import { isAllocatedRollNumber as studentCanonicalImports_isAllocatedRollNumber } from '../../utils/studentCanonicalModel'
 import eventBusImports_default, { ERP_EVENTS as eventBusImports_ERP_EVENTS } from '../../services/eventBus'
 import { showDeactivationBlocked as DeactivationBlockedDialogImports_showDeactivationBlocked } from '../../components/DeactivationBlockedDialog'
 import { FiEye, FiEdit2, FiToggleLeft, FiToggleRight, FiPlus, FiCalendar, FiClock, FiSearch, FiX, FiCheck, FiArrowLeft, FiAlertCircle, FiHome, FiFilter, FiTrash2, FiUserPlus, FiLayers, FiBookOpen, FiUser, FiUserCheck, FiShield, FiAward, FiUsers, FiKey, FiSliders, FiChevronLeft, FiChevronRight, FiInfo, FiRotateCcw, FiGrid, FiCheckCircle, FiBookmark, FiLink, FiUnlock, FiCpu, FiMonitor, FiMapPin, FiAlertTriangle, FiSlash, FiDownload, FiZap, FiUploadCloud, FiMail } from 'react-icons/fi'
@@ -2096,7 +2097,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
   const [editLogoFile, setEditLogoFile] = useState(null)
   const [errors, setErrors] = useToastState({}, 'error')
   const [searchTerm, setSearchTerm] = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const statusFilterRef = useRef(null)
   const [collegeDraft, setCollegeDraft] = useState(readNewCollegeDraft)
@@ -2266,11 +2266,9 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
   }
 
   const filteredColleges = colleges.filter((college) =>
-    (!typeFilter || college.type === typeFilter) &&
     (!statusFilter || college.status === statusFilter)
   )
-  const availableCollegeTypes = [...new Set(colleges.map((college) => college.type).filter(Boolean))]
-  const activeCollegeFilters = [typeFilter, statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean)
+  const activeCollegeFilters = [statusFilter === 'active' ? 'Active' : statusFilter === 'inactive' ? 'Inactive' : ''].filter(Boolean)
   const visibleCollegeDraft = collegeDraft
 
   // Calculate pagination details
@@ -2702,13 +2700,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                 filters={<div className="college-config-filter-panel">
                   <div className="college-config-filter-fields">
                     <div className="college-config-filter-field">
-                      <label htmlFor="organization-type-filter">Organization type</label>
-                      <ProjectSelect id="organization-type-filter" aria-label="Organization type" value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setCurrentPage(1) }}>
-                        <option value="">All types</option>
-                        {availableCollegeTypes.map(type => <option key={type}>{type}</option>)}
-                      </ProjectSelect>
-                    </div>
-                    <div className="college-config-filter-field">
                       <label htmlFor="organization-status-filter">Status</label>
                       <ProjectSelect id="organization-status-filter" ref={statusFilterRef} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setCurrentPage(1) }}>
                         <option value="">All</option>
@@ -2720,7 +2711,6 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
                   {activeCollegeFilters.length > 0 && <div className="college-config-filter-footer">
                     <span className="college-config-filter-summary" role="status">Applied: {activeCollegeFilters.join(' · ')}</span>
                     <button type="button" className="filter-disclosure__clear-btn" onClick={() => {
-                      setTypeFilter('')
                       setStatusFilter('')
                       setCurrentPage(1)
                       statusFilterRef.current?.focus()
@@ -2742,8 +2732,8 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
             ) : filteredColleges.length === 0 ? (
               <EmptyStateImports_default
                 className="college-config-empty"
-                title={searchTerm || typeFilter || statusFilter ? 'No matching organizations' : 'No organizations found'}
-                description={searchTerm || typeFilter || statusFilter ? 'Try a different search or adjust the filters.' : isAssignedCollegeAdmin ? 'No assigned or created organizations were found.' : visibleCollegeDraft?.values && canCreateCollege ? 'Resume your draft above to finish adding an organization.' : undefined}
+                title={searchTerm || statusFilter ? 'No matching organizations' : 'No organizations found'}
+                description={searchTerm || statusFilter ? 'Try a different search or adjust the filters.' : isAssignedCollegeAdmin ? 'No assigned or created organizations were found.' : visibleCollegeDraft?.values && canCreateCollege ? 'Resume your draft above to finish adding an organization.' : undefined}
               />
             ) : (
               <>
@@ -5284,6 +5274,7 @@ function RolesAndDesignationsWorkspace() {
   const [studentBranchFilter, setStudentBranchFilter] = useState('')
   const [studentSectionFilter, setStudentSectionFilter] = useState('')
   const [studentYearFilter, setStudentYearFilter] = useState('')
+  const [studentAccessStatusFilter, setStudentAccessStatusFilter] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
@@ -5299,11 +5290,23 @@ function RolesAndDesignationsWorkspace() {
   const [studentAccessList, setStudentAccessList] = useState([])
   const [isLoadingStudents, setIsLoadingStudents] = useState(false)
   const [studentAccessError, setStudentAccessError] = useState('')
+  const [studentActionBusyId, setStudentActionBusyId] = useState(null)
+  const [studentRejectTarget, setStudentRejectTarget] = useState(null)
+  const [studentRejectReason, setStudentRejectReason] = useState('')
+  const [studentRejectError, setStudentRejectError] = useState('')
+  const [studentReconsiderTarget, setStudentReconsiderTarget] = useState(null)
+  const [studentReconsiderNotes, setStudentReconsiderNotes] = useState('')
+  const [studentReconsiderError, setStudentReconsiderError] = useState('')
+  const [studentDetailTarget, setStudentDetailTarget] = useState(null)
+  const [studentDetailData, setStudentDetailData] = useState(null)
+  const [studentDetailLoading, setStudentDetailLoading] = useState(false)
+  const [studentDetailError, setStudentDetailError] = useState('')
   const [governanceBusy, setGovernanceBusy] = useState(false)
   const governanceLock = reactImports_useRef(false), activeGovernanceCollege = reactImports_useRef(permissionCollegeId)
   activeGovernanceCollege.current = permissionCollegeId
   const activeRolesLoadRequest = reactImports_useRef(0)
   const activeStudentAccessRequest = reactImports_useRef(0)
+  const activeStudentDetailRequest = reactImports_useRef(0)
   const [facultyList, setFacultyList] = useCollegeState([])
   const [departments, setDepartments] = useCollegeState([])
   const [isLoadingFaculty, setIsLoadingFaculty] = useState(false)
@@ -5461,7 +5464,13 @@ function RolesAndDesignationsWorkspace() {
     try {
       const rows = await accessGovernance.getStudentAccess(permissionCollegeId)
       if (requestId !== activeStudentAccessRequest.current || String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return
-      setStudentAccessList(Array.isArray(rows) ? rows : [])
+      const nextList = Array.isArray(rows) ? rows : []
+      setStudentAccessList(nextList)
+      setStudentDetailTarget((current) => {
+        if (!current) return current
+        const refreshed = nextList.find((row) => String(row.studentId) === String(current.studentId))
+        return refreshed ? { ...current, ...refreshed } : current
+      })
     } catch (error) {
       if (requestId !== activeStudentAccessRequest.current || String(permissionCollegeId) !== String(activeGovernanceCollege.current)) return
       setStudentAccessError(error?.message || 'Student access records could not be loaded.')
@@ -5482,7 +5491,8 @@ function RolesAndDesignationsWorkspace() {
 
   useEffect(() => {
     if (isSuperAdmin) return undefined
-    const unsubscribe = eventBusImports_default.on(eventBusImports_ERP_EVENTS.STUDENT_UPDATED, () => {
+    const unsubscribe = eventBusImports_default.on(eventBusImports_ERP_EVENTS.STUDENT_UPDATED, (detail) => {
+      if (detail?.source === 'student-access') return
       loadStudentAccess()
     })
     return () => unsubscribe?.()
@@ -5495,14 +5505,17 @@ function RolesAndDesignationsWorkspace() {
   // Reset pagination on tab / search / filter change
   useEffect(() => {
     setCurrentPage(1)
-  }, [activeTab, query, categoryFilter, studentBranchFilter, studentSectionFilter, studentYearFilter, pageSize])
+  }, [activeTab, query, categoryFilter, studentBranchFilter, studentSectionFilter, studentYearFilter, studentAccessStatusFilter, pageSize])
 
-  // Count helper: How many staff members have this role assigned
-  const countStaffWithRole = (roleId) => {
-    if (!roleId) return 0
+  // Count helper: How many active users (staff and students) have this role assigned
+  const countUsersWithRole = (role) => {
+    if (!role) return 0
+    const roleKey = typeof role === 'object' ? String(role.id ?? role.roleId ?? '') : String(role)
+    if (!roleKey) return 0
+    if (roleUserCountMap[roleKey] != null) return roleUserCountMap[roleKey]
     return facultyList.filter((staff) => {
       const assigned = assignments[staff.id]
-      return String(assigned?.roleId) === String(roleId)
+      return String(assigned?.roleId) === roleKey
     }).length
   }
 
@@ -5767,9 +5780,9 @@ function RolesAndDesignationsWorkspace() {
     if (!canDeleteAccess) return
     setRoleDeleteError('')
     if (role.isSystem) return showError('System default roles cannot be deleted.')
-    const assignedStaffCount = countStaffWithRole(role.id)
-    if (assignedStaffCount > 0) {
-      return showError(`Cannot delete role "${role.name}" because it is currently assigned to ${assignedStaffCount} staff member(s). Reassign them first.`)
+    const assignedUserCount = countUsersWithRole(role)
+    if (assignedUserCount > 0) {
+      return showError(`Cannot delete role "${role.name}" because it is currently assigned to ${assignedUserCount} ${assignedUserCount === 1 ? 'user' : 'users'}. Reassign them first.`)
     }
     setDeletingRole(role)
   }
@@ -5782,10 +5795,10 @@ function RolesAndDesignationsWorkspace() {
       return showError('System default roles cannot be deleted.')
     }
 
-    const assignedStaffCount = countStaffWithRole(deletingRole.id)
-    if (assignedStaffCount > 0) {
-      setRoleDeleteError(`Cannot delete "${deletingRole.name}" because ${assignedStaffCount} staff member(s) are actively assigned to it.`)
-      return showError(`Cannot delete "${deletingRole.name}" because it is currently assigned to ${assignedStaffCount} staff member(s).`)
+    const assignedUserCount = countUsersWithRole(deletingRole)
+    if (assignedUserCount > 0) {
+      setRoleDeleteError(`Cannot delete "${deletingRole.name}" because ${assignedUserCount} ${assignedUserCount === 1 ? 'user is' : 'users are'} actively assigned to it.`)
+      return showError(`Cannot delete "${deletingRole.name}" because it is currently assigned to ${assignedUserCount} ${assignedUserCount === 1 ? 'user' : 'users'}.`)
     }
 
     const isNumeric = Number.isInteger(Number(deletingRole.id)) && Number(deletingRole.id) > 0
@@ -5918,6 +5931,10 @@ function RolesAndDesignationsWorkspace() {
     if (!canEditAccess || isSavingPerms || governanceLock.current) return
     setPermsModalError('')
     const isBoolStatus = editingPermissionsRole.status === 'Active' || editingPermissionsRole.status === true || editingPermissionsRole.status === 1
+    // The API accepts only canonical ERP module keys. Portal-only accountant
+    // labels use their supported finance key and must not be sent as custom IDs.
+    const supportedPermissions = Object.fromEntries(Object.entries(editingPermissionsRole.permissions || {})
+      .filter(([key]) => SYSTEM_MODULES.some(module => modulePermissionKey(module) === key)))
     const payload = {
       name: editingPermissionsRole.name,
       roleName: editingPermissionsRole.name,
@@ -5928,7 +5945,7 @@ function RolesAndDesignationsWorkspace() {
       description: editingPermissionsRole.description || '',
       status: isBoolStatus,
       isActive: isBoolStatus,
-      permissions: typeof editingPermissionsRole.permissions === 'object' ? JSON.stringify(editingPermissionsRole.permissions) : editingPermissionsRole.permissions || '{}',
+      permissions: JSON.stringify(supportedPermissions),
     }
     const isExistingNumeric = Number.isInteger(Number(editingPermissionsRole.id)) && Number(editingPermissionsRole.id) > 0
 
@@ -6240,6 +6257,228 @@ function RolesAndDesignationsWorkspace() {
     }
   }
 
+  const loadStudentDetailData = reactImports_useCallback(async (student) => {
+    if (!student?.studentId && !student?.admissionId) return
+    const requestId = ++activeStudentDetailRequest.current
+    setStudentDetailLoading(true)
+    setStudentDetailError('')
+    try {
+      const profilePromise = student?.studentId && typeof apiEndpointsImports_studentProfilesApi?.preview === 'function'
+        ? apiEndpointsImports_studentProfilesApi.preview(student.studentId)
+        : Promise.resolve(null)
+      const admissionPromise = student?.admissionId && typeof apiEndpointsImports_studentAdmissionApi?.getById === 'function'
+        ? apiEndpointsImports_studentAdmissionApi.getById(student.admissionId)
+        : Promise.resolve(null)
+      const parentPromise = student?.studentId && typeof apiEndpointsImports_studentParentApi?.get === 'function'
+        ? apiEndpointsImports_studentParentApi.get(student.studentId)
+        : Promise.resolve(null)
+
+      const [profileRes, admissionRes, parentRes] = await Promise.allSettled([
+        profilePromise,
+        admissionPromise,
+        parentPromise,
+      ])
+
+      if (requestId !== activeStudentDetailRequest.current) return
+
+      const profile = profileRes.status === 'fulfilled' ? profileRes.value : null
+      const admission = admissionRes.status === 'fulfilled' ? admissionRes.value : null
+      const parents = parentRes.status === 'fulfilled' ? parentRes.value : null
+
+      setStudentDetailData({ profile, admission, parents })
+
+      const attemptedPrimary = Boolean(student?.studentId || student?.admissionId)
+      const primaryFailed =
+        attemptedPrimary &&
+        (!student?.studentId || profileRes.status === 'rejected') &&
+        (!student?.admissionId || admissionRes.status === 'rejected')
+
+      if (primaryFailed) {
+        const errMsg =
+          profileRes.reason?.message ||
+          admissionRes.reason?.message ||
+          'Complete student details could not be loaded from Student Profiles or Admissions.'
+        setStudentDetailError(errMsg)
+      }
+    } finally {
+      if (requestId === activeStudentDetailRequest.current) setStudentDetailLoading(false)
+    }
+  }, [])
+
+  const handleOpenStudentDetail = (student) => {
+    if (!student?.studentId && !student?.admissionId) return
+    setStudentDetailTarget(student)
+    setStudentDetailData(null)
+    setStudentDetailError('')
+    loadStudentDetailData(student)
+  }
+
+  const handleCloseStudentDetail = () => {
+    if (studentActionBusyId) return
+    activeStudentDetailRequest.current += 1
+    setStudentDetailTarget(null)
+    setStudentDetailData(null)
+    setStudentDetailError('')
+    setStudentDetailLoading(false)
+  }
+
+  const isActiveStudentRoleAssignment = (student) => {
+    if (!student || student.roleId == null || String(student.roleId).trim() === '') return false
+    const approvalStatus = String(student.accessApprovalStatus || '').trim().toLowerCase()
+    if (approvalStatus === 'rejected' || approvalStatus === 'resubmitted') return false
+    const accountStatus = String(student.accountStatus || '').trim().toLowerCase()
+    if (accountStatus === 'suspended' || accountStatus === 'deactivated' || accountStatus === 'not provisioned') return false
+    return true
+  }
+
+  const formatAssignedUserCount = (count) => {
+    const numericCount = Number(count) || 0
+    return numericCount === 1 ? '1 User' : `${numericCount} Users`
+  }
+
+  const refreshRoleUserCounts = useCallback(async (previousStudent, updatedStudent) => {
+    if (typeof accessGovernance.getRoles === 'function') {
+      try {
+        const latestRoles = await accessGovernance.getRoles(permissionCollegeId)
+        if (Array.isArray(latestRoles)) {
+          const countById = new Map()
+          latestRoles.forEach((r) => {
+            const id = r?.id ?? r?.roleId
+            if (id != null && typeof r.userCount === 'number') {
+              countById.set(String(id), r.userCount)
+            }
+          })
+          setRoles((current) => current.map((role) => {
+            const nextCount = countById.get(String(role.id)) ?? countById.get(String(role.roleId))
+            return nextCount == null ? role : { ...role, userCount: nextCount }
+          }))
+          return
+        }
+      } catch {
+        // Keep existing role state if count refresh fails; student access state is already updated.
+      }
+    }
+
+    const prevActive = isActiveStudentRoleAssignment(previousStudent)
+    const nextActive = isActiveStudentRoleAssignment(updatedStudent)
+    const prevRoleId = prevActive ? String(previousStudent.roleId) : null
+    const nextRoleId = nextActive ? String(updatedStudent.roleId) : null
+    if (prevRoleId === nextRoleId) return
+    setRoles((current) => current.map((role) => {
+      if (typeof role.userCount !== 'number') return role
+      const idMatch = (id) => id != null && (String(role.id) === id || String(role.roleId) === id)
+      let delta = 0
+      if (prevRoleId && idMatch(prevRoleId)) delta -= 1
+      if (nextRoleId && idMatch(nextRoleId)) delta += 1
+      return delta === 0 ? role : { ...role, userCount: Math.max(0, role.userCount + delta) }
+    }))
+  }, [permissionCollegeId])
+
+  const applyUpdatedStudentAccess = (updatedRow, fallbackStudent) => {
+    if (updatedRow && updatedRow.studentId) {
+      setStudentAccessList((prev) => prev.map((row) => (
+        String(row.studentId) === String(updatedRow.studentId) ? { ...row, ...updatedRow } : row
+      )))
+      setStudentDetailTarget((current) => (
+        current && String(current.studentId) === String(updatedRow.studentId)
+          ? { ...current, ...updatedRow }
+          : current
+      ))
+      eventBusImports_default.emit(eventBusImports_ERP_EVENTS.STUDENT_UPDATED, {
+        source: 'student-access',
+        studentId: updatedRow.studentId,
+        admissionId: updatedRow.admissionId ?? fallbackStudent?.admissionId,
+        rollNumber: updatedRow.rollNumber ?? fallbackStudent?.rollNumber,
+      })
+    }
+  }
+
+  const handleApproveStudentAccess = async (student) => {
+    if (!canEditAccess || !student?.studentId || !permissionCollegeId || studentActionBusyId) return
+    setStudentActionBusyId(String(student.studentId))
+    try {
+      const updated = await accessGovernance.approveStudentAccess(student.studentId, permissionCollegeId)
+      applyUpdatedStudentAccess(updated, student)
+      await loadStudentAccess()
+      await refreshRoleUserCounts(student, updated)
+      showSuccess(`Student access approved for ${student.studentName || 'student'}.`)
+    } catch (error) {
+      showError(error?.message || 'Unable to approve student access.')
+    } finally {
+      setStudentActionBusyId(null)
+    }
+  }
+
+  const handleOpenRejectStudentAccess = (student) => {
+    if (!canEditAccess || !student?.studentId) return
+    setStudentRejectTarget(student)
+    setStudentRejectReason(student.accessRejectionReason || '')
+    setStudentRejectError('')
+  }
+
+  const handleConfirmRejectStudentAccess = async (e) => {
+    e.preventDefault()
+    if (!canEditAccess || !studentRejectTarget?.studentId || !permissionCollegeId || studentActionBusyId) return
+    const reason = String(studentRejectReason || '').trim()
+    if (!reason) {
+      setStudentRejectError('Rejection reason is required.')
+      return
+    }
+    if (reason.length > 500) {
+      setStudentRejectError('Rejection reason must be 500 characters or fewer.')
+      return
+    }
+    setStudentActionBusyId(String(studentRejectTarget.studentId))
+    setStudentRejectError('')
+    try {
+      const target = studentRejectTarget
+      const updated = await accessGovernance.rejectStudentAccess(target.studentId, permissionCollegeId, reason)
+      applyUpdatedStudentAccess(updated, target)
+      await loadStudentAccess()
+      await refreshRoleUserCounts(target, updated)
+      showSuccess(`Student access rejected for ${target.studentName || 'student'}.`)
+      setStudentRejectTarget(null)
+      setStudentRejectReason('')
+    } catch (error) {
+      setStudentRejectError(error?.message || 'Unable to reject student access.')
+    } finally {
+      setStudentActionBusyId(null)
+    }
+  }
+
+  const handleOpenReconsiderStudentAccess = (student) => {
+    if (!canEditAccess || !student?.studentId) return
+    setStudentReconsiderTarget(student)
+    setStudentReconsiderNotes('')
+    setStudentReconsiderError('')
+  }
+
+  const handleConfirmReconsiderStudentAccess = async (e) => {
+    e.preventDefault()
+    if (!canEditAccess || !studentReconsiderTarget?.studentId || !permissionCollegeId || studentActionBusyId) return
+    const notes = String(studentReconsiderNotes || '').trim()
+    if (notes.length > 500) {
+      setStudentReconsiderError('Reconsideration notes must be 500 characters or fewer.')
+      return
+    }
+    setStudentActionBusyId(String(studentReconsiderTarget.studentId))
+    setStudentReconsiderError('')
+    try {
+      const target = studentReconsiderTarget
+      const updated = await accessGovernance.reconsiderStudentAccess(target.studentId, permissionCollegeId, notes)
+      applyUpdatedStudentAccess(updated, target)
+      await loadStudentAccess()
+      await refreshRoleUserCounts(target, updated)
+      showSuccess(`Student access reopened for reconsideration (${target.studentName || 'student'}).`)
+      setStudentReconsiderTarget(null)
+      setStudentReconsiderNotes('')
+    } catch (error) {
+      setStudentReconsiderError(error?.message || 'Unable to reconsider student access.')
+    } finally {
+      setStudentActionBusyId(null)
+    }
+  }
+
   // ==========================================
   // FILTERED DATA & PAGINATION
   // ==========================================
@@ -6334,18 +6573,6 @@ function RolesAndDesignationsWorkspace() {
     })
   }, [facultyList, assignments, roles, designations, query, formatStaffEmployeeId])
 
-  const roleStaffCountMap = useMemo(() => {
-    const counts = {}
-    facultyList.forEach((staff) => {
-      const assigned = assignments[staff.id]
-      if (assigned?.roleId) {
-        const key = String(assigned.roleId)
-        counts[key] = (counts[key] || 0) + 1
-      }
-    })
-    return counts
-  }, [facultyList, assignments])
-
   const eligibleStudentAccessList = useMemo(() => {
     const seenStudentIds = new Set()
     const seenAdmissionIds = new Set()
@@ -6363,6 +6590,46 @@ function RolesAndDesignationsWorkspace() {
       return true
     })
   }, [studentAccessList])
+
+  const clientRoleUserCountMap = useMemo(() => {
+    const userSets = {}
+    const addMember = (roleId, memberKey) => {
+      if (!roleId) return
+      const key = String(roleId)
+      if (!userSets[key]) userSets[key] = new Set()
+      userSets[key].add(memberKey)
+    }
+    facultyList.forEach((staff) => {
+      const assigned = assignments[staff.id]
+      if (assigned?.roleId) {
+        const memberKey = staff.userId != null ? `user:${staff.userId}` : `staff:${staff.id}`
+        addMember(assigned.roleId, memberKey)
+      }
+    })
+    eligibleStudentAccessList.forEach((student) => {
+      if (isActiveStudentRoleAssignment(student)) {
+        const memberKey = student.userId != null ? `user:${student.userId}` : `student:${student.studentId}`
+        addMember(student.roleId, memberKey)
+      }
+    })
+    const counts = {}
+    Object.entries(userSets).forEach(([roleId, members]) => {
+      counts[roleId] = members.size
+    })
+    return counts
+  }, [facultyList, assignments, eligibleStudentAccessList])
+
+  const roleUserCountMap = useMemo(() => {
+    const counts = { ...clientRoleUserCountMap }
+    roles.forEach((role) => {
+      if (typeof role?.userCount === 'number' && Number.isFinite(role.userCount)) {
+        const normalizedCount = Math.max(0, role.userCount)
+        if (role.id != null) counts[String(role.id)] = normalizedCount
+        if (role.roleId != null) counts[String(role.roleId)] = normalizedCount
+      }
+    })
+    return counts
+  }, [roles, clientRoleUserCountMap])
 
   const studentBranchOptions = useMemo(() => (
     [...new Set(eligibleStudentAccessList.map((s) => String(s.branch || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
@@ -6382,6 +6649,7 @@ function RolesAndDesignationsWorkspace() {
       if (studentBranchFilter && String(student.branch || '').trim() !== studentBranchFilter) return false
       if (studentSectionFilter && String(student.section || '').trim() !== studentSectionFilter) return false
       if (studentYearFilter && String(student.academicYear || '').trim() !== studentYearFilter) return false
+      if (studentAccessStatusFilter && String(student.accessApprovalStatus || 'Pending').trim().toLowerCase() !== studentAccessStatusFilter.toLowerCase()) return false
       if (!term) return true
       const haystack = [
         student.studentName,
@@ -6397,10 +6665,12 @@ function RolesAndDesignationsWorkspace() {
         student.email,
         student.approvalStatus,
         student.enrollmentStatus,
+        student.accessApprovalStatus,
+        student.accessRejectionReason,
       ].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(term)
     })
-  }, [eligibleStudentAccessList, query, studentBranchFilter, studentSectionFilter, studentYearFilter])
+  }, [eligibleStudentAccessList, query, studentBranchFilter, studentSectionFilter, studentYearFilter, studentAccessStatusFilter])
 
   // Paginated Slices
   const activeDataset = activeTab === 'roles'
@@ -6415,7 +6685,7 @@ function RolesAndDesignationsWorkspace() {
     { label: 'Role Code', value: 'code' },
     { label: 'Category', value: 'category' },
     { label: 'Hierarchy Level', value: 'level' },
-    { label: 'Assigned Staff', value: (row) => roleStaffCountMap[String(row.id)] || roleStaffCountMap[String(row.roleId)] || 0 },
+    { label: 'Assigned Users', value: (row) => roleUserCountMap[String(row.id)] ?? roleUserCountMap[String(row.roleId)] ?? 0 },
     { label: 'Status', value: 'status' },
   ] : activeTab === 'designations' ? [
     { label: 'Designation', value: 'title' },
@@ -6435,6 +6705,9 @@ function RolesAndDesignationsWorkspace() {
     { label: 'Email', value: row => row.email || '—' },
     { label: 'Approval Status', value: 'approvalStatus' },
     { label: 'Enrollment Status', value: 'enrollmentStatus' },
+    { label: 'Access Status', value: row => row.accessApprovalStatus || 'Pending' },
+    { label: 'Roll Allocation Status', value: row => row.rollNumber ? 'Allotted' : 'Not Allotted' },
+    { label: 'Rejection Reason', value: row => row.accessRejectionReason || '—' },
   ] : [
     { label: 'Staff Name', value: 'fullName' },
     { label: 'Email', value: 'email' },
@@ -6615,6 +6888,7 @@ function RolesAndDesignationsWorkspace() {
                   setStudentBranchFilter('')
                   setStudentSectionFilter('')
                   setStudentYearFilter('')
+                  setStudentAccessStatusFilter('')
                 }}
               >
                 <FiBookOpen /> Student Access <span className="rbac-tab-count">{eligibleStudentAccessList.length}</span>
@@ -6739,6 +7013,18 @@ function RolesAndDesignationsWorkspace() {
                       <option key={year} value={year}>{year}</option>
                     ))}
                   </ProjectSelect>
+                  <ProjectSelect
+                    className="rbac-filter-select"
+                    value={studentAccessStatusFilter}
+                    onChange={(e) => setStudentAccessStatusFilter(e.target.value)}
+                    aria-label="Filter students by access status"
+                  >
+                    <option value="">All Access Statuses</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Rejected">Rejected</option>
+                    <option value="Resubmitted">Resubmitted</option>
+                  </ProjectSelect>
                 </>
               )}
             </div>
@@ -6765,7 +7051,7 @@ function RolesAndDesignationsWorkspace() {
                     <th className="rbac-col-center">Role Code</th>
                     <th className="rbac-col-center">Category</th>
                     <th className="rbac-col-left">Hierarchy Level</th>
-                    <th className="rbac-col-center">Assigned Staff</th>
+                    <th className="rbac-col-center">Assigned Users</th>
                     <th className="rbac-col-center">Permission Matrix</th>
                     <th className="rbac-col-center">Status</th>
                     <th className="rbac-col-center">Actions</th>
@@ -6777,7 +7063,7 @@ function RolesAndDesignationsWorkspace() {
                     const activePermCount = countVisiblePermissions(role.permissions, roleEligibleMods)
                     const visual = getRoleVisualConfig(role)
                     const RoleIcon = visual.icon
-                    const assignedStaffCount = roleStaffCountMap[String(role.id)] || roleStaffCountMap[String(role.roleId)] || 0
+                    const assignedUserCount = roleUserCountMap[String(role.id)] ?? roleUserCountMap[String(role.roleId)] ?? 0
                     return (
                       <tr key={role.id}>
                         <td className="rbac-col-left">
@@ -6802,8 +7088,8 @@ function RolesAndDesignationsWorkspace() {
                           <span className="rbac-level-text">{role.level}</span>
                         </td>
                         <td className="rbac-col-center">
-                          <span className={`rbac-assigned-pill ${assignedStaffCount > 0 ? 'is-assigned' : 'is-unassigned'}`}>
-                            {assignedStaffCount > 0 ? `${assignedStaffCount} Staff` : '0 Assigned'}
+                          <span className={`rbac-assigned-pill ${assignedUserCount > 0 ? 'is-assigned' : 'is-unassigned'}`}>
+                            {formatAssignedUserCount(assignedUserCount)}
                           </span>
                         </td>
                         <td className="rbac-col-center">
@@ -7108,8 +7394,8 @@ function RolesAndDesignationsWorkspace() {
                   </button>
                 </div>
               )}
-              <div className="sa-table-wrap rbac-table-wrap" role="region" aria-label="Student access table" tabIndex={0}>
-                <table className="rbac-data-table">
+              <div className="sa-table-wrap rbac-table-wrap rbac-table-wrap--students" role="region" aria-label="Student access table" tabIndex={0}>
+                <table className="rbac-data-table rbac-student-access-table">
                   <thead>
                     <tr>
                       <th className="rbac-col-left">Student Name</th>
@@ -7120,6 +7406,8 @@ function RolesAndDesignationsWorkspace() {
                       <th className="rbac-col-center">Academic Year</th>
                       <th className="rbac-col-left">Student Contact Details</th>
                       <th className="rbac-col-center">Approval / Enrollment Status</th>
+                      <th className="rbac-col-center">Access Status</th>
+                      <th className="rbac-col-center">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -7131,6 +7419,10 @@ function RolesAndDesignationsWorkspace() {
                         .map((part) => part[0])
                         .join('')
                         .toUpperCase() || 'ST'
+                      const accessStatus = String(student.accessApprovalStatus || 'Pending').trim() || 'Pending'
+                      const isRejected = accessStatus.toLowerCase() === 'rejected'
+                      const isAccessApproved = accessStatus.toLowerCase() === 'approved'
+                      const isBusy = studentActionBusyId === String(student.studentId)
                       return (
                         <tr key={student.studentId || student.admissionId}>
                           <td className="rbac-col-left">
@@ -7139,7 +7431,15 @@ function RolesAndDesignationsWorkspace() {
                                 {initials}
                               </div>
                               <div className="rbac-profile-info">
-                                <strong className="rbac-profile-title">{student.studentName || 'Unnamed Student'}</strong>
+                                <button
+                                  type="button"
+                                  className="rbac-student-name-btn rbac-profile-title"
+                                  onClick={() => handleOpenStudentDetail(student)}
+                                  aria-label={`View student details for ${student.studentName || 'student'}`}
+                                  title="Click to inspect complete student profile & access details"
+                                >
+                                  {student.studentName || 'Unnamed Student'}
+                                </button>
                                 {student.registrationNumber ? (
                                   <small className="rbac-profile-subtitle">Reg: {student.registrationNumber}</small>
                                 ) : null}
@@ -7147,8 +7447,8 @@ function RolesAndDesignationsWorkspace() {
                             </div>
                           </td>
                           <td className="rbac-col-center">
-                            {student.rollNumber ? (
-                              <span className="rbac-code-badge">{student.rollNumber}</span>
+                            {String(student.rollNumber || '').trim() ? (
+                              <span className="rbac-code-badge">{String(student.rollNumber).trim()}</span>
                             ) : (
                               <span className="rbac-unassigned-tag">Not Allotted</span>
                             )}
@@ -7191,12 +7491,68 @@ function RolesAndDesignationsWorkspace() {
                               <span className="rbac-tag rbac-tag--nonteaching">{student.enrollmentStatus || 'Enrolled'}</span>
                             </div>
                           </td>
+                          <td className="rbac-col-center">
+                            <div className="rbac-student-access-status-cell">
+                              <span className={`rbac-tag ${isAccessApproved ? 'rbac-tag--student' : isRejected ? 'rbac-tag--admin' : 'rbac-tag--academic'}`}>
+                                Access: {accessStatus}
+                              </span>
+                              {isRejected && student.accessRejectionReason ? (
+                                <small className="rbac-profile-subtitle" title={student.accessRejectionReason}>
+                                  {student.accessRejectionReason}
+                                </small>
+                              ) : null}
+                              {!isRejected && student.accessResubmissionNotes ? (
+                                <small className="rbac-profile-subtitle" title={student.accessResubmissionNotes}>
+                                  {student.accessResubmissionNotes}
+                                </small>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="rbac-col-center rbac-action-cell">
+                            <div className="rbac-actions-cell">
+                              {!isAccessApproved && (
+                                <button
+                                  type="button"
+                                  className="rbac-icon-btn is-matrix"
+                                  disabled={!canEditAccess || isBusy}
+                                  onClick={() => handleApproveStudentAccess(student)}
+                                  aria-label={`Approve access for ${student.studentName}`}
+                                  title="Approve Student Access"
+                                >
+                                  <FiCheck aria-hidden="true" />
+                                </button>
+                              )}
+                              {!isRejected ? (
+                                <button
+                                  type="button"
+                                  className="rbac-icon-btn is-delete"
+                                  disabled={!canEditAccess || isBusy}
+                                  onClick={() => handleOpenRejectStudentAccess(student)}
+                                  aria-label={`Reject access for ${student.studentName}`}
+                                  title="Reject Student Access"
+                                >
+                                  <FiX aria-hidden="true" />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="rbac-action-assign-btn"
+                                  disabled={!canEditAccess || isBusy}
+                                  onClick={() => handleOpenReconsiderStudentAccess(student)}
+                                  aria-label={`Reconsider access for ${student.studentName}`}
+                                  title="Resubmit / Reconsider Student Access"
+                                >
+                                  <FiRotateCcw aria-hidden="true" /> Reconsider
+                                </button>
+                              )}
+                            </div>
+                          </td>
                         </tr>
                       )
                     })}
                     {!paginatedData.length && (
                       <tr>
-                        <td colSpan={8} className="rbac-empty-td">
+                        <td colSpan={10} className="rbac-empty-td">
                           <div className="sa-empty rbac-clean-empty">
                             <FiBookOpen />
                             <h3>{isLoadingStudents ? 'Loading Eligible Students...' : 'No Eligible Students Found'}</h3>
@@ -8159,11 +8515,11 @@ function RolesAndDesignationsWorkspace() {
                   Are you sure you want to permanently delete role <strong>"{deletingRole.name}"</strong>? This action will remove the access profile from the system.
                 </p>
 
-                {countStaffWithRole(deletingRole.id) > 0 && (
+                {countUsersWithRole(deletingRole) > 0 && (
                   <div className="rbac-delete-warning-banner">
                     <FiAlertCircle />
                     <span>
-                      Notice: <strong>{countStaffWithRole(deletingRole.id)} staff members</strong> currently have this role assigned. Deletion is blocked until they are reassigned.
+                      Notice: <strong>{countUsersWithRole(deletingRole)} {countUsersWithRole(deletingRole) === 1 ? 'user' : 'users'}</strong> currently {countUsersWithRole(deletingRole) === 1 ? 'has' : 'have'} this role assigned. Deletion is blocked until they are reassigned.
                     </span>
                   </div>
                 )}
@@ -8181,7 +8537,7 @@ function RolesAndDesignationsWorkspace() {
                 <button
                   type="button"
                   className="rbac-btn-delete-confirm"
-                  disabled={isDeletingRole || countStaffWithRole(deletingRole.id) > 0}
+                  disabled={isDeletingRole || countUsersWithRole(deletingRole) > 0}
                   onClick={handleConfirmDeleteRole}
                 >
                   <FiTrash2 /> {isDeletingRole ? 'Deleting on Server…' : 'Confirm & Delete'}
@@ -8263,6 +8619,304 @@ function RolesAndDesignationsWorkspace() {
                   <FiTrash2 /> {governanceBusy ? 'Deleting...' : 'Confirm & Delete'}
                 </button>
               </div>
+            </div>
+          </ViewDialog>
+        )}
+
+        {/* MODAL 6B: STUDENT ACCESS DETAILS */}
+        {studentDetailTarget && (() => {
+          const profile = studentDetailData?.profile || null
+          const admission = studentDetailData?.admission || null
+          const pick = (...vals) => {
+            for (const val of vals) {
+              if (val !== undefined && val !== null && String(val).trim() !== '') return String(val).trim()
+            }
+            return ''
+          }
+
+          const sName = pick(profile?.personal?.fullName, profile?.personalInformation?.fullName, profile?.header?.studentName, admission?.personal?.fullName, studentDetailTarget.studentName, 'Unnamed Student')
+          const admNo = pick(profile?.application?.admissionNumber, profile?.summary?.admissionNumber, admission?.application?.admissionNumber, admission?.admissionNumber, studentDetailTarget.admissionNumber)
+          const regNo = pick(profile?.application?.registrationNumber, profile?.summary?.registrationNumber, admission?.application?.registrationNumber, admission?.registrationNumber, studentDetailTarget.registrationNumber)
+          const rawRoll = pick(
+            profile?.summary?.rollNumber,
+            profile?.academicInformation?.rollNumber,
+            profile?.academic?.rollNumber,
+            profile?.rollNumber,
+            studentDetailTarget.rollNumber,
+            studentCanonicalImports_isAllocatedRollNumber(studentDetailTarget.studentCode, admNo, regNo) ? studentDetailTarget.studentCode : ''
+          )
+          const allocatedRoll = studentCanonicalImports_isAllocatedRollNumber(rawRoll, admNo, regNo) ? rawRoll : ''
+
+          const course = pick(profile?.academic?.course, profile?.academicInformation?.course, admission?.academic?.course, studentDetailTarget.course)
+          const department = pick(profile?.academic?.department, profile?.academicInformation?.department, admission?.academic?.department, studentDetailTarget.department)
+          const branch = pick(profile?.academic?.branch, profile?.academicInformation?.branch, admission?.academic?.branch, studentDetailTarget.branch)
+          const section = pick(profile?.academic?.section, profile?.academicInformation?.section, admission?.academic?.section, studentDetailTarget.section)
+          const academicYear = pick(profile?.academic?.academicYear, profile?.academicInformation?.academicYear, admission?.academic?.academicYear, studentDetailTarget.academicYear)
+          const rawSem = pick(profile?.academic?.semester, profile?.academicInformation?.semester, admission?.academic?.semester, studentDetailTarget.semester)
+          const semesterLabel = rawSem ? (/semester/i.test(rawSem) ? rawSem : `Semester ${rawSem}`) : ''
+          const admissionType = pick(profile?.academic?.admissionType, admission?.academic?.admissionType)
+          const quota = pick(profile?.academic?.quotaOther || profile?.academic?.quota, admission?.academic?.quotaOther || admission?.academic?.quota)
+          const regulation = pick(profile?.academic?.regulation, admission?.academic?.regulation)
+          const batch = pick(profile?.admission?.batch, admission?.admission?.batch)
+          const studentCategory = pick(profile?.academic?.studentCategory, admission?.academic?.studentCategory)
+
+          const accessStatus = String(studentDetailTarget.accessApprovalStatus || 'Pending').trim() || 'Pending'
+          const isAccessApproved = accessStatus.toLowerCase() === 'approved'
+          const isRejected = accessStatus.toLowerCase() === 'rejected'
+          const isBusy = studentActionBusyId === String(studentDetailTarget.studentId)
+          const initials = sName.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || 'ST'
+          const photo = pick(profile?.personal?.photo, profile?.header?.profilePhoto, admission?.personal?.photo)
+          const canShowPhoto = /^(https?:\/\/|\/|data:image\/)/i.test(photo)
+
+          return (
+            <ViewDialog
+              title="Student Details"
+              subtitle="Student Profiles & Admission Details"
+              icon={FiUser}
+              onClose={handleCloseStudentDetail}
+              busy={isBusy}
+              showExport={false}
+              hideFooter
+              maxWidth="780px"
+            >
+              <div className="rbac-modal-window rbac-student-detail-modal" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className="rbac-modal-close"
+                  aria-label="Close student details"
+                  disabled={isBusy}
+                  onClick={handleCloseStudentDetail}
+                >
+                  <FiX />
+                </button>
+
+                <div className="rbac-student-detail-hero">
+                  <div className="rbac-student-detail-avatar">
+                    {canShowPhoto ? <img src={photo} alt={sName} /> : <span>{initials}</span>}
+                  </div>
+                  <div className="rbac-student-detail-hero-info">
+                    <span className="cm-eyebrow">STUDENT ACCESS PROFILE</span>
+                    <h2>{sName}</h2>
+                    <div className="rbac-student-detail-badges">
+                      <span className={`rbac-tag ${isAccessApproved ? 'rbac-tag--student' : isRejected ? 'rbac-tag--admin' : 'rbac-tag--academic'}`}>
+                        Access: {accessStatus}
+                      </span>
+                      <span className="rbac-tag rbac-tag--student">
+                        Admission: {studentDetailTarget.approvalStatus || 'Approved'}
+                      </span>
+                      <span className="rbac-tag rbac-tag--nonteaching">
+                        {studentDetailTarget.enrollmentStatus || 'Enrolled'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {studentDetailLoading && (
+                  <div className="rbac-student-detail-loading" role="status">
+                    <FiClock /> <span>Fetching student details from Student Profiles &amp; Admissions...</span>
+                  </div>
+                )}
+
+                {studentDetailError && (
+                  <div className="rbac-modal-error-banner" role="alert">
+                    <FiAlertCircle />
+                    <span>{studentDetailError}</span>
+                    <button
+                      type="button"
+                      className="sa-secondary rbac-detail-retry-btn"
+                      onClick={() => loadStudentDetailData(studentDetailTarget)}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+
+                <div className="rbac-student-detail-sections">
+                  <section className="rbac-student-detail-section">
+                    <h3>Academic &amp; Enrollment</h3>
+                    <dl className="rbac-student-detail-grid">
+                      <div><dt>Roll Number</dt><dd>{allocatedRoll || 'Not Allotted'}</dd></div>
+                      <div><dt>Admission Number</dt><dd>{admNo || '—'}</dd></div>
+                      <div><dt>Registration Number</dt><dd>{regNo || '—'}</dd></div>
+                      <div><dt>Course</dt><dd>{course || '—'}</dd></div>
+                      <div><dt>Department</dt><dd>{department || '—'}</dd></div>
+                      <div><dt>Branch</dt><dd>{branch || '—'}</dd></div>
+                      <div><dt>Section</dt><dd>{section || 'Not Assigned'}</dd></div>
+                      <div><dt>Academic Year</dt><dd>{academicYear || '—'}</dd></div>
+                      <div><dt>Semester</dt><dd>{semesterLabel || 'Not Assigned'}</dd></div>
+                      {admissionType && <div><dt>Admission Type</dt><dd>{admissionType}</dd></div>}
+                      {quota && <div><dt>Quota</dt><dd>{quota}</dd></div>}
+                      {regulation && <div><dt>Regulation</dt><dd>{regulation}</dd></div>}
+                      {batch && <div><dt>Batch</dt><dd>{batch}</dd></div>}
+                      {studentCategory && <div><dt>Category</dt><dd>{studentCategory}</dd></div>}
+                    </dl>
+                  </section>
+
+                  <section className="rbac-student-detail-section">
+                    <h3>Access Governance</h3>
+                    <dl className="rbac-student-detail-grid">
+                      <div><dt>Current Approval Status</dt><dd>Access: {accessStatus}</dd></div>
+                      <div><dt>Account Status</dt><dd>{studentDetailTarget.accountStatus || '—'}</dd></div>
+                      {studentDetailTarget.accessRejectionReason && (
+                        <div className="wide"><dt>Rejection Reason</dt><dd>{studentDetailTarget.accessRejectionReason}</dd></div>
+                      )}
+                      {studentDetailTarget.accessResubmissionNotes && (
+                        <div className="wide"><dt>Resubmission Notes</dt><dd>{studentDetailTarget.accessResubmissionNotes}</dd></div>
+                      )}
+                    </dl>
+                  </section>
+                </div>
+
+                <footer className="rbac-modal-footer rbac-student-detail-footer">
+                  <button
+                    type="button"
+                    className="sa-secondary"
+                    disabled={isBusy}
+                    onClick={handleCloseStudentDetail}
+                  >
+                    Close
+                  </button>
+                  <div className="rbac-student-detail-actions">
+                    {isRejected && (
+                      <button
+                        type="button"
+                        className="sa-secondary"
+                        disabled={!canEditAccess || isBusy}
+                        onClick={() => handleOpenReconsiderStudentAccess(studentDetailTarget)}
+                      >
+                        <FiRotateCcw /> Reconsider
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="rbac-btn-delete-confirm"
+                      disabled={!canEditAccess || isBusy || isRejected}
+                      onClick={() => handleOpenRejectStudentAccess(studentDetailTarget)}
+                    >
+                      <FiX /> {isRejected ? 'Rejected' : 'Reject'}
+                    </button>
+                    <button
+                      type="button"
+                      className="sa-primary"
+                      disabled={!canEditAccess || isBusy || isAccessApproved}
+                      onClick={() => handleApproveStudentAccess(studentDetailTarget)}
+                    >
+                      <FiCheck /> {isBusy && !isAccessApproved ? 'Approving...' : isAccessApproved ? 'Approved' : 'Approve'}
+                    </button>
+                  </div>
+                </footer>
+              </div>
+            </ViewDialog>
+          )
+        })()}
+
+        {/* MODAL 7: REJECT STUDENT ACCESS */}
+        {studentRejectTarget && (
+          <ViewDialog
+            title="Reject Student Access"
+            onClose={() => { if (!studentActionBusyId) setStudentRejectTarget(null) }}
+            busy={Boolean(studentActionBusyId)}
+            showExport={false}
+            hideFooter
+            maxWidth="560px"
+          >
+            <div className="rbac-modal-window" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="rbac-modal-close" disabled={Boolean(studentActionBusyId)} onClick={() => setStudentRejectTarget(null)}>
+                <FiX />
+              </button>
+              <div className="rbac-modal-header">
+                <span className="cm-eyebrow">STUDENT ACCESS GOVERNANCE</span>
+                <h2>Reject Student Access</h2>
+                <p>
+                  Reject access for <strong>{studentRejectTarget.studentName}</strong> without altering their Admission Approval status.
+                </p>
+              </div>
+              {studentRejectError && (
+                <div className="rbac-modal-error-banner" role="alert">
+                  <FiAlertCircle />
+                  <span>{studentRejectError}</span>
+                </div>
+              )}
+              <form onSubmit={handleConfirmRejectStudentAccess}>
+                <div className="rbac-modal-grid">
+                  <div className="sa-field wide">
+                    <label htmlFor="student-access-reject-reason">Rejection Reason <b>*</b></label>
+                    <textarea
+                      id="student-access-reject-reason"
+                      aria-label="Rejection Reason"
+                      rows={3}
+                      maxLength={500}
+                      value={studentRejectReason}
+                      onChange={(e) => { setStudentRejectError(''); setStudentRejectReason(e.target.value) }}
+                      placeholder="Provide the reason for rejecting student access..."
+                    />
+                  </div>
+                </div>
+                <footer className="rbac-modal-footer">
+                  <button type="button" className="sa-secondary" disabled={Boolean(studentActionBusyId)} onClick={() => setStudentRejectTarget(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="rbac-btn-delete-confirm" disabled={Boolean(studentActionBusyId)}>
+                    <FiX /> {studentActionBusyId ? 'Rejecting...' : 'Confirm Rejection'}
+                  </button>
+                </footer>
+              </form>
+            </div>
+          </ViewDialog>
+        )}
+
+        {/* MODAL 9: RECONSIDER / RESUBMIT STUDENT ACCESS */}
+        {studentReconsiderTarget && (
+          <ViewDialog
+            title="Reconsider Student Access"
+            onClose={() => { if (!studentActionBusyId) setStudentReconsiderTarget(null) }}
+            busy={Boolean(studentActionBusyId)}
+            showExport={false}
+            hideFooter
+            maxWidth="560px"
+          >
+            <div className="rbac-modal-window" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="rbac-modal-close" disabled={Boolean(studentActionBusyId)} onClick={() => setStudentReconsiderTarget(null)}>
+                <FiX />
+              </button>
+              <div className="rbac-modal-header">
+                <span className="cm-eyebrow">STUDENT ACCESS GOVERNANCE</span>
+                <h2>Reopen for Reconsideration</h2>
+                <p>
+                  Reopen <strong>{studentReconsiderTarget.studentName}</strong> for access review and approval.
+                  {studentReconsiderTarget.accessRejectionReason ? ` Previous rejection reason: "${studentReconsiderTarget.accessRejectionReason}"` : ''}
+                </p>
+              </div>
+              {studentReconsiderError && (
+                <div className="rbac-modal-error-banner" role="alert">
+                  <FiAlertCircle />
+                  <span>{studentReconsiderError}</span>
+                </div>
+              )}
+              <form onSubmit={handleConfirmReconsiderStudentAccess}>
+                <div className="rbac-modal-grid">
+                  <div className="sa-field wide">
+                    <label htmlFor="student-access-reconsider-notes">Resubmission / Reconsideration Notes</label>
+                    <textarea
+                      id="student-access-reconsider-notes"
+                      aria-label="Resubmission Notes"
+                      rows={3}
+                      maxLength={500}
+                      value={studentReconsiderNotes}
+                      onChange={(e) => { setStudentReconsiderError(''); setStudentReconsiderNotes(e.target.value) }}
+                      placeholder="Optional clarification or notes for reconsideration..."
+                    />
+                  </div>
+                </div>
+                <footer className="rbac-modal-footer">
+                  <button type="button" className="sa-secondary" disabled={Boolean(studentActionBusyId)} onClick={() => setStudentReconsiderTarget(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="sa-primary" disabled={Boolean(studentActionBusyId)}>
+                    <FiRotateCcw /> {studentActionBusyId ? 'Reopening...' : 'Resubmit for Review'}
+                  </button>
+                </footer>
+              </form>
             </div>
           </ViewDialog>
         )}
