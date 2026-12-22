@@ -189,6 +189,61 @@ public sealed class AccessGovernanceController : ControllerBase
         return Ok(new { success = true, message = "Student access records retrieved successfully.", data });
     }
 
+    [HttpPost("student-access/{studentId:long}/approve")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ApproveStudentAccess(
+        long studentId,
+        [FromQuery] long? collegeId = null,
+        [FromBody] ApproveStudentAccessRequest? request = null)
+    {
+        var denied = await AuthorizeStudentAccessMutationAsync(collegeId);
+        if (denied is not null) return denied;
+        var effectiveCollegeId = ResolveCollegeId(collegeId);
+        var data = await _service.ApproveStudentAccessAsync(studentId, effectiveCollegeId, request?.Remarks, GetUserId());
+        return Ok(new { success = true, message = "Student access approved successfully.", data });
+    }
+
+    [HttpPost("student-access/{studentId:long}/reject")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> RejectStudentAccess(
+        long studentId,
+        [FromQuery] long? collegeId = null,
+        [FromBody] RejectStudentAccessRequest? request = null)
+    {
+        var denied = await AuthorizeStudentAccessMutationAsync(collegeId);
+        if (denied is not null) return denied;
+        var effectiveCollegeId = ResolveCollegeId(collegeId);
+        var data = await _service.RejectStudentAccessAsync(studentId, effectiveCollegeId, request?.Reason ?? string.Empty, GetUserId());
+        return Ok(new { success = true, message = "Student access rejected.", data });
+    }
+
+    [HttpPost("student-access/{studentId:long}/reconsider")]
+    [HttpPost("student-access/{studentId:long}/resubmit")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReconsiderStudentAccess(
+        long studentId,
+        [FromQuery] long? collegeId = null,
+        [FromBody] ReconsiderStudentAccessRequest? request = null)
+    {
+        var denied = await AuthorizeStudentAccessMutationAsync(collegeId);
+        if (denied is not null) return denied;
+        var effectiveCollegeId = ResolveCollegeId(collegeId);
+        var data = await _service.ReconsiderStudentAccessAsync(studentId, effectiveCollegeId, request?.Notes, GetUserId());
+        return Ok(new { success = true, message = "Student access reopened for reconsideration.", data });
+    }
+
+    private async Task<IActionResult?> AuthorizeStudentAccessMutationAsync(long? collegeId)
+    {
+        var actorContext = await GetActorContextAsync();
+        var effectiveCollegeId = ResolveCollegeId(collegeId);
+        var hasRolesEdit = actorContext.Permissions.TryGetValue("roles_permissions", out var rp) && rp.Edit;
+        if (actorContext.IsSuperAdmin)
+            return null;
+        if (actorContext.RoleCodes.Contains("STUDENT") || actorContext.CollegeId != effectiveCollegeId || (!actorContext.IsCollegeAdmin && !hasRolesEdit))
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "You do not have permission to manage student access for this college." });
+        return null;
+    }
+
     [HttpPut("staff-assignments/{employeeProfileId:long}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> SaveStaffAssignment(long employeeProfileId, [FromQuery] long? collegeId, [FromBody] SaveStaffAccessAssignmentRequest request)

@@ -88,7 +88,7 @@ test.each([false, true])('actual Login form reaches the authorized dashboard (pl
   await screen.findByRole('heading', { name: platform ? 'Platform Dashboard' : /Welcome back/ }, { timeout: 5000 })
 }, 20000)
 
-test('login keeps required-field feedback inline and blocks submission for an invalid mobile number', async () => {
+test('login disables submit until mandatory fields are filled and blocks submission for an invalid mobile number', async () => {
   const fetch = installApi()
   mount('/login')
   const submit = screen.getByRole('button', { name: 'Login to Digital Campus' })

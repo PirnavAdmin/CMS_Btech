@@ -5,7 +5,9 @@ public sealed record InventoryVendorRequest(string? Code, string? Name, string? 
 public sealed record InventoryAssetRequest(
     long ItemId, long LocationId, string? AssetTag, string? SerialNumber, DateOnly? WarrantyUntil, string? Condition);
 
-public sealed record InventoryAssignmentRequest(long AssetId, string? AssignedTo, string? ResponsiblePerson, string? Notes);
+public sealed record InventoryAssignmentRequest(
+    long AssetId, string? AssignedTo, string? ResponsiblePerson, string? Notes,
+    long? EmployeeProfileId = null, long? DepartmentId = null, long? LocationId = null);
 public sealed record InventoryAssetReturnRequest(string? Condition, string? Notes);
 public sealed record InventoryMaintenanceRequest(long AssetId, string? Title, string? Description, string? Priority);
 public sealed record InventoryMaintenanceUpdate(string? Status, string? ServiceProvider, string? Condition, decimal? FinalCost, string? Resolution);

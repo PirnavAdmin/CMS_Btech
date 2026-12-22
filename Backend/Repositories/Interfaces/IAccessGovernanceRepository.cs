@@ -28,4 +28,7 @@ public interface IAccessGovernanceRepository
     Task<List<StaffAccessAssignmentDto>> GetStaffAssignmentsAsync(long collegeId, string? search);
     Task<StaffAccessAssignmentDto?> SaveStaffAssignmentAsync(long employeeProfileId, long collegeId, SaveStaffAccessAssignmentRequest request, long? actorUserId);
     Task<List<StudentAccessRecordDto>> GetStudentAccessAsync(long collegeId, string? search = null, long? branchId = null, long? academicYearId = null, long? sectionId = null);
+    Task<StudentAccessRecordDto?> ApproveStudentAccessAsync(long studentId, long collegeId, string? remarks, long? actorUserId);
+    Task<StudentAccessRecordDto?> RejectStudentAccessAsync(long studentId, long collegeId, string reason, long? actorUserId);
+    Task<StudentAccessRecordDto?> ReconsiderStudentAccessAsync(long studentId, long collegeId, string? notes, long? actorUserId);
 }

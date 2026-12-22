@@ -12,7 +12,7 @@ import {
 import college_campus_hero_pngImports_default from '../assets/college-campus-hero.png'
 import useCollegeStateImports_default from '../hooks/useCollegeState'
 import { useEffect as reactImports_useEffect, useState as reactImports_useState, useMemo as reactImports_useMemo, useRef as reactImports_useRef } from 'react'
-import { getUserRole as authImports_getUserRole, signIn as authImports_signIn } from '../auth/auth'
+import { getUserRole as authImports_getUserRole, getUserRoleDisplayName as authImports_getUserRoleDisplayName, signIn as authImports_signIn } from '../auth/auth'
 import { ROLES as rolesImports_ROLES } from '../auth/roles'
 import DashboardLayoutImports_default from '../layouts/DashboardLayout'
 import PlatformDashboard from './platform/PlatformDashboard.jsx'
@@ -1221,7 +1221,7 @@ const resetPassword = authApiImports_resetPassword
 const notifyApiUnavailable = apiFailureNoticeImports_notifyApiUnavailable
 const isValidContact = (value, method) => method === 'email'
   ? /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/.test(value)
-  : /^[6-9]\d{9}$/.test(value)
+  : /^[6-9]\d{9}$/.test(value) && !/^(\d)\1{9}$/.test(value)
 
 function ForgotPassword({ onBack }) {
   const [method, setMethod] = useState('email')
@@ -1403,9 +1403,9 @@ function ForgotPassword({ onBack }) {
     <form className="login-form" onSubmit={requestOtp} noValidate>
       <header><h2>Forgot your password?</h2><p>Choose where you would like to receive your verification code.</p></header>
       <div className="recovery-tabs verification-method-tabs" role="tablist" aria-label="Verification method"><button type="button" role="tab" aria-selected={method === 'email'} className={method === 'email' ? 'active' : ''} onClick={() => switchMethod('email')}>Email</button><button type="button" role="tab" aria-selected={method === 'mobile'} className={method === 'mobile' ? 'active' : ''} onClick={() => switchMethod('mobile')}>Mobile</button></div>
-      <label htmlFor="recovery-contact"><span>{method === 'email' ? 'Email ID' : 'Mobile number'}</span><input id="recovery-contact" type="text" inputMode={method === 'email' ? 'email' : 'numeric'} autoComplete={method === 'email' ? 'email' : 'tel'} maxLength={method === 'mobile' ? 10 : undefined} placeholder={method === 'email' ? 'Enter email ID' : 'Enter mobile number'} value={contact} onBlur={() => setContactTouched(true)} onChange={(event) => { setContact(method === 'mobile' ? event.target.value.replace(/\D/g, '') : event.target.value); setContactTouched(true); setError('') }} aria-invalid={Boolean(activeContactError)} /></label>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <button className="sign-in-button" type="submit" disabled={loading}>{loading ? 'Sending...' : 'Send Verification Code'}</button>
+      <label htmlFor="recovery-contact"><span>{method === 'email' ? 'Email ID' : 'Mobile number'}</span><input id="recovery-contact" type="text" inputMode={method === 'email' ? 'email' : 'numeric'} autoComplete={method === 'email' ? 'email' : 'tel'} maxLength={method === 'mobile' ? 10 : undefined} placeholder={method === 'email' ? 'Enter email ID' : 'Enter mobile number'} value={contact} onBlur={() => setContactTouched(true)} onChange={(event) => { setContact(method === 'mobile' ? event.target.value.replace(/\D/g, '') : event.target.value); setContactTouched(true); setError('') }} aria-invalid={Boolean(activeContactError)} aria-describedby={activeContactError ? 'recovery-contact-error' : undefined} /></label>
+      {activeContactError && <p id="recovery-contact-error" className={error && !contactErrorMsg ? 'form-error' : 'field-error'} role="alert">{activeContactError}</p>}
+      <button className="sign-in-button" type="submit" disabled={loading || !isValidContact(contact.trim(), method)}>{loading ? 'Sending...' : 'Send Verification Code'}</button>
       <button type="button" className="text-button back-to-login" onClick={onBack}><FiArrowLeft aria-hidden="true" /> Back to Sign In</button>
     </form>
   )
@@ -1711,7 +1711,7 @@ function Login() {
             </header>
 
             <label htmlFor="identifier">
-              <span>College Email / Mobile / ID <b className="required-mark" aria-hidden="true">*</b></span>
+              <span>College Email / Mobile / ID <span className="required-asterisk" aria-hidden="true">*</span></span>
               <input
                 id="identifier"
                 aria-required="true"
@@ -1729,7 +1729,7 @@ function Login() {
             {getFieldError('identifier') && <p id="identifier-error" className="field-error" role="alert">{getFieldError('identifier')}</p>}
 
             <label htmlFor="password">
-              <span>Password <b className="required-mark" aria-hidden="true">*</b></span>
+              <span>Password <span className="required-asterisk" aria-hidden="true">*</span></span>
               <span className="password-input">
                 <input
                   id="password"
@@ -1751,17 +1751,17 @@ function Login() {
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   title={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {!showPassword ? (
+                  {showPassword ? (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M2.5 12s3.4-7.5 9.5-7.5S21.5 12 21.5 12 18.1 19.5 12 19.5 2.5 12 2.5 12Z" />
+                      <circle cx="12" cy="12" r="2.7" />
+                    </svg>
+                  ) : (
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m3 3 18 18" />
                       <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
                       <path d="M9.9 4.2A10.9 10.9 0 0 1 12 4c5.1 0 8.5 4.2 9.5 7.1a1.9 1.9 0 0 1 0 1.3 15.5 15.5 0 0 1-2.1 3.7" />
                       <path d="M6.2 6.2A15.3 15.3 0 0 0 2.5 11.1a1.9 1.9 0 0 0 0 1.3C3.5 15.3 6.9 19.5 12 19.5c1.1 0 2.2-.2 3.2-.6" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M2.5 12s3.4-7.5 9.5-7.5S21.5 12 21.5 12 18.1 19.5 12 19.5 2.5 12 2.5 12Z" />
-                      <circle cx="12" cy="12" r="2.7" />
                     </svg>
                   )}
                 </button>
@@ -2053,13 +2053,27 @@ const UnauthorizedScreen = (() => {
 const Link = react_router_domImports_Link
 
 function Unauthorized() {
+  const location = react_router_domImports_useLocation()
+  const denial = location.state?.denial || {}
+  const fromPath = location.state?.from?.pathname || ''
+  const roleName = authImports_getUserRoleDisplayName()
+  const roleMismatch = denial.type === 'role'
+  const permissionLabel = denial.module ? String(denial.module).replace(/[_-]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()) : ''
   return (
     <div className="erp-message-page">
       <section className="erp-message-card">
         <span className="erp-message-code">403</span>
         <p className="erp-eyebrow">Access restricted</p>
         <h1>You cannot open this page</h1>
-        <p>Your current role does not have permission to use this module.</p>
+        <p>{roleMismatch
+          ? `Your signed-in role (${roleName}) is not allowed to open this portal.`
+          : permissionLabel
+            ? `Your signed-in role (${roleName}) needs ${denial.action || 'view'} permission for ${permissionLabel}.`
+            : 'Your current role does not have permission to use this module.'}</p>
+        {fromPath && <p className="erp-message-context">Requested page: <strong>{fromPath}</strong></p>}
+        {(roleMismatch || (denial.type === 'permission' && denial.module)) && <p className="erp-message-context">Ask your portal administrator to {roleMismatch
+          ? `confirm this account has the correct portal role${denial.allowedRoles?.length ? ` (${denial.allowedRoles.join(', ')})` : ''}.`
+          : `enable ${denial.action || 'view'} access for ${permissionLabel}.`}</p>}
         <Link className="erp-primary-link" to="/dashboard">Return to dashboard</Link>
       </section>
     </div>

@@ -2,12 +2,12 @@ import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { RolesAndDesignations } from '../pages/admin-management/AdminManagement'
 import { accessGovernance } from '../services/accessGovernanceService'
-import { roleApi } from '../api/apiEndpoints'
+import { roleApi, studentProfilesApi, studentAdmissionApi, studentParentApi } from '../api/apiEndpoints'
 const fixture=vi.hoisted(()=>({scope:rows=>rows,collegeId:'7',denied:[],access:null}))
 vi.mock('../layouts/DashboardLayout',()=>({default:({children})=>children}))
 vi.mock('../auth/ScreenAccess',()=>({useScreenAccess:()=>({canAction:(_path,action)=>!fixture.denied.includes(action),access:fixture.access})}))
 vi.mock('../context/AcademicContext',()=>({useAcademic:()=>({selectedCollegeId:fixture.collegeId,scopeRecords:fixture.scope})}))
-vi.mock('../api/apiEndpoints',async original=>({...await original(),roleApi:{create:vi.fn(),update:vi.fn(),delete:vi.fn()}}))
+vi.mock('../api/apiEndpoints',async original=>({...await original(),roleApi:{create:vi.fn(),update:vi.fn(),delete:vi.fn()},studentProfilesApi:{preview:vi.fn()},studentAdmissionApi:{getById:vi.fn()},studentParentApi:{get:vi.fn()}}))
 vi.mock('../components/SearchableSelect',()=>({default:props=><select {...props}/>,ProjectSelect:props=><select {...props}/>}))
 vi.mock('../components/ExportMenu',()=>({default:()=>null,PrintDetailsButton:()=>null}))
 vi.mock('../services/academicService',()=>({default:{getDepartments:async()=>[]}}))
@@ -559,6 +559,248 @@ test('student access supports branch, section, academic year, search filters, an
   expect(screen.queryByText('Aarav Sharma')).toBeNull()
 
   delete accessGovernance.getStudentAccess
+})
+
+test('student access displays allocated roll numbers and shows Not Allotted only when roll number is genuinely missing', async () => {
+  accessGovernance.getStudentAccess = vi.fn().mockResolvedValue([
+    {
+      studentId: 301,
+      admissionId: 701,
+      studentName: 'Suresh Yanamala',
+      rollNumber: '26CSE001',
+      admissionNumber: 'ADM2026002',
+      branch: 'CSE',
+      section: 'Section A',
+      academicYear: '2026-27',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Enrolled',
+    },
+    {
+      studentId: 302,
+      admissionId: 702,
+      studentName: 'Poorna Sai',
+      rollNumber: null,
+      studentCode: 'ADM2026088',
+      admissionNumber: 'ADM2026088',
+      branch: 'CSE',
+      section: 'Section A',
+      academicYear: '2026-27',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Enrolled',
+    },
+  ])
+  accessGovernance.bootstrap.mockResolvedValue({ roles: [], designations: [], staffAssignments: [], studentAccess: [] })
+
+  render(<RolesAndDesignations />)
+  fireEvent.click(await screen.findByRole('button', { name: /Student Access/ }))
+
+  const table = await screen.findByRole('table')
+  expect(within(table).getByText('26CSE001')).toBeTruthy()
+  expect(within(table).getByText('Not Allotted')).toBeTruthy()
+
+  delete accessGovernance.getStudentAccess
+})
+
+test('student access supports approve, reject with reason, and reconsider without an Assign Roll No button', async () => {
+  const initialRows = [
+    {
+      studentId: 25,
+      admissionId: 88,
+      studentName: 'Poorna Sai',
+      rollNumber: '26CSE002',
+      studentCode: '26CSE002',
+      admissionNumber: 'ADM2026088',
+      registrationNumber: 'REG-2026-468699',
+      branch: 'CSE',
+      section: 'Section A',
+      academicYear: '2026-27',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Enrolled',
+      accessApprovalStatus: 'Pending',
+    },
+  ]
+
+  let serverRows = initialRows.map(row => ({ ...row }))
+  accessGovernance.getStudentAccess = vi.fn(async () => serverRows.map(row => ({ ...row })))
+  accessGovernance.approveStudentAccess = vi.fn(async () => {
+    serverRows = [{ ...serverRows[0], accessApprovalStatus: 'Approved' }]
+    return serverRows[0]
+  })
+  accessGovernance.rejectStudentAccess = vi.fn(async (_id, _cid, reason) => {
+    serverRows = [{ ...serverRows[0], accessApprovalStatus: 'Rejected', accessRejectionReason: reason }]
+    return serverRows[0]
+  })
+  accessGovernance.reconsiderStudentAccess = vi.fn(async (_id, _cid, notes) => {
+    serverRows = [{ ...serverRows[0], accessApprovalStatus: 'Resubmitted', accessRejectionReason: null, accessResubmissionNotes: notes }]
+    return serverRows[0]
+  })
+  accessGovernance.bootstrap.mockResolvedValue({ roles: [], designations: [], staffAssignments: [], studentAccess: [] })
+
+  render(<RolesAndDesignations />)
+  fireEvent.click(await screen.findByRole('button', { name: /Student Access/ }))
+  const table = await screen.findByRole('table')
+
+  // Roll number allocated in Student Profiles is displayed; no Assign Roll No button exists
+  expect(within(table).getByText('26CSE002')).toBeTruthy()
+  expect(within(table).queryByRole('button', { name: /Assign roll number/i })).toBeNull()
+
+  // 1. Approve student access
+  fireEvent.click(within(table).getByRole('button', { name: 'Approve access for Poorna Sai' }))
+  await waitFor(() => expect(accessGovernance.approveStudentAccess).toHaveBeenCalledWith(25, '7'))
+  expect(within(table).getByText('Access: Approved')).toBeTruthy()
+
+  // 2. Reject captures mandatory reason, and Reconsider reopens rejected access
+  fireEvent.click(within(table).getByRole('button', { name: 'Reject access for Poorna Sai' }))
+  const rejectDialog = await screen.findByRole('dialog')
+  fireEvent.click(within(rejectDialog).getByRole('button', { name: /Confirm Rejection/ }))
+  expect(await within(rejectDialog).findByText('Rejection reason is required.')).toBeTruthy()
+  fireEvent.change(within(rejectDialog).getByLabelText(/Rejection Reason/), { target: { value: 'Incomplete verification' } })
+  fireEvent.click(within(rejectDialog).getByRole('button', { name: /Confirm Rejection/ }))
+  await waitFor(() => expect(accessGovernance.rejectStudentAccess).toHaveBeenCalledWith(25, '7', 'Incomplete verification'))
+  await waitFor(() => expect(within(table).getByText('Access: Rejected')).toBeTruthy())
+  expect(within(table).getByText('Incomplete verification')).toBeTruthy()
+
+  fireEvent.click(within(table).getByRole('button', { name: 'Reconsider access for Poorna Sai' }))
+  const reconsiderDialog = await screen.findByRole('dialog')
+  fireEvent.change(within(reconsiderDialog).getByLabelText(/Resubmission Notes/), { target: { value: 'Re-verified ID proof' } })
+  fireEvent.click(within(reconsiderDialog).getByRole('button', { name: /Resubmit for Review/ }))
+  await waitFor(() => expect(accessGovernance.reconsiderStudentAccess).toHaveBeenCalledWith(25, '7', 'Re-verified ID proof'))
+  await waitFor(() => expect(within(table).getByText('Access: Resubmitted')).toBeTruthy())
+
+  delete accessGovernance.getStudentAccess
+  delete accessGovernance.approveStudentAccess
+  delete accessGovernance.rejectStudentAccess
+  delete accessGovernance.reconsiderStudentAccess
+})
+
+test('student access details modal fetches profile and admission data, renders roll/details, and handles approve and confirmed reject with refresh', async () => {
+  let serverRows = [
+    {
+      studentId: 25,
+      admissionId: 88,
+      studentName: 'Poorna Sai',
+      rollNumber: '26REC0503',
+      studentCode: '26REC0503',
+      admissionNumber: 'ADM2026088',
+      registrationNumber: 'REG-2026-468699',
+      course: 'B.Tech',
+      department: 'Engineering',
+      branch: 'CSE',
+      section: 'Section A',
+      academicYear: '2026-27',
+      semester: 2,
+      mobile: '9876543210',
+      email: 'poorna@example.com',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Enrolled',
+      accessApprovalStatus: 'Pending',
+      accountStatus: 'Active',
+    },
+    {
+      studentId: 99,
+      admissionId: 199,
+      studentName: 'Pending Roll Student',
+      rollNumber: null,
+      studentCode: 'ADM2026199',
+      admissionNumber: 'ADM2026199',
+      registrationNumber: 'REG-2026-999111',
+      branch: 'CSE',
+      academicYear: '2026-27',
+      approvalStatus: 'Approved',
+      enrollmentStatus: 'Enrolled',
+      accessApprovalStatus: 'Pending',
+    },
+  ]
+
+  studentProfilesApi.preview.mockResolvedValue({
+    summary: { rollNumber: '26REC0503', admissionNumber: 'ADM2026088', registrationNumber: 'REG-2026-468699' },
+    personal: { fullName: 'Poorna Sai', gender: 'Male', dob: '2005-04-12', bloodGroup: 'O+', nationality: 'Indian' },
+    contact: { mobile: '9876543210', email: 'poorna@example.com', currentAddress: { line1: '12 Main Rd', city: 'Anantapur', state: 'AP', pincode: '515001' } },
+    academic: { rollNumber: '26REC0503', course: 'B.Tech', department: 'Engineering', branch: 'CSE', section: 'Section A', academicYear: '2026-27', semester: 2 },
+  })
+  studentAdmissionApi.getById.mockResolvedValue({
+    admissionId: 88,
+    application: { admissionNumber: 'ADM2026088', registrationNumber: 'REG-2026-468699' },
+    academic: { admissionType: 'Regular', quota: 'Convener' },
+  })
+  studentParentApi.get.mockResolvedValue({
+    father: { name: 'Rama Rao', mobile: '9876500001' },
+    mother: { name: 'Lakshmi', mobile: '9876500002' },
+  })
+
+  accessGovernance.getStudentAccess = vi.fn(async () => serverRows.map(r => ({ ...r })))
+  accessGovernance.approveStudentAccess = vi.fn(async (id) => {
+    serverRows = serverRows.map(r => r.studentId === id ? { ...r, accessApprovalStatus: 'Approved' } : r)
+    return serverRows.find(r => r.studentId === id)
+  })
+  accessGovernance.rejectStudentAccess = vi.fn(async (id, _cid, reason) => {
+    serverRows = serverRows.map(r => r.studentId === id ? { ...r, accessApprovalStatus: 'Rejected', accessRejectionReason: reason } : r)
+    return serverRows.find(r => r.studentId === id)
+  })
+  accessGovernance.bootstrap.mockResolvedValue({ roles: [], designations: [], staffAssignments: [], studentAccess: [] })
+
+  render(<RolesAndDesignations />)
+  fireEvent.click(await screen.findByRole('button', { name: /Student Access/ }))
+  const table = await screen.findByRole('table')
+
+  fireEvent.click(within(table).getByRole('button', { name: 'View student details for Poorna Sai' }))
+  const detailDialog = await screen.findByRole('dialog', { name: 'Student Details' })
+
+  await waitFor(() => {
+    expect(studentProfilesApi.preview).toHaveBeenCalledWith(25)
+    expect(studentAdmissionApi.getById).toHaveBeenCalledWith(88)
+    expect(studentParentApi.get).toHaveBeenCalledWith(25)
+  })
+  expect(await within(detailDialog).findByText('Academic & Enrollment')).toBeTruthy()
+  expect(within(detailDialog).getByText('Access Governance')).toBeTruthy()
+  expect(within(detailDialog).getByText('26REC0503')).toBeTruthy()
+  expect(within(detailDialog).getByText('ADM2026088')).toBeTruthy()
+  expect(within(detailDialog).getByText('Semester 2')).toBeTruthy()
+  expect(within(detailDialog).getByText('Convener')).toBeTruthy()
+  expect(within(detailDialog).queryByText(/Personal & Contact Information/i)).toBeNull()
+  expect(within(detailDialog).queryByText(/Parent \/ Guardian Details/i)).toBeNull()
+  expect(within(detailDialog).queryByText('12 Main Rd, Anantapur, AP, 515001')).toBeNull()
+  expect(within(detailDialog).queryByText('9876543210')).toBeNull()
+  expect(within(detailDialog).queryByText('poorna@example.com')).toBeNull()
+  expect(within(detailDialog).queryByText('Blood Group')).toBeNull()
+  expect(within(detailDialog).queryByText('Date of Birth')).toBeNull()
+  expect(within(detailDialog).queryByText('Nationality')).toBeNull()
+
+  // Approve from bottom of details modal refreshes list & updates current approval status
+  fireEvent.click(within(detailDialog).getByRole('button', { name: /^Approve$/ }))
+  await waitFor(() => expect(accessGovernance.approveStudentAccess).toHaveBeenCalledWith(25, '7'))
+  await waitFor(() => expect(accessGovernance.getStudentAccess).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(within(detailDialog).getAllByText('Access: Approved').length).toBeGreaterThan(0))
+
+  // Reject from details modal requires confirmation dialog before calling API
+  fireEvent.click(within(detailDialog).getByRole('button', { name: /^Reject$/ }))
+  expect(accessGovernance.rejectStudentAccess).not.toHaveBeenCalled()
+  const rejectDialog = await screen.findByRole('dialog', { name: 'Reject Student Access' })
+  fireEvent.change(within(rejectDialog).getByLabelText(/Rejection Reason/), { target: { value: 'Missing transfer certificate' } })
+  fireEvent.click(within(rejectDialog).getByRole('button', { name: /Confirm Rejection/ }))
+  await waitFor(() => expect(accessGovernance.rejectStudentAccess).toHaveBeenCalledWith(25, '7', 'Missing transfer certificate'))
+  await waitFor(() => expect(accessGovernance.getStudentAccess).toHaveBeenCalledTimes(3))
+  await waitFor(() => expect(within(detailDialog).getAllByText('Access: Rejected').length).toBeGreaterThan(0))
+
+  // Close and verify unallocated student shows Not Allotted without using Admission Number as Roll Number
+  fireEvent.click(within(detailDialog).getByRole('button', { name: /^Close$/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Student Details' })).toBeNull())
+
+  studentProfilesApi.preview.mockResolvedValueOnce({
+    summary: { rollNumber: null, admissionNumber: 'ADM2026199', registrationNumber: 'REG-2026-999111' },
+    academic: { branch: 'CSE', academicYear: '2026-27' },
+  })
+  studentAdmissionApi.getById.mockResolvedValueOnce({ admissionId: 199 })
+  studentParentApi.get.mockResolvedValueOnce(null)
+  fireEvent.click(within(table).getByRole('button', { name: 'View student details for Pending Roll Student' }))
+  const secondDialog = await screen.findByRole('dialog', { name: 'Student Details' })
+  await waitFor(() => expect(studentProfilesApi.preview).toHaveBeenCalledWith(99))
+  expect(within(secondDialog).getByText('Not Allotted')).toBeTruthy()
+  expect(within(secondDialog).getByText('ADM2026199')).toBeTruthy()
+
+  delete accessGovernance.getStudentAccess
+  delete accessGovernance.approveStudentAccess
+  delete accessGovernance.rejectStudentAccess
 })
 
 

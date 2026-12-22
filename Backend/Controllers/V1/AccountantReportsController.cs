@@ -18,6 +18,35 @@ public sealed class AccountantReportsController(ITenantConnectionFactory connect
         [Range(1, 100)] public int PageSize { get; set; } = 25;
     }
 
+    [HttpGet("fee-collection/installment-plans")]
+    public Task<IActionResult> InstallmentPlans(
+        [FromQuery, Range(1, long.MaxValue)] long academicYearId,
+        CancellationToken ct, [FromQuery, Range(0, long.MaxValue)] long afterId = 0,
+        [FromQuery, Range(1, 200)] int limit = 50) =>
+        Screen("fees", "sp_acct_installment_plans", afterId, limit, ct, academicYearId);
+
+    [HttpGet("faculty-payroll/staff-bank-details")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> StaffBankDetails(
+        CancellationToken ct, [FromQuery, Range(0, long.MaxValue)] long afterId = 0,
+        [FromQuery, Range(1, 200)] int limit = 50) =>
+        Screen("faculty_payroll", "sp_acct_staff_bank_details", afterId, limit, ct);
+
+    private async Task<IActionResult> Screen(string module, string procedure, long afterId,
+        int limit, CancellationToken ct, long? year = null)
+    {
+        var college = CollegeDataScope.Resolve(HttpContext, required:true);
+        if (college is not > 0 || !StaffWorkspace.Authorized(HttpContext, module, "view", college.Value))
+            return StatusCode(403, new { success=false, message="Accountant report access is required." });
+
+        var args = new DynamicParameters(new { p_college=college.Value, p_after=afterId, p_limit=limit });
+        if (year.HasValue) args.Add("p_year", year.Value);
+        await using var db = await connections.OpenConnectionAsync(ct);
+        var rows = await db.QueryAsync(new CommandDefinition(procedure, args,
+            commandType:System.Data.CommandType.StoredProcedure, cancellationToken:ct));
+        return Ok(new { success=true, data=rows });
+    }
+
     [HttpGet("fee-finance/request-audit")]
     public Task<IActionResult> Requests([FromQuery] Query query, CancellationToken ct) =>
         Report("fees", query, """

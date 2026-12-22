@@ -200,6 +200,26 @@ internal static class Cases
         await api("GET","faculty-payroll?month=2026-01",200);
         await api("GET",salary+"?month=2026-01",200);
         await api("GET",payroll+"export?month=2026-01",200);
+        const string plans="fee-collection/installment-plans?academicYearId=1", banks="faculty-payroll/staff-bank-details";
+        await api("GET",plans,403,null,119);
+        await api("GET",banks,403,null,119);
+        await api("GET","fee-collection/installment-plans",400);
+        await api("GET",banks+"?limit=201",400);
+        await db.ExecuteAsync("""
+            INSERT INTO payroll_salary_assignments(college_id,faculty_id,bank_account_no)
+            VALUES(118,5,'123456789'),(119,6,'987654321');
+            INSERT INTO student_fees(fee_code,fee_assignment_id,installment_number,amount,due_date,status)
+            VALUES('TEST-INST',1,2,50,CURDATE()+INTERVAL 1 MONTH,'ACTIVE');
+            """);
+        var bankRows=await api("GET",banks,200);
+        if(bankRows.GetArrayLength()!=1 || bankRows[0].GetProperty("maskedAccountNumber").GetString()!="****6789"
+            || bankRows.ToString().Contains("123456789")) throw new Exception("Bank masking or scope failed");
+        var planRows=await api("GET",plans,200);
+        if(planRows.GetArrayLength()!=1 || planRows[0].GetProperty("installments").GetInt32()!=2)
+            throw new Exception("Installment grouping failed");
+        if((await api("GET",plans+"&afterId=1",200)).GetArrayLength()!=0 ||
+           (await api("GET",banks+"?afterId=5",200)).GetArrayLength()!=0)
+            throw new Exception("Screen cursor failed");
         foreach(var (report,total) in reports.Zip(new[]{6,2,5}))
         {
             await api("GET",report,403,null,119);
@@ -218,6 +238,7 @@ internal static class Cases
         }
         await db.ExecuteAsync("INSERT INTO user_module_permissions(user_id,college_id,module_key,can_view,updated_by) VALUES(90,118,'faculty_payroll',0,90)");
         await api("GET",reports[2],403);
+        await api("GET",banks,403);
         await api("GET",reports[0],200);
         if(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM faculty_payroll_audit WHERE actor_user_id=90")!=5 ||
            await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fee_payments p JOIN fee_receipts r ON p.payment_id=r.payment_id WHERE p.created_by=90 AND r.issued_by=90")!=1)

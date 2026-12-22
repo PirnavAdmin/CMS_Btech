@@ -14,6 +14,7 @@ import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { subscriptionsApi, userDirectoryApi } from '../../api/apiEndpoints.js'
 import { fetchCollegeLogo, getCollegeLogoUrl, getCollegeById, getColleges, isBackendCollegeLogo, unwrapCollegeRecord } from '../../auth/collegeApi.js'
 import { collegeLogoValue } from '../../utils/collegeLogo.js'
+import { exportToXlsx } from '../../utils/exportUtils.js'
 import { buildBillingAccounts, filterBillingAccounts, summarizeBillingAccounts } from './accountsBillingData.js'
 import './AccountsBilling.css'
 
@@ -458,17 +459,30 @@ export default function AccountsBilling() {
   }
   const openAccount = account => setSelectedAccount(account)
   const goManageSubscription = () => navigate('/subscriptions')
-  const exportReport = () => {
-    const headers = ['College', 'College Code', 'Administrator', 'Admin Email', 'Plan', 'Billing Cycle', 'Subscription Start', 'Expiry', 'Days Remaining', 'Status', 'Active Users', 'User Limit', 'Usage Percentage', 'Payment Status']
-    const rows = visibleAccounts.map(account => [account.name, account.code, account.admin?.name, account.admin?.email, account.subscription?.planName, account.subscription?.billingCycle, account.subscription?.startDate, account.subscription?.endDate, account.daysRemaining, account.subscription?.status || 'No subscription', usersUnavailable ? 'Unavailable' : account.activeUserCount, account.subscription?.maximumUsers, usersUnavailable || account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%`, 'Not tracked'])
-    const csv = [headers, ...rows].map(row => row.map(safeCsv).join(',')).join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `accounts-billing-${new Date().toISOString().slice(0, 10)}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+  const exportReport = async () => {
+    if (!visibleAccounts.length) return
+    const columns = [
+      { label: 'College', spreadsheetWidth: 28, value: account => account.name },
+      { label: 'College Code', spreadsheetWidth: 14, value: account => account.code },
+      { label: 'Administrator', spreadsheetWidth: 22, value: account => account.admin?.name || 'Not assigned' },
+      { label: 'Admin Email', spreadsheetWidth: 28, value: account => account.admin?.email || '' },
+      { label: 'Plan', spreadsheetWidth: 18, value: account => account.subscription?.planName || 'No subscription' },
+      { label: 'Billing Cycle', spreadsheetWidth: 14, value: account => account.subscription?.billingCycle || '' },
+      { label: 'Subscription Start', spreadsheetWidth: 18, value: account => account.subscription?.startDate ? dateLabel(account.subscription.startDate) : '' },
+      { label: 'Expiry', spreadsheetWidth: 18, value: account => account.subscription?.endDate ? dateLabel(account.subscription.endDate) : '' },
+      { label: 'Days Remaining', spreadsheetWidth: 16, value: account => account.subscription ? (account.daysRemaining ?? '') : '' },
+      { label: 'Status', spreadsheetWidth: 16, value: account => account.subscription?.status || 'No subscription' },
+      { label: 'Active Users', spreadsheetWidth: 14, value: account => usersUnavailable ? 'Unavailable' : account.activeUserCount },
+      { label: 'User Limit', spreadsheetWidth: 14, value: account => account.subscription?.maximumUsers ?? '' },
+      { label: 'Usage Percentage', spreadsheetWidth: 18, value: account => usersUnavailable || account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%` },
+      { label: 'Payment Status', spreadsheetWidth: 16, value: () => 'Not tracked' },
+    ]
+    await exportToXlsx({
+      rows: visibleAccounts,
+      columns,
+      filename: `accounts-billing-${new Date().toISOString().slice(0, 10)}`,
+      title: 'Accounts & Billing',
+    })
   }
 
   const showLoading = accessLoading || permitted && loading
