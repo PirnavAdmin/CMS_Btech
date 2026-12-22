@@ -86,6 +86,21 @@ Check(sql.Contains("LEFT JOIN student_profile_form_data spfd", StringComparison.
     && sql.Contains("LEFT JOIN users u", StringComparison.Ordinal),
     "SQL query retrieves StudentId-scoped roll number sources without changing eligibility joins");
 
+// 3a-roles. Verify Role UserCount SQL enforces active users, college scoping, active students, and excludes rejected/resubmitted student access
+var roleCountSql = AccessGovernanceRepository.BuildRoleSelectSql(
+    "r.deleted_at IS NULL",
+    ";",
+    hasStudentsTable: true,
+    hasStudentAccessApprovalsTable: true);
+Check(roleCountSql.Contains("LEFT JOIN users u ON u.user_id=ur.user_id AND u.status=1 AND u.deleted_at IS NULL", StringComparison.Ordinal),
+    "Role UserCount SQL joins only active non-deleted users");
+Check(roleCountSql.Contains("@collegeId IS NULL OR u.college_id=@collegeId", StringComparison.Ordinal),
+    "Role UserCount SQL enforces college scoping when collegeId is supplied");
+Check(roleCountSql.Contains("s_act.deleted_at IS NULL", StringComparison.Ordinal) && roleCountSql.Contains("s_act.status = 1", StringComparison.Ordinal),
+    "Role UserCount SQL requires active non-deleted student records for linked STUDENT accounts");
+Check(roleCountSql.Contains("IN ('REJECTED', 'RESUBMITTED')", StringComparison.Ordinal),
+    "Role UserCount SQL excludes rejected and resubmitted student access records");
+
 // 3b. Verify StudentRollNumberResolver mapping invariants
 Check(StudentRollNumberResolver.ResolveRollNumber("26CSE001", null, null, null, "ADM2026002", "REG-2026-483277") == "26CSE001",
     "Resolver returns allocated roll number from students.student_code");

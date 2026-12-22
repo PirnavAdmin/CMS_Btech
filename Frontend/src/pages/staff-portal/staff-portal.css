@@ -2370,7 +2370,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   --staff-space-4: 16px;
   --staff-space-5: 20px;
   --staff-space-6: 24px;
-  --sidebar-width: 228px;
+  --sidebar-width: 260px;
   --header-height: 52px;
   --staff-content-gutter: clamp(12px, 1vw, 16px);
   --staff-section-gap: var(--staff-space-2);
@@ -2403,10 +2403,182 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   padding: 8px 8px 5px;
 }
 
+#root .staff-portal-shell .sidebar-section {
+  margin: 0 0 3px;
+}
+
+#root .staff-portal-shell .sidebar-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
+  padding: 7px 8px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.15px;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color .18s ease, background-color .18s ease;
+}
+
+#root .staff-portal-shell .sidebar-section-toggle:hover,
+#root .staff-portal-shell .sidebar-section.is-active > .sidebar-section-toggle {
+  color: var(--text-primary);
+}
+
+#root .staff-portal-shell .sidebar-section.is-active > .sidebar-section-toggle {
+  background: var(--surface-hover, transparent);
+}
+
+#root .staff-portal-shell .sidebar-section-toggle__chevron {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  transition: transform .18s ease;
+}
+
+#root .staff-portal-shell .sidebar-section-toggle__icon {
+  display: none;
+  width: 18px;
+  height: 18px;
+}
+
+#root .staff-portal-shell .sidebar-section-toggle[aria-expanded="true"] .sidebar-section-toggle__chevron {
+  transform: rotate(180deg);
+}
+
+#root .staff-portal-shell .sidebar-section-items {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition: max-height .2s ease, opacity .16s ease, visibility .2s;
+}
+
+#root .staff-portal-shell .sidebar-section-items.is-expanded {
+  max-height: 600px;
+  opacity: 1;
+  visibility: visible;
+}
+
+#root .staff-portal-shell .staff-exam-subgroup {
+  margin-left: 4px;
+  border-left: 1px solid var(--border-soft, rgb(148 163 184 / 22%));
+}
+
+#root .staff-portal-shell .staff-exam-subgroup.is-active {
+  border-left-color: var(--primary, #2f80ed);
+}
+
+#root .staff-portal-shell .staff-exam-subgroup__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px 5px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .7px;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+#root .staff-portal-shell .staff-exam-subgroup__toggle svg {
+  width: 13px;
+  height: 13px;
+  transition: transform .18s ease;
+}
+
+#root .staff-portal-shell .staff-exam-subgroup__toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+#root .staff-portal-shell .staff-exam-subgroup__items {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height .2s ease, opacity .16s ease;
+}
+
+#root .staff-portal-shell .staff-exam-subgroup__items.is-expanded {
+  max-height: 500px;
+  opacity: 1;
+}
+
+#root .staff-portal-shell .staff-exam-subgroup__items .sidebar-link {
+  padding-left: 18px;
+}
+
 #root .staff-portal-shell .sidebar-link {
   min-height: 34px;
   margin-bottom: 1px;
   padding: 6px 8px;
+}
+
+#root .staff-portal-shell .sidebar-link {
+  --staff-sidebar-icon-color: #718096;
+}
+
+:root[data-theme="dark"] #root .staff-portal-shell .sidebar-link {
+  --staff-sidebar-icon-color: #A9B9C9;
+}
+
+#root .staff-portal-shell .sidebar-link > svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: var(--staff-sidebar-icon-color);
+  stroke-width: 1.75;
+  transition: color .18s ease;
+}
+
+#root .staff-portal-shell .sidebar-link__emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  font-size: 15px;
+  line-height: 1;
+  filter: grayscale(35%);
+}
+
+#root .staff-portal-shell .sidebar.is-collapsed .sidebar-link > .sidebar-link__emoji {
+  display: inline-flex;
+}
+
+@media (min-width: 993px) {
+  #root .staff-portal-shell .sidebar.is-collapsed .sidebar-section-toggle {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  #root .staff-portal-shell .sidebar.is-collapsed .sidebar-section-toggle__label,
+  #root .staff-portal-shell .sidebar.is-collapsed .sidebar-section-toggle__chevron {
+    display: none;
+  }
+
+  #root .staff-portal-shell .sidebar.is-collapsed .sidebar-section-toggle__icon {
+    display: block;
+  }
+}
+
+#root .staff-portal-shell .sidebar-link:is(:hover, .active) > svg {
+  color: inherit;
 }
 
 #root .staff-portal-shell .dashboard-header {
@@ -2917,404 +3089,25 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   }
 }
 
-.sp-service-record__fields.sp-service-record__fields--employment {
-  grid-template-columns: minmax(0, 1fr);
+/* Examination Head: make the role-specific dashboard unmistakably distinct. */
+#root .staff-portal-shell .sp-exam-welcome {
+  border-left: 4px solid var(--brand);
+  background:
+    linear-gradient(135deg, var(--surface) 0%, var(--surface) 68%, var(--brand-soft) 100%);
 }
-
-/* Accountant finance sidebar: restrained college blue on a light canvas. */
-#root .staff-portal-shell .sidebar.accountant-sidebar {
-  --sidebar-bg: #ffffff;
-  --cms-sidebar: #ffffff;
-  --cms-text-secondary: #334155;
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  --surface: #ffffff;
-  --surface-soft: #f8fafc;
-  --border: #e2e8f0;
-  --cms-hover: #f1f5f9;
-  color: #334155;
-  background: #ffffff;
-  border-right-color: #e2e8f0;
-  color-scheme: light;
-  backdrop-filter: none;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-brand {
-  min-height: 58px;
-  height: 58px;
-  flex-basis: 58px;
-  gap: 8px;
-  padding: 8px 9px;
-  border-bottom-color: #e2e8f0;
-  background: #ffffff;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-brand__mark {
-  flex: 0 0 38px;
-  width: 38px;
-  height: 38px;
-  overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #ffffff;
-  box-shadow: 0 2px 8px #0f172a0d;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-brand__mark img {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border-radius: inherit;
-  background: #ffffff;
-  object-fit: cover;
-  object-position: 50% 36%;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-brand__copy {
-  display: block;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-brand__copy strong {
-  display: -webkit-box;
-  overflow: hidden;
-  color: #0f172a;
-  font-size: 10px;
-  font-weight: 750;
-  line-height: 1.2;
-  letter-spacing: .01em;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-brand__copy span {
-  margin-top: 3px;
-  color: #64748b;
-  font-size: 8px;
-  line-height: 1.2;
-  letter-spacing: .13em;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-collapse {
-  flex-basis: 24px;
-  width: 24px;
-  height: 26px;
-  margin-left: 0;
-  border-color: #cbd5e1;
-  background: #ffffff;
-  color: #475569;
-  transition: color .16s ease, border-color .16s ease, background-color .16s ease;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-collapse:hover {
-  border-color: #93c5fd;
-  background: #eff6ff;
-  color: #2563eb;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-navigation {
-  display: flex;
-  flex: 1 1 0%;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 2px;
-  min-height: 0;
-  padding: 8px 8px 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 #ffffff;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-navigation::-webkit-scrollbar {
-  width: 6px;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-navigation::-webkit-scrollbar-track {
-  background: #ffffff;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-navigation::-webkit-scrollbar-thumb {
-  border: 1px solid #ffffff;
-  border-radius: 8px;
-  background: #cbd5e1;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-search {
-  border-color: #e2e8f0;
-  background: #f8fafc;
-  color: #64748b;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-search input {
-  color: #334155;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-search input::placeholder {
-  color: #64748b;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-search:focus-within {
-  border-color: #93c5fd;
-  box-shadow: 0 0 0 2px #2563eb1a;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-group-label {
-  color: #64748b;
-  border-bottom-color: #e2e8f0;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-link {
-  flex: 0 0 36px;
-  height: 36px;
-  min-height: 36px;
-  margin: 0;
-  border-left: 3px solid transparent;
-  padding: 6px 8px;
-  gap: 10px;
-  background: transparent;
-  color: #334155;
-  font-size: 11px;
-  white-space: nowrap;
-  transition: background-color .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-link > svg {
-  flex: 0 0 24px;
-  width: 24px;
-  height: 24px;
-  color: #475569;
-  stroke-width: 1.9;
-  transition: color .16s ease, transform .16s ease;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-link:hover {
-  background: #f1f5f9;
-  color: #1e293b;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-link:hover > svg {
-  transform: translateY(-1px);
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-link.active {
-  border-left-color: #2563eb;
-  background: #eaf2ff;
-  color: #1d4ed8;
-  box-shadow: none;
-}
-
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-dashboard > svg { color: #16a34a; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-student-accounts > svg { color: #9333ea; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-expenses > svg { color: #0d9488; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-cashbook > svg { color: #ea580c; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-tax-compliance > svg { color: #9333ea; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-financial-statements > svg { color: #2563eb; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-fee-reports > svg { color: #dc2626; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-attendance-leave > svg { color: #0891b2; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-staff-accounts > svg { color: #2563eb; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-payroll > svg { color: #0d9488; }
-#root .staff-portal-shell .accountant-sidebar .sidebar-link--accountant-staff-claims > svg { color: #ea580c; }
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-user {
-  flex: 0 0 auto;
-  padding: 9px 10px max(11px, env(safe-area-inset-bottom));
-  border-top-color: #e2e8f0;
-  background: #ffffff;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__profile {
-  border-color: #e2e8f0;
-  background: #f8fafc;
-  color: #334155;
-}
-
-#root .staff-portal-shell .accountant-sidebar a.staff-sidebar-user__profile:hover {
-  border-color: #93c5fd;
-  background: #eff6ff;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__avatar {
-  border-color: #bfdbfe;
-  background: #eaf2ff;
-  color: #2563eb;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__details strong {
-  color: #0f172a;
-}
-
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__details small,
-#root .staff-portal-shell .accountant-sidebar .staff-sidebar-user__arrow {
-  color: #64748b;
-}
-
-@media (min-width: 992px) {
-  #root .staff-portal-shell .accountant-sidebar.is-collapsed .sidebar-brand {
-    justify-content: center;
-    gap: 3px;
-    padding-inline: 5px;
-  }
-
-  #root .staff-portal-shell .accountant-sidebar.is-collapsed .sidebar-brand__mark {
-    display: grid;
-    flex-basis: 31px;
-    width: 31px;
-    height: 34px;
-  }
-
-  #root .staff-portal-shell .accountant-sidebar.is-collapsed .sidebar-brand__copy {
-    display: none;
-  }
-
-  #root .staff-portal-shell .accountant-sidebar.is-collapsed .sidebar-collapse {
-    flex-basis: 20px;
-    width: 20px;
-    height: 26px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #root .staff-portal-shell .accountant-sidebar :is(.sidebar-link, .sidebar-collapse, .staff-sidebar-user__profile) {
-    transition-duration: .01ms;
-  }
-}
-
-/* Give the lab workspace navigation a clear start and breathing room. */
-#root .staff-portal-shell.lab-assistant-shell {
-  --sidebar-width: 252px;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: space-evenly;
-  gap: 0;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 11px 9px 4px;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation > .sidebar-link {
-  flex: 0 0 auto;
-  min-height: 42px;
-  margin: 0;
-  padding: 5px 10px;
-  gap: 10px;
-  font-size: 12px;
-  line-height: 1.25;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation .staff-sidebar-image-icon--laboratory-operations {
-  width: 30px;
-  height: 30px;
-  flex-basis: 30px;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation > .lab-operations-link {
+#root .staff-portal-shell .sp-exam-tiles {
   margin-top: 0;
-  border: 1px solid color-mix(in srgb,#14b8a6 26%,var(--border));
-  background: color-mix(in srgb,#14b8a6 6%,var(--sidebar-bg));
 }
-
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation > .lab-operations-link:hover,
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation > .lab-operations-link.active {
-  background: color-mix(in srgb,#14b8a6 16%,var(--sidebar-bg));
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation .reference-nav-icon {
-  width: 26px;
-  height: 26px;
-  flex-basis: 26px;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation .staff-sidebar-image-icon {
-  width: 28px;
-  height: 28px;
-  flex-basis: 28px;
-  object-fit: contain;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__toggle .staff-sidebar-image-icon--inventory {
-  width: 26px;
-  height: 26px;
-  flex-basis: 26px;
-  object-fit: contain;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown {
-  flex: 0 0 auto;
-  margin: 0;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__toggle {
-  box-sizing: border-box;
-  width: calc(100% - 4px);
-  margin-left: 4px;
-  min-height: 42px;
-  padding: 5px 10px;
-  gap: 10px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--cms-text-secondary);
-  font-size: 12px;
-  font-weight: 650;
-  border-radius: 10px;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__toggle:hover {
-  border-color: transparent;
-  background: color-mix(in srgb,#14b8a6 10%,var(--sidebar-bg));
-  color: var(--text-primary);
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__toggle.is-current {
-  border-color: transparent;
-  background: color-mix(in srgb,#14b8a6 19%,var(--sidebar-bg));
-  color: var(--text-primary);
-  box-shadow: inset 3px 0 0 #14b8a6;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links {
-  gap: 3px;
-  margin: 4px 0 4px 10px;
-  padding-left: 8px;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__links .sidebar-link {
-  min-height: 40px;
-  margin-bottom: 0;
-  padding: 5px 9px;
-  gap: 9px;
-  font-size: 12px;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .lab-assistant-navigation > .sidebar-link > span:last-child,
-#root .staff-portal-shell.lab-assistant-shell .lab-sidebar-dropdown__toggle > span {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#root .staff-portal-shell.lab-assistant-shell .staff-sidebar-user--lab {
-  flex: 0 0 auto;
-}
-
-@media (min-width: 992px) {
-  #root .staff-portal-shell.lab-assistant-shell .sidebar.is-collapsed .lab-assistant-navigation {
-    padding-right: 6px;
-    padding-left: 6px;
+@media (max-width: 760px) {
+  #root .staff-portal-shell .sp-exam-welcome {
+    align-items: flex-start;
   }
-
-  #root .staff-portal-shell.lab-assistant-shell .sidebar.is-collapsed .lab-assistant-navigation > .sidebar-link {
-    justify-content: center;
-    padding: 8px 0;
+  #root .staff-portal-shell .sp-exam-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  #root .staff-portal-shell .sp-exam-tiles {
+    grid-template-columns: 1fr;
   }
 }

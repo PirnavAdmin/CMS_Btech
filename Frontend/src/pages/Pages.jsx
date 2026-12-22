@@ -1544,7 +1544,7 @@ function Login() {
   const markTouched = (name) => setTouched(prev => ({ ...prev, [name]: true }))
   const liveErrors = useMemo(() => validateLogin(values), [values])
   const getFieldError = (name) => {
-    if (name === 'password') return loginSubmitted ? liveErrors.password : ''
+    if (name === 'password') return touched.password || loginSubmitted ? liveErrors.password : ''
     return (touched[name] || Boolean(values[name])) ? (liveErrors[name] || errors[name]) : errors[name]
   }
   const [submitError, setSubmitError] = useState('')
@@ -1714,6 +1714,7 @@ function Login() {
               <span>College Email / Mobile / ID <span className="required-asterisk" aria-hidden="true">*</span></span>
               <input
                 id="identifier"
+                aria-required="true"
                 type="text"
                 name="identifier"
                 value={values.identifier}
@@ -1732,6 +1733,7 @@ function Login() {
               <span className="password-input">
                 <input
                   id="password"
+                  aria-required="true"
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   value={values.password}
@@ -1781,7 +1783,7 @@ function Login() {
               </button>
             </div>
 
-            <button className="sign-in-button" type="submit" disabled={isSubmitting || !values.identifier.trim() || !values.password} aria-busy={isSubmitting}>
+            <button className="sign-in-button" type="submit" disabled={isSubmitting || Boolean(liveErrors.identifier || liveErrors.password)} aria-busy={isSubmitting}>
               {isSubmitting ? 'Signing in...' : 'Login to Digital Campus'}
             </button>
             <p className="access-note">© {new Date().getFullYear()} {collegeName}. All rights reserved.</p>

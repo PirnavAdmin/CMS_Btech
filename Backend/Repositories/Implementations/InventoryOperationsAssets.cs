@@ -195,13 +195,20 @@ public sealed partial class InventoryOperationsRepository
             WHERE college_id=@CollegeId AND campus_id=@CampusId AND assignment_id=@Id AND returned_at IS NULL
             """,new {Id=id,Condition=condition,Notes=Text(r.Notes,300,"notes")},tx));
         if(changed!=1 || asset.Status!="ASSIGNED") throw Conflict("The assignment is no longer active.");
-        var assetStatus=AvailableStatus(condition);
+        await Database.ExecuteAsync(Cmd(s,ct,"""
+            UPDATE inventory_return_requests SET status='RETURNED'
+            WHERE assignment_id=@id AND status IN ('PENDING','APPROVED')
+            """,new {id},tx));
+        var pendingRepair=await Database.ExecuteScalarAsync<int>(Cmd(s,ct,"""
+            SELECT COUNT(*) FROM inventory_maintenance_requests WHERE assignment_id=@id AND closed_at IS NULL
+            """,new {id},tx));
+        var assetStatus=pendingRepair>0 ? "MAINTENANCE" : AvailableStatus(condition);
         await PutAssetState(s,ct,assetId,assetStatus,condition,tx);
         return new {assignmentId=id,assetId,status="RETURNED",assetStatus};
     });
 
     public Task<object> Maintenance(InventoryScope s,InventoryOperationsQuery q,CancellationToken ct)=>Read(s,ct,()=>Page(s,ct,q,"""
-        SELECT m.maintenance_id AS maintenanceId,m.asset_id AS assetId,a.asset_tag AS assetTag,m.title,m.description,m.priority,
+        SELECT m.maintenance_id AS maintenanceId,m.assignment_id AS assignmentId,m.asset_id AS assetId,a.asset_tag AS assetTag,m.title,m.description,m.priority,
                m.status,m.service_provider AS serviceProvider,m.final_cost AS finalCost,m.resolution,
                m.reported_at AS reportedAtUtc,m.closed_at AS closedAtUtc
         FROM inventory_maintenance_requests m JOIN inventory_assets a USING(college_id,campus_id,asset_id)
@@ -233,6 +240,7 @@ public sealed partial class InventoryOperationsRepository
             WHERE college_id=@CollegeId AND campus_id=@CampusId AND maintenance_id=@Id
             """,new {Id=id},tx)) ?? throw Missing("maintenance request");
         var asset=await LockAsset(s,ct,assetId,tx);
+        if(asset.Status=="ASSIGNED" && next!="CANCELLED") throw Conflict("Return the asset before starting maintenance.");
         var close=next is "COMPLETED" or "CANCELLED";
         var condition=next=="COMPLETED" ? Condition(r.Condition) : asset.Condition;
         var resolution=close ? Required(r.Resolution,600,"resolution") : Text(r.Resolution,600,"resolution");
@@ -245,7 +253,7 @@ public sealed partial class InventoryOperationsRepository
             WHERE college_id=@CollegeId AND campus_id=@CampusId AND maintenance_id=@Id AND closed_at IS NULL
             """,new {Id=id,Status=next,Provider=Text(r.ServiceProvider,150,"serviceProvider"),FinalCost=finalCost,Resolution=resolution,Close=close},tx));
         if(changed!=1) throw Conflict("The maintenance request is closed or was not changed.");
-        if(close) await PutAssetState(s,ct,assetId,AvailableStatus(condition),condition,tx);
+        if(close && asset.Status!="ASSIGNED") await PutAssetState(s,ct,assetId,AvailableStatus(condition),condition,tx);
         return new {maintenanceId=id,assetId,status=next};
     });
 

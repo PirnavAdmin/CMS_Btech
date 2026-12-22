@@ -13,3 +13,9 @@ test('student access actions invoke approve, reject, reconsider, and roll-number
   await accessGovernance.reconsiderStudentAccess(25,7,'Documents verified')
   expect(call).toHaveBeenLastCalledWith('access-governance/student-access/25/reconsider',{method:'POST',query:{collegeId:7},body:{notes:'Documents verified'}})
 })
+test('getRoles requests access-governance/roles with optional college scope',async()=>{
+  await accessGovernance.getRoles(7)
+  expect(call).toHaveBeenLastCalledWith('access-governance/roles',{query:{collegeId:7}})
+  await accessGovernance.getRoles()
+  expect(call).toHaveBeenLastCalledWith('access-governance/roles',undefined)
+})

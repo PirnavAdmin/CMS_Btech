@@ -764,11 +764,11 @@ public sealed class FacultyPayrollController : ControllerBase
             await using var c = Db(); await c.OpenAsync();
             var id = await c.QuerySingleAsync<long>(
                 @"INSERT INTO payroll_salary_revisions
-                  (college_id, faculty_id, previous_gross, new_gross, previous_net, new_net, effective_from, reason, status, created_by)
+                  (college_id, faculty_id, previous_gross, new_gross, increment_amount, increment_percent, effective_from, reason, status, created_by)
                   VALUES
-                  (@CollegeId, @FacultyId, @PreviousGross, @NewGross, @PreviousGross, @NewGross, @EffectiveFrom, @Reason, 'Pending', @Actor);
+                  (@CollegeId, @FacultyId, @PreviousGross, @NewGross, @Diff, @Pct, @EffectiveFrom, @Reason, 'Pending', @Actor);
                   SELECT LAST_INSERT_ID();",
-                new { CollegeId = college, request.FacultyId, request.PreviousGross, request.NewGross, EffectiveFrom = request.EffectiveFrom.Date, Reason = request.Reason?.Trim() ?? "", Actor = CollegeDataScope.Actor(HttpContext) });
+                new { CollegeId = college, request.FacultyId, request.PreviousGross, request.NewGross, Diff = diff, Pct = pct, EffectiveFrom = request.EffectiveFrom.Date, Reason = request.Reason?.Trim() ?? "", Actor = CollegeDataScope.Actor(HttpContext) });
             return StatusCode(201, new { success = true, message = "Salary revision created.", data = new { revisionId = id } });
         }
         catch (MySqlException ex) { return Error(ex); }
@@ -819,13 +819,13 @@ public sealed class FacultyPayrollController : ControllerBase
             var rows = await c.QueryAsync(
                 @"SELECT b.bonus_id AS bonusId, b.college_id AS collegeId, b.faculty_id AS facultyId,
                          f.faculty_code AS employeeId, f.faculty_name AS fullName, d.department_name AS department,
-                         b.bonus_type AS bonusType, b.amount, b.bonus_month AS payrollMonth,
+                         b.bonus_type AS bonusType, b.amount, b.payroll_month AS payrollMonth,
                          b.reason, b.status, b.approved_at AS approvedAt, b.created_at AS createdAt
                   FROM payroll_bonuses b
                   JOIN faculty f ON f.faculty_id = b.faculty_id
                   JOIN departments d ON d.department_id = f.department_id
                   WHERE b.college_id = @CollegeId AND f.deleted_at IS NULL
-                    AND (@Month IS NULL OR @Month = '' OR b.bonus_month = @Month)
+                    AND (@Month IS NULL OR @Month = '' OR b.payroll_month = @Month)
                   ORDER BY b.bonus_id DESC",
                 new { CollegeId = college, Month = month });
             return Ok(new { success = true, message = "Bonuses retrieved successfully.", data = rows });
@@ -845,7 +845,7 @@ public sealed class FacultyPayrollController : ControllerBase
             await using var c = Db(); await c.OpenAsync();
             var id = await c.QuerySingleAsync<long>(
                 @"INSERT INTO payroll_bonuses
-                  (college_id, faculty_id, bonus_type, amount, bonus_month, reason, status, created_by)
+                  (college_id, faculty_id, bonus_type, amount, payroll_month, reason, status, created_by)
                   VALUES
                   (@CollegeId, @FacultyId, @BonusType, @Amount, @PayrollMonth, @Reason, 'Pending', @Actor);
                   SELECT LAST_INSERT_ID();",

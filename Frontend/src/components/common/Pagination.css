@@ -28,6 +28,12 @@
   gap: 5px;
 }
 
+:is(.college-config-directory, .platform-subscriptions) .portal-pagination__controls {
+  margin-inline-start: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
 .portal-pagination__controls button {
   display: inline-flex;
   align-items: center;

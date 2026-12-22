@@ -2,7 +2,7 @@ using BTech.InventoryManagement;
 
 namespace BTech.Repositories.Interfaces;
 
-public interface IInventoryOperationsRepository
+public partial interface IInventoryOperationsRepository
 {
     Task<object> Vendors(InventoryScope scope, InventoryOperationsQuery query, CancellationToken ct);
     Task<object> SaveVendor(InventoryScope scope, long? id, InventoryVendorRequest request, CancellationToken ct);

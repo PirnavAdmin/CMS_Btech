@@ -167,7 +167,7 @@ export default function StaffNotices() {
       </div>
 
       {showingSampleNotices && <p className="nt-sample-note" role="status"><strong>Sample notices · Demo only</strong> These temporary reminders are for preview and are not official college circulars.</p>}
-      {error && <p className="nt-empty" role="alert">{error}</p>}
+      {error && <p className="nt-empty nt-error" role="alert">{error}</p>}
       {loading ? <p className="nt-empty" role="status">Loading announcements…</p> : (
         <ul className="nt-list">
           {visible.length === 0 ? <li className="nt-empty">No notices or holidays match your filters.</li> : visible.map((n) => {

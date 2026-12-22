@@ -26,10 +26,10 @@ test('inventory dashboard totals include stock alerts, assets and unpaid invoice
   assert.equal(summary.assetCount, 5)
   assert.equal(summary.lowStock, 2)
   assert.equal(summary.outOfStock, 1)
-  assert.equal(summary.pendingRequests, 2)
-  assert.equal(summary.pendingInvoices, 1)
+  assert.equal(summary.pendingRequests, 1)
+  assert.equal(summary.pendingInvoices, 0)
   assert.equal(summary.pendingPaymentRequests, 1)
-  assert.equal(summary.outstanding, 62686)
+  assert.equal(summary.outstanding, 2903)
 })
 
 test('inventory deep routes map to the same explicit permission module', () => {

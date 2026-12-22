@@ -184,6 +184,8 @@ export const API_ENDPOINTS = Object.freeze({
     staffRequests: endpoint('/api/v1/fee-finance/staff-requests'),
     staffRequest: id => endpoint(`/api/v1/fee-finance/staff-requests/${encodeURIComponent(id)}`),
     staffRequestHistory: id => endpoint(`/api/v1/fee-finance/staff-requests/${encodeURIComponent(id)}/history`),
+    requestAudit: endpoint('/api/v1/fee-finance/request-audit'),
+    documentReferences: endpoint('/api/v1/fee-finance/document-references'),
   }),
   studentAcademicInformation: Object.freeze({ detail: (id) => endpoint(`/api/v1/student-academic-information/${id}`), update: (id) => endpoint(`/api/v1/student-academic-information/${id}`) }),
   students: Object.freeze({
@@ -520,7 +522,8 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       if (!suppressApiFailureNotice) notifyApiUnavailable({ status: response.status, url, method, body, response })
       const genericMsg = typeof GENERIC_ERROR_MESSAGE !== 'undefined' ? GENERIC_ERROR_MESSAGE : 'Something went wrong. Please try again.'
       const payrollServerMsg = url.includes('/api/v1/faculty-payroll') ? (validationMessage(body) || 'Payroll service error. Please verify the backend is updated and payroll migrations are applied.') : null
-      const error = new Error(url.includes('/api/v1/timetable-management') ? validationMessage(body) || genericMsg : payrollServerMsg || genericMsg)
+      const accountingServerMsg = url.includes('/api/v1/fee-accounting') ? (validationMessage(body) || 'Accounting service error. Check that the accounting tables and migrations are installed for this college.') : null
+      const error = new Error(url.includes('/api/v1/timetable-management') ? validationMessage(body) || genericMsg : payrollServerMsg || accountingServerMsg || genericMsg)
       error.status = response.status
       error.code = typeof body?.code === 'string' ? body.code : undefined
       error.backendMessage = validationMessage(body)
@@ -541,7 +544,12 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     const librarySelfRequest = url.includes('/api/v1/library/me')
     const payrollRequest = url.includes('/api/v1/faculty-payroll')
     const studentAccessRequest = url.includes('/api/v1/access-governance/student-access')
-    const academicFeeFallback = academicFeeRequest ? {
+    const accountingRequest = url.includes('/api/v1/fee-accounting')
+    const academicFeeFallback = accountingRequest ? {
+      403: 'Your account does not have the required accounting permission for this college. Ask an administrator to grant accounting access.',
+      404: 'The accounting record or endpoint was not found. Confirm the accounting API is deployed and restarted.',
+      409: 'This accounting record changed or its current state does not allow that action. Refresh and try again.',
+    }[response.status] : academicFeeRequest ? {
       403: 'You do not have permission to manage this fee plan.',
       404: 'The fee plan or a referenced academic record could not be found.',
       409: 'This fee configuration conflicts with a saved plan.',
@@ -867,8 +875,8 @@ export async function login({ identifier, password, rememberMe = false }) {
   authResponseDiagnostic('login response', response, body)
   if (!response.ok || body?.success === false) {
     if (response.status >= 500) notifyApiUnavailable({ status: response.status, url: API_ENDPOINTS.auth.login, method: 'POST', body, response })
-    const message = response.status === 401 || response.status === 403
-      ? 'Invalid login credentials. Please check your details and try again.'
+    const message = response.status === 401
+      ? 'The email, mobile number, or password is incorrect.'
       : response.status === 429
         ? 'Too many sign-in attempts. Please wait a moment and try again.'
         : 'We couldn’t sign you in right now. Please try again.'
@@ -1938,6 +1946,11 @@ export const feeCollectionApi = {
     if (['receiptId', 'paymentId', 'studentId'].some(key => !Number.isSafeInteger(data[key]) || data[key] <= 0) || String(data.receiptId) !== String(id) || typeof data.receiptNumber !== 'string' || !data.receiptNumber.trim() || ['feeAmount', 'fineAmount', 'totalAmount'].some(key => data[key] < 0 || !Number.isSafeInteger(Math.round(data[key] * 100)) || data[key] !== Math.round(data[key] * 100) / 100) || Math.round(data.totalAmount * 100) !== Math.round(data.feeAmount * 100) + Math.round(data.fineAmount * 100)) throw new Error('Receipt is incomplete or inconsistent. Check confirmed payments before printing.')
     return data
   },
+  paymentReceipt: async id => {
+    const data = financialData(await request(endpoint(`/api/v1/fee-collection/payments/${requiredId(id, 'Payment ID')}/receipt`)), ['receiptId', 'paymentId', 'studentId', 'feeAmount', 'fineAmount', 'totalAmount'])
+    if (['receiptId', 'paymentId', 'studentId'].some(key => !Number.isSafeInteger(data[key]) || data[key] <= 0) || String(data.paymentId) !== String(id) || typeof data.receiptNumber !== 'string' || !data.receiptNumber.trim() || ['feeAmount', 'fineAmount', 'totalAmount'].some(key => data[key] < 0) || Math.round(data.totalAmount * 100) !== Math.round(data.feeAmount * 100) + Math.round(data.fineAmount * 100)) throw new Error('Receipt is incomplete or inconsistent. Check confirmed payments before printing.')
+    return data
+  },
   createFine: async payload => (await request(endpoint('/api/v1/fee-collection/fines'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }))?.data,
   waiveFine: async (id, payload) => (await request(endpoint(`/api/v1/fee-collection/fines/${requiredId(id, 'Fine ID')}/waive`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }))?.data,
   allPending: params => allFinancialPages(feeCollectionApi.pending, params, 'studentFeeId'),
@@ -1959,6 +1972,20 @@ export const feeConcessionApi = {
   },
 }
 export const feeFinanceApi = {
+  allRequestAudit: params => allFinancialPages(feeFinanceApi.requestAudit, params, 'eventKey'),
+  allDocumentReferences: params => allFinancialPages(feeFinanceApi.documentReferences, params, 'eventKey'),
+  requestAudit: async params => {
+    const data = financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.requestAudit, params)), ['eventId', 'actorId'], ['items'])
+    if (data.items.some(row => typeof row.source !== 'string' || typeof row.recordCode !== 'string' || typeof row.eventType !== 'string' || typeof row.recordedAt !== 'string' || Number.isNaN(Date.parse(row.recordedAt)))) throw new Error('Request audit records are incomplete.')
+    data.items = data.items.map(row => ({ ...row, eventKey: `${row.source}:${row.eventId}` }))
+    return data
+  },
+  documentReferences: async params => {
+    const data = financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.documentReferences, params)), ['eventId', 'actorId'], ['items'])
+    if (data.items.some(row => typeof row.source !== 'string' || typeof row.recordCode !== 'string' || typeof row.label !== 'string' || typeof row.recordedAt !== 'string' || Number.isNaN(Date.parse(row.recordedAt)))) throw new Error('Document reference records are incomplete.')
+    data.items = data.items.map(row => ({ ...row, eventKey: `${row.source}:${row.eventId}` }))
+    return data
+  },
   vendorList: async params => {
     const data = financialPage(await request(withQuery(API_ENDPOINTS.feeFinance.vendors, params)), [
       'vendorId', 'collegeId', 'createdBy',
@@ -2031,6 +2058,11 @@ export const feeFinanceApi = {
       throw new Error('Staff request details are incomplete.')
     }
     return data
+  },
+  staffRequestHistory: async id => {
+    const rows = (await request(API_ENDPOINTS.feeFinance.staffRequestHistory(requiredId(id, 'Staff request ID'))))?.data
+    if (!Array.isArray(rows) || rows.some(row => !Number.isSafeInteger(row.historyId) || row.historyId <= 0 || typeof row.action !== 'string' || typeof row.toStatus !== 'string')) throw new Error('Staff request history is incomplete.')
+    return rows
   },
   createStaffRequest: async payload => {
     const data = financialData(await request(API_ENDPOINTS.feeFinance.staffRequests, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }), [
@@ -2665,3 +2697,33 @@ export const globalSettingsApi = {
   sendTestEmail: async payload =>
     jsonRequest(endpoint('/api/college-settings/test-email'), 'POST', payload),
 };
+
+const feeAccountingBase = endpoint('/api/v1/fee-accounting')
+const feeAccountingRegisters = new Set(['periods', 'accounts', 'funds', 'budgets', 'journals', 'investments', 'observations'])
+const feeAccountingReportNames = new Set(['general-ledger', 'trial-balance', 'income-expenditure', 'balance-sheet', 'cash-flow'])
+
+export const feeAccountingApi = {
+  getWorkflows: async () => normalizeRecord(await request(`${feeAccountingBase}/workflows`)),
+  createWorkflow: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/workflows`, 'POST', payload)),
+  updateWorkflow: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/workflows`, 'PUT', payload)),
+  uploadFile: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/files`, 'POST', payload)),
+  getFile: async id => normalizeRecord(await request(`${feeAccountingBase}/files/${requiredId(id, 'File ID')}`)),
+  getRegister: async (register, params = {}) => {
+    if (!feeAccountingRegisters.has(register)) throw new Error('Unknown accounting register.')
+    return normalizeRecord(await request(withQuery(`${feeAccountingBase}/${register}`, { page: 1, pageSize: 100, ...params })))
+  },
+  createPeriod: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/periods`, 'POST', payload)),
+  createAccount: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/accounts`, 'POST', payload)),
+  createFund: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/funds`, 'POST', payload)),
+  createBudget: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/budgets`, 'POST', payload)),
+  createJournal: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/journals`, 'POST', payload)),
+  createInvestment: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/investments`, 'POST', payload)),
+  createObservation: async payload => normalizeRecord(await jsonRequest(`${feeAccountingBase}/observations`, 'POST', payload)),
+  decideRecord: async (id, payload) => normalizeRecord(await jsonRequest(`${feeAccountingBase}/records/${requiredId(id, 'Record ID')}/decision`, 'PUT', payload)),
+  getHistory: async id => listData(await request(`${feeAccountingBase}/records/${requiredId(id, 'Record ID')}/history`)),
+  getJournalLines: async id => listData(await request(`${feeAccountingBase}/journals/${requiredId(id, 'Journal ID')}/lines`)),
+  getReport: async (report, params = {}) => {
+    if (!feeAccountingReportNames.has(report)) throw new Error('Unknown accounting report.')
+    return normalizeRecord(await request(withQuery(`${feeAccountingBase}/reports/${report}`, params)))
+  },
+}

@@ -38,6 +38,57 @@ public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionF
 
     public Task<IEnumerable<LabEquipmentDto>> Equipment(DbConnection db, object parameters, DbTransaction? tx = null) =>
         db.QueryAsync<LabEquipmentDto>(new CommandDefinition("CALL sp_lab_equipment(@CollegeId, @RoomIdsJson)", parameters, tx));
+
+    public async Task<IEnumerable<LabEquipmentDto>> AdminAssignedEquipment(DbConnection db, long collegeId, long userId, IReadOnlyList<string> labNames, DbTransaction? tx = null)
+    {
+        var names = labNames.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        try
+        {
+            return await db.QueryAsync<LabEquipmentDto>(new CommandDefinition("""
+                SELECT a.asset_id AS id,
+                       a.asset_tag AS assetCode,
+                       i.name AS name,
+                       '' AS brand,
+                       '' AS model,
+                       a.serial_number AS serial,
+                       CAST(1 AS UNSIGNED) AS quantity,
+                       COALESCE(l.name, aa.assigned_to, '') AS location,
+                       CASE a.condition_code
+                           WHEN 'GOOD' THEN 'Good'
+                           WHEN 'FAIR' THEN 'Fair'
+                           WHEN 'NEEDS_SERVICE' THEN 'Needs Service'
+                           WHEN 'DAMAGED' THEN 'Damaged'
+                           ELSE a.condition_code
+                       END AS `condition`,
+                       CASE a.asset_status
+                           WHEN 'MAINTENANCE' THEN 'Under Maintenance'
+                           WHEN 'ASSIGNED' THEN 'In Use'
+                           ELSE 'Available'
+                       END AS availability,
+                       'Admin' AS source
+                FROM inventory_asset_assignments aa
+                JOIN inventory_assets a
+                  ON a.college_id = aa.college_id AND a.campus_id = aa.campus_id AND a.asset_id = aa.asset_id
+                JOIN inventory_items i
+                  ON i.college_id = a.college_id AND i.campus_id = a.campus_id AND i.item_id = a.item_id
+                LEFT JOIN inventory_locations l
+                  ON l.college_id = aa.college_id AND l.campus_id = aa.campus_id AND l.location_id = COALESCE(aa.location_id, a.location_id)
+                LEFT JOIN employee_profiles ep
+                  ON ep.employee_profile_id = aa.employee_profile_id AND ep.deleted_at IS NULL
+                WHERE aa.college_id = @CollegeId
+                  AND aa.returned_at IS NULL
+                  AND (
+                    ep.user_id = @UserId
+                    OR (@HasLabNames = 1 AND (l.name IN @LabNames OR aa.assigned_to IN @LabNames))
+                  )
+                ORDER BY aa.assignment_id DESC
+                """, new { CollegeId = collegeId, UserId = userId, HasLabNames = names.Length > 0 ? 1 : 0, LabNames = names.Length > 0 ? names : new[] { "__none__" } }, tx));
+        }
+        catch (MySqlConnector.MySqlException)
+        {
+            return Array.Empty<LabEquipmentDto>();
+        }
+    }
     public async Task<long> InsertEquipment(DbConnection db, object parameters, DbTransaction? tx = null)
     {
         var inserted = await db.ExecuteAsync(new CommandDefinition("""

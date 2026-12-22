@@ -51,6 +51,26 @@ function installApi() {
 beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
+test('login eye icon reflects the current password visibility', async () => {
+  installApi()
+  mount('/login')
+  const toggle = await screen.findByRole('button', { name: 'Show password' })
+  const password = screen.getByPlaceholderText('Enter your password')
+  const slash = 'svg path[d="m3 3 18 18"]'
+  expect(password.type).toBe('password')
+  expect(toggle.querySelector(slash)).toBeTruthy()
+
+  fireEvent.click(toggle)
+  expect(password.type).toBe('text')
+  expect(toggle.getAttribute('aria-label')).toBe('Hide password')
+  expect(toggle.querySelector(slash)).toBeNull()
+  expect(toggle.querySelector('svg circle')).toBeTruthy()
+
+  fireEvent.click(toggle)
+  expect(password.type).toBe('password')
+  expect(toggle.querySelector(slash)).toBeTruthy()
+})
+
 test.each([false, true])('actual Login form reaches the authorized dashboard (platform = %s)', async platform => {
   const fetch = installApi()
   mount('/login')
@@ -71,21 +91,26 @@ test.each([false, true])('actual Login form reaches the authorized dashboard (pl
 test('login disables submit until mandatory fields are filled and blocks submission for an invalid mobile number', async () => {
   const fetch = installApi()
   mount('/login')
-  const submitButton = screen.getByRole('button', { name: 'Login to Digital Campus' })
-  const identifierInput = screen.getByPlaceholderText('Enter college email, mobile number or ID')
-  const passwordInput = screen.getByPlaceholderText('Enter your password')
-
-  expect(submitButton.disabled).toBe(true)
-  fireEvent.blur(identifierInput)
+  const submit = screen.getByRole('button', { name: 'Login to Digital Campus' })
+  const identifier = screen.getByPlaceholderText('Enter college email, mobile number or ID')
+  const password = screen.getByPlaceholderText('Enter your password')
+  expect(submit.disabled).toBe(true)
+  fireEvent.blur(identifier)
+  fireEvent.blur(password)
   expect(await screen.findByText(/registered mobile number, email ID or student ID/)).toBeTruthy()
-
-  fireEvent.change(identifierInput, { target: { value: '123456789' } })
+  expect(screen.getByText('Password is required.')).toBeTruthy()
+  fireEvent.change(identifier, { target: { value: 'ADM001' } })
+  expect(submit.disabled).toBe(true)
+  fireEvent.change(password, { target: { value: '   ' } })
+  expect(submit.disabled).toBe(true)
+  fireEvent.change(password, { target: { value: 'fixture' } })
+  expect(submit.disabled).toBe(false)
+  fireEvent.change(identifier, { target: { value: '' } })
+  expect(submit.disabled).toBe(true)
+  fireEvent.change(identifier, { target: { value: '123456789' } })
+  expect(submit.disabled).toBe(true)
+  fireEvent.submit(password.form)
   expect(screen.getByText('Please enter a valid 10-digit Indian mobile number.')).toBeTruthy()
-  expect(submitButton.disabled).toBe(true)
-
-  fireEvent.change(passwordInput, { target: { value: 'secret123' } })
-  expect(submitButton.disabled).toBe(false)
-  fireEvent.click(submitButton)
   expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/auth/login'))).toBe(false)
 })
 
