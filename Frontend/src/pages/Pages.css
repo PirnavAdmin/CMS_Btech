@@ -207,6 +207,7 @@
 }
 
 .login-public-actions {
+  --action-size: 40px;
   position: absolute;
   top: 20px;
   right: 22px;
@@ -214,6 +215,19 @@
   display: flex;
   align-items: center;
   gap: 9px;
+}
+
+.login-public-actions > .login-home-link,
+.login-public-actions > .public-theme-toggle {
+  box-sizing: border-box;
+  height: var(--action-size);
+}
+
+.login-public-actions > .login-home-link svg,
+.login-public-actions > .public-theme-toggle svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .login-public-actions .login-home-link,
@@ -249,6 +263,11 @@
 
 /* Borderless theme control for the login header. */
 .login-public-actions .public-theme-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--action-size);
+  width: var(--action-size);
+  padding: 0;
   border: 0 !important;
   border-radius: 8px;
   background: var(--surface) !important;
@@ -2986,7 +3005,7 @@ html[data-theme="dark"] body #root .lp-page.lp-public > nav.lp-nav .public-theme
 
 /* Keep the login page header controls independent from shared app button rules. */
 #root .pirnav-login .login-public-actions > .login-home-link {
-  min-height: 40px !important;
+  min-height: var(--action-size) !important;
   margin: 0 !important;
   padding: 0 16px !important;
   border: 1px solid var(--brand-hover) !important;

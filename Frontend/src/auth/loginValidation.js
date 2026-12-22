@@ -16,6 +16,6 @@ export function validateLogin(values) {
     identifier: identifierError,
     // Login must accept existing credentials; the backend owns password
     // verification and may contain accounts created under older policies.
-    password: String(values.password || '').length === 0 ? 'Password is required.' : '',
+    password: String(values.password || '').trim().length === 0 ? 'Password is required.' : '',
   }
 }

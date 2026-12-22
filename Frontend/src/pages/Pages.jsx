@@ -1544,7 +1544,7 @@ function Login() {
   const markTouched = (name) => setTouched(prev => ({ ...prev, [name]: true }))
   const liveErrors = useMemo(() => validateLogin(values), [values])
   const getFieldError = (name) => {
-    if (name === 'password') return loginSubmitted ? liveErrors.password : ''
+    if (name === 'password') return touched.password || loginSubmitted ? liveErrors.password : ''
     return (touched[name] || Boolean(values[name])) ? (liveErrors[name] || errors[name]) : errors[name]
   }
   const [submitError, setSubmitError] = useState('')
@@ -1711,9 +1711,10 @@ function Login() {
             </header>
 
             <label htmlFor="identifier">
-              <span>College Email / Mobile / ID</span>
+              <span>College Email / Mobile / ID <b className="required-mark" aria-hidden="true">*</b></span>
               <input
                 id="identifier"
+                aria-required="true"
                 type="text"
                 name="identifier"
                 value={values.identifier}
@@ -1728,10 +1729,11 @@ function Login() {
             {getFieldError('identifier') && <p id="identifier-error" className="field-error" role="alert">{getFieldError('identifier')}</p>}
 
             <label htmlFor="password">
-              <span>Password</span>
+              <span>Password <b className="required-mark" aria-hidden="true">*</b></span>
               <span className="password-input">
                 <input
                   id="password"
+                  aria-required="true"
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   value={values.password}
@@ -1749,7 +1751,7 @@ function Login() {
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   title={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? (
+                  {!showPassword ? (
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m3 3 18 18" />
                       <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
@@ -1781,7 +1783,7 @@ function Login() {
               </button>
             </div>
 
-            <button className="sign-in-button" type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+            <button className="sign-in-button" type="submit" disabled={isSubmitting || Boolean(liveErrors.identifier || liveErrors.password)} aria-busy={isSubmitting}>
               {isSubmitting ? 'Signing in...' : 'Login to Digital Campus'}
             </button>
             <p className="access-note">© {new Date().getFullYear()} {collegeName}. All rights reserved.</p>
