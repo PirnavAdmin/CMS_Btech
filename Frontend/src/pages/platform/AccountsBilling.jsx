@@ -31,18 +31,18 @@ const USER_PAGE_SIZE = 200
 const MAX_USER_PAGES = 100
 const DEFAULT_FILTERS = Object.freeze({ search: '', college: 'all', plan: 'all', status: 'all', expiry: 'all', cycle: 'all', sort: 'name', direction: 'asc' })
 const ACCOUNT_EXPORT_COLUMNS = [
-  { label: 'College', value: account => account.name },
-  { label: 'College code', value: account => account.code },
-  { label: 'Assigned admin', value: account => account.admin?.name || 'Not assigned' },
-  { label: 'Admin email', value: account => account.admin?.email },
-  { label: 'Plan', value: account => account.subscription?.planName || 'No plan' },
-  { label: 'Billing cycle', value: account => account.subscription?.billingCycle },
-  { label: 'Renewal date', value: account => account.subscription ? dateLabel(account.subscription.endDate) : 'Not set' },
-  { label: 'Days remaining', value: account => account.subscription ? daysLabel(account.daysRemaining) : 'Not set' },
-  { label: 'Status', value: account => account.subscription?.status || 'No subscription' },
-  { label: 'Active users', value: account => account.activeUserCount },
-  { label: 'User limit', value: account => account.subscription?.maximumUsers },
-  { label: 'Usage', value: account => account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%` },
+  { label: 'College', printWidth: 13, spreadsheetWidth: 28, value: account => account.name },
+  { label: 'College code', printWidth: 7, spreadsheetWidth: 15, value: account => account.code },
+  { label: 'Assigned admin', printWidth: 9, spreadsheetWidth: 22, value: account => account.admin?.name || 'Not assigned' },
+  { label: 'Admin email', printWidth: 15, spreadsheetWidth: 28, value: account => account.admin?.email },
+  { label: 'Plan', printWidth: 7, spreadsheetWidth: 18, value: account => account.subscription?.planName || 'No plan' },
+  { label: 'Billing cycle', printWidth: 7, spreadsheetWidth: 15, value: account => account.subscription?.billingCycle },
+  { label: 'Renewal date', printWidth: 8, spreadsheetWidth: 18, value: account => account.subscription ? dateLabel(account.subscription.endDate) : 'Not set' },
+  { label: 'Days remaining', printWidth: 8, spreadsheetWidth: 18, value: account => account.subscription ? daysLabel(account.daysRemaining) : 'Not set' },
+  { label: 'Status', printWidth: 9, spreadsheetWidth: 18, value: account => account.subscription?.status || 'No subscription' },
+  { label: 'Active users', printWidth: 5, spreadsheetWidth: 14, value: account => account.activeUserCount },
+  { label: 'User limit', printWidth: 5, spreadsheetWidth: 14, value: account => account.subscription?.maximumUsers },
+  { label: 'Usage', printWidth: 7, spreadsheetWidth: 14, value: account => account.usagePercentage == null ? 'Unavailable' : `${account.usagePercentage}%` },
 ]
 
 function listFrom(response) {
@@ -350,6 +350,60 @@ function Detail({ label, value }) {
   return <div className="ab-detail"><dt>{label}</dt><dd>{value || 'Not available'}</dd></div>
 }
 
+function ReportSummaryStrip({ accounts, usersUnavailable }) {
+  const activeOrTrial = accounts.filter(a => ['Active', 'Trial'].includes(a.subscription?.status)).length
+  const attention = accounts.filter(a => ['Expired', 'Cancelled'].includes(a.subscription?.status) || (a.daysRemaining != null && a.daysRemaining <= 30)).length
+  const totalUsers = accounts.reduce((sum, a) => sum + (Number(a.activeUserCount) || 0), 0)
+  const totalLimit = accounts.reduce((sum, a) => sum + (Number(a.subscription?.maximumUsers) || 0), 0)
+  const utilization = !usersUnavailable && totalLimit > 0 ? `${Math.round((totalUsers / totalLimit) * 100)}%` : 'Unavailable'
+  return <div className="ab-report-kpis">
+    <article><span>In report scope</span><strong>{accounts.length}</strong><small>Filtered organizations</small></article>
+    <article><span>Active &amp; trial</span><strong>{activeOrTrial}</strong><small>Current plans</small></article>
+    <article><span>Needs attention</span><strong>{attention}</strong><small>Expired, cancelled, or ≤30d</small></article>
+    <article><span>Seat utilization</span><strong>{utilization}</strong><small>{usersUnavailable ? 'Users unavailable' : `${totalUsers} / ${totalLimit} seats`}</small></article>
+  </div>
+}
+
+function PlanBreakdownReport({ accounts, usersUnavailable, loading }) {
+  if (loading) return <div className="ab-empty"><p>Generating plan breakdown…</p></div>
+  if (!accounts.length) return <EmptyState icon={FiSearch} title="No matching organizations">Adjust filters to generate a report.</EmptyState>
+  const groups = new Map()
+  accounts.forEach(account => {
+    const plan = account.subscription?.planName || 'No subscription'
+    const cycle = account.subscription?.billingCycle || '—'
+    const key = `${plan}::${cycle}`
+    const row = groups.get(key) || { key, plan, cycle, total: 0, active: 0, trial: 0, attention: 0, users: 0, limit: 0 }
+    row.total += 1
+    const status = account.subscription?.status
+    if (status === 'Active') row.active += 1
+    else if (status === 'Trial') row.trial += 1
+    else if (status === 'Expired' || status === 'Cancelled') row.attention += 1
+    row.users += Number(account.activeUserCount) || 0
+    row.limit += Number(account.subscription?.maximumUsers) || 0
+    groups.set(key, row)
+  })
+  const rows = [...groups.values()].sort((a, b) => b.total - a.total || a.plan.localeCompare(b.plan))
+  return <div className="ab-table-scroll" role="region" aria-label="Plan breakdown report" tabIndex={0}>
+    <table className="ab-table">
+      <thead><tr><th>Plan</th><th>Billing cycle</th><th>Colleges</th><th>Active</th><th>Trial</th><th>Expired / Cancelled</th><th>Active users</th><th>Seat limit</th><th>Utilization</th></tr></thead>
+      <tbody>{rows.map(row => {
+        const pct = !usersUnavailable && row.limit > 0 ? `${Math.round((row.users / row.limit) * 100)}%` : '—'
+        return <tr key={row.key}>
+          <td><strong>{row.plan}</strong></td>
+          <td>{row.cycle}</td>
+          <td><strong>{row.total}</strong></td>
+          <td>{row.active}</td>
+          <td>{row.trial}</td>
+          <td>{row.attention}</td>
+          <td>{usersUnavailable ? 'Unavailable' : row.users}</td>
+          <td>{row.limit || '—'}</td>
+          <td>{pct}</td>
+        </tr>
+      })}</tbody>
+    </table>
+  </div>
+}
+
 function AccountsTable({ accounts, onOpen, page, setPage, loading, usersUnavailable = false, emptyMessage = 'No college accounts match these filters.' }) {
   const pageCount = Math.max(1, Math.ceil(accounts.length / PAGE_SIZE))
   const rows = accounts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -395,6 +449,7 @@ export default function AccountsBilling() {
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [activeTab, setActiveTab] = useState('overview')
+  const [renewalsSeen, setRenewalsSeen] = useState(false)
   const [selectedAccount, setSelectedAccount] = useState(null)
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -497,7 +552,7 @@ export default function AccountsBilling() {
 
       {permitted && <>
         <nav className="ab-tabs" aria-label="Accounts and billing sections" role="tablist">
-          {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={activeTab === id} className={activeTab === id ? 'is-active' : ''} onClick={() => { setActiveTab(id); setPage(1) }}>{label}{id === 'renewals' && renewalAccounts.length > 0 && <span>{renewalAccounts.length}</span>}</button>)}
+          {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={activeTab === id} className={activeTab === id ? 'is-active' : ''} onClick={() => { setActiveTab(id); setPage(1); if (id === 'renewals') setRenewalsSeen(true) }}>{label}{id === 'renewals' && !renewalsSeen && renewalAccounts.length > 0 && <span>{renewalAccounts.length}</span>}</button>)}
         </nav>
 
         {activeTab === 'overview' && <>
@@ -543,11 +598,12 @@ export default function AccountsBilling() {
         </section>}
 
         {activeTab === 'reports' && <section className="ab-card ab-card--directory">
-          <div className="ab-card__heading"><div><h2>Accounts report</h2><p>Export organization, subscription, expiry, and usage fields available from connected APIs.</p></div></div>
+          <div className="ab-card__heading"><div><h2>Accounts report</h2><p>Plan-wise subscription summary and filtered exports across connected organizations.</p></div><span className="ab-count">{visibleAccounts.length} accounts in scope</span></div>
           <div className="ab-report-controls"><label><span>Revenue period</span><select value={reportPeriod} onChange={event => setReportPeriod(event.target.value)}><option value="month">This month</option><option value="quarter">This quarter</option><option value="year">This year</option></select></label><p><FiAlertCircle />Revenue for {reportPeriod === 'month' ? 'this month' : reportPeriod === 'quarter' ? 'this quarter' : 'this year'} is unavailable because payment records are not connected.</p></div>
+          <ReportSummaryStrip accounts={visibleAccounts} usersUnavailable={usersUnavailable} />
           <TableControls filters={filters} setFilter={setFilter} rows={visibleAccounts} loading={showLoading} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(value => !value)} activeFilterCount={activeDropdownFilterCount(filters)} filterPanelId="ab-report-filter-panel" />
           {filtersOpen && <div className="ab-filter-panel" id="ab-report-filter-panel" role="region" aria-label="College account filters"><FilterPanelHeader activeCount={activeDropdownFilterCount(filters)} onClear={clearFilters} /><FilterBar filters={filters} setFilter={setFilter} accounts={accounts} plans={plans} cycles={cycles} oneLine /></div>}
-          <AccountsTable accounts={visibleAccounts} onOpen={openAccount} page={page} setPage={setPage} loading={showLoading} usersUnavailable={usersUnavailable} />
+          <PlanBreakdownReport accounts={visibleAccounts} usersUnavailable={usersUnavailable} loading={showLoading} />
         </section>}
 
         {activeTab === 'audit' && <section className="ab-card">
@@ -569,7 +625,7 @@ function TableControls({ filters, setFilter, rows, loading, filtersOpen, onToggl
   return <div className="ab-table-toolbar">
     <label className="ab-table-search"><FiSearch aria-hidden="true" /><span className="ab-sr-only">Search accounts</span><input value={filters.search} onChange={event => setFilter('search', event.target.value)} placeholder="Search college, code, admin, or plan" />{filters.search && <button type="button" className="ab-table-search__clear" onClick={() => setFilter('search', '')} aria-label="Clear search"><FiX /></button>}</label>
     <div className="ab-table-toolbar__actions">
-      <ExportMenu rows={rows} columns={ACCOUNT_EXPORT_COLUMNS} title="College Accounts" filename="college-accounts" loading={loading} scope="Current filtered results" />
+      <ExportMenu rows={rows} columns={ACCOUNT_EXPORT_COLUMNS} title="College Accounts" filename="college-accounts" loading={loading} scope="Current filtered results" reportType="Excel" onDownload={rows.length ? exportToXlsx : undefined} includeCsv printLandscape />
       <button type="button" className={`ab-filters-btn ${filtersOpen ? 'is-active' : ''} ${activeFilterCount > 0 ? 'has-active' : ''}`} onClick={onToggleFilters} aria-expanded={filtersOpen} aria-controls={filterPanelId}>
         <FiFilter aria-hidden="true" /><span>Filters</span>{activeFilterCount > 0 && <span className="ab-filter-count">{activeFilterCount}</span>}<FiChevronDown className={`ab-filter-chevron ${filtersOpen ? 'is-rotated' : ''}`} aria-hidden="true" />
       </button>
