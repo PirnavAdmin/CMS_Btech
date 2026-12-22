@@ -67,6 +67,29 @@ describe('designation and department portal scoping', () => {
     expect(readLabAssistantDemo(cse).recentActivity).toContain('CSE-only activity')
   })
 
+  it('includes Exam Management only when the caller confirms screen permission', () => {
+    expect(getStaffPortalNavigation({ designation: 'Staff' }).map(item => item.key)).not.toContain('exam-management')
+    expect(getStaffPortalNavigation({ designation: 'Examination Head' }).map(item => item.key)).toContain('exam-management')
+    const navigation = getStaffPortalNavigation({ designation: 'Staff' }, true)
+    const examItems = navigation.filter(item => item.key.startsWith('exam-'))
+    expect(navigation.filter(item => item.key === 'exam-management')).toHaveLength(1)
+    expect(navigation.find(item => item.key === 'exam-management')).toMatchObject({
+      path: '/staff-portal/exam-management',
+      section: 'EXAMINATION',
+    })
+    expect(examItems.map(item => item.section)).toContain('EXAMINATION SETUP')
+    expect(examItems.map(item => item.section)).toContain('SCHEDULING & INFRASTRUCTURE')
+    expect(examItems.map(item => item.section)).toContain('STAFF & DUTIES')
+    expect(examItems.map(item => item.section)).toContain('EXAMINATION OPERATIONS')
+    expect(examItems.map(item => item.section)).toContain('EVALUATION & RESULTS')
+    expect(navigation.filter(item => item.section === 'DASHBOARD')).toHaveLength(1)
+    expect(navigation.filter(item => item.section === 'STAFF WORKSPACE').map(item => item.key)).toContain('my-attendance')
+    expect(navigation.map(item => item.key)).toContain('tasks')
+    expect(navigation.some(item => !item.section)).toBe(false)
+    expect(navigation.map(item => item.key)).toContain('my-profile')
+    expect(getStaffPortalNavigation({ designation: 'Staff', permissions: ['dashboard'] }, true).map(item => item.key)).toContain('exam-management')
+  })
+
   it('restores and scopes the existing Science Laboratory sample data without deleting the legacy record', () => {
     const employee = { employeeId: 'SCI-01', departmentId: 'SCI', department: 'Science Laboratory' }
     const scopedKey = 'cms-lab-assistant-demo-v1:sci:sci-01'

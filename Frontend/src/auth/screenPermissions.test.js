@@ -26,6 +26,18 @@ test('employees can open only their own known workspace screens without admin pe
     assert.equal(canViewScreen(`/staff-portal/${screen}`, 'faculty', {}), false)
   }
   assert.equal(canViewScreen('/staff-portal/unknown', 'staff', {}), false)
+  assert.equal(canViewScreen('/staff-portal/exam-management', 'staff', {}), false)
+  assert.equal(canViewScreen('/staff-portal/exam-management', 'staff', { examinations: { view: true } }), true)
+  for (const screen of [
+    'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable',
+    'exam-subject-mapping', 'exam-registration', 'exam-student-records',
+    'exam-halls', 'exam-seating', 'exam-staff-directory', 'exam-invigilation',
+    'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents',
+    'exam-evaluation', 'exam-results', 'exam-reports',
+  ]) {
+    assert.equal(canViewScreen(`/staff-portal/${screen}`, 'staff', { examinations: { view: true } }), true)
+  }
+  assert.equal(canViewScreen('/staff-portal/exam-management', 'faculty', { examinations: { view: true } }), false)
   assert.equal(canViewScreen('/roles-designations', 'staff', {}), false)
   assert.equal(canViewScreen('/student-management/profiles', 'faculty', {}), false)
 })

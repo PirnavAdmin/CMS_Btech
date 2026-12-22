@@ -5,9 +5,14 @@ export const isPortalPreview = () => portalPreviewEnabled && getAuthStorage()?.g
 
 export function signInPortalPreview(role) {
   if (!portalPreviewEnabled) throw new Error('Portal preview is only available when explicitly enabled in development.')
-  const users = { admin: ['admin-1', 'Dr. Rajesh Kumar'], faculty: ['faculty-1', 'Dr. Ananya Rao'], student: ['student-1', 'Aarav Reddy'] }
+  const users = {
+    admin: ['admin-1', 'Dr. Rajesh Kumar'],
+    faculty: ['faculty-1', 'Dr. Ananya Rao'],
+    student: ['student-1', 'Aarav Reddy'],
+    staff: ['staff-preview', 'Staff Preview'],
+  }
   if (!users[role]) throw new Error('Choose a valid preview role.')
   const [id, name] = users[role]
-  signIn(role, '', '', false, { id, name, collegeId: 'preview-college' })
+  signIn(role, '', '', false, { id, name, collegeId: 'preview-college', ...(role === 'staff' ? { designation: 'Staff Preview' } : {}) })
   getAuthStorage().setItem('cms-portal-preview', 'true')
 }
