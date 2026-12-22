@@ -80,11 +80,20 @@ function downloadPayslipPdf(row, collegeName = '') {
     text(x + 10, top - 169, 8, totalLabel.toUpperCase(), { bold: true })
     text(x + width - 110, top - 169, 9, amount(totalValue), { bold: true, color: '0.08 0.35 0.59' })
   }
+  const gross = Number(row.grossSalary) || 0
+  const hra = Number(row.hra) || 0
+  const otherAllowBase = Number(row.otherAllowances) || 0
+  const basic = Number(row.basicSalary) || (hra + otherAllowBase === 0 ? gross : 0)
+  const otherAllow = otherAllowBase + Math.max(0, gross - (basic + hra + otherAllowBase))
+  const totalDed = Number(row.deductions) || 0
+  const pf = Number(row.pf) || 0
+  const pt = Number(row.professionalTax) || 0
+  const otherDed = (Number(row.otherDeductions) || 0) + Math.max(0, totalDed - (pf + pt + (Number(row.otherDeductions) || 0)))
   drawTable(48, 'Earnings', [
-    ['Basic salary', row.basicSalary], ['House rent allowance', row.hra], ['Other allowances', row.otherAllowances],
+    ['Basic salary', basic], ['House rent allowance', hra], ['Other allowances', otherAllow],
   ], 'Gross salary', row.grossSalary)
   drawTable(306, 'Deductions', [
-    ['Provident fund', row.pf], ['Professional tax', row.professionalTax], ['Other deductions', row.otherDeductions],
+    ['Provident fund', pf], ['Professional tax', pt], ['Other deductions', otherDed],
   ], 'Total deductions', row.deductions)
 
   rect(48, 322, 499, 51, '0.91 0.96 0.94')
@@ -149,12 +158,25 @@ function PayslipDetails({ row, onClose, collegeName, collegeLogo }) {
           ['Employee name', row.fullName], ['Employee ID', row.employeeId], ['Designation', row.designation], ['Department', row.department], ['Pay period', formatMonth(row.payrollMonth)],
         ].map(([label, value]) => detail(label, value))}</dl></section>
         <div className="sp-payslip-breakdown">
-          <section><header><span>01</span><h3>Earnings</h3></header><table><tbody>{[
-            moneyRow('Basic salary', row.basicSalary), moneyRow('HRA', row.hra), moneyRow('Other allowances', row.otherAllowances), moneyRow('Gross salary', row.grossSalary, true),
-          ]}</tbody></table></section>
-          <section><header><span>02</span><h3>Deductions</h3></header><table><tbody>{[
-            moneyRow('Provident fund', row.pf), moneyRow('Professional tax', row.professionalTax), moneyRow('Other deductions', row.otherDeductions), moneyRow('Total deductions', row.deductions, true),
-          ]}</tbody></table></section>
+          {(() => {
+            const gross = Number(row.grossSalary) || 0
+            const hra = Number(row.hra) || 0
+            const otherAllowBase = Number(row.otherAllowances) || 0
+            const basic = Number(row.basicSalary) || (hra + otherAllowBase === 0 ? gross : 0)
+            const otherAllow = otherAllowBase + Math.max(0, gross - (basic + hra + otherAllowBase))
+            const totalDed = Number(row.deductions) || 0
+            const pf = Number(row.pf) || 0
+            const pt = Number(row.professionalTax) || 0
+            const otherDed = (Number(row.otherDeductions) || 0) + Math.max(0, totalDed - (pf + pt + (Number(row.otherDeductions) || 0)))
+            return <>
+              <section><header><span>01</span><h3>Earnings</h3></header><table><tbody>{[
+                moneyRow('Basic salary', basic), moneyRow('HRA', hra), moneyRow('Other allowances', otherAllow), moneyRow('Gross salary', row.grossSalary, true),
+              ]}</tbody></table></section>
+              <section><header><span>02</span><h3>Deductions</h3></header><table><tbody>{[
+                moneyRow('Provident fund', pf), moneyRow('Professional tax', pt), moneyRow('Other deductions', otherDed), moneyRow('Total deductions', row.deductions, true),
+              ]}</tbody></table></section>
+            </>
+          })()}
         </div>
         <section className="sp-payslip-net"><div><span>NET PAY</span><small>Take-home pay for this period</small></div><strong>{formatMoney(row.netSalary)}</strong></section>
         <section className="sp-payslip-payment"><h3>Payment information</h3><dl>{[

@@ -552,7 +552,11 @@ function InteractivePayslipModal({ record, collegeName, collegeAddress, month, b
   const monthDate = new Date(`${payrollMonth}-01T00:00:00`)
   const period = Number.isFinite(monthDate.getTime()) ? monthFormat.format(monthDate) : payrollMonth
   const payDate = new Date(`${String(record.scheduledPayday || record.payDate || '').slice(0, 10)}T00:00:00Z`)
-  const otherAllow = num(record.conveyanceAllowance) + num(record.medicalAllowance) + num(record.otherAllowances)
+  const basicPayDisplay = num(record.basicSalary) || (num(record.hra) + num(record.da) + num(record.conveyanceAllowance) + num(record.medicalAllowance) + num(record.otherAllowances) === 0 ? num(record.grossSalary) : 0)
+  const itemizedEarnings = basicPayDisplay + num(record.hra) + num(record.da) + num(record.conveyanceAllowance) + num(record.medicalAllowance) + num(record.otherAllowances)
+  const otherAllowancesDisplay = num(record.otherAllowances) + Math.max(0, num(record.grossSalary) - itemizedEarnings)
+  const itemizedDeductions = num(record.pf) + num(record.professionalTax) + num(record.tds) + num(record.esi) + num(record.otherDeductions)
+  const otherDeductionsDisplay = num(record.otherDeductions) + Math.max(0, num(record.deductions) - itemizedDeductions)
 
   return (
     <ViewDialog
@@ -603,12 +607,12 @@ function InteractivePayslipModal({ record, collegeName, collegeAddress, month, b
             <h4>EARNINGS</h4>
             <table className="payslip-table">
               <tbody>
-                <tr><td>Basic Pay</td><td>{amount(record.basicSalary ?? 0)}</td></tr>
+                <tr><td>Basic Pay</td><td>{amount(basicPayDisplay)}</td></tr>
                 <tr><td>House Rent Allowance (HRA)</td><td>{amount(record.hra ?? 0)}</td></tr>
                 <tr><td>Dearness Allowance (DA)</td><td>{amount(record.da ?? 0)}</td></tr>
                 <tr><td>Conveyance Allowance</td><td>{amount(record.conveyanceAllowance ?? 0)}</td></tr>
                 <tr><td>Medical Allowance</td><td>{amount(record.medicalAllowance ?? 0)}</td></tr>
-                <tr><td>Other Allowances</td><td>{amount(record.otherAllowances ?? otherAllow)}</td></tr>
+                <tr><td>Other Allowances</td><td>{amount(otherAllowancesDisplay)}</td></tr>
                 <tr className="subtotal"><td>Total Gross Earnings</td><td>{amount(record.grossSalary)}</td></tr>
               </tbody>
             </table>
@@ -622,7 +626,7 @@ function InteractivePayslipModal({ record, collegeName, collegeAddress, month, b
                 <tr><td>Professional Tax (PT)</td><td>{amount(record.professionalTax ?? 0)}</td></tr>
                 <tr><td>TDS (Income Tax)</td><td>{amount(record.tds ?? 0)}</td></tr>
                 <tr><td>ESI</td><td>{amount(record.esi ?? 0)}</td></tr>
-                <tr><td>Other Deductions</td><td>{amount(record.otherDeductions ?? 0)}</td></tr>
+                <tr><td>Other Deductions</td><td>{amount(otherDeductionsDisplay)}</td></tr>
                 <tr className="subtotal"><td>Total Deductions</td><td>{amount(record.deductions)}</td></tr>
               </tbody>
             </table>

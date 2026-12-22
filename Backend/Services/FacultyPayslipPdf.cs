@@ -55,22 +55,42 @@ public static class FacultyPayslipPdf
         }
 
         // Side-by-side Earnings & Deductions tables
+        var gross = DecimalVal(row, "grossSalary");
+        var basic = DecimalVal(row, "basicSalary");
+        var hra = DecimalVal(row, "hra");
+        var da = DecimalVal(row, "da");
+        var conv = DecimalVal(row, "conveyanceAllowance");
+        var med = DecimalVal(row, "medicalAllowance");
+        var otherAllow = DecimalVal(row, "otherAllowances");
+        if (basic == 0m && hra == 0m && da == 0m && conv == 0m && med == 0m && otherAllow == 0m && gross > 0m)
+            basic = gross;
+        else
+            otherAllow += Math.Max(0m, gross - (basic + hra + da + conv + med + otherAllow));
+
+        var totalDed = DecimalVal(row, "deductions");
+        var pf = DecimalVal(row, "pf");
+        var pt = DecimalVal(row, "professionalTax");
+        var tds = DecimalVal(row, "tds");
+        var esi = DecimalVal(row, "esi");
+        var otherDed = DecimalVal(row, "otherDeductions");
+        otherDed += Math.Max(0m, totalDed - (pf + pt + tds + esi + otherDed));
+
         var earnings = new (string Label, decimal Val)[]
         {
-            ("Basic Pay", DecimalVal(row, "basicSalary")),
-            ("House Rent Allowance (HRA)", DecimalVal(row, "hra")),
-            ("Dearness Allowance (DA)", DecimalVal(row, "da")),
-            ("Conveyance Allowance", DecimalVal(row, "conveyanceAllowance")),
-            ("Medical Allowance", DecimalVal(row, "medicalAllowance")),
-            ("Other Allowances", DecimalVal(row, "otherAllowances")),
+            ("Basic Pay", basic),
+            ("House Rent Allowance (HRA)", hra),
+            ("Dearness Allowance (DA)", da),
+            ("Conveyance Allowance", conv),
+            ("Medical Allowance", med),
+            ("Other Allowances", otherAllow),
         };
         var deductions = new (string Label, decimal Val)[]
         {
-            ("Provident Fund (PF)", DecimalVal(row, "pf")),
-            ("Professional Tax (PT)", DecimalVal(row, "professionalTax")),
-            ("TDS (Income Tax)", DecimalVal(row, "tds")),
-            ("ESI", DecimalVal(row, "esi")),
-            ("Other Deductions", DecimalVal(row, "otherDeductions")),
+            ("Provident Fund (PF)", pf),
+            ("Professional Tax (PT)", pt),
+            ("TDS (Income Tax)", tds),
+            ("ESI", esi),
+            ("Other Deductions", otherDed),
         };
 
         void DrawTable(double x, string title, (string Label, decimal Val)[] items, string totalLabel, decimal totalVal)
