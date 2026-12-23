@@ -620,6 +620,7 @@ const dataResponse = (response) => response?.data?.data ?? response?.data ?? res
 const listData = (response) => listResponse(response)
 
 export const campusApi = {
+  status: async collegeId => request(withQuery(endpoint('/api/v1/campus-workspace/status'), { collegeId: requiredId(collegeId, 'College ID') })),
   async list({ collegeId, isSuperAdmin, pageNumber, pageSize = 25, isActive }) {
     const scope = requiredId(collegeId, 'College ID')
     const params = { pageNumber, pageSize, isActive }

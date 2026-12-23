@@ -724,10 +724,10 @@ function MarksScreen({ data, action }) {
 
 function ExamsScreen({ data }) {
   const [tab, setTab] = useState('Exam list')
-  return <><FeatureHeading eyebrow="EXAMINATION OFFICE" title="Exams" subtitle="View exams and schedules for your assigned classes." /><Tabs items={['Exam list', 'Exam schedule']} value={tab} onChange={setTab} />
+  return <><FeatureHeading eyebrow="EXAMINATION OFFICE" title="Exams" subtitle="View exams and schedules for your assigned classes." /><Tabs className="fw-exams-tabs" items={['Exam list', 'Exam schedule']} value={tab} onChange={setTab} />
     <section className="fw-card">
-      {tab === 'Exam list' && <FeatureTable columns={[{ key: 'name', label: 'Examination' }, { key: 'type', label: 'Type' }, { key: 'startDate', label: 'Starts' }, { key: 'endDate', label: 'Ends' }, { key: 'semester', label: 'Semester' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }]} rows={data.exams} empty="No exams scheduled" />}
-      {tab === 'Exam schedule' && <FeatureTable columns={[{ key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'subjectCode', label: 'Code' }, { key: 'subjectName', label: 'Subject' }, { key: 'semester', label: 'Semester' }, { key: 'room', label: 'Halls' }, { key: 'invigilator', label: 'Invigilators' }]} rows={data.schedule} empty="No exam schedule is published" />}
+      {tab === 'Exam list' && <FeatureTable className="fw-exams-table" columns={[{ key: 'name', label: 'Examination' }, { key: 'type', label: 'Type' }, { key: 'startDate', label: 'Starts' }, { key: 'endDate', label: 'Ends' }, { key: 'semester', label: 'Semester' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }]} rows={data.exams} empty="No exams scheduled" />}
+      {tab === 'Exam schedule' && <FeatureTable className="fw-exams-table" columns={[{ key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'subjectCode', label: 'Code' }, { key: 'subjectName', label: 'Subject' }, { key: 'semester', label: 'Semester' }, { key: 'room', label: 'Halls' }, { key: 'invigilator', label: 'Invigilators' }]} rows={data.schedule} empty="No exam schedule is published" />}
     </section>
   </>
 }

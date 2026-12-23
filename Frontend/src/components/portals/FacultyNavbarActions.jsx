@@ -211,6 +211,7 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [updatedName, setUpdatedName] = useState(null)
   const [feed, setFeed] = useState([])
+  const [notificationTab, setNotificationTab] = useState('unread')
   const [loadingNotifications, setLoadingNotifications] = useState(true)
   const [notificationError, setNotificationError] = useState('')
   const [storageError, setStorageError] = useState('')
@@ -222,6 +223,9 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
   const detailRequest = useRef(null)
   const displayName = updatedName ?? name
   const unreadCount = feed.filter(item => !item.read).length
+  const unreadFeed = feed.filter(item => !item.read)
+  const historyFeed = feed.filter(item => item.read).slice(0, 10)
+  const visibleFeed = notificationTab === 'history' ? historyFeed : unreadFeed
   const audioContext = useRef(null)
   const soundEnabledRef = useRef(soundEnabled)
   const knownIds = useRef(new Set())
@@ -421,6 +425,7 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
   const toggleNotifications = () => {
     menu.current?.removeAttribute('open')
     const willOpen = !notificationsOpen
+    if (willOpen) setNotificationTab('unread')
     setNotificationPanel({ locationKey, open: willOpen })
     if (willOpen && soundEnabled) enableNotificationSound()
   }
@@ -453,12 +458,16 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
             <button type="button" aria-label="Close notifications" onClick={() => { setNotificationPanel({ locationKey, open: false }); notificationTrigger.current?.focus() }}><FiX aria-hidden="true" /></button>
           </div>
         </header>
+        <div className="faculty-notifications-tabs" role="tablist" aria-label="Notification filter">
+          <button type="button" role="tab" aria-selected={notificationTab === 'unread'} className={notificationTab === 'unread' ? 'is-active' : ''} onClick={() => setNotificationTab('unread')}>Unread <span>{unreadCount}</span></button>
+          <button type="button" role="tab" aria-selected={notificationTab === 'history'} className={notificationTab === 'history' ? 'is-active' : ''} onClick={() => setNotificationTab('history')}>History <span>{historyFeed.length}/10</span></button>
+        </div>
         {notificationError && <div className="faculty-notifications-error" role="alert"><span>{notificationError}</span><button type="button" onClick={() => void reloadNotifications.current?.()}>Retry</button></div>}
         {storageError && <p className="faculty-notifications-storage-warning" role="status">{storageError}</p>}
         {soundError && <p className="faculty-notifications-storage-warning" role="status">{soundError}</p>}
         {loadingNotifications ? <div className="faculty-notifications-state" role="status"><FiRefreshCw aria-hidden="true" />Loading updates…</div>
-          : feed.length ? <div className="faculty-notification-list">
-            {feed.map(item => <button key={item.key} type="button" className={`faculty-notification-item${item.read ? '' : ' is-unread'}`} onClick={event => {
+          : visibleFeed.length ? <div className="faculty-notification-list">
+            {visibleFeed.map(item => <button key={item.key} type="button" className={`faculty-notification-item${item.read ? '' : ' is-unread'}`} onClick={event => {
               event.currentTarget.focus()
               void openNotification(item).then(() => openTarget(item))
             }}>
@@ -466,7 +475,7 @@ export default function FacultyNavbarActions({ name, roleLabel = 'Teaching Facul
               <span className="faculty-notification-item-content"><strong>{item.title}</strong><small>{item.category} · {formatDate(item.date)}</small><span>{item.preview || 'Open to view complete details.'}</span></span>
               {!item.read && <i className="faculty-notification-unread-dot" aria-label="Unread" />}
             </button>)}
-          </div> : notificationError ? null : <div className="faculty-notifications-empty"><span><FiBell aria-hidden="true" /></span><strong>No updates to display</strong><p>Announcements, meetings, events, and placement updates for you will appear here.</p></div>}
+          </div> : notificationError ? null : <div className="faculty-notifications-empty"><span><FiBell aria-hidden="true" /></span><strong>{notificationTab === 'history' ? 'No read notifications yet' : 'No unread notifications'}</strong><p>{notificationTab === 'history' ? 'Your 10 most recent read notifications will appear here.' : 'You’re all caught up. New announcements and updates will appear here.'}</p></div>}
       </section>}
     </div>
     <details className="account-menu faculty-account-menu" ref={menu} onToggle={event => { if (event.currentTarget.open) setNotificationPanel({ locationKey, open: false }) }}>
