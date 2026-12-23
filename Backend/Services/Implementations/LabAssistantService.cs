@@ -16,7 +16,10 @@ public sealed class LabAssistantService(ILabAssistantRepository repository, ITim
         Require(date.Year is >= 2000 and <= 9998, "Choose a valid timetable date.");
         var laboratories = await repository.Laboratories(db, scope);
         await EnsureSafetyChecklist(db, scope, laboratories);
-        var equipment = await repository.Equipment(db, scope);
+        var labNames = laboratories.Select(l => l.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToArray();
+        var labEquipment = await repository.Equipment(db, scope);
+        var adminEquipment = await repository.AdminAssignedEquipment(db, scope.CollegeId, scope.UserId, labNames);
+        var equipment = labEquipment.Concat(adminEquipment).ToArray();
         var stock = await repository.Stock(db, scope);
         var stockRequests = await repository.StockRequests(db, scope);
         var maintenance = await repository.MaintenanceRequests(db, scope);

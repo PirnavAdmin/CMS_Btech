@@ -264,7 +264,7 @@ export default function Sidebar({ open = false, onClose = () => {}, collapsed = 
                 onClick={() => {
                   setBrandPopupOpen(false)
                   onClose()
-                  navigate('/settings')
+                  navigate('/superadmin/settings')
                 }}
               >
                 <FiSliders aria-hidden="true" /> Platform Settings

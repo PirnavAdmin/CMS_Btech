@@ -111,21 +111,17 @@ test('organization filters close on outside interaction or Escape and retain the
   expect(document.activeElement).toBe(toggle)
 })
 
-test('organization filters stay open when selecting a type from the portaled list', async () => {
-  fixture.rows = Array.from({ length: 8 }, (_, index) => ({ ...college(index + 1), type: `Type ${index + 1}` }))
+test('organization filters omit the unsupported Organization type dropdown', async () => {
+  fixture.rows = Array.from({ length: 8 }, (_, index) => college(index + 1))
   const user = userEvent.setup()
   mount()
   await screen.findByRole('table', { name: 'Organizations' })
   const toggle = screen.getByRole('button', { name: 'Filters', exact: true })
 
   await user.click(toggle)
-  await user.click(screen.getByRole('button', { name: 'Organization type' }))
-  await user.click(await screen.findByRole('option', { name: 'Type 3' }))
-
-  expect(toggle.getAttribute('aria-expanded')).toBe('true')
-  expect(screen.getByText('Applied: Type 3')).toBeTruthy()
-  await user.click(document.body)
-  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('combobox', { name: 'Organization type' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Organization type' })).toBeNull()
+  expect(screen.getByRole('combobox', { name: 'Status' })).toBeTruthy()
 })
 
 test('the Status dropdown filters rows and resets pagination when changed or cleared', async () => {
@@ -134,7 +130,6 @@ test('the Status dropdown filters rows and resets pagination when changed or cle
   mount()
   await screen.findByRole('table')
   fireEvent.click(screen.getByRole('button', { name: 'Filters', exact: true }))
-  expect(screen.getByRole('combobox', { name: 'Organization type' })).toBeTruthy()
   const status = screen.getByRole('combobox', { name: 'Status' })
   expect(within(status).getAllByRole('option').map(option => option.textContent)).toEqual(['All', 'Active', 'Inactive'])
   expect(status.value).toBe('')

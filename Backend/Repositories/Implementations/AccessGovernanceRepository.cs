@@ -23,23 +23,18 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 
     public async Task<List<AccessRoleDto>> GetRolesAsync(string? search, string? category, byte? status, long? collegeId = null)
     {
-        const string sql = """
-            SELECT r.role_id AS Id, r.role_name AS Name, r.role_code AS Code,
-                   COALESCE(r.category,'') AS Category, COALESCE(r.hierarchy_level,'') AS Level,
-                   r.description AS Description,
-                   CASE WHEN r.status=1 THEN 'Active' ELSE 'Inactive' END AS Status,
-                   COALESCE(r.is_system,0) AS IsSystem,
-                   CAST(COUNT(DISTINCT CASE WHEN ur.status=1 AND ur.removed_at IS NULL THEN ur.user_id END) AS SIGNED) AS UserCount
-            FROM roles r
-            LEFT JOIN user_roles ur ON ur.role_id=r.role_id
-            WHERE r.deleted_at IS NULL
-              AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
-              AND (@status IS NULL OR r.status=@status)
-              AND (@category IS NULL OR @category='' OR r.category=@category)
-            GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system
-            ORDER BY r.is_system DESC,r.role_name;
-            """;
         await using var connection = CreateConnection();
+        var (hasStudentsTable, hasStudentAccessApprovalsTable) = await GetStudentSchemaFlagsAsync(connection);
+        var sql = BuildRoleSelectSql(
+            whereClause: """
+                r.deleted_at IS NULL
+                AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
+                AND (@status IS NULL OR r.status=@status)
+                AND (@category IS NULL OR @category='' OR r.category=@category)
+                """,
+            orderByClause: "ORDER BY r.is_system DESC,r.role_name;",
+            hasStudentsTable: hasStudentsTable,
+            hasStudentAccessApprovalsTable: hasStudentAccessApprovalsTable);
         var rows = (await connection.QueryAsync<AccessRoleDto>(sql, new { category, status, collegeId })).ToList();
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -56,21 +51,106 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 
     public async Task<AccessRoleDto?> GetRoleAsync(long roleId, long? collegeId = null)
     {
-        const string sql = """
+        await using var connection = CreateConnection();
+        var (hasStudentsTable, hasStudentAccessApprovalsTable) = await GetStudentSchemaFlagsAsync(connection);
+        var sql = BuildRoleSelectSql(
+            whereClause: """
+                r.role_id=@roleId AND r.deleted_at IS NULL
+                AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
+                """,
+            orderByClause: ";",
+            hasStudentsTable: hasStudentsTable,
+            hasStudentAccessApprovalsTable: hasStudentAccessApprovalsTable);
+        return await connection.QuerySingleOrDefaultAsync<AccessRoleDto>(sql, new { roleId, collegeId });
+    }
+
+    private static async Task<(bool HasStudentsTable, bool HasStudentAccessApprovalsTable)> GetStudentSchemaFlagsAsync(MySqlConnection connection)
+    {
+        var tables = (await connection.QueryAsync<string>("""
+            SELECT TABLE_NAME
+            FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME IN ('students', 'student_access_approvals');
+            """)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return (tables.Contains("students"), tables.Contains("student_access_approvals"));
+    }
+
+    public static string BuildRoleSelectSql(
+        string whereClause,
+        string orderByClause,
+        bool hasStudentsTable,
+        bool hasStudentAccessApprovalsTable)
+    {
+        var studentStatusCondition = hasStudentsTable
+            ? """
+                AND (
+                    UPPER(TRIM(r.role_code)) <> 'STUDENT'
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM students s_chk
+                        WHERE s_chk.user_id = u.user_id
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM students s_act
+                        WHERE s_act.user_id = u.user_id
+                          AND s_act.deleted_at IS NULL
+                          AND s_act.status = 1
+                          AND (@collegeId IS NULL OR s_act.college_id = @collegeId)
+                    )
+                )
+              """
+            : string.Empty;
+
+        var studentApprovalCondition = hasStudentsTable && hasStudentAccessApprovalsTable
+            ? """
+                AND (
+                    UPPER(TRIM(r.role_code)) <> 'STUDENT'
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM students s_rej
+                        INNER JOIN student_access_approvals saa ON saa.student_id = s_rej.student_id
+                        WHERE s_rej.user_id = u.user_id
+                          AND s_rej.deleted_at IS NULL
+                          AND (@collegeId IS NULL OR saa.college_id = @collegeId)
+                          AND UPPER(TRIM(COALESCE(saa.access_status, ''))) IN ('REJECTED', 'RESUBMITTED')
+                    )
+                )
+              """
+            : string.Empty;
+
+        return $"""
             SELECT r.role_id AS Id, r.role_name AS Name, r.role_code AS Code,
                    COALESCE(r.category,'') AS Category, COALESCE(r.hierarchy_level,'') AS Level,
                    r.description AS Description,
                    CASE WHEN r.status=1 THEN 'Active' ELSE 'Inactive' END AS Status,
                    COALESCE(r.is_system,0) AS IsSystem,
-                   CAST(COUNT(DISTINCT CASE WHEN ur.status=1 AND ur.removed_at IS NULL THEN ur.user_id END) AS SIGNED) AS UserCount
+                   CAST(COUNT(DISTINCT CASE
+                       WHEN ur.status=1
+                        AND ur.removed_at IS NULL
+                        AND u.user_id IS NOT NULL
+                        AND (@collegeId IS NULL OR u.college_id=@collegeId OR EXISTS (
+                            SELECT 1
+                            FROM college_user_mappings m
+                            INNER JOIN college_settings cs ON cs.college_setting_id=m.college_setting_id
+                            WHERE m.user_id=u.user_id
+                              AND m.status=1
+                              AND m.removed_at IS NULL
+                              AND cs.status=1
+                              AND cs.college_id=@collegeId
+                        ))
+                        {studentStatusCondition}
+                        {studentApprovalCondition}
+                       THEN ur.user_id
+                   END) AS SIGNED) AS UserCount
             FROM roles r
             LEFT JOIN user_roles ur ON ur.role_id=r.role_id
-            WHERE r.role_id=@roleId AND r.deleted_at IS NULL
-              AND (@collegeId IS NULL OR r.college_id IS NULL OR r.college_id=@collegeId)
-            GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system;
+            LEFT JOIN users u ON u.user_id=ur.user_id AND u.status=1 AND u.deleted_at IS NULL
+            WHERE {whereClause}
+            GROUP BY r.role_id,r.role_name,r.role_code,r.category,r.hierarchy_level,r.description,r.status,r.is_system
+            {orderByClause}
             """;
-        await using var connection = CreateConnection();
-        return await connection.QuerySingleOrDefaultAsync<AccessRoleDto>(sql, new { roleId, collegeId });
     }
 
     public async Task<bool> RoleNameExistsAsync(string roleName, long? excludeRoleId = null, long? collegeId = null)
@@ -226,7 +306,12 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 
     public async Task<int> CountActiveRoleAssignmentsAsync(long roleId)
     {
-        const string sql = "SELECT COUNT(*) FROM user_roles WHERE role_id=@roleId AND status=1 AND removed_at IS NULL;";
+        const string sql = """
+            SELECT COUNT(DISTINCT ur.user_id)
+            FROM user_roles ur
+            INNER JOIN users u ON u.user_id=ur.user_id AND u.status=1 AND u.deleted_at IS NULL
+            WHERE ur.role_id=@roleId AND ur.status=1 AND ur.removed_at IS NULL;
+            """;
         await using var connection = CreateConnection();
         return await connection.ExecuteScalarAsync<int>(sql, new { roleId });
     }
@@ -857,6 +942,10 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                 invStates.TryGetValue(r.UserId.Value, out invRow);
             var computed = invRow is not null ? BTech.Services.Invitations.UserInvitationStatusHelper.Compute(invRow) : null;
 
+            var hasActiveStudentRole = r.RoleId is > 0
+                && !accessApprovalStatus.Equals("Rejected", StringComparison.OrdinalIgnoreCase)
+                && !accessApprovalStatus.Equals("Resubmitted", StringComparison.OrdinalIgnoreCase);
+
             result.Add(new StudentAccessRecordDto
             {
                 StudentId = r.StudentId,
@@ -892,9 +981,9 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                 AccessResubmittedAt = approval?.ResubmittedAt,
                 RollNumberAllocationStatus = !string.IsNullOrWhiteSpace(rollNumber) ? "Allotted" : "Not Allotted",
                 SectionAssignmentStatus = !string.IsNullOrWhiteSpace(resolvedSection) ? "Assigned" : "Not Assigned",
-                RoleId = r.RoleId,
-                RoleName = string.IsNullOrWhiteSpace(r.RoleName) ? (r.UserId is > 0 ? "Student" : null) : r.RoleName,
-                RoleCode = string.IsNullOrWhiteSpace(r.RoleCode) ? (r.UserId is > 0 ? "STUDENT" : null) : r.RoleCode,
+                RoleId = hasActiveStudentRole ? r.RoleId : null,
+                RoleName = hasActiveStudentRole ? (string.IsNullOrWhiteSpace(r.RoleName) ? "Student" : r.RoleName) : null,
+                RoleCode = hasActiveStudentRole ? (string.IsNullOrWhiteSpace(r.RoleCode) ? "STUDENT" : r.RoleCode) : null,
                 AccountStatus = computed?.AccountStatus ?? (r.UserId is > 0 ? "Active" : "Not Provisioned"),
                 InvitationStatus = computed?.InvitationStatus ?? string.Empty,
                 EmailStatus = computed?.EmailStatus ?? string.Empty,
@@ -972,15 +1061,27 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                     """, new { userId = target.UserId.Value, actorUserId }, transaction);
 
                 var studentRoleId = await connection.ExecuteScalarAsync<long?>(
-                    "SELECT role_id FROM roles WHERE UPPER(role_code) = 'STUDENT' AND status = 1 AND deleted_at IS NULL LIMIT 1;",
+                    "SELECT role_id FROM roles WHERE UPPER(TRIM(role_code)) = 'STUDENT' AND status = 1 AND deleted_at IS NULL LIMIT 1;",
                     transaction: transaction);
                 if (studentRoleId is > 0)
                 {
-                    await connection.ExecuteAsync("""
-                        INSERT INTO user_roles (user_id, role_id, status, assigned_at, assigned_by, updated_at, updated_by, removed_at, removed_by)
-                        VALUES (@userId, @roleId, 1, CURRENT_TIMESTAMP, @actorUserId, CURRENT_TIMESTAMP, @actorUserId, NULL, NULL)
-                        ON DUPLICATE KEY UPDATE status = 1, removed_at = NULL, removed_by = NULL, updated_at = CURRENT_TIMESTAMP, updated_by = VALUES(updated_by);
+                    var reactivated = await connection.ExecuteAsync("""
+                        UPDATE user_roles
+                        SET status = 1,
+                            removed_at = NULL,
+                            removed_by = NULL,
+                            updated_at = CURRENT_TIMESTAMP,
+                            updated_by = @actorUserId
+                        WHERE user_id = @userId
+                          AND role_id = @roleId;
                         """, new { userId = target.UserId.Value, roleId = studentRoleId.Value, actorUserId }, transaction);
+                    if (reactivated == 0)
+                    {
+                        await connection.ExecuteAsync("""
+                            INSERT INTO user_roles (user_id, role_id, status, assigned_at, assigned_by, updated_at, updated_by, removed_at, removed_by)
+                            VALUES (@userId, @roleId, 1, CURRENT_TIMESTAMP, @actorUserId, CURRENT_TIMESTAMP, @actorUserId, NULL, NULL);
+                            """, new { userId = target.UserId.Value, roleId = studentRoleId.Value, actorUserId }, transaction);
+                    }
                 }
 
                 await TryAuditStudentAccessAsync(connection, transaction, actorUserId, target.UserId.Value, collegeId, "student_access_approved");
@@ -1037,7 +1138,23 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
                 """, new { studentId, collegeId, reason, actorUserId }, transaction);
 
             if (target.UserId is > 0)
+            {
+                await connection.ExecuteAsync("""
+                    UPDATE user_roles ur
+                    INNER JOIN roles r ON r.role_id = ur.role_id
+                    SET ur.status = 0,
+                        ur.removed_at = CURRENT_TIMESTAMP,
+                        ur.removed_by = @actorUserId,
+                        ur.updated_at = CURRENT_TIMESTAMP,
+                        ur.updated_by = @actorUserId
+                    WHERE ur.user_id = @userId
+                      AND UPPER(TRIM(r.role_code)) = 'STUDENT'
+                      AND ur.status = 1
+                      AND ur.removed_at IS NULL;
+                    """, new { userId = target.UserId.Value, actorUserId }, transaction);
+
                 await TryAuditStudentAccessAsync(connection, transaction, actorUserId, target.UserId.Value, collegeId, "student_access_rejected");
+            }
 
             await transaction.CommitAsync();
             _logger.LogInformation("Student access rejected. StudentId={StudentId}, CollegeId={CollegeId}, ActorUserId={ActorUserId}", studentId, collegeId, actorUserId);

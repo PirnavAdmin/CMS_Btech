@@ -278,7 +278,7 @@ internal sealed class InventoryRepositorySession(
                 COALESCE((SELECT SUM(b.quantity) FROM inventory_stock_balances b
                     WHERE b.college_id=i.college_id AND b.campus_id=i.campus_id AND b.item_id=i.item_id),0) AS totalStock
             FROM inventory_items i
-            WHERE i.college_id=@CollegeId AND i.campus_id=@CampusId AND i.is_active=1
+            WHERE i.college_id=@CollegeId AND i.campus_id=@CampusId AND i.is_active=1 AND i.item_type='CONSUMABLE'
         ) balance
         """));
 
