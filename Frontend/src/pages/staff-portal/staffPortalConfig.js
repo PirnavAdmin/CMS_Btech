@@ -25,7 +25,15 @@ const labAttendanceLeave = { ...STAFF_NAVIGATION[2], key: 'attendance-leave', la
 const labOperationKeys = new Set(['dashboard', 'duty-roster', ...LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key)
   .filter(key => key !== 'documents' && key !== 'notices')])
 
-export const isLabStaff = identity => isLabAssistantIdentity(identity.designation, identity.assignedRole)
+// The login response may expose the lab role only in the JWT claims. Include
+// the saved display role so Lab Assistant/Incharge accounts still get the lab
+// workspace when designation fields are absent from the profile response.
+export const isLabStaff = (identity = {}) => isLabAssistantIdentity(
+  identity.designation,
+  identity.assignedRole,
+  identity.roleDisplayName,
+  getUserRoleDisplayName(),
+)
 export const isAccountantStaff = identity => /accountant|accounts/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`)
 
 export const isExaminationHead = identity => /examination\s*(head|controller|officer)|controller\s*of\s*examinations/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''}`)
@@ -63,6 +71,25 @@ export function getStaffEmployeeIdentity() {
 
 export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), canViewExamManagement = false) {
   const labStaff = isLabStaff(identity)
+  if (labStaff) {
+    const permissions = identity.permissions
+    if (!Array.isArray(permissions) || !permissions.length) return LAB_ASSISTANT_NAVIGATION
+    const allowed = new Set(permissions
+      .filter(item => item?.view !== false && item?.canView !== false)
+      .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
+    const filtered = LAB_ASSISTANT_NAVIGATION.filter(item => item.key === 'dashboard'
+      || allowed.has(item.key) || allowed.has(item.permissionKey) || allowed.has(item.path) || allowed.has(item.label)
+      || item.key === 'laboratory-operations' && (allowed.has('practical-support') || allowed.has('safety-inspection')
+        || allowed.has('/staff-portal/practical-support') || allowed.has('/staff-portal/safety-inspection'))
+      || item.key === 'attendance-leave' && (allowed.has('my-attendance') || allowed.has('leave') || allowed.has('faculty_attendance') || allowed.has('faculty_leaves'))
+      || allowed.has('lab_operations') && labOperationKeys.has(item.key))
+    const legacySections = ['practical-support', 'safety-inspection'].filter(key => allowed.has(key)
+      || allowed.has(`/staff-portal/${key}`))
+    const hasUnifiedGrant = allowed.has('laboratory-operations') || allowed.has('/staff-portal/laboratory-operations') || allowed.has('lab_operations')
+    return filtered.map(item => item.key === 'laboratory-operations' && legacySections.length && !hasUnifiedGrant
+      ? { ...item, availableSections: legacySections }
+      : item)
+  }
   // Identity determines navigation presentation for the role; route boundaries
   // continue to enforce the backend effective-access response.
   const examinationHead = isExaminationHead(identity) || canViewExamManagement

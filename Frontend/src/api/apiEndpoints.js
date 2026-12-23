@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://coming-identify-political-into.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://assignment-depending-instances-aug.trycloudflare.com'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
