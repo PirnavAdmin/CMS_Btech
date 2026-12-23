@@ -332,9 +332,15 @@ export default function HeaderNotifications({ platformMode = false, platformUser
             )}
           </div>
 
-          {!platformMode && <footer className="header-notifications__footer">
-            <button type="button" onClick={() => { setOpen(false); navigate('/meetings-events') }}>
-              View all announcements
+          {(!platformMode || showDemoAlerts || renewalPath) && <footer className="header-notifications__footer">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                navigate(platformMode ? (showDemoAlerts ? '/demo-requests' : renewalPath) : '/meetings-events')
+              }}
+            >
+              {platformMode ? 'View all notifications' : 'View all announcements'}
             </button>
           </footer>}
         </div>
