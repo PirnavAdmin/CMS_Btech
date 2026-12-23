@@ -78,6 +78,7 @@ namespace BTech.Controllers.V1
                     await _branchService
                         .GetAllAsync();
                 var collegeId = BTech.Services.CollegeRequestScope.GetCollegeId(HttpContext);
+                var campusId = BTech.CampusManagement.CampusWorkspaceScope.From(HttpContext)?.CampusId;
                 if (collegeId.HasValue)
                 {
                     var courseIds = await _context.Courses.AsNoTracking()

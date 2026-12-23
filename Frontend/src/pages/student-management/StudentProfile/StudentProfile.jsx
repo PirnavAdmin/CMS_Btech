@@ -167,8 +167,12 @@ const BRANCH_ABBR = {
   "bachelor of technology": "B.Tech",
 };
 const shortLabel = (x) => {
-  const key = String(x || "").trim().toLowerCase();
-  return BRANCH_ABBR[key] || x;
+  const raw = x && typeof x === "object"
+    ? (x.branchName || x.courseName || x.name || x.label || x.title || x.branchCode || x.code || "")
+    : x;
+  const str = String(raw ?? "").trim();
+  const key = str.toLowerCase();
+  return BRANCH_ABBR[key] || str;
 };
 
 const clone = (x) => {
@@ -992,12 +996,13 @@ export default function StudentProfile() {
       const b = s.academic?.branch || s.academic?.branchName;
       if (!b) return;
       const label = shortLabel(b);
+      if (!label) return;
       const key = label;
       const existing = map.get(key) || { key, label, count: 0 };
       existing.count += 1;
       map.set(key, existing);
     });
-    return Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    return Array.from(map.values()).sort((a, b) => b.count - a.count || String(a.label ?? "").localeCompare(String(b.label ?? "")));
   }, [configuredBranches, scopedStudents]);
 
   const MAX_VISIBLE_BRANCH_TABS = 5;
@@ -1039,12 +1044,13 @@ export default function StudentProfile() {
     scopedStudents.forEach((s) => {
       const sem = s.academic?.semester || (s.academic?.semesterNumber ? `Semester ${s.academic.semesterNumber}` : '');
       if (!sem) return;
-      const key = String(sem).trim();
-      const existing = map.get(key) || { key, label: sem, count: 0 };
+      const label = String(sem).trim();
+      if (!label) return;
+      const existing = map.get(label) || { key: label, label, count: 0 };
       existing.count += 1;
-      map.set(key, existing);
+      map.set(label, existing);
     });
-    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+    return Array.from(map.values()).sort((a, b) => String(a.label ?? '').localeCompare(String(b.label ?? ''), undefined, { numeric: true }));
   }, [scopedStudents]);
 
   const availableSections = useMemo(() => {
@@ -1052,12 +1058,13 @@ export default function StudentProfile() {
     scopedStudents.forEach((s) => {
       const sec = s.academic?.section || s.academic?.sectionName;
       if (!sec) return;
-      const key = String(sec).trim();
-      const existing = map.get(key) || { key, label: sec, count: 0 };
+      const label = String(sec).trim();
+      if (!label) return;
+      const existing = map.get(label) || { key: label, label, count: 0 };
       existing.count += 1;
-      map.set(key, existing);
+      map.set(label, existing);
     });
-    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+    return Array.from(map.values()).sort((a, b) => String(a.label ?? '').localeCompare(String(b.label ?? '')));
   }, [scopedStudents]);
 
   const availableYears = useMemo(() => {
@@ -1065,12 +1072,13 @@ export default function StudentProfile() {
     scopedStudents.forEach((s) => {
       const yr = s.academic?.academicYear;
       if (!yr) return;
-      const key = String(yr).trim();
-      const existing = map.get(key) || { key, label: yr, count: 0 };
+      const label = String(yr).trim();
+      if (!label) return;
+      const existing = map.get(label) || { key: label, label, count: 0 };
       existing.count += 1;
-      map.set(key, existing);
+      map.set(label, existing);
     });
-    return Array.from(map.values()).sort((a, b) => b.label.localeCompare(a.label));
+    return Array.from(map.values()).sort((a, b) => String(b.label ?? '').localeCompare(String(a.label ?? '')));
   }, [scopedStudents]);
 
   const availableStatuses = useMemo(() => {

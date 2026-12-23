@@ -24,24 +24,24 @@ const demoSeed = () => ({
   ],
   requests: [
     { id: 'PR-2026-018', department: 'CSE', requestedBy: 'Dr. S. Kavitha', date: '2026-12-14', purpose: 'Data structures lab refresh', lines: [{ item: 'USB keyboard', qty: 10, price: 540 }], amount: 5400, status: 'Pending approval' },
-    { id: 'PR-2026-019', department: 'ECE', requestedBy: 'Dr. P. Lakshmi', date: '2026-12-13', purpose: 'Replacement HDMI cables for teaching labs', lines: [{ item: 'Cat 6 UTP cable', qty: 40, price: 38 }], amount: 1520, status: 'Approved' },
+    { id: 'PR-2026-019', department: 'ECE', requestedBy: 'Dr. P. Lakshmi', date: '2026-12-13', purpose: 'Replacement Cat 6 network cables for teaching labs', lines: [{ item: 'Cat 6 UTP cable', qty: 40, price: 38 }], amount: 1520, status: 'Approved' },
     { id: 'PR-2026-017', department: 'ECE', requestedBy: 'Dr. P. Lakshmi', date: '2026-12-08', purpose: 'Circuit lab consumables; fulfilled by PO-2026-017', lines: [{ item: 'Sodium chloride, AR grade', qty: 6, price: 410 }], amount: 2460, status: 'Ordered' },
     { id: 'PR-2026-016', department: 'Administration', requestedBy: 'R. Murthy', date: '2026-12-01', purpose: 'Central store paper stock; fulfilled by PO-2026-015', lines: [{ item: 'A4 copier paper', qty: 20, price: 270 }], amount: 5400, status: 'Ordered' },
   ],
   orders: [
     { id: 'PO-2026-017', request: 'PR-2026-017', vendor: 'Labline Scientific', date: '2026-12-09', expected: '2026-12-15', status: 'Received', received: 'GRN-2026-021', amount: 2903, gstRate: 18, gstAmount: 443, lines: [{ item: 'Sodium chloride, AR grade', qty: 6, unit: 'bottle', price: 410, receivedQty: 6, damagedQty: 0 }] },
     { id: 'PO-2026-015', request: 'PR-2026-016', vendor: 'Sri Lakshmi Enterprises', date: '2026-12-02', expected: '2026-12-10', status: 'Received', received: 'GRN-2026-019', amount: 6372, gstRate: 18, gstAmount: 972, lines: [{ item: 'A4 copier paper', qty: 20, unit: 'ream', price: 270, receivedQty: 20, damagedQty: 0 }] },
-    { id: 'PO-2026-016', vendor: 'Sri Lakshmi Enterprises', date: '2026-12-02', expected: '2026-12-20', status: 'Partially received', received: 'GRN-2026-020', amount: 6372, gstRate: 18, gstAmount: 972, lines: [{ item: 'A4 copier paper', qty: 20, unit: 'ream', price: 270, receivedQty: 10, damagedQty: 0 }] },
+    { id: 'PO-2026-016', vendor: 'Sri Lakshmi Enterprises', date: '2026-12-05', expected: '2026-12-20', status: 'Partially received', received: 'GRN-2026-020', amount: 3186, gstRate: 18, gstAmount: 486, lines: [{ item: 'A4 copier paper', qty: 10, unit: 'ream', price: 270, receivedQty: 6, damagedQty: 0 }] },
   ],
   invoices: [
-    { id: 'INV-26-017', po: 'PO-2026-017', vendor: 'Labline Scientific', date: '2026-12-16', total: 2903, paid: 0, status: 'Pending owner verification' },
-    { id: 'INV-26-016', po: 'PO-2026-015', vendor: 'Sri Lakshmi Enterprises', date: '2026-12-11', total: 6372, paid: 6372, status: 'Paid' },
+    { id: 'INV-2026-017', po: 'PO-2026-017', vendor: 'Labline Scientific', date: '2026-12-16', total: 2903, paid: 0, status: 'Verified' },
+    { id: 'INV-2026-016', po: 'PO-2026-015', vendor: 'Sri Lakshmi Enterprises', date: '2026-12-11', total: 6372, paid: 6372, status: 'Paid' },
   ],
   payments: [
-    { id: 'PAY-26-014', invoice: 'INV-26-016', date: '2026-12-18', amount: 6372, method: 'NEFT', reference: 'DEMO-UTR-2612014' },
+    { id: 'PAY-2026-014', invoice: 'INV-2026-016', date: '2026-12-18', amount: 6372, method: 'NEFT', reference: 'DEMO-UTR-2612014' },
   ],
   paymentRequests: [
-    { id: 'PAY-2026-004', invoice: 'INV-26-017', vendor: 'Labline Scientific', requestedBy: 'Accounts Office', date: '2026-12-19', amount: 1451, method: 'NEFT', reference: 'DEMO-UTR-2612004', status: 'Pending owner verification' },
+    { id: 'PAY-2026-004', invoice: 'INV-2026-017', vendor: 'Labline Scientific', requestedBy: 'Accounts Office', date: '2026-12-19', amount: 1451, method: 'NEFT', reference: 'DEMO-UTR-2612004', status: 'Pending owner verification' },
   ],
   assignments: [
     { id: 'ASN-0098', asset: 'AST-2024-0142', name: 'Dell OptiPlex 7010', assignedTo: 'CSE · Programming Lab 2', person: 'IT Lab staff', date: '2024-07-02', due: '', condition: 'Good', receiptStatus: 'Accepted', status: 'Assigned' },
@@ -49,8 +49,8 @@ const demoSeed = () => ({
     { id: 'ASN-0095', asset: 'AST-2023-0317', name: 'Digital storage oscilloscope', assignedTo: 'ECE · Circuits Lab', person: 'Lab technician', date: '2023-09-10', due: '', condition: 'Needs service', receiptStatus: 'Accepted', status: 'Assigned' },
   ],
   maintenance: [
-    { id: 'MNT-0021', asset: 'AST-2023-0317', title: 'Display intermittently blanks', reported: '2025-02-11', assignedTo: 'Techtron Services', cost: 0, status: 'Open' },
-    { id: 'MNT-0019', asset: 'AST-2024-0142', title: 'Annual preventive service', reported: '2025-02-04', assignedTo: 'Campus IT', cost: 1800, status: 'In progress' },
+    { id: 'MNT-2026-0021', asset: 'AST-2023-0317', title: 'Display intermittently blanks', priority: 'HIGH', description: 'Oscilloscope display blanks after 15 minutes of continuous lab use.', reported: '2026-12-18', assignedTo: 'Techtron Services', cost: 0, status: 'Open' },
+    { id: 'MNT-2026-0019', asset: 'AST-2024-0142', title: 'Annual preventive service', priority: 'NORMAL', description: 'Routine thermal cleaning and diagnostics for lab desktop.', reported: '2026-12-14', assignedTo: 'Campus IT', cost: 1800, status: 'In progress' },
   ],
   receipts: [{ id: 'GRN-2026-021', referenceNumber: 'GRN-2026-021', purchaseOrder: 'PO-2026-017', location: 'Central Store', date: '2026-12-15' }, { id: 'GRN-2026-019', referenceNumber: 'GRN-2026-019', purchaseOrder: 'PO-2026-015', location: 'Central Store', date: '2026-12-10' }, { id: 'GRN-2026-020', referenceNumber: 'GRN-2026-020', purchaseOrder: 'PO-2026-016', location: 'Central Store', date: '2026-12-12' }],
   movements: [{ id: 'MOV-2026-032', date: '2026-12-15', item: 'Sodium chloride, AR grade', type: 'Receipt', qty: 6, reference: 'GRN-2026-021', department: 'Central Store' }, { id: 'MOV-2026-031', date: '2026-12-13', item: 'A4 copier paper', type: 'Receipt', qty: 10, reference: 'GRN-2026-020', department: 'Central Store' }, { id: 'MOV-2026-030', date: '2026-12-10', item: 'A4 copier paper', type: 'Receipt', qty: 20, reference: 'GRN-2026-019', department: 'Central Store' }, { id: 'MOV-2026-029', date: '2026-12-09', item: 'Whiteboard marker, blue', type: 'Issue', qty: 4, reference: 'ISS-2026-148', department: 'Administration' }],

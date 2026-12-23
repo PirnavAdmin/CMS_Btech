@@ -167,5 +167,24 @@ export const inventoryApi = {
   },
   createMovement: body => request('/movements', 'POST', body),
   async dashboardSummary() { return unwrap(await request('/dashboard-summary')) },
+  async listFinancePages(path, { silentStatuses = [403, 404] } = {}) {
+    const rows = []
+    for (let page = 1; page <= 20; page++) {
+      const separator = path.includes('?') ? '&' : '?'
+      const url = `${API_BASE_URL}/api/v1/fee-finance/${path}${separator}page=${page}&pageSize=100`
+      const result = unwrap(await authenticatedRequest(url, { method: 'GET', silentStatuses, suppressApiFailureNotice: true }))
+      const items = Array.isArray(result?.items) ? result.items : Array.isArray(result) ? result : []
+      rows.push(...items)
+      const totalPages = Number(result?.totalPages)
+      if (!items.length || (Number.isFinite(totalPages) && page >= totalPages) || (!Number.isFinite(totalPages) && items.length < 100)) {
+        return { items: rows, totalCount: Number.isFinite(Number(result?.totalCount)) ? Number(result.totalCount) : rows.length }
+      }
+    }
+    return { items: rows, totalCount: rows.length }
+  },
+  async getFinanceDetail(path) {
+    const url = `${API_BASE_URL}/api/v1/fee-finance/${path}`
+    return unwrap(await authenticatedRequest(url, { method: 'GET', silentStatuses: [403, 404], suppressApiFailureNotice: true }))
+  },
 }
 

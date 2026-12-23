@@ -321,8 +321,9 @@ function LabAssistantWorkspace({ screen, employee }) {
     })
   }
 
-  const displayRows = rows => rows.filter(row => Object.values(row).join(' ').toLowerCase().includes(query.trim().toLowerCase())
-    && (!status || [row.status, row.availability, row.condition].includes(status)))
+  const searchRows = rows => rows.filter(row => Object.values(row).join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  const displayRows = rows => searchRows(rows)
+    .filter(row => !status || [row.status, row.availability, row.condition].includes(status))
   const filterRows = {
     'my-laboratories': workspace?.laboratories || [],
     'equipment-inventory': workspace?.equipment || [],
@@ -332,7 +333,7 @@ function LabAssistantWorkspace({ screen, employee }) {
   }[screen] || []
   const statusOptions = [...new Set(filterRows.map(row => row.status || row.availability || row.condition).filter(Boolean))]
   const equipmentRows = workspace ? displayRows(workspace.equipment) : []
-  const assignedAssets = workspace ? displayRows(workspace.equipment.filter(item => item.source === 'Admin')) : []
+  const assignedAssets = workspace ? searchRows(workspace.equipment.filter(item => item.source === 'Admin')) : []
   const assignedAssetCount = workspace?.equipment.filter(item => item.source === 'Admin').length || 0
   const practicalSessions = workspace ? displayRows(workspace.timetable)
     .filter(session => !practicalLab || String(session.classroomId) === practicalLab) : []
@@ -448,7 +449,7 @@ function LabAssistantWorkspace({ screen, employee }) {
         {!workspace.stock.length && <p className="la-stock-request-empty" role="status">No stock items are mapped to your assigned laboratories yet. Ask your inventory administrator to assign an item to a laboratory location.</p>}
         {workspace.stock.length > 0 && <div className="la-form-grid">
           <label>Inventory item <select required value={stockRequest.id} onChange={event => setStockRequest({ ...stockRequest, id: event.target.value })}><option value="">Select an item</option>
-            {workspace.stock.map(item => <option key={`${item.id}-${item.classroomId}`} value={`${item.id}:${item.classroomId}`}>{item.item} · {roomName(item.classroomId)}</option>)}</select></label>
+            {workspace.stock.filter(item => item.source !== 'Admin').map(item => <option key={`${item.id}-${item.classroomId}`} value={`${item.id}:${item.classroomId}`}>{item.item} · {roomName(item.classroomId)}</option>)}</select></label>
           <label>Quantity <input required type="number" min="1" max="100000" step="1" value={stockRequest.quantity} onChange={event => setStockRequest({ ...stockRequest, quantity: event.target.value })} /></label>
           <label className="la-form-wide">Reason <textarea required minLength={5} maxLength={Number(String(stockRequest.id).split(':')[0]) < 0 ? 480 : 1000} value={stockRequest.reason} onChange={event => setStockRequest({ ...stockRequest, reason: event.target.value })} /></label>
         </div>}
@@ -518,8 +519,8 @@ function LabAssistantWorkspace({ screen, employee }) {
           ['Pending requests', workspace.stockRequests.filter(row => /pending/i.test(row.status || '')).length, 'purple'],
         ]} />
         <Records title={title} rowKey={row => `${row.id}-${row.classroomId}`} rows={displayRows(workspace.stock)}
-          columns={[[ 'Source', row => row.source || 'Lab' ], [ 'Consumable', 'item' ], [ 'Laboratory', row => roomName(row.classroomId) ], [ 'Category', 'category' ], [ 'Available', 'available' ], [ 'Used', 'used' ], [ 'Minimum', 'minimum' ], [ 'Stock status', statusCell ]]}
-          action={row => <button type="button" className="la-text-button" disabled={controlsDisabled || row.available < 1} onClick={() => runAction(() => labAssistantApi.stockUsage(row.id, row.classroomId), `Recorded one unit of ${row.item} used.`)}>Record use</button>} />
+          columns={[[ 'Source', row => row.source || 'Lab' ], [ 'Consumable', 'item' ], [ 'Laboratory', row => roomName(row.classroomId) ], [ 'Category', 'category' ], [ 'Available', row => `${row.available} ${row.unit || ''}`.trim() ], [ 'Used', 'used' ], [ 'Minimum', 'minimum' ], [ 'Stock status', statusCell ]]}
+          action={row => row.source === 'Admin' ? <span>Admin managed</span> : <button type="button" className="la-text-button" disabled={controlsDisabled || row.available < 1} onClick={() => runAction(() => labAssistantApi.stockUsage(row.id, row.classroomId), `Recorded one unit of ${row.item} used.`)}>Record use</button>} />
         <p className="la-info-note" role="note">Usage is recorded through the stock API. The current backend provides aggregate used quantities but no transaction-history endpoint.</p>
         <Records title="Stock request history" rows={displayRows(workspace.stockRequests)}
           columns={[[ 'Request ID', 'id' ], [ 'Item', 'item' ], [ 'Quantity', 'quantity' ], [ 'Reason', 'reason' ], [ 'Requested', row => displayDate(row.requested) ], [ 'Status', statusCell ], [ 'Admin decision', 'decisionNotes' ]]} />

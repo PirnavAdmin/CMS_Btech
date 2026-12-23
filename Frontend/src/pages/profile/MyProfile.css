@@ -355,6 +355,13 @@
 	background: var(--surface-soft);
 }
 .profile-edit-dialog .profile-readonly-note { display: none; }
+/* Keep profile actions and editor controls on the portal's active theme. */
+.profile-page { --navy: var(--brand-solid, #174C88); --blue: var(--brand, var(--brand-solid, #2563EB)); --pf-text: var(--text-primary); --pf-text-muted: var(--text-muted); --pf-surface: var(--surface); --pf-surface-soft: var(--surface-soft); --pf-surface-muted: var(--surface-raised, var(--surface-soft)); --pf-border: var(--border); --pf-border-strong: var(--border-strong); }
+.profile-page .profile-button:not(.secondary) { border-color: var(--brand-solid, var(--navy)); color: var(--text-on-brand, #fff); background: var(--brand-solid, var(--navy)); box-shadow: var(--shadow-sm); }
+.profile-page .profile-button:not(.secondary):hover { border-color: var(--brand-solid-hover, var(--brand-solid, var(--navy))); background: var(--brand-solid-hover, var(--brand-solid, var(--navy))); }
+.profile-edit-dialog .profile-modal-close { border-color: var(--border-strong); color: var(--text-on-brand, #fff); background: var(--brand-solid, var(--navy)); }
+.profile-edit-dialog .profile-modal-close:hover { color: var(--text-on-brand, #fff); background: var(--brand-solid-hover, var(--brand-solid, var(--navy))); }
+.profile-edit-dialog .profile-edit-grid input:focus, .profile-edit-dialog .profile-edit-grid select:focus, .profile-edit-dialog .profile-edit-grid textarea:focus { border-color: var(--brand-solid, var(--blue)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-solid, var(--blue)) 16%, transparent); }
 /* Keep the profile hero readable when shared accent tokens become light in dark mode. */
 :root[data-theme="dark"] .profile-page .profile-overview {
   background: linear-gradient(116deg, var(--brand) 0%, #2B78C5 58%, #3C8DDA 100%);

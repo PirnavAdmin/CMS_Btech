@@ -25,6 +25,13 @@ public sealed class CampusRequest
     public bool IsMainCampus { get; set; }
 }
 public sealed class CampusStatusRequest { [Required] public bool? IsActive { get; set; } }
+public sealed class CampusAssignmentResult
+{
+    public long CollegeId { get; set; }
+    public long CampusId { get; set; }
+    public long RowsAssigned { get; set; }
+    public bool AlreadyAssigned { get; set; }
+}
 public sealed class CampusRecord
 {
     public long CampusId { get; set; }
@@ -135,6 +142,18 @@ public sealed class CampusService(BTech.MultiTenancy.ITenantConnectionFactory te
         }
         await using var c = await OpenAsync();
         await using var tx = await c.BeginTransactionAsync();
+        await c.ExecuteAsync(new CommandDefinition(@"
+            CREATE TABLE IF NOT EXISTS campus_existing_data_assignments (
+                assignment_id BIGINT NOT NULL AUTO_INCREMENT,
+                college_id BIGINT NOT NULL,
+                campus_id BIGINT NOT NULL,
+                assigned_by BIGINT NOT NULL,
+                assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                rows_assigned BIGINT NOT NULL DEFAULT 0,
+                PRIMARY KEY (assignment_id),
+                UNIQUE KEY uq_campus_existing_data_assignment_college (college_id),
+                KEY ix_campus_existing_data_assignment_campus (college_id, campus_id)
+            )", transaction: tx));
         try
         {
             var savedId = await c.ExecuteScalarAsync<long>("sp_campus_save", Parameters(request, college!.Value, id, Scope.UserId),
@@ -168,6 +187,41 @@ public sealed class CampusService(BTech.MultiTenancy.ITenantConnectionFactory te
         { throw new CampusProblem(ex.Message.Contains("main campus", StringComparison.OrdinalIgnoreCase) ? 409 : 400, ex.Message); }
         catch (MySqlException ex) when (ex.Number == 1062)
         { throw new CampusProblem(409, "Another active main campus already exists in this college."); }
+    }
+
+    public async Task<CampusAssignmentResult> AssignExistingDataAsync(long campusId)
+    {
+        if (campusId <= 0) throw new CampusProblem(400, "campusId must be positive.");
+        var college = MyCollegeId();
+        await using var c = await OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        await c.ExecuteAsync(new CommandDefinition(@"CREATE TABLE IF NOT EXISTS campus_existing_data_assignments (
+            assignment_id BIGINT NOT NULL AUTO_INCREMENT,
+            college_id BIGINT NOT NULL,
+            campus_id BIGINT NOT NULL,
+            assigned_by BIGINT NOT NULL,
+            assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            rows_assigned BIGINT NOT NULL DEFAULT 0,
+            PRIMARY KEY (assignment_id),
+            UNIQUE KEY uq_campus_existing_data_assignment_college (college_id),
+            KEY ix_campus_existing_data_assignment_campus (college_id, campus_id)
+        )", transaction: tx));
+        var campusExists = await c.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM campuses WHERE college_id=@college AND campus_id=@campus AND status=1 AND deleted_at IS NULL", new { college, campus = campusId }, tx));
+        if (campusExists != 1) throw new CampusProblem(404, "The selected campus was not found in this college.");
+        var existing = await c.QuerySingleOrDefaultAsync<CampusAssignmentResult>(new CommandDefinition("SELECT college_id CollegeId,campus_id CampusId,rows_assigned RowsAssigned FROM campus_existing_data_assignments WHERE college_id=@college", new { college }, tx));
+        if (existing is not null) { existing.AlreadyAssigned = true; await tx.CommitAsync(); return existing; }
+        var tables = (await c.QueryAsync<string>(new CommandDefinition(@"SELECT DISTINCT c.table_name
+            FROM information_schema.columns c
+            JOIN information_schema.columns d ON d.table_schema=c.table_schema AND d.table_name=c.table_name AND d.column_name='college_id'
+            JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name AND t.table_type='BASE TABLE'
+            WHERE c.table_schema=DATABASE() AND c.column_name='campus_id' AND c.is_nullable='YES'", transaction: tx))).ToArray();
+        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "campuses", "campus_user_access", "campus_ownership_assignments", "campus_existing_data_assignments" };
+        long total = 0;
+        foreach (var table in tables.Where(t => !excluded.Contains(t) && System.Text.RegularExpressions.Regex.IsMatch(t, "^[A-Za-z0-9_]+$")))
+            total += await c.ExecuteAsync(new CommandDefinition($"UPDATE `{table}` SET campus_id=@campus WHERE college_id=@college AND campus_id IS NULL", new { college, campus = campusId }, tx));
+        await c.ExecuteAsync(new CommandDefinition("INSERT INTO campus_existing_data_assignments(college_id,campus_id,assigned_by,rows_assigned) VALUES(@college,@campus,@actor,@total)", new { college, campus = campusId, actor = Scope.UserId, total }, tx));
+        await tx.CommitAsync();
+        return new CampusAssignmentResult { CollegeId = college, CampusId = campusId, RowsAssigned = total };
     }
 }
 
@@ -204,4 +258,6 @@ public sealed class CampusesController(CampusService service) : ControllerBase
     [HttpPatch("{id:long}/status")]
     public Task<IActionResult> Status(long id, [FromBody] CampusStatusRequest request) =>
         Run(async () => Ok(new { success = true, data = await service.StatusAsync(id, request.IsActive!.Value) }));
+    [HttpPost("{id:long}/assign-existing-data")]
+    public Task<IActionResult> AssignExistingData(long id) => Run(async () => Ok(new { success = true, data = await service.AssignExistingDataAsync(id) }));
 }

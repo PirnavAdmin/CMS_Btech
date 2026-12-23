@@ -25,8 +25,18 @@ const labAttendanceLeave = { ...STAFF_NAVIGATION[2], key: 'attendance-leave', la
 const labOperationKeys = new Set(['dashboard', 'duty-roster', ...LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key)
   .filter(key => key !== 'documents' && key !== 'notices')])
 
-export const isLabStaff = identity => isLabAssistantIdentity(identity.designation, identity.assignedRole)
+// The login response may expose the lab role only in the JWT claims. Include
+// the saved display role so Lab Assistant/Incharge accounts still get the lab
+// workspace when designation fields are absent from the profile response.
+export const isLabStaff = (identity = {}) => isLabAssistantIdentity(
+  identity.designation,
+  identity.assignedRole,
+  identity.roleDisplayName,
+  getUserRoleDisplayName(),
+)
 export const isAccountantStaff = identity => /accountant|accounts/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`)
+
+export const isExaminationHead = identity => /examination\s*(head|controller|officer)|controller\s*of\s*examinations/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''}`)
 
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
@@ -59,21 +69,16 @@ export function getStaffEmployeeIdentity() {
   }
 }
 
-export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) {
+export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), canViewExamManagement = false) {
   const labStaff = isLabStaff(identity)
   if (labStaff) {
     const permissions = identity.permissions
-    if (!Array.isArray(permissions) || !permissions.length) {
-      const navigation = [...LAB_ASSISTANT_NAVIGATION]
-      const labIndex = navigation.findIndex(item => item.key === 'my-laboratories')
-      navigation.splice(labIndex < 0 ? navigation.length : labIndex, 0, STAFF_NAVIGATION.find(item => item.key === 'my-payroll'))
-      return navigation
-    }
+    if (!Array.isArray(permissions) || !permissions.length) return LAB_ASSISTANT_NAVIGATION
     const allowed = new Set(permissions
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
     const filtered = LAB_ASSISTANT_NAVIGATION.filter(item => item.key === 'dashboard'
-      || allowed.has(item.key) || allowed.has(item.path) || allowed.has(item.label)
+      || allowed.has(item.key) || allowed.has(item.permissionKey) || allowed.has(item.path) || allowed.has(item.label)
       || item.key === 'laboratory-operations' && (allowed.has('practical-support') || allowed.has('safety-inspection')
         || allowed.has('/staff-portal/practical-support') || allowed.has('/staff-portal/safety-inspection'))
       || item.key === 'attendance-leave' && (allowed.has('my-attendance') || allowed.has('leave') || allowed.has('faculty_attendance') || allowed.has('faculty_leaves'))
@@ -81,13 +86,13 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
     const legacySections = ['practical-support', 'safety-inspection'].filter(key => allowed.has(key)
       || allowed.has(`/staff-portal/${key}`))
     const hasUnifiedGrant = allowed.has('laboratory-operations') || allowed.has('/staff-portal/laboratory-operations') || allowed.has('lab_operations')
-    const payrollItem = STAFF_NAVIGATION.find(item => item.key === 'my-payroll')
-    const labIndex = filtered.findIndex(item => item.key === 'my-laboratories')
-    filtered.splice(labIndex < 0 ? filtered.length : labIndex, 0, payrollItem)
     return filtered.map(item => item.key === 'laboratory-operations' && legacySections.length && !hasUnifiedGrant
       ? { ...item, availableSections: legacySections }
       : item)
   }
+  // Identity determines navigation presentation for the role; route boundaries
+  // continue to enforce the backend effective-access response.
+  const examinationHead = isExaminationHead(identity) || canViewExamManagement
   const group = labStaff
     ? { keys: LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key) }
     : isAccountantStaff(identity)
@@ -97,15 +102,41 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
     : isAccountantStaff(identity) ? STAFF_NAVIGATION.slice(0, 2)
       : group?.keys?.includes('attendance-leave') ? STAFF_NAVIGATION.slice(0, 2) : STAFF_NAVIGATION.slice(0, 4)
   const keys = new Set(group?.keys || ['tasks', 'notices', 'meetings-events', 'documents'])
-  let items = [...common, ...STAFF_NAVIGATION.filter(item => item.key === 'duty-roster' && labStaff), ...Array.from(keys, key => STAFF_NAVIGATION.find(item => item.key === key)).filter(Boolean)]
-  const payrollItem = STAFF_NAVIGATION.find(item => item.key === 'my-payroll')
-  const profileIndex = items.findIndex(item => item.key === 'my-profile')
-  items.splice(profileIndex < 0 ? Math.min(2, items.length) : profileIndex + 1, 0, payrollItem)
-  for (const key of keys) {
-    if (items.some(item => item.key === key)) continue
-    const [label, desc] = extraModules[key] || [key.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), 'Department workspace and assigned responsibilities.']
-    const base = icons.find(item => item.key === (key.includes('maintenance') ? 'tasks' : key.includes('inventory') || key.includes('assets') ? 'documents' : 'tasks'))
-    items.push({ ...base, key, label, desc, path: `/staff-portal/${key}` })
+  let items = [...common, ...STAFF_NAVIGATION.filter(item => keys.has(item.key))]
+  if (examinationHead) {
+    const examBase = STAFF_NAVIGATION.find(item => item.key === 'exam-management')
+    items = [
+      { ...STAFF_NAVIGATION.find(item => item.key === 'dashboard'), section: 'DASHBOARD' },
+      { ...examBase, key: 'exam-management', label: 'Examination Dashboard', path: '/staff-portal/exam-management', section: 'EXAMINATION', desc: 'Examination operations overview.' },
+      { ...examBase, key: 'exam-examinations', label: 'Examination Management', path: '/staff-portal/exam-examinations', section: 'EXAMINATION SETUP', desc: 'Create and manage examination records.' },
+      { ...examBase, key: 'exam-calendar', label: 'Examination Calendar', path: '/staff-portal/exam-calendar', section: 'EXAMINATION SETUP', desc: 'Review saved examination sessions by date.' },
+      { ...examBase, key: 'exam-subject-mapping', label: 'Subject & Course Mapping', path: '/staff-portal/exam-subject-mapping', section: 'EXAMINATION SETUP', desc: 'Review course and subject mappings associated with examinations.' },
+      { ...examBase, key: 'exam-registration', label: 'Exam Registration & Eligibility', path: '/staff-portal/exam-registration', section: 'EXAMINATION SETUP', desc: 'Review registration and eligibility information.' },
+      { ...examBase, key: 'exam-student-records', label: 'Student Exam Records', path: '/staff-portal/exam-student-records', section: 'EXAMINATION SETUP', desc: 'Review student examination history and records.' },
+      { ...examBase, key: 'exam-timetable', label: 'Timetable Management', path: '/staff-portal/exam-timetable', section: 'SCHEDULING & INFRASTRUCTURE', desc: 'View and manage examination timetables.' },
+      { ...examBase, key: 'exam-halls', label: 'Examination Hall Management', path: '/staff-portal/exam-halls', section: 'SCHEDULING & INFRASTRUCTURE', desc: 'Manage examination hall allocations and classroom capacity.' },
+      { ...examBase, key: 'exam-seating', label: 'Student Seating Arrangement', path: '/staff-portal/exam-seating', section: 'SCHEDULING & INFRASTRUCTURE', desc: 'Validate student seating against saved rosters and halls.' },
+      { ...examBase, key: 'exam-staff-directory', label: 'Faculty / Staff Directory', path: '/staff-portal/exam-staff-directory', section: 'STAFF & DUTIES', desc: 'Find staff available for examination duties.' },
+      { ...examBase, key: 'exam-invigilation', label: 'Invigilator Assignment', path: '/staff-portal/exam-invigilation', section: 'STAFF & DUTIES', desc: 'Review invigilator assignments and conflicts.' },
+      { ...examBase, key: 'exam-duty-schedule', label: 'Examination Duty Schedule', path: '/staff-portal/exam-duty-schedule', section: 'STAFF & DUTIES', desc: 'View daily and weekly examination duty schedules.' },
+      { ...examBase, key: 'exam-attendance', label: 'Exam Attendance & Absentees', path: '/staff-portal/exam-attendance', section: 'EXAMINATION OPERATIONS', desc: 'Review examination attendance and absentee lists.' },
+      { ...examBase, key: 'exam-monitoring', label: 'Exam Day Monitoring', path: '/staff-portal/exam-monitoring', section: 'EXAMINATION OPERATIONS', desc: 'Monitor ongoing examination operations.' },
+      { ...examBase, key: 'exam-incidents', label: 'Incident & Malpractice Records', path: '/staff-portal/exam-incidents', section: 'EXAMINATION OPERATIONS', desc: 'Review examination incident records.' },
+      { ...examBase, key: 'exam-evaluation', label: 'Evaluation & Marks Tracking', path: '/staff-portal/exam-evaluation', section: 'EVALUATION & RESULTS', desc: 'Review evaluation and marks progress.' },
+      { ...examBase, key: 'exam-results', label: 'Results Management', path: '/staff-portal/exam-results', section: 'EVALUATION & RESULTS', desc: 'Review examination result information.' },
+      { ...examBase, key: 'exam-reports', label: 'Examination Reports', path: '/staff-portal/exam-reports', section: 'EVALUATION & RESULTS', desc: 'Review examination reporting categories.' },
+      ...STAFF_NAVIGATION
+        .filter(item => ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
+        .map(item => ({ ...item, section: 'STAFF WORKSPACE' })),
+    ].filter(Boolean)
+  }
+  if (!examinationHead) {
+    for (const key of keys) {
+      if (items.some(item => item.key === key)) continue
+      const [label, desc] = extraModules[key] || [key.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), 'Department workspace and assigned responsibilities.']
+      const base = icons.find(item => item.key === (key.includes('maintenance') ? 'tasks' : key.includes('inventory') || key.includes('assets') ? 'documents' : 'tasks'))
+      items.push({ ...base, key, label, desc, path: `/staff-portal/${key}` })
+    }
   }
   items = [...new Map(items.map(item => [item.key, item])).values()]
   const permissions = identity.permissions
@@ -116,9 +147,10 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity()) 
     items = items.filter(item => item.key === 'dashboard' || item.key === 'my-payroll' && allowed.has(item.key) || allowed.has(item.key) || allowed.has(item.permissionKey) || allowed.has(item.path) || allowed.has(item.label)
       || (item.key === 'my-attendance' && allowed.has('faculty_attendance'))
       || (item.key === 'leave' && allowed.has('faculty_leaves'))
-      || (item.key === 'attendance-leave' && (allowed.has('faculty_attendance') || allowed.has('faculty_leaves') || allowed.has('my-attendance') || allowed.has('leave')))
-      || (item.key === 'attendance-leave' && labStaff && (allowed.has('my-attendance') || allowed.has('leave')))
-      || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key)))
+      || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key))
+      || (item.key === 'exam-management' && canViewExamManagement)
+      || (examinationHead && ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
+      || (examinationHead && item.key.startsWith('exam-')))
   }
   if (isAccountantStaff(identity)) {
     const sections = { dashboard: 'Overview', 'my-profile': 'Overview', 'student-accounts': 'Student finance', 'staff-accounts': 'Staff finance', payroll: 'Staff finance', 'staff-claims': 'Staff finance', expenses: 'Accounts & payables', vendors: 'Accounts & payables', 'funds-grants': 'Funds & treasury', cashbook: 'Funds & treasury', reconciliation: 'Funds & treasury', 'tax-compliance': 'Compliance & reporting', 'financial-statements': 'Compliance & reporting', 'fee-reports': 'Compliance & reporting', 'attendance-leave': 'Staff & administration' }

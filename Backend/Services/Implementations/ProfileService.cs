@@ -88,6 +88,13 @@ namespace BTech.Services
                     FullName = user.FullName,
                     Email = user.Email,
                     Mobile = user.Mobile,
+                    AadhaarNumber = employeeProfile?.AadhaarNumber,
+                    PanNumber = employeeProfile?.PanNumber,
+                    BankName = employeeProfile?.BankName,
+                    BankAccountNumber = employeeProfile?.BankAccountNumber,
+                    IfscCode = employeeProfile?.IfscCode,
+                    UanNumber = employeeProfile?.UanNumber,
+                    PfNumber = employeeProfile?.PfNumber,
                     Roles = roles,
 
                     DateOfBirth =
@@ -522,7 +529,9 @@ namespace BTech.Services
                     request.PermanentCity != null ||
                     request.PermanentDistrict != null ||
                     request.PermanentState != null ||
-                    request.PermanentCountry != null || request.Country != null;
+                    request.PermanentCountry != null || request.Country != null ||
+                    request.AadhaarNumber != null || request.PanNumber != null || request.BankName != null ||
+                    request.BankAccountNumber != null || request.IfscCode != null || request.UanNumber != null || request.PfNumber != null;
 
                 if (fullName == null &&
                     email == null &&
@@ -574,6 +583,20 @@ namespace BTech.Services
                             false,
                             "User profile update failed.",
                             null);
+                    }
+                    if (request.AadhaarNumber != null || request.PanNumber != null || request.BankName != null || request.BankAccountNumber != null || request.IfscCode != null || request.UanNumber != null || request.PfNumber != null)
+                    {
+                        await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                            UPDATE employee_profiles
+                            SET aadhaar_number = COALESCE({request.AadhaarNumber}, aadhaar_number),
+                                pan_number = COALESCE({request.PanNumber}, pan_number),
+                                bank_name = COALESCE({request.BankName}, bank_name),
+                                bank_account_number = COALESCE({request.BankAccountNumber}, bank_account_number),
+                                ifsc_code = COALESCE({request.IfscCode}, ifsc_code),
+                                uan_number = COALESCE({request.UanNumber}, uan_number),
+                                pf_number = COALESCE({request.PfNumber}, pf_number),
+                                updated_at = UTC_TIMESTAMP(), updated_by = {actorUserId}
+                            WHERE user_id = {userId} AND deleted_at IS NULL");
                     }
                 }
 
@@ -641,6 +664,20 @@ namespace BTech.Services
                             false,
                             "Employee profile update failed.",
                             null);
+                    }
+                    if (request.AadhaarNumber != null || request.PanNumber != null || request.BankName != null || request.BankAccountNumber != null || request.IfscCode != null || request.UanNumber != null || request.PfNumber != null)
+                    {
+                        await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                            UPDATE employee_profiles
+                            SET aadhaar_number = COALESCE({request.AadhaarNumber}, aadhaar_number),
+                                pan_number = COALESCE({request.PanNumber}, pan_number),
+                                bank_name = COALESCE({request.BankName}, bank_name),
+                                bank_account_number = COALESCE({request.BankAccountNumber}, bank_account_number),
+                                ifsc_code = COALESCE({request.IfscCode}, ifsc_code),
+                                uan_number = COALESCE({request.UanNumber}, uan_number),
+                                pf_number = COALESCE({request.PfNumber}, pf_number),
+                                updated_at = UTC_TIMESTAMP(), updated_by = {actorUserId}
+                            WHERE user_id = {userId} AND deleted_at IS NULL");
                     }
                     }
                 }

@@ -1358,6 +1358,42 @@
   line-height: 1.5;
 }
 
+/* Keep both faculty exam views on the same compact type scale as the other
+   portal data tables. */
+#root .faculty-portal-shell .fw-exams-table {
+  font-family: inherit;
+  font-size: 14px;
+}
+
+#root .faculty-portal-shell .fw-exams-table th {
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+#root .faculty-portal-shell .fw-exams-table td {
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#root .faculty-portal-shell .fw-exams-tabs button {
+  font-family: inherit;
+  font-size: 12px;
+}
+#root .faculty-portal-shell .fw-exams-tabs {
+  width: fit-content;
+  max-width: 100%;
+  justify-content: flex-end;
+  margin: 0;
+}
+#root .faculty-portal-shell .fw-exams-heading .fw-heading-actions {
+  transform: translateY(10px);
+}
+@media (max-width: 992px) {
+  #root .faculty-portal-shell .fw-exams-heading .fw-heading-actions { transform: none; }
+}
+
 #root .faculty-portal-shell .fw-table tbody tr:nth-child(even) {
   background: color-mix(in srgb, var(--surface-soft) 70%, var(--surface));
 }
@@ -6224,6 +6260,11 @@
 #root .faculty-portal-shell .fw-tabs button { min-height: 34px; padding-inline: 13px; }
 #root .faculty-portal-shell .fw-tabs button.is-active { color: var(--brand); box-shadow: 0 1px 4px rgb(18 43 66 / 10%); }
 :root[data-theme="dark"] #root .faculty-portal-shell .fw-tabs button.is-active { color: var(--brand); }
+#root .faculty-portal-shell .fw-meetings-screen .fw-table { font-size: 12px; }
+#root .faculty-portal-shell .fw-meetings-screen .fw-table th { height: 42px; padding: 10px 12px; font-size: 10px; letter-spacing: .06em; }
+#root .faculty-portal-shell .fw-meetings-screen .fw-table td { padding: 10px 12px; font-size: 12px; line-height: 1.35; }
+#root .faculty-portal-shell .fw-meetings-screen .fw-tabs { gap: 4px; padding: 3px; }
+#root .faculty-portal-shell .fw-meetings-screen .fw-tabs button { min-height: 30px; padding-inline: 10px; font-size: 10px; }
 @media (max-width: 700px) {
   #root .faculty-portal-shell .fw-heading { align-items: flex-start; flex-direction: column; }
   #root .faculty-portal-shell .fw-heading-actions { width: 100%; }

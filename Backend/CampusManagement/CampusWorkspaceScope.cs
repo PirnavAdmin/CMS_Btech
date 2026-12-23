@@ -34,6 +34,16 @@ public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfigurati
             return;
         }
 
+        // Platform super admins operate at the organization/platform level and
+        // must never be forced into a college campus workspace. They may still
+        // explicitly call campus-management endpoints when needed, but normal
+        // super-admin screens are always college/platform scoped.
+        if (CollegeDataScope.IsSuper(context))
+        {
+            await next(context);
+            return;
+        }
+
         var request = context.Request;
         var hasHeader = request.Headers.TryGetValue(CampusWorkspaceScope.Header, out var header);
         if (!config.GetValue<bool>("CampusWorkspace:Enabled"))
@@ -51,15 +61,47 @@ public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfigurati
             scoped = true;
         var path = request.Path.Value ?? "";
         var shared = IsShared(path, screenExport, exportScreen);
-        var admin = CollegeDataScope.IsSuper(context) || CollegeDataScope.HasRole(context, "COLLEGE_ADMIN");
+        var admin = CollegeDataScope.HasRole(context, "COLLEGE_ADMIN");
 
-        // Prevent campus-mode admins from reaching college-wide operational queries by omitting the header.
-        if (!scoped && !shared && (hasHeader || admin || IsLegacyRoomOrSectionRoute(context, action)))
-            throw Unsupported();
-        if (!scoped && !hasHeader)
+        // Backward compatibility: a college that has not created any active
+        // campuses remains a normal college-level tenant. Do not require a
+        // campus header until the college actually has campus records.
+        if (!hasHeader && !CollegeDataScope.IsSuper(context))
         {
-            await next(context);
-            return;
+            var college = CollegeDataScope.Resolve(context, required: false);
+            if (college is > 0)
+            {
+                await using var connection = tenantConnections.CreateConnection();
+                await connection.OpenAsync(context.RequestAborted);
+                var campusCount = await Dapper.SqlMapper.ExecuteScalarAsync<int>(connection,
+                    "SELECT COUNT(*) FROM campuses WHERE college_id=@college AND status=1 AND deleted_at IS NULL",
+                    new { college });
+                var assignmentTableExists = await Dapper.SqlMapper.ExecuteScalarAsync<int>(connection,
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='campus_existing_data_assignments'");
+                var assigned = assignmentTableExists > 0 && await Dapper.SqlMapper.ExecuteScalarAsync<int>(connection,
+                    "SELECT COUNT(*) FROM campus_existing_data_assignments WHERE college_id=@college", new { college }) > 0;
+                // No campuses, or campuses not yet assigned: preserve the old
+                // college-level behavior and do not require a campus header.
+                if (campusCount == 0 || !assigned)
+                {
+                    await next(context);
+                    return;
+                }
+            }
+        }
+
+        // Endpoints without an explicit campus contract remain available at
+        // college scope. This preserves backward compatibility for modules
+        // that have not yet been migrated to campus-aware SQL. Campus-aware
+        // endpoints are still validated below when they declare the contract.
+        if (!hasHeader)
+        {
+            if (shared || !scoped)
+            {
+                await next(context);
+                return;
+            }
+            throw new ContractException(400, "CAMPUS_REQUIRED", "Send X-Campus-Id for this campus workspace request.");
         }
         if (!hasHeader)
             throw new ContractException(400, "CAMPUS_REQUIRED", "Send X-Campus-Id for this campus workspace request.");
@@ -72,7 +114,7 @@ public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfigurati
             "sp_campus_workspace_can_access", new
             {
                 p_user_id = CollegeDataScope.Actor(context), p_college_id = collegeId, p_campus_id = campusId,
-                p_super_admin = CollegeDataScope.IsSuper(context)
+                p_super_admin = CollegeDataScope.IsSuper(context) || admin
             }, commandType: CommandType.StoredProcedure, cancellationToken: context.RequestAborted));
         if (permitted != 1)
             throw new ContractException(403, "CAMPUS_ACCESS_DENIED", "The selected campus is unavailable for this college and account.");
@@ -107,7 +149,7 @@ public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfigurati
             return exportScreen is null || SharedCatalogs.Contains(exportScreen);
         if (parts.Length <= index) return false;
         var resource = parts[index].ToLowerInvariant();
-        if (resource is "campuses" or "campus-workspace" or "profile" or "account" or "roles" or "access-governance" or "access-requests"
+        if (resource is "campuses" or "campus-workspace" or "profile" or "account" or "roles" or "access-governance" or "access-requests" or "announcements"
             or "super-admin" or "credentials" or "college") return true;
         if (resource == "activity-logs") return parts.Length == index + 1;
         if (resource == "admin" && parts.Length > index + 1 && parts[index + 1].Equals("users", StringComparison.OrdinalIgnoreCase))

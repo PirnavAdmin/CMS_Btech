@@ -118,6 +118,13 @@ test('platform alerts from an available source stay visible when another source 
   expect(screen.getByText('Pending demo request · College 1')).toBeTruthy()
 })
 
+test('platform notifications footer navigates to demo requests instead of 403 announcements', async () => {
+  mount(platform)
+  openBell()
+  fireEvent.click(screen.getByRole('button', { name: 'View all notifications' }))
+  expect(screen.getByLabelText('Current location').textContent).toBe('/demo-requests')
+})
+
 test('college notifications still use the campus announcements feed', async () => {
   academic.selectedCollegeId = '7'
   announcementsApi.list.mockResolvedValue([{ announcementId: 8, title: 'College announcement', isRead: false }])

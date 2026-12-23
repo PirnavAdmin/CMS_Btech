@@ -80,7 +80,7 @@ test('expired JWT is not considered an authenticated session', () => {
 test('non-teaching role aliases open the canonical staff workspace', () => {
   globalThis.window = { localStorage: storage(), sessionStorage: storage() }
   try {
-    for (const role of ['staff', 'Non-Teaching', 'Non-Teaching Staff', 'NonTeachingStaff']) {
+    for (const role of ['staff', 'Non-Teaching', 'Non-Teaching Staff', 'NonTeachingStaff', 'Examination Head']) {
       signIn(role, 'opaque-token', '')
       assert.equal(getUserRole(), 'staff')
     }

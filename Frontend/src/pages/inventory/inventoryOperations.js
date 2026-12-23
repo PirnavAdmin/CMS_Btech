@@ -2,6 +2,7 @@ import { inventoryApi } from './inventoryApi.js'
 
 const resources = {
   vendors: 'vendors', assets: 'assets', assignments: 'asset-assignments',
+  returnRequests: 'return-requests',
   maintenance: 'maintenance-requests', requests: 'purchase-requests',
   orders: 'purchase-orders', receipts: 'goods-receipts',
 }
@@ -9,8 +10,9 @@ export const emptyOperations = Object.fromEntries(Object.keys(resources).map(key
 const day = date => date?.slice(0, 10) || ''
 const label = value => ({
   AVAILABLE: 'In store', COMPLETED: 'Resolved', PENDING: 'Pending approval',
+  PENDING_RETURN: 'Pending',
 }[value] || (value ? value[0] + value.slice(1).toLowerCase().replaceAll('_', ' ') : ''))
-const conditionCode = value => value.toUpperCase().replaceAll(' ', '_')
+const conditionCode = value => String(value || 'GOOD').toUpperCase().replaceAll(' ', '_')
 
 export async function loadOperations(catalog, includeRequestLines, isActive = () => true, needed = Object.keys(resources)) {
   const failures = []
@@ -39,12 +41,22 @@ export async function loadOperations(catalog, includeRequestLines, isActive = ()
       person: a.responsiblePerson, date: day(a.assignedAtUtc), returned: day(a.returnedAtUtc),
       condition: label(a.handoverCondition), returnCondition: label(a.returnCondition), status: label(a.status) }
   })
+  const returnRequests = result.returnRequests.map(r => ({
+    ...r,
+    apiId: r.requestId,
+    id: 'RET-' + r.requestId,
+    asset: r.assetTag,
+    person: r.responsiblePerson,
+    date: day(r.requestedAt || r.requestedAtUtc),
+    status: r.status === 'PENDING' ? 'Pending' : label(r.status),
+  }))
   const maintenance = result.maintenance.map(m => ({
     ...m, apiId: m.maintenanceId, id: 'MNT-' + m.maintenanceId, asset: m.assetTag,
     assignedTo: m.serviceProvider, cost: m.finalCost, reported: day(m.reportedAtUtc), status: label(m.status),
   }))
   const requests = result.requests.map(r => ({
     ...r, id: r.requestNumber, apiId: r.purchaseRequestId, status: label(r.status), date: day(r.requestedAtUtc),
+    requestedBy: r.requestedByName || (r.requestedBy ? 'User #' + r.requestedBy : ''),
   }))
   // List responses contain only headers. Limit concurrent detail requests.
   for (let start = 0; includeRequestLines && isActive() && start < requests.length; start += 5) {
@@ -60,12 +72,14 @@ export async function loadOperations(catalog, includeRequestLines, isActive = ()
     }))
   }
   const orders = result.orders.map(o => ({
-    ...o, apiId: o.purchaseOrderId, id: o.orderNumber, date: day(o.createdAtUtc), expected: day(o.expectedDate),
+    ...o, apiId: o.purchaseOrderId, id: o.orderNumber,
+    request: o.requestNumber || (o.purchaseRequestId ? '#' + o.purchaseRequestId : ''),
+    date: day(o.createdAtUtc), expected: day(o.expectedDate),
     vendor: vendors.find(v => v.apiId === o.vendorId)?.name || '#' + o.vendorId,
     status: label(o.status), amount: o.totalAmount, gstAmount: o.totalAmount - o.subtotal,
     received: result.receipts.filter(r => r.purchaseOrderId === o.purchaseOrderId).map(r => r.referenceNumber).join(', '),
   }))
-  return { data: { vendors, assets, assignments, maintenance, requests, orders, receipts: result.receipts }, failures }
+  return { data: { vendors, assets, assignments, returnRequests, maintenance, requests, orders, receipts: result.receipts }, failures }
 }
 
 export async function orderLines(order, catalog) {
@@ -95,11 +109,44 @@ export async function saveOperation(kind, form, row, data) {
     case 'vendor':
       return save('vendors', { code: form.id, name: form.name, contactName: form.contact, phone: form.phone, email: form.email, gstin: form.gstin })
     case 'asset': {
-      const created = await save('assets', { itemId: Number(form.itemId), locationId: Number(form.locationId), assetTag: form.id,
-        serialNumber: form.serial, warrantyUntil: form.warranty || null, condition: conditionCode(form.condition) })
-      if (row || !(form.assignmentDepartment || form.assignmentLocationId || form.person)) return created
+      const qty = row ? 1 : Math.floor(Number(form.quantity || 1))
+      if (!Number.isFinite(qty) || qty < 1 || qty > 100) throw new Error('Quantity must be a whole number between 1 and 100.')
+      const makeTag = (base, index) => {
+        if (qty === 1 || index === 0) return base
+        const match = String(base || '').match(/^(.*?)(\d+)$/)
+        if (!match) return `${base}-${index + 1}`
+        const num = String(Number(match[2]) + index).padStart(match[2].length, '0')
+        return `${match[1]}${num}`
+      }
+      const serialValue = qty === 1 ? (String(form.serial || '').trim() || null) : null
+      let firstCreated = null
+      let createdCount = 0
       try {
-        const newAssetId = Number(created?.assetId ?? created?.id)
+        for (let i = 0; i < qty; i++) {
+          const created = await save('assets', {
+            itemId: Number(form.itemId),
+            locationId: Number(form.locationId),
+            assetTag: makeTag(String(form.id || '').trim(), i),
+            serialNumber: serialValue,
+            warrantyUntil: form.warranty || null,
+            condition: conditionCode(form.condition),
+          })
+          if (i === 0) firstCreated = created
+          createdCount++
+        }
+      } catch (cause) {
+        const msg = String(cause?.message || '')
+        if (!serialValue && /serial/i.test(msg)) {
+          throw new Error('Serial number is still required by this database. Apply Backend/Database/Migrations/20261222_OptionalAssetSerialNumber.sql to allow furniture/bulk assets without serial numbers, or enter a serial number.')
+        }
+        if (createdCount > 0) {
+          throw new Error(`Created ${createdCount} of ${qty} assets before stopping: ${msg || 'Inventory API request failed.'}`)
+        }
+        throw cause
+      }
+      if (row || qty > 1 || !(form.assignmentDepartment || form.assignmentLocationId || form.person)) return firstCreated
+      try {
+        const newAssetId = Number(firstCreated?.assetId ?? firstCreated?.id)
         if (!Number.isSafeInteger(newAssetId) || newAssetId <= 0) throw new Error('The API did not return the new asset ID.')
         await call('asset-assignments', 'POST', resolveAssignment(newAssetId, form.assignmentDepartment, form.assignmentLocationId))
       } catch (cause) {
@@ -107,7 +154,7 @@ export async function saveOperation(kind, form, row, data) {
         error.assetCreated = true
         throw error
       }
-      return created
+      return firstCreated
     }
     case 'assignment':
       return call('asset-assignments', 'POST', resolveAssignment(assetId, form.department, form.locationId))
@@ -118,6 +165,10 @@ export async function saveOperation(kind, form, row, data) {
     case 'maintenanceResult':
       return call('maintenance-requests/' + row.apiId + '/status', 'PATCH', { status: 'COMPLETED',
         serviceProvider: form.provider, condition: conditionCode(form.condition), finalCost: Number(form.cost), resolution: form.resolution })
+    case 'maintenanceCancel':
+      return call('maintenance-requests/' + row.apiId + '/status', 'PATCH', { status: 'CANCELLED', resolution: form.resolution })
+    case 'maintenanceStart':
+      return call('maintenance-requests/' + row.apiId + '/status', 'PATCH', { status: 'IN_PROGRESS', serviceProvider: form.provider || null })
     case 'request':
       return call('purchase-requests', 'POST', { requestNumber: form.id, department: form.department, purpose: form.purpose,
         lines: form.lines.map(line => ({ itemId: Number(line.item), quantity: Number(line.qty), unitPrice: Number(line.price) })) })

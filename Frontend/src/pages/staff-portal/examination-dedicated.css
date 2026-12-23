@@ -1,0 +1,459 @@
+.exam-dedicated {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  color: var(--text-primary);
+}
+
+.exam-dedicated__heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.exam-dedicated__heading h1 {
+  margin: 3px 0 5px;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.05;
+}
+
+.exam-dedicated__heading p:not(.exam-dedicated__eyebrow) {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.exam-dedicated__heading > button,
+.exam-dedicated__heading > a,
+.exam-dedicated__toolbar button,
+.exam-dedicated__integration button,
+.exam-dedicated__pagination button {
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.exam-dedicated__action-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.exam-dedicated__heading > button:disabled,
+.exam-dedicated__toolbar button:disabled,
+.exam-dedicated__pagination button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.exam-dedicated__eyebrow {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.exam-dedicated__toolbar {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-primary);
+}
+
+.exam-dedicated__toolbar label {
+  display: grid;
+  gap: 5px;
+  min-width: 150px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.exam-dedicated__toolbar input,
+.exam-dedicated__toolbar select {
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+.exam-dedicated__search {
+  display: flex !important;
+  grid-auto-flow: column;
+  align-items: center;
+  flex: 1 1 280px;
+  gap: 8px !important;
+  min-width: 220px !important;
+  padding: 0 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface-secondary);
+}
+
+.exam-dedicated__search input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  outline: 0;
+}
+
+.exam-dedicated__toolbar--filters {
+  flex-wrap: wrap;
+}
+
+.exam-dedicated__panel {
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-primary);
+}
+
+.exam-dedicated__panel-heading,
+.exam-dedicated__integration {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.exam-dedicated__panel-heading h2 {
+  margin: 0 0 3px;
+  font-size: 16px;
+}
+
+.exam-dedicated__panel-heading p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.exam-dedicated__table-wrap {
+  overflow-x: auto;
+}
+
+.exam-dedicated__table-wrap table,
+.exam-dashboard__table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.exam-dedicated__table-wrap th,
+.exam-dedicated__table-wrap td,
+.exam-dashboard__table-wrap th,
+.exam-dashboard__table-wrap td {
+  padding: 11px 13px;
+  border-top: 1px solid var(--border-color);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.exam-dedicated__table-wrap th,
+.exam-dashboard__table-wrap th {
+  color: var(--text-muted);
+  font-size: 11px;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
+
+.exam-dedicated__empty,
+.exam-dedicated__state {
+  padding: 28px 16px !important;
+  color: var(--text-muted);
+  text-align: center !important;
+}
+
+.exam-dedicated__notice {
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface-primary);
+}
+
+.exam-dedicated__notice.is-error,
+.exam-dedicated__integration {
+  border-left: 3px solid #d97706;
+}
+
+.exam-dedicated__integration {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--surface-primary);
+  color: var(--text-muted);
+}
+
+.exam-dedicated__integration strong {
+  display: block;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+}
+
+.exam-dedicated__integration p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.exam-dedicated__segmented,
+.exam-dedicated__date-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exam-dedicated__segmented button[aria-pressed="true"] {
+  background: var(--primary);
+  color: #fff;
+}
+
+.exam-dedicated__date-nav strong {
+  min-width: 150px;
+  text-align: center;
+}
+
+.exam-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(105px, 1fr));
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-primary);
+}
+
+.exam-calendar article {
+  min-height: 112px;
+  padding: 8px;
+  border-right: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.exam-calendar article.is-outside {
+  opacity: .45;
+}
+
+.exam-calendar__event {
+  display: grid;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.exam-calendar__event:hover,
+.exam-calendar__event:focus-visible {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+}
+
+.exam-dedicated__modal-backdrop {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(0 0 0 / 55%);
+}
+
+.exam-dedicated__modal {
+  width: min(100%, 520px);
+  padding: 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
+}
+
+.exam-dedicated__modal > header,
+.exam-dedicated__modal > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exam-dedicated__modal h2 { margin: 5px 0 0; font-size: 20px; }
+.exam-dedicated__modal > header button,
+.exam-dedicated__modal > footer button { min-height: 36px; padding: 7px 11px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--surface-secondary); color: var(--text-primary); cursor: pointer; }
+.exam-dedicated__modal dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+.exam-dedicated__modal dl div { min-width: 0; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; }
+.exam-dedicated__modal dt { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.exam-dedicated__modal dd { margin: 5px 0 0; overflow-wrap: anywhere; }
+
+.exam-calendar__event span,
+.exam-calendar__event small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.exam-dedicated__pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.exam-dedicated__pagination div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exam-dashboard__cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.exam-dashboard__card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 78px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-primary);
+}
+
+.exam-dashboard__card-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--surface-secondary);
+}
+
+.exam-dashboard__card div {
+  display: grid;
+  gap: 3px;
+}
+
+.exam-dashboard__card strong {
+  font-size: 20px;
+}
+
+.exam-dashboard__card span:last-child {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.exam-dashboard__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 12px;
+}
+
+.exam-dashboard__actions {
+  display: grid;
+  gap: 7px;
+  padding: 0 12px 12px;
+}
+
+.exam-dashboard__actions a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.exam-dashboard__actions a:hover {
+  background: var(--surface-hover);
+}
+
+.exam-dashboard__table-wrap {
+  overflow-x: auto;
+}
+
+.exam-dashboard__table-wrap td small {
+  display: block;
+  color: var(--text-muted);
+}
+
+.exam-dashboard__navigation nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 14px 14px;
+}
+
+.exam-dashboard__navigation nav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.exam-dedicated__monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.exam-dedicated__monitor-grid article {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--surface-primary);
+}
+
+.exam-dedicated__monitor-grid span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .exam-dashboard__cards { grid-template-columns: repeat(2, 1fr); }
+  .exam-dashboard__grid { grid-template-columns: 1fr; }
+  .exam-dedicated__toolbar { align-items: stretch; flex-wrap: wrap; }
+  .exam-dedicated__heading { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 560px) {
+  .exam-dashboard__cards,
+  .exam-dashboard__navigation nav,
+  .exam-dedicated__monitor-grid { grid-template-columns: 1fr; }
+  .exam-dedicated__toolbar,
+  .exam-dedicated__segmented,
+  .exam-dedicated__date-nav { width: 100%; }
+  .exam-dedicated__toolbar label,
+  .exam-dedicated__search { width: 100%; min-width: 0 !important; }
+  .exam-dedicated__integration { grid-template-columns: auto 1fr; }
+  .exam-dedicated__integration button { grid-column: 1 / -1; }
+  .exam-dedicated__modal dl { grid-template-columns: 1fr; }
+}
