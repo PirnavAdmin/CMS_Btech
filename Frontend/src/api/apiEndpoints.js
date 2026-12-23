@@ -8,6 +8,7 @@ import { decodeAccessClaims, getAccessToken, getAuthStorage, getRefreshToken, ge
 import { normalizeLoginSession } from '../auth/loginSession.js'
 import { authDiagnostic, authResponseDiagnostic } from '../auth/authDiagnostics.js'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
+import { getCampusModeActive, getCampusSelection } from '../utils/campusSelection.js'
 
 if (typeof window !== 'undefined' && window.localStorage) {
   try {
@@ -487,6 +488,8 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       headers: {
         'ngrok-skip-browser-warning': 'true',
         ...(activeCollegeId && !options.headers?.['X-College-Id'] ? { 'X-College-Id': String(activeCollegeId) } : {}),
+        ...(activeCollegeId && getCampusModeActive(activeCollegeId) && getCampusSelection(activeCollegeId) && !options.headers?.['X-Campus-Id']
+          ? { 'X-Campus-Id': getCampusSelection(activeCollegeId) } : {}),
         ...options.headers,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -649,6 +652,7 @@ export const campusApi = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(campus),
   }),
+  assignExistingData: campusId => request(endpoint(`/api/v1/campuses/${encodeURIComponent(campusId)}/assign-existing-data`), { method: 'POST' }),
 }
 
 export const blobRequest = async (url, options = {}, retried = false) => {

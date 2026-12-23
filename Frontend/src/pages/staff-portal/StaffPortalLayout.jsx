@@ -1,7 +1,14 @@
 import ThemeColorPicker from '../../components/ThemeColorPicker'
-import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth'
-import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName, signOut } from '../../auth/auth'
+import { profileApi } from '../../api/apiEndpoints.js'
+import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi.js'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { BriefcaseBusiness, CalendarCheck, ChartNoAxesCombined, FileSearch, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
+import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
+import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
+import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
+import ModulePageTransition from '../../components/ModulePageTransition.jsx'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFolder, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
@@ -107,6 +114,8 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   })
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
   const sidebarName = userName
+  const sidebarInitial = sidebarName.charAt(0).toUpperCase()
+  const hasProfileRoute = navigation.some(item => item.key === 'my-profile' && item.path === '/staff-portal/my-profile')
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
@@ -401,7 +410,6 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             </section>
             )
           })}
-          {sidebarQuery.trim() && !filteredSidebarNavigation.length && <p className="staff-sidebar-search-empty">No matching workspace</p>}
         </nav>
         <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
           {labAssistantWorkspace ? <div className="staff-sidebar-user__profile staff-sidebar-lab-card" title={collapsed ? `${sidebarName} · ${sidebarDesignation || 'Staff'}` : undefined}>
@@ -610,7 +618,8 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               className="primary"
               onClick={() => {
                 setLogoutOpen(false)
-                navigate('/login')
+                signOut()
+                navigate('/login', { replace: true })
               }}
             >
               Confirm Sign Out

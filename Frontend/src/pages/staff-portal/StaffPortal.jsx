@@ -16,7 +16,7 @@ import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation, isLabStaff } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isLabStaff } from './staffPortalConfig.js'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import UnifiedExamManagement from '../examinations/UnifiedExamManagement.jsx'
 import {
@@ -105,6 +105,8 @@ export default function StaffPortal() {
 function StaffPortalWorkspace({ screen }) {
   const { canView, loading } = useScreenAccess()
   const identity = getStaffEmployeeIdentity()
+  const isLabRole = isLabStaff(identity)
+  const isAccountant = isAccountantStaff(identity)
   const canViewExamManagement = !loading && canView('/staff-portal/exam-management')
   const navigation = getStaffPortalNavigation(identity, canViewExamManagement)
 
