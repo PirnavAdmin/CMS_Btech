@@ -63,6 +63,22 @@
 @media(max-width:700px){.acct-two-col.acct-statement-cards{grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr}.acct-statement-cards .acct-table{min-width:0}.acct-statement-cards .acct-table td:first-child{white-space:normal;overflow-wrap:anywhere}.acct-statement-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.acct-statement-summary{grid-template-columns:1fr}}
 .acct-workflow-tabs{display:flex;gap:6px;overflow:auto;margin:0 0 14px;padding:5px;border:1px solid var(--border);border-radius:10px;background:var(--surface);scrollbar-width:thin}.acct-workflow-tabs button{flex:0 0 auto;border:0;border-radius:7px;padding:9px 12px;background:transparent;color:var(--text-secondary);font:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}.acct-workflow-tabs button:hover{background:var(--surface-soft);color:var(--text-primary)}.acct-workflow-tabs button.is-active{background:#0f8f87;color:#fff;box-shadow:0 2px 5px #0b766c25}
+.acct-workspace--expenses .acct-demo-banner,.acct-workspace--expenses .acct-page-heading .acct-eyebrow{display:none}
+.acct-workspace--expenses .acct-page-heading h1{font-size:clamp(30px,3vw,40px)}
+.acct-workspace--expenses .acct-panel__head{flex-wrap:wrap}
+.acct-workspace--expenses .acct-panel__head>.acct-search{margin-left:auto;min-width:min(280px,100%)}
+.acct-workspace--expenses .acct-panel__head>.acct-button{flex:0 0 auto}
+.acct-workspace--expenses .acct-summary-strip{gap:30px;padding:12px 0}
+.acct-workspace--expenses .acct-summary-strip strong{font-size:18px}
+.acct-workspace--expenses .acct-table{min-width:920px;table-layout:fixed}
+.acct-workspace--expenses .acct-table th:nth-child(1){width:15%}
+.acct-workspace--expenses .acct-table th:nth-child(2){width:19%}
+.acct-workspace--expenses .acct-table th:nth-child(3){width:17%}
+.acct-workspace--expenses .acct-table th:nth-child(4){width:12%}
+.acct-workspace--expenses .acct-table th:nth-child(5){width:11%}
+.acct-workspace--expenses .acct-table th:nth-child(6){width:12%}
+.acct-workspace--expenses .acct-table th:nth-child(7){width:14%}
+.acct-workspace--expenses .acct-table td:nth-child(2),.acct-workspace--expenses .acct-table td:nth-child(3){white-space:normal;overflow-wrap:anywhere}
 .acct-profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.acct-profile-grid>div{display:grid;gap:5px;padding:14px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}.acct-profile-grid small{color:var(--text-muted);font-size:10px}.acct-profile-grid strong{color:var(--text-primary);font-size:12px;overflow-wrap:anywhere}@media(max-width:720px){.acct-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .acct-office-banner{position:relative;width:100%;height:200px;overflow:hidden;border-radius:14px;margin:0 0 2px;background:#173553}
 .acct-office-banner>img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}

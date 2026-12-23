@@ -127,7 +127,13 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
   }
   if (isAccountantStaff(identity)) {
     const sections = { dashboard: 'Overview', 'my-profile': 'Overview', 'student-accounts': 'Student finance', 'staff-accounts': 'Staff finance', payroll: 'Staff finance', 'staff-claims': 'Staff finance', expenses: 'Accounts & payables', vendors: 'Accounts & payables', 'funds-grants': 'Funds & treasury', cashbook: 'Funds & treasury', reconciliation: 'Funds & treasury', 'tax-compliance': 'Compliance & reporting', 'financial-statements': 'Compliance & reporting', 'fee-reports': 'Compliance & reporting', 'attendance-leave': 'Staff & administration' }
-    return items.map(item => ({ ...item, group: sections[item.key] || 'Reports & records' }))
+    const labels = {
+      dashboard: 'Dashboard', 'student-accounts': 'Student Accounts', expenses: 'Expenses & Payables',
+      cashbook: 'Cash Book & Deposits', 'tax-compliance': 'Tax & Compliance',
+      'financial-statements': 'Financial Statements', 'fee-reports': 'Reports & Audit',
+      'attendance-leave': 'Attendance & Leave',
+    }
+    return items.map(item => ({ ...item, label: labels[item.key] || item.label, group: sections[item.key] || 'Reports & records' }))
   }
   return items
 }

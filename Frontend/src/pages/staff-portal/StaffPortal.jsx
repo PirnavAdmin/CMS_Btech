@@ -16,7 +16,7 @@ import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation, isLabStaff } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isLabStaff } from './staffPortalConfig.js'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import UnifiedExamManagement from '../examinations/UnifiedExamManagement.jsx'
 import {
@@ -105,6 +105,8 @@ export default function StaffPortal() {
 function StaffPortalWorkspace({ screen }) {
   const { canView, loading } = useScreenAccess()
   const identity = getStaffEmployeeIdentity()
+  const isLabRole = isLabStaff(identity)
+  const isAccountant = isAccountantStaff(identity)
   const canViewExamManagement = !loading && canView('/staff-portal/exam-management')
   const navigation = getStaffPortalNavigation(identity, canViewExamManagement)
 
@@ -113,7 +115,7 @@ function StaffPortalWorkspace({ screen }) {
     'fee-collection': 'student-accounts', 'pending-fees': 'student-accounts', 'payment-receipts': 'student-accounts',
     'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts',
     scholarships: 'student-accounts', refunds: 'student-accounts', budgets: 'expenses',
-    payslips: 'staff-accounts', 'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts',
+    payslips: 'staff-accounts', 'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts', 'salary-assignments': 'staff-accounts', 'salary-revisions': 'staff-accounts', bonuses: 'staff-accounts', advances: 'staff-accounts',
     'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', payroll: 'staff-accounts',
     vendors: 'expenses', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
     'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements',
@@ -184,7 +186,7 @@ function StaffPortalWorkspace({ screen }) {
       {currentNav.key === 'exam-results' && <ExamResultsScreen key={currentNav.key} />}
       {currentNav.key === 'exam-reports' && <ExamReportsScreen key={currentNav.key} />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }
