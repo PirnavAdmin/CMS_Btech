@@ -66,7 +66,8 @@ describe('Inventory Management', () => {
     openInventory('/inventory/purchases', { view: true, create: true })
     await screen.findByText('PR-2026-018')
     expect(screen.queryByRole('button', { name: 'New purchase request' })).toBeNull()
-    expect(screen.queryByRole('combobox', { name: 'Actions for PR-2026-018' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
   })
 
   it('hides downloads when export is disabled', async () => {
@@ -166,13 +167,13 @@ describe('Inventory Management', () => {
     expect(orders.getByRole('button', { name: 'Next page' }).disabled).toBe(true)
   })
 
-  it('approves a purchase request and exposes Create purchase order action', async () => {
+  it('approves a purchase request and exposes Create PO action', async () => {
     openInventory('/inventory/purchases')
     await screen.findByText('PR-2026-018')
     const request = within(screen.getByRole('row', { name: /PR-2026-018/ }))
-    fireEvent.change(request.getByRole('combobox', { name: 'Actions for PR-2026-018' }), { target: { value: 'approve' } })
+    fireEvent.click(request.getByRole('button', { name: 'Approve' }))
     expect(await request.findByText('Approved')).toBeTruthy()
-    expect(request.getByRole('button', { name: 'Create purchase order' })).toBeTruthy()
+    expect(request.getByRole('button', { name: 'Create PO' })).toBeTruthy()
     expect(inventoryApi.operation).toHaveBeenCalledWith('purchase-requests/18/decision', 'PATCH', { status: 'APPROVED' })
   })
 })

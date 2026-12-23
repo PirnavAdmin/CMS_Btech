@@ -31,7 +31,7 @@ const demoSeed = () => ({
   orders: [
     { id: 'PO-2026-017', request: 'PR-2026-017', vendor: 'Labline Scientific', date: '2026-12-09', expected: '2026-12-15', status: 'Received', received: 'GRN-2026-021', amount: 2903, gstRate: 18, gstAmount: 443, lines: [{ item: 'Sodium chloride, AR grade', qty: 6, unit: 'bottle', price: 410, receivedQty: 6, damagedQty: 0 }] },
     { id: 'PO-2026-015', request: 'PR-2026-016', vendor: 'Sri Lakshmi Enterprises', date: '2026-12-02', expected: '2026-12-10', status: 'Received', received: 'GRN-2026-019', amount: 6372, gstRate: 18, gstAmount: 972, lines: [{ item: 'A4 copier paper', qty: 20, unit: 'ream', price: 270, receivedQty: 20, damagedQty: 0 }] },
-    { id: 'PO-2026-016', vendor: 'Sri Lakshmi Enterprises', date: '2026-12-02', expected: '2026-12-20', status: 'Partially received', received: 'GRN-2026-020', amount: 6372, gstRate: 18, gstAmount: 972, lines: [{ item: 'A4 copier paper', qty: 20, unit: 'ream', price: 270, receivedQty: 10, damagedQty: 0 }] },
+    { id: 'PO-2026-016', vendor: 'Sri Lakshmi Enterprises', date: '2026-12-05', expected: '2026-12-20', status: 'Partially received', received: 'GRN-2026-020', amount: 3186, gstRate: 18, gstAmount: 486, lines: [{ item: 'A4 copier paper', qty: 10, unit: 'ream', price: 270, receivedQty: 6, damagedQty: 0 }] },
   ],
   invoices: [
     { id: 'INV-2026-017', po: 'PO-2026-017', vendor: 'Labline Scientific', date: '2026-12-16', total: 2903, paid: 0, status: 'Verified' },
@@ -49,8 +49,8 @@ const demoSeed = () => ({
     { id: 'ASN-0095', asset: 'AST-2023-0317', name: 'Digital storage oscilloscope', assignedTo: 'ECE · Circuits Lab', person: 'Lab technician', date: '2023-09-10', due: '', condition: 'Needs service', receiptStatus: 'Accepted', status: 'Assigned' },
   ],
   maintenance: [
-    { id: 'MNT-0021', asset: 'AST-2023-0317', title: 'Display intermittently blanks', priority: 'HIGH', description: 'Oscilloscope display blanks after 15 minutes of continuous lab use.', reported: '2026-12-18', assignedTo: 'Techtron Services', cost: 0, status: 'Open' },
-    { id: 'MNT-0019', asset: 'AST-2024-0142', title: 'Annual preventive service', priority: 'NORMAL', description: 'Routine thermal cleaning and diagnostics for lab desktop.', reported: '2026-12-14', assignedTo: 'Campus IT', cost: 1800, status: 'In progress' },
+    { id: 'MNT-2026-0021', asset: 'AST-2023-0317', title: 'Display intermittently blanks', priority: 'HIGH', description: 'Oscilloscope display blanks after 15 minutes of continuous lab use.', reported: '2026-12-18', assignedTo: 'Techtron Services', cost: 0, status: 'Open' },
+    { id: 'MNT-2026-0019', asset: 'AST-2024-0142', title: 'Annual preventive service', priority: 'NORMAL', description: 'Routine thermal cleaning and diagnostics for lab desktop.', reported: '2026-12-14', assignedTo: 'Campus IT', cost: 1800, status: 'In progress' },
   ],
   receipts: [{ id: 'GRN-2026-021', referenceNumber: 'GRN-2026-021', purchaseOrder: 'PO-2026-017', location: 'Central Store', date: '2026-12-15' }, { id: 'GRN-2026-019', referenceNumber: 'GRN-2026-019', purchaseOrder: 'PO-2026-015', location: 'Central Store', date: '2026-12-10' }, { id: 'GRN-2026-020', referenceNumber: 'GRN-2026-020', purchaseOrder: 'PO-2026-016', location: 'Central Store', date: '2026-12-12' }],
   movements: [{ id: 'MOV-2026-032', date: '2026-12-15', item: 'Sodium chloride, AR grade', type: 'Receipt', qty: 6, reference: 'GRN-2026-021', department: 'Central Store' }, { id: 'MOV-2026-031', date: '2026-12-13', item: 'A4 copier paper', type: 'Receipt', qty: 10, reference: 'GRN-2026-020', department: 'Central Store' }, { id: 'MOV-2026-030', date: '2026-12-10', item: 'A4 copier paper', type: 'Receipt', qty: 20, reference: 'GRN-2026-019', department: 'Central Store' }, { id: 'MOV-2026-029', date: '2026-12-09', item: 'Whiteboard marker, blue', type: 'Issue', qty: 4, reference: 'ISS-2026-148', department: 'Administration' }],
