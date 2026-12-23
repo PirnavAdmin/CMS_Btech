@@ -7,9 +7,10 @@ import { normalizeAcademicYear } from '../utils/academicYearUtils'
 import './AcademicContextSelect.css'
 
 export function HeaderInstitutionSelectors() {
+  const { campusModeActive } = useAcademic()
   return <div className="dashboard-header__context-selectors" role="group" aria-label="Institution and campus">
     <AcademicContextSelect kind="college" compact />
-    <AcademicContextSelect kind="campus" compact />
+    {campusModeActive && <AcademicContextSelect kind="campus" compact />}
   </div>
 }
 

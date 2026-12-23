@@ -11,6 +11,7 @@ import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { lookupIndianPincode } from '../../api/apiEndpoints.js'
 import { getCollegeById, unwrapCollegeRecord, getCollegeLogoUrl } from '../../auth/collegeApi.js'
 import './CollegeProfile.css'
+import { saveCampusMode } from '../../utils/campusSelection.js'
 
 export default function CollegeProfile({ EditForm }) {
   const context = useAcademic()
@@ -225,6 +226,9 @@ export function CampusManagement() {
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
   const [addingFor, setAddingFor] = useState('')
+  const [assigning, setAssigning] = useState('')
+  const [assignmentCandidate, setAssignmentCandidate] = useState(null)
+  const [assignmentNotice, setAssignmentNotice] = useState(null)
   const [result, setResult] = useState(null)
   const requestKey = [collegeId, isSuperAdmin, page, revision].join(':')
   const current = result?.key === requestKey ? result : null
@@ -244,6 +248,21 @@ export function CampusManagement() {
   }, [collegeId, isSuperAdmin, page, requestKey, context.loading, context.error])
   const canAdd = Boolean(collegeId && !context.loading && !context.error && canAction('/college-institution-management', 'edit'))
   const columns = ['Campus Name', 'Code', 'Type', 'Location', 'Contact', 'Status']
+  const assignExisting = async row => {
+    const campusId = row.campusId ?? row.id
+    setAssignmentCandidate(null)
+    setAssigning(String(campusId))
+    try {
+      await campusApi.assignExistingData(campusId)
+      saveCampusMode(collegeId, true)
+      context.refreshCampuses?.()
+      setAssignmentNotice({ type: 'success', title: 'Assignment completed', message: 'Existing college data is now assigned to this campus. Campus mode is active.' })
+    } catch (error) {
+      setAssignmentNotice({ type: 'error', title: 'Assignment failed', message: error.message || 'Existing data assignment failed.' })
+    } finally {
+      setAssigning('')
+    }
+  }
   return <DashboardLayout><main className="college-profile-workspace">
     <div className="college-profile-heading">
       <PageHeader title="Campus Management" subtitle={context.selectedCollege?.name || context.selectedCollege?.collegeName} />
@@ -273,6 +292,16 @@ export function CampusManagement() {
               </tr>)}
             </tbody>
           </table>
+          {canAdd && current?.items?.length > 0 && <div className="college-campus-assignment-actions">
+            <strong>Assign Existing College Data</strong>
+            <p>Select one campus to receive the existing college operational data. This is a one-time operation.</p>
+            {current.items.map(row => {
+              const id = String(row.campusId ?? row.id)
+              return <button key={id} type="button" className="erp-btn erp-btn--secondary" onClick={() => setAssignmentCandidate(row)} disabled={Boolean(assigning)}>
+                {assigning === id ? 'Assigning…' : `Assign to ${row.name ?? row.campusName ?? id}`}
+              </button>
+            })}
+          </div>}
         </div>}
       {(page > 1 || current?.hasNext) && <div className="college-campus-pagination">
         <button type="button" className="erp-btn erp-btn--secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
@@ -287,5 +316,28 @@ export function CampusManagement() {
         setRevision(value => value + 1)
         context.refreshCampuses?.()
       }} />}
+    {assignmentCandidate && <div className="college-profile-modal-backdrop" role="presentation">
+      <section className="college-profile-modal" role="dialog" aria-modal="true" aria-labelledby="assign-campus-title">
+        <div className="college-profile-modal__header">
+          <h2 id="assign-campus-title">Assign existing college data?</h2>
+          <button type="button" className="college-profile-modal__close" aria-label="Close" onClick={() => setAssignmentCandidate(null)}>×</button>
+        </div>
+        <div className="college-profile-modal__body">
+          <p>Assign all existing operational data to <strong>{assignmentCandidate.name ?? assignmentCandidate.campusName ?? 'this campus'}</strong>?</p>
+          <p className="college-profile-modal__warning">This is a one-time operation. Students, faculty, fees, attendance, exams, and related records will be assigned to this campus. New campuses remain empty.</p>
+        </div>
+        <div className="college-profile-modal__actions">
+          <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setAssignmentCandidate(null)}>Cancel</button>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={() => assignExisting(assignmentCandidate)}>Assign existing data</button>
+        </div>
+      </section>
+    </div>}
+    {assignmentNotice && <div className="college-profile-modal-backdrop" role="presentation">
+      <section className="college-profile-modal college-profile-modal--notice" role="alertdialog" aria-modal="true" aria-labelledby="assignment-notice-title">
+        <h2 id="assignment-notice-title">{assignmentNotice.title}</h2>
+        <p>{assignmentNotice.message}</p>
+        <div className="college-profile-modal__actions"><button type="button" className="erp-btn erp-btn--primary" onClick={() => setAssignmentNotice(null)}>Continue</button></div>
+      </section>
+    </div>}
   </main></DashboardLayout>
 }
