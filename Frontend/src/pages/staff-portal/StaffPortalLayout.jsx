@@ -71,6 +71,7 @@ const labNavigationIconModules = {
   'maintenance-requests': 'settings',
   'stock-management': 'administration',
   'practical-support': 'examinations',
+  'laboratory-operations': 'workspace_administration',
   notices: 'workspace_administration',
 }
 const labSidebarImageIcons = {
@@ -86,6 +87,7 @@ export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
     path: '/staff-portal/attendance-leave', desc: 'Review your attendance, balances and leave requests.', iconEmoji: '\u2705', group: 'My workday' },
   { ...STAFF_NAVIGATION[4], group: 'My workday', iconEmoji: '\u{1F559}' },
+  { key: 'my-payroll', label: 'My Payroll & Payslips', path: '/staff-portal/my-payroll', icon: IndianRupee, iconEmoji: '\u{1F4B0}', tone: 'purple', desc: 'View your salary records and released payslips.', group: 'My workday', permissionKey: 'my-payroll' },
   { key: 'my-laboratories', label: 'My Laboratories', path: '/staff-portal/my-laboratories', icon: FiGrid, iconEmoji: '\u{1F9EA}', tone: 'teal', desc: 'Assigned laboratory rooms and availability.', group: 'My Laboratories' },
   { key: 'lab-timetable', label: 'Lab Timetable', path: '/staff-portal/lab-timetable', icon: FiCalendar, iconEmoji: '\u{1F5D3}\uFE0F', tone: 'blue', desc: 'Practical schedule for assigned laboratories.', group: 'My Laboratories', sidebarHidden: true },
   { key: 'equipment-inventory', label: 'Equipment & Inventory', path: '/staff-portal/equipment-inventory', icon: FiTool, iconEmoji: '\u{1F6E0}\uFE0F', tone: 'orange', desc: 'Equipment register and availability.', group: 'Laboratory operations', dropdownGroup: 'Inventory' },
@@ -121,6 +123,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const [query, setQuery] = useState('')
   const [expandedSections, setExpandedSections] = useState({})
   const [expandedExamGroups, setExpandedExamGroups] = useState({})
+  const [sidebarDropdowns, setSidebarDropdowns] = useState({})
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const menuRef = useRef(null)
@@ -272,8 +275,58 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </button>
         </div>
 
-        <nav className="sidebar-navigation">
-          {sidebarSections.map((section, sectionIndex) => {
+        <nav className={`sidebar-navigation${labAssistantWorkspace ? ' lab-assistant-navigation' : ''}`} aria-label={labAssistantWorkspace ? 'Laboratory operations navigation' : 'Staff workspace navigation'}>
+          {labAssistantWorkspace ? <>
+            <p className="sidebar-section-label">MY WORKSPACE</p>
+            {sidebarNavigation.map(item => {
+              if (item.dropdownGroup) {
+                const dropdownItems = sidebarNavigation.filter(entry => entry.dropdownGroup === item.dropdownGroup)
+                if (item.key !== dropdownItems[0]?.key) return null
+                const isCurrentGroup = dropdownItems.some(entry => entry.key === currentScreen)
+                const expanded = sidebarDropdowns[item.dropdownGroup] ?? isCurrentGroup
+                const groupId = `lab-sidebar-${item.dropdownGroup.toLowerCase()}`
+                return <div className="lab-sidebar-dropdown" key={groupId}>
+                  <button
+                    type="button"
+                    className={`lab-sidebar-dropdown__toggle${isCurrentGroup ? ' is-current' : ''}`}
+                    aria-expanded={expanded}
+                    aria-controls={`${groupId}-links`}
+                    onClick={() => setSidebarDropdowns(previous => ({ ...previous, [item.dropdownGroup]: !expanded }))}
+                  >
+                    <img className="reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--inventory" src={labEquipmentInventoryIcon} alt="" />
+                    <span>{item.dropdownGroup}</span>
+                    <FiChevronDown className="lab-sidebar-dropdown__chevron" aria-hidden="true" />
+                  </button>
+                  <div className="lab-sidebar-dropdown__links" id={`${groupId}-links`} hidden={!expanded}>
+                    {dropdownItems.map(entry => <NavLink
+                      key={entry.key}
+                      to={entry.path}
+                      onClick={() => { setOpen(false); setQuery('') }}
+                      title={collapsed ? entry.label : undefined}
+                      className={({ isActive }) => `sidebar-link sidebar-link--${entry.tone} ${isActive || currentScreen === entry.key ? 'active' : ''}`}
+                    >
+                      {labSidebarImageIcons[entry.key]
+                        ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${entry.key}`} src={labSidebarImageIcons[entry.key]} alt="" />
+                        : <NavigationIcon moduleId={labNavigationIconModules[entry.key]} />}
+                      <span>{entry.label}</span>
+                    </NavLink>)}
+                  </div>
+                </div>
+              }
+              return <NavLink
+                key={item.key}
+                to={item.path}
+                onClick={() => { setOpen(false); setQuery('') }}
+                title={collapsed ? item.label : undefined}
+                className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}
+              >
+                {labSidebarImageIcons[item.key]
+                  ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${item.key}`} src={labSidebarImageIcons[item.key]} alt="" />
+                  : <NavigationIcon moduleId={labNavigationIconModules[item.key] || item.key} />}
+                <span>{item.label}</span>
+              </NavLink>
+            })}
+          </> : sidebarSections.map((section, sectionIndex) => {
             const isExpanded = expandedSections[section.title] ?? activeSectionTitle === section.title
             if (section.title === 'Examination') {
               const examGroupTitles = [

@@ -14,6 +14,7 @@ import StaffTasks from './StaffTasks.jsx'
 import StaffNotices from './StaffNotices.jsx'
 import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
+import StaffPayroll from './StaffPayroll.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
 import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isLabStaff } from './staffPortalConfig.js'
@@ -167,6 +168,7 @@ function StaffPortalWorkspace({ screen }) {
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
       {currentNav.key === 'documents' && <StaffDocuments />}
+      {isLabRole && currentNav.key === 'my-payroll' && <StaffPayroll employee={identity} />}
       {currentNav.key === 'exam-management' && <ExaminationDashboard key={currentNav.key} />}
       {currentNav.key === 'exam-examinations' && <UnifiedExamManagement key={currentNav.key} embedded initialTab="examinations" pageTitle={currentNav.label} pageSubtitle={currentNav.desc} />}
       {currentNav.key === 'exam-calendar' && <ExaminationCalendar key={currentNav.key} />}
