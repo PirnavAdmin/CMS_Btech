@@ -724,7 +724,7 @@ function MarksScreen({ data, action }) {
 
 function ExamsScreen({ data }) {
   const [tab, setTab] = useState('Exam list')
-  return <><FeatureHeading eyebrow="EXAMINATION OFFICE" title="Exams" subtitle="View exams and schedules for your assigned classes." /><Tabs className="fw-exams-tabs" items={['Exam list', 'Exam schedule']} value={tab} onChange={setTab} />
+  return <><FeatureHeading className="fw-exams-heading" eyebrow="EXAMINATION OFFICE" title="Exams" subtitle="View exams and schedules for your assigned classes." actions={<Tabs className="fw-exams-tabs" items={['Exam list', 'Exam schedule']} value={tab} onChange={setTab} />} />
     <section className="fw-card">
       {tab === 'Exam list' && <FeatureTable className="fw-exams-table" columns={[{ key: 'name', label: 'Examination' }, { key: 'type', label: 'Type' }, { key: 'startDate', label: 'Starts' }, { key: 'endDate', label: 'Ends' }, { key: 'semester', label: 'Semester' }, { key: 'status', label: 'Status', render: row => <Status>{row.status}</Status> }]} rows={data.exams} empty="No exams scheduled" />}
       {tab === 'Exam schedule' && <FeatureTable className="fw-exams-table" columns={[{ key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'subjectCode', label: 'Code' }, { key: 'subjectName', label: 'Subject' }, { key: 'semester', label: 'Semester' }, { key: 'room', label: 'Halls' }, { key: 'invigilator', label: 'Invigilators' }]} rows={data.schedule} empty="No exam schedule is published" />}
@@ -1133,8 +1133,8 @@ function NotificationsScreen({ data, action, reload, service }) {
   return <><FeatureHeading eyebrow="CAMPUS UPDATES" title="Notifications" subtitle="Review academic announcements and reminders." actions={<button className="fw-button" onClick={() => action(() => service.markAllNotificationsRead(), 'Notifications marked as read.', reload)}>Mark all read</button>} /><section className="fw-card"><div className="fw-notifications">{data.map(row => <article key={row.id} className={!row.read ? 'is-unread' : ''}><span className="fw-notification-icon"><FiAlertCircle /></span><div><div className="fw-card-heading"><h2>{row.title}</h2><Status>{row.priority}</Status></div><p>{row.message}</p><small>{row.sender} · {row.date} · {row.timestamp}</small></div>{!row.read && <button className="fw-button fw-button-small" onClick={() => action(() => service.markNotificationRead(row.id), 'Notification marked as read.', reload)}>Mark read</button>}</article>)}</div>{!data.length && <FacultyEmptyState title="You're all caught up" description="New campus announcements will appear here." />}</section></>
 }
 
-function FeatureHeading({ eyebrow, title, subtitle, actions }) {
-  return <header className="fw-heading"><div><p className="portal-eyebrow">{eyebrow}</p><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="fw-heading-actions">{actions}</div>}</header>
+function FeatureHeading({ eyebrow, title, subtitle, actions, className = '' }) {
+  return <header className={`fw-heading ${className}`.trim()}><div><p className="portal-eyebrow">{eyebrow}</p><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="fw-heading-actions">{actions}</div>}</header>
 }
 
 function DetailPairs({ rows }) {
