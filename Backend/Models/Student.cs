@@ -19,6 +19,9 @@ namespace BTech.Models
         [Column("college_id")]
         public long CollegeId { get; set; }
 
+        [Column("campus_id")]
+        public long? CampusId { get; set; }
+
         [Column("student_code")]
         [MaxLength(50)]
         public string StudentCode { get; set; } = string.Empty;

@@ -12,6 +12,7 @@ namespace BTech.Models
 
         [Column("college_id")]
         public long CollegeId { get; set; }
+        public long? CampusId { get; set; }
 
         [Column("department_id")]
         public long? DepartmentId { get; set; }

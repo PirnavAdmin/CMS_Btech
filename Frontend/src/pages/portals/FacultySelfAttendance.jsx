@@ -54,11 +54,19 @@ function SelfAttendance({collegeId,year}){
         if(collegeId && String(person.collegeId)!==String(collegeId))throw new Error('This faculty account does not belong to the working college.')
         const facultyId=person.facultyId
         const own=rows=>rows.map(normalize).filter(row=>row.facultyId===String(facultyId))
-        const [history,daily]=await Promise.all([facultyService.getAttendance({facultyId,fromDate:from || yearStart || undefined,toDate:to || yearEnd || undefined}),todayInYear?facultyService.getAttendance({facultyId,fromDate:today,toDate:today}):[]])
+        const [history,daily]=await Promise.all([facultyService.getAttendance({facultyId,fromDate:from || yearStart || undefined,toDate:to || yearEnd || undefined}),todayInYear?facultyService.getDailyAttendance({facultyId,date:today}):[]])
         if(!current)return
         const ownToday=own(daily).find(row=>row.date===today) || null
-        setRecords(own(history).filter(row=>(!from||row.date>=from)&&(!to||row.date<=to)&&(!yearStart||row.date>=yearStart)&&(!yearEnd||row.date<=yearEnd)))
-        setTodayRecord(ownToday);setIdentity(person)
+        const historyRows=own(history).map(row=>{
+          // The daily attendance endpoint also reports approved leave conflicts.
+          // A placeholder PRESENT row without a punch should display the approved leave.
+          if(row.date!==today || !ownToday?.leaveConflict || ownToday.checkIn || ownToday.checkOut)return row
+          return {...row,status:'On Leave',remarks:ownToday.conflictLeave?.leaveTypeName ? `${ownToday.conflictLeave.leaveTypeName} approved` : 'Approved leave'}
+        })
+        const displayedToday=ownToday?.leaveConflict && !ownToday.checkIn && !ownToday.checkOut
+          ? {...ownToday,status:'On Leave'} : ownToday
+        setRecords(historyRows.filter(row=>(!from||row.date>=from)&&(!to||row.date<=to)&&(!yearStart||row.date>=yearStart)&&(!yearEnd||row.date<=yearEnd)))
+        setTodayRecord(displayedToday);setIdentity(person)
         if(ownToday?.attendanceId)createProgress.current=ownToday.attendanceId
         if(acknowledged.current){acknowledged.current='';setPending(false);setNotice('Saved attendance refreshed.')}
       }catch(reason){if(current){setRecords([]);setTodayRecord(null);setIdentity(null);setError(reason.message || 'Unable to load attendance.')}}
@@ -103,7 +111,7 @@ function SelfAttendance({collegeId,year}){
     <section className="erp-card fsa-history"><FilterPanel className="fsa-history-filters" actions={<ExportMenu rows={filtered} columns={columns} title="My Attendance History" filename="my-attendance" loading={loading||Boolean(error)}/>} filters={<><label>From date<input type="date" value={from} onChange={event=>{setFrom(event.target.value);setPage(1)}}/></label><label>To date<input type="date" value={to} onChange={event=>{setTo(event.target.value);setPage(1)}}/></label><label>Status<select value={status} onChange={event=>{setStatus(event.target.value);setPage(1)}}><option value="">All statuses</option>{[...new Set(records.map(row=>row.status))].filter(Boolean).map(value=><option key={value} value={value}>{attendanceStatusLabel(value)}</option>)}</select></label></>} active={Boolean(status)} onClear={()=>{setStatus('');setFrom(yearStart || today.slice(0,7)+'-01');setTo(yearEnd && yearEnd<today?yearEnd:today);setPage(1)}}/>
     <div className="erp-table-responsive"><table className="erp-table"><caption>Attendance history</caption><thead><tr>{columns.map(column=><th key={column.label} scope="col">{column.label}</th>)}<th scope="col">Details</th></tr></thead><tbody>{filtered.slice((current-1)*10,current*10).map(row=><tr key={row.id || row.date}><td>{row.date}</td><td><StatusBadge value={attendanceStatusLabel(row.status)}/></td><td>{formatTime12(row.checkIn)}</td><td>{formatTime12(row.checkOut)}</td><td>{row.remarks}</td><td><TableActionsGroup><TableActionButton type="view" ariaLabel="View details" title={`View details for ${row.date}`} onClick={()=>setDetail(row)} /></TableActionsGroup></td></tr>)}</tbody></table></div>
     {!loading && !error && !filtered.length && <p>No attendance records for this period.</p>}<TablePagination currentPage={current} totalPages={totalPages} onPageChange={setPage}/></section>
-    {confirm && <ViewDialog title={confirm==='in'?'Confirm check-in':'Confirm check-out'} onClose={()=>setConfirm('')} busy={busy} showExport={false} hideFooter><p>The server records the time when you confirm.</p><button type="button" disabled={busy} onClick={punch}>{busy?'Saving…':'Confirm'}</button></ViewDialog>}
+    {confirm && <ViewDialog title={confirm==='in'?'Confirm check-in':'Confirm check-out'} onClose={()=>setConfirm('')} busy={busy} showExport={false} maxWidth="480px" className="fsa-punch-dialog" footerContent={<><button type="button" className="erp-btn erp-btn--secondary" onClick={()=>setConfirm('')} disabled={busy}>Cancel</button><button type="button" className="erp-btn erp-btn--primary" onClick={punch} disabled={busy}>{busy?'Saving…':confirm==='in'?'Confirm check-in':'Confirm check-out'}</button></>}><div className="fsa-punch-dialog__content"><span className="fsa-punch-dialog__icon" aria-hidden="true">{confirm==='in'?<FiLogIn/>:<FiLogOut/>}</span><div><h3>{confirm==='in'?'Start your workday?':'Finish your workday?'}</h3><p>The server records the current time in your attendance register when you confirm.</p></div></div></ViewDialog>}
     {detail && <ViewDialog title="Attendance details" onClose={()=>setDetail(null)} showExport={false} maxWidth="560px" className="fsa-attendance-detail-dialog"><dl className="fsa-attendance-detail-fields">{columns.map(column=><div key={column.label}><dt>{column.label}</dt><dd>{typeof column.value==='function'?column.value(detail):detail[column.value]}</dd></div>)}</dl></ViewDialog>}
   </main>
 }

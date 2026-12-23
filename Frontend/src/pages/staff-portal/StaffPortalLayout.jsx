@@ -1,15 +1,15 @@
 import ThemeColorPicker from '../../components/ThemeColorPicker'
-import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName } from '../../auth/auth.js'
+import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName, signOut } from '../../auth/auth'
 import { profileApi } from '../../api/apiEndpoints.js'
 import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi.js'
-import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFileText, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiPieChart, FiDollarSign, FiLayers, FiAward, FiCreditCard, FiRefreshCw } from 'react-icons/fi'
-import { BookOpen, BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, Clock3, FileSearch, FileText, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ReceiptText, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
+import { BriefcaseBusiness, CalendarCheck, ChartNoAxesCombined, FileSearch, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
 import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
 import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
+import { FiBell, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFolder, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
 import '../../components/Sidebar.css'
@@ -27,39 +27,16 @@ const StaffFinanceModeContext = createContext('student')
 export const useStaffFinanceMode = () => useContext(StaffFinanceModeContext)
 
 export const STAFF_NAVIGATION = [
-  { key: 'dashboard', label: 'Dashboard', path: '/staff-portal/dashboard', icon: FiGrid, tone: 'blue', desc: 'Daily finance operations, collections and alerts.' },
+  { key: 'dashboard', label: 'Dashboard', path: '/staff-portal/dashboard', icon: FiGrid, emoji: '📊', tone: 'blue', desc: 'Daily operations overview, duties and announcements.' },
   { key: 'my-profile', label: 'My Profile', path: '/staff-portal/my-profile', icon: FiUser, tone: 'purple', desc: 'Employment details, personal information and contact settings.' },
-  { key: 'my-attendance', label: 'My Attendance', path: '/staff-portal/my-attendance', icon: FiCheckSquare, tone: 'green', desc: 'Punch-in records, monthly calendar and attendance trends.' },
-  { key: 'leave', label: 'Leave Management', path: '/staff-portal/leave', icon: FiCalendar, tone: 'pink', desc: 'Apply for leave, check balances and track leave history.' },
-  { key: 'duty-roster', label: 'Duty Roster', path: '/staff-portal/duty-roster', icon: FiClock, tone: 'orange', desc: 'Weekly shift schedule, lab assignments and hall duties.' },
-  { key: 'tasks', label: 'My Tasks', path: '/staff-portal/tasks', icon: FiCheckCircle, tone: 'cyan', desc: 'Operational tasks, lab maintenance and equipment servicing.' },
-  { key: 'notices', label: 'Announcements', path: '/staff-portal/notices', icon: FiBell, tone: 'gold', desc: 'Official administrative circulars, drills and department memos.' },
-  { key: 'meetings-events', label: 'Campus Calendar', path: '/staff-portal/meetings-events', icon: FiUsers, tone: 'teal', desc: 'Staff meetings, safety workshops and campus activities.' },
-  { key: 'documents', label: 'Documents', path: '/staff-portal/documents', icon: FiFileText, tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
-  { key: 'my-payroll', label: 'My Payroll & Payslips', path: '/staff-portal/my-payroll', icon: ReceiptText, tone: 'teal', desc: 'View your own payroll summaries, payment history and payslips.', group: 'My Employment' },
-  { key: 'student-accounts', label: 'Student Accounts', path: '/staff-portal/student-accounts', icon: FiUsers, tone: 'teal', desc: 'Review student fee balances, programs and account activity.' },
-  { key: 'staff-accounts', label: 'Staff Accounts', path: '/staff-portal/staff-accounts', icon: FiUsers, tone: 'teal', desc: 'Review staff salary, deductions, advances and reimbursements.' },
-  { key: 'fee-collection', label: 'Fee Collection', path: '/staff-portal/fee-collection', icon: IndianRupee, tone: 'teal', desc: 'Record a demonstration payment and issue a local sample receipt.' },
-  { key: 'pending-fees', label: 'Pending Fees', path: '/staff-portal/pending-fees', icon: Clock3, tone: 'teal', desc: 'Review outstanding and overdue student fee balances.' },
-  { key: 'payment-receipts', label: 'Payment Receipts', path: '/staff-portal/payment-receipts', icon: ReceiptText, tone: 'teal', desc: 'Search, view and print local demonstration receipts.' },
-  { key: 'student-ledger', label: 'Student Ledger', path: '/staff-portal/student-ledger', icon: FiBookOpen, tone: 'teal', desc: 'Review a student’s fee activity and balance.' },
-  { key: 'fee-structures', label: 'Fee Structures', path: '/staff-portal/fee-structures', icon: FiLayers, tone: 'teal', desc: 'Review sample program fee plans and installments.' },
-  { key: 'scholarships', label: 'Scholarships & Concessions', path: '/staff-portal/scholarships', icon: FiAward, tone: 'teal', desc: 'Track sample scholarship and concession decisions.' },
-  { key: 'expenses', label: 'Expenses & Payables', path: '/staff-portal/expenses', icon: FiCreditCard, tone: 'teal', desc: 'Track local sample expense vouchers and payable status.' },
-  { key: 'payroll', label: 'Payroll Register', path: '/staff-portal/payroll', icon: FiDollarSign, tone: 'teal', desc: 'Review illustrative monthly salary, deductions and disbursement status.' },
-  { key: 'budgets', label: 'Budgets & Funds', path: '/staff-portal/budgets', icon: FiDollarSign, tone: 'teal', desc: 'Review sample annual allocations and utilization.' },
-  { key: 'funds-grants', label: 'Grants & Project Funds', path: '/staff-portal/funds-grants', icon: FiDollarSign, tone: 'teal', desc: 'Maintain grant-wise balances, advances, interest and utilization certificate deadlines.' },
-  { key: 'cashbook', label: 'Cash Book & Deposits', path: '/staff-portal/cashbook', icon: FiBookOpen, tone: 'teal', desc: 'Review daily cash and bank book entries and fixed deposit maturities.' },
-  { key: 'reconciliation', label: 'Bank Reconciliation', path: '/staff-portal/reconciliation', icon: FiRefreshCw, tone: 'teal', desc: 'Match sample bank entries against demonstration receipts.' },
-  { key: 'tax-compliance', label: 'Tax & Compliance', path: '/staff-portal/tax-compliance', icon: FiShield, tone: 'teal', desc: 'Track illustrative GST, TDS and institutional statutory review dates.' },
-  { key: 'financial-statements', label: 'Financial Statements', path: '/staff-portal/financial-statements', icon: FiPieChart, tone: 'teal', desc: 'Review illustrative income and expenditure, balance sheet and cash flow statements.' },
-  { key: 'vendors', label: 'Vendor Register', path: '/staff-portal/vendors', icon: FiBriefcase, tone: 'teal', desc: 'Review supplier records and payment terms.' },
-  { key: 'staff-claims', label: 'Staff Claims & Advances', path: '/staff-portal/staff-claims', icon: FiCreditCard, tone: 'teal', desc: 'Review sample staff reimbursements and advance settlements.' },
-  { key: 'general-ledger', label: 'General Ledger', path: '/staff-portal/general-ledger', icon: FiBookOpen, tone: 'teal', desc: 'Review sample journal entries and account balances.' },
-  { key: 'tax-compliance', label: 'Tax & Compliance', path: '/staff-portal/tax-compliance', icon: FiShield, tone: 'teal', desc: 'Track illustrative statutory and internal finance dates.' },
-  { key: 'asset-register', label: 'Fixed Asset Register', path: '/staff-portal/asset-register', icon: FiPackage, tone: 'teal', desc: 'Review the sample institutional asset register.' },
-  { key: 'fee-reports', label: 'Reports & Audit', path: '/staff-portal/fee-reports', icon: FiPieChart, tone: 'teal', desc: 'Explore fee summaries, reports and local activity history.' },
-  { key: 'attendance-leave', label: 'Attendance & Leave', path: '/staff-portal/attendance-leave', icon: FiCalendar, tone: 'green', desc: 'Review attendance, balances and staff leave requests.' },
+  { key: 'my-attendance', label: 'My Attendance', path: '/staff-portal/my-attendance', icon: FiCheckSquare, emoji: '📅', tone: 'green', desc: 'Punch-in records, monthly calendar and attendance trends.' },
+  { key: 'leave', label: 'Leave Management', path: '/staff-portal/leave', icon: FiCalendar, emoji: '🗓️', tone: 'pink', desc: 'Apply for leave, check balances and track leave history.' },
+  { key: 'duty-roster', label: 'Duty Roster', path: '/staff-portal/duty-roster', icon: FiClock, emoji: '⏱️', tone: 'orange', desc: 'Weekly shift schedule, lab assignments and hall duties.' },
+  { key: 'tasks', label: 'My Tasks', path: '/staff-portal/tasks', icon: FiClipboard, emoji: '✅', tone: 'cyan', desc: 'Operational tasks, lab maintenance and equipment servicing.' },
+  { key: 'notices', label: 'Notices', path: '/staff-portal/notices', icon: FiBell, tone: 'gold', desc: 'Official administrative circulars, drills and department memos.' },
+  { key: 'meetings-events', label: 'Meetings and Events', path: '/staff-portal/meetings-events', icon: FiUsers, emoji: '👥', tone: 'teal', desc: 'Staff meetings, safety workshops and campus activities.' },
+  { key: 'documents', label: 'My Documents', path: '/staff-portal/documents', icon: FiFolder, emoji: '📁', tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
+  { key: 'exam-management', label: 'Examination Operations', path: '/staff-portal/exam-management', icon: FiBookOpen, tone: 'blue', section: 'EXAMINATION OPERATIONS', desc: 'Manage examination cycles, schedules, halls and seating.' },
 ]
 
 const accountantSidebarIcons = {
@@ -137,11 +114,13 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   })
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
   const sidebarName = userName
+  const sidebarInitial = sidebarName.charAt(0).toUpperCase()
+  const hasProfileRoute = navigation.some(item => item.key === 'my-profile' && item.path === '/staff-portal/my-profile')
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
-  const [sidebarQuery, setSidebarQuery] = useState('')
-  const [sidebarDropdowns, setSidebarDropdowns] = useState({})
+  const [expandedSections, setExpandedSections] = useState({})
+  const [expandedExamGroups, setExpandedExamGroups] = useState({})
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const menuRef = useRef(null)
@@ -204,19 +183,44 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
     ? navigation.filter(item => !item.sidebarHidden)
     : accountantWorkspace
       ? accountantSidebarOrder.map(key => navigation.find(item => item.key === key)).filter(Boolean)
-      : navigation
+      : navigation.filter(item => item.key !== 'my-profile' && item.key !== 'notices')
   const filteredModules = query.trim()
     ? sidebarNavigation.filter(item =>
         item.label.toLowerCase().includes(query.trim().toLowerCase()) ||
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
-  const matchesSidebarQuery = item => `${item.label} ${item.desc || ''}`.toLowerCase().includes(sidebarQuery.trim().toLowerCase())
-  const filteredSidebarNavigation = sidebarQuery.trim()
-    ? sidebarNavigation.filter(matchesSidebarQuery)
-    : sidebarNavigation
-  const hasProfileRoute = navigation.some(item => item.key === 'my-profile' && item.path === '/staff-portal/my-profile')
-  const sidebarInitial = String(sidebarName || 'S').trim().charAt(0).toUpperCase()
+  const rawSidebarSections = sidebarNavigation.reduce((sections, item) => {
+    const title = item.section || 'MY WORKSPACE'
+    const current = sections[sections.length - 1]
+    if (!current || current.title !== title) sections.push({ title, items: [item] })
+    else current.items.push(item)
+    return sections
+  }, [])
+  const examinationTitles = new Set([
+    'EXAMINATION',
+    'EXAMINATION SETUP',
+    'SCHEDULING & INFRASTRUCTURE',
+    'STAFF & DUTIES',
+    'EXAMINATION OPERATIONS',
+    'EVALUATION & RESULTS',
+  ])
+  const examinationSections = rawSidebarSections.filter(section => examinationTitles.has(section.title))
+  const sidebarSections = []
+  let examinationInserted = false
+  for (const section of rawSidebarSections) {
+    if (examinationTitles.has(section.title)) {
+      if (!examinationInserted) {
+        sidebarSections.push({ title: 'Examination', items: examinationSections.flatMap(item => item.items) })
+        examinationInserted = true
+      }
+    } else {
+      sidebarSections.push(section)
+    }
+  }
+  const activeSectionTitle = sidebarSections.find(section =>
+    section.items.some(item => item.key === currentScreen)
+  )?.title
 
   const closeMenu = () => {
     menuRef.current?.removeAttribute('open')
@@ -268,62 +272,144 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </button>
         </div>
 
-        <nav className={`sidebar-navigation${labAssistantWorkspace ? ' lab-assistant-navigation' : ''}`} aria-label={labAssistantWorkspace ? 'Laboratory operations navigation' : 'Staff workspace navigation'}>
-          {!accountantWorkspace && !filteredSidebarNavigation.some(item => item.group) && <p className="sidebar-section-label">MY WORKSPACE</p>}
-          {!accountantWorkspace && !labAssistantWorkspace && <label className="staff-sidebar-search">
-            <FiSearch aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search workspace navigation"
-              placeholder="Find a workspace..."
-              value={sidebarQuery}
-              onChange={event => setSidebarQuery(event.target.value)}
-            />
-            {sidebarQuery && <button type="button" onClick={() => setSidebarQuery('')} aria-label="Clear workspace search"><FiX /></button>}
-          </label>}
-          {filteredSidebarNavigation.map((item, index) => {
-            const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
-            const SidebarIcon = item.sidebarIcon
-            if (labAssistantWorkspace && item.dropdownGroup) {
-              const dropdownItems = filteredSidebarNavigation.filter(entry => entry.dropdownGroup === item.dropdownGroup)
-              if (item.key !== dropdownItems[0]?.key) return null
-              const currentGroupScreen = dropdownItems.some(entry => currentScreen === entry.key)
-              const expanded = Boolean(sidebarQuery.trim()) || (sidebarDropdowns[item.dropdownGroup] ?? currentGroupScreen)
-              const groupId = `lab-sidebar-${item.dropdownGroup.toLowerCase()}`
-              return <div className="lab-sidebar-dropdown" key={groupId}>
-                <button type="button" className={`lab-sidebar-dropdown__toggle${currentGroupScreen ? ' is-current' : ''}`} aria-expanded={expanded} aria-controls={`${groupId}-links`} onClick={() => setSidebarDropdowns(value => ({ ...value, [item.dropdownGroup]: !(value[item.dropdownGroup] ?? currentGroupScreen) }))}>
-                  <img className="reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--inventory" src={labEquipmentInventoryIcon} alt="" /><span>{item.dropdownGroup}</span><FiChevronDown className="lab-sidebar-dropdown__chevron" aria-hidden="true" />
-                </button>
-                <div className="lab-sidebar-dropdown__links" id={`${groupId}-links`} hidden={!expanded}>
-                  {dropdownItems.map(entry => {
-                    return <NavLink key={entry.key} to={entry.path} onClick={() => { setOpen(false); setQuery(''); setSidebarQuery('') }} title={collapsed ? entry.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${entry.tone} ${isActive || currentScreen === entry.key ? 'active' : ''}`}>
-                      {labSidebarImageIcons[entry.key] ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${entry.key}`} src={labSidebarImageIcons[entry.key]} alt="" /> : <NavigationIcon moduleId={labNavigationIconModules[entry.key]} />}<span>{entry.label}</span>
-                    </NavLink>
-                  })}
-                </div>
-              </div>
+        <nav className="sidebar-navigation">
+          {sidebarSections.map((section, sectionIndex) => {
+            const isExpanded = expandedSections[section.title] ?? activeSectionTitle === section.title
+            if (section.title === 'Examination') {
+              const examGroupTitles = [
+                'EXAMINATION SETUP',
+                'SCHEDULING & INFRASTRUCTURE',
+                'STAFF & DUTIES',
+                'EXAMINATION OPERATIONS',
+                'EVALUATION & RESULTS',
+              ]
+              const dashboardItem = section.items.find(item => item.section === 'EXAMINATION')
+              return (
+                <section
+                  className={`sidebar-section ${activeSectionTitle === section.title ? 'is-active' : ''}`}
+                  key={`${section.title}-${sectionIndex}`}
+                >
+                  <button
+                    type="button"
+                    className="sidebar-section-toggle"
+                    aria-label="Toggle Examination"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedSections(previous => ({ ...previous, Examination: !isExpanded }))}
+                  >
+                    <FiBookOpen className="sidebar-section-toggle__icon" aria-hidden="true" />
+                    <span className="sidebar-section-toggle__label">Examination</span>
+                    <FiChevronDown className="sidebar-section-toggle__chevron" aria-hidden="true" />
+                  </button>
+                  <div className={`sidebar-section-items ${isExpanded ? 'is-expanded' : ''}`} aria-hidden={!isExpanded}>
+                    {dashboardItem && (() => {
+                      const Icon = dashboardItem.icon
+                      return (
+                        <NavLink
+                          key={dashboardItem.key}
+                          to={dashboardItem.path}
+                          onClick={() => { setOpen(false); setQuery(''); setExpandedSections({ Examination: true }) }}
+                          className={({ isActive }) => `sidebar-link sidebar-link--${dashboardItem.tone} ${isActive || currentScreen === dashboardItem.key ? 'active' : ''}`}
+                        >
+                          <Icon aria-hidden="true" />
+                          <span>{dashboardItem.label}</span>
+                        </NavLink>
+                      )
+                    })()}
+                    {examGroupTitles.map(groupTitle => {
+                      const groupItems = section.items.filter(item => item.section === groupTitle)
+                      if (!groupItems.length) return null
+                      const groupExpanded = expandedExamGroups[groupTitle] ?? groupItems.some(item => item.key === currentScreen)
+                      return (
+                        <section
+                          className={`staff-exam-subgroup ${groupItems.some(item => item.key === currentScreen) ? 'is-active' : ''}`}
+                          key={groupTitle}
+                        >
+                          <button
+                            type="button"
+                            className="staff-exam-subgroup__toggle"
+                            aria-expanded={groupExpanded}
+                            onClick={() => setExpandedExamGroups(previous => ({ ...previous, [groupTitle]: !groupExpanded }))}
+                          >
+                            <span>{groupTitle === 'EXAMINATION SETUP' ? 'Examination Setup' : groupTitle === 'SCHEDULING & INFRASTRUCTURE' ? 'Scheduling & Infrastructure' : groupTitle === 'STAFF & DUTIES' ? 'Staff & Duties' : groupTitle === 'EXAMINATION OPERATIONS' ? 'Examination Operations' : 'Evaluation & Results'}</span>
+                            <FiChevronDown aria-hidden="true" />
+                          </button>
+                          <div className={`staff-exam-subgroup__items ${groupExpanded ? 'is-expanded' : ''}`}>
+                            {groupItems.map(item => {
+                              const Icon = item.icon
+                              return (
+                                <NavLink
+                                  key={item.key}
+                                  to={item.path}
+                                  onClick={() => { setOpen(false); setQuery(''); setExpandedSections({ Examination: true }); setExpandedExamGroups(previous => ({ ...previous, [groupTitle]: true })) }}
+                                  className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}
+                                >
+                                  <Icon aria-hidden="true" />
+                                  <span>{item.label}</span>
+                                </NavLink>
+                              )
+                            })}
+                          </div>
+                        </section>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
             }
-            return <Fragment key={item.key}>
-              {!accountantWorkspace && !labAssistantWorkspace && item.group && (index === 0 || item.group !== filteredSidebarNavigation[index - 1]?.group) && <p className="sidebar-section-label staff-sidebar-group-label">{item.group}</p>}
-              <NavLink
-                to={item.path}
-                onClick={() => {
-                  setOpen(false)
-                  setQuery('')
-                  setSidebarQuery('')
-                }}
-                title={collapsed ? item.label : undefined}
-                className={({ isActive }) => {
-                  const isMatch = isActive || currentScreen === (item.activeKey || item.key) || (item.key === 'my-profile' && currentScreen === 'profile') || (item.key === 'my-attendance' && currentScreen === 'attendance')
-                  return `sidebar-link sidebar-link--${item.tone} ${item.key === 'laboratory-operations' ? 'lab-operations-link' : ''} ${accountantWorkspace ? `sidebar-link--accountant-${item.key}` : ''} ${isMatch ? 'active' : ''}`
-                }}
+            return (
+            <section
+              className={`sidebar-section ${activeSectionTitle === section.title ? 'is-active' : ''}`}
+              key={`${section.title}-${sectionIndex}`}
+            >
+              <button
+                type="button"
+                className="sidebar-section-toggle"
+                aria-label={`Toggle ${section.title}`}
+                aria-expanded={isExpanded}
+                onClick={() => setExpandedSections(previous => ({
+                  ...previous,
+                  [section.title]: !isExpanded,
+                }))}
+                title={collapsed ? section.title : undefined}
               >
-                {labAssistantWorkspace && SidebarIcon ? <span className={`reference-nav-icon staff-sidebar-icon staff-sidebar-icon--${item.tone} staff-sidebar-icon--${item.key}`}><SidebarIcon /></span> : labAssistantWorkspace && labSidebarImageIcons[item.key] ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${item.key}`} src={labSidebarImageIcons[item.key]} alt="" /> : labAssistantWorkspace ? <NavigationIcon moduleId={labNavigationIconModules[item.key]} /> : item.iconEmoji ? <span className="reference-nav-icon staff-sidebar-emoji" aria-hidden="true">{item.iconEmoji}</span> : <Icon aria-hidden="true" />}
-                <span>{item.label}</span>
-              </NavLink>
-            </Fragment>
+                <FiBookOpen className="sidebar-section-toggle__icon" aria-hidden="true" />
+                <span className="sidebar-section-toggle__label">{section.title}</span>
+                <FiChevronDown className="sidebar-section-toggle__chevron" aria-hidden="true" />
+              </button>
+              <div
+                className={`sidebar-section-items ${isExpanded ? 'is-expanded' : ''}`}
+                aria-hidden={!isExpanded}
+              >
+                {section.items.map(item => {
+                  const Icon = item.icon
+                  return (
+                    <NavLink
+                      key={item.key}
+                      to={item.path}
+                      onClick={() => {
+                        setOpen(false)
+                        setQuery('')
+                        setExpandedSections({ [section.title]: true })
+                      }}
+                      title={collapsed ? item.label : undefined}
+                      className={({ isActive }) => {
+                        const isMatch = isActive || currentScreen === item.key || (item.key === 'my-profile' && currentScreen === 'profile') || (item.key === 'my-attendance' && currentScreen === 'attendance')
+                        return `sidebar-link sidebar-link--${item.tone} ${isMatch ? 'active' : ''}`
+                      }}
+                    >
+                      {item.emoji ? (
+                        <span className="sidebar-link__emoji" aria-hidden="true">{item.emoji}</span>
+                      ) : (
+                        <Icon aria-hidden="true" />
+                      )}
+                      <span>{item.label}</span>
+                    </NavLink>
+                  )
+                })}
+              </div>
+            </section>
+            )
           })}
-          {sidebarQuery.trim() && !filteredSidebarNavigation.length && <p className="staff-sidebar-search-empty">No matching workspace</p>}
         </nav>
         <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
           {labAssistantWorkspace ? <div className="staff-sidebar-user__profile staff-sidebar-lab-card" title={collapsed ? `${sidebarName} · ${sidebarDesignation || 'Staff'}` : undefined}>
@@ -370,7 +456,11 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                     <Link
                       key={item.key}
                       to={item.path}
-                      onClick={() => setQuery('')}
+                      onClick={() => {
+                        setQuery('')
+                        const section = sidebarSections.find(group => group.items.some(navigationItem => navigationItem.key === item.key))
+                        if (section) setExpandedSections({ [section.title]: true })
+                      }}
                     >
                       <strong>{item.label}</strong>
                       <small style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)' }}>
@@ -528,7 +618,8 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               className="primary"
               onClick={() => {
                 setLogoutOpen(false)
-                navigate('/login')
+                signOut()
+                navigate('/login', { replace: true })
               }}
             >
               Confirm Sign Out

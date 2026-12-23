@@ -1358,6 +1358,30 @@
   line-height: 1.5;
 }
 
+/* Keep both faculty exam views on the same compact type scale as the other
+   portal data tables. */
+#root .faculty-portal-shell .fw-exams-table {
+  font-family: inherit;
+  font-size: 14px;
+}
+
+#root .faculty-portal-shell .fw-exams-table th {
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+#root .faculty-portal-shell .fw-exams-table td {
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#root .faculty-portal-shell .fw-exams-tabs button {
+  font-family: inherit;
+  font-size: 12px;
+}
+
 #root .faculty-portal-shell .fw-table tbody tr:nth-child(even) {
   background: color-mix(in srgb, var(--surface-soft) 70%, var(--surface));
 }

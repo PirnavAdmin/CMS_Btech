@@ -2,6 +2,7 @@
 {
     public class Branch
     {
+        public long? CampusId { get; set; }
         public long BranchId { get; set; }
 
         public long CourseId { get; set; }
