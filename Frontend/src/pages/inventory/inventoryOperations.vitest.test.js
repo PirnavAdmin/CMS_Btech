@@ -34,4 +34,15 @@ describe('inventory asset assignments', () => {
       assetId: 88, employeeProfileId: 105, departmentId: 3, locationId: 9,
     }))
   })
+
+  it('registers bulk furniture assets without serial numbers', async () => {
+    inventoryApi.operation.mockResolvedValue({ assetId: 90 })
+    await saveOperation('asset', {
+      itemId: '6', locationId: '9', id: 'BENCH-001', quantity: '3', condition: 'Good',
+    }, null, data)
+    expect(inventoryApi.operation).toHaveBeenCalledTimes(3)
+    expect(inventoryApi.operation).toHaveBeenNthCalledWith(1, 'assets', 'POST', expect.objectContaining({ assetTag: 'BENCH-001', serialNumber: null }))
+    expect(inventoryApi.operation).toHaveBeenNthCalledWith(2, 'assets', 'POST', expect.objectContaining({ assetTag: 'BENCH-002', serialNumber: null }))
+    expect(inventoryApi.operation).toHaveBeenNthCalledWith(3, 'assets', 'POST', expect.objectContaining({ assetTag: 'BENCH-003', serialNumber: null }))
+  })
 })
