@@ -197,6 +197,7 @@ export default function UnifiedExamManagement({
   const [roomSaving, setRoomSaving] = useState(false)
   const [removingAllocation, setRemovingAllocation] = useState(null)
   const allocationLock = useRef(false)
+  const roomSelect = useRef(null)
   const keepAllocation = useRef(null)
   const [scheduleDate, setScheduleDate] = useState(day)
   const [schedulePeriod, setSchedulePeriod] = useState('week')
