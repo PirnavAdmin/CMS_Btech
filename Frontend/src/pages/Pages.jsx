@@ -226,7 +226,7 @@ function CollegeDashboard({ permissions }) {
         canReadAdmissions ? studentAdmissionApi.getAll({ collegeId: selectedCollegeId }) : [],
         canReadStudents ? studentProfilesApi.getAll({ collegeId: selectedCollegeId }) : [],
         canReadFaculty ? facultyService.list({ collegeId: selectedCollegeId }) : [],
-        canReadSubjects ? subjectService.getSubjects({ collegeId: selectedCollegeId }) : [],
+        canReadSubjects ? subjectService.getSubjects({ collegeId: selectedCollegeId, liveOnly: true }) : [],
       ])
         .then(([admRes, studentRes, facRes, subRes]) => {
           if (!active) return
