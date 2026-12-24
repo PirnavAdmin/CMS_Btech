@@ -230,11 +230,9 @@ function CollegeDashboard({ permissions }) {
     }
 
     loadDashboard()
-    const interval = window.setInterval(loadDashboard, 45000)
 
     return () => {
       active = false
-      window.clearInterval(interval)
     }
   }, [selectedCollegeId, selectedAcademicYearId, refreshVersion, canReadAdmissions, canReadStudents, canReadFaculty, canReadSubjects])
 
