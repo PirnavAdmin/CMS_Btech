@@ -763,7 +763,11 @@ function CollegeDashboard({ permissions }) {
             <div className="ym-card-header">
               <div>
                 <h3 className="ym-card-title">Recent Student Admissions</h3>
-                <span className="ym-card-subtitle">{scopedAdmissions.length} Enrolled in session</span>
+                <span className="ym-card-subtitle">
+                  {!searchQuery && scopedAdmissions.length > recentAdmissionsList.length
+                    ? `Showing ${recentAdmissionsList.length} most recent of ${scopedAdmissions.length} enrolled in session`
+                    : `${scopedAdmissions.length} Enrolled in session`}
+                </span>
               </div>
               <Link to="/student-management/admissions" className="ym-card-link">
                 View All <FiArrowRight />
