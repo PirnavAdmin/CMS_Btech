@@ -65,7 +65,8 @@ public sealed class InventoryService(IInventoryRepository repository, IConfigura
         if (campus is not null && campus.CollegeId != collegeId)
             throw new ContractException(403, "CAMPUS_SCOPE_MISMATCH", "The selected campus does not belong to this college.");
         if (campus is null &&
-            (configuration.GetValue<bool>("CampusWorkspace:Enabled") || context.Request.Headers.ContainsKey(CampusWorkspaceScope.Header)))
+            (context.Request.Headers.ContainsKey(CampusWorkspaceScope.Header) ||
+             (configuration.GetValue<bool>("CampusWorkspace:Enabled") && !CampusWorkspaceScope.AllowsCollegeScope(context, collegeId))))
             throw new ContractException(400, "CAMPUS_REQUIRED", "Select an authorized campus and send X-Campus-Id.");
 
         return new InventoryScope(collegeId, campus?.CampusId ?? 0, actorId);
