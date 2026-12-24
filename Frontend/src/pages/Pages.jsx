@@ -556,7 +556,7 @@ function CollegeDashboard({ permissions }) {
                 <button type="button" className="ym-hero-stat" onClick={() => navigate('/student-management/profiles')}>
                   <span className="ym-hero-stat-icon is-blue"><FiUsers /></span><span><strong>{scopedStudents.length}</strong><small>Total Students</small></span>
                 </button>
-                <button type="button" className="ym-hero-stat" onClick={() => navigate('/academic-structure?step=branches')}>
+                <button type="button" className="ym-hero-stat" onClick={() => navigate('/academic-structure?step=programs')}>
                   <span className="ym-hero-stat-icon is-teal"><FiLayers /></span><span><strong>{activeBranchesCount}</strong><small>Active Branches</small></span>
                 </button>
                 <button type="button" className="ym-hero-stat" onClick={() => navigate('/faculty')}>

@@ -584,6 +584,8 @@ main.student-profile .sp-directory-table td:last-child>div{justify-content:cente
   box-shadow: var(--shadow-sm);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
+.sp-fees-container button.fm-summary-card { width: 100%; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sp-fees-container button.fm-summary-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .sp-fees-container .fm-summary-card:hover {
   transform: translateY(-1px);
   box-shadow: var(--shadow-sm);

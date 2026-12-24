@@ -1120,6 +1120,14 @@ export default function StudentProfile() {
     setQuery('');
     setPage(1);
   };
+  const openStudentSummary = (metric) => {
+    const empty = { course: 'ALL', branch: 'ALL', semester: 'ALL', section: 'ALL', gender: 'ALL', status: 'ALL', academicYear: 'ALL' };
+    setFilters({ ...empty, ...(metric === 'male' ? { gender: 'Male' } : metric === 'female' ? { gender: 'Female' } : {}) });
+    setBranchTab('ALL');
+    setQuery('');
+    setPage(1);
+    if (metric === 'branches') setShowFilterDrawer(true);
+  };
 
   const filtered = useMemo(
     () => {
@@ -1577,10 +1585,10 @@ export default function StudentProfile() {
     }).length;
 
     return [
-      { label: "TOTAL", value: total, tone: "total" },
-      { label: "BRANCHES", value: branchCount, tone: "branches" },
-      { label: "MALE", value: maleCount, tone: "male" },
-      { label: "FEMALE", value: femaleCount, tone: "female" },
+      { label: "TOTAL", value: total, tone: "total", onClick: () => openStudentSummary('total') },
+      { label: "BRANCHES", value: branchCount, tone: "branches", onClick: () => openStudentSummary('branches') },
+      { label: "MALE", value: maleCount, tone: "male", onClick: () => openStudentSummary('male') },
+      { label: "FEMALE", value: femaleCount, tone: "female", onClick: () => openStudentSummary('female') },
     ];
   }, [scopedStudents]);
 
@@ -2325,6 +2333,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
   const statusSlug = statusLabel.toLowerCase().replace(/\s+/g, '-');
   const payments = Array.isArray(fees.paymentHistory) ? fees.paymentHistory : [];
   const installments = Array.isArray(fees.installments) ? fees.installments : [];
+  const jumpToFeeDetails = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   if (fees.error) return <div className="sa-empty" role="alert"><h3>Fee information unavailable</h3><p>{fees.error}</p></div>;
   if (!isConfigured) return <div className="sa-empty" role="status"><h3>No applicable active fee structure</h3><p>Configure and assign an approved fee plan for this student's academic placement.</p></div>;
@@ -2338,34 +2347,34 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
       </div>
       {/* 4 Colorful ERP KPI cards */}
       <div className="fm-summary-cards-grid">
-        <div className="fm-summary-card fm-summary-card--blue">
+        <button type="button" className="fm-summary-card fm-summary-card--blue" aria-label={`Total Fee Demand ${formatMoney(totalFee)}. Show fee components`} onClick={() => jumpToFeeDetails('sp-fee-components')}>
           <div className="fm-summary-card__header">
             <span className="fm-summary-card__label">Total Fee Demand</span>
             <span className="fm-summary-card__icon-box"><FiCreditCard /></span>
           </div>
           <strong className="fm-summary-card__value">{formatMoney(totalFee)}</strong>
           <span className="fm-summary-card__meta">{fees.planName || 'Applicable Fee Plan'}</span>
-        </div>
+        </button>
 
-        <div className="fm-summary-card fm-summary-card--green">
+        <button type="button" className="fm-summary-card fm-summary-card--green" aria-label={`Total Collected ${formatMoney(paidAmount)}. Show payment history`} onClick={() => jumpToFeeDetails('sp-fee-history')}>
           <div className="fm-summary-card__header">
             <span className="fm-summary-card__label">Total Collected</span>
             <span className="fm-summary-card__icon-box"><FiCheckCircle /></span>
           </div>
           <strong className="fm-summary-card__value">{formatMoney(paidAmount)}</strong>
           <span className="fm-summary-card__meta">Confirmed collections</span>
-        </div>
+        </button>
 
-        <div className="fm-summary-card fm-summary-card--amber">
+        <button type="button" className="fm-summary-card fm-summary-card--amber" aria-label={`Outstanding Balance ${formatMoney(balance)}. Show installment details`} onClick={() => jumpToFeeDetails(installments.length ? 'sp-fee-installments' : 'sp-fee-components')}>
           <div className="fm-summary-card__header">
             <span className="fm-summary-card__label">Outstanding Balance</span>
             <span className="fm-summary-card__icon-box"><FiClock /></span>
           </div>
           <strong className="fm-summary-card__value">{formatMoney(balance)}</strong>
           <span className="fm-summary-card__meta">Remaining student balance</span>
-        </div>
+        </button>
 
-        <div className={`fm-summary-card ${isOverdue ? 'fm-summary-card--red' : 'fm-summary-card--blue'}`}>
+        <button type="button" className={`fm-summary-card ${isOverdue ? 'fm-summary-card--red' : 'fm-summary-card--blue'}`} aria-label={`Payment Status ${statusLabel}. Show payment history`} onClick={() => jumpToFeeDetails('sp-fee-history')}>
           <div className="fm-summary-card__header">
             <span className="fm-summary-card__label">Payment Status</span>
             <span className="fm-summary-card__icon-box"><FiShield /></span>
@@ -2374,7 +2383,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
             <span className={`fm-badge fm-badge--${statusSlug}`}>{statusLabel}</span>
           </strong>
           <span className="fm-summary-card__meta">Payment plan: {fees.paymentPlan || 'Full Payment'}</span>
-        </div>
+        </button>
       </div>
 
       {!isConfigured ? (
@@ -2395,7 +2404,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
       ) : (
         <>
           {/* Fee Structure Breakdown Card */}
-          <section className="sp-panel" style={{ padding: '16px' }}>
+          <section id="sp-fee-components" className="sp-panel" style={{ padding: '16px', scrollMarginTop: 90 }}>
             <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '15px' }}>Fee Plan & Components</h3>
@@ -2477,7 +2486,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
 
           {/* Scheduled Installments (if any) */}
           {installments.length > 0 && (
-            <section className="sp-panel" style={{ padding: '16px' }}>
+            <section id="sp-fee-installments" className="sp-panel" style={{ padding: '16px', scrollMarginTop: 90 }}>
               <header style={{ marginBottom: '14px' }}>
                 <h3 style={{ margin: 0, fontSize: '15px' }}>Installment Schedule</h3>
                 <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -2518,7 +2527,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
           )}
 
           {/* Payment & Receipt History */}
-          <section className="sp-panel" style={{ padding: '16px' }}>
+          <section id="sp-fee-history" className="sp-panel" style={{ padding: '16px', scrollMarginTop: 90 }}>
             <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '15px' }}>Payment & Receipt History</h3>

@@ -339,21 +339,27 @@ export default function UnifiedExamManagement({
     if (editingAllocation) roomSelect.current?.focus()
   }, [editingAllocation])
 
+  const today = day()
   const filteredExams = useMemo(() => exams.filter(exam => {
     const matchesQuery = `${exam.examName || ''} ${exam.examCode || ''} ${exam.academicYear || exam.academicYearName || ''} ${exam.courseName || ''} ${exam.branchName || ''} ${exam.semesterName || ''} ${exam.examTypeName || ''}`.toLowerCase().includes(query.toLowerCase())
-    const matchesStatus = statusFilter === 'all' || examStatusLabel(exam).toLowerCase() === statusFilter
+    const status = examStatusLabel(exam).toLowerCase()
+    const start = dateOnly(exam.startDate), end = dateOnly(exam.endDate)
+    const matchesStatus = statusFilter === 'all' ||
+      (statusFilter === 'draft' && status === 'draft') ||
+      (statusFilter === 'upcoming' && isActiveExam(exam) && start && start > today) ||
+      (statusFilter === 'ongoing' && isActiveExam(exam) && start && end && start <= today && end >= today) ||
+      (statusFilter === 'completed' && (status === 'completed' || (isActiveExam(exam) && end && end < today)))
     const matchesType = examTypeFilter === 'all' || String(exam.examTypeId) === examTypeFilter
     const matchesYear = academicYearFilter === 'all' || String(exam.academicYearId) === academicYearFilter
     const matchesCourse = courseFilter === 'all' || String(exam.courseId) === courseFilter
     const matchesDepartment = departmentFilter === 'all' || String(exam.branchId) === departmentFilter
     const matchesSemester = semesterFilter === 'all' || String(exam.semesterId) === semesterFilter
     return matchesQuery && matchesStatus && matchesType && matchesYear && matchesCourse && matchesDepartment && matchesSemester
-  }), [exams, query, statusFilter, examTypeFilter, academicYearFilter, courseFilter, departmentFilter, semesterFilter])
+  }), [exams, query, statusFilter, examTypeFilter, academicYearFilter, courseFilter, departmentFilter, semesterFilter, today])
   const examPageSize = 8
   const examPageCount = Math.max(1, Math.ceil(filteredExams.length / examPageSize))
   const examPage = Math.min(requestedExamPage, examPageCount)
   const visibleExams = filteredExams.slice((examPage - 1) * examPageSize, examPage * examPageSize)
-  const today = day()
   const counts = exams.reduce((result, exam) => {
     const status = examStatusLabel(exam).toLowerCase()
     const start = dateOnly(exam.startDate)
@@ -377,12 +383,23 @@ export default function UnifiedExamManagement({
     { label: 'End Date', value: row => dateOnly(row.endDate) },
     { label: 'Status', value: row => examStatusLabel(row) },
   ]
+  const openExamSummary = (status) => {
+    setWorkspaceTab('examinations')
+    setQuery('')
+    setStatusFilter(status || 'all')
+    setExamTypeFilter('all')
+    setAcademicYearFilter('all')
+    setCourseFilter('all')
+    setDepartmentFilter('all')
+    setSemesterFilter('all')
+    setExamPage(1)
+  }
   const examinationSummary = [
-    { label: 'Total Examinations', value: summaryValue(exams.length) },
-    { label: 'Upcoming Examinations', value: summaryValue(counts.upcoming), tone: 'upcoming' },
-    { label: 'Ongoing Examinations', value: summaryValue(counts.ongoing), tone: 'active' },
-    { label: 'Completed Examinations', value: summaryValue(counts.completed) },
-    { label: 'Draft Examinations', value: summaryValue(counts.draft) },
+    { label: 'Total Examinations', value: summaryValue(exams.length), active: statusFilter === 'all', onClick: () => openExamSummary('all') },
+    { label: 'Upcoming Examinations', value: summaryValue(counts.upcoming), tone: 'upcoming', active: statusFilter === 'upcoming', onClick: () => openExamSummary('upcoming') },
+    { label: 'Ongoing Examinations', value: summaryValue(counts.ongoing), tone: 'active', active: statusFilter === 'ongoing', onClick: () => openExamSummary('ongoing') },
+    { label: 'Completed Examinations', value: summaryValue(counts.completed), active: statusFilter === 'completed', onClick: () => openExamSummary('completed') },
+    { label: 'Draft Examinations', value: summaryValue(counts.draft), active: statusFilter === 'draft', onClick: () => openExamSummary('draft') },
   ]
   const examSubjects = schedules.filter(row => String(row.examId ?? row.examinationId) === String(roomExam?.examId ?? roomExam?.id))
   const selectedRoomSchedule = examSubjects.find(row => String(row.scheduleId ?? row.examScheduleId) === String(roomForm.scheduleId))

@@ -379,6 +379,7 @@ export default function StudentPromotion() {
   // 5-Row Pagination for Directory and History
   const [dirPage, setDirPage] = useState(1)
   const [histPage, setHistPage] = useState(1)
+  const [historyKpiFilter, setHistoryKpiFilter] = useState('')
   const pageSize = 5
 
   const availableBranches = useMemo(() => {
@@ -1030,10 +1031,25 @@ export default function StudentPromotion() {
     return visibleCandidates.slice(start, start + pageSize)
   }, [visibleCandidates, dirPage])
 
+  const filteredHistory = useMemo(() => history.filter(row => !historyKpiFilter || (historyKpiFilter === 'promoted' ? /^promoted$/i.test(row.status) : /graduated|completed/i.test(row.status))), [history, historyKpiFilter])
   const paginatedHistory = useMemo(() => {
     const start = (histPage - 1) * pageSize
-    return history.slice(start, start + pageSize)
-  }, [history, histPage])
+    return filteredHistory.slice(start, start + pageSize)
+  }, [filteredHistory, histPage])
+  const openPromotionSummary = (metric) => {
+    setQuery('')
+    setSelected([])
+    setDirPage(1)
+    setHistPage(1)
+    if (metric === 'promoted' || metric === 'completed') {
+      setTab('history')
+      setHistoryKpiFilter(metric)
+    } else {
+      setTab('promotion')
+      setHistoryKpiFilter('')
+      setEligibilityTab(metric === 'eligible' ? 'eligible' : 'all')
+    }
+  }
 
   // Promotion Execution
   const handleExecutePromotion = async () => {
@@ -1155,10 +1171,10 @@ export default function StudentPromotion() {
         <PageHeader className="promotion-dashboard-header" title="Student Promotions"
           subtitle="Manage semester advancement and degree completion."
           compactSummary={[
-            { label: 'Total Students', value: scopeReady ? students.length : '—' },
-            { label: 'Eligible', value: scopeReady ? students.filter(row => statusOf(row) === 'eligible').length : '—' },
-            { label: 'Promoted', value: scopeReady ? history.filter(row => /^promoted$/i.test(row.status)).length : '—' },
-            { label: 'Completed', value: scopeReady ? history.filter(row => /graduated|completed/i.test(row.status)).length : '—' },
+            { label: 'Total Students', value: scopeReady ? students.length : '—', onClick: () => openPromotionSummary('total') },
+            { label: 'Eligible', value: scopeReady ? students.filter(row => statusOf(row) === 'eligible').length : '—', onClick: () => openPromotionSummary('eligible') },
+            { label: 'Promoted', value: scopeReady ? history.filter(row => /^promoted$/i.test(row.status)).length : '—', onClick: () => openPromotionSummary('promoted') },
+            { label: 'Completed', value: scopeReady ? history.filter(row => /graduated|completed/i.test(row.status)).length : '—', onClick: () => openPromotionSummary('completed') },
           ]}
         />
 
@@ -1751,7 +1767,7 @@ export default function StudentPromotion() {
 
             <TablePagination
               currentPage={histPage}
-              totalPages={Math.max(1, Math.ceil(history.length / pageSize))}
+              totalPages={Math.max(1, Math.ceil(filteredHistory.length / pageSize))}
               pageSize={pageSize}
               onPageChange={setHistPage}
             />
