@@ -37,6 +37,7 @@ export const isLabStaff = (identity = {}) => isLabAssistantIdentity(
 export const isAccountantStaff = identity => /accountant|accounts/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`)
 
 export const isExaminationHead = identity => /examination\s*(head|controller|officer)|controller\s*of\s*examinations/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''}`)
+export const isPlacementCoordinator = identity => /placement\s*(coordinator|officer)|training\s*(and|&)\s*placement|(?:^|[_\s-])t\s*&\s*p(?:[_\s-]|$)|(?:^|[_\s-])tpo(?:[_\s-]|$)/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''}`)
 
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
@@ -69,7 +70,8 @@ export function getStaffEmployeeIdentity() {
   }
 }
 
-export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), canViewExamManagement = false) {
+export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), canViewExamManagement = false, canViewPlacement = false) {
+  canViewPlacement = canViewPlacement || isPlacementCoordinator(identity)
   const labStaff = isLabStaff(identity)
   if (labStaff) {
     const permissions = identity.permissions
@@ -139,6 +141,11 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
     }
   }
   items = [...new Map(items.map(item => [item.key, item])).values()]
+  if (canViewPlacement) items.push({
+    key: 'placement-coordinator', label: 'Placement Coordinator', path: '/placement-coordinator/dashboard',
+    icon: icons.find(item => item.key === 'tasks')?.icon, tone: 'blue',
+    desc: 'Students, companies, placement drives and outcomes.', section: 'PLACEMENT',
+  })
   const permissions = identity.permissions
   if (Array.isArray(permissions) && permissions.length) {
     const allowed = new Set(permissions
@@ -149,6 +156,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       || (item.key === 'leave' && allowed.has('faculty_leaves'))
       || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key))
       || (item.key === 'exam-management' && canViewExamManagement)
+      || (item.key === 'placement-coordinator' && canViewPlacement)
       || (examinationHead && ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
       || (examinationHead && item.key.startsWith('exam-')))
   }

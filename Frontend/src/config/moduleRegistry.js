@@ -258,6 +258,14 @@ const entries = [
     sidebarRoles: ["admin", "faculty", "student", "staff"],
   },
   {
+    id: "placement_coordinator", label: "Placement Coordinator", icon: "briefcase-business",
+    path: "/placement-coordinator", section: "staff", order: 30,
+    permission: {"module":"placement","action":"view","source":"existing placement access matrix"}, authorization: "existing-guards-and-permissions",
+    roles: ["staff"], scope: "college-and-academic-year", navigation: true,
+    component: "src/pages/placement/PlacementCoordinatorPortal.jsx", exportName: "default",
+    aliases: [], children: [], prerequisites: ["college", "academic-year"],
+  },
+  {
     id: "inventory", label: "Inventory Management", icon: "boxes",
     path: "/inventory", section: "campus", order: 40,
     permission: {"module":"inventory_management","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",

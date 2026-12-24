@@ -109,7 +109,8 @@ function StaffPortalWorkspace({ screen }) {
   const isLabRole = isLabStaff(identity)
   const isAccountant = isAccountantStaff(identity)
   const canViewExamManagement = !loading && canView('/staff-portal/exam-management')
-  const navigation = getStaffPortalNavigation(identity, canViewExamManagement)
+  const canViewPlacement = !loading && canView('/placement')
+  const navigation = getStaffPortalNavigation(identity, canViewExamManagement, canViewPlacement)
 
   // Keep old staff URLs working while routing Lab Staff attendance and leave together.
   const accountantScreenAliases = {

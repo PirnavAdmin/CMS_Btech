@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FiAward, FiBriefcase, FiCalendar, FiFileText, FiInfo, FiLayers, FiPlus, FiSearch, FiUsers } from 'react-icons/fi'
+import { FiAward, FiBriefcase, FiCalendar, FiClock, FiDollarSign, FiFileText, FiInfo, FiLayers, FiPlus, FiSearch, FiUsers } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import ViewDialog from '../../components/ViewDialog'
 import FilterPanel from '../../components/FilterPanel'
@@ -33,7 +33,7 @@ const emptyCopy = {
 }
 const singular = { drives: 'drive', companies: 'company', applications: 'application', interviews: 'interview', offers: 'offer' }
 const headings = {
-  drives: [['title', 'Drive / Job Title'], ['company', 'Company'], ['branches', 'Eligible Branches'], ['driveStartAt', 'Drive Date'], ['package', 'Package / CTC'], ['applicantsCount', 'Applications'], ['status', 'Status']],
+  drives: [['title', 'Job Title'], ['company', 'Company'], ['jobLocation', 'Location'], ['employmentTypeLabel', 'Type'], ['package', 'Salary'], ['vacancies', 'Vacancies'], ['driveStartAt', 'Posted'], ['status', 'Status']],
   companies: [['name', 'Company Name'], ['industry', 'Industry'], ['contactPerson', 'Contact Person'], ['contactEmail', 'Email'], ['contactPhone', 'Phone'], ['totalDrives', 'Total Drives'], ['status', 'Status']],
   applications: [['studentName', 'Student Name'], ['rollNumber', 'Roll / Registration No.'], ['branch', 'Branch'], ['semesterBatch', 'Semester / Batch'], ['companyName', 'Company'], ['role', 'Job Role'], ['eligibilityLabel', 'Eligibility'], ['status', 'Application Status']],
   interviews: [['studentName', 'Student'], ['companyName', 'Company'], ['role', 'Job Role'], ['roundName', 'Interview Round'], ['scheduledAt', 'Date & Time'], ['modeVenue', 'Mode / Venue'], ['status', 'Status']],
@@ -45,17 +45,17 @@ const label = value => api.statusLabel(value)
 const numeric = value => value === '' || value == null ? null : Number(value)
 const finalApplication = row => ['SELECTED', 'REJECTED', 'WITHDRAWN'].includes(status(row.applicationStatus || row.status))
 
-export default function PlacementWorkspace() {
+export default function PlacementWorkspace({ embedded = false, initialTab = 'drives' } = {}) {
   const academic = useAcademic()
-  return <PlacementContent key={`${academic.selectedCollegeId}:${academic.selectedAcademicYearId}`} academic={academic} />
+  return <PlacementContent key={`${academic.selectedCollegeId}:${academic.selectedAcademicYearId}:${initialTab}:${embedded}`} academic={academic} embedded={embedded} initialTab={initialTab} />
 }
 
-function PlacementContent({ academic }) {
+function PlacementContent({ academic, embedded = false, initialTab = 'drives' }) {
   const { selectedCollegeId: collegeId, selectedAcademicYearId: academicYearId } = academic
   const scope = { collegeId, academicYearId, enabled: Boolean(collegeId) }
   const { data, state, reload, mutate } = useScopedModule(api.loadPlacements, scope, empty)
   const { canAction } = useScreenAccess()
-  const [tab, setTab] = useState('drives')
+  const [tab, setTab] = useState(initialTab)
   const [filters, setFilters] = useState({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -75,6 +75,7 @@ function PlacementContent({ academic }) {
     branch: branchName(row.branchId),
     semesterBatch: [row.semesterId ? academic.semesters?.find(item => String(item.semesterId || item.id) === String(row.semesterId))?.semesterName || `Semester ${row.semesterId}` : '', row.batch].filter(Boolean).join(' / '),
     package: tab === 'offers' ? placementMoney(row.offeredCtc, row.currencyCode || 'INR') : placementMoneyRange(row.ctcMin, row.ctcMax, row.currencyCode || 'INR'),
+    employmentTypeLabel: label(row.employmentType),
     totalDrives: ready('drives') ? data.drives.filter(drive => String(drive.companyId) === String(row.companyId)).length : null,
     eligibilityLabel: data.relatedErrors?.[`eligibility-${row.driveId}`] ? 'Unavailable' : row.eligibilityStatus ? label(row.eligibilityStatus) : 'Not evaluated',
     modeVenue: [row.interviewMode && label(row.interviewMode), row.venue || row.meetingUrl].filter(Boolean).join(' · '),
@@ -182,9 +183,13 @@ function PlacementContent({ academic }) {
     }, `Shortlisted ${targets.length} application(s).`)
   }
   const [, viewTitle, ViewIcon] = tabs.find(([key]) => key === tab)
-  return <DashboardLayout>
-    <div className="campus-service campus-service--placement placement-workspace">
-      <CampusServiceHeader title="Training & Placements" icon={FiBriefcase} metrics={[
+  const content = <div className="campus-service campus-service--placement placement-workspace">
+      <CampusServiceHeader title={tab === 'drives' ? 'Jobs Management' : 'Training & Placements'} icon={FiBriefcase} metrics={tab === 'drives' ? [
+          ['Total Jobs', count('drives', data.drives.length), FiBriefcase],
+          ['Full-time', count('drives', data.drives.filter(row => status(row.employmentType) === 'FULL_TIME').length), FiClock],
+          ['Total Vacancies', count('drives', data.drives.reduce((sum, row) => sum + (Number(row.vacancies) || 0), 0)), FiUsers],
+          ['With Salary', count('drives', data.drives.filter(row => Number(row.ctcMin) > 0 || Number(row.ctcMax) > 0 || Number(row.monthlyStipend) > 0).length), FiDollarSign],
+        ] : [
           ['Active drives', count('drives', data.drives.filter(row => ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'].includes(status(row.driveStatus))).length), FiBriefcase],
           ['Partner companies', count('companies', data.companies.length), FiLayers],
           ['Student applications', count('applications', data.applications.length), FiFileText],
@@ -193,7 +198,9 @@ function PlacementContent({ academic }) {
         actions={canCreate && <>
           <button className={tab === 'drives' ? 'placement-primary' : undefined} disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company before creating a drive.' : undefined} onClick={() => newRecord('drive')}><FiPlus aria-hidden="true" /> New Drive</button>
           {tab !== 'drives' && <button className="placement-primary" disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus aria-hidden="true" />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>}
-        </>} />
+        </>}>
+        {tab === 'drives' && <p className="placement-jobs-subtitle">View and manage all placement opportunities.</p>}
+      </CampusServiceHeader>
       <ScopedModuleNotice state={state} data={data} resource={tab} onRetry={reload} showRelated={false} />
       {notice && <p className="placement-notice" role="status">{notice}</p>}
       <CampusServiceViews label="Placement views" views={tabs} current={tab} onChange={switchTab} />
@@ -320,7 +327,7 @@ function PlacementContent({ academic }) {
       {dialog?.mode === 'evaluate' && <EligibilityReview drive={dialog.row} data={data} scope={scope} run={run} canEdit={canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'action' && <PlacementAction dialog={dialog} data={data} scope={scope} run={run} allowed={dialog.operation === 'delete' ? canDelete : canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
     </div>
-  </DashboardLayout>
+  return embedded ? content : <DashboardLayout>{content}</DashboardLayout>
 }
 
 function formatBranchOptions(branches = [], courses = []) {

@@ -4,6 +4,7 @@ import { MeetingsEventsWorkspace, LibraryWorkspace, PlacementWorkspace } from '.
 import { Dashboard, LandingPage, Login, ActivateAccount, Register, Unauthorized } from './pages/Pages'
 import { CollegeInstitutionManagement, AddCollege, AcademicYearManagement, RolesAndDesignations, RoomsManagement } from './pages/admin-management/AdminManagement'
 import { MyProfile, Settings } from './pages/profile/MyProfile'
+import { getStaffEmployeeIdentity, isPlacementCoordinator } from './pages/staff-portal/staffPortalConfig.js'
 import { SettingsConfiguration } from './pages/settings/SettingsConfiguration.jsx'
 import { PlatformSettings } from './pages/settings/GlobalSettings.jsx'
 import { NumberSeriesManagement, NumberSeriesEdit } from './pages/settings/NumberSeriesManagement.jsx'
@@ -26,6 +27,7 @@ import PortalRoute, { RoleDashboard, RoleAlias } from './components/portals/Port
 import { facultyRouteByPath } from './features/faculty/routeConfig.js'
 const AcademicPortal = lazy(() => import('./pages/portals/AcademicPortal.jsx'))
 const StaffPortal = lazy(() => import('./pages/staff-portal/StaffPortal.jsx'))
+const PlacementCoordinatorPortal = lazy(() => import('./pages/placement/PlacementCoordinatorPortal.jsx'))
 const UserAccessManagement = lazy(() => import('./pages/admin-management/UserAccessManagement.jsx'))
 const DemoRequests = lazy(() => import('./pages/platform/DemoRequests.jsx'))
 const Subscriptions = lazy(() => import('./pages/platform/Subscriptions.jsx'))
@@ -39,6 +41,12 @@ const FacultySessionExpiredPage = lazy(() => import('./features/faculty/FacultyS
 function FacultyScreenBoundary({ children }) {
   const { pathname } = useLocation()
   return <FacultyRouteErrorBoundary key={pathname}>{children}</FacultyRouteErrorBoundary>
+}
+
+function AccountProfileRoute() {
+  return isPlacementCoordinator(getStaffEmployeeIdentity())
+    ? <PlacementCoordinatorPortal initialScreen="profile" />
+    : <MyProfile />
 }
 
 
@@ -206,7 +214,7 @@ export default function App() {
 
           <Route path="/portal-preview" element={<PortalPreview />} />
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.SUPER_ADMIN, ROLES.STAFF, ROLES.FACULTY]} />}>
-            <Route path="/my-profile" element={<MyProfile />} />
+            <Route path="/my-profile" element={<AccountProfileRoute />} />
           </Route>
           <Route path="/dashboard" element={<RoleDashboard />} />
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
@@ -238,6 +246,9 @@ export default function App() {
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
             <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
+          </Route>
+          <Route element={<PortalRoute roles={[ROLES.STAFF, ROLES.FACULTY]} permissionCheckedByChild />}>
+            <Route path="/placement-coordinator/:screen?" element={<PlacementCoordinatorPortal />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} />}>
             <Route path="/user-access" element={<UserAccessManagement />} />

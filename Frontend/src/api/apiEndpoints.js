@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://prune-abroad-blemish.ngrok-free.dev'
+const DEFAULT_API_BASE_URL = 'https://interact-baptist-dame-janet.trycloudflare.com';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -469,6 +469,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
   const activeCollegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
+  // Personal profile endpoints are college-scoped by the signed-in account,
+  // not by the currently selected campus workspace.
+  const campusIndependentProfileRequest = /(?:^|\/)api\/v1\/profile(?:\/|$)/i.test(String(url).split(/[?#]/)[0])
   if (method === 'GET' && !bypassDedupe && !options.signal) {
     const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${options.headers?.['X-Campus-Id'] ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
@@ -488,7 +491,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       headers: {
         'ngrok-skip-browser-warning': 'true',
         ...(activeCollegeId && !options.headers?.['X-College-Id'] ? { 'X-College-Id': String(activeCollegeId) } : {}),
-        ...(activeCollegeId && getCampusModeActive(activeCollegeId) && getCampusSelection(activeCollegeId) && !options.headers?.['X-Campus-Id']
+        ...(!campusIndependentProfileRequest && activeCollegeId && getCampusModeActive(activeCollegeId) && getCampusSelection(activeCollegeId) && !options.headers?.['X-Campus-Id']
           ? { 'X-Campus-Id': getCampusSelection(activeCollegeId) } : {}),
         ...options.headers,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

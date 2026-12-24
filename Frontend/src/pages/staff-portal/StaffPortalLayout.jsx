@@ -99,10 +99,11 @@ export const LAB_ASSISTANT_NAVIGATION = [
 
 export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
+  const placementCoordinatorWorkspace = navigation.some(item => item.key === 'profile' && item.path?.startsWith('/placement-coordinator/'))
   const authStorage = getAuthStorage()
-  const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
+  const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || (placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName())
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
-  const roleDisplayName = getUserRoleDisplayName()
+  const roleDisplayName = placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName()
   const accountantWorkspace = /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
   const location = useLocation()
   const navigate = useNavigate()
@@ -117,7 +118,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
   const sidebarName = userName
   const sidebarInitial = sidebarName.charAt(0).toUpperCase()
-  const hasProfileRoute = navigation.some(item => item.key === 'my-profile' && item.path === '/staff-portal/my-profile')
+  const profileNavigation = navigation.find(item => ['my-profile', 'profile'].includes(item.key) && item.path)
+  const profilePath = profileNavigation?.path || '/staff-portal/my-profile'
+  const hasProfileRoute = Boolean(profileNavigation)
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
@@ -468,7 +471,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           {labAssistantWorkspace ? <div className="staff-sidebar-user__profile staff-sidebar-lab-card" title={collapsed ? `${sidebarName} · ${sidebarDesignation || 'Staff'}` : undefined}>
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
-          </div> : hasProfileRoute ? <Link className="staff-sidebar-user__profile" to="/staff-portal/my-profile" onClick={() => setOpen(false)} title={collapsed ? `${sidebarName} · ${sidebarDesignation}` : undefined}>
+          </div> : hasProfileRoute ? <Link className="staff-sidebar-user__profile" to={profilePath} onClick={() => setOpen(false)} title={collapsed ? `${sidebarName} · ${sidebarDesignation}` : undefined}>
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
             <FiChevronRight className="staff-sidebar-user__arrow" aria-hidden="true" />
@@ -557,7 +560,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                   <FiChevronDown className="faculty-account-chevron" aria-hidden="true" />
                 </summary>
                 <div className="account-menu__panel faculty-account-panel">
-                  <Link to="/staff-portal/my-profile" onClick={closeMenu}>
+                  <Link to={profilePath} onClick={closeMenu}>
                     <FiUser aria-hidden="true" />
                     My Profile
                   </Link>
