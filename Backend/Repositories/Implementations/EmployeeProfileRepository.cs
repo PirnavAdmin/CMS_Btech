@@ -65,6 +65,25 @@ namespace BTech.Repositories
 
                         transaction: _context.Database.CurrentTransaction?.GetDbTransaction(), commandType: CommandType.StoredProcedure);
 
+                if (result != null)
+                {
+                    var payrollDetails = await connection.QueryFirstOrDefaultAsync<EmployeeProfile>(
+                        "SELECT aadhaar_number AS AadhaarNumber, pan_number AS PanNumber, bank_name AS BankName, bank_account_number AS BankAccountNumber, ifsc_code AS IfscCode, uan_number AS UanNumber, pf_number AS PfNumber FROM employee_profiles WHERE user_id = @UserId AND deleted_at IS NULL LIMIT 1",
+                        new { UserId = userId },
+                        transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+
+                    if (payrollDetails != null)
+                    {
+                        result.AadhaarNumber = payrollDetails.AadhaarNumber;
+                        result.PanNumber = payrollDetails.PanNumber;
+                        result.BankName = payrollDetails.BankName;
+                        result.BankAccountNumber = payrollDetails.BankAccountNumber;
+                        result.IfscCode = payrollDetails.IfscCode;
+                        result.UanNumber = payrollDetails.UanNumber;
+                        result.PfNumber = payrollDetails.PfNumber;
+                    }
+                }
+
                 return result;
 
             }

@@ -2,6 +2,8 @@
 using BTech.DTOs.Faculty;
 using BTech.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Dapper;
+using System.Data;
 
 namespace BTech.Services
 {
@@ -17,6 +19,38 @@ namespace BTech.Services
         public async Task<FacultyProfileResponseDto?> GetFacultyProfileAsync(
             long facultyId)
         {
+            // Read the payroll identity fields from the current faculty/user
+            // tables. Some older tenants do not have the legacy
+            // faculty_profiles table, but do have employee_profiles.
+            var connection = _context.Database.GetDbConnection();
+            var closeConnection = connection.State != ConnectionState.Open;
+            if (closeConnection) await connection.OpenAsync();
+            try
+            {
+                var payrollDetails = await connection.QueryFirstOrDefaultAsync<dynamic>(
+                    "SELECT f.faculty_id AS FacultyId, f.user_id AS UserId, ep.aadhaar_number AS AadhaarNumber, ep.pan_number AS PanNumber, ep.bank_name AS BankName, ep.bank_account_number AS BankAccountNumber, ep.ifsc_code AS IfscCode, ep.uan_number AS UanNumber, ep.pf_number AS PfNumber FROM faculty f LEFT JOIN employee_profiles ep ON ep.user_id = f.user_id AND ep.deleted_at IS NULL WHERE f.faculty_id = @FacultyId AND f.deleted_at IS NULL LIMIT 1",
+                    new { FacultyId = facultyId });
+                if (payrollDetails != null)
+                {
+                    return new FacultyProfileResponseDto
+                    {
+                        FacultyId = payrollDetails.FacultyId,
+                        UserId = payrollDetails.UserId,
+                        AadhaarNumber = payrollDetails.AadhaarNumber,
+                        PanNumber = payrollDetails.PanNumber,
+                        BankName = payrollDetails.BankName,
+                        BankAccountNumber = payrollDetails.BankAccountNumber,
+                        IfscCode = payrollDetails.IfscCode,
+                        UanNumber = payrollDetails.UanNumber,
+                        PfNumber = payrollDetails.PfNumber
+                    };
+                }
+            }
+            finally
+            {
+                if (closeConnection) await connection.CloseAsync();
+            }
+
             var profile = await _context.FacultyProfiles
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
@@ -25,6 +59,9 @@ namespace BTech.Services
 
             if (profile == null)
                 return null;
+
+            var payroll = await _context.EmployeeProfiles.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.UserId == profile.UserId && x.DeletedAt == null);
 
             return new FacultyProfileResponseDto
             {
@@ -58,7 +95,14 @@ namespace BTech.Services
                 EmergencyContactNumber = profile.EmergencyContactNumber,
                 EmergencyContactRelation = profile.EmergencyContactRelation,
 
-                Status = profile.Status
+                Status = profile.Status,
+                AadhaarNumber = payroll?.AadhaarNumber,
+                PanNumber = payroll?.PanNumber,
+                BankName = payroll?.BankName,
+                BankAccountNumber = payroll?.BankAccountNumber,
+                IfscCode = payroll?.IfscCode,
+                UanNumber = payroll?.UanNumber,
+                PfNumber = payroll?.PfNumber
             };
         }
 

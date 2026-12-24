@@ -115,6 +115,12 @@ const PORTAL_CATALOG_META = {
     category: 'Finance & Campus Services',
     description: 'Search books, track issued items, or manage library circulation.',
   },
+  inventory_management: {
+    id: 'inventory_management',
+    name: 'Inventory Management',
+    category: 'Finance & Campus Services',
+    description: 'View assigned Central Store assets, report repairs/returns, and submit supply requests.',
+  },
   meetings_events: {
     id: 'meetings_events',
     name: 'Meetings & Events',
@@ -169,10 +175,11 @@ export const FACULTY_PORTAL_MODULES = buildPortalList([
 export const LIBRARIAN_PORTAL_MODULES = buildPortalList([
   { id: 'dashboard', category: 'Library Portal — Workspace', name: 'Dashboard' },
   { id: 'my_profile', category: 'Library Portal — Workspace', name: 'My Profile' },
-  { id: 'library', category: 'Library Portal — Operations', name: 'Library Catalog & Circulation', description: 'Covers All Books, Add Book, Issue & Return, fines, inventory records, and library reports.' },
+  { id: 'library', category: 'Library Portal — Operations', name: 'Library Catalog & Circulation', description: 'Covers All Books, Add Book, Issue & Return, fines, book inventory records, and library reports.' },
   { id: 'student_profiles', category: 'Library Portal — Operations', name: 'Student Borrowers Lookup', description: 'Covers Student Library Accounts, All Members, and the student lookup in Issue & Return.' },
   { id: 'faculty_directory', category: 'Library Portal — Operations', name: 'Faculty Borrowers Lookup', description: 'Covers Faculty Library Accounts and faculty results in All Members.' },
   { id: 'notifications', category: 'Library Portal — Operations', name: 'Notifications & Notices' },
+  { id: 'inventory_management', category: 'Library Portal — Store & Assets', name: 'Inventory (My Assets & Supply Requests)', description: 'Covers My Assets & Repairs (acknowledge, return, report repair) and non-book Supply Requests sent to Central Store Admin. Books remain under Library Catalog & Circulation.' },
 ])
 
 const ACCOUNTANT_MODULE_IDS = [
@@ -361,7 +368,7 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
   }
 
   if (presetName === 'librarian') {
-    const editIds = new Set(['library'])
+    const editIds = new Set(['library', 'inventory_management'])
     scopeModules.forEach((mod) => {
       const canEdit = editIds.has(mod.id)
       emptyAll[mod.id] = { view: true, create: canEdit, edit: canEdit, delete: false, export: true }

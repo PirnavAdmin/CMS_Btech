@@ -1,0 +1,6 @@
+.plp-dashboard-preview{max-width:1240px;margin:0 auto;padding:0 24px 80px;background:#fff}
+.plp-hero-dashboard{min-width:0;grid-column:auto;align-self:center;height:410px;overflow:hidden;border-radius:18px}
+.plp-hero-dashboard .adm-mock{width:180%;height:700px;min-height:0;transform:scale(.55);transform-origin:top left}
+.plp-hero-dashboard .adm-sidebar{display:block}.plp-hero-dashboard .adm-content{padding:12px}.plp-hero-dashboard .adm-welcome{min-height:112px;padding:18px}.plp-hero-dashboard .adm-welcome h2{font-size:22px}.plp-hero-dashboard .adm-panels{margin-top:10px}.plp-hero-dashboard .adm-panel{min-height:130px;padding:12px}.plp-hero-dashboard .adm-lower{margin-top:10px}
+@media(max-width:900px){.plp-hero-dashboard{height:430px}.plp-hero-dashboard .adm-sidebar{display:none}.plp-hero-dashboard .adm-mock{width:150%;height:700px;transform:scale(.62)}}
+@media(max-width:600px){.plp-dashboard-preview{padding:0 18px 50px}}

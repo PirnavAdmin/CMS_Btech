@@ -89,6 +89,7 @@ export default function ElectiveManagement() {
   const { canAction } = useScreenAccess()
   const canCreate = canAction('/elective-management','create'), canEdit = canAction('/elective-management','edit')
   const [activeTab, setActiveTab] = useState('subjects'); const [groups, setGroups] = useCollegeState([]); const [workflowSubjects, setWorkflowSubjects] = useCollegeState([]); const [selections, setSelections] = useCollegeState([], { groups, subjects: workflowSubjects }); const [report, setReport] = useCollegeState([], { groups, subjects: workflowSubjects }); const [profile, setProfile] = useState(null); const [results, setResults] = useState([])
+  const [kpiGroupFilter, setKpiGroupFilter] = useState('')
   const [departments, setDepartments] = useCollegeState([]); const [directoryLoading, setDirectoryLoading] = useState(true); const [directoryError, setDirectoryError] = useState(''); const [mastersError, setMastersError] = useState('');
   const [courses, setCourses] = useCollegeState([]); const [branches, setBranches] = useCollegeState([]); const [academicYears, setAcademicYears] = useState([]); const [semesters, setSemesters] = useCollegeState([]); const [activeAcademicYear, setActiveAcademicYear] = useState(''); const [mastersLoading, setMastersLoading] = useState(true)
   const [loading, setLoading] = useState(true); const [profileLoading, setProfileLoading] = useState(true); const [resultsLoading, setResultsLoading] = useState(false); const [error, setError] = useState(''); const [search, setSearch] = useState(''); const [filters, setFilters] = useState({ status: 'All', semester: 'All', branch: 'All', course: 'All', academicYear: 'All', level: 'All', electiveType: 'Elective', approvalStatus: 'All', allocationStatus: 'All' }); const [page, setPage] = useState(1); const [resultPage, setResultPage] = useState(1); const size = 10
@@ -220,7 +221,7 @@ export default function ElectiveManagement() {
   }), [groups, courses, branches])
   const groupsForStudent=groups.filter(group=>profile && ['courseId','branchId','semesterId','academicYearId'].every(key=>Number(profile[key])>0 && String(profile[key])===String(group[key]))); const selectedGroup = groupsForStudent.find(row => String(row.id || row.groupId) === String(selectedGroupId)); const eligibleSubjects = workflowRows.filter(subject => eligibleForGroup(subject, selectedGroup) && (selectedGroup?.subjects || []).some(linked => String(linked.subjectId ?? linked.id) === String(subject.id)))
   const pending = report.filter(row => String(approvalStatus(row)).toLowerCase() === 'pending'); const approved = report.filter(row => String(approvalStatus(row)).toLowerCase() === 'approved'); const pageRows = rows => rows.slice((page - 1) * size, page * size)
-  const filteredGroups = useMemo(() => displayGroups.filter(row => !search.trim() || [row.groupCode, row.groupName].some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase()))), [displayGroups, search])
+  const filteredGroups = useMemo(() => displayGroups.filter(row => (!search.trim() || [row.groupCode, row.groupName].some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase()))) && (kpiGroupFilter !== 'active' || ['active', 'open'].includes(String(row.status).toLowerCase()))), [displayGroups, search, kpiGroupFilter])
   const electiveFiltersActive = hasAcademicFilter(filters) || filters.status !== 'All'
   const hasSubjectFilter = electiveFiltersActive || Boolean(search.trim())
   const electiveTableRows = useMemo(() => workflowRows.filter(subject => isElectiveSubject(subject) && matchesSubject(subject, filters, search)), [workflowRows, filters, search])
@@ -248,6 +249,12 @@ export default function ElectiveManagement() {
   const pendingFiltered = pending.filter(row=>(!search || [row.studentName,row.studentCode,row.subjectName,row.subjectCode].join(' ').toLowerCase().includes(search.toLowerCase())) && (filters.approvalStatus==='All' || String(approvalStatus(row)).toLowerCase()===filters.approvalStatus.toLowerCase()))
   const reportGroups = new Set(report.map(row => row.groupCode || row.electiveGroupCode || row.groupName || row.electiveGroupName).filter(Boolean)).size
   const kpis = { groups: groups.length, active: groups.filter(row => ['active', 'open'].includes(String(row.status).toLowerCase())).length, selections: report.length, pending: pending.length, approved: approved.length, allocated: report.filter(row => String(allocationStatus(row)).toLowerCase() === 'allocated').length }
+  const openKpiRecords = (tab, allocationStatus = 'All', groupFilter = '') => {
+    setSearch('')
+    setFilters({ status: 'All', semester: 'All', branch: 'All', course: 'All', academicYear: 'All', level: 'All', electiveType: 'Elective', approvalStatus: 'All', allocationStatus })
+    setKpiGroupFilter(tab === 'groups' ? groupFilter : '')
+    setActiveTab(tab)
+  }
   const saveGroup = async event => {
     event.preventDefault()
     if(actionLock.current || !canCreate) return
@@ -558,18 +565,18 @@ export default function ElectiveManagement() {
         </header>
         <div className="em-tabs">
           {tabs.map(tab => (
-            <button type="button" key={tab.id} className={`em-tab-btn ${activeTab === tab.id ? 'active' : ''}`} onClick={() => setActiveTab(tab.id)}>
+            <button type="button" key={tab.id} className={`em-tab-btn ${activeTab === tab.id ? 'active' : ''}`} onClick={() => { setKpiGroupFilter(''); setActiveTab(tab.id) }}>
               {tab.label}{tab.id === 'approval' && pending.length ? ` (${pending.length})` : ''}
             </button>
           ))}
         </div>
         {error && activeTab !== 'groups' && <p role="alert">{error}<button onClick={()=>loadCore()}>Retry elective records</button></p>}
         <section className="em-kpi-grid">
-          {[[FiLayers, kpis.groups, 'Total Elective Groups'], [FiAward, kpis.active, 'Active Groups'], [FiUsers, kpis.selections, 'Total Selections'], [FiCheckCircle, kpis.pending, 'Pending Approvals'], [FiCheck, kpis.approved, 'Approved Selections'], [FiCheckCircle, kpis.allocated, 'Allocated Students']].map(([Icon, value, label]) => (
-            <div className="em-kpi-card" key={label}>
+          {[[FiLayers, kpis.groups, 'Total Elective Groups', 'groups', 'All', ''], [FiAward, kpis.active, 'Active Groups', 'groups', 'All', 'active'], [FiUsers, kpis.selections, 'Total Selections', 'report', 'All', ''], [FiCheckCircle, kpis.pending, 'Pending Approvals', 'approval', 'All', ''], [FiCheck, kpis.approved, 'Approved Selections', 'allocation', 'All', ''], [FiCheckCircle, kpis.allocated, 'Allocated Students', 'report', 'Allocated', '']].map(([Icon, value, label, tab, allocationStatus, groupFilter]) => (
+            <button type="button" className="em-kpi-card" key={label} aria-label={`${label}: ${value}. Open related records`} onClick={() => openKpiRecords(tab, allocationStatus, groupFilter)}>
               <div className="sm-kpi-icon sm-kpi-icon--blue"><Icon /></div>
               <div className="em-kpi-content"><small>{label}</small><strong>{value}</strong></div>
-            </div>
+            </button>
           ))}
         </section>
         {activeTab === 'subjects' && (

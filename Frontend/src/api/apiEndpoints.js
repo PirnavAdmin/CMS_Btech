@@ -8,6 +8,7 @@ import { decodeAccessClaims, getAccessToken, getAuthStorage, getRefreshToken, ge
 import { normalizeLoginSession } from '../auth/loginSession.js'
 import { authDiagnostic, authResponseDiagnostic } from '../auth/authDiagnostics.js'
 import { createApiUnavailableError, notifyApiUnavailable } from './apiFailureNotice'
+import { getCampusModeActive, getCampusSelection } from '../utils/campusSelection.js'
 
 if (typeof window !== 'undefined' && window.localStorage) {
   try {
@@ -26,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://interact-baptist-dame-janet.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -258,9 +259,7 @@ export const API_ENDPOINTS = Object.freeze({
   }),
   facultyPayroll: Object.freeze({
     list: endpoint('/api/v1/faculty-payroll'),
-    employees: endpoint('/api/v1/faculty-payroll/employees'),
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
-    salary: id => endpoint('/api/v1/faculty-payroll/' + id + '/salary'),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
     payslips: endpoint('/api/v1/faculty-payroll/payslips'),
     mySummary: endpoint('/api/v1/faculty-payroll/my-summary'),
@@ -471,7 +470,8 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   const method = String(options.method || 'GET').toUpperCase()
   const activeCollegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
   if (method === 'GET' && !bypassDedupe && !options.signal) {
-    const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${options.headers?.['X-Campus-Id'] ?? ''}`
+    const activeCampusId = options.headers?.['X-Campus-Id'] ?? (activeCollegeId && getCampusModeActive(activeCollegeId) ? getCampusSelection(activeCollegeId) : '')
+    const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${activeCampusId ?? ''}`
     if (pendingGetRequests.has(key)) return pendingGetRequests.get(key)
     const pending = request(url, options, retried, true, suppressApiFailureNotice).finally(() => pendingGetRequests.delete(key))
     pendingGetRequests.set(key, pending)
@@ -489,6 +489,8 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
       headers: {
         'ngrok-skip-browser-warning': 'true',
         ...(activeCollegeId && !options.headers?.['X-College-Id'] ? { 'X-College-Id': String(activeCollegeId) } : {}),
+        ...(activeCollegeId && getCampusModeActive(activeCollegeId) && getCampusSelection(activeCollegeId) && !options.headers?.['X-Campus-Id']
+          ? { 'X-Campus-Id': getCampusSelection(activeCollegeId) } : {}),
         ...options.headers,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -622,6 +624,7 @@ const dataResponse = (response) => response?.data?.data ?? response?.data ?? res
 const listData = (response) => listResponse(response)
 
 export const campusApi = {
+  status: async collegeId => request(withQuery(endpoint('/api/v1/campus-workspace/status'), { collegeId: requiredId(collegeId, 'College ID') })),
   async list({ collegeId, isSuperAdmin, pageNumber, pageSize = 25, isActive }) {
     const scope = requiredId(collegeId, 'College ID')
     const params = { pageNumber, pageSize, isActive }
@@ -650,6 +653,7 @@ export const campusApi = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(campus),
   }),
+  assignExistingData: campusId => request(endpoint(`/api/v1/campuses/${encodeURIComponent(campusId)}/assign-existing-data`), { method: 'POST' }),
 }
 
 export const blobRequest = async (url, options = {}, retried = false) => {
@@ -917,6 +921,7 @@ const normalizeProfile = (source) => {
     dateOfBirth: data.dateOfBirth ?? '', gender: data.gender ?? '', department: data.department ?? data.departmentName ?? '', departmentId: data.departmentId ?? '',
     designation: data.designation ?? '', houseNumber: data.houseNumber ?? data.currentHouseNumber ?? '', address: data.address ?? data.currentAddress ?? '', permanentHouseNumber: data.permanentHouseNumber ?? '', permanentAddress: data.permanentAddress ?? '', postalCode: data.postalCode ?? '',
     pincode: data.pincode ?? data.postalCode ?? '', city: data.city ?? '', district: data.district ?? '', state: data.state ?? '', permanentPincode: data.permanentPincode ?? '', permanentCity: data.permanentCity ?? '', permanentDistrict: data.permanentDistrict ?? '', permanentState: data.permanentState ?? '', bio: data.bio ?? data.aboutMe ?? '',
+    aadhaarNumber: data.aadhaarNumber ?? '', panNumber: data.panNumber ?? '', bankName: data.bankName ?? '', bankAccountNumber: data.bankAccountNumber ?? '', ifscCode: data.ifscCode ?? '', uanNumber: data.uanNumber ?? '', pfNumber: data.pfNumber ?? '',
     lastLoginAt,
     createdAt: data.createdAt ?? data.CreatedAt ?? '', updatedAt: data.updatedAt ?? data.UpdatedAt ?? '',
     status: data.status ?? (data.accountStatus === 1 || data.accountStatus === undefined ? 'Active' : 'Inactive'), academicStatus: data.status ?? '',
@@ -981,6 +986,13 @@ export const profileApi = {
         district: addressValue(profile.district),
         state: addressValue(profile.state),
         aboutMe: String(profile.bio || profile.aboutMe || '').trim() || null,
+        aadhaarNumber: String(profile.aadhaarNumber || '').trim(),
+        panNumber: String(profile.panNumber || '').trim().toUpperCase(),
+        bankName: String(profile.bankName || '').trim(),
+        bankAccountNumber: String(profile.bankAccountNumber || '').trim(),
+        ifscCode: String(profile.ifscCode || '').trim().toUpperCase(),
+        uanNumber: String(profile.uanNumber || '').trim(),
+        pfNumber: String(profile.pfNumber || '').trim(),
       }),
     })
     return { ...normalizeProfile(response?.data), profileCompleted: profileCompletion(response) }
@@ -1296,7 +1308,31 @@ export const normalizeAdmission = (source) => {
 export const normalizeStudent = (source) => normalizeRecord(source)
 export const normalizeStudentProfile = (source) => normalizeRecord(source)
 export const normalizeAcademicDetails = (source) => normalizeRecord(source)
-export const normalizePreviousEducation = (source) => normalizeRecord(source)
+export const normalizePreviousEducation = (source) => {
+  const rows = Array.isArray(source)
+    ? source
+    : Array.isArray(source?.records)
+      ? source.records
+      : Array.isArray(source?.data)
+        ? source.data
+        : null
+  if (!rows) return normalizeRecord(source)
+  const mapRow = (row) => {
+    if (!row || typeof row !== 'object') return row
+    const normalized = normalizeRecord(row)
+    return {
+      ...normalized,
+      board: normalized.board ?? normalized.boardOrUniversity ?? '',
+      boardOrUniversity: normalized.boardOrUniversity ?? normalized.board ?? '',
+    }
+  }
+  const tenthRow = rows.find(r => /10|ssc|matric/i.test(String(r?.level || r?.qualification || r?.examType || ''))) ?? rows[0]
+  const interRow = rows.find(r => /12|inter|hsc|diploma|qualif/i.test(String(r?.level || r?.qualification || r?.examType || ''))) ?? rows[1]
+  return {
+    tenth: tenthRow ? mapRow(tenthRow) : {},
+    intermediate: interRow ? mapRow(interRow) : {},
+  }
+}
 export const normalizeParent = (source) => normalizeRecord(source)
 export const normalizeDocument = (source) => normalizeRecord(source)
 export const normalizePromotion = (source) => normalizeRecord(source)
@@ -1595,6 +1631,7 @@ const educationRecordPayload = (record) => {
   // empty form-control string (e.g. an optional SSC percentage).
   return {
     ...record,
+    boardOrUniversity: record.boardOrUniversity ?? record.board,
     score: score === undefined || score === null || String(score).trim() === '' ? null : Number(score),
   }
 }
@@ -2398,11 +2435,9 @@ export const facultyLeaveApi = {
 }
 export const facultyPayrollApi = {
   getAll: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.list, params), requestOptions)),
-  getEmployees: async () => listData(await request(API_ENDPOINTS.facultyPayroll.employees)),
   getById: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')))),
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
-  updateSalary: async (id, data) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.salary(requiredId(id, 'Payroll ID')), 'PUT', data)),
   getPayslips: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.payslips, params))),
   getMySummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.mySummary, params))),
   approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),

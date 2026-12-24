@@ -17,6 +17,56 @@ import { isPortalPreview } from '../../auth/portalPreview.js'
 import './UnifiedExamManagement.css'
 
 const emptySubject = () => ({ key: crypto.randomUUID(), subjectId: '', faculty: '', instructions: '', maximumMarks: 100, passingMarks: 40, examDate: '', startTime: '', endTime: '', duration: '' })
+const emptyRoomForm = () => ({ scheduleId: '', buildingId: '', classroomId: '', students: '', invigilatorFacultyId: '' })
+function courseDurationYears(course) {
+  const years = Number(course?.durationYears ?? course?.durationValue)
+  return Number.isSafeInteger(years) && years > 0 ? years : 0
+}
+function studyYear(semester) {
+  const year = Number(semester.yearNumber)
+  if (Number.isInteger(year) && year > 0) return String(year)
+  const number = Number(semester.semesterNumber)
+  return Number.isInteger(number) && number > 0 ? String(Math.ceil(number / 2)) : ''
+}
+function studyYearLabel(year) {
+  const number = Number(year)
+  const suffix = number % 100 >= 11 && number % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[number % 10] || 'th')
+  return `${year}${suffix} Year`
+}
+const allocationRoomName = row => row.classroomName || row.roomName || row.roomNumber || 'Room'
+const timeOnly = value => {
+  const text = String(value ?? '').trim()
+  const matches = [...text.matchAll(/(?:^|T|\s)(\d{1,2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?=$|Z|[+-]\d{2}:?\d{2}|\s)/g)]
+  if (matches.length) return matches[matches.length - 1][1].padStart(5, '0')
+  const clock = text.match(/^(\d{1,2}:\d{2})(?::\d{2})?$/)
+  return clock ? clock[1].padStart(5, '0') : ''
+}
+const durationMinutes = (startTime, endTime) => {
+  const startTimeValue = timeOnly(startTime)
+  const endTimeValue = timeOnly(endTime)
+  if (!startTimeValue || !endTimeValue) return ''
+  const start = startTimeValue.split(':').map(Number)
+  const end = endTimeValue.split(':').map(Number)
+  if (start.length !== 2 || end.length !== 2 || start.some(Number.isNaN) || end.some(Number.isNaN)) return ''
+  const startValue = start[0] * 60 + start[1]
+  const endValue = end[0] * 60 + end[1]
+  return endValue > startValue ? endValue - startValue : ''
+}
+const isActive = row => !['false', '0', 'inactive'].includes(String(row.statusValue ?? row.status).toLowerCase())
+const sessionId = row => String(row.examScheduleId ?? row.scheduleId ?? '')
+const timetableLabel = exam => `Subject timetable for ${exam.examName || exam.examId || exam.id}`
+function sessionCoverage(schedule, allocations) {
+  const assigned = allocations.filter(row => isActive(row) && sessionId(row) === sessionId(schedule))
+    .reduce((total, row) => total + (Number(row.allocatedStudents ?? row.studentCount) || 0), 0)
+  const count = schedule.enrolledStudentCount
+  const enrolled = count == null || count === '' ? null : Number(count)
+  return { assigned, enrolled: Number.isSafeInteger(enrolled) && enrolled >= 0 ? enrolled : null }
+}
+function roomAllocationStatus(schedules, allocations, unavailable) {
+  if (unavailable) return 'Unavailable'
+  const scheduleIds = new Set(schedules.map(sessionId).filter(Boolean))
+  return allocations.some(row => isActive(row) && scheduleIds.has(sessionId(row))) ? 'Room Allocated' : 'Not Allocated'
+}
 const day = () => {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -145,6 +195,10 @@ export default function UnifiedExamManagement({
   const [roomError, setRoomError] = useState('')
   const [roomNotice, setRoomNotice] = useState('')
   const [roomSaving, setRoomSaving] = useState(false)
+  const [removingAllocation, setRemovingAllocation] = useState(null)
+  const allocationLock = useRef(false)
+  const roomSelect = useRef(null)
+  const keepAllocation = useRef(null)
   const [scheduleDate, setScheduleDate] = useState(day)
   const [schedulePeriod, setSchedulePeriod] = useState('week')
   const [schedulePresentation, setSchedulePresentation] = useState('calendar')
@@ -285,21 +339,27 @@ export default function UnifiedExamManagement({
     if (editingAllocation) roomSelect.current?.focus()
   }, [editingAllocation])
 
+  const today = day()
   const filteredExams = useMemo(() => exams.filter(exam => {
     const matchesQuery = `${exam.examName || ''} ${exam.examCode || ''} ${exam.academicYear || exam.academicYearName || ''} ${exam.courseName || ''} ${exam.branchName || ''} ${exam.semesterName || ''} ${exam.examTypeName || ''}`.toLowerCase().includes(query.toLowerCase())
-    const matchesStatus = statusFilter === 'all' || examStatusLabel(exam).toLowerCase() === statusFilter
+    const status = examStatusLabel(exam).toLowerCase()
+    const start = dateOnly(exam.startDate), end = dateOnly(exam.endDate)
+    const matchesStatus = statusFilter === 'all' ||
+      (statusFilter === 'draft' && status === 'draft') ||
+      (statusFilter === 'upcoming' && isActiveExam(exam) && start && start > today) ||
+      (statusFilter === 'ongoing' && isActiveExam(exam) && start && end && start <= today && end >= today) ||
+      (statusFilter === 'completed' && (status === 'completed' || (isActiveExam(exam) && end && end < today)))
     const matchesType = examTypeFilter === 'all' || String(exam.examTypeId) === examTypeFilter
     const matchesYear = academicYearFilter === 'all' || String(exam.academicYearId) === academicYearFilter
     const matchesCourse = courseFilter === 'all' || String(exam.courseId) === courseFilter
     const matchesDepartment = departmentFilter === 'all' || String(exam.branchId) === departmentFilter
     const matchesSemester = semesterFilter === 'all' || String(exam.semesterId) === semesterFilter
     return matchesQuery && matchesStatus && matchesType && matchesYear && matchesCourse && matchesDepartment && matchesSemester
-  }), [exams, query, statusFilter, examTypeFilter, academicYearFilter, courseFilter, departmentFilter, semesterFilter])
+  }), [exams, query, statusFilter, examTypeFilter, academicYearFilter, courseFilter, departmentFilter, semesterFilter, today])
   const examPageSize = 8
   const examPageCount = Math.max(1, Math.ceil(filteredExams.length / examPageSize))
   const examPage = Math.min(requestedExamPage, examPageCount)
   const visibleExams = filteredExams.slice((examPage - 1) * examPageSize, examPage * examPageSize)
-  const today = day()
   const counts = exams.reduce((result, exam) => {
     const status = examStatusLabel(exam).toLowerCase()
     const start = dateOnly(exam.startDate)
@@ -323,12 +383,23 @@ export default function UnifiedExamManagement({
     { label: 'End Date', value: row => dateOnly(row.endDate) },
     { label: 'Status', value: row => examStatusLabel(row) },
   ]
+  const openExamSummary = (status) => {
+    setWorkspaceTab('examinations')
+    setQuery('')
+    setStatusFilter(status || 'all')
+    setExamTypeFilter('all')
+    setAcademicYearFilter('all')
+    setCourseFilter('all')
+    setDepartmentFilter('all')
+    setSemesterFilter('all')
+    setExamPage(1)
+  }
   const examinationSummary = [
-    { label: 'Total Examinations', value: summaryValue(exams.length) },
-    { label: 'Upcoming Examinations', value: summaryValue(counts.upcoming), tone: 'upcoming' },
-    { label: 'Ongoing Examinations', value: summaryValue(counts.ongoing), tone: 'active' },
-    { label: 'Completed Examinations', value: summaryValue(counts.completed) },
-    { label: 'Draft Examinations', value: summaryValue(counts.draft) },
+    { label: 'Total Examinations', value: summaryValue(exams.length), active: statusFilter === 'all', onClick: () => openExamSummary('all') },
+    { label: 'Upcoming Examinations', value: summaryValue(counts.upcoming), tone: 'upcoming', active: statusFilter === 'upcoming', onClick: () => openExamSummary('upcoming') },
+    { label: 'Ongoing Examinations', value: summaryValue(counts.ongoing), tone: 'active', active: statusFilter === 'ongoing', onClick: () => openExamSummary('ongoing') },
+    { label: 'Completed Examinations', value: summaryValue(counts.completed), active: statusFilter === 'completed', onClick: () => openExamSummary('completed') },
+    { label: 'Draft Examinations', value: summaryValue(counts.draft), active: statusFilter === 'draft', onClick: () => openExamSummary('draft') },
   ]
   const examSubjects = schedules.filter(row => String(row.examId ?? row.examinationId) === String(roomExam?.examId ?? roomExam?.id))
   const selectedRoomSchedule = examSubjects.find(row => String(row.scheduleId ?? row.examScheduleId) === String(roomForm.scheduleId))
@@ -448,7 +519,7 @@ export default function UnifiedExamManagement({
     return () => { active = false }
   }, [roomExam, workspaceTab, rosterSchedule, rosterSectionId, rosterKey, academic.selectedCollegeId, studentRosterRevision])
   const roomAllocationRecordId = row => row.examHallAllocationId ?? row.id
-  const scheduleAllocations = [...new Map([...allocations, ...roomExamAllocations]
+  const scheduleAllocations = [...new Map([...allocations, ...roomAllocations]
     .map(row => [String(row.examHallAllocationId ?? row.id ?? `${row.examScheduleId}:${row.classroomId}`), row])).values()]
   const allocatedForRosterSchedule = rosterSchedule ? scheduleAllocations.filter(row =>
     String(row.examScheduleId ?? row.scheduleId) === String(rosterSchedule.scheduleId) && activeAllocation(row)
@@ -471,7 +542,7 @@ export default function UnifiedExamManagement({
     const date = dateOnly(selectedRoomSchedule.examDate)
     const start = timeInMinutes(selectedRoomSchedule.startTime)
     const end = timeInMinutes(selectedRoomSchedule.endTime)
-    const conflicts = new Set([...allocations, ...roomExamAllocations].filter(allocation => {
+    const conflicts = new Set([...allocations, ...roomAllocations].filter(allocation => {
       if (!activeAllocation(allocation)) return false
       const currentAllocationId = editingAllocation ? String(editingAllocation.examHallAllocationId ?? editingAllocation.id ?? '') : ''
       if (currentAllocationId && String(allocation.examHallAllocationId ?? allocation.id ?? '') === currentAllocationId) return false
@@ -502,7 +573,7 @@ export default function UnifiedExamManagement({
         unavailableReason: conflict ? 'Booked for an overlapping examination.' : !hasCapacity ? 'Room capacity is unavailable; allocation cannot be validated.' : '',
       }
     }).filter(room => room.classroomId != null)
-  }, [selectedRoomSchedule, roomExam, lookups.classrooms, allocations, roomExamAllocations, scheduleRecords, editingAllocation?.examHallAllocationId])
+  }, [selectedRoomSchedule, roomExam, lookups.classrooms, allocations, roomAllocations, scheduleRecords, editingAllocation?.examHallAllocationId])
   const availableRooms = roomAvailability.filter(room => room.isAvailable && (!roomForm.buildingId || room.buildingBlock === roomForm.buildingId))
   const occupiedRooms = roomAvailability.filter(room => !room.isAvailable && (!roomForm.buildingId || room.buildingBlock === roomForm.buildingId))
   const selectedRoom = roomAvailability.find(room => String(room.classroomId) === String(roomForm.classroomId))
@@ -531,7 +602,21 @@ export default function UnifiedExamManagement({
     ? 'This invigilator has an overlapping assignment, or the existing assignment does not include enough date/time data to verify availability.'
     : ''
   const filteredBranches = lookups.branches.filter(row => !draft.courseId || String(row.courseId) === String(draft.courseId))
-  const filteredSemesters = lookups.semesters.filter(row => (!draft.courseId || !row.courseId || String(row.courseId) === String(draft.courseId)) && (!draft.branchId || !row.branchId || String(row.branchId) === String(draft.branchId)))
+  const selectedCourse = lookups.courses.find(row => String(row.id ?? row.courseId) === String(draft.courseId))
+  const lookupDuration = courseDurationYears(selectedCourse)
+  const courseScope = selectedCourse ? [academic.selectedCollegeId, draft.courseId].join('/') : ''
+  const fetchedDuration = courseDurationLookup?.scope === courseScope ? courseDurationLookup : null
+  const durationYears = lookupDuration || fetchedDuration?.years || 0
+  const hasDepartment = Boolean(selectedCourse && filteredBranches.some(row => String(row.id ?? row.branchId) === String(draft.branchId)))
+  const scopedSemesters = draft.courseId && draft.branchId ? lookups.semesters.filter(row =>
+    String(row.courseId) === String(draft.courseId) && String(row.branchId) === String(draft.branchId) &&
+    (!row.academicYearId || String(row.academicYearId) === String(draft.academicYearId))
+  ) : []
+  const selectedStudyYear = hasDepartment && Number(draft.year) > 0 && Number(draft.year) <= durationYears ? draft.year : ''
+  const yearPlaceholder = !hasDepartment ? 'Select course and department first'
+    : durationYears ? 'Select year'
+      : fetchedDuration ? 'Course duration unavailable' : 'Loading course duration…'
+  const filteredSemesters = selectedStudyYear ? scopedSemesters.filter(row => studyYear(row) === selectedStudyYear) : scopedSemesters
   const filterDepartments = lookups.branches.filter(row => filterDraft.course === 'all' || String(row.courseId) === filterDraft.course)
   const filterSemesters = lookups.semesters.filter(row => (filterDraft.course === 'all' || !row.courseId || String(row.courseId) === filterDraft.course) && (filterDraft.department === 'all' || !row.branchId || String(row.branchId) === filterDraft.department))
   const sectionScope = [academic.selectedCollegeId, draft.academicYearId, draft.courseId, draft.branchId, draft.semesterId].join('/')
@@ -887,6 +972,13 @@ export default function UnifiedExamManagement({
       deletionLock.current = false
       setDeletingExam(false)
     }
+  }
+  function closeRoomAllocation() {
+    setRoomExam(null)
+    setEditingAllocation(null)
+    setRoomError('')
+    setRoomNotice('')
+    setRoomForm(emptyRoomForm)
   }
   async function allocateRoom(event) {
     event.preventDefault(); if (!roomExam || roomSaving) return

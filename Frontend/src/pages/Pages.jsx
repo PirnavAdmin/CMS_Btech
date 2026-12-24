@@ -31,6 +31,7 @@ import ThemeToggleImports_default from '../components/ThemeToggle'
 import { validateLogin as loginValidationImports_validateLogin } from '../auth/loginValidation'
 import { passwordRequirements as registrationValidationImports_passwordRequirements, validateRegistration as registrationValidationImports_validateRegistration } from '../auth/registrationValidation'
 import './Pages.css'
+import PublicLandingPage from './PublicLandingPage.jsx'
 
 // ActivateAccount screen and private helpers.
 const ActivateAccountScreen = (() => {
@@ -177,6 +178,7 @@ function CollegeDashboard({ permissions }) {
   const [dashboardError, setDashboardError] = useState(false)
   const [lastUpdated, setLastUpdated] = useState(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
+  const [refreshingPipeline, setRefreshingPipeline] = useState(false)
   const [userName, setUserName] = useState(() =>
     localStorage.getItem('btech-user-name') || sessionStorage.getItem('btech-user-name') || ''
   )
@@ -196,6 +198,23 @@ function CollegeDashboard({ permissions }) {
   const canReadStudents = permissions?.student_profiles?.view === true
   const canReadFaculty = permissions?.faculty_directory?.view === true
   const canReadSubjects = permissions?.subjects?.view === true
+
+  const refreshAdmissionPipeline = async () => {
+    if (!selectedCollegeId || !canReadAdmissions || refreshingPipeline) return
+    setRefreshingPipeline(true)
+    try {
+      const nextAdmissions = await studentAdmissionApi.getAll({ collegeId: selectedCollegeId })
+      if (Array.isArray(nextAdmissions)) {
+        setAdmissions(nextAdmissions)
+        setLastUpdated(new Date())
+      }
+    } catch {
+      // Keep existing pipeline data visible if refresh fails
+    } finally {
+      setRefreshingPipeline(false)
+    }
+  }
+
   useEffect(() => {
     let active = true
     if (!selectedCollegeId) {
@@ -208,7 +227,7 @@ function CollegeDashboard({ permissions }) {
         canReadAdmissions ? studentAdmissionApi.getAll({ collegeId: selectedCollegeId }) : [],
         canReadStudents ? studentProfilesApi.getAll({ collegeId: selectedCollegeId }) : [],
         canReadFaculty ? facultyService.list({ collegeId: selectedCollegeId }) : [],
-        canReadSubjects ? subjectService.getSubjects({ collegeId: selectedCollegeId }) : [],
+        canReadSubjects ? subjectService.getSubjects({ collegeId: selectedCollegeId, liveOnly: true }) : [],
       ])
         .then(([admRes, studentRes, facRes, subRes]) => {
           if (!active) return
@@ -230,11 +249,9 @@ function CollegeDashboard({ permissions }) {
     }
 
     loadDashboard()
-    const interval = window.setInterval(loadDashboard, 45000)
 
     return () => {
       active = false
-      window.clearInterval(interval)
     }
   }, [selectedCollegeId, selectedAcademicYearId, refreshVersion, canReadAdmissions, canReadStudents, canReadFaculty, canReadSubjects])
 
@@ -292,7 +309,7 @@ function CollegeDashboard({ permissions }) {
   const pendingAdmissions = useMemo(() => {
     return scopedAdmissions.filter((item) => {
       const s = String(item.status || item.currentStatus || '').toUpperCase()
-      return ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED'].includes(s)
+      return ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED', 'DOCUMENT_VERIFICATION'].includes(s)
     })
   }, [scopedAdmissions])
 
@@ -382,7 +399,7 @@ function CollegeDashboard({ permissions }) {
     return [
       { label: 'Approved', value: approvedAdmissions.length, color: 'var(--success)' },
       { label: 'Under Review', value: pendingAdmissions.length, color: 'var(--info)' },
-      { label: 'Under Verification', value: otherAdmissions, color: 'var(--warning)' },
+      { label: 'Draft / Other', value: otherAdmissions, color: 'var(--warning)' },
     ].filter((item) => item.value > 0 || total === 0)
   }, [scopedAdmissions.length, approvedAdmissions.length, pendingAdmissions.length, otherAdmissions])
 
@@ -452,8 +469,8 @@ function CollegeDashboard({ permissions }) {
 
   // Real Academic Departments & Program Matrix
   const academicProgramsList = useMemo(() => {
-    const list = departments.length > 0
-      ? departments.map((dept, idx) => {
+    const list = scopedDepartments.length > 0
+      ? scopedDepartments.map((dept, idx) => {
           const deptId = dept.id || dept.departmentId
           const deptCourses = courses.filter((c) => String(c.departmentId) === String(deptId))
           const deptBranches = branches.filter((b) => String(b.departmentId) === String(deptId))
@@ -478,7 +495,7 @@ function CollegeDashboard({ permissions }) {
         d.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         d.code.toLowerCase().includes(searchQuery.toLowerCase())
     ).slice(0, 4)
-  }, [departments, courses, branches, searchQuery])
+  }, [scopedDepartments, courses, branches, searchQuery])
 
   const yearName = selectedAcademicYear?.academicYearName || selectedAcademicYear?.name || 'Active Session 2026-27'
   const roleName = role ? `${role.charAt(0).toUpperCase()}${role.slice(1)}` : 'Administrator'
@@ -540,7 +557,7 @@ function CollegeDashboard({ permissions }) {
                 <button type="button" className="ym-hero-stat" onClick={() => navigate('/student-management/profiles')}>
                   <span className="ym-hero-stat-icon is-blue"><FiUsers /></span><span><strong>{scopedStudents.length}</strong><small>Total Students</small></span>
                 </button>
-                <button type="button" className="ym-hero-stat" onClick={() => navigate('/academic-structure?step=branches')}>
+                <button type="button" className="ym-hero-stat" onClick={() => navigate('/academic-structure?step=programs')}>
                   <span className="ym-hero-stat-icon is-teal"><FiLayers /></span><span><strong>{activeBranchesCount}</strong><small>Active Branches</small></span>
                 </button>
                 <button type="button" className="ym-hero-stat" onClick={() => navigate('/faculty')}>
@@ -603,12 +620,13 @@ function CollegeDashboard({ permissions }) {
               {role === ROLES.ADMIN && (
                 <button
                   className="ym-refresh-icon-btn"
-                  onClick={() => setRefreshVersion((v) => v + 1)}
-                  disabled={loadingStats}
-                  title="Refresh Live Data"
+                  onClick={refreshAdmissionPipeline}
+                  disabled={refreshingPipeline}
+                  title="Refresh Admission Pipeline"
+                  aria-label="Refresh Admission Pipeline"
                   type="button"
                 >
-                  <FiRefreshCw className={loadingStats ? 'is-spinning' : ''} />
+                  <FiRefreshCw className={refreshingPipeline ? 'is-spinning' : ''} />
                 </button>
               )}
             </div>
@@ -746,7 +764,11 @@ function CollegeDashboard({ permissions }) {
             <div className="ym-card-header">
               <div>
                 <h3 className="ym-card-title">Recent Student Admissions</h3>
-                <span className="ym-card-subtitle">{scopedAdmissions.length} Enrolled in session</span>
+                <span className="ym-card-subtitle">
+                  {!searchQuery && scopedAdmissions.length > recentAdmissionsList.length
+                    ? `Showing ${recentAdmissionsList.length} most recent of ${scopedAdmissions.length} enrolled in session`
+                    : `${scopedAdmissions.length} Enrolled in session`}
+                </span>
               </div>
               <Link to="/student-management/admissions" className="ym-card-link">
                 View All <FiArrowRight />
@@ -797,7 +819,11 @@ function CollegeDashboard({ permissions }) {
             <div className="ym-card-header">
               <div>
                 <h3 className="ym-card-title">Academic Units & Capacities</h3>
-                <span className="ym-card-subtitle">{departments.length} Departments | {scopedCourses.length} Degree Programs</span>
+                <span className="ym-card-subtitle">
+                  {!searchQuery && scopedDepartments.length > academicProgramsList.length
+                    ? `Showing ${academicProgramsList.length} of ${scopedDepartments.length} Departments | ${scopedCourses.length} Degree Programs`
+                    : `${scopedDepartments.length} Departments | ${scopedCourses.length} Degree Programs`}
+                </span>
               </div>
               <Link to="/academic-structure?step=departments" className="ym-card-link">
                 Manage <FiArrowRight />
@@ -2099,7 +2125,7 @@ return { default: Users }
 export const ActivateAccount = ActivateAccountScreen.default
 export const Dashboard = DashboardScreen.default
 export const ForgotPassword = ForgotPasswordScreen.default
-export const LandingPage = LandingPageScreen.default
+export const LandingPage = PublicLandingPage
 export const Login = LoginScreen.default
 export const MySubjects = MySubjectsScreen.default
 export const Register = RegisterScreen.default

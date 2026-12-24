@@ -14,9 +14,11 @@ import StaffTasks from './StaffTasks.jsx'
 import StaffNotices from './StaffNotices.jsx'
 import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
+import StaffPayroll from './StaffPayroll.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isLabStaff } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isLabStaff } from './staffPortalConfig.js'
+import HodWorkspace from './HodWorkspace.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import UnifiedExamManagement from '../examinations/UnifiedExamManagement.jsx'
 import {
@@ -107,15 +109,29 @@ function StaffPortalWorkspace({ screen }) {
   const identity = getStaffEmployeeIdentity()
   const isLabRole = isLabStaff(identity)
   const isAccountant = isAccountantStaff(identity)
+  const isHod = isHodStaff(identity)
   const canViewExamManagement = !loading && canView('/staff-portal/exam-management')
   const navigation = getStaffPortalNavigation(identity, canViewExamManagement)
+
+  if (isHod) {
+    const hodScreen = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
+    const currentNav = navigation.find(item => item.key === hodScreen) || navigation[0]
+    return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Head of Department" hideSidebarProfile flatNavigation>
+      {currentNav.key.startsWith('hod-') || currentNav.key === 'dashboard'
+        ? currentNav.key === 'hod-announcements' ? <StaffNotices /> : <HodWorkspace screen={currentNav.key} identity={identity} />
+        : currentNav.key === 'my-profile' ? <StaffProfile />
+          : currentNav.key === 'my-attendance' ? <StaffAttendance />
+            : currentNav.key === 'leave' ? <StaffLeave />
+              : currentNav.key === 'meetings-events' ? <StaffMeetings /> : <HodWorkspace identity={identity} />}
+    </StaffPortalLayout>
+  }
 
   // Keep old staff URLs working while routing Lab Staff attendance and leave together.
   const accountantScreenAliases = {
     'fee-collection': 'student-accounts', 'pending-fees': 'student-accounts', 'payment-receipts': 'student-accounts',
     'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts',
     scholarships: 'student-accounts', refunds: 'student-accounts', budgets: 'expenses',
-    payslips: 'staff-accounts', 'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts', 'salary-assignments': 'staff-accounts', 'salary-revisions': 'staff-accounts', bonuses: 'staff-accounts', advances: 'staff-accounts',
+    payslips: 'staff-accounts', 'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts',
     'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', payroll: 'staff-accounts',
     vendors: 'expenses', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
     'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements',
@@ -167,6 +183,7 @@ function StaffPortalWorkspace({ screen }) {
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
       {currentNav.key === 'documents' && <StaffDocuments />}
+      {isLabRole && currentNav.key === 'my-payroll' && <StaffPayroll employee={identity} />}
       {currentNav.key === 'exam-management' && <ExaminationDashboard key={currentNav.key} />}
       {currentNav.key === 'exam-examinations' && <UnifiedExamManagement key={currentNav.key} embedded initialTab="examinations" pageTitle={currentNav.label} pageSubtitle={currentNav.desc} />}
       {currentNav.key === 'exam-calendar' && <ExaminationCalendar key={currentNav.key} />}
@@ -186,7 +203,7 @@ function StaffPortalWorkspace({ screen }) {
       {currentNav.key === 'exam-results' && <ExamResultsScreen key={currentNav.key} />}
       {currentNav.key === 'exam-reports' && <ExamReportsScreen key={currentNav.key} />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }
