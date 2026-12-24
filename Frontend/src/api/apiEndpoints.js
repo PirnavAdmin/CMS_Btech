@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://coming-identify-political-into.trycloudflare.com'
+const DEFAULT_API_BASE_URL = 'https://prune-abroad-blemish.ngrok-free.dev'
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -920,6 +920,7 @@ const normalizeProfile = (source) => {
     dateOfBirth: data.dateOfBirth ?? '', gender: data.gender ?? '', department: data.department ?? data.departmentName ?? '', departmentId: data.departmentId ?? '',
     designation: data.designation ?? '', houseNumber: data.houseNumber ?? data.currentHouseNumber ?? '', address: data.address ?? data.currentAddress ?? '', permanentHouseNumber: data.permanentHouseNumber ?? '', permanentAddress: data.permanentAddress ?? '', postalCode: data.postalCode ?? '',
     pincode: data.pincode ?? data.postalCode ?? '', city: data.city ?? '', district: data.district ?? '', state: data.state ?? '', permanentPincode: data.permanentPincode ?? '', permanentCity: data.permanentCity ?? '', permanentDistrict: data.permanentDistrict ?? '', permanentState: data.permanentState ?? '', bio: data.bio ?? data.aboutMe ?? '',
+    aadhaarNumber: data.aadhaarNumber ?? '', panNumber: data.panNumber ?? '', bankName: data.bankName ?? '', bankAccountNumber: data.bankAccountNumber ?? '', ifscCode: data.ifscCode ?? '', uanNumber: data.uanNumber ?? '', pfNumber: data.pfNumber ?? '',
     lastLoginAt,
     createdAt: data.createdAt ?? data.CreatedAt ?? '', updatedAt: data.updatedAt ?? data.UpdatedAt ?? '',
     status: data.status ?? (data.accountStatus === 1 || data.accountStatus === undefined ? 'Active' : 'Inactive'), academicStatus: data.status ?? '',
@@ -984,6 +985,13 @@ export const profileApi = {
         district: addressValue(profile.district),
         state: addressValue(profile.state),
         aboutMe: String(profile.bio || profile.aboutMe || '').trim() || null,
+        aadhaarNumber: String(profile.aadhaarNumber || '').trim(),
+        panNumber: String(profile.panNumber || '').trim().toUpperCase(),
+        bankName: String(profile.bankName || '').trim(),
+        bankAccountNumber: String(profile.bankAccountNumber || '').trim(),
+        ifscCode: String(profile.ifscCode || '').trim().toUpperCase(),
+        uanNumber: String(profile.uanNumber || '').trim(),
+        pfNumber: String(profile.pfNumber || '').trim(),
       }),
     })
     return { ...normalizeProfile(response?.data), profileCompleted: profileCompletion(response) }

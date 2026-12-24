@@ -1381,6 +1381,18 @@
   font-family: inherit;
   font-size: 12px;
 }
+#root .faculty-portal-shell .fw-exams-tabs {
+  width: fit-content;
+  max-width: 100%;
+  justify-content: flex-end;
+  margin: 0;
+}
+#root .faculty-portal-shell .fw-exams-heading .fw-heading-actions {
+  transform: translateY(10px);
+}
+@media (max-width: 992px) {
+  #root .faculty-portal-shell .fw-exams-heading .fw-heading-actions { transform: none; }
+}
 
 #root .faculty-portal-shell .fw-table tbody tr:nth-child(even) {
   background: color-mix(in srgb, var(--surface-soft) 70%, var(--surface));

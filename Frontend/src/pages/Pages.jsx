@@ -177,6 +177,7 @@ function CollegeDashboard({ permissions }) {
   const [dashboardError, setDashboardError] = useState(false)
   const [lastUpdated, setLastUpdated] = useState(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
+  const [refreshingPipeline, setRefreshingPipeline] = useState(false)
   const [userName, setUserName] = useState(() =>
     localStorage.getItem('btech-user-name') || sessionStorage.getItem('btech-user-name') || ''
   )
@@ -196,6 +197,23 @@ function CollegeDashboard({ permissions }) {
   const canReadStudents = permissions?.student_profiles?.view === true
   const canReadFaculty = permissions?.faculty_directory?.view === true
   const canReadSubjects = permissions?.subjects?.view === true
+
+  const refreshAdmissionPipeline = async () => {
+    if (!selectedCollegeId || !canReadAdmissions || refreshingPipeline) return
+    setRefreshingPipeline(true)
+    try {
+      const nextAdmissions = await studentAdmissionApi.getAll({ collegeId: selectedCollegeId })
+      if (Array.isArray(nextAdmissions)) {
+        setAdmissions(nextAdmissions)
+        setLastUpdated(new Date())
+      }
+    } catch {
+      // Keep existing pipeline data visible if refresh fails
+    } finally {
+      setRefreshingPipeline(false)
+    }
+  }
+
   useEffect(() => {
     let active = true
     if (!selectedCollegeId) {
@@ -208,7 +226,7 @@ function CollegeDashboard({ permissions }) {
         canReadAdmissions ? studentAdmissionApi.getAll({ collegeId: selectedCollegeId }) : [],
         canReadStudents ? studentProfilesApi.getAll({ collegeId: selectedCollegeId }) : [],
         canReadFaculty ? facultyService.list({ collegeId: selectedCollegeId }) : [],
-        canReadSubjects ? subjectService.getSubjects({ collegeId: selectedCollegeId }) : [],
+        canReadSubjects ? subjectService.getSubjects({ collegeId: selectedCollegeId, liveOnly: true }) : [],
       ])
         .then(([admRes, studentRes, facRes, subRes]) => {
           if (!active) return
@@ -230,11 +248,9 @@ function CollegeDashboard({ permissions }) {
     }
 
     loadDashboard()
-    const interval = window.setInterval(loadDashboard, 45000)
 
     return () => {
       active = false
-      window.clearInterval(interval)
     }
   }, [selectedCollegeId, selectedAcademicYearId, refreshVersion, canReadAdmissions, canReadStudents, canReadFaculty, canReadSubjects])
 
@@ -603,12 +619,13 @@ function CollegeDashboard({ permissions }) {
               {role === ROLES.ADMIN && (
                 <button
                   className="ym-refresh-icon-btn"
-                  onClick={() => setRefreshVersion((v) => v + 1)}
-                  disabled={loadingStats}
-                  title="Refresh Live Data"
+                  onClick={refreshAdmissionPipeline}
+                  disabled={refreshingPipeline}
+                  title="Refresh Admission Pipeline"
+                  aria-label="Refresh Admission Pipeline"
                   type="button"
                 >
-                  <FiRefreshCw className={loadingStats ? 'is-spinning' : ''} />
+                  <FiRefreshCw className={refreshingPipeline ? 'is-spinning' : ''} />
                 </button>
               )}
             </div>
@@ -746,7 +763,11 @@ function CollegeDashboard({ permissions }) {
             <div className="ym-card-header">
               <div>
                 <h3 className="ym-card-title">Recent Student Admissions</h3>
-                <span className="ym-card-subtitle">{scopedAdmissions.length} Enrolled in session</span>
+                <span className="ym-card-subtitle">
+                  {!searchQuery && scopedAdmissions.length > recentAdmissionsList.length
+                    ? `Showing ${recentAdmissionsList.length} most recent of ${scopedAdmissions.length} enrolled in session`
+                    : `${scopedAdmissions.length} Enrolled in session`}
+                </span>
               </div>
               <Link to="/student-management/admissions" className="ym-card-link">
                 View All <FiArrowRight />
@@ -797,7 +818,11 @@ function CollegeDashboard({ permissions }) {
             <div className="ym-card-header">
               <div>
                 <h3 className="ym-card-title">Academic Units & Capacities</h3>
-                <span className="ym-card-subtitle">{departments.length} Departments | {scopedCourses.length} Degree Programs</span>
+                <span className="ym-card-subtitle">
+                  {!searchQuery && departments.length > academicProgramsList.length
+                    ? `Showing ${academicProgramsList.length} of ${departments.length} Departments | ${scopedCourses.length} Degree Programs`
+                    : `${departments.length} Departments | ${scopedCourses.length} Degree Programs`}
+                </span>
               </div>
               <Link to="/academic-structure?step=departments" className="ym-card-link">
                 Manage <FiArrowRight />
