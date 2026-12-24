@@ -818,7 +818,11 @@ function CollegeDashboard({ permissions }) {
             <div className="ym-card-header">
               <div>
                 <h3 className="ym-card-title">Academic Units & Capacities</h3>
-                <span className="ym-card-subtitle">{departments.length} Departments | {scopedCourses.length} Degree Programs</span>
+                <span className="ym-card-subtitle">
+                  {!searchQuery && departments.length > academicProgramsList.length
+                    ? `Showing ${academicProgramsList.length} of ${departments.length} Departments | ${scopedCourses.length} Degree Programs`
+                    : `${departments.length} Departments | ${scopedCourses.length} Degree Programs`}
+                </span>
               </div>
               <Link to="/academic-structure?step=departments" className="ym-card-link">
                 Manage <FiArrowRight />
