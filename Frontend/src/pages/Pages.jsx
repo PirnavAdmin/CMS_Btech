@@ -177,6 +177,7 @@ function CollegeDashboard({ permissions }) {
   const [dashboardError, setDashboardError] = useState(false)
   const [lastUpdated, setLastUpdated] = useState(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
+  const [refreshingPipeline, setRefreshingPipeline] = useState(false)
   const [userName, setUserName] = useState(() =>
     localStorage.getItem('btech-user-name') || sessionStorage.getItem('btech-user-name') || ''
   )
@@ -196,6 +197,23 @@ function CollegeDashboard({ permissions }) {
   const canReadStudents = permissions?.student_profiles?.view === true
   const canReadFaculty = permissions?.faculty_directory?.view === true
   const canReadSubjects = permissions?.subjects?.view === true
+
+  const refreshAdmissionPipeline = async () => {
+    if (!selectedCollegeId || !canReadAdmissions || refreshingPipeline) return
+    setRefreshingPipeline(true)
+    try {
+      const nextAdmissions = await studentAdmissionApi.getAll({ collegeId: selectedCollegeId })
+      if (Array.isArray(nextAdmissions)) {
+        setAdmissions(nextAdmissions)
+        setLastUpdated(new Date())
+      }
+    } catch {
+      // Keep existing pipeline data visible if refresh fails
+    } finally {
+      setRefreshingPipeline(false)
+    }
+  }
+
   useEffect(() => {
     let active = true
     if (!selectedCollegeId) {
@@ -601,12 +619,13 @@ function CollegeDashboard({ permissions }) {
               {role === ROLES.ADMIN && (
                 <button
                   className="ym-refresh-icon-btn"
-                  onClick={() => setRefreshVersion((v) => v + 1)}
-                  disabled={loadingStats}
-                  title="Refresh Live Data"
+                  onClick={refreshAdmissionPipeline}
+                  disabled={refreshingPipeline}
+                  title="Refresh Admission Pipeline"
+                  aria-label="Refresh Admission Pipeline"
                   type="button"
                 >
-                  <FiRefreshCw className={loadingStats ? 'is-spinning' : ''} />
+                  <FiRefreshCw className={refreshingPipeline ? 'is-spinning' : ''} />
                 </button>
               )}
             </div>
