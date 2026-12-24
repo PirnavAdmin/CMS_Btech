@@ -126,6 +126,7 @@ export default function DemoRequests() {
 
   const pendingCount = visibleRequests.filter(row => statusLabel(row.status) === 'Pending').length
   const acceptedCount = visibleRequests.filter(row => statusLabel(row.status) === 'Accepted').length
+  const scheduledCount = visibleRequests.filter(row => statusLabel(row.status) === 'Scheduled').length
   const completedCount = visibleRequests.filter(row => statusLabel(row.status) === 'Completed').length
 
   return <DashboardLayout>
@@ -135,6 +136,7 @@ export default function DemoRequests() {
           { label: 'Total requests', value: visibleRequests.length },
           { label: 'Pending', value: pendingCount },
           { label: 'Accepted', value: acceptedCount },
+          { label: 'Scheduled', value: scheduledCount },
           { label: 'Completed', value: completedCount },
         ]} />
 

@@ -16,9 +16,16 @@ public sealed class CampusScopedAttribute : Attribute { }
 public sealed record CampusWorkspaceScope(long CollegeId, long CampusId)
 {
     public const string Header = "X-Campus-Id";
+    private static readonly object CollegeScopeKey = new();
 
     public static CampusWorkspaceScope? From(HttpContext? context) =>
         context?.Items[typeof(CampusWorkspaceScope)] as CampusWorkspaceScope;
+
+    internal static void AllowCollegeScope(HttpContext context, long collegeId) =>
+        context.Items[CollegeScopeKey] = collegeId;
+
+    internal static bool AllowsCollegeScope(HttpContext context, long collegeId) =>
+        context.Items.TryGetValue(CollegeScopeKey, out var value) && value is long id && id == collegeId;
 }
 
 public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfiguration config)
@@ -84,6 +91,7 @@ public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfigurati
                 // college-level behavior and do not require a campus header.
                 if (campusCount == 0 || !assigned)
                 {
+                    CampusWorkspaceScope.AllowCollegeScope(context, college.Value);
                     await next(context);
                     return;
                 }
