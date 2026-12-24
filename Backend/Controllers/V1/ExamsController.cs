@@ -213,7 +213,30 @@ public sealed class ExamsController : ControllerBase
             data = await _repository.LookupsAsync(collegeId, academicYearId, courseId, branchId, semesterId, includeSubjects, Cancellation)
         });
     });
+    // ------------------------------------------------------------------
+    // EXAM REGISTRATION & ELIGIBILITY - Section 5
+    // ------------------------------------------------------------------
+    [HttpGet("{examId:long}/eligibility")]
+    public Task<IActionResult> GetEligibility(long examId) => Execute(async () =>
+    {
+        RequirePositive(examId, "examId");
 
+        var collegeId = CollegeDataScope.Resolve(HttpContext)
+     ?? throw new ExamValidationException("collegeId", "College ID is required.");
+
+        var data = await _repository.GetEligibilityAsync(
+            examId,
+            collegeId,
+            Cancellation
+        );
+
+        return Ok(new
+        {
+            success = true,
+            message = "Exam eligibility retrieved successfully.",
+            data
+        });
+    });
     private async Task<Dictionary<string, object?>> FindExam(long examId)
     {
         RequirePositive(examId, "examId");
