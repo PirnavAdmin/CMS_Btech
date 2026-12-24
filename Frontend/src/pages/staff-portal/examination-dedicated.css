@@ -180,6 +180,57 @@
   background: var(--surface-primary);
 }
 
+.exam-dedicated__demo-note {
+  margin: 0;
+  padding: 10px 13px;
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border-color));
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface-primary));
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.exam-dedicated__table-wrap td small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  white-space: normal;
+}
+
+.exam-dedicated__table-wrap td > button + button {
+  margin-left: 6px;
+}
+
+.exam-dedicated__status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.exam-dedicated__status.is-eligible,
+.exam-dedicated__status.is-present,
+.exam-dedicated__status.is-registered,
+.exam-dedicated__status.is-resolved {
+  background: #e8f5ee;
+  color: #17633c;
+}
+
+.exam-dedicated__status.is-absent,
+.exam-dedicated__status.is-review-required,
+.exam-dedicated__status.is-under-review,
+.exam-dedicated__status.is-pending-approval {
+  background: #fff3dc;
+  color: #8a5200;
+}
+
 .exam-dedicated__notice.is-error,
 .exam-dedicated__integration {
   border-left: 3px solid #d97706;
@@ -300,6 +351,9 @@
 .exam-dedicated__modal dl div { min-width: 0; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; }
 .exam-dedicated__modal dt { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
 .exam-dedicated__modal dd { margin: 5px 0 0; overflow-wrap: anywhere; }
+.exam-dedicated__modal > label { display: grid; gap: 5px; margin-top: 12px; color: var(--text-muted); font-size: 12px; font-weight: 700; }
+.exam-dedicated__modal > label :is(input, select, textarea) { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--surface-secondary); color: var(--text-primary); font: inherit; }
+.exam-dedicated__modal > footer { justify-content: flex-end; margin-top: 16px; }
 
 .exam-calendar__event span,
 .exam-calendar__event small {

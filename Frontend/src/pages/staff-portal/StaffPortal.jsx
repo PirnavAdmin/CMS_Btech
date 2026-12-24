@@ -16,25 +16,10 @@ import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation, isLabStaff } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isLabStaff } from './staffPortalConfig.js'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
-import UnifiedExamManagement from '../examinations/UnifiedExamManagement.jsx'
-import {
-  ExamAttendanceScreen,
-  ExamEvaluationScreen,
-  ExamIncidentsScreen,
-  ExamMonitoringScreen,
-  ExamRegistrationScreen,
-  ExamReportsScreen,
-  ExamResultsScreen,
-  ExamStaffDirectoryScreen,
-  ExaminationDutyScheduleScreen,
-  InvigilationAssignmentScreen,
-  StudentExamRecordsScreen,
-  SubjectCourseMappingScreen,
-} from './ExaminationDedicatedScreens.jsx'
-import ExaminationDashboard from './ExaminationDashboard.jsx'
-import { ExaminationCalendar, TimetableManagement } from './ExaminationScheduleScreens.jsx'
+import { isPortalPreview } from '../../auth/portalPreview.js'
+import ExaminationWorkspace, { resolveExaminationWorkspace } from './ExaminationWorkspace.jsx'
 import './examination-operations.css'
 
 const MODULE_COPY = {
@@ -105,7 +90,9 @@ export default function StaffPortal() {
 function StaffPortalWorkspace({ screen }) {
   const { canView, loading } = useScreenAccess()
   const identity = getStaffEmployeeIdentity()
-  const canViewExamManagement = !loading && canView('/staff-portal/exam-management')
+  const isLabRole = isLabStaff(identity)
+  const isAccountant = isAccountantStaff(identity)
+  const canViewExamManagement = isPortalPreview() || (!loading && canView('/staff-portal/exam-management'))
   const navigation = getStaffPortalNavigation(identity, canViewExamManagement)
 
   // Keep old staff URLs working while routing Lab Staff attendance and leave together.
@@ -132,13 +119,15 @@ function StaffPortalWorkspace({ screen }) {
       : screen === 'attendance'
       ? 'my-attendance'
       : screen
+  const examinationRoute = resolveExaminationWorkspace(normalizedKey)
+  const resolvedKey = examinationRoute?.workspaceKey || normalizedKey
 
   // Match the navigation item
-  const currentNav = navigation.find(item => item.key === normalizedKey)
-    || (isLabRole && normalizedKey === 'my-profile' ? STAFF_NAVIGATION.find(item => item.key === 'my-profile') : null)
+  const currentNav = navigation.find(item => item.key === resolvedKey)
+    || (isLabRole && resolvedKey === 'my-profile' ? STAFF_NAVIGATION.find(item => item.key === 'my-profile') : null)
 
-  const supportPlaceholder = SUPPORT_PLACEHOLDERS[normalizedKey]
-  if (!currentNav && supportPlaceholder) return <StaffPortalLayout currentScreen={normalizedKey} title={supportPlaceholder.title} navigation={navigation}>
+  const supportPlaceholder = SUPPORT_PLACEHOLDERS[resolvedKey]
+  if (!currentNav && supportPlaceholder) return <StaffPortalLayout currentScreen={resolvedKey} title={supportPlaceholder.title} navigation={navigation}>
     <StaffSupportPlaceholder {...supportPlaceholder} />
   </StaffPortalLayout>
 
@@ -165,26 +154,9 @@ function StaffPortalWorkspace({ screen }) {
       {currentNav.key === 'notices' && <StaffNotices />}
       {currentNav.key === 'meetings-events' && <StaffMeetings />}
       {currentNav.key === 'documents' && <StaffDocuments />}
-      {currentNav.key === 'exam-management' && <ExaminationDashboard key={currentNav.key} />}
-      {currentNav.key === 'exam-examinations' && <UnifiedExamManagement key={currentNav.key} embedded initialTab="examinations" pageTitle={currentNav.label} pageSubtitle={currentNav.desc} />}
-      {currentNav.key === 'exam-calendar' && <ExaminationCalendar key={currentNav.key} />}
-      {currentNav.key === 'exam-timetable' && <TimetableManagement key={currentNav.key} />}
-      {currentNav.key === 'exam-halls' && <UnifiedExamManagement key={currentNav.key} embedded initialTab="halls" pageTitle={currentNav.label} pageSubtitle={currentNav.desc} />}
-      {currentNav.key === 'exam-seating' && <UnifiedExamManagement key={currentNav.key} embedded initialTab="seating" pageTitle={currentNav.label} pageSubtitle={currentNav.desc} />}
-      {currentNav.key === 'exam-subject-mapping' && <SubjectCourseMappingScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-registration' && <ExamRegistrationScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-student-records' && <StudentExamRecordsScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-staff-directory' && <ExamStaffDirectoryScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-invigilation' && <InvigilationAssignmentScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-duty-schedule' && <ExaminationDutyScheduleScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-attendance' && <ExamAttendanceScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-monitoring' && <ExamMonitoringScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-incidents' && <ExamIncidentsScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-evaluation' && <ExamEvaluationScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-results' && <ExamResultsScreen key={currentNav.key} />}
-      {currentNav.key === 'exam-reports' && <ExamReportsScreen key={currentNav.key} />}
+      {examinationRoute && <ExaminationWorkspace key={`${resolvedKey}:${examinationRoute.tabId}`} workspaceKey={resolvedKey} routeScreen={normalizedKey} />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !examinationRoute && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }

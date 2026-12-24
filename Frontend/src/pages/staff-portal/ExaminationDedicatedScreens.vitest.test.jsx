@@ -65,7 +65,7 @@ test('calendar switches views and advances to the following day', async () => {
   expect(secondDay).not.toBe(firstDay)
 })
 
-test('timetable filters rows and clears filters; dashboard actions point to separate workflows', async () => {
+test('timetable filters rows and shared dashboard actions point to examination workflows', async () => {
   const { unmount } = render(<MemoryRouter><TimetableManagement /></MemoryRouter>)
   expect(await screen.findByText('Networks')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Search timetable'), { target: { value: 'not found' } })
@@ -75,7 +75,7 @@ test('timetable filters rows and clears filters; dashboard actions point to sepa
   unmount()
 
   render(<MemoryRouter><ExaminationDashboard /></MemoryRouter>)
-  const actions = screen.getByRole('region', { name: 'Examination summary' }).parentElement.querySelectorAll('.exam-dashboard__actions a')
+  const actions = screen.getByRole('region', { name: 'Examination overview statistics' }).parentElement.querySelectorAll('.exam-dashboard__actions a')
   expect([...actions].map(link => link.getAttribute('href'))).toEqual([
     '/staff-portal/exam-examinations', '/staff-portal/exam-timetable', '/staff-portal/exam-halls', '/staff-portal/exam-invigilation',
   ])
@@ -99,23 +99,31 @@ test('student record and results screens call the existing scoped result service
   expect(call).toHaveBeenCalledWith('results/student/12/exam/5')
 })
 
-test('screens without APIs disable their data controls with a visible dependency message', () => {
+test('registration, attendance, and incidents use functional local demo data', () => {
   const { rerender } = render(<ExamRegistrationScreen />)
-  expect(screen.getByLabelText('Search').disabled).toBe(true)
-  expect(screen.getByLabelText('Eligibility').disabled).toBe(true)
-  expect(screen.getByText(/No scoped registration or eligibility API/)).toBeTruthy()
+  expect(screen.getByText('Kiran Das')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Search registrations'), { target: { value: 'Rohan' } })
+  expect(screen.getByText('Rohan Mathew')).toBeTruthy()
+  expect(screen.queryByText('Kiran Das')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Search registrations'), { target: { value: '' } })
+  fireEvent.click(screen.getAllByRole('button', { name: 'View' })[0])
+  expect(screen.getByRole('dialog', { name: 'Kiran Das' })).toBeTruthy()
 
   rerender(<ExamAttendanceScreen />)
-  expect(screen.getByLabelText('Search').disabled).toBe(true)
-  expect(screen.getByText(/No exam-specific attendance read\/write API/)).toBeTruthy()
+  expect(screen.getByText('Kiran Das')).toBeTruthy()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Mark absent' })[0])
+  expect(screen.getAllByText('Absent').length).toBeGreaterThan(0)
 
   rerender(<ExamIncidentsScreen />)
-  expect(screen.getByRole('button', { name: 'Record incident' }).disabled).toBe(true)
-  expect(screen.getByLabelText('Search').disabled).toBe(true)
-  expect(screen.getByText(/No scoped incident\/malpractice list or write API/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Record incident' }))
+  expect(screen.getByRole('dialog', { name: 'Record examination incident' })).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Incident title'), { target: { value: 'Demo test incident' } })
+  fireEvent.change(screen.getByLabelText('Hall / location'), { target: { value: 'Main Block · Hall 01' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save demo incident' }))
+  expect(screen.getByText('Demo test incident')).toBeTruthy()
 })
 
-test('mapping, duty, invigilation, monitoring, evaluation, and report screens render without fabricated records', async () => {
+test('mapping, duty, invigilation, monitoring, evaluation, and report screens render demo records', async () => {
   const screens = [
     [<SubjectCourseMappingScreen />, 'Subject & Course Mapping'],
     [<InvigilationAssignmentScreen />, 'Invigilator Assignment'],
@@ -131,10 +139,12 @@ test('mapping, duty, invigilation, monitoring, evaluation, and report screens re
   }
 })
 
-test('report export remains disabled until live records and CSV output are available', async () => {
+test('report export becomes available for demo records in CSV mode', async () => {
   render(<ExamReportsScreen />)
   const exportButton = screen.getByRole('button', { name: 'Export CSV' })
   expect(exportButton.disabled).toBe(true)
+  await screen.findByText(/Demo workspace/)
+  await screen.findByText('Database Management Systems')
   fireEvent.change(screen.getByLabelText('Output'), { target: { value: 'csv' } })
-  expect(exportButton.disabled).toBe(true)
+  expect(exportButton.disabled).toBe(false)
 })

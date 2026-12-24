@@ -29,7 +29,9 @@ test('employees can open only their own known workspace screens without admin pe
   assert.equal(canViewScreen('/staff-portal/exam-management', 'staff', {}), false)
   assert.equal(canViewScreen('/staff-portal/exam-management', 'staff', { examinations: { view: true } }), true)
   for (const screen of [
-    'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable',
+    'exam-management', 'exam-scheduling', 'exam-student-administration',
+    'exam-staff-invigilation', 'exam-day-operations', 'exam-evaluation-results',
+    'exam-examinations', 'exam-calendar', 'exam-timetable',
     'exam-subject-mapping', 'exam-registration', 'exam-student-records',
     'exam-halls', 'exam-seating', 'exam-staff-directory', 'exam-invigilation',
     'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents',

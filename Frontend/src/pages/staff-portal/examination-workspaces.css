@@ -1,0 +1,95 @@
+.exam-workspace {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.exam-workspace__heading h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(1.65rem, 2.3vw, 2.2rem);
+  line-height: 1.2;
+}
+
+.exam-workspace__heading p:last-child {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+}
+
+.exam-workspace__tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+
+.exam-workspace__tabs a {
+  flex: 0 0 auto;
+  padding: 10px 13px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.exam-workspace__tabs a:hover {
+  background: var(--surface-soft);
+  color: var(--text-primary);
+}
+
+.exam-workspace__tabs a.is-active {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: var(--brand-active, var(--brand));
+}
+
+.exam-workspace__panel {
+  min-width: 0;
+}
+
+.exam-workspace__view-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-soft);
+}
+
+.exam-workspace__view-switch button {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.exam-workspace__view-switch button[aria-pressed="true"] {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-dark);
+}
+
+:root[data-theme="dark"] #root .exam-workspace__tabs a.is-active,
+:root[data-theme="dark"] #root .exam-workspace__view-switch button[aria-pressed="true"] {
+  border-color: var(--brand-solid) !important;
+  background: var(--brand-solid) !important;
+  color: var(--text-on-dark) !important;
+}
+
+@media (max-width: 680px) {
+  .exam-workspace__tabs a {
+    padding-inline: 10px;
+    font-size: 0.9rem;
+  }
+}

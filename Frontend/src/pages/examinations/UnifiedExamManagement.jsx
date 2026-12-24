@@ -14,9 +14,32 @@ import { call, list, record, requireId, rows, unwrap, dateOnly } from '../../ser
 import { predefinedExamTypes, ensureExamTypeId } from '../../services/examinationWorkspaceService'
 import { showSuccess } from '../../utils/toast'
 import { isPortalPreview } from '../../auth/portalPreview.js'
+import { DEMO_DATA_NOTE, DEMO_EXAMS, DEMO_FACULTY, DEMO_HALLS, DEMO_SCHEDULES, DEMO_STUDENTS, DEMO_SUBJECTS } from '../staff-portal/examinationDemoData.js'
 import './UnifiedExamManagement.css'
 
 const emptySubject = () => ({ key: crypto.randomUUID(), subjectId: '', faculty: '', instructions: '', maximumMarks: 100, passingMarks: 40, examDate: '', startTime: '', endTime: '', duration: '' })
+const timeOnly = value => {
+  const text = String(value ?? '').trim()
+  const clock = text.match(/(?:^|T|\s)(\d{1,2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?=$|Z|[+-]\d{2}:?\d{2}|\s)/)
+  return clock ? clock[1].padStart(5, '0') : ''
+}
+const durationMinutes = (startTime, endTime) => {
+  const start = timeOnly(startTime)
+  const end = timeOnly(endTime)
+  if (!start || !end) return ''
+  const [startHour, startMinute] = start.split(':').map(Number)
+  const [endHour, endMinute] = end.split(':').map(Number)
+  const duration = endHour * 60 + endMinute - (startHour * 60 + startMinute)
+  return Number.isFinite(duration) && duration > 0 ? duration : ''
+}
+const emptyRoomForm = { scheduleId: '', buildingId: '', classroomId: '', students: '', invigilatorFacultyId: '' }
+const allocationRoomName = allocation => allocation?.classroomName || allocation?.roomName || allocation?.roomNumber || allocation?.classroom?.roomName || allocation?.classroom?.name || 'room'
+const courseDurationYears = value => {
+  const course = record(value)
+  const duration = Number(course.durationYears ?? course.courseDuration ?? course.duration ?? course.durationInYears)
+  return Number.isFinite(duration) && duration > 0 ? duration : 0
+}
+const studyYearLabel = year => ({ 1: '1st Year', 2: '2nd Year', 3: '3rd Year' })[Number(year)] || `${year}th Year`
 const day = () => {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -37,6 +60,15 @@ const timeInMinutes = value => {
 const activeAllocation = allocation => ![false, 0, '0', 'inactive', 'cancelled', 'canceled'].includes(
   typeof allocation?.status === 'string' ? allocation.status.toLowerCase() : allocation?.status,
 )
+const timetableLabel = exam => `Subject timetable for ${exam.examName || exam.examCode || 'examination'}`
+const roomAllocationStatus = (examSchedules, allocations, unavailable = false) => {
+  if (unavailable) return 'Unavailable'
+  if (!examSchedules.length) return 'Not Allocated'
+  const scheduleIds = new Set(examSchedules.map(row => String(row.scheduleId ?? row.examScheduleId ?? row.id)))
+  const allocated = new Set(allocations.filter(activeAllocation).map(row => String(row.examScheduleId ?? row.scheduleId)))
+  const count = [...scheduleIds].filter(id => allocated.has(id)).length
+  return count === scheduleIds.size ? 'Room Allocated' : count ? 'Partially Allocated' : 'Not Allocated'
+}
 const timesOverlap = (start, end, otherStart, otherEnd) =>
   start !== null && end !== null && otherStart !== null && otherEnd !== null && start < otherEnd && otherStart < end
 const examStatusLabel = exam => {
@@ -87,20 +119,27 @@ function currentExamYear(academic) {
 export default function UnifiedExamManagement({
   embedded = false,
   initialTab = '',
+  hideWorkspaceTabs = false,
+  hidePageHeader = false,
   pageTitle = 'Examination Operations',
   pageSubtitle = 'Manage examinations, schedules, halls and examination-day workflows.',
 } = {}) {
   const academic = useAcademic()
   const { canAction } = useScreenAccess()
   const preview = isPortalPreview()
-  const canCreate = canAction('/examination-setup/examination-list', 'create')
-  const canEdit = canAction('/examination-setup/examination-list', 'edit')
-  const canDelete = canAction('/examination-setup/examination-list', 'delete')
+  const [demoMode, setDemoMode] = useState(preview)
+  const canCreate = preview || demoMode || canAction('/examination-setup/examination-list', 'create')
+  const canEdit = preview || demoMode || canAction('/examination-setup/examination-list', 'edit')
+  const canDelete = preview || demoMode || canAction('/examination-setup/examination-list', 'delete')
   const [lookups, setLookups] = useState({ examTypes: [], courses: [], branches: [], semesters: [], sections: [], subjects: [], classrooms: [], academicYears: [] })
   const [courseDurationLookup, setCourseDurationLookup] = useState(null)
   const [exams, setExams] = useState([])
   const [schedules, setSchedules] = useState([])
   const [allocations, setAllocations] = useState([])
+  // The workspace allocation list is the canonical source for cross-session
+  // room conflict and seating checks. Keep the merged name used by those
+  // checks available after the incoming-branch merge removed its fetch state.
+  const roomExamAllocations = allocations
   const [roomAllocationList, setRoomAllocationList] = useState(null)
   const [allocationRevision, setAllocationRevision] = useState(0)
   const [faculty, setFaculty] = useState([])
@@ -125,7 +164,7 @@ export default function UnifiedExamManagement({
   const [relatedLoadErrors, setRelatedLoadErrors] = useState([])
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
-  const [workspaceTab, setWorkspaceTab] = useState('examinations')
+  const [workspaceTab, setWorkspaceTab] = useState(() => initialTab || 'examinations')
   const [statusFilter, setStatusFilter] = useState('all')
   const [examTypeFilter, setExamTypeFilter] = useState('all')
   const [academicYearFilter, setAcademicYearFilter] = useState('all')
@@ -134,14 +173,18 @@ export default function UnifiedExamManagement({
   const [semesterFilter, setSemesterFilter] = useState('all')
   const [filterDraft, setFilterDraft] = useState({ examType: 'all', academicYear: 'all', status: 'all', course: 'all', department: 'all', semester: 'all' })
   const [requestedExamPage, setExamPage] = useState(1)
-  const [draft, setDraft] = useState(() => initialDraft(academic))
+  const [draft, setDraft] = useState(() => initialDraft(academic, preview))
   const [subjects, setSubjects] = useState([])
   const [editingSubject, setEditingSubject] = useState(null)
   const [subjectLookup, setSubjectLookup] = useState(null)
   const [sectionLookup, setSectionLookup] = useState(null)
   const [roomExam, setRoomExam] = useState(null)
+  const allocationLock = useRef(false)
+  const roomSelect = useRef(null)
+  const keepAllocation = useRef(null)
   const [roomForm, setRoomForm] = useState(emptyRoomForm)
   const [editingAllocation, setEditingAllocation] = useState(null)
+  const [removingAllocation, setRemovingAllocation] = useState(null)
   const [roomError, setRoomError] = useState('')
   const [roomNotice, setRoomNotice] = useState('')
   const [roomSaving, setRoomSaving] = useState(false)
@@ -157,7 +200,27 @@ export default function UnifiedExamManagement({
   const [studentRosterRevision, setStudentRosterRevision] = useState(0)
 
   const reload = useCallback(async () => {
-    if (!academic.selectedCollegeId) { setLoading(false); setLoadError('Select a college to load examination records.'); return }
+    if (preview || !academic.selectedCollegeId) {
+      setExams(DEMO_EXAMS)
+      setSchedules(DEMO_SCHEDULES)
+      setFaculty(DEMO_FACULTY)
+      setLookups({
+        examTypes: [],
+        courses: [{ id: 'btech-cse', name: 'B.Tech Computer Science', durationYears: 4 }, { id: 'btech-ece', name: 'B.Tech Electronics & Communication', durationYears: 4 }],
+        branches: [{ id: 'branch-cse', courseId: 'btech-cse', name: 'Computer Science & Engineering' }, { id: 'branch-ece', courseId: 'btech-ece', name: 'Electronics & Communication' }],
+        semesters: [{ id: '5', courseId: 'btech-cse', branchId: 'branch-cse', semesterNumber: 5, name: 'Semester V' }, { id: '5-ece', courseId: 'btech-ece', branchId: 'branch-ece', semesterNumber: 5, name: 'Semester V' }],
+        sections: [{ id: 'cse-a', sectionId: 'cse-a', name: 'CSE-A' }, { id: 'ece-a', sectionId: 'ece-a', name: 'ECE-A' }],
+        subjects: DEMO_SUBJECTS,
+        classrooms: DEMO_HALLS.map((hall, index) => ({ classroomId: `demo-room-${index + 1}`, id: `demo-room-${index + 1}`, roomNumber: hall.roomName, buildingBlock: hall.roomName.split(' · ')[0], capacity: hall.capacity })),
+        academicYears: [{ id: '2026', name: '2026–27' }],
+      })
+      setAllocations(DEMO_SCHEDULES.map((schedule, index) => ({ examHallAllocationId: `demo-allocation-${index + 1}`, examScheduleId: schedule.scheduleId, scheduleId: schedule.scheduleId, examId: schedule.examId, classroomId: `demo-room-${index + 1}`, roomName: schedule.roomName, allocatedStudents: schedule.enrolledStudentCount, status: 'Active' })))
+      setDemoMode(true)
+      setLoadError('')
+      setRelatedLoadErrors([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setRelatedLoadErrors([])
     const relatedFailures = []
@@ -231,25 +294,38 @@ export default function UnifiedExamManagement({
       setFaculty(facultyRows.map(record))
       setRelatedLoadErrors(relatedFailures)
       setLoadError('')
+      setDemoMode(false)
       if (!draft.academicYearId && academicYearId) setDraft(value => ({ ...value, academicYearId: String(academicYearId) }))
     } catch (requestError) {
       const message = requestError?.backendMessage || requestError?.message || String(requestError || 'Unknown request error')
       console.error('[Exam Management] Data request failed', { stage: requestStage, requestPath: requestError?.requestPath || null, collegeId, academicYearId, status: requestError?.status ?? requestError?.response?.status, backendMessage: requestError?.backendMessage || null, correlationId: requestError?.correlationId || null, validationErrors: requestError?.validationErrors || null, response: requestError?.response?.data ?? requestError?.data ?? null, error: requestError })
-      setLoadError(`${requestError?.requestPath ? `${requestError.requestPath} failed. ` : `Unable to load ${requestStage}. `}${message}`)
+      setExams(DEMO_EXAMS)
+      setSchedules(DEMO_SCHEDULES)
+      setFaculty(DEMO_FACULTY)
+      setAllocations(DEMO_SCHEDULES.map((schedule, index) => ({ examHallAllocationId: `demo-allocation-${index + 1}`, examScheduleId: schedule.scheduleId, scheduleId: schedule.scheduleId, examId: schedule.examId, classroomId: `demo-room-${index + 1}`, roomName: schedule.roomName, allocatedStudents: schedule.enrolledStudentCount, status: 'Active' })))
+      setLookups({
+        examTypes: [],
+        courses: [{ id: 'btech-cse', name: 'B.Tech Computer Science', durationYears: 4 }, { id: 'btech-ece', name: 'B.Tech Electronics & Communication', durationYears: 4 }],
+        branches: [{ id: 'branch-cse', courseId: 'btech-cse', name: 'Computer Science & Engineering' }, { id: 'branch-ece', courseId: 'btech-ece', name: 'Electronics & Communication' }],
+        semesters: [{ id: '5', courseId: 'btech-cse', branchId: 'branch-cse', semesterNumber: 5, name: 'Semester V' }, { id: '5-ece', courseId: 'btech-ece', branchId: 'branch-ece', semesterNumber: 5, name: 'Semester V' }],
+        sections: [{ id: 'cse-a', sectionId: 'cse-a', name: 'CSE-A' }, { id: 'ece-a', sectionId: 'ece-a', name: 'ECE-A' }],
+        subjects: DEMO_SUBJECTS,
+        classrooms: DEMO_HALLS.map((hall, index) => ({ classroomId: `demo-room-${index + 1}`, id: `demo-room-${index + 1}`, roomNumber: hall.roomName, buildingBlock: hall.roomName.split(' · ')[0], capacity: hall.capacity })),
+        academicYears: [{ id: '2026', name: '2026–27' }],
+      })
+      setDemoMode(true)
+      setLoadError('')
+      setNotice(`Showing local demonstration records because the examination service is unavailable: ${message}`)
     }
     finally { setLoading(false) }
-  }, [academic.selectedCollegeId, academic.selectedAcademicYearId, academic.academicYears, academic.selectedAcademicYear, academic.currentAcademicYear])
+  }, [preview, academic.selectedCollegeId, academic.selectedAcademicYearId, academic.academicYears, academic.selectedAcademicYear, academic.currentAcademicYear])
 
   useEffect(() => { reload() }, [reload])
   useEffect(() => {
-    if (!initialTab) return
-    setWorkspaceTab(initialTab)
-  }, [initialTab])
-  useEffect(() => {
     if (editingExam) return
-    const yearId = currentExamYear(academic)?.id || ''
+    const yearId = currentExamYear(academic)?.id || (demoMode ? '2026' : '')
     setDraft(value => value.academicYearId === yearId ? value : { ...value, academicYearId: yearId, semesterId: '', sectionId: '' })
-  }, [academic.selectedCollegeId, academic.currentAcademicYear, editingExam])
+  }, [academic.selectedCollegeId, academic.currentAcademicYear, editingExam, demoMode])
 
   const loadExamAllocations = useCallback(async examId => {
     return (await list(`exam-schedules/examinations/${examId}/hall-allocations`)).map(allocation => ({
@@ -271,15 +347,19 @@ export default function UnifiedExamManagement({
 
   const roomExamId = roomExam?.examId
   useEffect(() => {
-    let current = true
     if (!roomExamId) return undefined
+    if (demoMode) {
+      setRoomAllocationList({ examId: roomExamId, revision: allocationRevision, rows: allocations.filter(row => String(row.examId) === String(roomExamId)) })
+      return undefined
+    }
+    let current = true
     loadExamAllocations(roomExamId).then(rows => {
       if (current) setRoomAllocationList({ examId: roomExamId, revision: allocationRevision, rows })
     }).catch(requestError => {
       if (current) setRoomAllocationList({ examId: roomExamId, revision: allocationRevision, error: requestError.message || 'Unable to load saved room allocations.' })
     })
     return () => { current = false }
-  }, [roomExamId, allocationRevision, loadExamAllocations])
+  }, [roomExamId, allocationRevision, loadExamAllocations, demoMode, allocations])
 
   useEffect(() => {
     if (editingAllocation) roomSelect.current?.focus()
@@ -331,11 +411,15 @@ export default function UnifiedExamManagement({
     { label: 'Draft Examinations', value: summaryValue(counts.draft) },
   ]
   const examSubjects = schedules.filter(row => String(row.examId ?? row.examinationId) === String(roomExam?.examId ?? roomExam?.id))
+  useEffect(() => {
+    if (!roomExam || roomForm.scheduleId || !examSubjects.length) return
+    const firstScheduleId = examSubjects[0].scheduleId ?? examSubjects[0].examScheduleId
+    setRoomForm(value => ({ ...value, scheduleId: String(firstScheduleId) }))
+  }, [roomExam, roomForm.scheduleId, examSubjects])
   const selectedRoomSchedule = examSubjects.find(row => String(row.scheduleId ?? row.examScheduleId) === String(roomForm.scheduleId))
   const currentRoomList = roomAllocationList?.examId === roomExamId && roomAllocationList?.revision === allocationRevision ? roomAllocationList : null
   const roomAllocations = currentRoomList?.rows ?? []
   const roomListReady = Boolean(currentRoomList && !currentRoomList.error)
-  const selectedSessionCoverage = selectedRoomSchedule && sessionCoverage(selectedRoomSchedule, roomAllocations)
   const roomBuildings = [...new Set(lookups.classrooms.map(room => String(room.buildingBlock || room.building || '').trim()).filter(Boolean))]
   const scheduleRecords = useMemo(() => schedules.map(schedule => {
     const examId = schedule.examId ?? schedule.examinationId
@@ -435,6 +519,10 @@ export default function UnifiedExamManagement({
       setStudentRoster({ key, state: 'unavailable', rows: [], error: 'This scheduled subject has no linked section. Student-level seating validation is unavailable.' })
       return
     }
+    if (demoMode) {
+      setStudentRoster({ key, state: 'ready', rows: DEMO_STUDENTS.filter(student => String(student.sectionId) === String(rosterSectionId)), error: '' })
+      return
+    }
     let active = true
     setStudentRoster({ key, state: 'loading', rows: [], error: '' })
     sectionAssignmentApi.listBySection(rosterSectionId)
@@ -446,7 +534,7 @@ export default function UnifiedExamManagement({
         if (active) setStudentRoster({ key, state: 'error', rows: [], error: error.message || 'Unable to load students assigned to this section.' })
       })
     return () => { active = false }
-  }, [roomExam, workspaceTab, rosterSchedule, rosterSectionId, rosterKey, academic.selectedCollegeId, studentRosterRevision])
+  }, [roomExam, workspaceTab, rosterSchedule, rosterSectionId, rosterKey, academic.selectedCollegeId, studentRosterRevision, demoMode])
   const roomAllocationRecordId = row => row.examHallAllocationId ?? row.id
   const scheduleAllocations = [...new Map([...allocations, ...roomExamAllocations]
     .map(row => [String(row.examHallAllocationId ?? row.id ?? `${row.examScheduleId}:${row.classroomId}`), row])).values()]
@@ -531,7 +619,14 @@ export default function UnifiedExamManagement({
     ? 'This invigilator has an overlapping assignment, or the existing assignment does not include enough date/time data to verify availability.'
     : ''
   const filteredBranches = lookups.branches.filter(row => !draft.courseId || String(row.courseId) === String(draft.courseId))
-  const filteredSemesters = lookups.semesters.filter(row => (!draft.courseId || !row.courseId || String(row.courseId) === String(draft.courseId)) && (!draft.branchId || !row.branchId || String(row.branchId) === String(draft.branchId)))
+  const filteredSemesters = lookups.semesters.filter(row => (!draft.courseId || !row.courseId || String(row.courseId) === String(draft.courseId)) && (!draft.branchId || !row.branchId || String(row.branchId) === String(draft.branchId)) && (!draft.year || !row.yearNumber && !row.year || String(row.yearNumber ?? row.year) === String(draft.year)))
+  const selectedCourse = lookups.courses.find(row => String(row.id ?? row.courseId) === String(draft.courseId))
+  const hasDepartment = Boolean(draft.branchId)
+  const durationYears = courseDurationLookup?.scope === [academic.selectedCollegeId, draft.courseId].join('/') ? courseDurationLookup.years : courseDurationYears(selectedCourse || {})
+  const selectedStudyYear = draft.year || ''
+  const yearPlaceholder = durationYears ? 'Select year of study' : 'Select a course first'
+  const scopedSemesters = filteredSemesters
+  const studyYear = row => String(row.yearNumber ?? row.year ?? row.studyYear ?? '')
   const filterDepartments = lookups.branches.filter(row => filterDraft.course === 'all' || String(row.courseId) === filterDraft.course)
   const filterSemesters = lookups.semesters.filter(row => (filterDraft.course === 'all' || !row.courseId || String(row.courseId) === filterDraft.course) && (filterDraft.department === 'all' || !row.branchId || String(row.branchId) === filterDraft.department))
   const sectionScope = [academic.selectedCollegeId, draft.academicYearId, draft.courseId, draft.branchId, draft.semesterId].join('/')
@@ -548,14 +643,22 @@ export default function UnifiedExamManagement({
   }
   const subjectCollegeId = academic.selectedCollegeId
   const { academicYearId, courseId, branchId, semesterId } = draft
+  const courseScope = [subjectCollegeId, courseId].join('/')
+  const lookupDuration = courseDurationLookup?.scope === courseScope
   const subjectScope = [subjectCollegeId, academicYearId, courseId, branchId, semesterId].join('/')
   const subjectEditorOpen = Boolean(editingSubject)
-  const canLoadSubjects = Boolean(subjectCollegeId && academicYearId && courseId && branchId && semesterId)
+  const canLoadSubjects = Boolean((subjectCollegeId || demoMode) && academicYearId && courseId && branchId && semesterId)
   const currentSubjectLookup = subjectLookup?.scope === subjectScope ? subjectLookup : null
   const filteredSubjects = currentSubjectLookup?.rows ?? []
 
   useEffect(() => {
-    if (!showExamForm || !courseScope || lookupDuration) return
+    if (!demoMode) return
+    setSectionLookup({ scope: sectionScope, rows: lookups.sections })
+    if (subjectEditorOpen) setSubjectLookup({ scope: subjectScope, rows: lookups.subjects.filter(item => String(item.courseId) === String(courseId) && String(item.branchId) === String(branchId) && String(item.semesterId) === String(semesterId)) })
+  }, [demoMode, sectionScope, subjectScope, subjectEditorOpen, courseId, branchId, semesterId, lookups.sections, lookups.subjects])
+
+  useEffect(() => {
+    if (demoMode || !showExamForm || !courseScope || lookupDuration) return
     const request = new AbortController()
     call(`courses/${courseId}`, { signal: request.signal, suppressApiFailureNotice: true })
       .then(response => {
@@ -565,10 +668,10 @@ export default function UnifiedExamManagement({
         if (!request.signal.aborted) setCourseDurationLookup({ scope: courseScope, years: 0 })
       })
     return () => request.abort()
-  }, [showExamForm, courseScope, courseId, lookupDuration])
+  }, [demoMode, showExamForm, courseScope, courseId, lookupDuration])
 
   useEffect(() => {
-    if (!subjectCollegeId || !academicYearId || !courseId || !branchId || !semesterId) return
+    if (demoMode || !subjectCollegeId || !academicYearId || !courseId || !branchId || !semesterId) return
     const request = new AbortController()
     setSectionLookup(null)
     call('exams/lookups', { query: { collegeId: subjectCollegeId, academicYearId, courseId, branchId, semesterId, includeSubjects: false }, signal: request.signal })
@@ -582,7 +685,7 @@ export default function UnifiedExamManagement({
   }, [sectionScope, subjectCollegeId, academicYearId, courseId, branchId, semesterId])
 
   useEffect(() => {
-    if (!subjectEditorOpen || !canLoadSubjects) return
+    if (demoMode || !subjectEditorOpen || !canLoadSubjects) return
     const request = new AbortController()
     call('exams/lookups', {
       query: { collegeId: subjectCollegeId, academicYearId, courseId, branchId, semesterId },
@@ -632,7 +735,7 @@ export default function UnifiedExamManagement({
     if (!canCreate && !preview) return
     setEditingExam(null)
     setRemovedScheduleIds([])
-    setDraft(initialDraft(academic))
+    setDraft(initialDraft(academic, demoMode))
     setSubjects([])
     setEditingSubject(null)
     setFieldErrors({})
@@ -648,7 +751,7 @@ export default function UnifiedExamManagement({
     setEditingExam(exam)
     setRemovedScheduleIds([])
     setDraft({
-      ...initialDraft(academic),
+      ...initialDraft(academic, demoMode),
       examName: exam.examName || '',
       examCode: exam.examCode || '',
       academicYearId: String(exam.academicYearId ?? ''),
@@ -771,7 +874,7 @@ export default function UnifiedExamManagement({
     required.forEach(([key, message]) => { if (!String(draft[key] ?? '').trim()) nextErrors[key] = message })
     if (draft.examTypeId === '__others__' && !String(draft.customExamTypeName || '').trim()) nextErrors.customExamTypeName = 'Enter the custom examination type.'
     const hasOption = (options, value, keys) => options.some(option => keys.some(key => String(option[key]) === String(value)))
-    if (draft.academicYearId && (editingExam ? !hasOption(lookups.academicYears, draft.academicYearId, ['id', 'academicYearId']) : draft.academicYearId !== currentExamYear(academic)?.id)) nextErrors.academicYearId = 'Select the current academic year for this college.'
+    if (!demoMode && draft.academicYearId && (editingExam ? !hasOption(lookups.academicYears, draft.academicYearId, ['id', 'academicYearId']) : draft.academicYearId !== currentExamYear(academic)?.id)) nextErrors.academicYearId = 'Select the current academic year for this college.'
     if (draft.courseId && !hasOption(lookups.courses, draft.courseId, ['id', 'courseId'])) nextErrors.courseId = 'Choose a course from the list.'
     if (draft.branchId && !hasOption(filteredBranches, draft.branchId, ['id', 'branchId'])) nextErrors.branchId = 'Choose a department that belongs to the selected course.'
     if (draft.semesterId && !hasOption(filteredSemesters, draft.semesterId, ['id', 'semesterId'])) nextErrors.semesterId = 'Choose a semester that belongs to the selected course and department.'
@@ -808,9 +911,29 @@ export default function UnifiedExamManagement({
     let savedExamId
     try {
       if (!draft.examName.trim() || !draft.examCode.trim()) throw new Error('Enter an examination name and code.')
-      if (!editingExam && (!currentExamYear(academic) || draft.academicYearId !== currentExamYear(academic).id)) throw new Error('Configure the current academic year for this college before saving.')
+      if (!demoMode && !editingExam && (!currentExamYear(academic) || draft.academicYearId !== currentExamYear(academic).id)) throw new Error('Configure the current academic year for this college before saving.')
       if (!draft.startDate || !draft.endDate || draft.endDate < draft.startDate) throw new Error('Enter a valid examination date range.')
       if (status && !subjects.length) throw new Error('Add at least one subject and timetable entry before creating the examination.')
+      if (demoMode) {
+        const examId = editingExam?.examId || `demo-exam-${Date.now()}`
+        const exam = {
+          ...(editingExam || {}), examId, examName: draft.examName.trim(), examCode: draft.examCode.trim(),
+          academicYearId: draft.academicYearId || '2026', courseId: draft.courseId, branchId: draft.branchId,
+          semesterId: draft.semesterId, sectionId: draft.sectionId, examTypeId: draft.examTypeId,
+          startDate: draft.startDate, endDate: draft.endDate, description: draft.description.trim(),
+          status: status ? 'Scheduled' : 'Draft', statusName: status ? 'Scheduled' : 'Draft',
+        }
+        const nextSchedules = subjects.map((subject, index) => ({
+          ...subject, scheduleId: subject.scheduleId || `${examId}-schedule-${index + 1}`, examId,
+          examName: exam.examName, examDate: subject.examDate, scheduledDate: subject.examDate,
+          status: status ? 'Scheduled' : 'Draft', sectionId: draft.sectionId,
+        }))
+        setExams(current => editingExam ? current.map(item => String(item.examId) === String(examId) ? exam : item) : [exam, ...current])
+        setSchedules(current => [...current.filter(item => String(item.examId ?? item.examinationId) !== String(examId)), ...nextSchedules])
+        setConfirmCreate(false); setShowExamForm(false); setEditingExam(null); setSubjects([]); setRemovedScheduleIds([]); setFieldErrors({})
+        setNotice(status ? 'Demonstration examination created locally.' : 'Demonstration examination saved as a local draft.')
+        return
+      }
       const typeChoice = String(draft.examTypeId || '')
       if (typeChoice === '__others__' && !String(draft.customExamTypeName || '').trim()) throw new Error('Enter a custom examination type.')
       const typeName = typeChoice === '__others__' ? draft.customExamTypeName : typeChoice.startsWith('__predefined__:') ? typeChoice.slice('__predefined__:'.length) : null
@@ -837,7 +960,7 @@ export default function UnifiedExamManagement({
         setConfirmCreate(false)
         showSuccess(isEditing ? 'Examination updated successfully' : 'Examination created successfully')
       } else setNotice('Examination saved as draft.')
-      setDraft(initialDraft(academic)); setSubjects([]); setEditingExam(null); setRemovedScheduleIds([]); setShowExamForm(false); await reload()
+      setDraft(initialDraft(academic, demoMode)); setSubjects([]); setEditingExam(null); setRemovedScheduleIds([]); setShowExamForm(false); await reload()
       setFieldErrors({})
     } catch (requestError) {
       const message = savedExamId ? `The examination was saved, but a subject schedule could not be saved: ${requestError.message}` : requestError.message || 'Unable to save the examination.'
@@ -845,16 +968,16 @@ export default function UnifiedExamManagement({
       else setError(message)
     } finally { savingRef.current = false; setSaving(false) }
   }
-  function resetForm() { setDraft(initialDraft(academic)); setSubjects([]); setEditingSubject(null); setError(''); setConfirmError(''); setFieldErrors({}) }
+  function resetForm() { setDraft(initialDraft(academic, demoMode)); setSubjects([]); setEditingSubject(null); setError(''); setConfirmError(''); setFieldErrors({}) }
 
   const summaryBranch = lookups.branches.find(row => String(row.id ?? row.branchId) === String(draft.branchId))
   const summarySemester = lookups.semesters.find(row => String(row.id ?? row.semesterId) === String(draft.semesterId))
   const summaryAcademicYear = lookups.academicYears.find(row => String(row.id ?? row.academicYearId) === String(draft.academicYearId))
   const summaryExamType = examTypeOptions.find(option => option.value === draft.examTypeId)?.label
   function openDeleteExam(exam) {
-    if (!canDelete || !academic.selectedCollegeId || deletionLock.current) return
+    if (!canDelete || (!academic.selectedCollegeId && !demoMode) || deletionLock.current) return
     setDeletionError('')
-    setExamToDelete({ exam, collegeId: academic.selectedCollegeId })
+    setExamToDelete({ exam, collegeId: academic.selectedCollegeId || 'demo' })
   }
 
   function closeDeleteExam() {
@@ -863,10 +986,11 @@ export default function UnifiedExamManagement({
     setDeletionError('')
   }
 
-  async function deleteExam() {
+  async function deleteExam(examToOpen) {
+    if (examToOpen) { openDeleteExam(examToOpen); return }
     if (!canDelete || !examToDelete || deletionLock.current) return
     const { exam, collegeId } = examToDelete
-    if (String(collegeId) !== String(academic.selectedCollegeId)) {
+    if (!demoMode && String(collegeId) !== String(academic.selectedCollegeId)) {
       setDeletionError('The selected college changed. Close this dialog and select the examination again.')
       return
     }
@@ -875,6 +999,14 @@ export default function UnifiedExamManagement({
     setDeletionError('')
     setNotice('')
     try {
+      if (demoMode) {
+        setExams(current => current.filter(item => String(item.examId) !== String(exam.examId)))
+        setSchedules(current => current.filter(item => String(item.examId ?? item.examinationId) !== String(exam.examId)))
+        setAllocations(current => current.filter(item => String(item.examId) !== String(exam.examId)))
+        setNotice(`${exam.examName} was removed from local demonstration data.`)
+        setExamToDelete(null)
+        return
+      }
       const examId = requireId(exam.examId, 'examination')
       await call(`exams/${examId}`, { method: 'DELETE', query: { collegeId } })
       setNotice(`${exam.examName} was deleted.`)
@@ -900,9 +1032,9 @@ export default function UnifiedExamManagement({
       if (!schedule) throw new Error('Select a scheduled subject.')
       if (schedulesDataUnavailable) throw new Error('Subject timetable data is unavailable. Retry the examination records before allocating a room.')
       if (allocationDataUnavailable) throw new Error('Existing room allocations could not be loaded, so room and invigilator conflicts cannot be checked.')
-      if (!hasRosterSection) throw new Error('This subject has no linked section; student seating validation is unavailable.')
-      if (activeRoster.state !== 'ready') throw new Error(activeRoster.error || 'Wait for the assigned student roster to load before allocating seats.')
-      if (!activeRoster.rows.length) throw new Error('No students are assigned to this section; a seating allocation cannot be created.')
+      if (!demoMode && !hasRosterSection) throw new Error('This subject has no linked section; student seating validation is unavailable.')
+      if (!demoMode && activeRoster.state !== 'ready') throw new Error(activeRoster.error || 'Wait for the assigned student roster to load before allocating seats.')
+      if (!demoMode && !activeRoster.rows.length) throw new Error('No students are assigned to this section; a seating allocation cannot be created.')
       const room = roomAvailability.find(row => String(row.classroomId) === String(roomForm.classroomId))
       if (!room) throw new Error('Select a room.')
       if (!room.isAvailable) throw new Error('This room is no longer available for the selected date and time. Refresh the room list and choose another room.')
@@ -910,8 +1042,28 @@ export default function UnifiedExamManagement({
       const studentCount = Number(roomForm.students)
       if (!Number.isInteger(studentCount) || studentCount < 1) throw new Error('Enter a whole number of students for this room.')
       if (studentCount > room.capacity) throw new Error('The selected room capacity is insufficient.')
-      if (allocatedStudentCount === null) throw new Error('Existing allocation student counts are unavailable, so the remaining section capacity cannot be validated.')
-      if (studentCount + allocatedStudentCount > activeRoster.rows.length) throw new Error('This allocation exceeds the number of students assigned to the selected section.')
+      if (demoMode) {
+        const next = {
+          examHallAllocationId: editingAllocation?.examHallAllocationId || `demo-allocation-${Date.now()}`,
+          examScheduleId: roomForm.scheduleId, scheduleId: roomForm.scheduleId, examId: roomExam.examId,
+          classroomId: room.classroomId, roomName: room.roomName, classroomName: room.roomName,
+          buildingName: room.buildingBlock, roomNumber: room.roomNumber, classroomCapacity: room.capacity,
+          allocatedStudents: studentCount, invigilatorFacultyId: roomForm.invigilatorFacultyId || null,
+          invigilatorName: faculty.find(person => String(person.facultyId ?? person.id) === String(roomForm.invigilatorFacultyId))?.fullName || '',
+          status: 'Active', examDate: schedule.examDate, startTime: schedule.startTime, endTime: schedule.endTime,
+          subjectName: schedule.subjectName,
+        }
+        const updated = editingAllocation
+          ? allocations.map(item => String(item.examHallAllocationId) === String(editingAllocation.examHallAllocationId) ? next : item)
+          : [...allocations, next]
+        setAllocations(updated)
+        setRoomAllocationList({ examId: roomExam.examId, revision: allocationRevision, rows: updated.filter(item => String(item.examId) === String(roomExam.examId)) })
+        setEditingAllocation(null); setRoomForm(value => ({ ...value, classroomId: '', students: '', invigilatorFacultyId: '' }))
+        setRoomNotice(editingAllocation ? 'Demonstration room allocation updated locally.' : 'Demonstration room allocated locally.')
+        return
+      }
+      if (!demoMode && allocatedStudentCount === null) throw new Error('Existing allocation student counts are unavailable, so the remaining section capacity cannot be validated.')
+      if (!demoMode && studentCount + allocatedStudentCount > activeRoster.rows.length) throw new Error('This allocation exceeds the number of students assigned to the selected section.')
       if (roomAllocations.some(row => activeAllocation(row)
         && String(row.examScheduleId ?? row.scheduleId) === String(roomForm.scheduleId)
         && String(row.classroomId ?? row.roomId) === String(roomForm.classroomId)
@@ -939,28 +1091,50 @@ export default function UnifiedExamManagement({
 
   async function removeAllocation(allocation) {
     if (!canEdit) return
-    if (!window.confirm('Remove this room allocation?')) return
-    try { await call(`exam-schedules/hall-allocations/${allocation.examHallAllocationId}`, { method: 'DELETE' }); setRoomError(''); setRoomNotice('Room allocation removed.'); setNotice('Room allocation removed.'); await Promise.all([reload(), loadExamAllocations(roomExam.examId)]) }
+    if (allocation) { setRemovingAllocation(allocation); setRoomError(''); return }
+    if (!removingAllocation) return
+    setRoomSaving(true)
+    try {
+      if (demoMode) {
+        const remaining = allocations.filter(item => String(item.examHallAllocationId) !== String(removingAllocation.examHallAllocationId))
+        setAllocations(remaining)
+        setRoomAllocationList({ examId: roomExam.examId, revision: allocationRevision, rows: remaining.filter(item => String(item.examId) === String(roomExam.examId)) })
+        setRemovingAllocation(null); setRoomNotice('Demonstration room allocation removed locally.'); setNotice('Room allocation removed locally.')
+        return
+      }
+      await call(`exam-schedules/hall-allocations/${removingAllocation.examHallAllocationId}`, { method: 'DELETE' }); setRemovingAllocation(null); setRoomError(''); setRoomNotice('Room allocation removed.'); setNotice('Room allocation removed.'); await Promise.all([reload(), loadExamAllocations(roomExam.examId)])
+    }
     catch (requestError) { setRoomError(requestError.message || 'Unable to remove this room allocation.') }
+    finally { setRoomSaving(false) }
   }
 
   function editAllocation(allocation) {
     if (!canEdit) return
     setEditingAllocation(allocation)
+    const classroom = lookups.classrooms.find(item => String(item.classroomId ?? item.id) === String(allocation.classroomId ?? allocation.roomId))
     const savedInvigilatorName = allocation.invigilatorName || allocation.facultyName || allocation.invigilator?.fullName || allocation.invigilator?.name || (typeof allocation.invigilator === 'string' ? allocation.invigilator : '')
     const facultyId = person => person.facultyId ?? person.faculty_id ?? person.id ?? person.userId ?? person.user_id
     const facultyName = person => person.fullName || person.facultyName || person.faculty_name || person.name || `${person.firstName || ''} ${person.lastName || ''}`.trim()
     const matchingFaculty = savedInvigilatorName ? faculty.find(person => facultyName(person).trim().toLowerCase() === String(savedInvigilatorName).trim().toLowerCase()) : null
     const invigilatorId = allocation.invigilatorFacultyId ?? allocation.invigilatorId ?? allocation.facultyId ?? allocation.invigilatorFaculty?.facultyId ?? allocation.invigilatorFaculty?.id ?? (typeof allocation.invigilator === 'object' ? facultyId(allocation.invigilator) : allocation.invigilator) ?? facultyId(matchingFaculty || {})
-    setRoomForm({ scheduleId: String(allocation.examScheduleId), buildingId: String(classroom?.buildingBlock ?? classroom?.building ?? '').trim(), classroomId: String(allocation.classroomId), students: String(allocation.allocatedStudents ?? ''), invigilatorFacultyId: invigilatorId != null && invigilatorId !== '' ? String(invigilatorId) : '' })
+    setRoomForm({ scheduleId: String(allocation.examScheduleId ?? allocation.scheduleId), buildingId: String(allocation.buildingName ?? classroom?.buildingBlock ?? classroom?.building ?? '').trim(), classroomId: String(allocation.classroomId ?? allocation.roomId), students: String(allocation.allocatedStudents ?? ''), invigilatorFacultyId: invigilatorId != null && invigilatorId !== '' ? String(invigilatorId) : '' })
     setRoomError(''); setRoomNotice('')
   }
 
+  function closeRoomAllocation() {
+    if (roomSaving) return
+    setRoomExam(null)
+    setEditingAllocation(null)
+    setRemovingAllocation(null)
+    setRoomError('')
+    setRoomNotice('')
+  }
+
   const pageContent = <main className="uem-page">
-    <PageHeader title={pageTitle} subtitle={pageSubtitle} compactSummary={<CompactSummary label="Examination summary" items={examinationSummary} />} />
-    {preview && <p className="uem-preview-notice" role="status">Development preview only. Examination records and save results are not simulated; live API access is required.</p>}
+    {hidePageHeader ? <div className="uem-embedded-summary"><CompactSummary label="Examination summary" items={examinationSummary} /></div> : <PageHeader title={pageTitle} subtitle={pageSubtitle} compactSummary={<CompactSummary label="Examination summary" items={examinationSummary} />} />}
+    {preview && <p className="uem-preview-notice" role="status">Local demonstration workspace. Create, edit, delete, and hall allocation actions update this browser session only.</p>}
     {error && <p className="uem-alert" role="alert">{error}</p>}{notice && <p className="uem-success" role="status">{notice}</p>}
-    <nav className="uem-workspace-tabs" role="tablist" aria-label="Examination operations">
+    {!hideWorkspaceTabs && <nav className="uem-workspace-tabs" role="tablist" aria-label="Examination operations">
       {[
         ['overview', 'Overview'],
         ['examinations', 'Examinations'],
@@ -977,8 +1151,8 @@ export default function UnifiedExamManagement({
         className={workspaceTab === id ? 'is-active' : ''}
         onClick={() => setWorkspaceTab(id)}
       >{label}</button>)}
-    </nav>
-      {workspaceTab === 'overview' && <section className="uem-overview" id="uem-panel-overview" role="tabpanel" aria-labelledby="uem-tab-overview">
+    </nav>}
+      {workspaceTab === 'overview' && <section className="uem-overview" id="uem-panel-overview" role="tabpanel" aria-labelledby={!hideWorkspaceTabs ? 'uem-tab-overview' : undefined} aria-label={hideWorkspaceTabs ? 'Examination overview' : undefined}>
         {loadError || relatedLoadErrors.length > 0 ? <div className="uem-load-error" role="alert">
           <FiAlertCircle className="uem-load-error__icon" aria-hidden="true" />
           <div className="uem-load-error__copy"><strong>Examination overview unavailable</strong><p>Live examination information could not be loaded. No summary values or operations have been inferred.</p></div>
@@ -989,10 +1163,10 @@ export default function UnifiedExamManagement({
           </div>
           <div className="uem-overview-grid">
             <section className="uem-overview-card">
-              <header><div><h2>Upcoming examinations</h2><p>Saved examination cycles that have not started.</p></div><button type="button" className="uem-secondary" onClick={() => setWorkspaceTab('examinations')}>View examinations</button></header>
+              <header><div><h2>Upcoming examinations</h2><p>Saved examination cycles that have not started.</p></div>{!hideWorkspaceTabs && <button type="button" className="uem-secondary" onClick={() => setWorkspaceTab('examinations')}>View examinations</button>}</header>
               {loading ? <p className="uem-overview-empty" role="status">Loading examinations…</p> : exams.filter(exam => isActiveExam(exam) && dateOnly(exam.startDate) > today).length ? <div className="uem-overview-records">{exams.filter(exam => isActiveExam(exam) && dateOnly(exam.startDate) > today).sort((a,b) => String(dateOnly(a.startDate)).localeCompare(String(dateOnly(b.startDate)))).slice(0,5).map(exam => <button type="button" key={exam.examId} onClick={() => setViewingExam(exam)}><div><strong>{exam.examName}</strong><span>{exam.examCode || 'No exam code'}</span></div><time>{formatWorkspaceDate(dateOnly(exam.startDate))}</time></button>)}</div> : <p className="uem-overview-empty">No upcoming examinations are available from the live records.</p>}
             </section>
-            <section className="uem-overview-card">
+            {!hideWorkspaceTabs && <section className="uem-overview-card">
               <header><div><h2>Quick actions</h2><p>Navigate to supported examination operations.</p></div></header>
               <div className="uem-overview-actions">
                 <button type="button" onClick={() => { setWorkspaceTab('examinations'); openNewExam() }} disabled={!canCreate && !preview}><FiPlus aria-hidden="true" /><span><strong>Create examination</strong><small>Open the examination management form</small></span></button>
@@ -1000,11 +1174,11 @@ export default function UnifiedExamManagement({
                 <button type="button" onClick={() => setWorkspaceTab('halls')}><FiMapPin aria-hidden="true" /><span><strong>Hall allocations</strong><small>Review venue assignments</small></span></button>
                 <button type="button" onClick={() => setWorkspaceTab('seating')}><FiUsers aria-hidden="true" /><span><strong>Seating validation</strong><small>Check returned roster and capacity</small></span></button>
               </div>
-            </section>
+            </section>}
           </div>
         </>}
       </section>}
-      {workspaceTab === 'schedule' && <section className="uem-operations-panel" id="uem-panel-schedule" role="tabpanel" aria-labelledby="uem-tab-schedule">
+      {workspaceTab === 'schedule' && <section className="uem-operations-panel" id="uem-panel-schedule" role="tabpanel" aria-labelledby={!hideWorkspaceTabs ? 'uem-tab-schedule' : undefined} aria-label={hideWorkspaceTabs ? 'Schedule board' : undefined}>
         <header className="uem-operations-heading">
           <div><h2>Schedule &amp; calendar</h2><p>Browse saved subject sessions for the selected examination period.</p></div>
           <div className="uem-operations-date-nav">
@@ -1061,7 +1235,7 @@ export default function UnifiedExamManagement({
               })}</tbody>
             </table></div>}
       </section>}
-      {workspaceTab === 'halls' && <section className="uem-operations-panel" id="uem-panel-halls" role="tabpanel" aria-labelledby="uem-tab-halls">
+      {workspaceTab === 'halls' && <section className="uem-operations-panel" id="uem-panel-halls" role="tabpanel" aria-labelledby={!hideWorkspaceTabs ? 'uem-tab-halls' : undefined} aria-label={hideWorkspaceTabs ? 'Hall management' : undefined}>
         <header className="uem-operations-heading">
           <div><h2>Hall allocations</h2><p>Review saved hall allocations and open an examination to manage them.</p></div>
           <label className="uem-search"><FiSearch aria-hidden="true" /><input aria-label="Search hall allocations" placeholder="Search exam, subject, hall or invigilator" value={hallSearch} onChange={event => setHallSearch(event.target.value)} /></label>
@@ -1081,7 +1255,7 @@ export default function UnifiedExamManagement({
                 const students = hasStudentCount ? Number(rawStudents) : null
                 const allocationStatus = !hasCapacity ? 'Capacity unavailable' : !hasStudentCount ? 'Count unavailable' : students > capacity ? 'Over capacity' : 'Within capacity'
                 return <tr key={roomAllocationRecordId(row) ?? `${row.examScheduleId}:${row.classroomId}`}>
-                  <td>{row.exam?.examName || 'Examination details unavailable'}</td><td>{row.schedule?.subjectName || '—'}</td><td>{formatWorkspaceDate(row.examDate)}</td><td>{row.startTime || '—'}–{row.endTime || '—'}</td><td>{row.roomName || '—'}</td><td>{hasCapacity ? capacity : 'Unavailable'}</td>                  <td>{students ?? 'Unavailable'}</td><td>{row.invigilatorName || '—'}</td>
+                  <td>{row.exam?.examName || 'Examination details unavailable'}</td><td>{row.schedule?.subjectName || '—'}</td><td>{formatWorkspaceDate(row.examDate)}</td><td>{row.startTime || '—'}–{row.endTime || '—'}</td><td>{row.roomName || '—'}</td><td>{hasCapacity ? capacity : 'Unavailable'}</td><td>{students ?? 'Unavailable'}</td><td>{row.invigilatorName || '—'}</td>
                   <td><span className={`uem-status ${allocationStatus === 'Over capacity' ? 'uem-status--draft' : ''}`}>{allocationStatus}</span>
                     <button type="button" className="uem-secondary" disabled={!canEdit || !row.exam} onClick={() => {
                       setRoomExam(row.exam)
@@ -1092,7 +1266,7 @@ export default function UnifiedExamManagement({
               })}</tbody>
             </table></div>}
       </section>}
-      {workspaceTab === 'seating' && <section className="uem-operations-panel" id="uem-panel-seating" role="tabpanel" aria-labelledby="uem-tab-seating">
+      {workspaceTab === 'seating' && <section className="uem-operations-panel" id="uem-panel-seating" role="tabpanel" aria-labelledby={!hideWorkspaceTabs ? 'uem-tab-seating' : undefined} aria-label={hideWorkspaceTabs ? 'Seating plans' : undefined}>
         <header className="uem-operations-heading"><div><h2>Student seating validation</h2><p>Validate seat counts against the actual section roster and returned hall capacity.</p></div></header>
         <div className="uem-seating-controls">
           <label>Scheduled subject<select aria-label="Select subject for seating validation" value={seatingScheduleId} onChange={event => setSeatingScheduleId(event.target.value)} disabled={loading || !scheduleRecords.length}>
@@ -1144,7 +1318,7 @@ export default function UnifiedExamManagement({
         <div className="uem-grid">
           <label className="uem-field"><span>Examination Name <b>*</b></span><input required aria-invalid={Boolean(fieldErrors.examName)} aria-describedby={fieldErrors.examName ? 'uem-error-examName' : undefined} value={draft.examName} onChange={e => setDetail('examName', e.target.value)} placeholder="Enter examination name" />{fieldErrors.examName && <small id="uem-error-examName" className="uem-field-error" role="alert">{fieldErrors.examName}</small>}</label>
           <label className="uem-field"><span>Examination Code <b>*</b></span><input required aria-invalid={Boolean(fieldErrors.examCode)} aria-describedby={fieldErrors.examCode ? 'uem-error-examCode' : undefined} value={draft.examCode} onChange={e => setDetail('examCode', e.target.value)} placeholder="Auto-generated code" />{fieldErrors.examCode && <small id="uem-error-examCode" className="uem-field-error" role="alert">{fieldErrors.examCode}</small>}</label>
-          <label className="uem-field"><span>Academic Year <b>*</b></span><select required aria-invalid={Boolean(fieldErrors.academicYearId)} aria-describedby={fieldErrors.academicYearId ? 'uem-error-academicYearId' : undefined} value={draft.academicYearId} onChange={e => setDetail('academicYearId', e.target.value)}>{!draft.academicYearId && <option value="">{academic.loading ? 'Loading academic year…' : 'No current academic year configured'}</option>}{(editingExam ? lookups.academicYears.filter(row => String(row.id) === String(draft.academicYearId)) : [currentExamYear(academic)].filter(Boolean)).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>{fieldErrors.academicYearId && <small id="uem-error-academicYearId" className="uem-field-error" role="alert">{fieldErrors.academicYearId}</small>}</label>
+          <label className="uem-field"><span>Academic Year <b>*</b></span><select required aria-invalid={Boolean(fieldErrors.academicYearId)} aria-describedby={fieldErrors.academicYearId ? 'uem-error-academicYearId' : undefined} value={draft.academicYearId} onChange={e => setDetail('academicYearId', e.target.value)}>{!draft.academicYearId && <option value="">{academic.loading ? 'Loading academic year…' : 'Select academic year'}</option>}{(editingExam ? lookups.academicYears.filter(row => String(row.id) === String(draft.academicYearId)) : [currentExamYear(academic) || (demoMode ? lookups.academicYears.find(row => String(row.id) === '2026') : null)].filter(Boolean)).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>{fieldErrors.academicYearId && <small id="uem-error-academicYearId" className="uem-field-error" role="alert">{fieldErrors.academicYearId}</small>}</label>
           <label className="uem-field"><span>Examination Type <b>*</b></span><select required aria-invalid={Boolean(fieldErrors.examTypeId)} aria-describedby={fieldErrors.examTypeId ? 'uem-error-examTypeId' : undefined} value={draft.examTypeId} onChange={e => setDetail('examTypeId', e.target.value)}><option value="">Select examination type</option>{examTypeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>{fieldErrors.examTypeId && <small id="uem-error-examTypeId" className="uem-field-error" role="alert">{fieldErrors.examTypeId}</small>}</label>
           {draft.examTypeId === '__others__' && <label className="uem-field"><span>Custom Examination Type <b>*</b></span><input required aria-invalid={Boolean(fieldErrors.customExamTypeName)} aria-describedby={fieldErrors.customExamTypeName ? 'uem-error-customExamTypeName' : undefined} placeholder="Enter new examination type" value={draft.customExamTypeName || ''} onChange={e => setDetail('customExamTypeName', e.target.value)} />{fieldErrors.customExamTypeName && <small id="uem-error-customExamTypeName" className="uem-field-error" role="alert">{fieldErrors.customExamTypeName}</small>}</label>}
         </div>
@@ -1194,7 +1368,8 @@ export default function UnifiedExamManagement({
         </dl>
       </form>
     </ViewDialog>}
-    {workspaceTab === 'examinations' && <section className="uem-directory-card uem-list" id="uem-panel-examinations" role="tabpanel" aria-labelledby="uem-tab-examinations">
+    {workspaceTab === 'examinations' && <section className="uem-directory-card uem-list" id="uem-panel-examinations" role="tabpanel" aria-labelledby={!hideWorkspaceTabs ? 'uem-tab-examinations' : undefined} aria-label={hideWorkspaceTabs ? 'Examinations' : undefined}>
+      {demoMode && <p className="uem-demo-note" role="status">{DEMO_DATA_NOTE}</p>}
       <header className="uem-directory-header"><div><h2>All Examinations</h2><p>{loadError ? 'Records unavailable' : loading ? 'Loading examination records…' : `${filteredExams.length} records`}</p></div><div className="uem-directory-actions"><ExportMenu rows={filteredExams} columns={examExportColumns} title="Examinations" filename="examinations" loading={loading || Boolean(loadError)} /><button type="button" className="uem-primary uem-header-create" onClick={openNewExam} disabled={!canCreate && !preview}><FiPlus aria-hidden="true" />Create Examination</button></div></header>
       <FilterPanel className="uem-directory-filter-panel" active={appliedFilterCount > 0} activeCount={appliedFilterCount} hideClear search={<label className="uem-search"><FiSearch aria-hidden="true" /><input aria-label="Search examinations" placeholder="Search by name or examination code" value={query} onChange={e => setQuery(e.target.value)} /></label>} filters={<div className="uem-filter-fields">
         <label>Examination Type<select aria-label="Filter by exam type" value={filterDraft.examType} onChange={e => setFilterDraft(value => ({ ...value, examType: e.target.value }))}><option value="all">All examination types</option>{lookups.examTypes.map(type => <option key={type.examTypeId ?? type.id} value={type.examTypeId ?? type.id}>{type.name}</option>)}</select></label>
@@ -1249,13 +1424,13 @@ export default function UnifiedExamManagement({
           <label>Exam Date<input readOnly value={dateOnly(selectedRoomSchedule?.examDate)}/></label>
           <label>Start Time<input readOnly value={selectedRoomSchedule?.startTime || ''}/></label><label>End Time<input readOnly value={selectedRoomSchedule?.endTime || ''}/></label>
           <label>Building<select value={roomForm.buildingId} onChange={e => setRoomForm(value => ({ ...value, buildingId: e.target.value, classroomId: '' }))} disabled={!roomForm.scheduleId}><option value="">All buildings</option>{roomBuildings.map(building => <option key={building} value={building}>{building}</option>)}</select></label>
-          <label className="uem-room-field--room">Room / Hall<select required value={roomForm.classroomId} onChange={e => setRoomForm(value => ({ ...value, classroomId: e.target.value }))} disabled={!roomForm.scheduleId}><option value="">{!roomForm.scheduleId ? 'Choose a scheduled subject first' : availableRooms.length ? 'Choose an available room' : 'No rooms available for this time'}</option>{availableRooms.map(room => <option key={room.classroomId} value={room.classroomId}>{room.roomNumber ? `${room.roomNumber} · ` : ''}{room.roomName} · capacity {room.capacity ?? 'not set'}</option>)}</select><small>{roomForm.scheduleId ? `${availableRooms.length} available room(s) for this session${roomForm.buildingId ? ' in this building' : ''}.` : 'Select a subject to load available rooms.'}</small></label>
+          <label className="uem-room-field--room">Room / Hall<select ref={roomSelect} aria-label="Room / Hall" required value={roomForm.classroomId} onChange={e => setRoomForm(value => ({ ...value, classroomId: e.target.value }))} disabled={!roomForm.scheduleId}><option value="">{!roomForm.scheduleId ? 'Choose a scheduled subject first' : availableRooms.length ? 'Choose an available room' : 'No rooms available for this time'}</option>{availableRooms.map(room => <option key={room.classroomId} value={room.classroomId}>{room.roomNumber ? `${room.roomNumber} · ` : ''}{room.roomName} · capacity {room.capacity ?? 'not set'}</option>)}</select><small>{roomForm.scheduleId ? `${availableRooms.length} available room(s) for this session${roomForm.buildingId ? ' in this building' : ''}.` : 'Select a subject to load available rooms.'}</small></label>
           <label>Room Capacity<input readOnly value={roomAvailability.find(room => String(room.classroomId) === String(roomForm.classroomId))?.capacity ?? ''}/></label>
           <label>Number of Students<input required type="number" min="1" max={roomAvailability.find(room => String(room.classroomId) === String(roomForm.classroomId))?.capacity || undefined} value={roomForm.students} onChange={e => setRoomForm(value => ({ ...value, students: e.target.value }))}/></label>
           <label>Invigilator<select value={roomForm.invigilatorFacultyId} onChange={e => setRoomForm(value => ({ ...value, invigilatorFacultyId: e.target.value }))}><option value="">Select invigilator</option>{faculty.map(person => <option key={person.facultyId ?? person.id} value={person.facultyId ?? person.id}>{person.fullName || person.facultyName || person.name}{person.employeeId || person.facultyCode ? ` · ${person.employeeId || person.facultyCode}` : ''}</option>)}</select></label>
         </form>
         {selectedRoomSchedule && <div className="uem-room-status-list"><p>Allocated students for this subject: {allocatedStudentCount ?? 'unavailable'}. Room capacity and section roster counts are checked before submission.</p><p><strong>Occupied or unavailable:</strong> {occupiedRooms.length ? occupiedRooms.map(room => `${room.roomName} (${room.conflictExamName ? `${room.conflictExamName}, ${room.conflictStartTime}–${room.conflictEndTime}` : room.unavailableReason || room.roomStatus})`).join(' · ') : 'None for this session.'}</p></div>}
-        <section className="uem-allocation-list"><h3>Allocated Rooms</h3><div className="uem-table-wrap uem-room-table-wrap"><table><thead><tr><th>Subject</th><th>Exam Date</th><th>Time</th><th>Building</th><th>Room / Hall</th><th>Capacity</th><th>Students</th><th>Invigilator</th><th>Actions</th></tr></thead><tbody>{roomAllocations.map(allocation => <tr key={allocation.examHallAllocationId}><td data-label="Subject">{allocation.subjectName || allocation.subject?.subjectName || allocation.subject?.name || '—'}</td><td data-label="Exam Date">{dateOnly(allocation.examDate)}</td><td data-label="Time">{allocation.startTime}–{allocation.endTime}</td><td data-label="Building">{allocation.buildingName || allocation.buildingBlock || '—'}</td><td data-label="Room / Hall">{allocation.roomNumber ? `${allocation.roomNumber} · ` : ''}{allocation.classroomName || allocation.roomName || '—'}</td><td data-label="Capacity">{allocation.classroomCapacity ?? '—'}</td><td data-label="Students">{allocation.allocatedStudents ?? '—'}</td><td data-label="Invigilator">{allocation.invigilatorName || '—'}</td><td data-label="Actions"><div className="uem-row-actions"><button type="button" onClick={() => editAllocation(allocation)} disabled={!canEdit}>Edit</button><button type="button" onClick={() => removeAllocation(allocation)} disabled={!canEdit}>Remove</button></div></td></tr>)}{!roomAllocations.length && <tr><td colSpan="9" className="uem-empty">No rooms allocated for this examination yet.</td></tr>}</tbody></table></div></section>
+        <section className="uem-allocation-list"><h3>Allocated Rooms</h3><div className="uem-table-wrap uem-room-table-wrap"><table><thead><tr><th>Subject</th><th>Exam Date</th><th>Time</th><th>Building</th><th>Room / Hall</th><th>Capacity</th><th>Students</th><th>Invigilator</th><th>Actions</th></tr></thead><tbody>{roomAllocations.map(allocation => <tr key={allocation.examHallAllocationId}><td data-label="Subject">{allocation.subjectName || allocation.subject?.subjectName || allocation.subject?.name || '—'}</td><td data-label="Exam Date">{dateOnly(allocation.examDate)}</td><td data-label="Time">{allocation.startTime}–{allocation.endTime}</td><td data-label="Building">{allocation.buildingName || allocation.buildingBlock || '—'}</td><td data-label="Room / Hall">{allocation.roomNumber ? `${allocation.roomNumber} · ` : ''}{allocation.classroomName || allocation.roomName || '—'}</td><td data-label="Capacity">{allocation.classroomCapacity ?? '—'}</td><td data-label="Students">{allocation.allocatedStudents ?? '—'}</td><td data-label="Invigilator">{allocation.invigilatorName || '—'}</td><td data-label="Actions"><div className="uem-row-actions"><button type="button" aria-label={`Edit ${allocationRoomName(allocation)} allocation`} onClick={() => editAllocation(allocation)} disabled={!canEdit}>Edit</button><button type="button" aria-label={`Remove ${allocationRoomName(allocation)} allocation`} onClick={() => removeAllocation(allocation)} disabled={!canEdit}>Remove</button></div></td></tr>)}{!roomAllocations.length && <tr><td colSpan="9" className="uem-empty">No rooms allocated for this examination yet.</td></tr>}</tbody></table></div></section>
       </div>
     </ViewDialog>}
     {examToDelete && <ViewDialog title="Delete examination?" className="uem-delete-dialog uem-delete-exam-dialog" role="alertdialog"
@@ -1289,8 +1464,8 @@ export default function UnifiedExamManagement({
   return embedded ? pageContent : <DashboardLayout>{pageContent}</DashboardLayout>
 }
 
-function initialDraft(academic) {
-  const academicYearId = currentExamYear(academic)?.id || ''
+function initialDraft(academic, demoMode = false) {
+  const academicYearId = currentExamYear(academic)?.id || (demoMode ? '2026' : '')
   return {
     examName: '', examCode: `EX-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`,
     academicYearId: academicYearId ? String(academicYearId) : '', examTypeId: '', customExamTypeName: '', description: '',

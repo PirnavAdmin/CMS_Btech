@@ -2464,8 +2464,14 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .sidebar-section-items.is-expanded {
   max-height: 600px;
+  overflow: hidden;
   opacity: 1;
   visibility: visible;
+}
+
+#root .staff-portal-shell .sidebar-section-items--exam-workspaces.is-expanded {
+  max-height: none;
+  overflow: visible;
 }
 
 #root .staff-portal-shell .staff-exam-subgroup {
@@ -2514,8 +2520,20 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 }
 
 #root .staff-portal-shell .staff-exam-subgroup__items.is-expanded {
-  max-height: 500px;
+  max-height: none;
+  overflow: visible;
   opacity: 1;
+}
+
+#root .staff-portal-shell .staff-exam-subgroup__heading {
+  margin: 0;
+  padding: 8px 8px 4px 12px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .7px;
+  text-transform: uppercase;
 }
 
 #root .staff-portal-shell .staff-exam-subgroup__items .sidebar-link {
