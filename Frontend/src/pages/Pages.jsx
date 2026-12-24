@@ -31,6 +31,7 @@ import ThemeToggleImports_default from '../components/ThemeToggle'
 import { validateLogin as loginValidationImports_validateLogin } from '../auth/loginValidation'
 import { passwordRequirements as registrationValidationImports_passwordRequirements, validateRegistration as registrationValidationImports_validateRegistration } from '../auth/registrationValidation'
 import './Pages.css'
+import PublicLandingPage from './PublicLandingPage.jsx'
 
 // ActivateAccount screen and private helpers.
 const ActivateAccountScreen = (() => {
@@ -2124,7 +2125,7 @@ return { default: Users }
 export const ActivateAccount = ActivateAccountScreen.default
 export const Dashboard = DashboardScreen.default
 export const ForgotPassword = ForgotPasswordScreen.default
-export const LandingPage = LandingPageScreen.default
+export const LandingPage = PublicLandingPage
 export const Login = LoginScreen.default
 export const MySubjects = MySubjectsScreen.default
 export const Register = RegisterScreen.default
