@@ -194,9 +194,9 @@ export default function ResultsRegister({ collegeId, collegeLoading }) {
   const visible = filtered.slice(start, start + PAGE_SIZE)
   const activeCount = [query, filters.exam, filters.year, filters.status].filter(Boolean).length
   const summary = [
-    { label: activeCount ? 'Matching results' : 'Results', value: filtered.length },
-    { label: 'Passed', value: filtered.filter(record => ['passed', 'pass'].includes(statusKey(record.resultStatus))).length, tone: 'completed' },
-    { label: 'Failed', value: filtered.filter(record => ['failed', 'fail'].includes(statusKey(record.resultStatus))).length, tone: 'warning' },
+    { label: activeCount ? 'Matching results' : 'Results', value: filtered.length, active: !activeCount, onClick: () => { setFilters(emptyFilters); setPage(1) } },
+    { label: 'Passed', value: filtered.filter(record => ['passed', 'pass'].includes(statusKey(record.resultStatus))).length, tone: 'completed', active: ['passed', 'pass'].includes(statusKey(filters.status)), onClick: () => { const status = statusOptions.find(([id]) => ['passed', 'pass'].includes(statusKey(id)))?.[0] || 'Passed'; setFilters({ ...emptyFilters, status }); setPage(1) } },
+    { label: 'Failed', value: filtered.filter(record => ['failed', 'fail'].includes(statusKey(record.resultStatus))).length, tone: 'warning', active: ['failed', 'fail'].includes(statusKey(filters.status)), onClick: () => { const status = statusOptions.find(([id]) => ['failed', 'fail'].includes(statusKey(id)))?.[0] || 'Failed'; setFilters({ ...emptyFilters, status }); setPage(1) } },
   ]
 
   const changeFilter = (key, value) => {

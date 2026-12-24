@@ -97,7 +97,7 @@ export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts', iconEmoji: '\u{1F4E3}', group: 'Resources' },
 ]
 
-export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
+export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false }) {
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
   const authStorage = getAuthStorage()
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
@@ -193,7 +193,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
-  const rawSidebarSections = sidebarNavigation.reduce((sections, item) => {
+  const rawSidebarSections = flatNavigation
+    ? [{ title: '', items: sidebarNavigation }]
+    : sidebarNavigation.reduce((sections, item) => {
     const title = item.section || 'MY WORKSPACE'
     const current = sections[sections.length - 1]
     if (!current || current.title !== title) sections.push({ title, items: [item] })
@@ -232,7 +234,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   return (
     <StaffCollegeContext.Provider value={collegeInfo}>
     <StaffFinanceModeContext.Provider value={accountantSection}>
-    <div className={`dashboard-layout portal-shell staff-portal-shell ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`dashboard-layout portal-shell staff-portal-shell ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${flatNavigation ? 'staff-portal-flat-navigation' : ''} ${hideSidebarProfile ? 'staff-portal-hide-sidebar-profile' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
         type="button"
@@ -409,6 +411,10 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                 </section>
               )
             }
+            if (flatNavigation) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
+              const Icon = item.icon
+              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? item.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{item.label}</span></NavLink>
+            })}</div>
             return (
             <section
               className={`sidebar-section ${activeSectionTitle === section.title ? 'is-active' : ''}`}
@@ -464,7 +470,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             )
           })}
         </nav>
-        <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
+        {!hideSidebarProfile && <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
           {labAssistantWorkspace ? <div className="staff-sidebar-user__profile staff-sidebar-lab-card" title={collapsed ? `${sidebarName} · ${sidebarDesignation || 'Staff'}` : undefined}>
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
@@ -476,7 +482,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
           </div>}
-        </div>
+        </div>}
       </aside>
 
       {/* Main Content Area */}
@@ -552,7 +558,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                   </span>
                   <span className="faculty-account-identity">
                     <strong title={userName}>{userName}</strong>
-                    <small>{roleDisplayName || 'Non-Teaching Staff'}</small>
+                    <small>{roleLabelOverride || roleDisplayName || 'Non-Teaching Staff'}</small>
                   </span>
                   <FiChevronDown className="faculty-account-chevron" aria-hidden="true" />
                 </summary>

@@ -173,6 +173,10 @@ public sealed class ModulePermissionMiddleware
             dependency = "active-roles/user_roles+roles";
             var rawRoleCodes = await connection.QueryAsync<string>(new CommandDefinition(rolesSql, new { userId }, cancellationToken: context.RequestAborted));
             var roleCodes = rawRoleCodes.Select(CanonicalRoleCode.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (StaffWorkspace.Applies(roleCodes) && module == "inventory_management" &&
+                context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()
+                    ?.ControllerTypeInfo.AsType() == typeof(BTech.Controllers.V1.InventoryFinanceController))
+                module = "fees";
             context.Items[ActiveRolesItem] = roleCodes;
             context.Items[SuperAdminItem] = roleCodes.Contains("SUPER_ADMIN");
             if (roleCodes.Contains("SUPER_ADMIN"))

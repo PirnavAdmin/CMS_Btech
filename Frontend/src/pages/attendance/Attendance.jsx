@@ -929,6 +929,7 @@ function Attendance() {
   const reviewBranch = takeBranches.find(row => String(row.id ?? row.branchId) === String(takeScope.branchId))
   const reviewSemester = takeSemesters.find(row => String(row.id ?? row.semesterId) === String(takeScope.semesterId))
   const reviewSection = takeSections.find(row => String(row.id ?? row.sectionId) === String(takeScope.sectionId))
+  const openAttendanceSummary = () => requestDiscard('tab', () => { resetMarks(); setCurrentPage(1); setActiveTab('reports') })
 
   return (
     <DashboardLayout>
@@ -938,9 +939,9 @@ function Attendance() {
           title="Student Attendance"
           subtitle="Manage student attendance registers, daily marking, and shortage monitoring."
           compactSummary={activeTab === 'register' ? [
-            { label: 'Recorded Sessions', value: summaryMetrics.totalSessions },
-            { label: 'Avg Attendance', value: summaryMetrics.avgPercentage ?? '—', tone: summaryMetrics.avgPercentage == null ? 'archived' : 'active' },
-            { label: 'Present Entries', value: summaryMetrics.totalPresent },
+            { label: 'Recorded Sessions', value: summaryMetrics.totalSessions, onClick: openAttendanceSummary },
+            { label: 'Avg Attendance', value: summaryMetrics.avgPercentage ?? '—', tone: summaryMetrics.avgPercentage == null ? 'archived' : 'active', onClick: openAttendanceSummary },
+            { label: 'Present Entries', value: summaryMetrics.totalPresent, onClick: openAttendanceSummary },
           ] : undefined}
         />
 

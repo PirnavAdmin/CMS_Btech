@@ -51,7 +51,10 @@ const nameOf = (x) => {
   }
   return cand || 'Unnamed Student'
 }
-const statusOf = (x) => String(x?.eligibilityStatus ?? x?.status ?? 'Pending').toLowerCase()
+const statusOf = (x) => {
+  const raw = String(x?.eligibilityStatus ?? x?.status ?? 'Pending').toLowerCase()
+  return raw === 'not_eligible' ? 'ineligible' : raw
+}
 
 function ConfirmModal({ rows, busy, onCancel, onConfirm, isDegreeReview, scope }) {
   const hasNonEligibleStudents = rows.some((row) => statusOf(row) !== 'eligible')
@@ -82,11 +85,14 @@ function ReviewDrawer({ student, onClose, onStatus, canEdit }) {
 
   const regNo = student?.registrationNumber || student?.application?.registrationNumber || student?.application?.number || ''
   const rollNo = student?.rollNumber || student?.academic?.rollNumber || ''
-  const semText = student?.currentSemester || (student?.academic?.semester ? `Semester ${student.academic.semester}` : '')
+  const rawSem = student?.currentSemester || student?.academic?.semester || ''
+  const semText = rawSem ? (/^semester\s+/i.test(String(rawSem)) ? String(rawSem) : `Semester ${rawSem}`) : ''
+  const rawSec = student?.section || student?.academic?.section || ''
+  const secText = rawSec ? (/^section\s+/i.test(String(rawSec)) ? String(rawSec) : `Section ${rawSec}`) : null
   const courseBranchText = [
     student?.course || student?.academic?.course,
     student?.branch || student?.academic?.branch,
-    student?.section || student?.academic?.section ? `Section ${student?.section || student?.academic?.section}` : null,
+    secText,
     semText,
   ]
     .filter(Boolean)
@@ -379,6 +385,7 @@ export default function StudentPromotion() {
   // 5-Row Pagination for Directory and History
   const [dirPage, setDirPage] = useState(1)
   const [histPage, setHistPage] = useState(1)
+  const [historyKpiFilter, setHistoryKpiFilter] = useState('')
   const pageSize = 5
 
   const availableBranches = useMemo(() => {
@@ -441,7 +448,7 @@ export default function StudentPromotion() {
   const finalSemesterNumber = Number(activeCourses.find(course => String(course.id) === String(courseId))?.totalSemesters) || 0
   const isFinalSemester = Boolean(finalSemesterNumber && Number(selectedSemesterNumber) === finalSemesterNumber)
   const isDegreeReview = isFinalSemester
-  const canExecutePromotion = Boolean((sourceSemester || selectedSemesterNumber) && (isFinalSemester || nextSemesterId || students.some(s => s.isDemo)))
+  const canExecutePromotion = Boolean((sourceSemester || selectedSemesterNumber) && (isFinalSemester || (nextSemesterId && (!requiresNextYear || Boolean(targetAcademicYearId))) || students.some(s => s.isDemo)))
   const promotionType = isFinalSemester ? 'degree' : advancementType
   const promotionTypeLabel = { degree: 'Degree Completion', 'next-semester': 'Next Semester', 'next-year': 'Next Academic Year' }[promotionType]
 
@@ -868,7 +875,7 @@ export default function StudentPromotion() {
           sgpa: serverRecord?.sgpa ?? null,
           cgpa: serverRecord?.cgpa ?? null,
           eligibilityStatus,
-          eligibilityLabel: serverStatus || 'Pending Review',
+          eligibilityLabel: serverStatus ? String(serverStatus).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Pending Review',
           status: eligibilityStatus,
           reason: (serverRecord?.reason || serverRecord?.eligibilityReason || serverRecord?.remarks || (serverRecord ? 'Eligibility returned by promotion service.' : 'Eligibility review is pending; the promotion service did not return this student as eligible.')),
           academic: acad,
@@ -1030,10 +1037,25 @@ export default function StudentPromotion() {
     return visibleCandidates.slice(start, start + pageSize)
   }, [visibleCandidates, dirPage])
 
+  const filteredHistory = useMemo(() => history.filter(row => !historyKpiFilter || (historyKpiFilter === 'promoted' ? /^promoted$/i.test(row.status) : /graduated|completed/i.test(row.status))), [history, historyKpiFilter])
   const paginatedHistory = useMemo(() => {
     const start = (histPage - 1) * pageSize
-    return history.slice(start, start + pageSize)
-  }, [history, histPage])
+    return filteredHistory.slice(start, start + pageSize)
+  }, [filteredHistory, histPage])
+  const openPromotionSummary = (metric) => {
+    setQuery('')
+    setSelected([])
+    setDirPage(1)
+    setHistPage(1)
+    if (metric === 'promoted' || metric === 'completed') {
+      setTab('history')
+      setHistoryKpiFilter(metric)
+    } else {
+      setTab('promotion')
+      setHistoryKpiFilter('')
+      setEligibilityTab(metric === 'eligible' ? 'eligible' : 'all')
+    }
+  }
 
   // Promotion Execution
   const handleExecutePromotion = async () => {
@@ -1116,7 +1138,7 @@ export default function StudentPromotion() {
         currentAcademicYear: selectedYear?.name,
         currentSemesterId: sourceSemester.id,
         currentSemester: `Semester ${currentSemNum}`,
-        targetAcademicYearId: isDegreeCompletion ? selectedAcademicYearId : (targetAcademicYearId || selectedAcademicYearId),
+        targetAcademicYearId: isDegreeCompletion ? selectedAcademicYearId : (requiresNextYear ? targetAcademicYearId : (targetAcademicYearId || selectedAcademicYearId)),
         targetAcademicYear: isDegreeCompletion ? selectedYear?.name : targetYear?.name,
         targetSemesterId: isDegreeCompletion ? sourceSemester.id : nextSemesterId,
         targetSemester: isDegreeCompletion ? 'Graduated (Degree Conferred)' : `Semester ${currentSemNum + 1}`,
@@ -1155,10 +1177,10 @@ export default function StudentPromotion() {
         <PageHeader className="promotion-dashboard-header" title="Student Promotions"
           subtitle="Manage semester advancement and degree completion."
           compactSummary={[
-            { label: 'Total Students', value: scopeReady ? students.length : '—' },
-            { label: 'Eligible', value: scopeReady ? students.filter(row => statusOf(row) === 'eligible').length : '—' },
-            { label: 'Promoted', value: scopeReady ? history.filter(row => /^promoted$/i.test(row.status)).length : '—' },
-            { label: 'Completed', value: scopeReady ? history.filter(row => /graduated|completed/i.test(row.status)).length : '—' },
+            { label: 'Total Students', value: scopeReady ? students.length : '—', onClick: () => openPromotionSummary('total') },
+            { label: 'Eligible', value: scopeReady ? students.filter(row => statusOf(row) === 'eligible').length : '—', onClick: () => openPromotionSummary('eligible') },
+            { label: 'Promoted', value: scopeReady ? history.filter(row => /^promoted$/i.test(row.status)).length : '—', onClick: () => openPromotionSummary('promoted') },
+            { label: 'Completed', value: scopeReady ? history.filter(row => /graduated|completed/i.test(row.status)).length : '—', onClick: () => openPromotionSummary('completed') },
           ]}
         />
 
@@ -1329,7 +1351,9 @@ export default function StudentPromotion() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <FiShield style={{ color: '#2563eb', fontSize: '22px', flexShrink: 0 }} />
               <div>
-                <strong style={{ fontSize: '13px', color: '#1e293b' }}>University Academic Promotion Criteria (B.Tech Regulations)</strong>
+                <strong style={{ fontSize: '13px', color: '#1e293b' }}>
+                  University Academic Promotion Criteria ({activeCourses.find(c => String(c.id) === String(courseId))?.shortName || activeCourses.find(c => String(c.id) === String(courseId))?.name || 'Academic'} Regulations)
+                </strong>
                 <span style={{ fontSize: '12px', color: '#64748b', display: 'block' }}>
                   Standard evaluation criteria for semester advancement, condonation, and credit detention.
                 </span>
@@ -1408,7 +1432,7 @@ export default function StudentPromotion() {
 
                     <div className="p-header-actions">
                       <ExportMenu
-                        rows={scopeReady ? visibleCandidates : []}
+                        rows={loadedScope ? visibleCandidates : []}
                         columns={promotionColumns}
                         title="Student Promotions"
                         filename="student-promotions"
@@ -1470,19 +1494,22 @@ export default function StudentPromotion() {
                               type="checkbox"
                               aria-label="Select all students"
                               disabled={!canPromote || !scopeReady || loading.list || loading.promotion}
-                              checked={
-                                visibleCandidates.length > 0 &&
-                                visibleCandidates.every((x) => selected.includes(idOf(x)))
-                              }
+                              checked={(() => {
+                                const selectable = visibleCandidates.filter((x) => statusOf(x) !== 'ineligible' && !/detained|shortage|deficit/i.test(String(x.eligibilityLabel || x.reason || '')))
+                                return selectable.length > 0 && selectable.every((x) => selected.includes(idOf(x)))
+                              })()}
                               onChange={(e) => {
+                                const selectableIds = visibleCandidates
+                                  .filter((x) => statusOf(x) !== 'ineligible' && !/detained|shortage|deficit/i.test(String(x.eligibilityLabel || x.reason || '')))
+                                  .map(idOf)
                                 if (e.target.checked) {
                                   setSelected([
-                                    ...new Set([...selected, ...visibleCandidates.map(idOf)]),
+                                    ...new Set([...selected, ...selectableIds]),
                                   ])
                                 } else {
                                   setSelected(
                                     selected.filter(
-                                      (id) => !visibleCandidates.map(idOf).includes(id)
+                                      (id) => !selectableIds.includes(id)
                                     )
                                   )
                                 }
@@ -1727,7 +1754,7 @@ export default function StudentPromotion() {
                             value={h.status || 'Unavailable'}
                           />
                         </td>
-                        <td>{h.administratorName || h.createdByName || h.adminName || h.createdBy || '—'}</td>
+                        <td>{h.promotedBy || h.administratorName || h.createdByName || h.adminName || h.createdBy || '—'}</td>
                         <td>{h.remarks || 'Standard promotion'}</td>
                         <td className="table-center" style={{ width: '80px' }}>
                           <div className="table-actions-group">
@@ -1751,7 +1778,7 @@ export default function StudentPromotion() {
 
             <TablePagination
               currentPage={histPage}
-              totalPages={Math.max(1, Math.ceil(history.length / pageSize))}
+              totalPages={Math.max(1, Math.ceil(filteredHistory.length / pageSize))}
               pageSize={pageSize}
               onPageChange={setHistPage}
             />

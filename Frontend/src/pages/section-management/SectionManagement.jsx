@@ -183,6 +183,7 @@ function SectionList({ initialViewId = null }) {
   const [sections, setSections] = useState([]), [assignments, setAssignments] = useState([]), [summaryData, setSummaryData] = useState(null), [faculty, setFaculty] = useState([]), [rooms, setRooms] = useState([])
   const [allocationMasters, setAllocationMasters] = useState({ courses: [], branches: [], years: [], semesters: [] })
   const [showAutoAllocate, setShowAutoAllocate] = useState(false)
+  const [summaryFilter, setSummaryFilter] = useState('')
   const [filters, setFilters] = useState({ query: '', course: '', branch: '', semester: '', status: '', academicYear: '' }), [page, setPage] = useState(1), [loading, setLoading] = useState(true), [error, setError] = useToastState('', 'error'), [, setToast] = useToastState('', 'success'), [assigning, setAssigning] = useState(null), [confirmAction, setConfirmAction] = useState(null)
   const load = useCallback(async () => { setLoading(true); setError(''); try { const [data, roomRows] = await Promise.all([loadSources(), typeof roomService.getRooms === 'function' ? roomService.getRooms().catch(() => []) : Promise.resolve([])]); setSections(newestFirst('sections', data.sections)); setAssignments(data.assignments); setSummaryData(data.summary); setFaculty(data.faculty); setAllocationMasters({ courses: data.courses, branches: data.branches, years: data.years, semesters: data.semesters }); setRooms(Array.isArray(roomRows) ? roomRows : []) } catch (requestError) { setError(apiError(requestError, 'Unable to load sections.')) } finally { setLoading(false) } }, [setError])
   useEffect(() => { load() }, [load])
@@ -200,15 +201,16 @@ function SectionList({ initialViewId = null }) {
   const branches = [...new Set(scopedSections.filter((item) => !filters.course || item.course === filters.course).map((item) => item.branch).filter(Boolean))]
   const semesters = [...new Set(scopedSections.map((item) => item.semester).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
   const years = [...new Set(scopedSections.map((item) => item.academicYear).filter(Boolean))]
-  const filtered = useMemo(() => scopedSections.filter((item) => `${item.name} ${item.code} ${item.course} ${item.courseCode} ${item.branch} ${item.branchCode} ${item.semester} ${item.academicYear} ${item.advisor}`.toLowerCase().includes(filters.query.toLowerCase().trim()) && (!filters.course || item.course === filters.course) && (!filters.branch || item.branch === filters.branch) && (!filters.semester || item.semester === filters.semester) && (!filters.academicYear || item.academicYear === filters.academicYear) && (!filters.status || item.status === filters.status)), [scopedSections, filters])
+  const filtered = useMemo(() => scopedSections.filter((item) => `${item.name} ${item.code} ${item.course} ${item.courseCode} ${item.branch} ${item.branchCode} ${item.semester} ${item.academicYear} ${item.advisor}`.toLowerCase().includes(filters.query.toLowerCase().trim()) && (!filters.course || item.course === filters.course) && (!filters.branch || item.branch === filters.branch) && (!filters.semester || item.semester === filters.semester) && (!filters.academicYear || item.academicYear === filters.academicYear) && (!filters.status || item.status === filters.status) && (summaryFilter !== 'active' || item.status === 'Active') && (summaryFilter !== 'inactive' || item.status === 'Inactive') && (summaryFilter !== 'students' || Math.max(Number(item.currentStrength || 0), count(item.id)) > 0)), [scopedSections, filters, summaryFilter, assignments])
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), currentPage = Math.min(page, pageCount), visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const summary = { total: scopedSections.length, active: scopedSections.filter((item) => item.status === 'Active').length, inactive: scopedSections.filter((item) => item.status === 'Inactive').length, students: scopedSections.reduce((sum, item) => sum + Math.max(Number(item.currentStrength || 0), count(item.id)), 0) }
   // roomService.getRooms already returns records scoped to the active college.
   // Applying the generic hierarchy scope again drops valid room records because
   // classroom responses do not always include a collegeId in their DTO.
   const hasRooms = rooms.some(room => !['inactive', 'maintenance', 'unavailable'].includes(String(room.status || '').toLowerCase()))
-  const changeFilter = (key, value) => { setFilters((current) => ({ ...current, [key]: value, ...(key === 'course' ? { branch: '' } : {}) })); setPage(1) }
-  const clearFilters = () => { setFilters({ query: '', course: '', branch: '', semester: '', status: '', academicYear: '' }); setPage(1) }
+  const changeFilter = (key, value) => { setSummaryFilter(''); setFilters((current) => ({ ...current, [key]: value, ...(key === 'course' ? { branch: '' } : {}) })); setPage(1) }
+  const clearFilters = () => { setSummaryFilter(''); setFilters({ query: '', course: '', branch: '', semester: '', status: '', academicYear: '' }); setPage(1) }
+  const openSummaryFilter = (value) => { setSummaryFilter(current => current === value || value === 'total' ? '' : value); setFilters({ query: '', course: '', branch: '', semester: '', status: '', academicYear: '' }); setPage(1) }
   const openAssign = async (section) => { try { const latest = (await sectionAssignmentApi.listBySection(section.id)).map((item) => normalizeAssignment({ ...item, sectionId: section.id })); setAssignments((current) => [...current.filter((item) => String(item.sectionId) !== String(section.id)), ...latest]); setAssigning({ ...section, currentStrength: latest.length }) } catch (requestError) { setToast(apiError(requestError, 'Unable to load section assignments.'), 'error') } }
   const assignStudents = async (studentIds) => {
     const current = (await sectionAssignmentApi.listBySection(assigning.id)).map(normalizeAssignment)
@@ -265,7 +267,7 @@ function SectionList({ initialViewId = null }) {
   const hasFilters = Object.values(filters).some(Boolean)
   return <Page>
 
-    <SectionsRoomsHeader view="sections" compactSummary={<CompactSummary label="Section summary" items={[{ label: 'Total', value: summary.total }, { label: 'Active', value: summary.active, tone: 'active' }, { label: 'Inactive', value: summary.inactive, tone: 'inactive' }, { label: 'Students', value: summary.students }]} />} />
+    <SectionsRoomsHeader view="sections" compactSummary={<CompactSummary label="Section summary" items={[{ label: 'Total', value: summary.total, active: !summaryFilter, onClick: () => openSummaryFilter('total') }, { label: 'Active', value: summary.active, tone: 'active', active: summaryFilter === 'active', onClick: () => openSummaryFilter('active') }, { label: 'Inactive', value: summary.inactive, tone: 'inactive', active: summaryFilter === 'inactive', onClick: () => openSummaryFilter('inactive') }, { label: 'Students', value: summary.students, active: summaryFilter === 'students', onClick: () => openSummaryFilter('students') }]} />} />
     <section className="section-table-card">
       <header className="section-reference-heading">
         <div>
