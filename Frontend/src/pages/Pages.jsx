@@ -309,7 +309,7 @@ function CollegeDashboard({ permissions }) {
   const pendingAdmissions = useMemo(() => {
     return scopedAdmissions.filter((item) => {
       const s = String(item.status || item.currentStatus || '').toUpperCase()
-      return ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED'].includes(s)
+      return ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED', 'DOCUMENT_VERIFICATION'].includes(s)
     })
   }, [scopedAdmissions])
 
@@ -399,7 +399,7 @@ function CollegeDashboard({ permissions }) {
     return [
       { label: 'Approved', value: approvedAdmissions.length, color: 'var(--success)' },
       { label: 'Under Review', value: pendingAdmissions.length, color: 'var(--info)' },
-      { label: 'Under Verification', value: otherAdmissions, color: 'var(--warning)' },
+      { label: 'Draft / Other', value: otherAdmissions, color: 'var(--warning)' },
     ].filter((item) => item.value > 0 || total === 0)
   }, [scopedAdmissions.length, approvedAdmissions.length, pendingAdmissions.length, otherAdmissions])
 
@@ -469,8 +469,8 @@ function CollegeDashboard({ permissions }) {
 
   // Real Academic Departments & Program Matrix
   const academicProgramsList = useMemo(() => {
-    const list = departments.length > 0
-      ? departments.map((dept, idx) => {
+    const list = scopedDepartments.length > 0
+      ? scopedDepartments.map((dept, idx) => {
           const deptId = dept.id || dept.departmentId
           const deptCourses = courses.filter((c) => String(c.departmentId) === String(deptId))
           const deptBranches = branches.filter((b) => String(b.departmentId) === String(deptId))
@@ -495,7 +495,7 @@ function CollegeDashboard({ permissions }) {
         d.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         d.code.toLowerCase().includes(searchQuery.toLowerCase())
     ).slice(0, 4)
-  }, [departments, courses, branches, searchQuery])
+  }, [scopedDepartments, courses, branches, searchQuery])
 
   const yearName = selectedAcademicYear?.academicYearName || selectedAcademicYear?.name || 'Active Session 2026-27'
   const roleName = role ? `${role.charAt(0).toUpperCase()}${role.slice(1)}` : 'Administrator'
@@ -820,9 +820,9 @@ function CollegeDashboard({ permissions }) {
               <div>
                 <h3 className="ym-card-title">Academic Units & Capacities</h3>
                 <span className="ym-card-subtitle">
-                  {!searchQuery && departments.length > academicProgramsList.length
-                    ? `Showing ${academicProgramsList.length} of ${departments.length} Departments | ${scopedCourses.length} Degree Programs`
-                    : `${departments.length} Departments | ${scopedCourses.length} Degree Programs`}
+                  {!searchQuery && scopedDepartments.length > academicProgramsList.length
+                    ? `Showing ${academicProgramsList.length} of ${scopedDepartments.length} Departments | ${scopedCourses.length} Degree Programs`
+                    : `${scopedDepartments.length} Departments | ${scopedCourses.length} Degree Programs`}
                 </span>
               </div>
               <Link to="/academic-structure?step=departments" className="ym-card-link">
