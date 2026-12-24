@@ -1307,7 +1307,31 @@ export const normalizeAdmission = (source) => {
 export const normalizeStudent = (source) => normalizeRecord(source)
 export const normalizeStudentProfile = (source) => normalizeRecord(source)
 export const normalizeAcademicDetails = (source) => normalizeRecord(source)
-export const normalizePreviousEducation = (source) => normalizeRecord(source)
+export const normalizePreviousEducation = (source) => {
+  const rows = Array.isArray(source)
+    ? source
+    : Array.isArray(source?.records)
+      ? source.records
+      : Array.isArray(source?.data)
+        ? source.data
+        : null
+  if (!rows) return normalizeRecord(source)
+  const mapRow = (row) => {
+    if (!row || typeof row !== 'object') return row
+    const normalized = normalizeRecord(row)
+    return {
+      ...normalized,
+      board: normalized.board ?? normalized.boardOrUniversity ?? '',
+      boardOrUniversity: normalized.boardOrUniversity ?? normalized.board ?? '',
+    }
+  }
+  const tenthRow = rows.find(r => /10|ssc|matric/i.test(String(r?.level || r?.qualification || r?.examType || ''))) ?? rows[0]
+  const interRow = rows.find(r => /12|inter|hsc|diploma|qualif/i.test(String(r?.level || r?.qualification || r?.examType || ''))) ?? rows[1]
+  return {
+    tenth: tenthRow ? mapRow(tenthRow) : {},
+    intermediate: interRow ? mapRow(interRow) : {},
+  }
+}
 export const normalizeParent = (source) => normalizeRecord(source)
 export const normalizeDocument = (source) => normalizeRecord(source)
 export const normalizePromotion = (source) => normalizeRecord(source)
@@ -1606,6 +1630,7 @@ const educationRecordPayload = (record) => {
   // empty form-control string (e.g. an optional SSC percentage).
   return {
     ...record,
+    boardOrUniversity: record.boardOrUniversity ?? record.board,
     score: score === undefined || score === null || String(score).trim() === '' ? null : Number(score),
   }
 }

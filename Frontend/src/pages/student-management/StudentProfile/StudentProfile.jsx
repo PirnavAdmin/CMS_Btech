@@ -1502,6 +1502,7 @@ export default function StudentProfile() {
       ),
       changeReason:
         "Student profile updated from the College Management System.",
+      student,
     };
     let savedThroughAdmission = false;
     let profileUpdateSucceeded = false;
@@ -2216,7 +2217,7 @@ function ProfileCard({ title, icon: Icon, rows = [] }) {
             {Icon && <span className="sp-panel-icon"><Icon aria-hidden="true" /></span>}
             {title && <h2>{title}</h2>}
           </div>
-          <span className="sp-card-count-badge">{validRows.length} items</span>
+          <span className="sp-card-count-badge">{validRows.length} {validRows.length === 1 ? 'item' : 'items'}</span>
         </header>
       )}
       <div className="sp-panel-grid">
@@ -2931,7 +2932,7 @@ function Profile({ student, tab, setTab, back, edit, canEdit, onPhotoUpload }) {
                 <span className="sp-panel-icon"><FiFileText aria-hidden="true" /></span>
                 <h2>Submitted Documents</h2>
               </div>
-              <span className="sp-card-count-badge">{documentRows.length} files</span>
+              <span className="sp-card-count-badge">{(() => { const uploadedCount = documentRows.filter(([, d]) => Boolean(d?.name || d?.url || (d?.status && !/not uploaded|missing|pending/i.test(d.status)))).length; return `${uploadedCount} ${uploadedCount === 1 ? 'file' : 'files'}`; })()}</span>
             </header>
             {student.documentError && !student.documentError.toLowerCase().includes("not found") && (
               <div style={{ margin: '14px 18px', padding: '10px 14px', background: '#fee2e2', color: '#b91c1c', borderRadius: '8px', fontSize: '13px' }} role="alert">
@@ -3469,13 +3470,6 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
         stepErrors[k] = allErrors[k];
       });
     } else if (stepId === "education") {
-      if (!clean(tenth.board)) stepErrors["previousEducation.tenth.board"] = "10th Board is required.";
-      if (!clean(tenth.passingYear) || !validYear(tenth.passingYear)) {
-        stepErrors["previousEducation.tenth.passingYear"] = "Valid 10th passing year is required.";
-      }
-      if (!clean(tenth.score) || allErrors["previousEducation.tenth.score"]) {
-        stepErrors["previousEducation.tenth.score"] = allErrors["previousEducation.tenth.score"] || "10th score is required.";
-      }
       Object.keys(allErrors).filter((k) => k.startsWith("previousEducation.")).forEach((k) => {
         stepErrors[k] = allErrors[k];
       });
@@ -3504,7 +3498,9 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
     );
   };
 
-  const handleNextStep = () => {
+  const handleNextStep = (event) => {
+    event?.preventDefault();
+    event?.stopPropagation();
     const stepErrors = validateCurrentStep(tab);
     if (Object.keys(stepErrors).length > 0) {
       setErrors((prev) => ({ ...prev, ...stepErrors }));
@@ -3632,6 +3628,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
     };
   const submit = async (event) => {
     event.preventDefault();
+    if (!lastStep) return;
     const next = validateProfileForm(form, errors);
     setErrors(next);
     if (Object.keys(next).length) showWarning('Correct the highlighted fields before saving the profile.');
@@ -3901,7 +3898,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
             </span>
             <h2>Edit Student Profile</h2>
             <p>
-              Admission details for {studentName(student) || "this student"}.
+              Profile details for {studentName(student) || "this student"}.
             </p>
           </div>
           <button className="sp-close" onClick={close} aria-label="Close">
@@ -4056,7 +4053,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
             <fieldset>
               <legend>Parent / Guardian</legend>
               {fields([
-                ["parents.father.name", "Father name"],
+                ["parents.father.name", "Father name", { required: true }],
                 ["parents.father.mobile", "Father mobile"],
                 ["parents.father.email", "Father email", { type: "email" }],
                 ["parents.father.occupation", "Father occupation"],
@@ -4104,8 +4101,8 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
                   "Guardian annual income",
                   { type: "number" },
                 ],
-                ["parents.primaryContact", "Primary contact"],
-                ["parents.emergencyMobile", "Emergency contact"],
+                ["parents.primaryContact", "Primary contact", { options: ["Father", "Mother", "Guardian"] }],
+                ["parents.emergencyMobile", "Emergency contact", { required: true }],
               ])}
             </fieldset>
           )}
@@ -4631,6 +4628,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
             </button>
             {!lastStep ? (
               <button
+                key="sp-btn-next"
                 type="button"
                 className="sp-button primary sp-btn-next"
                 onClick={handleNextStep}
@@ -4639,6 +4637,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
               </button>
             ) : (
               <button
+                key="sp-btn-save"
                 type="submit"
                 className="sp-button primary sp-btn-save"
                 disabled={!dirty || saving}

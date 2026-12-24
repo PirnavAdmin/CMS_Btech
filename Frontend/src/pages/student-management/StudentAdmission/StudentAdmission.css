@@ -3022,6 +3022,12 @@ dialog.student-admission.sa-admission-dialog { width: min(940px, calc(100vw - 32
 .student-admission .sa-admission-table tbody tr:hover td.sa-col-actions {
   background: var(--surface-soft) !important;
 }
+.student-admission .sa-table-wrap table.sa-admission-table {
+  min-width: 860px;
+}
+.student-admission .sa-toast {
+  z-index: 10050 !important;
+}
 
 
 /* Approval Button Helper Hint */
