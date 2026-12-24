@@ -112,6 +112,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
     : accountantStudentScreens.has(routeScreen) ? 'student' : null
   const [accountantSection, setAccountantSection] = useState(() => {
     if (routeAccountantSection) return routeAccountantSection
+    if (routeScreen === 'dashboard') return 'student'
     try { return localStorage.getItem('pirnav-accountant-section') === 'staff' ? 'staff' : 'student' } catch { return 'student' }
   })
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
@@ -533,6 +534,25 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               </div>
             )}
           </div>
+
+          {accountantWorkspace && <nav className="accountant-mode-switch" aria-label="Accountant workspace section">
+            <Link
+              className={accountantSection === 'student' ? 'is-active' : ''}
+              to="/staff-portal/dashboard"
+              aria-current={accountantSection === 'student' ? 'page' : undefined}
+            >
+              <GraduationCap aria-hidden="true" />
+              Student
+            </Link>
+            <Link
+              className={accountantSection === 'staff' ? 'is-active' : ''}
+              to="/staff-portal/staff-accounts"
+              aria-current={accountantSection === 'staff' ? 'page' : undefined}
+            >
+              <Users aria-hidden="true" />
+              Staff
+            </Link>
+          </nav>}
 
           {/* Top Bar Actions */}
           <div className="dashboard-header__actions">
