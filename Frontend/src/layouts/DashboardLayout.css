@@ -97,8 +97,10 @@
 .header-notifications__body strong { font-size:12px; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .header-notifications__body small { font-size:11px; color:var(--text-muted); }
 .header-notifications__dot { width:7px; height:7px; margin-top:6px; border-radius:50%; background:var(--brand); flex:0 0 auto; }
-.header-notifications__footer { padding:8px 14px; border-top:1px solid var(--border); background:var(--surface-soft); text-align:center; }
-.header-notifications__footer button { border:0; background:transparent; color:var(--brand); font-size:12px; font-weight:600; cursor:pointer; }
+.header-notifications__footer { padding:10px 14px; border-top:1px solid var(--border); background:var(--surface-soft); text-align:center; }
+.header-notifications__footer button { display:inline-flex; align-items:center; justify-content:center; width:100%; min-height:32px; padding:6px 12px; border:1px solid color-mix(in srgb, var(--brand) 38%, var(--border)); border-radius:7px; background:var(--surface); color:var(--brand); font-size:12px; font-weight:700; cursor:pointer; transition:all .15s ease; }
+.header-notifications__footer button:hover { background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 2px 6px color-mix(in srgb, var(--brand) 25%, transparent); }
+.header-notifications__footer button:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
 .dashboard-header__academic-context .header-academic-year { flex:0 1 270px; width:270px; min-width:190px; }
 .dashboard-header__academic-context .header-academic-year > summary { width:100%; }
 .global-search { position:relative; box-sizing:border-box; display:flex; align-items:center; gap:8px; flex:0 1 50%; width:50%; height:48px; max-width:none; min-width:100px; padding:7px 12px; background:var(--input-bg); border:1px solid var(--border); border-radius:9px; color:var(--text-muted); }
