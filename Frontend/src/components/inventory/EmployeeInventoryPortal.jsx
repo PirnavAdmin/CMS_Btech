@@ -6,6 +6,7 @@ import {
   FiCheckCircle,
   FiEye,
   FiInfo,
+  FiPackage,
   FiPlus,
   FiRefreshCw,
   FiRotateCcw,
@@ -81,6 +82,10 @@ export default function EmployeeInventoryPortal({
   const [assetScope, setAssetScope] = useState('active')
   const [assets, setAssets] = useState([])
   const [historyAssets, setHistoryAssets] = useState([])
+  const [issuedSupplies, setIssuedSupplies] = useState({ locations: [], balances: [], movements: [] })
+  const [issuedStatus, setIssuedStatus] = useState('loading') // 'loading' | 'ok' | 'missing-api' | 'error'
+  const [issuedError, setIssuedError] = useState('')
+  const [supplyLocation, setSupplyLocation] = useState(defaultDepartment)
   const [requests, setRequests] = useState([])
   const [purchaseRequests, setPurchaseRequests] = useState([])
   const [items, setItems] = useState([])
@@ -115,12 +120,13 @@ export default function EmployeeInventoryPortal({
     setLoading(true)
     setError('')
     const warnings = []
-    const [activeRes, historyRes, reqRes, prRes, itemsRes] = await Promise.allSettled([
+    const [activeRes, historyRes, reqRes, prRes, itemsRes, issuedRes] = await Promise.allSettled([
       inventoryApi.pages('my-assets'),
       inventoryApi.pages('my-assets/history'),
       inventoryApi.pages('my-requests'),
       inventoryApi.pages('my-purchase-requests'),
       inventoryApi.pages('requestable-items'),
+      inventoryApi.operation(`issued-supplies${supplyLocation ? `?location=${encodeURIComponent(supplyLocation)}` : ''}`),
     ])
 
     if (activeRes.status === 'fulfilled') setAssets(activeRes.value)
@@ -138,8 +144,31 @@ export default function EmployeeInventoryPortal({
     if (itemsRes.status === 'fulfilled') setItems(itemsRes.value)
     else warnings.push(`Catalog items: ${itemsRes.reason?.message || 'Unable to load.'}`)
 
+    if (issuedRes.status === 'fulfilled' && issuedRes.value) {
+      const payload = issuedRes.value
+      setIssuedSupplies({
+        locations: Array.isArray(payload.locations ?? payload.Locations) ? (payload.locations ?? payload.Locations) : [],
+        balances: Array.isArray(payload.balances ?? payload.Balances) ? (payload.balances ?? payload.Balances) : [],
+        movements: Array.isArray(payload.movements ?? payload.Movements) ? (payload.movements ?? payload.Movements) : [],
+      })
+      setIssuedStatus('ok')
+      setIssuedError('')
+    } else {
+      setIssuedSupplies({ locations: [], balances: [], movements: [] })
+      const status = Number(issuedRes.reason?.status)
+      if (status === 404) {
+        setIssuedStatus('missing-api')
+        setIssuedError('Issued Supplies API (GET /api/v1/inventory/issued-supplies) is not live on the running backend yet. Restart / redeploy the updated backend API to see papers, pens, and consumables issued to Library.')
+      } else {
+        setIssuedStatus('error')
+        const msg = issuedRes.reason?.message || 'Unable to load issued supplies.'
+        setIssuedError(msg)
+        if (status !== 403) warnings.push(`Issued supplies: ${msg}`)
+      }
+    }
+
     if (warnings.length) {
-      const has403 = [activeRes, reqRes, prRes, itemsRes].some(r => r.status === 'rejected' && r.reason?.status === 403)
+      const has403 = [activeRes, reqRes, prRes, itemsRes, issuedRes].some(r => r.status === 'rejected' && r.reason?.status === 403)
       setError(
         has403
           ? 'Inventory self-service permission is not active on the running backend yet. Restart the updated backend API and retry.'
@@ -147,7 +176,7 @@ export default function EmployeeInventoryPortal({
       )
     }
     setLoading(false)
-  }, [])
+  }, [supplyLocation])
 
   useEffect(() => { loadAll() }, [loadAll])
   useEffect(() => {
@@ -194,6 +223,22 @@ export default function EmployeeInventoryPortal({
       return matchText && matchStatus
     })
   }, [purchaseRequests, search, statusFilter])
+
+  const filteredBalances = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return issuedSupplies.balances.filter(row =>
+      !q || [row.itemName, row.itemCode, row.categoryName, row.locationName]
+        .some(val => String(val ?? '').toLowerCase().includes(q)),
+    )
+  }, [issuedSupplies.balances, search])
+
+  const filteredIssuedMovements = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return issuedSupplies.movements.filter(row =>
+      !q || [row.itemName, row.itemCode, row.referenceNumber, row.remarks, row.fromLocationName, row.toLocationName]
+        .some(val => String(val ?? '').toLowerCase().includes(q)),
+    )
+  }, [issuedSupplies.movements, search])
 
   const pendingAckCount = assets.filter(row => !row.acknowledgedAt).length
   const openIssueCount = requests.filter(row => ['PENDING', 'OPEN', 'IN_PROGRESS'].includes(String(row.status || '').toUpperCase())).length
@@ -353,12 +398,12 @@ export default function EmployeeInventoryPortal({
       <article className="emp-inv__kpi">
         <span><FiBox aria-hidden="true" /> Assigned assets</span>
         <strong>{loading ? '—' : assets.length}</strong>
-        <small>Active Central Store equipment</small>
+        <small>{loading ? 'Tables, PCs, scanners & equipment' : `${pendingAckCount} pending ack.`}</small>
       </article>
       <article className="emp-inv__kpi">
-        <span><FiCheckCircle aria-hidden="true" /> Pending ack.</span>
-        <strong>{loading ? '—' : pendingAckCount}</strong>
-        <small>Assets awaiting receipt confirmation</small>
+        <span><FiPackage aria-hidden="true" /> Issued supplies</span>
+        <strong>{loading ? '—' : issuedSupplies.balances.length}</strong>
+        <small>Papers, pens &amp; consumables in {supplyLocation || 'all locations'}</small>
       </article>
       <article className="emp-inv__kpi">
         <span><FiTool aria-hidden="true" /> Open repair / return</span>
@@ -376,6 +421,9 @@ export default function EmployeeInventoryPortal({
       <button type="button" role="tab" aria-selected={tab === 'assets'} className={`emp-inv__tab${tab === 'assets' ? ' is-active' : ''}`} onClick={() => { setTab('assets'); setSearch(''); setStatusFilter('') }}>
         <FiBox aria-hidden="true" /> My Assets <span className="emp-inv__tab-count">{assets.length}</span>
       </button>
+      <button type="button" role="tab" aria-selected={tab === 'issued'} className={`emp-inv__tab${tab === 'issued' ? ' is-active' : ''}`} onClick={() => { setTab('issued'); setSearch(''); setStatusFilter('') }}>
+        <FiPackage aria-hidden="true" /> Issued Supplies <span className="emp-inv__tab-count">{issuedSupplies.balances.length}</span>
+      </button>
       <button type="button" role="tab" aria-selected={tab === 'requests'} className={`emp-inv__tab${tab === 'requests' ? ' is-active' : ''}`} onClick={() => { setTab('requests'); setSearch(''); setStatusFilter('') }}>
         <FiTool aria-hidden="true" /> Return &amp; Repair Requests <span className="emp-inv__tab-count">{requests.length}</span>
       </button>
@@ -383,6 +431,15 @@ export default function EmployeeInventoryPortal({
         <FiShoppingBag aria-hidden="true" /> Supply Requests (to Admin) <span className="emp-inv__tab-count">{purchaseRequests.length}</span>
       </button>
     </div>
+
+    {tab === 'issued' && <div className="emp-inv__banner" role="note">
+      <FiInfo aria-hidden="true" />
+      <span><strong>Consumables vs Fixed Assets:</strong> Consumables issued by Admin (papers, pens, markers, barcode labels, receipt rolls) appear here with live location stock and transfer history. Fixed assets (tables, chairs, PCs, scanners) appear under <strong>My Assets</strong>.</span>
+    </div>}
+
+    {tab === 'issued' && (issuedStatus === 'missing-api' || issuedStatus === 'error') && <p className="emp-inv__feedback is-error" role="alert">
+      <FiAlertCircle aria-hidden="true" /> {issuedError}
+    </p>}
 
     {tab === 'supplies' && <div className="emp-inv__banner" role="note">
       <FiInfo aria-hidden="true" />
@@ -468,6 +525,87 @@ export default function EmployeeInventoryPortal({
           </div>}
     </section>}
 
+    {tab === 'issued' && <>
+      <section className="emp-inv__card" aria-label="Consumable stock currently at location">
+        <div className="emp-inv__toolbar">
+          <div className="emp-inv__toolbar-left">
+            <label className="emp-inv__search">
+              <FiSearch aria-hidden="true" />
+              <input type="search" id="emp-inv-issued-search" name="issuedSearch" autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search papers, pens, labels or ref number" />
+            </label>
+            <select id="emp-inv-issued-location" name="issuedLocation" className="emp-inv__select" aria-label="Filter issued supplies by location" value={supplyLocation} onChange={e => setSupplyLocation(e.target.value)}>
+              <option value={defaultDepartment}>{defaultDepartment} locations</option>
+              <option value="">All campus locations</option>
+              {issuedSupplies.locations.map(loc => <option key={loc.locationId} value={loc.name}>{loc.name}</option>)}
+            </select>
+          </div>
+        </div>
+        {loading ? <div className="emp-inv__empty"><strong>Loading issued supplies…</strong></div>
+          : filteredBalances.length ? <div className="emp-inv__table-wrap">
+            <table className="emp-inv__table">
+              <thead>
+                <tr>
+                  <th>Item Code</th>
+                  <th>Consumable Item</th>
+                  <th>Category</th>
+                  <th>Location</th>
+                  <th className="is-num">Qty Available</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredBalances.map(row => <tr key={`${row.locationId}-${row.itemId}`}>
+                  <td><strong>{row.itemCode}</strong></td>
+                  <td>{row.itemName}</td>
+                  <td>{row.categoryName}</td>
+                  <td>{row.locationName}</td>
+                  <td className="is-num"><strong>{row.quantity}</strong> {row.unit}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+            : <div className="emp-inv__empty">
+              <FiPackage aria-hidden="true" />
+              <strong>{search ? 'No matching consumable items' : issuedStatus === 'missing-api' ? 'Backend restart required to load issued supplies' : issuedStatus === 'error' ? 'Issued supplies unavailable' : 'No consumable stock issued to this location yet'}</strong>
+              <span>{issuedStatus === 'missing-api' ? 'Once the updated backend API is restarted/deployed, papers, pens, labels, and consumables issued by Admin to Library will appear here automatically.' : issuedStatus === 'error' ? issuedError : `When College Admin issues papers, pens, markers, or barcode labels to ${supplyLocation || 'your location'} via Inventory → Stock → Issue stock, balances will appear here.`}</span>
+            </div>}
+      </section>
+
+      <section className="emp-inv__card" aria-label="Consumable issue history">
+        <div className="emp-inv__toolbar">
+          <strong>Recent stock issue / transfer history</strong>
+        </div>
+        {filteredIssuedMovements.length ? <div className="emp-inv__table-wrap">
+          <table className="emp-inv__table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Item</th>
+                <th className="is-num">Qty</th>
+                <th>From</th>
+                <th>To</th>
+                <th>Reference</th>
+                <th>Issued To / Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredIssuedMovements.map(row => <tr key={row.movementId}>
+                <td>{formatDate(row.createdAtUtc)}</td>
+                <td><strong>{row.itemName}</strong> <small style={{ color: 'var(--text-muted)' }}>({row.itemCode})</small></td>
+                <td className="is-num">{row.quantity} {row.unit}</td>
+                <td>{row.fromLocationName || '—'}</td>
+                <td>{row.toLocationName || '—'}</td>
+                <td>{row.referenceNumber || '—'}</td>
+                <td>{row.remarks || '—'}</td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+          : <div className="emp-inv__empty">
+            <span>No consumable transfers or issues recorded for {supplyLocation || 'this campus'} yet.</span>
+          </div>}
+      </section>
+    </>}
+
     {tab === 'requests' && <section className="emp-inv__card" aria-label="Return and maintenance requests">
       <div className="emp-inv__toolbar">
         <div className="emp-inv__toolbar-left">
@@ -535,9 +673,6 @@ export default function EmployeeInventoryPortal({
             <option value="REJECTED">Rejected</option>
           </select>
         </div>
-        <button type="button" className="emp-inv__btn emp-inv__btn--primary" onClick={openNewPR} disabled={saving || !items.length}>
-          <FiPlus aria-hidden="true" /> New supply request
-        </button>
       </div>
 
       {loading ? <div className="emp-inv__empty"><strong>Loading supply requests…</strong></div>
@@ -574,7 +709,7 @@ export default function EmployeeInventoryPortal({
           : <div className="emp-inv__empty">
             <FiShoppingBag aria-hidden="true" />
             <strong>{search || statusFilter ? 'No matching supply requests' : error ? 'Supply requests unavailable' : 'No supply requests submitted yet'}</strong>
-            <span>{error ? 'Resolve the error banner above and refresh to load store items and supply requests.' : items.length ? 'Click New supply request to ask Admin Inventory for barcode stickers, stationery, or consumables.' : 'No active store items are configured yet. Ask your College Admin to add items in Inventory Management.'}</span>
+            <span>{error ? 'Resolve the error banner above and refresh to load store items and supply requests.' : items.length ? 'Click Request supplies at the top right to ask Admin Inventory for barcode stickers, stationery, or consumables.' : 'No active store items are configured yet. Ask your College Admin to add items in Inventory Management.'}</span>
           </div>}
     </section>}
 

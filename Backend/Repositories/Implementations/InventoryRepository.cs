@@ -47,6 +47,9 @@ public sealed class InventoryRepository(
     public Task<InventoryDashboardDto> GetDashboardAsync(InventoryScope scope, CancellationToken ct)
         => WithConnection(scope, session => session.DashboardSummary(), ct);
 
+    public Task<InventoryIssuedSuppliesDto> ListIssuedSuppliesAsync(InventoryScope scope, string? location, string? search, CancellationToken ct)
+        => WithConnection(scope, session => session.ListIssuedSupplies(location, search), ct);
+
     private async Task<T> WithConnection<T>(InventoryScope scope, Func<InventoryRepositorySession, Task<T>> action, CancellationToken ct)
     {
         try

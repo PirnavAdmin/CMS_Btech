@@ -16,8 +16,9 @@ const labels = {
   'pending-fines': 'Pending Fines', 'paid-fines': 'Paid Fines', 'fine-collection': 'Fine Collection', 'fine-rules': 'Fine Rules',
   inventory: 'Book Inventory', 'book-copies': 'Book Copies / Stock', 'book-categories': 'Book Categories',
   'authors-publishers': 'Authors & Publishers', reservations: 'Reservation Requests', 'damaged-books': 'Damaged Books',
-  'lost-books': 'Lost Books', 'stock-verification': 'Stock Verification', 'my-assets': 'My Assets & Repairs',
-  'supply-requests': 'Supply Requests', reports: 'Reports & Analytics', 'overdue-report': 'Overdue Books Report',
+  'damaged-books': 'Damaged Books', 'lost-books': 'Lost Books', 'stock-verification': 'Stock Verification',
+  'my-assets': 'My Assets & Supplies', 'supply-requests': 'My Assets & Supplies',
+  reports: 'Reports & Analytics', 'overdue-report': 'Overdue Books Report',
   'member-activity': 'Member Activity', 'most-borrowed': 'Most Borrowed Books', 'daily-attendance': 'Attendance & Leave',
   payslips: 'My Payslips', notifications: 'Notifications', settings: 'Library Settings', profile: 'My Profile',
 }
@@ -32,8 +33,8 @@ function LibrarianEmployeeInventory({ defaultTab }) {
   useLibrarianRefreshRegistration(handleRefresh)
   return <EmployeeInventoryPortal
     defaultTab={defaultTab}
-    title={defaultTab === 'supplies' ? 'Library Supply Requests' : 'My Assets & Repairs'}
-    subtitle="Track Central Store equipment assigned to you, report repairs, and request non-book supplies from Admin."
+    title="My Assets & Supplies"
+    subtitle="Track Central Store equipment assigned to you, issued consumables (papers, pens, labels), repairs, and supply requests to Admin."
     defaultDepartment="Library"
     requestPrefix="LIB-PR"
     suppliesNote="Request non-book consumables (barcode stickers, labels, receipt rolls, glue, stationery) from the Central Store. Library books stay separate under Book Inventory."

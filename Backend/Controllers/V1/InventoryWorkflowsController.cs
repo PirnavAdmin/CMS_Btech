@@ -52,6 +52,19 @@ public sealed class InventoryWorkflowsController(InventoryService inventory, IIn
         }
     }
 
+    [HttpGet("issued-supplies")]
+    public async Task<IActionResult> IssuedSupplies([FromQuery] string? location, [FromQuery] string? search, CancellationToken ct)
+    {
+        try
+        {
+            return Ok(new { success = true, data = await inventory.ListIssuedSuppliesAsync(HttpContext, location, search, ct) });
+        }
+        catch (ContractException error)
+        {
+            return StatusCode(error.StatusCode, new { success = false, code = error.Code, message = error.Message });
+        }
+    }
+
     [HttpGet("my-purchase-requests")]
     public Task<IActionResult> MyPurchaseRequests([FromQuery] InventoryOperationsQuery query, CancellationToken ct)
         => Run(scope => repository.MyPurchaseRequests(scope, query, ct), employee: true);

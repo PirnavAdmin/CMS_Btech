@@ -107,7 +107,7 @@ function printFallbackPdf(row, collegeName) {
   popup.document.close()
 }
 
-export default function LibrarianPayslips({ onRegisterRefresh }) {
+export default function LibrarianPayslips({ onRegisterRefresh, showRefreshButton = true }) {
   const { selectedCollege } = useAcademic()
   const collegeName = selectedCollege?.name || selectedCollege?.collegeName || 'College Library'
   const [selectedYear, setSelectedYear] = useState(currentYear)
@@ -242,9 +242,9 @@ export default function LibrarianPayslips({ onRegisterRefresh }) {
               {years.map(year => <option key={year} value={year}>{year}</option>)}
             </select>
           </label>
-          <button type="button" className="lib-payslips__btn" disabled={loading} onClick={() => loadYear(selectedYear)}>
+          {showRefreshButton && <button type="button" className="lib-payslips__btn" disabled={loading} onClick={() => loadYear(selectedYear)}>
             <FiRefreshCw aria-hidden="true" /> Refresh
-          </button>
+          </button>}
         </div>
       </header>
 

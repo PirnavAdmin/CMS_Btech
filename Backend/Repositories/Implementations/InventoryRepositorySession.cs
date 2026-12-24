@@ -282,6 +282,56 @@ internal sealed class InventoryRepositorySession(
         ) balance
         """));
 
+    public async Task<InventoryIssuedSuppliesDto> ListIssuedSupplies(string? location, string? search)
+    {
+        var locFilter = OptionalText(location, 120, "location");
+        var searchFilter = OptionalText(search, 120, "search");
+        var locations = await ListLocations();
+        var balances = (await db.QueryAsync<InventoryIssuedSupplyBalanceDto>(Command("""
+            SELECT b.item_id AS itemId, i.item_code AS itemCode, i.name AS itemName,
+                   c.name AS categoryName, i.unit AS unit,
+                   b.location_id AS locationId, l.name AS locationName, b.quantity AS quantity
+            FROM inventory_stock_balances b
+            JOIN inventory_items i ON i.college_id=b.college_id AND i.campus_id=b.campus_id AND i.item_id=b.item_id
+            JOIN inventory_categories c ON c.college_id=i.college_id AND c.campus_id=i.campus_id AND c.category_id=i.category_id
+            JOIN inventory_locations l ON l.college_id=b.college_id AND l.campus_id=b.campus_id AND l.location_id=b.location_id
+            WHERE b.college_id=@CollegeId AND b.campus_id=@CampusId
+              AND i.is_active=1 AND i.item_type='CONSUMABLE' AND b.quantity>0
+              AND (@Location IS NULL OR INSTR(LOWER(l.name), LOWER(@Location))>0 OR INSTR(LOWER(l.code), LOWER(@Location))>0)
+              AND (@Search IS NULL OR INSTR(LOWER(i.name), LOWER(@Search))>0 OR INSTR(LOWER(i.item_code), LOWER(@Search))>0 OR INSTR(LOWER(c.name), LOWER(@Search))>0)
+            ORDER BY l.name, i.name
+            LIMIT 200
+            """, new { Location = locFilter, Search = searchFilter }))).AsList();
+
+        var movements = (await db.QueryAsync<InventoryIssuedSupplyMovementDto>(Command("""
+            SELECT m.movement_id AS movementId, m.item_id AS itemId,
+                   i.item_code AS itemCode, i.name AS itemName, i.unit AS unit,
+                   m.movement_type AS movementType, m.quantity AS quantity,
+                   lf.name AS fromLocationName, lt.name AS toLocationName,
+                   m.reference_number AS referenceNumber, m.remarks AS remarks,
+                   m.created_at AS createdAtUtc
+            FROM inventory_stock_movements m
+            JOIN inventory_items i ON i.college_id=m.college_id AND i.campus_id=m.campus_id AND i.item_id=m.item_id
+            LEFT JOIN inventory_locations lf ON lf.college_id=m.college_id AND lf.campus_id=m.campus_id AND lf.location_id=m.from_location_id
+            LEFT JOIN inventory_locations lt ON lt.college_id=m.college_id AND lt.campus_id=m.campus_id AND lt.location_id=m.to_location_id
+            WHERE m.college_id=@CollegeId AND m.campus_id=@CampusId
+              AND i.item_type='CONSUMABLE' AND m.movement_type IN ('TRANSFER','ISSUE')
+              AND (@Location IS NULL
+                   OR INSTR(LOWER(COALESCE(lt.name,'')), LOWER(@Location))>0
+                   OR INSTR(LOWER(COALESCE(lt.code,'')), LOWER(@Location))>0
+                   OR INSTR(LOWER(COALESCE(m.remarks,'')), LOWER(@Location))>0)
+              AND (@Search IS NULL
+                   OR INSTR(LOWER(i.name), LOWER(@Search))>0
+                   OR INSTR(LOWER(i.item_code), LOWER(@Search))>0
+                   OR INSTR(LOWER(COALESCE(m.reference_number,'')), LOWER(@Search))>0
+                   OR INSTR(LOWER(COALESCE(m.remarks,'')), LOWER(@Search))>0)
+            ORDER BY m.movement_id DESC
+            LIMIT 200
+            """, new { Location = locFilter, Search = searchFilter }))).AsList();
+
+        return new InventoryIssuedSuppliesDto(locations, balances, movements);
+    }
+
     private async Task<InventoryItemDto> ReadItem(long id, DbTransaction? tx = null)
     {
         var item = await db.QuerySingleOrDefaultAsync<InventoryItemDto>(Command($"""

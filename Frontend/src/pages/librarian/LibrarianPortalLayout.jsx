@@ -4,7 +4,7 @@ import { useAcademic } from '../../context/AcademicContext.jsx'
 import { announcementsApi } from '../../api/apiEndpoints.js'
 import { list } from '../../services/scopedModulesService.js'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiBox, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiDollarSign, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiRepeat, FiSearch, FiSettings, FiShoppingBag, FiSliders, FiTag, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
+import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiBox, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiDollarSign, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiRepeat, FiSearch, FiSettings, FiSliders, FiTag, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../auth/auth.js'
 import ThemeColorPicker from '../../components/ThemeColorPicker.jsx'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
@@ -18,7 +18,7 @@ const groups = [
   { label: 'Circulation', items: [['issue-books', 'Issue & Return', FiRepeat], ['reservations', 'Reservation Requests', FiClock]] },
   { label: 'Students & members', items: [['members', 'All Members', FiUsers], ['student-accounts', 'Student Library Accounts', FiUser], ['faculty-accounts', 'Faculty Library Accounts', FiBriefcase]] },
   { label: 'Fine management', items: [['pending-fines', 'Pending Fines', FiAlertCircle], ['paid-fines', 'Paid Fines', FiCheckCircle], ['fine-rules', 'Fine Rules', FiDollarSign]] },
-  { label: 'Inventory', items: [['inventory', 'Book Inventory', FiLayers], ['stock-verification', 'Stock Verification', FiCheckSquare], ['my-assets', 'My Assets & Repairs', FiBox], ['supply-requests', 'Supply Requests', FiShoppingBag]] },
+  { label: 'Inventory', items: [['inventory', 'Book Inventory', FiLayers], ['stock-verification', 'Stock Verification', FiCheckSquare], ['my-assets', 'My Assets & Supplies', FiBox]] },
   { label: 'Account', items: [['notifications', 'Notifications', FiBell], ['settings', 'Library Settings', FiSliders], ['profile', 'My Profile', FiUserCheck]] },
   { label: 'My workday', items: [['daily-attendance', 'Attendance & Leave', FiCalendar], ['payslips', 'My Payslips', FiCreditCard]] },
   { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiBarChart2]] },
@@ -53,7 +53,7 @@ export default function LibrarianPortalLayout({ children, title, basePath = '/fa
   const { screen = 'dashboard' } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const groupAliases = { 'return-books': 'issue-books', 'renew-books': 'issue-books', 'issued-books': 'issue-books', 'damaged-books': 'inventory', 'lost-books': 'inventory', 'overdue-report': 'reports', 'member-activity': 'reports', 'most-borrowed': 'reports' }
+  const groupAliases = { 'return-books': 'issue-books', 'renew-books': 'issue-books', 'issued-books': 'issue-books', 'damaged-books': 'inventory', 'lost-books': 'inventory', 'supply-requests': 'my-assets', 'overdue-report': 'reports', 'member-activity': 'reports', 'most-borrowed': 'reports' }
   const currentGroup = groups.find(group => group.items.some(([key]) => key === (groupAliases[screen] || screen)) || (group.label === 'Book management' && screen === 'add-book'))?.label
   const navigationRef = useRef(null)
   const accountTriggerRef = useRef(null)

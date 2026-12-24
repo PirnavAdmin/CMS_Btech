@@ -5931,10 +5931,11 @@ function RolesAndDesignationsWorkspace() {
     if (!canEditAccess || isSavingPerms || governanceLock.current) return
     setPermsModalError('')
     const isBoolStatus = editingPermissionsRole.status === 'Active' || editingPermissionsRole.status === true || editingPermissionsRole.status === 1
-    // The API accepts only canonical ERP module keys. Portal-only accountant
-    // labels use their supported finance key and must not be sent as custom IDs.
+    // The API accepts only canonical ERP module keys. Preserve visible portal
+    // module keys (e.g. dashboard, my_profile, notifications) alongside system modules.
+    const allowedPermissionKeys = new Set([...SYSTEM_MODULES, ...visibleMatrixModules].map(modulePermissionKey))
     const supportedPermissions = Object.fromEntries(Object.entries(editingPermissionsRole.permissions || {})
-      .filter(([key]) => SYSTEM_MODULES.some(module => modulePermissionKey(module) === key)))
+      .filter(([key]) => allowedPermissionKeys.has(key)))
     const payload = {
       name: editingPermissionsRole.name,
       roleName: editingPermissionsRole.name,

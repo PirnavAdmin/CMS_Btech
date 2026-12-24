@@ -13,14 +13,26 @@ const request = async (path, method = 'GET', body, query) => {
   const collegeId = selectedCollegeId()
   const selected = getCampusSelection(collegeId)
   const scoped = import.meta.env.VITE_CAMPUS_WORKSPACE_ENABLED === 'true' || campusRequired.has(collegeId)
-  const send = campusId => authenticatedRequest(endpoint(path, query), {
-    method,
-    headers: {
-      ...(campusId ? { 'X-Campus-Id': campusId } : {}),
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
+  const send = async campusId => {
+    const options = {
+      method,
+      headers: {
+        ...(campusId ? { 'X-Campus-Id': campusId } : {}),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }
+    try {
+      return await authenticatedRequest(endpoint(path, query), options)
+    } catch (error) {
+      // Retry safe GET requests once on transient gateway/proxy hiccups (e.g. ngrok 502/503/504).
+      if (method === 'GET' && [502, 503, 504].includes(Number(error?.status))) {
+        await new Promise(resolve => setTimeout(resolve, 450))
+        return await authenticatedRequest(endpoint(path, query), options)
+      }
+      throw error
+    }
+  }
   try {
     return await send(scoped ? selected : '')
   } catch (error) {

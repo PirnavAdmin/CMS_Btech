@@ -441,7 +441,7 @@ export default function LibrarianDailyAttendance({ defaultTab = 'attendance' }) 
         <FiCreditCard aria-hidden="true" /> My Payslips
       </button>
     </div>
-    {activeTab === 'payslips' ? <LibrarianPayslips onRegisterRefresh={registerPayslipsRefresh} /> : <>
+    {activeTab === 'payslips' ? <LibrarianPayslips onRegisterRefresh={registerPayslipsRefresh} showRefreshButton={false} /> : <>
     <div className="librarian-attendance__notice" role="note"><FiAlertCircle aria-hidden="true" /><span><strong>College attendance &amp; leave sync</strong><small>{profile?.employeeId ? `${profile.fullName || 'Staff'} (${profile.employeeId}) · ` : ''}Synced with {selectedCollege?.name || selectedCollege?.collegeName || 'the selected college'} for administration review.</small></span></div>
     {attendanceConflicts.length > 0 && <div className="librarian-attendance__notice" role="alert"><FiAlertCircle aria-hidden="true" /><span><strong>Attendance and approved leave conflict</strong><small>{attendanceConflicts.map(item => `${formatDate(item.date)}: recorded check-in (${formatTime(item.checkInAt)}) overlaps approved ${item.leaveTypeName} (${formatDate(item.fromDate)} – ${formatDate(item.toDate)})`).join(' · ')}. Existing records were preserved without modification.</small></span></div>}
     {feedback.notice && <p className="librarian-attendance__feedback is-success" role="status"><FiCheckCircle aria-hidden="true" />{feedback.notice}</p>}

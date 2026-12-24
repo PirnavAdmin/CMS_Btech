@@ -48,6 +48,9 @@ public sealed class InventoryService(IInventoryRepository repository, IConfigura
     public Task<InventoryDashboardDto> GetDashboardAsync(HttpContext context, CancellationToken ct)
         => repository.GetDashboardAsync(ResolveScope(context), ct);
 
+    public Task<InventoryIssuedSuppliesDto> ListIssuedSuppliesAsync(HttpContext context, string? location, string? search, CancellationToken ct)
+        => repository.ListIssuedSuppliesAsync(ResolveWorkspace(context), location, search, ct);
+
     internal InventoryScope ResolveScope(HttpContext context)
     {
         if (!CollegeDataScope.IsSuper(context) &&

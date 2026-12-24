@@ -96,6 +96,16 @@ test('EmployeeInventoryPortal loads assigned assets, acknowledges receipt, and s
     if (u.includes('/api/v1/inventory/my-purchase-requests')) {
       return Promise.resolve(jsonResponse({ success: true, data: { items: [], page: 1, pageSize: 100, hasNext: false } }))
     }
+    if (u.includes('/api/v1/inventory/issued-supplies')) {
+      return Promise.resolve(jsonResponse({
+        success: true,
+        data: {
+          locations: [{ locationId: 1, code: 'LIB', name: 'Library' }],
+          balances: [{ itemId: 5, itemCode: 'ITM-LBL-01', itemName: 'Barcode Labels Roll', categoryName: 'Stationery', unit: 'roll', locationId: 1, locationName: 'Library', quantity: 4 }],
+          movements: [],
+        },
+      }))
+    }
     if (u.includes('/api/v1/inventory/requestable-items')) {
       return Promise.resolve(jsonResponse({
         success: true,

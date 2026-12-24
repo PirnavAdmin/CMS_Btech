@@ -123,3 +123,42 @@ public sealed class InventoryDashboardDto
     public long OutOfStock { get; set; }
     public long LowStock { get; set; }
 }
+
+public sealed class InventoryIssuedSupplyBalanceDto
+{
+    public long ItemId { get; set; }
+    public string ItemCode { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public string CategoryName { get; set; } = "";
+    public string Unit { get; set; } = "";
+    public long LocationId { get; set; }
+    public string LocationName { get; set; } = "";
+    public decimal Quantity { get; set; }
+}
+
+public sealed class InventoryIssuedSupplyMovementDto
+{
+    private DateTime _createdAtUtc;
+
+    public long MovementId { get; set; }
+    public long ItemId { get; set; }
+    public string ItemCode { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public string Unit { get; set; } = "";
+    public string MovementType { get; set; } = "";
+    public decimal Quantity { get; set; }
+    public string? FromLocationName { get; set; }
+    public string? ToLocationName { get; set; }
+    public string? ReferenceNumber { get; set; }
+    public string? Remarks { get; set; }
+    public DateTime CreatedAtUtc
+    {
+        get => _createdAtUtc;
+        set => _createdAtUtc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+    }
+}
+
+public sealed record InventoryIssuedSuppliesDto(
+    IReadOnlyList<InventoryLocationDto> Locations,
+    IReadOnlyList<InventoryIssuedSupplyBalanceDto> Balances,
+    IReadOnlyList<InventoryIssuedSupplyMovementDto> Movements);

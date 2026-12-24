@@ -677,6 +677,7 @@ public sealed class ModulePermissionMiddleware
                 || normalized.Equals("/api/v1/inventory/my-assets/history", StringComparison.OrdinalIgnoreCase)
                 || normalized.Equals("/api/v1/inventory/my-requests", StringComparison.OrdinalIgnoreCase)
                 || normalized.Equals("/api/v1/inventory/requestable-items", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/inventory/issued-supplies", StringComparison.OrdinalIgnoreCase)
                 || normalized.Equals("/api/v1/inventory/my-purchase-requests", StringComparison.OrdinalIgnoreCase)
                 || System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/inventory/(?:my-assets|my-purchase-requests)/\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
