@@ -864,7 +864,8 @@ function AdmissionList() {
       }
       return row
     }))
-    studentAdmissionApi.update(targetId, { personal: { photo: newPhoto } }).catch(() => {})
+    const updatedPayload = { ...targetStudent, personal: { ...(targetStudent?.personal || {}), photo: newPhoto, photoUrl: newPhoto } }
+    studentAdmissionApi.update(targetId, updatedPayload).catch(() => {})
     eventBus.emit(ERP_EVENTS.STUDENT_UPDATED, { admissionId: targetId, photo: newPhoto })
   }
 
@@ -3555,7 +3556,8 @@ function AdmissionDetails({ approval = false, inDialog = false }) {
     saveAdmissionPhoto(id, newPhoto)
     const targetStudentId = data?.studentId || idsFromApi(data, id).studentId
     if (targetStudentId) saveAdmissionPhoto(targetStudentId, newPhoto)
-    studentAdmissionApi.update(id, { personal: { photo: newPhoto } }).catch(() => {})
+    const updatedPayload = { ...data, personal: { ...(data?.personal || {}), photo: newPhoto, photoUrl: newPhoto } }
+    studentAdmissionApi.update(id, updatedPayload).catch(() => {})
     eventBus.emit(ERP_EVENTS.STUDENT_UPDATED, { admissionId: id, photo: newPhoto })
     setToast({ message: 'Student photo updated successfully!', tone: 'success' })
   }

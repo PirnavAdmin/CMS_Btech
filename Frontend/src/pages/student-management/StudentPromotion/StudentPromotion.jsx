@@ -51,7 +51,10 @@ const nameOf = (x) => {
   }
   return cand || 'Unnamed Student'
 }
-const statusOf = (x) => String(x?.eligibilityStatus ?? x?.status ?? 'Pending').toLowerCase()
+const statusOf = (x) => {
+  const raw = String(x?.eligibilityStatus ?? x?.status ?? 'Pending').toLowerCase()
+  return raw === 'not_eligible' ? 'ineligible' : raw
+}
 
 function ConfirmModal({ rows, busy, onCancel, onConfirm, isDegreeReview, scope }) {
   const hasNonEligibleStudents = rows.some((row) => statusOf(row) !== 'eligible')
@@ -1135,7 +1138,7 @@ export default function StudentPromotion() {
         currentAcademicYear: selectedYear?.name,
         currentSemesterId: sourceSemester.id,
         currentSemester: `Semester ${currentSemNum}`,
-        targetAcademicYearId: isDegreeCompletion ? selectedAcademicYearId : (targetAcademicYearId || selectedAcademicYearId),
+        targetAcademicYearId: isDegreeCompletion ? selectedAcademicYearId : (requiresNextYear ? targetAcademicYearId : (targetAcademicYearId || selectedAcademicYearId)),
         targetAcademicYear: isDegreeCompletion ? selectedYear?.name : targetYear?.name,
         targetSemesterId: isDegreeCompletion ? sourceSemester.id : nextSemesterId,
         targetSemester: isDegreeCompletion ? 'Graduated (Degree Conferred)' : `Semester ${currentSemNum + 1}`,
@@ -1429,7 +1432,7 @@ export default function StudentPromotion() {
 
                     <div className="p-header-actions">
                       <ExportMenu
-                        rows={scopeReady ? visibleCandidates : []}
+                        rows={loadedScope ? visibleCandidates : []}
                         columns={promotionColumns}
                         title="Student Promotions"
                         filename="student-promotions"

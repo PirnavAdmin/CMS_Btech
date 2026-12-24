@@ -10,7 +10,7 @@ import ViewDialog from '../../../components/ViewDialog'
 import { useScreenAccess } from '../../../auth/ScreenAccess'
 import { showInfo, showWarning } from '../../../utils/toast'
 import { FiUploadCloud, FiInbox } from 'react-icons/fi'
-import { academicYearApi, branchApi, courseApi, lookupIndianPincode } from '../../../api/apiEndpoints'
+import { academicYearApi, branchApi, courseApi, facilityFeePlanApi, lookupIndianPincode } from '../../../api/apiEndpoints'
 import { getColleges } from '../../../auth/collegeApi'
 import { getOperationalAcademicYearOptions } from '../../../utils/academicYearUtils'
 import { REQUIRED_FIELDS, HOSTEL_FEES, TRANSPORT_FEES, generateCanonicalRollNumber } from '../../../utils/studentCanonicalModel'
@@ -759,7 +759,17 @@ export default function StudentProfile() {
         }
       }));
     }
-    studentProfilesApi.update(targetId, { personal: { photo: newPhoto } }).catch(() => {});
+    const photoPayload = {
+      fullName: studentFullName(targetStudent) || name(targetStudent) || 'Student',
+      gender: targetStudent.personal?.gender || 'Male',
+      dateOfBirth: targetStudent.personal?.dob || targetStudent.personal?.dateOfBirth || undefined,
+      email: targetStudent.contact?.email || targetStudent.personal?.email || undefined,
+      mobile: targetStudent.contact?.mobile || targetStudent.personal?.mobile || undefined,
+      photo: newPhoto,
+      profilePhoto: newPhoto,
+      changeReason: 'Student profile photo updated.',
+    };
+    studentProfilesApi.update(targetId, photoPayload).catch(() => {});
     eventBus.emit(ERP_EVENTS.STUDENT_UPDATED, { studentId: targetId, admissionId: admId, photo: newPhoto });
   };
   const tableRef = useRef(null);
@@ -800,7 +810,7 @@ export default function StudentProfile() {
           documents: documentsFromApi(documents),
         });
         if (requestId !== directorySequence.current) return;
-        latest.completion = calculateCompletion(completionSchemas.studentProfile, preview);
+        latest.completion = calculateCompletion(completionSchemas.studentProfile, latest);
         setSelectedStudent(latest);
         rawDirectoryRows = [
           { ...latest, exportVerified: isApiResult(preview) },
@@ -1042,13 +1052,12 @@ export default function StudentProfile() {
   const availableSemesters = useMemo(() => {
     const map = new Map();
     scopedStudents.forEach((s) => {
-      const sem = s.academic?.semester || (s.academic?.semesterNumber ? `Semester ${s.academic.semesterNumber}` : '');
+      const rawSem = s.academic?.semester || (s.academic?.semesterNumber ? `Semester ${s.academic.semesterNumber}` : '');
+      const sem = /^\d+$/.test(String(rawSem).trim()) ? `Semester ${String(rawSem).trim()}` : String(rawSem).trim();
       if (!sem) return;
-      const label = String(sem).trim();
-      if (!label) return;
-      const existing = map.get(label) || { key: label, label, count: 0 };
+      const existing = map.get(sem) || { key: sem, label: sem, count: 0 };
       existing.count += 1;
-      map.set(label, existing);
+      map.set(sem, existing);
     });
     return Array.from(map.values()).sort((a, b) => String(a.label ?? '').localeCompare(String(b.label ?? ''), undefined, { numeric: true }));
   }, [scopedStudents]);
@@ -1166,7 +1175,8 @@ export default function StudentProfile() {
           shortLabel(a.course) === filters.course ||
           studentCourse === filters.course;
 
-        const studentSemester = String(a.semester || '').trim().toLowerCase();
+        const rawSem = String(a.semester || (a.semesterNumber ? `Semester ${a.semesterNumber}` : '')).trim();
+        const studentSemester = (/^\d+$/.test(rawSem) ? `Semester ${rawSem}` : rawSem).toLowerCase();
         const matchesSemester =
           filters.semester === 'ALL' ||
           studentSemester === String(filters.semester).trim().toLowerCase();
@@ -1324,8 +1334,8 @@ export default function StudentProfile() {
       if (studentIdToFetch) {
         try {
           const saved = await studentProfilesApi.preview(studentIdToFetch);
-          completion = calculateCompletion(completionSchemas.studentProfile, saved);
           preview = { ...preview, ...saved };
+          completion = calculateCompletion(completionSchemas.studentProfile, preview);
         } catch {
           // Some newly approved rows are initially keyed by admission ID rather
           // than student ID. Hydration below resolves the correct student record.
@@ -2083,8 +2093,8 @@ export default function StudentProfile() {
                         </td>
                         <td>
                           <div className="table-cell-group" style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
-                            <strong className="table-cell-truncate" style={{ margin: 0, lineHeight: 1.3 }} title={`${formatDisplay(shortLabel(a.course))} - ${formatDisplay(shortLabel(a.branch))} (${a.section || 'Section A'})`}>
-                              {formatDisplay(shortLabel(a.course))} - {formatDisplay(shortLabel(a.branch))} ({a.section || 'Section A'})
+                            <strong className="table-cell-truncate" style={{ margin: 0, lineHeight: 1.3 }} title={`${formatDisplay(shortLabel(a.course))} - ${formatDisplay(shortLabel(a.branch))}${a.section ? ` (${a.section})` : ''}`}>
+                              {formatDisplay(shortLabel(a.course))} - {formatDisplay(shortLabel(a.branch))}{a.section ? ` (${a.section})` : ''}
                             </strong>
                             <small className="table-cell-truncate" style={{ margin: 0, lineHeight: 1.3 }} title={`${formatDisplay(a.academicYear)} | ${formatDisplay(a.semester || 'Semester 1')}`}>
                               {formatDisplay(a.academicYear)} | {formatDisplay(a.semester || 'Semester 1')}
@@ -2510,7 +2520,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
                     {installments.map((inst, i) => (
                       <tr key={inst.id || i}>
                         <td><strong>{inst.name || `Installment ${i + 1}`}</strong></td>
-                        <td>{inst.dueDate || '—'}</td>
+                        <td>{inst.dueDate ? formatDate(inst.dueDate) : '—'}</td>
                         <td style={{ textAlign: 'right' }}>{formatMoney(inst.payable || inst.amount)}</td>
                         <td style={{ textAlign: 'right', color: '#059669' }}>{formatMoney(inst.paid || 0)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatMoney(inst.balance ?? inst.payable ?? inst.amount)}</td>
@@ -2955,7 +2965,7 @@ function Profile({ student, tab, setTab, back, edit, canEdit, onPhotoUpload }) {
         </div>
       ) : tab === "fees" ? (
         <StudentProfileFeesView student={student} onOpenReceipt={setReceiptModal} />
-      ) : sectionsByTab[tab] ? (
+      ) : sectionsByTab[tab]?.some(section => (section.rows || []).some(([, val]) => clean(val) !== '')) ? (
         <div className="sp-profile-cards-container">
           {sectionsByTab[tab].map((section, idx) => (
             <ProfileCard
@@ -2967,8 +2977,8 @@ function Profile({ student, tab, setTab, back, edit, canEdit, onPhotoUpload }) {
           ))}
         </div>
       ) : (
-        <Empty title="Information unavailable">
-          No admission information is available for this section.
+        <Empty title="No records yet">
+          No information has been added for this section yet.
         </Empty>
       )}
 
@@ -3315,8 +3325,28 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
       );
   }, [branches, effectiveCourseId, effectiveCollegeId]);
 
+  const [facilityPlans, setFacilityPlans] = useState([]);
+  useEffect(() => {
+    if (!effectiveCollegeId) return;
+    let active = true;
+    facilityFeePlanApi.list({ collegeId: effectiveCollegeId })
+      .then((rows) => { if (active && Array.isArray(rows)) setFacilityPlans(rows); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [effectiveCollegeId]);
+
   const roomTypeOptions = useMemo(() => {
     const list = [];
+    facilityPlans.filter(p => String(p.serviceType || p.category || p.type || '').toLowerCase().includes('hostel')).forEach(p => {
+      if (Array.isArray(p.roomPricing)) {
+        p.roomPricing.forEach(r => {
+          const name = String(r.roomType || '').trim();
+          if (name && !list.includes(name)) list.push(name);
+        });
+      }
+      const pRoom = String(p.roomType || '').trim();
+      if (pRoom && !list.includes(pRoom)) list.push(pRoom);
+    });
     try {
       const hostelPlans = readHostelStructures(effectiveCollegeId);
       if (Array.isArray(hostelPlans)) {
@@ -3333,10 +3363,14 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
       }
     } catch {}
     return [...new Set([...list, ...Object.keys(HOSTEL_FEES)])];
-  }, [effectiveCollegeId]);
+  }, [effectiveCollegeId, facilityPlans]);
 
   const transportRouteOptions = useMemo(() => {
     const list = [];
+    facilityPlans.filter(p => String(p.serviceType || p.category || p.type || '').toLowerCase().includes('transport')).forEach(p => {
+      const rName = String(p.route || p.routeName || p.routeCode || p.name || '').trim();
+      if (rName && !list.includes(rName)) list.push(rName);
+    });
     try {
       const transportPlans = readTransportStructures(effectiveCollegeId);
       if (Array.isArray(transportPlans)) {
@@ -3347,7 +3381,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
       }
     } catch {}
     return [...new Set([...list, ...Object.keys(TRANSPORT_FEES)])];
-  }, [effectiveCollegeId]);
+  }, [effectiveCollegeId, facilityPlans]);
 
   // Auto-fill courseCode / branchCode if missing but course / branch is selected
   useEffect(() => {
