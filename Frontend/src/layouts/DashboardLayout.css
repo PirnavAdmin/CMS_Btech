@@ -78,7 +78,9 @@
 .header-notifications__header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border); background:var(--surface-soft); }
 .header-notifications__header strong { display:block; font-size:13px; color:var(--text-primary); }
 .header-notifications__header span { font-size:11px; color:var(--text-muted); }
-.header-notifications__mark-all { display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--brand); font-size:11px; font-weight:600; cursor:pointer; }
+.header-notifications__mark-all { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border:1px solid color-mix(in srgb, var(--brand) 38%, var(--border)); border-radius:7px; background:var(--brand-soft); color:var(--brand); font-size:11.5px; font-weight:700; cursor:pointer; transition:all .15s ease; }
+.header-notifications__mark-all:hover { background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 2px 6px color-mix(in srgb, var(--brand) 25%, transparent); }
+.header-notifications__mark-all:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
 .header-notifications__tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:8px 14px; border-bottom:1px solid var(--border); background:var(--surface); }
 .header-notifications__tabs button { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:30px; border:1px solid var(--border); border-radius:7px; background:var(--surface-soft); color:var(--text-secondary); font-size:11.5px; font-weight:600; cursor:pointer; transition:all .12s; }
 .header-notifications__tabs button span { padding:1px 6px; border-radius:999px; background:var(--surface); color:var(--text-muted); font-size:10px; font-weight:700; }
