@@ -1,10 +1,10 @@
-﻿import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import useAssignedCollegeName from '../../hooks/useAssignedCollegeName.js'
 import { useAcademic } from '../../context/AcademicContext.jsx'
 import { announcementsApi } from '../../api/apiEndpoints.js'
 import { list } from '../../services/scopedModulesService.js'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiDollarSign, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiRepeat, FiSearch, FiSettings, FiSliders, FiTag, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
+import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiBox, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiDollarSign, FiGrid, FiLayers, FiLock, FiLogOut, FiMenu, FiRepeat, FiSearch, FiSettings, FiShoppingBag, FiSliders, FiTag, FiUser, FiUserCheck, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage, getUserRoleDisplayName, signOut } from '../../auth/auth.js'
 import ThemeColorPicker from '../../components/ThemeColorPicker.jsx'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
@@ -18,9 +18,9 @@ const groups = [
   { label: 'Circulation', items: [['issue-books', 'Issue & Return', FiRepeat], ['reservations', 'Reservation Requests', FiClock]] },
   { label: 'Students & members', items: [['members', 'All Members', FiUsers], ['student-accounts', 'Student Library Accounts', FiUser], ['faculty-accounts', 'Faculty Library Accounts', FiBriefcase]] },
   { label: 'Fine management', items: [['pending-fines', 'Pending Fines', FiAlertCircle], ['paid-fines', 'Paid Fines', FiCheckCircle], ['fine-rules', 'Fine Rules', FiDollarSign]] },
-  { label: 'Inventory', items: [['inventory', 'Inventory', FiLayers], ['stock-verification', 'Stock Verification', FiCheckSquare]] },
+  { label: 'Inventory', items: [['inventory', 'Book Inventory', FiLayers], ['stock-verification', 'Stock Verification', FiCheckSquare], ['my-assets', 'My Assets & Repairs', FiBox], ['supply-requests', 'Supply Requests', FiShoppingBag]] },
   { label: 'Account', items: [['notifications', 'Notifications', FiBell], ['settings', 'Library Settings', FiSliders], ['profile', 'My Profile', FiUserCheck]] },
-  { label: 'My workday', items: [['daily-attendance', 'Daily Attendance', FiCalendar]] },
+  { label: 'My workday', items: [['daily-attendance', 'Attendance & Leave', FiCalendar], ['payslips', 'My Payslips', FiCreditCard]] },
   { label: 'Reports & analytics', items: [['reports', 'Reports & Analytics', FiBarChart2]] },
 ]
 const librarianIconModules = {
@@ -28,7 +28,8 @@ const librarianIconModules = {
   'issue-books': 'timetable', reservations: 'workspace_exams', members: 'workspace_students', 'student-accounts': 'student_admissions',
   'faculty-accounts': 'workspace_faculty', 'pending-fines': 'fee_management', 'paid-fines': 'workspace_student_fees',
   'fine-rules': 'academic_settings', inventory: 'workspace_academic_structure', 'stock-verification': 'workspace_certificates',
-  'daily-attendance': 'workspace_attendance', notifications: 'workspace_administration', settings: 'librarian_settings',
+  'my-assets': 'workspace_academic_structure', 'supply-requests': 'workspace_certificates',
+  'daily-attendance': 'workspace_attendance', payslips: 'fee_management', notifications: 'workspace_administration', settings: 'librarian_settings',
   profile: 'librarian_profile', reports: 'results',
 }
 const librarianGroupIcons = {
@@ -38,6 +39,7 @@ const librarianGroupIcons = {
   'Fine management': ['pending-fines', FiDollarSign],
   Inventory: ['inventory', FiLayers],
   Account: ['settings', FiSliders],
+  'My workday': ['daily-attendance', FiCalendar],
 }
 function LibrarianNavigationIcon({ screen, icon: Icon, className = '' }) {
   const moduleId = librarianIconModules[screen] || 'library'

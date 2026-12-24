@@ -11,6 +11,8 @@ public partial interface IInventoryOperationsRepository
     Task<object> RequestReturn(InventoryScope scope, long id, AssetIssue request, CancellationToken ct);
     Task<object> RequestRepair(InventoryScope scope, long id, AssetIssue request, CancellationToken ct);
     Task<object> MyRequests(InventoryScope scope, InventoryOperationsQuery query, CancellationToken ct);
+    Task<object> MyPurchaseRequests(InventoryScope scope, InventoryOperationsQuery query, CancellationToken ct);
+    Task<object> GetMyPurchaseRequest(InventoryScope scope, long id, CancellationToken ct);
     Task<object> ReturnRequests(InventoryScope scope, InventoryOperationsQuery query, CancellationToken ct);
     Task<object> ApproveReturn(InventoryScope scope, long id, CancellationToken ct);
     Task<object> RejectReturn(InventoryScope scope, long id, CancellationToken ct);
