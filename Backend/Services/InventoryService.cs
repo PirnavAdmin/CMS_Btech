@@ -9,6 +9,12 @@ public sealed class InventoryService(IInventoryRepository repository, IConfigura
     public Task<InventoryPage<InventoryItemDto>> ListItemsAsync(HttpContext context, InventoryItemQuery query, CancellationToken ct)
         => repository.ListItemsAsync(ResolveScope(context), query, ct);
 
+    public Task<InventoryPage<InventoryItemDto>> ListRequestableItemsAsync(HttpContext context, InventoryItemQuery query, CancellationToken ct)
+    {
+        query.IsActive = true;
+        return repository.ListItemsAsync(ResolveWorkspace(context), query, ct);
+    }
+
     public Task<InventoryItemDetailsDto> GetItemAsync(HttpContext context, long id, CancellationToken ct)
         => repository.GetItemAsync(ResolveScope(context), id, ct);
 
