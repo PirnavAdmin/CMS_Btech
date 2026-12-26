@@ -340,6 +340,19 @@ public sealed class ModulePermissionMiddleware
                 else if (module == "fees" && (rights?.Fees != true || action != "view"))
                     granted = 0;
             }
+            if (StaffWorkspace.Applies(roleCodes) && (module == "placement" ||
+                (module == "students" && HttpMethods.IsGet(context.Request.Method))))
+            {
+                dependency = "staff-workspace/designation";
+                var designation = await StaffWorkspace.DesignationAsync(connection, userId, collegeId,
+                    tenantContext.CollegeId, context.RequestAborted);
+                if (StaffWorkspace.IsPlacementCoordinator(designation) && (userOverride is null or 1))
+                {
+                    granted = 1;
+                    context.Items[StaffWorkspace.AuthorizedItem] =
+                        new StaffWorkspace.Authorization(module, action, collegeId!.Value, userId);
+                }
+            }
             _logger.LogWarning(
     "PERMISSION DEBUG: UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Column={Column}, Granted={Granted}, UserOverride={UserOverride}, Roles={Roles}",
     userId,

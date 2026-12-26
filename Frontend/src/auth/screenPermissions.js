@@ -100,6 +100,12 @@ const portalModules = {
   fees: 'fees',
   placements: 'placement',
   'placement-training-resources': 'placement',
+  'placement-drives': 'placement',
+  'placement-companies': 'placement',
+  'placement-applications': 'placement',
+  'placement-interviews': 'placement',
+  'placement-offers': 'placement',
+  'placement-reports': 'placement',
   settings: 'academic_settings',
 }
 export const additionalScreens = [

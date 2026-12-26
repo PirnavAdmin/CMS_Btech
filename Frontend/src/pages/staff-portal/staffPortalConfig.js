@@ -2,7 +2,7 @@ import { getAuthStorage, getUserRoleDisplayName } from '../../auth/auth.js'
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
-import { BellRing, BookOpenCheck, BookMarked, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileOutput, GraduationCap, LibraryBig, LayoutDashboard, MessageSquareText, NotebookTabs, Presentation, Send, ShieldCheck, UsersRound, WalletCards } from 'lucide-react'
+import { Award, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileBarChart2, FileOutput, GraduationCap, LibraryBig, LayoutDashboard, MessageSquareText, NotebookTabs, Presentation, Send, ShieldCheck, UsersRound, WalletCards } from 'lucide-react'
 
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
@@ -67,6 +67,24 @@ export const HOD_NAVIGATION = [
 ]
 
 export const isExaminationHead = identity => /examination\s*(head|controller|officer)|controller\s*of\s*examinations/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''}`)
+export const isPlacementStaff = identity => /training\s*&?\s*placement|placement\s*(coordinator|officer|head|incharge|cell)|\btpo\b/i.test(
+  `${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`,
+)
+
+export const PLACEMENT_COORDINATOR_NAVIGATION = [
+  { ...STAFF_NAVIGATION[0], label: 'Placement Dashboard', icon: LayoutDashboard, section: 'PLACEMENT CELL', desc: 'Campus recruitment overview, active drives, offers and package insights.' },
+  { key: 'placement-drives', label: 'Recruitment Drives', path: '/staff-portal/placement-drives', icon: BriefcaseBusiness, tone: 'teal', section: 'PLACEMENT CELL', desc: 'Create drives, configure eligibility rules and evaluate student eligibility.' },
+  { key: 'placement-companies', label: 'Partner Companies', path: '/staff-portal/placement-companies', icon: Building2, tone: 'blue', section: 'PLACEMENT CELL', desc: 'Manage recruiting companies, HR contacts and hiring status.' },
+  { key: 'placement-applications', label: 'Student Applications', path: '/staff-portal/placement-applications', icon: ClipboardList, tone: 'purple', section: 'PLACEMENT CELL', desc: 'Review applications, shortlist candidates and track eligibility.' },
+  { key: 'placement-interviews', label: 'Interview Schedule', path: '/staff-portal/placement-interviews', icon: CalendarCheck, tone: 'orange', section: 'PLACEMENT CELL', desc: 'Schedule Aptitude, Technical and HR rounds and record results.' },
+  { key: 'placement-offers', label: 'Offers & Selections', path: '/staff-portal/placement-offers', icon: Award, tone: 'green', section: 'PLACEMENT CELL', desc: 'Finalize selections, issue offer letters and confirm joining.' },
+  { key: 'placement-reports', label: 'Placement Reports', path: '/staff-portal/placement-reports', icon: FileBarChart2, tone: 'gold', section: 'PLACEMENT CELL', desc: 'Company-wise, branch-wise and drive-wise placement analytics.' },
+  { ...STAFF_NAVIGATION[1], icon: ClipboardCheck, label: 'My Profile', section: 'MY WORKSPACE' },
+  { ...STAFF_NAVIGATION[2], icon: CalendarCheck, label: 'My Attendance', section: 'MY WORKSPACE' },
+  { ...STAFF_NAVIGATION[3], icon: CalendarDays, section: 'MY WORKSPACE' },
+  { ...STAFF_NAVIGATION[6], section: 'MY WORKSPACE' },
+  { ...STAFF_NAVIGATION[7], label: 'Meetings & Events', section: 'MY WORKSPACE' },
+]
 
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
@@ -121,6 +139,7 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       : item)
   }
   if (isHodStaff(identity)) return HOD_NAVIGATION
+  if (isPlacementStaff(identity)) return PLACEMENT_COORDINATOR_NAVIGATION
   // Identity determines navigation presentation for the role; route boundaries
   // continue to enforce the backend effective-access response.
   const examinationHead = isExaminationHead(identity) || canViewExamManagement

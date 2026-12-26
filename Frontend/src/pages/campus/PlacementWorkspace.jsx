@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { FiAward, FiBriefcase, FiCalendar, FiFileText, FiInfo, FiLayers, FiPlus, FiSearch, FiUsers } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import ViewDialog from '../../components/ViewDialog'
@@ -16,6 +17,7 @@ import {
   placementDateLabel, placementLocalInput, placementLpaHint, placementMoney, placementMoneyRange, placementUtc, validatePlacementForm,
 } from '../../utils/placementWorkflow'
 import { CampusServiceEmpty, CampusServiceHeader, CampusServiceViews } from './CampusServiceUI'
+import '../staff-portal/staff-leave.css'
 import './PlacementWorkspace.css'
 
 const route = '/placement'
@@ -45,17 +47,23 @@ const label = value => api.statusLabel(value)
 const numeric = value => value === '' || value == null ? null : Number(value)
 const finalApplication = row => ['SELECTED', 'REJECTED', 'WITHDRAWN'].includes(status(row.applicationStatus || row.status))
 
-export default function PlacementWorkspace() {
+export default function PlacementWorkspace({ embedded = false, initialTab = 'drives' } = {}) {
   const academic = useAcademic()
-  return <PlacementContent key={`${academic.selectedCollegeId}:${academic.selectedAcademicYearId}`} academic={academic} />
+  return <PlacementContent key={`${academic.selectedCollegeId}:${academic.selectedAcademicYearId}`} academic={academic} embedded={embedded} initialTab={initialTab} />
 }
 
-function PlacementContent({ academic }) {
+function PlacementContent({ academic, embedded = false, initialTab = 'drives' }) {
+  const navigate = useNavigate()
   const { selectedCollegeId: collegeId, selectedAcademicYearId: academicYearId } = academic
   const scope = { collegeId, academicYearId, enabled: Boolean(collegeId) }
   const { data, state, reload, mutate } = useScopedModule(api.loadPlacements, scope, empty)
   const { canAction } = useScreenAccess()
-  const [tab, setTab] = useState('drives')
+  const [tab, setTab] = useState(initialTab)
+  useEffect(() => {
+    setTab(initialTab)
+    setFilters({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' })
+    setPage(1)
+  }, [initialTab])
   const [filters, setFilters] = useState({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -97,7 +105,23 @@ function PlacementContent({ academic }) {
   const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const changeFilter = (key, value) => { setFilters(current => ({ ...current, [key]: value })); setPage(1) }
   const clearFilters = () => { setFilters({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' }); setPage(1) }
-  const switchTab = next => { setTab(next); clearFilters() }
+  const switchTab = next => {
+    if (embedded) {
+      const embeddedPaths = {
+        drives: '/staff-portal/placement-drives',
+        companies: '/staff-portal/placement-companies',
+        applications: '/staff-portal/placement-applications',
+        interviews: '/staff-portal/placement-interviews',
+        offers: '/staff-portal/placement-offers',
+      }
+      if (embeddedPaths[next]) {
+        navigate(embeddedPaths[next])
+        return
+      }
+    }
+    setTab(next)
+    clearFilters()
+  }
   const newRecord = (type, form = {}) => {
     if (!canCreate) return
     setDialog({ mode: 'edit', type, form })
@@ -152,7 +176,13 @@ function PlacementContent({ academic }) {
     const type = singular[tab]
     if (action === 'edit') return openEdit(type, row)
     if (action === 'rules' || action === 'evaluate') return setDialog({ mode: action, row })
-    if (action === 'applications') { setTab('applications'); clearFilters(); changeFilter('driveId', String(row.id)); return }
+    if (action === 'applications') {
+      if (embedded) {
+        navigate('/staff-portal/placement-applications')
+        return
+      }
+      setTab('applications'); clearFilters(); changeFilter('driveId', String(row.id)); return
+    }
     if (action === 'schedule') return newRecord('interview', { applicationId: row.id })
     openAction(action, row, type)
   }
@@ -182,21 +212,61 @@ function PlacementContent({ academic }) {
     }, `Shortlisted ${targets.length} application(s).`)
   }
   const [, viewTitle, ViewIcon] = tabs.find(([key]) => key === tab)
-  return <DashboardLayout>
+  const embeddedAction = canCreate && (
+    tab === 'drives' ? (
+      <button className="placement-primary" disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company before creating a drive.' : undefined} onClick={() => newRecord('drive')}><FiPlus aria-hidden="true" /> New Drive</button>
+    ) : (
+      <button className="placement-primary" disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus aria-hidden="true" />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>
+    )
+  )
+  const embeddedMeta = {
+    drives: {
+      title: 'Recruitment Drives',
+      subtitle: 'Create campus recruitment drives, configure eligibility rules, and verify student eligibility.',
+    },
+    companies: {
+      title: 'Partner Companies',
+      subtitle: 'Manage recruiting partner organizations, HR contacts, and active hiring status.',
+    },
+    applications: {
+      title: 'Student Applications',
+      subtitle: 'Review student applications, verify eligibility, and shortlist candidates for interviews.',
+    },
+    interviews: {
+      title: 'Interview Schedule',
+      subtitle: 'Schedule Aptitude, Technical, and HR rounds and record candidate interview outcomes.',
+    },
+    offers: {
+      title: 'Offers & Selections',
+      subtitle: 'Record and track company offer letters, student acceptances, and confirm final joining.',
+    },
+  }[tab]
+  const content = (
     <div className="campus-service campus-service--placement placement-workspace">
-      <CampusServiceHeader title="Training & Placements" icon={FiBriefcase} metrics={[
-          ['Active drives', count('drives', data.drives.filter(row => ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'].includes(status(row.driveStatus))).length), FiBriefcase],
-          ['Partner companies', count('companies', data.companies.length), FiLayers],
-          ['Student applications', count('applications', data.applications.length), FiFileText],
-          ['Students selected', count('offers', selectedStudents.size), FiUsers],
-        ]}
-        actions={canCreate && <>
-          <button className={tab === 'drives' ? 'placement-primary' : undefined} disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company before creating a drive.' : undefined} onClick={() => newRecord('drive')}><FiPlus aria-hidden="true" /> New Drive</button>
-          {tab !== 'drives' && <button className="placement-primary" disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus aria-hidden="true" />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>}
-        </>} />
+      {embedded ? (
+        <div className="sl-head" style={{ marginBottom: '0.9rem' }}>
+          <div className="sl-heading-copy">
+            <p className="sl-eyebrow">DIGITAL CAMPUS / TRAINING &amp; PLACEMENT CELL</p>
+            <h1>{embeddedMeta.title}</h1>
+            <p className="sl-sub">{embeddedMeta.subtitle}</p>
+          </div>
+          {embeddedAction && <div className="sl-head-actions">{embeddedAction}</div>}
+        </div>
+      ) : (
+        <CampusServiceHeader title="Training & Placements" icon={FiBriefcase} metrics={[
+            ['Active drives', count('drives', data.drives.filter(row => ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'].includes(status(row.driveStatus))).length), FiBriefcase],
+            ['Partner companies', count('companies', data.companies.length), FiLayers],
+            ['Student applications', count('applications', data.applications.length), FiFileText],
+            ['Students selected', count('offers', selectedStudents.size), FiUsers],
+          ]}
+          actions={canCreate && <>
+            <button className={tab === 'drives' ? 'placement-primary' : undefined} disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company before creating a drive.' : undefined} onClick={() => newRecord('drive')}><FiPlus aria-hidden="true" /> New Drive</button>
+            {tab !== 'drives' && <button className="placement-primary" disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus aria-hidden="true" />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>}
+          </>} />
+      )}
       <ScopedModuleNotice state={state} data={data} resource={tab} onRetry={reload} showRelated={false} />
       {notice && <p className="placement-notice" role="status">{notice}</p>}
-      <CampusServiceViews label="Placement views" views={tabs} current={tab} onChange={switchTab} />
+      {!embedded && <CampusServiceViews label="Placement views" views={tabs} current={tab} onChange={switchTab} />}
       {tab === 'offers' && ready('offers') && data.offers.length > 0 && (() => {
         const activeOffers = data.offers.filter(row => row.selectionStatus === 'SELECTED' && !['DECLINED', 'EXPIRED', 'REVOKED'].includes(status(row.offerStatus)))
         const ctcs = activeOffers.map(row => Number(row.offeredCtc)).filter(value => Number.isFinite(value) && value > 0)
@@ -298,11 +368,11 @@ function PlacementContent({ academic }) {
               <button type="button" onClick={() => switchTab('drives')}>Go to Recruitment Drives</button>
             ) : ['interviews', 'offers'].includes(tab) && !data.applications.length ? (
               <button type="button" onClick={() => switchTab('applications')}>Go to Applications</button>
-            ) : (
+            ) : !embedded ? (
               <button type="button" className="placement-primary" disabled={tab === 'drives' ? (!ready('companies') || !academicYearId) : !ready(tab)} onClick={() => newRecord(tab === 'drives' && !data.companies.length ? 'company' : singular[tab])}>
                 <FiPlus aria-hidden="true" />{tab === 'drives' && !data.companies.length ? 'Register First Company' : ({ drives: 'Create First Drive', companies: 'Register Company', applications: 'Submit First Application', interviews: 'Schedule First Interview', offers: 'Record First Selection' })[tab]}
               </button>
-            )
+            ) : null
           )}
           {!ready(tab) && !state.loading && !state.waitingForContext && <button onClick={() => reload().catch(() => {})}>Retry</button>}
         </CampusServiceEmpty>}
@@ -320,7 +390,8 @@ function PlacementContent({ academic }) {
       {dialog?.mode === 'evaluate' && <EligibilityReview drive={dialog.row} data={data} scope={scope} run={run} canEdit={canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'action' && <PlacementAction dialog={dialog} data={data} scope={scope} run={run} allowed={dialog.operation === 'delete' ? canDelete : canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
     </div>
-  </DashboardLayout>
+  )
+  return embedded ? content : <DashboardLayout>{content}</DashboardLayout>
 }
 
 function formatBranchOptions(branches = [], courses = []) {

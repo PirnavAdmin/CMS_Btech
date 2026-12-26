@@ -83,9 +83,15 @@ public sealed class PlacementSession
         if(user is null)throw new PlacementApiException(401,"The authenticated user is inactive or does not exist.");
         var roles=await Rows<string>("SELECT r.role_code FROM user_roles ur JOIN roles r ON r.role_id=ur.role_id WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL AND r.status=1 AND r.deleted_at IS NULL",new{userId});
         bool super=PlacementAccessRules.IsSuperAdmin(roles);
-        if(!PlacementAccessRules.CanManage(roles) && !(facultyRead && roles.Any(r=>string.Equals(r,"FACULTY",StringComparison.OrdinalIgnoreCase))))
-            throw new PlacementApiException(403,"Placement staff or administrator access is required.");
         var collegeId=requestedCollegeId ?? user.CollegeId;
+        bool isPlacementStaff = false;
+        if(!PlacementAccessRules.CanManage(roles) && BTech.Middleware.StaffWorkspace.Applies(roles) && collegeId is > 0)
+        {
+            var designation = await BTech.Middleware.StaffWorkspace.DesignationAsync(_c, userId, user.CollegeId, collegeId, _ct, _tx);
+            isPlacementStaff = BTech.Middleware.StaffWorkspace.IsPlacementCoordinator(designation);
+        }
+        if(!PlacementAccessRules.CanManage(roles) && !isPlacementStaff && !(facultyRead && roles.Any(r=>string.Equals(r,"FACULTY",StringComparison.OrdinalIgnoreCase))))
+            throw new PlacementApiException(403,"Placement staff or administrator access is required.");
         if(collegeId is null or <=0)throw new PlacementApiException(400,"Provide a positive collegeId query parameter.");
         if(!super && user.CollegeId!=collegeId)
         {
