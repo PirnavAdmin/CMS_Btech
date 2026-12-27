@@ -53,7 +53,7 @@ export function RoleDashboard() {
   if (!isAuthenticated()) return <Navigate to="/login" replace />
   if (needsDesignationLookup && designationLookup === 'loading') return <main className="screen-access-loading" role="status" aria-busy="true"><span className="screen-access-loading__spinner" aria-hidden="true" />Loading your workspace...</main>
   if (isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
-  const placementDesignation = `${account?.getItem('btech-user-designation') || ''} ${account?.getItem('btech-user-assigned-role') || ''}`
+  const placementDesignation = `${account?.getItem('btech-user-designation') || ''} ${account?.getItem('btech-user-assigned-role') || ''} ${getUserRoleDisplayName() || ''}`
   if (['faculty', 'staff'].includes(role) && /placement\s*(coordinator|officer)|training\s*(and|&)\s*placement|(?:^|[_\s-])t\s*&\s*p(?:[_\s-]|$)|(?:^|[_\s-])tpo(?:[_\s-]|$)/i.test(placementDesignation)) {
     return <Navigate to="/placement-coordinator/dashboard" replace />
   }

@@ -37,7 +37,7 @@ export const isLabStaff = (identity = {}) => isLabAssistantIdentity(
 export const isAccountantStaff = identity => /accountant|accounts/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`)
 
 export const isExaminationHead = identity => /examination\s*(head|controller|officer)|controller\s*of\s*examinations/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''}`)
-export const isPlacementCoordinator = identity => /placement\s*(coordinator|officer)|training\s*(and|&)\s*placement|(?:^|[_\s-])t\s*&\s*p(?:[_\s-]|$)|(?:^|[_\s-])tpo(?:[_\s-]|$)/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''}`)
+export const isPlacementCoordinator = identity => /placement\s*(coordinator|officer)|training\s*(and|&)\s*placement|(?:^|[_\s-])t\s*&\s*p(?:[_\s-]|$)|(?:^|[_\s-])tpo(?:[_\s-]|$)/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`)
 
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
