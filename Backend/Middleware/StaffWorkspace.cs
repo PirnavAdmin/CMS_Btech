@@ -12,13 +12,20 @@ internal static class StaffWorkspace
     internal sealed record Access(bool Fees, bool RecordPayment, bool Create, bool Edit,
         bool Payroll, bool SalaryCreate, bool SalaryEdit, bool PayrollExport, bool CheckIn, bool CheckOut);
 
+    private static readonly System.Text.RegularExpressions.Regex PlacementCoordinatorPattern =
+        new(@"(training\s*&?\s*placement|placement\s*(coordinator|officer|head|incharge|cell)|\btpo\b)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
     internal static bool IsAccountant(string? designation) =>
         string.Equals(designation?.Trim(), "Accountant", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsPlacementCoordinator(string? designation) =>
+        !string.IsNullOrWhiteSpace(designation) && PlacementCoordinatorPattern.IsMatch(designation);
 
     // A staff access assignment takes precedence. A malformed or inactive assignment
     // cannot fall back to an editable profile label. Legacy staff use the college roster.
     internal static async Task<string?> DesignationAsync(IDbConnection db, long userId, long? collegeId,
-        long? tenantId, CancellationToken ct)
+        long? tenantId, CancellationToken ct, IDbTransaction? transaction = null)
     {
         if (collegeId is not > 0 || collegeId != tenantId) return null;
         const string sql = """
@@ -37,7 +44,7 @@ internal static class StaffWorkspace
             LIMIT 2
             """;
         var rows = (await db.QueryAsync<string?>(new CommandDefinition(sql, new { userId, collegeId },
-            cancellationToken: ct))).AsList();
+            transaction: transaction, cancellationToken: ct))).AsList();
         return rows.Count == 1 ? rows[0]?.Trim() : null;
     }
 
@@ -98,6 +105,10 @@ internal static class StaffWorkspace
         var parts = path.TrimEnd('/').ToLowerInvariant().Split('/');
         return (method.ToUpperInvariant(), parts) switch
         {
+            ("GET", ["", "api", "v1", "inventory", "supplier-invoices" or "payment-requests" or "payments"]) => access.Fees,
+            ("GET", ["", "api", "v1", "inventory", "supplier-invoices" or "payment-requests", var id]) => Id(id) && access.Fees,
+            ("POST", ["", "api", "v1", "inventory", "supplier-invoices"]) => access.Create,
+            ("POST", ["", "api", "v1", "inventory", "payment-requests"]) => access.RecordPayment,
             ("GET", ["", "api", "v1", "fee-accounting", "workflows"]) => access.Fees,
             ("GET", ["", "api", "v1", "fee-accounting", "files", var file]) => Id(file) && access.Fees,
             ("POST", ["", "api", "v1", "fee-accounting", "workflows" or "files"]) => access.Create,

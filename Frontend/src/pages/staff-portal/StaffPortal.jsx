@@ -17,7 +17,9 @@ import StaffDocuments from './StaffDocuments.jsx'
 import StaffPayroll from './StaffPayroll.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
-import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isLabStaff } from './staffPortalConfig.js'
+import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isLabStaff, isPlacementStaff } from './staffPortalConfig.js'
+import HodWorkspace from './HodWorkspace.jsx'
+import PlacementCoordinatorPortal from './PlacementCoordinatorPortal.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import UnifiedExamManagement from '../examinations/UnifiedExamManagement.jsx'
 import {
@@ -108,9 +110,38 @@ function StaffPortalWorkspace({ screen }) {
   const identity = getStaffEmployeeIdentity()
   const isLabRole = isLabStaff(identity)
   const isAccountant = isAccountantStaff(identity)
+  const isHod = isHodStaff(identity)
+  const isPlacement = isPlacementStaff(identity)
   const canViewExamManagement = !loading && canView('/staff-portal/exam-management')
   const canViewPlacement = !loading && canView('/placement')
   const navigation = getStaffPortalNavigation(identity, canViewExamManagement, canViewPlacement)
+
+  if (isHod) {
+    const hodScreen = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
+    const currentNav = navigation.find(item => item.key === hodScreen) || navigation[0]
+    return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Head of Department" hideSidebarProfile flatNavigation>
+      {currentNav.key.startsWith('hod-') || currentNav.key === 'dashboard'
+        ? currentNav.key === 'hod-announcements' ? <StaffNotices /> : <HodWorkspace screen={currentNav.key} identity={identity} />
+        : currentNav.key === 'my-profile' ? <StaffProfile />
+          : currentNav.key === 'my-attendance' ? <StaffAttendance />
+            : currentNav.key === 'leave' ? <StaffLeave />
+              : currentNav.key === 'meetings-events' ? <StaffMeetings /> : <HodWorkspace identity={identity} />}
+    </StaffPortalLayout>
+  }
+
+  if (isPlacement) {
+    const placementScreen = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
+    const currentNav = navigation.find(item => item.key === placementScreen) || navigation[0]
+    return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Training & Placement Coordinator" hideSidebarProfile flatNavigation>
+      {currentNav.key === 'dashboard' || currentNav.key.startsWith('placement-')
+        ? <PlacementCoordinatorPortal screen={currentNav.key} identity={identity} />
+        : currentNav.key === 'my-profile' ? <StaffProfile />
+          : currentNav.key === 'my-attendance' ? <StaffAttendance />
+            : currentNav.key === 'leave' ? <StaffLeave />
+              : currentNav.key === 'notices' ? <StaffNotices />
+                : currentNav.key === 'meetings-events' ? <StaffMeetings /> : <PlacementCoordinatorPortal screen="dashboard" identity={identity} />}
+    </StaffPortalLayout>
+  }
 
   // Keep old staff URLs working while routing Lab Staff attendance and leave together.
   const accountantScreenAliases = {

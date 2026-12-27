@@ -1,0 +1,92 @@
+.plp-explorer { overflow: hidden; }
+.plp-explorer-tools { align-items: stretch; gap: 12px; margin: 32px 0 20px; }
+.plp-explorer-tools label { flex: 0 1 310px; min-height: 48px; align-items: center; padding: 0 16px; border-radius: 12px; box-shadow: 0 6px 18px rgba(25,35,25,.05); }
+.plp-explorer-tools input { width: 100%; min-width: 0; font-size: 16px; color: var(--text-primary); }
+.plp-explorer-tools > div { display: flex; flex: 1 1 600px; gap: 6px; flex-wrap: wrap; align-items: center; }
+.plp-explorer-tools button { min-height: 44px; padding: 0 16px; border-radius: 10px; font-size: 14px; transition: background .2s, color .2s, transform .2s; }
+.plp-explorer-tools button:hover { transform: translateY(-1px); border-color: var(--brand); }
+.plp-explorer-grid { overflow: hidden; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 30px rgba(25,35,25,.06); }
+.plp-explorer-grid article { min-height: 190px; padding: 26px 24px; transition: background .2s, box-shadow .2s; }
+.plp-explorer-grid article:hover { position: relative; z-index: 1; background: var(--surface-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+.plp-explorer-grid article > span { display: block; color: var(--text-primary); font-size: 18px; font-weight: 650; line-height: 1.3; }
+.plp-explorer-grid p { max-width: 260px; margin: 18px 0 22px; font-size: 14px; }
+.plp-explorer-grid a { align-items: center; font-size: 13px; text-decoration: none; }
+@media (max-width: 900px) { .plp-explorer-tools label { flex-basis: 100%; } .plp-explorer-grid article { min-height: 170px; } }
+@media (max-width: 600px) { .plp-explorer-tools { gap: 10px; } .plp-explorer-tools > div { gap: 6px; } .plp-explorer-tools button { flex: 1 1 auto; } .plp-explorer-grid article { min-height: auto; padding: 22px 18px; } }
+.plp-role-switcher button:last-child { display: none; }
+.plp-role-experience .plp-section-heading { align-items: center; }
+.plp-role-experience .plp-section-heading > p { max-width: 520px; margin: 0; font-size: 16px; line-height: 1.7; }
+.plp-role-switcher { gap: 10px; margin-top: 34px; }
+.plp-role-switcher button { min-height: 48px; padding: 0 20px; border-radius: 10px; font-size: 15px; transition: transform .2s, box-shadow .2s, background .2s; }
+.plp-role-switcher button:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(25,35,25,.1); }
+@media (max-width: 700px) { .plp-role-experience .plp-section-heading > p { margin-top: 18px; font-size: 14px; } .plp-role-switcher { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 5px; } .plp-role-switcher button { flex: 0 0 auto; } }
+.plp-role-preview { position: relative; overflow: hidden; padding-left: 175px !important; }
+.plp-role-preview::before { content: "PIRNAV CMS\A\A Dashboard\A Program Configuration\A Academic Configuration\A Fee Management\A Student Management\A Faculty & Staff\A Attendance\A Exams & Results\A Administration"; white-space: pre; position: absolute; inset: 0 auto 0 0; width: 150px; padding: 22px 12px; color: #dce8f7; background: #0d2039; font-size: 9px; line-height: 2.5; border-right: 1px solid #ffffff18; }
+.plp-role-preview strong { margin-left: 0; font-size: 18px; }
+.plp-role-preview::after { content: "Students   2,840     Faculty   186     Attendance   94.8%     Collections   ₹28.4L\A\A Academic activity                         Last 7 months\A ▂  ▅  ▃  ▆  ▅  ▇  █"; white-space: pre; position: absolute; left: 175px; right: 22px; bottom: 28px; padding: 16px; border: 1px solid #ffffff24; border-radius: 9px; color: #dce8f7; background: #ffffff0d; font-size: 10px; line-height: 2.1; letter-spacing: .01em; }
+.plp-role-preview > div { opacity: .5; filter: blur(1.5px); }
+.plp-role-preview > strong { position: relative; z-index: 1; }
+.plp-campus-interactive p, .plp-campus-interactive .plp-campus-selection { color: #d7e3ef !important; }
+.plp-campus-interactive .plp-kicker { color: #b9d0ff; }
+.plp-campus-interactive h2 { color: #fff; }
+.plp-campus-interactive select { color: #fff; background: #ffffff18; }
+.plp-campus-interactive option { color: #17243a; background: #fff; }
+.plp-campus-map { color: #fff; }
+.plp-contact { padding: 88px max(24px, calc((100% - 1240px) / 2)); text-align: center; background: var(--surface-soft, #f3f5ed); }
+.plp-contact h2 { margin: 14px 0 16px; color: var(--text-primary, #11233e); font-size: clamp(32px, 4vw, 54px); letter-spacing: -.05em; }
+.plp-contact p { max-width: 560px; margin: 0 auto 26px; color: var(--text-muted, #65758a); line-height: 1.7; }
+.plp-contact .plp-primary { margin: 8px auto 0; }
+@media (max-width: 600px) { .plp-contact { padding: 56px 18px; } }
+.plp-footer { position: relative; }
+.plp-footer > div:nth-child(4)::before { content: 'Resources\A\A Help & Support\A Documentation\A FAQ'; white-space: pre; display: block; margin-bottom: 22px; color: #aabbd2; font-size: 12px; line-height: 2.2; }
+@media (max-width: 700px) { .plp-footer { grid-template-columns: 1fr; } .plp-footer > div:nth-child(2)::after, .plp-footer > div:nth-child(3)::after, .plp-footer > div:nth-child(4)::before { margin-top: 14px; } }
+
+:root[data-theme="dark"] .plp-feature-grid article,
+:root[data-theme="dark"] .plp-explorer-grid article,
+:root[data-theme="dark"] .plp-pricing-grid article { color: #17243a; }
+:root[data-theme="dark"] .plp-feature-grid article h3,
+:root[data-theme="dark"] .plp-explorer-grid article > span,
+:root[data-theme="dark"] .plp-pricing-grid article h3 { color: #17243a; }
+:root[data-theme="dark"] .plp-feature-grid article p,
+:root[data-theme="dark"] .plp-explorer-grid article p,
+:root[data-theme="dark"] .plp-pricing-grid article p { color: #52647a; }
+:root[data-theme="dark"] .plp-campus-interactive { color: #17243a; }
+:root[data-theme="dark"] .plp-campus-interactive h2,
+:root[data-theme="dark"] .plp-campus-interactive .plp-kicker { color: #17243a; }
+:root[data-theme="dark"] .plp-campus-interactive p,
+:root[data-theme="dark"] .plp-campus-interactive .plp-campus-selection { color: #52647a !important; }
+:root[data-theme="dark"] .plp-campus-map { color: #17243a; border-color: #cbd8e2; }
+:root[data-theme="dark"] .plp-tour-panel,
+:root[data-theme="dark"] .plp-role-experience-panel { color: #17243a; }
+:root[data-theme="dark"] .plp-tour-panel h3,
+:root[data-theme="dark"] .plp-role-experience-panel h3 { color: #17243a; }
+:root[data-theme="dark"] .plp-tour-panel p,
+:root[data-theme="dark"] .plp-role-experience-panel p { color: #52647a; }
+:root[data-theme="dark"] .plp { color: #f4f7fb; }
+:root[data-theme="dark"] .plp-nav { background: #17191b; border-color: #3b4044; }
+:root[data-theme="dark"] .plp-nav nav a,
+:root[data-theme="dark"] .plp-login { color: #d8e0e8; }
+:root[data-theme="dark"] .plp-brand b,
+:root[data-theme="dark"] .plp-brand small { color: #f4f7fb; }
+:root[data-theme="dark"] .plp-intro h2,
+:root[data-theme="dark"] .plp-section-heading h2,
+:root[data-theme="dark"] .plp-steps h2,
+:root[data-theme="dark"] .plp-faq h2,
+:root[data-theme="dark"] .plp-contact h2 { color: #f4f7fb; }
+:root[data-theme="dark"] .plp-intro > p,
+:root[data-theme="dark"] .plp-section-heading > p,
+:root[data-theme="dark"] .plp-steps p,
+:root[data-theme="dark"] .plp-faq p,
+:root[data-theme="dark"] .plp-contact p { color: #c4d0dc; }
+:root[data-theme="dark"] .plp-kicker { color: #e2c978; }
+:root[data-theme="dark"] .plp-role-switcher button,
+:root[data-theme="dark"] .plp-explorer-tools button,
+:root[data-theme="dark"] .plp-tour-controls button { color: #17243a; }
+:root[data-theme="dark"] .plp-role-switcher button.active,
+:root[data-theme="dark"] .plp-explorer-tools button.active { color: #fff; }
+:root[data-theme="dark"] .plp-footer { color: #c4d0dc; }
+:root[data-theme="dark"] .plp-footer .plp-brand b,
+:root[data-theme="dark"] .plp-footer > div > b { color: #fff !important; }
+:root[data-theme="dark"] .plp-footer p,
+:root[data-theme="dark"] .plp-footer a,
+:root[data-theme="dark"] .plp-footer .plp-brand small { color: #c4d0dc !important; }

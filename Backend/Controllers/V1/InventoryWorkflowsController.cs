@@ -39,6 +39,44 @@ public sealed class InventoryWorkflowsController(InventoryService inventory, IIn
     public Task<IActionResult> MyRequests([FromQuery] InventoryOperationsQuery query, CancellationToken ct)
         => Run(scope => repository.MyRequests(scope, query, ct), employee: true);
 
+    [HttpGet("requestable-items")]
+    public async Task<IActionResult> RequestableItems([FromQuery] InventoryItemQuery query, CancellationToken ct)
+    {
+        try
+        {
+            return Ok(new { success = true, data = await inventory.ListRequestableItemsAsync(HttpContext, query, ct) });
+        }
+        catch (ContractException error)
+        {
+            return StatusCode(error.StatusCode, new { success = false, code = error.Code, message = error.Message });
+        }
+    }
+
+    [HttpGet("issued-supplies")]
+    public async Task<IActionResult> IssuedSupplies([FromQuery] string? location, [FromQuery] string? search, CancellationToken ct)
+    {
+        try
+        {
+            return Ok(new { success = true, data = await inventory.ListIssuedSuppliesAsync(HttpContext, location, search, ct) });
+        }
+        catch (ContractException error)
+        {
+            return StatusCode(error.StatusCode, new { success = false, code = error.Code, message = error.Message });
+        }
+    }
+
+    [HttpGet("my-purchase-requests")]
+    public Task<IActionResult> MyPurchaseRequests([FromQuery] InventoryOperationsQuery query, CancellationToken ct)
+        => Run(scope => repository.MyPurchaseRequests(scope, query, ct), employee: true);
+
+    [HttpGet("my-purchase-requests/{id:long:min(1)}")]
+    public Task<IActionResult> GetMyPurchaseRequest(long id, CancellationToken ct)
+        => Run(scope => repository.GetMyPurchaseRequest(scope, id, ct), employee: true);
+
+    [HttpPost("my-purchase-requests")]
+    public Task<IActionResult> CreateMyPurchaseRequest([FromBody] InventoryPurchaseRequest request, CancellationToken ct)
+        => Run(scope => repository.CreatePurchaseRequest(scope, request, ct), employee: true, status: 201);
+
     [HttpGet("return-requests")]
     public Task<IActionResult> ReturnRequests([FromQuery] InventoryOperationsQuery query, CancellationToken ct)
         => Run(scope => repository.ReturnRequests(scope, query, ct));

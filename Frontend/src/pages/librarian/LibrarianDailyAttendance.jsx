@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FiAlertCircle, FiBriefcase, FiCalendar, FiCheckCircle, FiDownload, FiLogIn, FiLogOut, FiPlus } from 'react-icons/fi'
+import { FiAlertCircle, FiBriefcase, FiCalendar, FiCheckCircle, FiCreditCard, FiDownload, FiLogIn, FiLogOut, FiPlus } from 'react-icons/fi'
 import { useAcademic } from '../../context/AcademicContext'
 import { call } from '../../services/scopedModulesService'
 import PageHeader from '../../components/PageHeader'
 import ViewDialog from '../../components/ViewDialog'
 import { useLibrarianRefreshRegistration } from './LibrarianRefreshContext.jsx'
+import LibrarianPayslips from './LibrarianPayslips.jsx'
 import './LibrarianDailyAttendance.css'
 
 const dateKey = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(value)
@@ -81,8 +82,15 @@ const attendanceStatus = (row, currentDate = '') => {
 const escapeCsv = value => `"${String(value ?? '').replaceAll('"', '""')}"`
 const isAbortError = error => error?.name === 'AbortError'
 
-export default function LibrarianDailyAttendance() {
+export default function LibrarianDailyAttendance({ defaultTab = 'attendance' }) {
   const { selectedCollegeId, selectedCollege } = useAcademic()
+  const [activeTab, setActiveTab] = useState(defaultTab)
+  const payslipsRefreshRef = useRef(null)
+  const registerPayslipsRefresh = useCallback(fn => {
+    payslipsRefreshRef.current = fn
+    return () => { if (payslipsRefreshRef.current === fn) payslipsRefreshRef.current = null }
+  }, [])
+  useEffect(() => { setActiveTab(defaultTab) }, [defaultTab])
   const [now, setNow] = useState(() => new Date())
   const today = dateKey(now)
   const [records, setRecords] = useState([])
@@ -204,7 +212,10 @@ export default function LibrarianDailyAttendance() {
     setLoading(false)
   }, [selectedCollegeId, historyRange, today])
 
-  const refreshWorkday = useCallback(() => loadWorkday(), [loadWorkday])
+  const refreshWorkday = useCallback(
+    () => activeTab === 'payslips' ? payslipsRefreshRef.current?.() : loadWorkday(),
+    [activeTab, loadWorkday],
+  )
   useLibrarianRefreshRegistration(refreshWorkday)
 
   useEffect(() => {
@@ -413,15 +424,24 @@ export default function LibrarianDailyAttendance() {
   const checkInBlockedByLeave = onApprovedLeaveToday && !todayRecord.checkInAt
 
   return <main className="librarian-attendance">
-    <div className="librarian-attendance__intro">
-      <PageHeader title="Attendance & Leave" subtitle="Track your workday, review attendance history, and manage leave requests." />
-      <section className="librarian-attendance__summary" aria-label="This month's attendance summary">
+    <div className={`librarian-attendance__intro${activeTab === 'payslips' ? ' is-single' : ''}`}>
+      <PageHeader title={activeTab === 'payslips' ? 'My Payslips' : 'Attendance & Leave'} subtitle={activeTab === 'payslips' ? 'Review your monthly salary statements and download released PDF payslips.' : 'Track your workday, review attendance history, and manage leave requests.'} />
+      {activeTab === 'attendance' && <section className="librarian-attendance__summary" aria-label="This month's attendance summary">
         <article><span>Days present</span><strong>{presentDays}</strong><small>This month</small></article>
         <article><span>Completed days</span><strong>{completedDays}</strong><small>Check-in and check-out recorded</small></article>
         <article><span>Hours recorded</span><strong>{Math.floor(totalMinutes / 60)}h {String(totalMinutes % 60).padStart(2, '0')}m</strong><small>Completed workdays</small></article>
         <article><span>Leave requests</span><strong>{leaves.length}</strong><small>Submitted to college</small></article>
-      </section>
+      </section>}
     </div>
+    <div className="librarian-attendance__tabs" role="tablist" aria-label="Attendance and payroll sections">
+      <button type="button" role="tab" aria-selected={activeTab === 'attendance'} className={activeTab === 'attendance' ? 'is-active' : ''} onClick={() => setActiveTab('attendance')}>
+        <FiCalendar aria-hidden="true" /> Attendance &amp; Leave
+      </button>
+      <button type="button" role="tab" aria-selected={activeTab === 'payslips'} className={activeTab === 'payslips' ? 'is-active' : ''} onClick={() => setActiveTab('payslips')}>
+        <FiCreditCard aria-hidden="true" /> My Payslips
+      </button>
+    </div>
+    {activeTab === 'payslips' ? <LibrarianPayslips onRegisterRefresh={registerPayslipsRefresh} showRefreshButton={false} /> : <>
     <div className="librarian-attendance__notice" role="note"><FiAlertCircle aria-hidden="true" /><span><strong>College attendance &amp; leave sync</strong><small>{profile?.employeeId ? `${profile.fullName || 'Staff'} (${profile.employeeId}) · ` : ''}Synced with {selectedCollege?.name || selectedCollege?.collegeName || 'the selected college'} for administration review.</small></span></div>
     {attendanceConflicts.length > 0 && <div className="librarian-attendance__notice" role="alert"><FiAlertCircle aria-hidden="true" /><span><strong>Attendance and approved leave conflict</strong><small>{attendanceConflicts.map(item => `${formatDate(item.date)}: recorded check-in (${formatTime(item.checkInAt)}) overlaps approved ${item.leaveTypeName} (${formatDate(item.fromDate)} – ${formatDate(item.toDate)})`).join(' · ')}. Existing records were preserved without modification.</small></span></div>}
     {feedback.notice && <p className="librarian-attendance__feedback is-success" role="status"><FiCheckCircle aria-hidden="true" />{feedback.notice}</p>}
@@ -445,7 +465,7 @@ export default function LibrarianDailyAttendance() {
       </ol>
     </section>
     <section className="librarian-attendance__history" aria-labelledby="librarian-attendance-history">
-      <header><div><h2 id="librarian-attendance-history">Attendance history</h2><p>Your latest recorded workdays</p></div><div className="librarian-attendance__history-tools"><label>Show <select value={historyRange} onChange={event => setHistoryRange(event.target.value)} aria-label="Attendance history range"><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label><button type="button" onClick={exportHistory} disabled={!history.length}><FiDownload /> Export CSV</button></div></header>
+      <header><div><h2 id="librarian-attendance-history">Attendance history</h2><p>Your latest recorded workdays</p></div><div className="librarian-attendance__history-tools"><label htmlFor="librarian-history-range">Show <select id="librarian-history-range" name="historyRange" value={historyRange} onChange={event => setHistoryRange(event.target.value)} aria-label="Attendance history range"><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label><button type="button" onClick={exportHistory} disabled={!history.length}><FiDownload /> Export CSV</button></div></header>
       {history.length ? <div className="librarian-attendance__table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Hours</th></tr></thead><tbody>{history.map(row => { const rowStatus = attendanceStatus(row, today); return <tr key={row.id || row.date}><td>{formatDate(row.date)}</td><td><span className={`librarian-attendance__history-status ${rowStatus.toLowerCase().replaceAll(' ', '-')}`}>{rowStatus}</span></td><td>{formatTime(row.checkInAt)}</td><td>{formatTime(row.checkOutAt)}</td><td>{workedDuration(row.checkInAt, row.checkOutAt, row.workedMinutes)}</td></tr> })}</tbody></table></div> : <p className="librarian-attendance__empty">{loading ? 'Loading attendance history…' : 'No check-in records yet. Your first check-in will appear here.'}</p>}
     </section>
     <section className="librarian-attendance__leave" aria-labelledby="librarian-leave-title">
@@ -479,5 +499,6 @@ export default function LibrarianDailyAttendance() {
     {confirmAction && <ViewDialog title={confirmAction === 'in' ? 'Confirm check-in' : 'Confirm check-out'} onClose={() => !submitting && setConfirmAction('')} showExport={false} hideFooter>
       <div className="librarian-attendance__confirm"><span className="librarian-attendance__confirm-icon">{confirmAction === 'in' ? <FiLogIn aria-hidden="true" /> : <FiLogOut aria-hidden="true" />}</span><p>{confirmAction === 'in' ? 'Record your start time for today?' : 'Record your end time and complete today’s attendance?'}</p><small>The timestamp will be recorded in your college attendance register.</small><div><button type="button" onClick={() => setConfirmAction('')} disabled={submitting}>Cancel</button><button type="button" className="is-primary" onClick={() => punch(confirmAction)} disabled={submitting}>{submitting ? 'Saving…' : confirmAction === 'in' ? 'Confirm check-in' : 'Confirm check-out'}</button></div></div>
     </ViewDialog>}
+    </>}
   </main>
 }

@@ -173,6 +173,10 @@ public sealed class ModulePermissionMiddleware
             dependency = "active-roles/user_roles+roles";
             var rawRoleCodes = await connection.QueryAsync<string>(new CommandDefinition(rolesSql, new { userId }, cancellationToken: context.RequestAborted));
             var roleCodes = rawRoleCodes.Select(CanonicalRoleCode.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (StaffWorkspace.Applies(roleCodes) && module == "inventory_management" &&
+                context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()
+                    ?.ControllerTypeInfo.AsType() == typeof(BTech.Controllers.V1.InventoryFinanceController))
+                module = "fees";
             context.Items[ActiveRolesItem] = roleCodes;
             context.Items[SuperAdminItem] = roleCodes.Contains("SUPER_ADMIN");
             if (roleCodes.Contains("SUPER_ADMIN"))
@@ -336,6 +340,19 @@ public sealed class ModulePermissionMiddleware
                 else if (module == "fees" && (rights?.Fees != true || action != "view"))
                     granted = 0;
             }
+            if (StaffWorkspace.Applies(roleCodes) && (module == "placement" ||
+                (module == "students" && HttpMethods.IsGet(context.Request.Method))))
+            {
+                dependency = "staff-workspace/designation";
+                var designation = await StaffWorkspace.DesignationAsync(connection, userId, collegeId,
+                    tenantContext.CollegeId, context.RequestAborted);
+                if (StaffWorkspace.IsPlacementCoordinator(designation) && (userOverride is null or 1))
+                {
+                    granted = 1;
+                    context.Items[StaffWorkspace.AuthorizedItem] =
+                        new StaffWorkspace.Authorization(module, action, collegeId!.Value, userId);
+                }
+            }
             _logger.LogWarning(
     "PERMISSION DEBUG: UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Column={Column}, Granted={Granted}, UserOverride={UserOverride}, Roles={Roles}",
     userId,
@@ -374,7 +391,14 @@ public sealed class ModulePermissionMiddleware
                 (path.Equals("/api/v1/faculty-payroll/payslips", StringComparison.OrdinalIgnoreCase) ||
                  path.Equals("/api/v1/faculty-payroll/mine", StringComparison.OrdinalIgnoreCase) ||
                  path.Equals("/api/v1/faculty-payroll/my-summary", StringComparison.OrdinalIgnoreCase) ||
-                 System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/(?:my-payslips/)?\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                 System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/v1/faculty-payroll/(?:my-payslips/)?\d+(?:/payslip/pdf)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                granted = 1;
+            // Employee self-service inventory routes (my assets, returns, maintenance reports,
+            // and own consumable supply requests) are strictly scoped to ActorId + CollegeId + CampusId
+            // in the repository and never expose admin inventory mutations or other users' records.
+            if (!roleCodes.Contains("STUDENT") &&
+                module == "inventory_management" &&
+                IsEmployeeInventorySelfService(context.Request.Method, path))
                 granted = 1;
             if (granted != 1)
             {
@@ -657,6 +681,31 @@ public sealed class ModulePermissionMiddleware
                     return true;
             }
             else if (ContainsDifferentCollege(property.Value, collegeId, depth + 1)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsEmployeeInventorySelfService(string method, string path)
+    {
+        var normalized = path.TrimEnd('/');
+        if (HttpMethods.IsGet(method))
+        {
+            return normalized.Equals("/api/v1/inventory/my-assets", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/inventory/my-assets/history", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/inventory/my-requests", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/inventory/requestable-items", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/inventory/issued-supplies", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("/api/v1/inventory/my-purchase-requests", StringComparison.OrdinalIgnoreCase)
+                || System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/inventory/(?:my-assets|my-purchase-requests)/\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+        if (HttpMethods.IsPatch(method))
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/inventory/my-assets/\d+/acknowledge$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+        if (HttpMethods.IsPost(method))
+        {
+            return normalized.Equals("/api/v1/inventory/my-purchase-requests", StringComparison.OrdinalIgnoreCase)
+                || System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^/api/v1/inventory/my-assets/\d+/(?:return-request|maintenance-request)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
         return false;
     }

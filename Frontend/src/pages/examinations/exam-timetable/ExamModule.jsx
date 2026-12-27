@@ -188,6 +188,7 @@ function LocalExamModule({ screen }) {
   const [completedError, setCompletedError] = useState('')
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(initialFilters)
+  const [kpiFilter, setKpiFilter] = useState('')
   const [draftFilters, setDraftFilters] = useState(initialFilters)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [page, setPage] = useState(1)
@@ -281,12 +282,14 @@ function LocalExamModule({ screen }) {
         && (!filters.section || e.section === filters.section) && (!filters.session || e.session === filters.session)
         && (!filters.status || getStatus(e) === filters.status || e.status === filters.status)
         && (!filters.from || e.examDate >= filters.from) && (!filters.to || e.examDate <= filters.to)
+        && (!kpiFilter || (kpiFilter === 'upcoming' && ['Upcoming', 'Scheduled', 'Published'].includes(getStatus(e))) || (kpiFilter === 'completed' && getStatus(e) === 'Completed') || (kpiFilter === 'pending' && e.status === 'Draft') || (kpiFilter === 'theory' && e.subjectType === 'Theory') || (kpiFilter === 'practical' && e.subjectType === 'Practical'))
     })
-  }, [scopedExams, search, filters, screen])
+  }, [scopedExams, search, filters, screen, kpiFilter])
   const sorted = [...filtered].sort((a, b) => String(a[sort.key] || '').localeCompare(String(b[sort.key] || '')) * (sort.direction === 'asc' ? 1 : -1))
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize))
   const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize)
   const metrics = { total: filtered.length, upcoming: filtered.filter((e) => ['Upcoming', 'Scheduled','Published'].includes(getStatus(e))).length, completed: filtered.filter((e) => getStatus(e) === 'Completed').length, pending: filtered.filter((e) => e.status === 'Draft').length, theory: filtered.filter((e) => e.subjectType === 'Theory').length, practical: filtered.filter((e) => e.subjectType === 'Practical').length }
+  const openKpi = (value) => { setSearch(''); setFilters(initialFilters); setDraftFilters(initialFilters); setFiltersOpen(false); setKpiFilter(current => current === value || value === 'total' ? '' : value); setPage(1) }
   const defaultHallSummary = useMemo(() => [
     { label: 'Total Halls', value: halls.length },
     { label: 'Total Capacity', value: halls.reduce((sum, h) => sum + Number(h.capacity || 0), 0) },
@@ -314,12 +317,12 @@ function LocalExamModule({ screen }) {
 
   return <DashboardLayout><main className={`exam-module ${screen === 'timetable' ? 'exam-module--timetable' : ''} ${screen === 'list' ? 'exam-module--schedule-list' : ''}`}>
     <PageHeader title={screen === 'completed' && routeExamId ? 'Completed Exam Details' : routeInfo[screen][0]} subtitle={routeExamId && screen === 'completed' ? 'Complete information for this completed examination.' : routeInfo[screen][1]} breadcrumb={screen === 'completed' && routeExamId ? ['Examinations & Results', { label: 'Completed Exams', link: '/examination/completed-exams' }, 'Exam Details'] : ['Examinations & Results', routeInfo[screen][0]]} compactSummary={screen === 'list' ? [
-      { label: 'Total Exams', value: metrics.total },
-      { label: 'Upcoming Exams', value: metrics.upcoming },
-      { label: 'Completed Exams', value: metrics.completed, tone: 'completed' },
-      { label: 'Pending Exams', value: metrics.pending, tone: 'warning' },
-      { label: 'Theory Exams', value: metrics.theory },
-      { label: 'Practical Exams', value: metrics.practical },
+      { label: 'Total Exams', value: metrics.total, active: !kpiFilter, onClick: () => openKpi('total') },
+      { label: 'Upcoming Exams', value: metrics.upcoming, active: kpiFilter === 'upcoming', onClick: () => openKpi('upcoming') },
+      { label: 'Completed Exams', value: metrics.completed, tone: 'completed', active: kpiFilter === 'completed', onClick: () => openKpi('completed') },
+      { label: 'Pending Exams', value: metrics.pending, tone: 'warning', active: kpiFilter === 'pending', onClick: () => openKpi('pending') },
+      { label: 'Theory Exams', value: metrics.theory, active: kpiFilter === 'theory', onClick: () => openKpi('theory') },
+      { label: 'Practical Exams', value: metrics.practical, active: kpiFilter === 'practical', onClick: () => openKpi('practical') },
     ] : screen === 'halls' ? (hallSummary || defaultHallSummary) : undefined}>
       <div className="exm-header-actions">{screen === 'department' && <button className="exm-button exm-button--primary" onClick={() => navigate('/exam/create')}><Plus size={16}/> Create Exam</button>}</div>
     </PageHeader>

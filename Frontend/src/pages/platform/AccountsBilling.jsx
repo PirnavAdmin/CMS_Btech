@@ -625,7 +625,7 @@ function TableControls({ filters, setFilter, rows, loading, filtersOpen, onToggl
   return <div className="ab-table-toolbar">
     <label className="ab-table-search"><FiSearch aria-hidden="true" /><span className="ab-sr-only">Search accounts</span><input value={filters.search} onChange={event => setFilter('search', event.target.value)} placeholder="Search college, code, admin, or plan" />{filters.search && <button type="button" className="ab-table-search__clear" onClick={() => setFilter('search', '')} aria-label="Clear search"><FiX /></button>}</label>
     <div className="ab-table-toolbar__actions">
-      <ExportMenu rows={rows} columns={ACCOUNT_EXPORT_COLUMNS} title="College Accounts" filename="college-accounts" loading={loading} scope="Current filtered results" reportType="Excel" onDownload={rows.length ? exportToXlsx : undefined} includeCsv printLandscape />
+      <ExportMenu rows={rows} columns={ACCOUNT_EXPORT_COLUMNS} title="College Accounts" filename="college-accounts" loading={loading} scope="Current filtered results" reportType="Excel" onDownload={rows.length ? exportToXlsx : undefined} printLandscape />
       <button type="button" className={`ab-filters-btn ${filtersOpen ? 'is-active' : ''} ${activeFilterCount > 0 ? 'has-active' : ''}`} onClick={onToggleFilters} aria-expanded={filtersOpen} aria-controls={filterPanelId}>
         <FiFilter aria-hidden="true" /><span>Filters</span>{activeFilterCount > 0 && <span className="ab-filter-count">{activeFilterCount}</span>}<FiChevronDown className={`ab-filter-chevron ${filtersOpen ? 'is-rotated' : ''}`} aria-hidden="true" />
       </button>

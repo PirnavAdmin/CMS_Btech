@@ -1,0 +1,8 @@
+.plp .plp-brand > img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  padding: 7px;
+  border-radius: 10px;
+  background: #2866f0;
+}

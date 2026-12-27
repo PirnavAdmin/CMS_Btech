@@ -2599,6 +2599,43 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   padding: 4px 10px;
 }
 
+#root .staff-portal-shell .accountant-mode-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-color, #cbd2e3);
+  border-radius: 12px;
+  background: var(--surface-color, #fff);
+}
+
+#root .staff-portal-shell .accountant-mode-switch a {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--text-color, #334155);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+#root .staff-portal-shell .accountant-mode-switch a.is-active {
+  color: #fff;
+  background: #555b78;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 18%);
+}
+
+#root .staff-portal-shell .accountant-mode-switch svg {
+  width: 17px;
+  height: 17px;
+}
+
 #root .staff-portal-shell .dashboard-header__actions,
 #root .staff-portal-shell .faculty-navbar-actions {
   flex: 0 0 auto;

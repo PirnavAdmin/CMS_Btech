@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
 import AcademicContext from '../context/AcademicContext.jsx'
-import { getAccessToken, getUserRole } from './auth.js'
+import { getAccessToken, getAuthStorage, getUserRole, getUserRoleDisplayName } from './auth.js'
 import { isPortalPreview } from './portalPreview.js'
 import { canViewScreen, isPersonalWorkspace, permissionModuleForScreen } from './screenPermissions.js'
 import { hasModuleAction } from './collegeAuthorization.js'
@@ -27,6 +27,9 @@ export function useScreenAccess() {
   const canView = useCallback(path => {
     path = String(path || '')
     if (isPersonalWorkspace(path, role) || (path === '/my-profile' && role)) return true
+    const storage = getAuthStorage()
+    const hodIdentity = role === 'staff' && /\bHOD\b|head\s+of\s+department|department\s+head/i.test(`${getUserRoleDisplayName()} ${storage?.getItem('btech-user-designation') || ''} ${storage?.getItem('btech-user-assigned-role') || ''}`)
+    if (hodIdentity && /^\/staff-portal\/hod-(?:faculty|workload|approvals|students|dept-attendance|exam-coordination|communications|subjects|syllabus|attendance|marks|exams|timetable|assignments|library|announcements|materials|payslips|academics|admin)\/?$/.test(path)) return true
     // The opt-in development preview may render mapped pages in that role's portal.
     // It never grants write actions or changes production access.
     if (preview && path.startsWith(`/${role}-portal/`)) return Boolean(permissionModuleForScreen(path))

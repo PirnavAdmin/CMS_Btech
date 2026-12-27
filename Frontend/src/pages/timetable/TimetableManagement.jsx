@@ -268,7 +268,7 @@ function readiness(section, sources, entries, table) {
 }
 
 export function TimetableDashboard({ tables, sources, entries, today, open }) {
-  const [attentionOpen, setAttentionOpen] = useState(false)
+  const [summarySelection, setSummarySelection] = useState('')
   const activeSections = useMemo(() => sources.sections.filter(active), [sources.sections])
   const departments = useMemo(() => sources.departments.filter(active), [sources.departments])
   const rooms = useMemo(() => roomOptions(sources, entries), [sources, entries])
@@ -305,6 +305,20 @@ export function TimetableDashboard({ tables, sources, entries, today, open }) {
       {!state.ready && <small>{state.issues.join(' ')}</small>}
     </button>
   }
+  const timetableButton = table => {
+    const section = activeSections.find(item => same(item.id, table.sectionId))
+    return <button className="tt-recent-table" key={table.id} onClick={() => open(table)}>
+      <strong>{table.name || section?.name || `Timetable ${table.id}`}</strong>
+      <span>{String(table.publicationStatus || 'Status unavailable')} · {table.entries?.length || 0} classes</span>
+    </button>
+  }
+  const summaryRecords = summarySelection === 'attention'
+    ? readinessRows.filter(row => !row.result.ready).map(row => sectionButton(row.section))
+    : summarySelection === 'ready'
+      ? readinessRows.filter(row => row.result.ready).map(row => sectionButton(row.section))
+      : summarySelection === 'draft-published'
+        ? tables.filter(table => ['draft', 'published'].includes(String(table.publicationStatus).toLowerCase())).map(timetableButton)
+        : readinessRows.map(row => sectionButton(row.section))
 
   return <div className="tt-dashboard-panel">
     <div className="tt-dashboard-stats" aria-label="Timetable summary">
@@ -312,7 +326,10 @@ export function TimetableDashboard({ tables, sources, entries, today, open }) {
         ['Total Sections', activeSections.length, FiUsers], ['Ready for Generation', readyCount, FiCheckCircle],
         ['Needs Attention', activeSections.length - readyCount, FiAlertTriangle],
         ['Draft / Published', lifecycleAvailable ? `${tables.filter(row => row.publicationStatus === 'draft').length} / ${tables.filter(row => row.publicationStatus === 'published').length}` : 'Not Available', FiLayers],
-      ].map(([label, value, Icon]) => label === 'Needs Attention' ? <button type="button" className="tt-card tt-attention-card" key={label} aria-expanded={attentionOpen} aria-controls="tt-attention-details" onClick={() => setAttentionOpen(value => !value)}><strong><Icon aria-hidden="true" />{value}</strong><span>{label}</span><small>Review section issues</small></button> : <div className="tt-card" key={label}><strong><Icon aria-hidden="true" />{value}</strong><span>{label}</span><small>{label === 'Ready for Generation' ? 'Saved prerequisites validated' : label === 'Draft / Published' ? 'Timetables by saved status' : 'Active sections'}</small></div>)}
+      ].map(([label, value, Icon]) => {
+        const selection = label === 'Total Sections' ? 'all' : label === 'Ready for Generation' ? 'ready' : label === 'Needs Attention' ? 'attention' : 'draft-published'
+        return <button type="button" className={`tt-card tt-attention-card${summarySelection === selection ? ' is-selected' : ''}`} key={label} aria-expanded={summarySelection === selection} aria-controls="tt-summary-details" onClick={() => setSummarySelection(current => current === selection ? '' : selection)}><strong><Icon aria-hidden="true" />{value}</strong><span>{label}</span><small>{label === 'Ready for Generation' ? 'Show ready sections' : label === 'Needs Attention' ? 'Review section issues' : label === 'Draft / Published' ? 'Show saved timetables' : 'Show active sections'}</small></button>
+      })}
     </div>
     <section className="tt-card tt-validation-panel" aria-label="Validation summary">
       <header><h2>Validation summary</h2><span>Based on the latest loaded data</span></header>
@@ -328,7 +345,7 @@ export function TimetableDashboard({ tables, sources, entries, today, open }) {
       </dl>
       {!activeSections.length && <p>No active sections are available in the loaded academic data.</p>}
     </section>
-    {attentionOpen && <section id="tt-attention-details" className="tt-card tt-clean-step" aria-label="Sections needing attention"><header className="tt-card-heading"><div><h2><FiAlertTriangle aria-hidden="true" />Sections needing attention</h2><p>Select a section to review its settings in the existing timetable workspace.</p></div><button className="tt-button" onClick={() => setAttentionOpen(false)}>Close details</button></header><div className="tt-recent-tables">{readinessRows.filter(row => !row.result.ready).map(row => sectionButton(row.section))}</div>{readyCount === activeSections.length && <p>{activeSections.length ? 'All loaded active sections satisfy the saved generation prerequisites.' : 'No active sections to validate.'}</p>}</section>}
+    {summarySelection && <section id="tt-summary-details" className="tt-card tt-clean-step" aria-label="Timetable KPI records"><header className="tt-card-heading"><div><h2>{summarySelection === 'attention' ? <><FiAlertTriangle aria-hidden="true" /> Sections needing attention</> : summarySelection === 'ready' ? 'Sections ready for generation' : summarySelection === 'draft-published' ? 'Draft and published timetables' : 'Active sections'}</h2><p>Select a section to review its settings in the existing timetable workspace.</p></div><button className="tt-button" onClick={() => setSummarySelection('')}>Close details</button></header><div className="tt-recent-tables">{summaryRecords}</div>{summarySelection === 'attention' && readyCount === activeSections.length && <p>{activeSections.length ? 'All loaded active sections satisfy the saved generation prerequisites.' : 'No active sections to validate.'}</p>}</section>}
 
     <section className="tt-card tt-clean-step">
       <header className="tt-card-heading"><div><h2><FiLayers aria-hidden="true" />Academic structure</h2><p>Choose a section to open its schedule or start configuration.</p></div><div className="tt-actions"><ExportMenu rows={exportRows} columns={exportColumns} title="Timetable Schedule" filename="timetable-schedule" scope="All timetable classes" /><button className="tt-button tt-primary" onClick={() => open(null)}>Open Builder</button></div></header>

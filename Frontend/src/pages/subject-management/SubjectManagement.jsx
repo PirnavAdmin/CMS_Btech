@@ -206,6 +206,7 @@ export default function SubjectManagement() {
   const [subjects, setSubjects] = useState([]), [loading, setLoading] = useState(true), [loadError, setLoadError] = useState('')
   const [page, setPage] = useState(1)
   const [filters, updateFilters] = useState(emptyDirectoryFilters)
+  const [summaryFilter, setSummaryFilter] = useState('')
   const [form, setForm] = useState(blank), [editing, setEditing] = useState(null), [editorOpen, setEditorOpen] = useState(false), [editorMode, setEditorMode] = useState('single'), [saving, setSaving] = useState(false), [recentId, setRecentId] = useState('')
   const [commonConfig, setCommonConfig] = useState({ branchMode: 'all', branchIds: [], regulationId: '', teachingDepartmentId: '', academicDepartmentId: '' })
   const [returnToElectives, setReturnToElectives] = useState(false)
@@ -344,9 +345,14 @@ export default function SubjectManagement() {
         (!filters.courseId || key(s.courseId) === key(filters.courseId)) && matchesMapping &&
         (!filters.semesterId || key(s.semesterId) === key(filters.semesterId)) &&
         (!filters.level || subjectLevel(s) === filters.level) &&
-        (!filters.subjectType || s.subjectType === filters.subjectType)
+        (!filters.subjectType || s.subjectType === filters.subjectType) &&
+        (summaryFilter !== 'active' || String(s.status).toLowerCase() === 'active') &&
+        (summaryFilter !== 'theory' || /theory/i.test(s.subjectType)) &&
+        (summaryFilter !== 'lab' || /lab|practical/i.test(s.subjectType)) &&
+        (summaryFilter !== 'credits' || Number(s.credits || 0) > 0) &&
+        (summaryFilter !== 'common' || isCommonSubject(s, masters.branches))
     }).sort((left, right) => key(left.id) === key(recentId) ? -1 : key(right.id) === key(recentId) ? 1 : 0)
-  }, [scopedSubjects, filters, recentId, masters.semesters, masters.branches])
+  }, [scopedSubjects, filters, summaryFilter, recentId, masters.semesters, masters.branches])
   const totalPages = Math.max(1, Math.ceil(records.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
   const paginatedRecords = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
@@ -594,10 +600,10 @@ export default function SubjectManagement() {
                 ['Listed Subject Credits', kpis.credits, 'credits'],
                 ['Common Subjects', kpis.common, 'common'],
               ].map(([label, value, tone]) => (
-                <div className={`sm-summary-item sm-summary-item--${tone}`} key={label}>
+                <button type="button" className={`sm-summary-item sm-summary-item--${tone}${summaryFilter === tone ? ' is-selected' : ''}`} key={label} aria-pressed={summaryFilter === tone} aria-label={`${label}: ${value}. Show matching subjects`} onClick={() => { setSummaryFilter(current => current === tone || tone === 'total' ? '' : tone); setPage(1) }}>
                   <strong>{value}</strong>
                   <span>{label}</span>
-                </div>
+                </button>
               ))}
             </section>
           )}

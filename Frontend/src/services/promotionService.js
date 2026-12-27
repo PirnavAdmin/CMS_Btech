@@ -12,14 +12,15 @@ class PromotionService {
     const id = eligibilityKey(studentId)
     if (!id) throw new Error('A valid student is required to update promotion eligibility.')
     const normalized = String(eligibilityStatus || '').trim().toUpperCase()
-    if (!['ELIGIBLE', 'INELIGIBLE'].includes(normalized)) throw new Error('Invalid promotion eligibility status.')
+    if (!['ELIGIBLE', 'INELIGIBLE', 'NOT_ELIGIBLE'].includes(normalized)) throw new Error('Invalid promotion eligibility status.')
+    const apiStatus = normalized === 'INELIGIBLE' ? 'NOT_ELIGIBLE' : normalized
 
     if (collegeId) {
-      await studentPromotionApi.updateEligibilityStatus(id, normalized, { collegeId })
+      await studentPromotionApi.updateEligibilityStatus(id, apiStatus, { collegeId })
     } else {
-      await studentPromotionApi.updateEligibilityStatus(id, normalized)
+      await studentPromotionApi.updateEligibilityStatus(id, apiStatus)
     }
-    return normalized
+    return apiStatus
   }
 
   async getDashboard(params = {}) {

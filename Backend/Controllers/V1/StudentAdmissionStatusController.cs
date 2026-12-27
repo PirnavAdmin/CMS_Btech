@@ -3,6 +3,7 @@ using BTech.DTOs;
 using BTech.Models;
 using BTech.MultiTenancy;
 using BTech.Rules;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -13,6 +14,7 @@ using System.Security.Cryptography;
 namespace BTech.Controllers.V1
 {
     [ApiController]
+    [Authorize]
     [Route("api/v1/student-admissions")]
     public class StudentAdmissionStatusController : ControllerBase
     {

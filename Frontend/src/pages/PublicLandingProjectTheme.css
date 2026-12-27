@@ -1,0 +1,30 @@
+.plp {
+  --ink: var(--text-primary, #202b24);
+  --muted: var(--text-muted, #697267);
+  --line: var(--border, #d8ded3);
+  --blue: var(--brand, #68745d);
+  --violet: var(--brand-hover, #526047);
+  --soft: var(--surface-soft, #f3f5ed);
+  background: var(--app-bg, #f7f8f2);
+  color: var(--text-primary, #202b24);
+}
+.plp-nav { border-color: var(--border, #d8ded3); background: color-mix(in srgb, var(--header-bg, #f7f8f2) 92%, transparent); }
+.plp-brand svg, .plp .plp-brand > img { background: var(--brand-solid, #68745d); }
+.plp-brand b, .plp-hero h1, .plp-intro h2, .plp-section-heading h2, .plp-campus h2, .plp-faq h2, .plp-steps > h2 { color: var(--text-primary, #202b24); }
+.plp-kicker, .plp-hero h1 em, .plp-section-heading em { color: var(--brand, #68745d); }
+.plp-hero { background: radial-gradient(circle at 75% 25%, color-mix(in srgb, var(--brand-soft, #e9eee2) 85%, transparent), transparent 35%); }
+.plp-demo-button, .plp-primary { color: var(--text-on-dark, #fff); background: var(--brand-solid, #68745d); border-radius: 9px; box-shadow: 0 4px 12px rgb(57 70 48 / 14%); }
+.plp-demo-button:hover, .plp-primary:hover { background: var(--brand-dark, #4f5d47); }
+.plp-feature-grid article, .plp-module-grid article, .plp-role-panel, .plp-window, .plp-float-card { border-color: var(--border, #d8ded3); box-shadow: 0 10px 28px rgb(57 70 48 / 7%); }
+.plp-intro, .plp-roles, .plp-faq { background: var(--surface-soft, #f3f5ed); }
+.plp-feature-grid article > svg:first-child, .plp-module-grid article > svg { color: var(--brand, #68745d); background: var(--brand-soft, #e9eee2); }
+.plp-campus { background: var(--brand-dark, #3e4c3a); }
+.plp-campus-root { border-color: var(--brand, #a4b697); }
+.plp-campus-lines span { background: var(--brand, #a4b697); }
+.plp-window-bar b, .plp-window-body h3 { color: var(--text-primary, #202b24); }
+.plp-window-body aside { background: var(--brand-dark, #3e4c3a); }
+.plp-bars i { background: linear-gradient(var(--brand, #68745d), var(--brand-hover, #a4b697)); }
+.plp-role-tabs button.active { border-color: var(--brand, #68745d); background: var(--brand-solid, #68745d); }
+.plp-role-screen { background: var(--brand-dark, #3e4c3a); }
+.plp-footer { background: var(--brand-dark, #3e4c3a); }
+@media (prefers-reduced-motion: reduce) { .plp-module-grid article { transition: none; } }

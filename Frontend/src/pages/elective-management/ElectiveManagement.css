@@ -94,6 +94,7 @@
 
 .em-kpi-card {
     display: flex;
+    width: 100%;
     align-items: center;
     gap: 14px;
     padding: 16px 18px;
@@ -101,6 +102,23 @@
     border-radius: 12px;
     background: var(--surface);
     box-shadow: var(--shadow-sm);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.em-kpi-card:hover,
+.em-kpi-card:focus-visible {
+    transform: translateY(-2px);
+    border-color: var(--brand);
+    box-shadow: var(--shadow-md, var(--shadow-sm));
+}
+
+.em-kpi-card:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
 }
 
 .em-kpi-card .sm-kpi-icon {

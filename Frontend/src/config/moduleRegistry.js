@@ -9,7 +9,7 @@ const entries = [
     permission: {"module":"dashboard","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
     roles: ["admin","faculty","student","staff"], scope: "platform-and-college", navigation: true,
     component: "src/pages/Pages.jsx", exportName: "Dashboard",
-    aliases: [], children: [], prerequisites: [],
+    aliases: ["/admin/dashboard"], children: [], prerequisites: [],
   },
   {
     id: "colleges", label: "Organizations", icon: "landmark",

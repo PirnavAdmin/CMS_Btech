@@ -119,7 +119,20 @@ main.student-profile .sp-directory-table td:last-child>div{justify-content:cente
   .student-profile .sp-edit-page .sp-edit-inline form{overflow:visible}
   .student-profile .sp-edit-page .sp-edit-inline form>footer{position:sticky;bottom:0;padding:10px 0}
 }
- /* Keep all profile navigation visible when the workspace narrows. */
+ .student-profile .sp-edit-tabs {
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
+}
+.student-profile .sp-edit-page .sp-edit-inline form {
+  padding-bottom: 18px !important;
+}
+.student-profile .sp-edit-page .sp-edit-inline form > footer {
+  position: static !important;
+  margin-top: 16px !important;
+}
+.sp-toast {
+  z-index: 10050 !important;
+}
 .student-profile .cm-profile-view > .cm-profile-top-bar {
   display: flex;
   flex-wrap: wrap;
@@ -584,6 +597,8 @@ main.student-profile .sp-directory-table td:last-child>div{justify-content:cente
   box-shadow: var(--shadow-sm);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
+.sp-fees-container button.fm-summary-card { width: 100%; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sp-fees-container button.fm-summary-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .sp-fees-container .fm-summary-card:hover {
   transform: translateY(-1px);
   box-shadow: var(--shadow-sm);

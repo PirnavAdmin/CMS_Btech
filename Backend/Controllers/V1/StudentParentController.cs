@@ -1,12 +1,14 @@
 using System.Text.Json;
 using BTech.Data;
 using BTech.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace BTech.Controllers
 {
     [ApiController]
+    [Authorize]
     [Route("api/student-parents")]
     public class StudentParentController : ControllerBase
     {

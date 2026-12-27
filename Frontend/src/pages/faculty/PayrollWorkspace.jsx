@@ -8,7 +8,7 @@ import SearchableSelect from '../../components/SearchableSelect'
 import TablePagination from '../../components/TablePagination'
 import { useAcademic } from '../../context/AcademicContext'
 import { useScreenAccess } from '../../auth/ScreenAccess'
-import { facultyPayrollApi } from '../../api/apiEndpoints'
+import { facultyPayrollApi, facultyProfileApi } from '../../api/apiEndpoints'
 import ExportMenu from '../../components/ExportMenu'
 import './PayrollWorkspace.css'
 import facultyService from '../../services/facultyService'
@@ -945,6 +945,26 @@ export default function PayrollWorkspace() {
     }))
   }
 
+  const openAssignment = async row => {
+    setAssignmentError('')
+    const draft = emptyAssignmentDraft(selectedCollegeId, row)
+    setAssignmentModal(draft)
+    try {
+      const profileResponse = await facultyProfileApi.get(row?.facultyId)
+      const profile = profileResponse?.data || profileResponse || {}
+      setAssignmentModal(current => current ? ({
+        ...current,
+        bankName: current.bankName || profile.bankName || '',
+        bankAccountNo: current.bankAccountNo || profile.bankAccountNumber || '',
+        ifscCode: current.ifscCode || profile.ifscCode || '',
+        panNumber: current.panNumber || profile.panNumber || '',
+        uanNumber: current.uanNumber || profile.uanNumber || '',
+      }) : current)
+    } catch {
+      // Keep the assignment dialog usable when the optional profile endpoint is unavailable.
+    }
+  }
+
   const saveAssignment = async () => {
     if (!assignmentModal || lock.current) return
     lock.current = true; setBusy(true); setAssignmentError('')
@@ -1465,7 +1485,7 @@ export default function PayrollWorkspace() {
                           <td className="payroll-number"><strong>{a.assignmentId ? amount(a.netSalary) : '—'}</strong></td>
                           <td><StatusBadge value={a.status || 'Unassigned'} tone={a.status === 'Active' ? 'completed' : 'unknown'} /></td>
                           <td className="payroll-actions-column"><div className="payroll-table-actions">
-                            <button type="button" className="erp-btn erp-btn--primary" onClick={() => { setAssignmentError(''); setAssignmentModal(emptyAssignmentDraft(selectedCollegeId, a)) }}>
+                            <button type="button" className="erp-btn erp-btn--primary" onClick={() => openAssignment(a)}>
                               {a.assignmentId ? 'Edit Salary' : 'Assign Salary'}
                             </button>
                             {a.assignmentId && (

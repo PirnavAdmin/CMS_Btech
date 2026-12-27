@@ -13,7 +13,7 @@ import eventBus, { ERP_EVENTS } from '../services/eventBus.js'
 
 const session = vi.hoisted(() => ({ role: 'admin', token: 'account-1', assigned: '7', authenticated: true }))
 vi.mock('./auth.js', async original => ({ ...await original(), getAccessToken: () => session.token, getUserRole: () => session.role, getUserCollegeId: () => session.assigned, isAuthenticated: () => session.authenticated }))
-vi.mock('../api/apiEndpoints.js', async original => ({ ...await original(), authAccessApi: { get: vi.fn() }, campusApi: { list: vi.fn(async () => ({ items: [] })) }, roleApi: { getAll: vi.fn() } }))
+vi.mock('../api/apiEndpoints.js', async original => ({ ...await original(), authAccessApi: { get: vi.fn() }, campusApi: { list: vi.fn(async () => ({ items: [] })), status: vi.fn(async () => ({ data: { campusModeActive: true } })) }, roleApi: { getAll: vi.fn() } }))
 vi.mock('../services/academicService.js', () => ({ filterActiveOnly: rows => (rows || []).filter(row => row.status !== 'Inactive'), default: { getColleges: vi.fn(), getAcademicYears: vi.fn(), getDepartments: vi.fn(), getCourses: vi.fn(), getBranches: vi.fn(), getSemesters: vi.fn(), getSections: vi.fn(), clearCache: vi.fn(), resolveHierarchyNames: vi.fn() } }))
 vi.mock('./collegeApi.js', async original => ({ ...await original(), getCollegeById: vi.fn() }))
 afterEach(cleanup)

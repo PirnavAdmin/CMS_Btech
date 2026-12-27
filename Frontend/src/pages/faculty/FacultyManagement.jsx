@@ -3191,11 +3191,12 @@ function FacultyManagementWorkspace({ staffType = null }) {
     const isCategoryDirectory = Boolean(directoryCategory)
     const isStaffDirectory = activeCategory === 'Non-Teaching'
     const directoryNoun = isStaffDirectory ? 'staff' : 'faculty'
+    const openFacultySummary = (field, value) => { setQuery(''); setFilters({ ...emptyDirectoryFilters, ...(field ? { [field]: value } : {}) }); setPage(1) }
     const summary = [
-      { label: isStaffDirectory ? 'Total Staff' : 'Total Faculty', value: categoryFaculty.length },
-      { label: 'Working', value: categoryFaculty.filter(row => row.employmentStatus === 'Working').length, tone: 'active' },
-      { label: 'On Leave', value: categoryFaculty.filter(row => row.employmentStatus === 'On Leave').length, tone: 'danger' },
-      { label: 'Permanent', value: categoryFaculty.filter(row => row.employmentType === 'Permanent').length, tone: 'upcoming' }
+      { label: isStaffDirectory ? 'Total Staff' : 'Total Faculty', value: categoryFaculty.length, active: !query && !Object.values(filters).some(Boolean), onClick: () => openFacultySummary('', '') },
+      { label: 'Working', value: categoryFaculty.filter(row => row.employmentStatus === 'Working').length, tone: 'active', active: filters.employmentStatus === 'Working', onClick: () => openFacultySummary('employmentStatus', 'Working') },
+      { label: 'On Leave', value: categoryFaculty.filter(row => row.employmentStatus === 'On Leave').length, tone: 'danger', active: filters.employmentStatus === 'On Leave', onClick: () => openFacultySummary('employmentStatus', 'On Leave') },
+      { label: 'Permanent', value: categoryFaculty.filter(row => row.employmentType === 'Permanent').length, tone: 'upcoming', active: filters.employmentType === 'Permanent', onClick: () => openFacultySummary('employmentType', 'Permanent') }
     ]
     content = (
       <>

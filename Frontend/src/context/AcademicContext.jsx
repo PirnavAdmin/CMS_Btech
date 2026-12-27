@@ -371,9 +371,14 @@ export const AcademicProvider = ({ children }) => {
     const nextId = typeof campusOrId === 'object'
       ? String(campusOrId?.id ?? campusOrId?.campusId ?? '')
       : String(campusOrId ?? '')
+    const changed = nextId !== String(selectedCampusId ?? '')
     setSelectedCampusId(nextId)
     if (selectedCollegeId && nextId) saveCampusSelection(selectedCollegeId, nextId)
-  }, [selectedCollegeId])
+    if (changed) {
+      academicService.clearCache()
+      loadHierarchy()
+    }
+  }, [selectedCollegeId, selectedCampusId, loadHierarchy])
 
   const selectedAcademicYear = useMemo(() => {
     return academicYears.find(y => String(y.id ?? y.academicYearId) === String(selectedAcademicYearId)) || null

@@ -126,6 +126,16 @@
   min-width: 95px;
 }
 
+.compact-summary > button.compact-summary__item {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.compact-summary > button.compact-summary__item.is-selected {
+  background: var(--brand-soft, var(--surface-soft));
+}
+
 .compact-summary__item small {
   white-space: nowrap;
 }

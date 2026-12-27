@@ -37,6 +37,20 @@ public sealed partial class InventoryOperationsRepository
         ORDER BY pr.purchase_request_id DESC LIMIT @Limit OFFSET @Offset
         """));
 
+    public Task<object> MyPurchaseRequests(InventoryScope s,InventoryOperationsQuery q,CancellationToken ct)=>Read(s,ct,()=>Page(s,ct,q,$"""
+        {RequestHead} WHERE pr.college_id=@CollegeId AND pr.campus_id=@CampusId
+          AND pr.requested_by=@ActorId
+          AND (@Status IS NULL OR pr.status=@Status)
+          AND (@Search IS NULL OR INSTR(pr.request_number,@Search)>0 OR INSTR(pr.purpose,@Search)>0)
+        ORDER BY pr.purchase_request_id DESC LIMIT @Limit OFFSET @Offset
+        """));
+
+    public Task<object> GetMyPurchaseRequest(InventoryScope s,long id,CancellationToken ct)=>Read(s,ct,async ()=>
+    {
+        var request=await One(s,ct,RequestHead+" WHERE pr.college_id=@CollegeId AND pr.campus_id=@CampusId AND pr.requested_by=@ActorId AND pr.purchase_request_id=@Id",new {Id=id},"purchase request");
+        return new {request,lines=await RequestLines(s,ct,id)};
+    });
+
     public Task<object> GetPurchaseRequest(InventoryScope s,long id,CancellationToken ct)=>Read(s,ct,async ()=>
     {
         var request=await One(s,ct,RequestHead+" WHERE pr.college_id=@CollegeId AND pr.campus_id=@CampusId AND pr.purchase_request_id=@Id",new {Id=id},"purchase request");

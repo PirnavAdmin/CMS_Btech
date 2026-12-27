@@ -10,7 +10,7 @@ import ViewDialog from '../../../components/ViewDialog'
 import { useScreenAccess } from '../../../auth/ScreenAccess'
 import { showInfo, showWarning } from '../../../utils/toast'
 import { FiUploadCloud, FiInbox } from 'react-icons/fi'
-import { academicYearApi, branchApi, courseApi, lookupIndianPincode } from '../../../api/apiEndpoints'
+import { academicYearApi, branchApi, courseApi, facilityFeePlanApi, lookupIndianPincode } from '../../../api/apiEndpoints'
 import { getColleges } from '../../../auth/collegeApi'
 import { getOperationalAcademicYearOptions } from '../../../utils/academicYearUtils'
 import { REQUIRED_FIELDS, HOSTEL_FEES, TRANSPORT_FEES, generateCanonicalRollNumber } from '../../../utils/studentCanonicalModel'
@@ -759,7 +759,17 @@ export default function StudentProfile() {
         }
       }));
     }
-    studentProfilesApi.update(targetId, { personal: { photo: newPhoto } }).catch(() => {});
+    const photoPayload = {
+      fullName: studentFullName(targetStudent) || name(targetStudent) || 'Student',
+      gender: targetStudent.personal?.gender || 'Male',
+      dateOfBirth: targetStudent.personal?.dob || targetStudent.personal?.dateOfBirth || undefined,
+      email: targetStudent.contact?.email || targetStudent.personal?.email || undefined,
+      mobile: targetStudent.contact?.mobile || targetStudent.personal?.mobile || undefined,
+      photo: newPhoto,
+      profilePhoto: newPhoto,
+      changeReason: 'Student profile photo updated.',
+    };
+    studentProfilesApi.update(targetId, photoPayload).catch(() => {});
     eventBus.emit(ERP_EVENTS.STUDENT_UPDATED, { studentId: targetId, admissionId: admId, photo: newPhoto });
   };
   const tableRef = useRef(null);
@@ -800,7 +810,7 @@ export default function StudentProfile() {
           documents: documentsFromApi(documents),
         });
         if (requestId !== directorySequence.current) return;
-        latest.completion = calculateCompletion(completionSchemas.studentProfile, preview);
+        latest.completion = calculateCompletion(completionSchemas.studentProfile, latest);
         setSelectedStudent(latest);
         rawDirectoryRows = [
           { ...latest, exportVerified: isApiResult(preview) },
@@ -1042,13 +1052,12 @@ export default function StudentProfile() {
   const availableSemesters = useMemo(() => {
     const map = new Map();
     scopedStudents.forEach((s) => {
-      const sem = s.academic?.semester || (s.academic?.semesterNumber ? `Semester ${s.academic.semesterNumber}` : '');
+      const rawSem = s.academic?.semester || (s.academic?.semesterNumber ? `Semester ${s.academic.semesterNumber}` : '');
+      const sem = /^\d+$/.test(String(rawSem).trim()) ? `Semester ${String(rawSem).trim()}` : String(rawSem).trim();
       if (!sem) return;
-      const label = String(sem).trim();
-      if (!label) return;
-      const existing = map.get(label) || { key: label, label, count: 0 };
+      const existing = map.get(sem) || { key: sem, label: sem, count: 0 };
       existing.count += 1;
-      map.set(label, existing);
+      map.set(sem, existing);
     });
     return Array.from(map.values()).sort((a, b) => String(a.label ?? '').localeCompare(String(b.label ?? ''), undefined, { numeric: true }));
   }, [scopedStudents]);
@@ -1120,6 +1129,14 @@ export default function StudentProfile() {
     setQuery('');
     setPage(1);
   };
+  const openStudentSummary = (metric) => {
+    const empty = { course: 'ALL', branch: 'ALL', semester: 'ALL', section: 'ALL', gender: 'ALL', status: 'ALL', academicYear: 'ALL' };
+    setFilters({ ...empty, ...(metric === 'male' ? { gender: 'Male' } : metric === 'female' ? { gender: 'Female' } : {}) });
+    setBranchTab('ALL');
+    setQuery('');
+    setPage(1);
+    if (metric === 'branches') setShowFilterDrawer(true);
+  };
 
   const filtered = useMemo(
     () => {
@@ -1158,7 +1175,8 @@ export default function StudentProfile() {
           shortLabel(a.course) === filters.course ||
           studentCourse === filters.course;
 
-        const studentSemester = String(a.semester || '').trim().toLowerCase();
+        const rawSem = String(a.semester || (a.semesterNumber ? `Semester ${a.semesterNumber}` : '')).trim();
+        const studentSemester = (/^\d+$/.test(rawSem) ? `Semester ${rawSem}` : rawSem).toLowerCase();
         const matchesSemester =
           filters.semester === 'ALL' ||
           studentSemester === String(filters.semester).trim().toLowerCase();
@@ -1316,8 +1334,8 @@ export default function StudentProfile() {
       if (studentIdToFetch) {
         try {
           const saved = await studentProfilesApi.preview(studentIdToFetch);
-          completion = calculateCompletion(completionSchemas.studentProfile, saved);
           preview = { ...preview, ...saved };
+          completion = calculateCompletion(completionSchemas.studentProfile, preview);
         } catch {
           // Some newly approved rows are initially keyed by admission ID rather
           // than student ID. Hydration below resolves the correct student record.
@@ -1494,6 +1512,7 @@ export default function StudentProfile() {
       ),
       changeReason:
         "Student profile updated from the College Management System.",
+      student,
     };
     let savedThroughAdmission = false;
     let profileUpdateSucceeded = false;
@@ -1577,10 +1596,10 @@ export default function StudentProfile() {
     }).length;
 
     return [
-      { label: "TOTAL", value: total, tone: "total" },
-      { label: "BRANCHES", value: branchCount, tone: "branches" },
-      { label: "MALE", value: maleCount, tone: "male" },
-      { label: "FEMALE", value: femaleCount, tone: "female" },
+      { label: "TOTAL", value: total, tone: "total", onClick: () => openStudentSummary('total') },
+      { label: "BRANCHES", value: branchCount, tone: "branches", onClick: () => openStudentSummary('branches') },
+      { label: "MALE", value: maleCount, tone: "male", onClick: () => openStudentSummary('male') },
+      { label: "FEMALE", value: femaleCount, tone: "female", onClick: () => openStudentSummary('female') },
     ];
   }, [scopedStudents]);
 
@@ -2074,8 +2093,8 @@ export default function StudentProfile() {
                         </td>
                         <td>
                           <div className="table-cell-group" style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
-                            <strong className="table-cell-truncate" style={{ margin: 0, lineHeight: 1.3 }} title={`${formatDisplay(shortLabel(a.course))} - ${formatDisplay(shortLabel(a.branch))} (${a.section || 'Section A'})`}>
-                              {formatDisplay(shortLabel(a.course))} - {formatDisplay(shortLabel(a.branch))} ({a.section || 'Section A'})
+                            <strong className="table-cell-truncate" style={{ margin: 0, lineHeight: 1.3 }} title={`${formatDisplay(shortLabel(a.course))} - ${formatDisplay(shortLabel(a.branch))}${a.section ? ` (${a.section})` : ''}`}>
+                              {formatDisplay(shortLabel(a.course))} - {formatDisplay(shortLabel(a.branch))}{a.section ? ` (${a.section})` : ''}
                             </strong>
                             <small className="table-cell-truncate" style={{ margin: 0, lineHeight: 1.3 }} title={`${formatDisplay(a.academicYear)} | ${formatDisplay(a.semester || 'Semester 1')}`}>
                               {formatDisplay(a.academicYear)} | {formatDisplay(a.semester || 'Semester 1')}
@@ -2208,7 +2227,7 @@ function ProfileCard({ title, icon: Icon, rows = [] }) {
             {Icon && <span className="sp-panel-icon"><Icon aria-hidden="true" /></span>}
             {title && <h2>{title}</h2>}
           </div>
-          <span className="sp-card-count-badge">{validRows.length} items</span>
+          <span className="sp-card-count-badge">{validRows.length} {validRows.length === 1 ? 'item' : 'items'}</span>
         </header>
       )}
       <div className="sp-panel-grid">
@@ -2325,6 +2344,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
   const statusSlug = statusLabel.toLowerCase().replace(/\s+/g, '-');
   const payments = Array.isArray(fees.paymentHistory) ? fees.paymentHistory : [];
   const installments = Array.isArray(fees.installments) ? fees.installments : [];
+  const jumpToFeeDetails = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   if (fees.error) return <div className="sa-empty" role="alert"><h3>Fee information unavailable</h3><p>{fees.error}</p></div>;
   if (!isConfigured) return <div className="sa-empty" role="status"><h3>No applicable active fee structure</h3><p>Configure and assign an approved fee plan for this student's academic placement.</p></div>;
@@ -2338,34 +2358,34 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
       </div>
       {/* 4 Colorful ERP KPI cards */}
       <div className="fm-summary-cards-grid">
-        <div className="fm-summary-card fm-summary-card--blue">
+        <button type="button" className="fm-summary-card fm-summary-card--blue" aria-label={`Total Fee Demand ${formatMoney(totalFee)}. Show fee components`} onClick={() => jumpToFeeDetails('sp-fee-components')}>
           <div className="fm-summary-card__header">
             <span className="fm-summary-card__label">Total Fee Demand</span>
             <span className="fm-summary-card__icon-box"><FiCreditCard /></span>
           </div>
           <strong className="fm-summary-card__value">{formatMoney(totalFee)}</strong>
           <span className="fm-summary-card__meta">{fees.planName || 'Applicable Fee Plan'}</span>
-        </div>
+        </button>
 
-        <div className="fm-summary-card fm-summary-card--green">
+        <button type="button" className="fm-summary-card fm-summary-card--green" aria-label={`Total Collected ${formatMoney(paidAmount)}. Show payment history`} onClick={() => jumpToFeeDetails('sp-fee-history')}>
           <div className="fm-summary-card__header">
             <span className="fm-summary-card__label">Total Collected</span>
             <span className="fm-summary-card__icon-box"><FiCheckCircle /></span>
           </div>
           <strong className="fm-summary-card__value">{formatMoney(paidAmount)}</strong>
           <span className="fm-summary-card__meta">Confirmed collections</span>
-        </div>
+        </button>
 
-        <div className="fm-summary-card fm-summary-card--amber">
+        <button type="button" className="fm-summary-card fm-summary-card--amber" aria-label={`Outstanding Balance ${formatMoney(balance)}. Show installment details`} onClick={() => jumpToFeeDetails(installments.length ? 'sp-fee-installments' : 'sp-fee-components')}>
           <div className="fm-summary-card__header">
             <span className="fm-summary-card__label">Outstanding Balance</span>
             <span className="fm-summary-card__icon-box"><FiClock /></span>
           </div>
           <strong className="fm-summary-card__value">{formatMoney(balance)}</strong>
           <span className="fm-summary-card__meta">Remaining student balance</span>
-        </div>
+        </button>
 
-        <div className={`fm-summary-card ${isOverdue ? 'fm-summary-card--red' : 'fm-summary-card--blue'}`}>
+        <button type="button" className={`fm-summary-card ${isOverdue ? 'fm-summary-card--red' : 'fm-summary-card--blue'}`} aria-label={`Payment Status ${statusLabel}. Show payment history`} onClick={() => jumpToFeeDetails('sp-fee-history')}>
           <div className="fm-summary-card__header">
             <span className="fm-summary-card__label">Payment Status</span>
             <span className="fm-summary-card__icon-box"><FiShield /></span>
@@ -2374,7 +2394,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
             <span className={`fm-badge fm-badge--${statusSlug}`}>{statusLabel}</span>
           </strong>
           <span className="fm-summary-card__meta">Payment plan: {fees.paymentPlan || 'Full Payment'}</span>
-        </div>
+        </button>
       </div>
 
       {!isConfigured ? (
@@ -2395,7 +2415,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
       ) : (
         <>
           {/* Fee Structure Breakdown Card */}
-          <section className="sp-panel" style={{ padding: '16px' }}>
+          <section id="sp-fee-components" className="sp-panel" style={{ padding: '16px', scrollMarginTop: 90 }}>
             <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '15px' }}>Fee Plan & Components</h3>
@@ -2477,7 +2497,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
 
           {/* Scheduled Installments (if any) */}
           {installments.length > 0 && (
-            <section className="sp-panel" style={{ padding: '16px' }}>
+            <section id="sp-fee-installments" className="sp-panel" style={{ padding: '16px', scrollMarginTop: 90 }}>
               <header style={{ marginBottom: '14px' }}>
                 <h3 style={{ margin: 0, fontSize: '15px' }}>Installment Schedule</h3>
                 <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -2500,7 +2520,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
                     {installments.map((inst, i) => (
                       <tr key={inst.id || i}>
                         <td><strong>{inst.name || `Installment ${i + 1}`}</strong></td>
-                        <td>{inst.dueDate || '—'}</td>
+                        <td>{inst.dueDate ? formatDate(inst.dueDate) : '—'}</td>
                         <td style={{ textAlign: 'right' }}>{formatMoney(inst.payable || inst.amount)}</td>
                         <td style={{ textAlign: 'right', color: '#059669' }}>{formatMoney(inst.paid || 0)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatMoney(inst.balance ?? inst.payable ?? inst.amount)}</td>
@@ -2518,7 +2538,7 @@ function StudentProfileFeesView({ student, onOpenReceipt }) {
           )}
 
           {/* Payment & Receipt History */}
-          <section className="sp-panel" style={{ padding: '16px' }}>
+          <section id="sp-fee-history" className="sp-panel" style={{ padding: '16px', scrollMarginTop: 90 }}>
             <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '15px' }}>Payment & Receipt History</h3>
@@ -2922,7 +2942,7 @@ function Profile({ student, tab, setTab, back, edit, canEdit, onPhotoUpload }) {
                 <span className="sp-panel-icon"><FiFileText aria-hidden="true" /></span>
                 <h2>Submitted Documents</h2>
               </div>
-              <span className="sp-card-count-badge">{documentRows.length} files</span>
+              <span className="sp-card-count-badge">{(() => { const uploadedCount = documentRows.filter(([, d]) => Boolean(d?.name || d?.url || (d?.status && !/not uploaded|missing|pending/i.test(d.status)))).length; return `${uploadedCount} ${uploadedCount === 1 ? 'file' : 'files'}`; })()}</span>
             </header>
             {student.documentError && !student.documentError.toLowerCase().includes("not found") && (
               <div style={{ margin: '14px 18px', padding: '10px 14px', background: '#fee2e2', color: '#b91c1c', borderRadius: '8px', fontSize: '13px' }} role="alert">
@@ -2945,7 +2965,7 @@ function Profile({ student, tab, setTab, back, edit, canEdit, onPhotoUpload }) {
         </div>
       ) : tab === "fees" ? (
         <StudentProfileFeesView student={student} onOpenReceipt={setReceiptModal} />
-      ) : sectionsByTab[tab] ? (
+      ) : sectionsByTab[tab]?.some(section => (section.rows || []).some(([, val]) => clean(val) !== '')) ? (
         <div className="sp-profile-cards-container">
           {sectionsByTab[tab].map((section, idx) => (
             <ProfileCard
@@ -2957,8 +2977,8 @@ function Profile({ student, tab, setTab, back, edit, canEdit, onPhotoUpload }) {
           ))}
         </div>
       ) : (
-        <Empty title="Information unavailable">
-          No admission information is available for this section.
+        <Empty title="No records yet">
+          No information has been added for this section yet.
         </Empty>
       )}
 
@@ -3305,8 +3325,28 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
       );
   }, [branches, effectiveCourseId, effectiveCollegeId]);
 
+  const [facilityPlans, setFacilityPlans] = useState([]);
+  useEffect(() => {
+    if (!effectiveCollegeId) return;
+    let active = true;
+    facilityFeePlanApi.list({ collegeId: effectiveCollegeId })
+      .then((rows) => { if (active && Array.isArray(rows)) setFacilityPlans(rows); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [effectiveCollegeId]);
+
   const roomTypeOptions = useMemo(() => {
     const list = [];
+    facilityPlans.filter(p => String(p.serviceType || p.category || p.type || '').toLowerCase().includes('hostel')).forEach(p => {
+      if (Array.isArray(p.roomPricing)) {
+        p.roomPricing.forEach(r => {
+          const name = String(r.roomType || '').trim();
+          if (name && !list.includes(name)) list.push(name);
+        });
+      }
+      const pRoom = String(p.roomType || '').trim();
+      if (pRoom && !list.includes(pRoom)) list.push(pRoom);
+    });
     try {
       const hostelPlans = readHostelStructures(effectiveCollegeId);
       if (Array.isArray(hostelPlans)) {
@@ -3323,10 +3363,14 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
       }
     } catch {}
     return [...new Set([...list, ...Object.keys(HOSTEL_FEES)])];
-  }, [effectiveCollegeId]);
+  }, [effectiveCollegeId, facilityPlans]);
 
   const transportRouteOptions = useMemo(() => {
     const list = [];
+    facilityPlans.filter(p => String(p.serviceType || p.category || p.type || '').toLowerCase().includes('transport')).forEach(p => {
+      const rName = String(p.route || p.routeName || p.routeCode || p.name || '').trim();
+      if (rName && !list.includes(rName)) list.push(rName);
+    });
     try {
       const transportPlans = readTransportStructures(effectiveCollegeId);
       if (Array.isArray(transportPlans)) {
@@ -3337,7 +3381,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
       }
     } catch {}
     return [...new Set([...list, ...Object.keys(TRANSPORT_FEES)])];
-  }, [effectiveCollegeId]);
+  }, [effectiveCollegeId, facilityPlans]);
 
   // Auto-fill courseCode / branchCode if missing but course / branch is selected
   useEffect(() => {
@@ -3460,13 +3504,6 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
         stepErrors[k] = allErrors[k];
       });
     } else if (stepId === "education") {
-      if (!clean(tenth.board)) stepErrors["previousEducation.tenth.board"] = "10th Board is required.";
-      if (!clean(tenth.passingYear) || !validYear(tenth.passingYear)) {
-        stepErrors["previousEducation.tenth.passingYear"] = "Valid 10th passing year is required.";
-      }
-      if (!clean(tenth.score) || allErrors["previousEducation.tenth.score"]) {
-        stepErrors["previousEducation.tenth.score"] = allErrors["previousEducation.tenth.score"] || "10th score is required.";
-      }
       Object.keys(allErrors).filter((k) => k.startsWith("previousEducation.")).forEach((k) => {
         stepErrors[k] = allErrors[k];
       });
@@ -3495,7 +3532,9 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
     );
   };
 
-  const handleNextStep = () => {
+  const handleNextStep = (event) => {
+    event?.preventDefault();
+    event?.stopPropagation();
     const stepErrors = validateCurrentStep(tab);
     if (Object.keys(stepErrors).length > 0) {
       setErrors((prev) => ({ ...prev, ...stepErrors }));
@@ -3623,6 +3662,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
     };
   const submit = async (event) => {
     event.preventDefault();
+    if (!lastStep) return;
     const next = validateProfileForm(form, errors);
     setErrors(next);
     if (Object.keys(next).length) showWarning('Correct the highlighted fields before saving the profile.');
@@ -3892,7 +3932,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
             </span>
             <h2>Edit Student Profile</h2>
             <p>
-              Admission details for {studentName(student) || "this student"}.
+              Profile details for {studentName(student) || "this student"}.
             </p>
           </div>
           <button className="sp-close" onClick={close} aria-label="Close">
@@ -4047,7 +4087,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
             <fieldset>
               <legend>Parent / Guardian</legend>
               {fields([
-                ["parents.father.name", "Father name"],
+                ["parents.father.name", "Father name", { required: true }],
                 ["parents.father.mobile", "Father mobile"],
                 ["parents.father.email", "Father email", { type: "email" }],
                 ["parents.father.occupation", "Father occupation"],
@@ -4095,8 +4135,8 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
                   "Guardian annual income",
                   { type: "number" },
                 ],
-                ["parents.primaryContact", "Primary contact"],
-                ["parents.emergencyMobile", "Emergency contact"],
+                ["parents.primaryContact", "Primary contact", { options: ["Father", "Mother", "Guardian"] }],
+                ["parents.emergencyMobile", "Emergency contact", { required: true }],
               ])}
             </fieldset>
           )}
@@ -4622,6 +4662,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
             </button>
             {!lastStep ? (
               <button
+                key="sp-btn-next"
                 type="button"
                 className="sp-button primary sp-btn-next"
                 onClick={handleNextStep}
@@ -4630,6 +4671,7 @@ function StudentProfileEdit({ student, onCancel, onSave }) {
               </button>
             ) : (
               <button
+                key="sp-btn-save"
                 type="submit"
                 className="sp-button primary sp-btn-save"
                 disabled={!dirty || saving}
