@@ -63,36 +63,26 @@ main: BEGIN
 
  -- The original Chandu College draft (15) has NULL source even though (8) is published.
  -- Only auto-link a single IDENTICAL section/year/date predecessor; an ambiguous match is rejected.
- IF v_source IS NULL AND p_replace_generated=1 THEN
+ IF v_source IS NULL THEN
    SELECT COUNT(*) INTO v_source_count FROM timetables old
-   JOIN sections old_section ON old_section.section_id=old.section_id
-   JOIN sections new_section ON new_section.section_id=v_section
    WHERE old.timetable_id<>p_timetable_id AND old.section_id=v_section
    AND old.academic_year_id=v_year AND old.status='PUBLISHED' AND old.is_published=1
-   AND old.effective_from <=> v_from AND old.effective_to <=> v_to
-   AND old_section.college_id=v_college AND old_section.campus_id <=> new_section.campus_id;
+   AND old.effective_from <=> v_from AND old.effective_to <=> v_to;
    IF v_source_count>1 THEN
      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Multiple published predecessors. Create an explicit timetable revision.';
    END IF;
    IF v_source_count=1 THEN
      SELECT old.timetable_id INTO v_source FROM timetables old
-     JOIN sections old_section ON old_section.section_id=old.section_id
-     JOIN sections new_section ON new_section.section_id=v_section
      WHERE old.timetable_id<>p_timetable_id AND old.section_id=v_section
        AND old.academic_year_id=v_year AND old.status='PUBLISHED' AND old.is_published=1
-       AND old.effective_from <=> v_from AND old.effective_to <=> v_to
-       AND old_section.college_id=v_college AND old_section.campus_id <=> new_section.campus_id LIMIT 1;
+       AND old.effective_from <=> v_from AND old.effective_to <=> v_to LIMIT 1;
      -- Safe only for same-section, same-year, same-date published replacement.
      UPDATE timetables SET source_timetable_id=v_source WHERE timetable_id=p_timetable_id AND source_timetable_id IS NULL;
    END IF;
  END IF;
  IF v_source IS NOT NULL AND NOT EXISTS(
-     SELECT 1 FROM timetables old JOIN sections old_section ON old_section.section_id=old.section_id
-       JOIN sections new_section ON new_section.section_id=v_section
-     WHERE old.timetable_id=v_source AND old.section_id=v_section
-       AND old.academic_year_id=v_year AND old.status='PUBLISHED' AND old.is_published=1
-       AND old.effective_from <=> v_from AND old.effective_to <=> v_to
-       AND old_section.college_id=v_college AND old_section.campus_id <=> new_section.campus_id)
+     SELECT 1 FROM timetables old WHERE old.timetable_id=v_source AND old.section_id=v_section
+       AND old.academic_year_id=v_year AND old.status='PUBLISHED' AND old.is_published=1)
  THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Invalid or unpublished replacement predecessor.'; END IF;
 
  DROP TEMPORARY TABLE IF EXISTS tmp_tt_fix_days;
@@ -152,18 +142,6 @@ main: BEGIN
  AND (COALESCE(JSON_LENGTH(p_classroom_ids_json),0)=0 OR c.classroom_id IN (
       SELECT x.classroom_id FROM JSON_TABLE(p_classroom_ids_json,'$[*]'
       COLUMNS(classroom_id BIGINT PATH '$')) x));
- /* Some tenant dumps have NULL/non-standard room_type values.  Room type is
-    not an authorization rule: an active same-campus classroom is a valid
-    theory candidate unless an explicit room list was supplied. */
- INSERT IGNORE INTO tmp_tt_fix_rooms
- SELECT r.subject_id,c.classroom_id
- FROM timetable_subject_requirements r
- JOIN subjects su ON su.subject_id=r.subject_id
- JOIN classrooms c ON c.college_id=v_college AND c.status=1 AND c.deleted_at IS NULL
- WHERE r.timetable_id=p_timetable_id AND r.status=1 AND r.block_size=1
-   AND NOT (UPPER(COALESCE(su.subject_type,'')) REGEXP 'LAB|PRACTICAL')
-   AND (v_campus IS NULL OR c.campus_id IS NULL OR c.campus_id=v_campus)
-   AND COALESCE(JSON_LENGTH(p_classroom_ids_json),0)=0;
 
  DROP TEMPORARY TABLE IF EXISTS tmp_tt_fix_unscheduled;
  CREATE TEMPORARY TABLE tmp_tt_fix_unscheduled(
@@ -207,15 +185,6 @@ main: BEGIN
            (SELECT COUNT(*) FROM timetable_entries e
              WHERE e.timetable_id=p_timetable_id AND e.status=1
               AND e.day_of_week=wd.day_of_week AND e.subject_id=v_subject) AS subject_day_load
-          ,(SELECT COUNT(*) FROM timetable_entries e
-             JOIN timetable_slots used_slot ON used_slot.timetable_slot_id=e.timetable_slot_id
-            WHERE e.timetable_id=p_timetable_id AND e.status=1 AND e.subject_id=v_subject
-              AND used_slot.slot_number BETWEEN ts.slot_number AND ts.slot_number+v_block-1) AS subject_period_load
-          ,(SELECT COUNT(*) FROM timetable_entries e
-             JOIN timetable_slots used_slot ON used_slot.timetable_slot_id=e.timetable_slot_id
-            WHERE e.timetable_id=p_timetable_id AND e.status=1
-              AND e.subject_id=v_subject AND e.day_of_week=wd.day_of_week
-              AND used_slot.slot_number BETWEEN ts.slot_number-1 AND ts.slot_number+v_block) AS sequence_penalty
     FROM tmp_tt_fix_days wd
     JOIN timetable_slots ts ON ts.timetable_id=p_timetable_id AND ts.status=1
     JOIN faculty_subject_allocations fsa ON fsa.subject_id=v_subject AND fsa.branch_id=v_branch
@@ -247,10 +216,7 @@ main: BEGIN
                AND COALESCE(other_tt.effective_to,'9999-12-31')>=COALESCE(v_from,'1000-01-01'))
          AND (e.section_id=v_section OR e.faculty_id=fsa.faculty_id OR e.classroom_id=rooms.classroom_id))
    ) q
-   /* Soft score comes after all hard predicates above.  The modulo tie-breaker
-      is deterministic for a timetable and rotates early slots without RAND(). */
-   ORDER BY q.subject_period_load,q.subject_day_load,q.sequence_penalty,q.day_load,
-      MOD(q.slot_number+p_timetable_id,31),
+   ORDER BY q.subject_day_load,q.day_load,
       FIELD(q.day_of_week,'MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'),
       q.slot_number,q.classroom_id,q.faculty_id LIMIT 1;
    END;
@@ -284,5 +250,67 @@ main: BEGIN
  DROP TEMPORARY TABLE IF EXISTS tmp_tt_fix_unscheduled;
  DROP TEMPORARY TABLE IF EXISTS tmp_tt_fix_rooms;
  DROP TEMPORARY TABLE IF EXISTS tmp_tt_fix_days;
+END$$
+DELIMITER ;
+
+
+-- Replacement-aware batch assertion: a new revision may overlap its verified
+-- published predecessor, but conflicts against all other timetables remain blocked.
+DELIMITER $$
+DROP PROCEDURE IF EXISTS sp_tt_generation_batch_assert$$
+CREATE PROCEDURE sp_tt_generation_batch_assert(IN p_items_json JSON)
+BEGIN
+ IF EXISTS (
+  SELECT 1 FROM timetable_subject_requirements r
+  JOIN JSON_TABLE(p_items_json,'$[*]' COLUMNS(id BIGINT PATH '$.timetableId')) j
+    ON j.id=r.timetable_id
+  WHERE r.status=1 AND
+    (SELECT COUNT(*) FROM timetable_entries e
+     WHERE e.timetable_id=r.timetable_id AND e.subject_id=r.subject_id AND e.status=1)
+    <>r.periods_per_week
+ ) THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Batch rolled back: weekly subject requirements are not met exactly.';
+ END IF;
+ IF EXISTS (
+  SELECT 1 FROM timetable_entries e
+  JOIN JSON_TABLE(p_items_json,'$[*]' COLUMNS(id BIGINT PATH '$.timetableId')) j
+    ON j.id=e.timetable_id
+  JOIN subjects su ON su.subject_id=e.subject_id
+  JOIN timetables t ON t.timetable_id=e.timetable_id
+  WHERE e.status=1 AND
+   (e.section_id<>t.section_id
+    OR NOT EXISTS(SELECT 1 FROM timetable_subject_requirements r
+      WHERE r.timetable_id=e.timetable_id AND r.subject_id=e.subject_id AND r.status=1)
+    OR (e.classroom_id IS NOT NULL AND cms_tt_room_ok(e.timetable_id,e.subject_id,e.classroom_id)=0)
+    OR (e.classroom_id IS NULL AND LOWER(COALESCE(su.subject_type,'')) REGEXP 'lab|practical'))
+ ) THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Batch rolled back: an existing entry has an invalid room, lab mapping or subject requirement.';
+ END IF;
+ IF EXISTS (
+  SELECT 1 FROM timetable_entries a
+  JOIN JSON_TABLE(p_items_json,'$[*]' COLUMNS(id BIGINT PATH '$.timetableId')) j
+    ON j.id=a.timetable_id
+  JOIN timetable_slots sa ON sa.timetable_slot_id=a.timetable_slot_id
+  JOIN timetables ta ON ta.timetable_id=a.timetable_id
+  JOIN timetable_entries b ON b.timetable_entry_id<>a.timetable_entry_id
+    AND b.status=1 AND b.day_of_week=a.day_of_week
+  JOIN timetable_slots sb ON sb.timetable_slot_id=b.timetable_slot_id
+  JOIN timetables tb ON tb.timetable_id=b.timetable_id
+  WHERE a.status=1
+    AND sa.start_time<sb.end_time AND sb.start_time<sa.end_time
+    AND (a.faculty_id=b.faculty_id OR a.section_id=b.section_id
+         OR (a.classroom_id IS NOT NULL AND a.classroom_id=b.classroom_id))
+    AND COALESCE(ta.effective_from,'1000-01-01')<=COALESCE(tb.effective_to,'9999-12-31')
+    AND COALESCE(tb.effective_from,'1000-01-01')<=COALESCE(ta.effective_to,'9999-12-31')
+    AND NOT (
+      tb.timetable_id=ta.source_timetable_id
+      AND tb.status='PUBLISHED' AND tb.is_published=1
+      AND tb.section_id=ta.section_id
+      AND tb.academic_year_id=ta.academic_year_id
+      AND ta.timetable_id<>tb.timetable_id
+    )
+ ) THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Batch rolled back: overlapping faculty, section or classroom bookings.';
+ END IF;
 END$$
 DELIMITER ;
