@@ -474,7 +474,9 @@ public sealed class ModulePermissionMiddleware
         && long.TryParse(driveId, out var id) && id > 0;
 
     private static bool IsStudentPlacementRequest(string method, string path) =>
-        (HttpMethods.IsGet(method) && path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase)) ||
+        (HttpMethods.IsGet(method) &&
+         (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
+          path.Equals("/api/v1/student-portal/placements/training-resources", StringComparison.OrdinalIgnoreCase))) ||
         (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path));
 
     private static string? ResolveModule(string path)

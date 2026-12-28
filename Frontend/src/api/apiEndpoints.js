@@ -2799,3 +2799,21 @@ export const feeAccountingApi = {
     return normalizeRecord(await request(withQuery(`${feeAccountingBase}/reports/${report}`, params)))
   },
 }
+
+const placementTrainingBase = endpoint('/api/v1/placements/training-resources')
+export const placementTrainingResourcesApi = {
+  getAll: async (params = {}, options = {}) =>
+    listData(await request(withQuery(placementTrainingBase, params), options)),
+  getForStudent: async (params = {}, options = {}) =>
+    listData(await request(withQuery(endpoint('/api/v1/student-portal/placements/training-resources'), params), options)),
+  getById: async (resourceId, collegeId) =>
+    dataResponse(await request(withQuery(`${placementTrainingBase}/${requiredId(resourceId, 'Resource ID')}`, { collegeId }))),
+  create: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(placementTrainingBase, { collegeId }), 'POST', payload)),
+  update: async (resourceId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(`${placementTrainingBase}/${requiredId(resourceId, 'Resource ID')}`, { collegeId }), 'PUT', payload)),
+  updateStatus: async (resourceId, status, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(`${placementTrainingBase}/${requiredId(resourceId, 'Resource ID')}/status`, { collegeId }), 'PATCH', { status })),
+  remove: async (resourceId, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(`${placementTrainingBase}/${requiredId(resourceId, 'Resource ID')}`, { collegeId }), 'DELETE')),
+}
