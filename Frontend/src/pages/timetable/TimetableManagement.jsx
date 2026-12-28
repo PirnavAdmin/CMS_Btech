@@ -27,7 +27,7 @@ import './TimetableManagement.css'
 export default function TimetableManagement() {
   const { canAction } = useScreenAccess()
   const canManage = canAction('/timetable','create') || canAction('/timetable','edit')
-  const { selectedCollegeId, selectedAcademicYearId, currentAcademicYear, loading: contextLoading } = useAcademic()
+  const { selectedCollegeId, selectedAcademicYearId, currentAcademicYear, selectedCollege, selectedCampus, loading: contextLoading } = useAcademic()
   const activeAcademicYearId = selectedAcademicYearId || currentAcademicYear?.id || currentAcademicYear?.academicYearId
   const role = getUserRole(), admin = role === 'admin'
   const [tab, setTab] = useState(admin ? 'dashboard' : 'faculty'), [data, setData] = useState(null)
@@ -146,7 +146,7 @@ export default function TimetableManagement() {
     {error && <p className="tt-error" role="alert">{error}{refreshPending ? <button disabled={busy} onClick={retrySavedRefresh}>Retry saved timetable refresh</button> : <button disabled={busy} onClick={() => leaveSetup({ kind: 'reload' })}>Retry timetable</button>}</p>}
     {loading ? <p role="status">Loading academic data and timetables...</p> : data && <>
       {admin && <div ref={overviewRef} role="region" aria-label="Timetable overview" tabIndex={-1} hidden={tab !== 'dashboard'}><TimetableOverview key={activeAcademicYearId} academicYearId={activeAcademicYearId} tables={tables} sources={sources} open={open} deleteDraft={table => run(() => backendWorkflow.deleteDraft(table), 'Draft timetable deleted.')} busy={busy || refreshPending} canManage={canManage && !refreshPending} /></div>}
-      {admin && tab === 'builder' && <TimetableBuilder key={builderKey} defaultAcademicYearId={activeAcademicYearId} sources={sources} entries={entries} tables={tables} initial={initial} onBack={backToOverview} onSetupDirtyChange={setSetupDirty} busy={busy || refreshPending} enabled={canManage && !refreshPending} refresh={refresh} faculty={setFacultyDrawer} generate={args => run(() => backendWorkflow.generate(args))} saveSetup={(tables, config) => run(() => backendWorkflow.saveSetup(tables, config))} save={(table, form) => mutate(() => backendWorkflow.saveEntry(table, form))} remove={(table, id) => mutate(() => backendWorkflow.removeEntry(table, id))} validate={validate} publish={expected => run(() => backendWorkflow.publish(expected), 'Timetable published.')} reopen={table => run(() => backendWorkflow.reopen(table))} />}
+      {admin && tab === 'builder' && <TimetableBuilder key={builderKey} defaultAcademicYearId={activeAcademicYearId} selectedCollege={selectedCollege} selectedCampus={selectedCampus} sources={sources} entries={entries} tables={tables} initial={initial} onBack={backToOverview} onSetupDirtyChange={setSetupDirty} busy={busy || refreshPending} enabled={canManage && !refreshPending} refresh={refresh} faculty={setFacultyDrawer} generate={args => run(() => backendWorkflow.generate(args))} saveSetup={(tables, config) => run(() => backendWorkflow.saveSetup(tables, config))} save={(table, form) => mutate(() => backendWorkflow.saveEntry(table, form))} remove={(table, id) => mutate(() => backendWorkflow.removeEntry(table, id))} validate={validate} publish={expected => run(() => backendWorkflow.publish(expected), 'Timetable published.')} reopen={table => run(() => backendWorkflow.reopen(table))} />}
       {tab === 'faculty' && <section className="tt-card">{facultyError && <p className="tt-error" role="alert">{facultyError}</p>}{facultyId ? <FacultyTimetable key={facultyId} facultyId={facultyId} sources={sources} entries={entries} tables={tables} /> : !facultyError && <p className="tt-clean-step">Select a faculty member to view published classes.</p>}</section>}
       {facultyDrawer && <WorkspaceDrawer title="Faculty schedule" icon={FiCalendar} className="tt-faculty-dialog" maxWidth="1000px" close={() => setFacultyDrawer('')}><FacultyTimetable facultyId={facultyDrawer} sources={sources} entries={entries} tables={tables} /></WorkspaceDrawer>}
     </>}
@@ -399,7 +399,7 @@ const editablePlanning = planning => {
   const endDate = String(planning.calendar.endDate || '').slice(0, 10)
   return { ...planning, calendar: { ...planning.calendar, startDate, endDate } }
 }
-export function TimetableBuilder({ mockMode = false, defaultAcademicYearId = '', sources, entries, tables, initial, onBack, onSetupDirtyChange, busy, enabled, refresh, faculty, generate, saveSetup, save, remove, validate, publish, reopen }) {
+export function TimetableBuilder({ mockMode = false, defaultAcademicYearId = '', selectedCollege, selectedCampus, sources, entries, tables, initial, onBack, onSetupDirtyChange, busy, enabled, refresh, faculty, generate, saveSetup, save, remove, validate, publish, reopen }) {
   const [scope, setScope] = useState(initial || { ...Object.fromEntries(hierarchy.map(field => [field, ''])), academicYearId: defaultAcademicYearId || '' })
   const [origin, setOrigin] = useState(initial?.origin || (mockMode ? 'local' : 'backend'))
   const [step, setStep] = useState(initial?.configure ? 2 : initial?.id ? 4 : 1)
@@ -422,7 +422,13 @@ export function TimetableBuilder({ mockMode = false, defaultAcademicYearId = '',
     setSelected(all); setActiveSection(all[0] || '')
   }
   const setup = () => {
-    const existing = initial?.id ? tables.find(table => same(table.id, initial.id)) : null
+    const existing = initial?.id
+      ? tables.find(table => same(table.id, initial.id))
+      : tables.find(table =>
+        (table.origin || 'local') === origin &&
+        table.publicationStatus === 'draft' &&
+        matchesScope(table, scope) &&
+        selected.some(id => same(id, table.sectionId)))
     if (existing && matchesScope(existing, scope) && selected.some(id => same(id, existing.sectionId))) {
       const existingOrigin = existing.origin || 'local'
       setOrigin(existingOrigin); updateConfig(editablePlanning(existing.planning) || initialPlanning(sources, scope, entries)); setActiveSection(existing.sectionId)
@@ -467,7 +473,7 @@ export function TimetableBuilder({ mockMode = false, defaultAcademicYearId = '',
       <button className="tt-button tt-primary" disabled={!selected.length || busy} onClick={setup}>Continue</button></section>}
     {step === 2 && config && <PeriodSetupStep config={config} setConfig={setConfig} sources={sources} scope={scope} selected={selected} entries={entries} busy={busy} errors={errors} back={initial?.sectionId && onBack ? onBack : () => setStep(1)} continueSetup={() => setStep(3)} />}
     {step === 3 && config && <><SubjectCoverage sources={sources} scope={scope} selected={selected} config={config} setConfig={setConfig} refresh={refresh} faculty={faculty} disabled={busy} /><div className="tt-actions"><button className="tt-button" onClick={() => setStep(2)}>Back</button><button className="tt-button tt-primary" disabled={busy || !enabled || errors.length > 0} onClick={async () => { if (editingSchedule) { if (setupChanged && savedEntries.length) setImpactOpen(true); else await applySetup() } else await runGeneration(false) }}>{editingSchedule ? 'Save Settings' : busy ? 'Generating timetables…' : 'Generate Timetable'}</button></div>{busy && !editingSchedule && <p role="status">Generating coordinated section drafts and checking campus-wide conflicts...</p>}</>}
-    {step === 4 && table && <TimetableWorkspace canManage={enabled} mockMode={mockMode} table={table} tables={currentTables} sources={sources} entries={entries} busy={busy} section={setActiveSection} faculty={faculty} generate={() => runGeneration(false)} regenerate={() => runGeneration(true)} save={save} remove={remove} validate={validate} publish={publish} reopen={reopen} />}
+    {step === 4 && table && <TimetableWorkspace canManage={enabled} mockMode={mockMode} table={table} tables={currentTables} sources={{ ...sources, selectedCollege, selectedCampus }} entries={entries} busy={busy} section={setActiveSection} faculty={faculty} generate={() => runGeneration(false)} regenerate={() => runGeneration(true)} save={save} remove={remove} validate={validate} publish={publish} reopen={reopen} />}
     {impactOpen && <WorkspaceDrawer modal title="Configuration change impact" busy={busy} close={() => setImpactOpen(false)}><div className="tt-clean-step"><p>Review the existing draft data before applying shared timing changes.</p><div className="tt-live-summary"><article><strong>{currentTables.length}</strong><span>affected sections</span></article><article><strong>{savedEntries.length}</strong><span>existing classes</span></article><article><strong>{new Set(savedEntries.map(row => String(row.facultyId)).filter(Boolean)).size}</strong><span>assigned faculty</span></article><article><strong>{new Set(savedEntries.map(row => row.roomId || row.classroom).filter(Boolean)).size}</strong><span>used rooms</span></article></div><p>Saving settings keeps existing classes in place. {origin === 'backend' && 'Create Empty Draft saves the new setup separately so you can review it before scheduling classes.'} {canRegenerateForRooms && 'To reassign rooms, regenerate automatic classes using the selected rooms. Manual classes will be kept.'}</p><div className="tt-actions"><button className="tt-button" disabled={busy} onClick={() => setImpactOpen(false)}>Cancel</button><button className="tt-button tt-primary" disabled={busy} onClick={applySetup}>Review and Apply</button>{origin === 'backend' && <button className="tt-button" disabled={busy || errors.length > 0} onClick={async () => { if (await runGeneration(false, true)) setImpactOpen(false) }}>Create Empty Draft</button>}{canRegenerateForRooms && <button className="tt-button" disabled={busy || errors.length > 0} onClick={async () => { if (await runGeneration(true)) setImpactOpen(false) }}>Regenerate with Selected Rooms</button>}</div></div></WorkspaceDrawer>}
   </section>
 }
@@ -746,7 +752,15 @@ export function TimetableWorkspace({ canManage = true, mockMode = false, table, 
   ].map(([label, matches]) => [label, issues.filter(matches).length])
   const drawerIssues = drawer?.kind === 'unscheduled' ? unscheduled : drawer?.kind === 'conflicts' ? conflicts : issues
   const focus = issue => { section(issue.sectionId || table.sectionId); setHighlight(issue.entryId || ''); setDrawer(null) }
+  const campus = sources.campuses?.find(row => same(row.id, table.campusId)) || sources.campuses?.find(row => same(row.campusId, table.campusId))
+  const college = sources.colleges?.find(row => same(row.id, table.collegeId)) || sources.colleges?.find(row => same(row.collegeId, table.collegeId))
+  const collegeName = table.campusName || table.collegeName || table.institutionName || rows.find(row => row.campusName)?.campusName || rows.find(row => row.collegeName)?.collegeName || sources.selectedCampus?.name || sources.selectedCampus?.campusName || sources.selectedCollege?.collegeName || sources.selectedCollege?.name || sources.campusName || sources.collegeName || campus?.campusName || campus?.name || campus?.institutionName || college?.collegeName || college?.name || 'College'
+  const departmentName = sources.departments.find(row => same(row.id, table.departmentId))?.name || ''
+  const yearName = sources.years.find(row => same(row.id, table.academicYearId))?.name || ''
+  const semesterName = sources.semesters.find(row => same(row.id, table.semesterId))?.name || ''
+  const sectionName = sources.sections.find(row => same(row.id, table.sectionId))?.name || ''
   return <section className="tt-card tt-clean-workspace" data-print-scope>
+    <div className="tt-timetable-print-heading" data-print-only><h1>{collegeName}</h1><h2>{departmentName || 'Department'} Timetable</h2><p><span><strong>Year / Semester:</strong> {[yearName, semesterName].filter(Boolean).join(' · ')}</span><span><strong>Section:</strong> {sectionName}</span><span><strong>Academic Year:</strong> {yearName}</span></p></div>
     {tables.length > 1 && <nav className="tt-section-tabs" aria-label="Sections" data-no-print>{tables.map(item => {
       const missing = schedulingIssues(sources, item, item.planning, item.entries).length
       const count = entries.filter(row => same(row.timetableId, item.id)).filter(row => conflictsFor(row, entries).length).length

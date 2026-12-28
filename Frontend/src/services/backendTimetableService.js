@@ -21,25 +21,33 @@ const period = row => ({ ...row, id: String(row.timetableSlotId ?? row.periodId 
   name: row.periodName || row.slotName || row.name, type: String(row.periodType || row.type || 'CLASS').toLowerCase(),
   startTime: String(row.startTime || '').slice(0, 5), endTime: String(row.endTime || '').slice(0, 5), source: 'backend' })
 
-export function normalizeTimetable(detail, periods, calendar, classrooms) {
+export function normalizeTimetable(detail, periods, calendar, classrooms, savedPlanning = detail.planning) {
   const table = detail.timetable
   if (!table?.timetableId || !Array.isArray(detail.entries) || !Array.isArray(detail.slots)) throw new Error('The timetable detail response is incomplete.')
   const publicationStatus = table.status.toUpperCase() === 'GENERATED' ? 'draft' : table.status.toLowerCase()
   const slots = detail.slots.filter(row => row.active !== false).map(period)
   const configured = periods.filter(row => row.active !== false).map(period)
-  const planningPeriods = configured.length ? configured.map(row => {
+  const planningPeriods = savedPlanning?.periods?.length ? savedPlanning.periods.map(row => {
+    const saved = period(row)
+    const slot = slots.find(item => item.startTime === saved.startTime && item.endTime === saved.endTime)
+    return { ...saved, id: isTeachingPeriod(saved) && slot ? slot.id : saved.id, timetableSlotId: slot?.id }
+  }) : configured.length ? configured.map(row => {
     const slot = slots.find(item => item.startTime === row.startTime && item.endTime === row.endTime)
     return { ...row, id: isTeachingPeriod(row) && slot ? slot.id : `period:${row.id}`, timetableSlotId: slot?.id }
   }) : slots
+  const planningCalendar = savedPlanning?.calendar || calendar
+  const planningRooms = savedPlanning?.rooms?.length
+    ? savedPlanning.rooms
+    : classrooms.filter(row => row.active !== false).map(row => `id:${row.classroomId}`)
   return { ...table, id: String(table.timetableId), name: table.timetableName, origin: 'backend',
     publicationStatus, revision: table.revision,
     entries: detail.entries.filter(row => row.active !== false).map(row => normalizeEntry({ ...table, ...row, id: row.timetableEntryId,
       roomId: row.classroomId, classroom: row.classroomName || row.classroom, status: row.active,
       publicationStatus, origin: 'backend' })),
-    planning: { periodMode: 'manual', periods: planningPeriods, rooms: classrooms.filter(row => row.active !== false).map(row => `id:${row.classroomId}`),
-      calendar: { startDate: date(table.effectiveFrom), endDate: date(table.effectiveTo),
-        workingDays: (calendar.workingDays || []).map(day => day.toUpperCase()), holidays: (calendar.holidays || []).map(row => date(row.date)), reviewed: calendar.reviewed === true },
-      requirements: Object.fromEntries((detail.requirements || []).filter(row => row.periodsPerWeek > 0).map(row => [row.subjectId, { periodsPerWeek: row.periodsPerWeek, blockSize: row.blockSize }])) },
+    planning: { periodMode: savedPlanning?.periodMode || 'manual', periods: planningPeriods, rooms: planningRooms,
+      calendar: { startDate: date(planningCalendar.startDate || table.effectiveFrom), endDate: date(planningCalendar.endDate || table.effectiveTo),
+        workingDays: (planningCalendar.workingDays || []).map(day => String(day).toUpperCase()), holidays: (planningCalendar.holidays || []).map(row => date(row.date || row)), reviewed: planningCalendar.reviewed === true },
+      requirements: savedPlanning?.requirements || Object.fromEntries((detail.requirements || []).filter(row => row.periodsPerWeek > 0).map(row => [row.subjectId, { periodsPerWeek: row.periodsPerWeek, blockSize: row.blockSize }])) },
   }
 }
 
@@ -131,6 +139,7 @@ export const backendTimetableService = {
     return form.id ? api.put(`${path(tableId)}/entries/${id(form.id)}`, payload) : api.post(`${path(tableId)}/entries`, payload)
   },
   deleteDraft: tableId => api.remove(path(tableId)),
+  createRevision: async (tableId, revision, reason) => api.post(`${path(tableId)}/revisions`, { expectedRevision: id(revision), reason }),
   removeEntry: (tableId, revision, entryId) => api.remove(`${path(tableId)}/entries/${id(entryId)}`),
   async validate(tableId) {
     const result = await api.post(`${path(tableId)}/validate`)

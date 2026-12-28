@@ -29,7 +29,18 @@ const payrollErrorText = (failure, fallback) => {
   if (!msg || msg === 'Something went wrong. Please try again.') return fallback
   return msg
 }
-export function payslipReleased(row) { return statusKey(row) === 'paid' }
+export function payslipReleased(row, now = new Date()) {
+  if (statusKey(row) !== 'paid') return false
+  // Current responses include the college-local release decision. Older rows only include a payday.
+  if (row.releaseEligible != null) return row.releaseEligible === true || row.releaseEligible === 1
+  // Legacy paid summaries can omit both the release decision and all date fields.
+  if (row.scheduledPayday == null && row.payDate == null && row.paymentDate == null) return true
+  const payday = String(row.scheduledPayday || row.payDate || row.paymentDate || '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(payday)) return false
+  const date = new Date(payday + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === payday &&
+    new Date(payday + 'T00:00:00') <= now
+}
 
 const tabs = [
   { label: 'Salary Records', icon: FiUsers },
@@ -683,7 +694,10 @@ export default function PayrollWorkspace() {
   const [paymentError, setPaymentError] = useState(null)
   const [selectedPayrollIds, setSelectedPayrollIds] = useState([])
   const generation = useRef(0), lock = useRef(false)
-  const scope = JSON.stringify([selectedCollegeId, month, tab])
+  // Read-only payroll users need no access to the broader faculty directory.
+  const payrollOnly = canAction('/faculty/payroll', 'view') && !canAction('/faculty', 'view') &&
+    !canAction('/faculty/payroll', 'create') && !canAction('/faculty/payroll', 'edit')
+  const scope = JSON.stringify([selectedCollegeId, month, tab, payrollOnly])
   const scopedRecords = loadedScope === scope ? records : noRecords
   const directoryLoading = Boolean(selectedCollegeId) && (loadedScope !== scope || loading)
   const directoryError = loadedScope === scope ? error : ''
@@ -782,9 +796,19 @@ export default function PayrollWorkspace() {
         : tab === 'Payslips' && facultyPayrollApi.getPayslips
           ? (async p => (await facultyPayrollApi.getPayslips(p)) ?? (await facultyPayrollApi.getAll(p)))
           : facultyPayrollApi.getAll
-      const [rows, faculty] = await Promise.all([fetchRows({ month, collegeId: selectedCollegeId }), facultyService.list()])
+      const [rows, faculty] = await Promise.all([
+        fetchRows({
+          month,
+          collegeId: selectedCollegeId,
+          ...(tab === 'Payslips' ? { management: true } : {})
+        }),
+        payrollOnly ? [] : facultyService.list()
+      ])
+
       const scopedMembers = scopeRecords(faculty)
-      const scoped = rows.filter(row => scopedMembers.some(member => row.facultyId != null ? String(member.facultyId || member.id) === String(row.facultyId) : row.employeeId && String(member.facultyCode || member.employeeId) === String(row.employeeId)))
+      const scoped = payrollOnly
+        ? scopeRecords(rows.filter(row => String(row.collegeId) === String(selectedCollegeId)))
+        : rows.filter(row => scopedMembers.some(member => row.facultyId != null ? String(member.facultyId || member.id) === String(row.facultyId) : row.employeeId && String(member.facultyCode || member.employeeId) === String(row.employeeId)))
       if (version !== generation.current) return
       setMembers(scopedMembers.filter(isRecordActive))
       setRecords(scoped
@@ -793,7 +817,7 @@ export default function PayrollWorkspace() {
         .map(row => ({ ...row, payrollRecordId: isProcessing ? row.payrollId : row.payrollId ?? row.id })))
     } catch (failure) { if (version === generation.current) setError(payrollErrorText(failure, 'Payroll could not be loaded. Please check the backend connection and payroll migrations.')) }
     finally { if (version === generation.current) setLoading(false) }
-  }, [scope, selectedCollegeId, scopeRecords, month, tab, isProcessing, isStructures, isAssignments, isRevisions, isBonuses, isAdvances, isSummaryTab])
+  }, [scope, payrollOnly, selectedCollegeId, scopeRecords, month, tab, isProcessing, isStructures, isAssignments, isRevisions, isBonuses, isAdvances, isSummaryTab])
 
   useEffect(() => {
     let active = true
@@ -1880,7 +1904,7 @@ export default function PayrollWorkspace() {
                             {isSalary && canHold && statusKey(row) === 'draft' && (
                               <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openSalary(row)}><FiEdit2 aria-hidden="true" /> Edit</button>
                             )}
-                            {isSalary && payslipReleased(row) && (
+                            {payslipReleased(row) && (
                               <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setViewingPayslip(row)}><FiFileText aria-hidden="true" /> Payslip</button>
                             )}
                           </>

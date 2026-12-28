@@ -427,6 +427,16 @@ public sealed class ModulePermissionMiddleware
                 await Deny(context, StatusCodes.Status403Forbidden, "Cross-college access is not permitted.");
                 return false;
             }
+            // Shared finance reads require the live role grant and all college checks above.
+            if (granted == 1 && collegeId is > 0 && roleCodes.Contains("COLLEGE_ADMIN") &&
+                !roleCodes.Contains("STUDENT") && HttpMethods.IsGet(context.Request.Method) &&
+                module == "fees" && action == "view" &&
+                (context.Request.Path.StartsWithSegments("/api/v1/fee-accounting") ||
+                 context.Request.Path.StartsWithSegments("/api/v1/fee-finance")))
+            {
+                context.Items[StaffWorkspace.AuthorizedItem] =
+                    new StaffWorkspace.Authorization(module, action, collegeId.Value, userId);
+            }
             return true;
         }
         catch (MySqlException ex)

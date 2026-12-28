@@ -200,6 +200,10 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
     items = items.filter(item => item.key === 'dashboard' || item.key === 'my-payroll' && allowed.has(item.key) || allowed.has(item.key) || allowed.has(item.permissionKey) || allowed.has(item.path) || allowed.has(item.label)
+      || (isAccountantStaff(identity) && keys.includes(item.key) && (
+        item.key === 'attendance-leave' ? allowed.has('faculty_attendance') || allowed.has('faculty_leaves') :
+        item.key === 'payroll' ? allowed.has('faculty_payroll') :
+        allowed.has('fees') || (item.key === 'staff-accounts' && allowed.has('faculty_payroll'))))
       || (item.key === 'my-attendance' && allowed.has('faculty_attendance'))
       || (item.key === 'leave' && allowed.has('faculty_leaves'))
       || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key))
