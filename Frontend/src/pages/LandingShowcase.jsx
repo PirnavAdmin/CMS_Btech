@@ -3,16 +3,26 @@ import { FiArrowLeft, FiArrowRight, FiBookOpen, FiCheck, FiCreditCard, FiUsers }
 import AdminDashboardMock from './AdminDashboardMock.jsx'
 
 const slides = [
-  { title: 'One clear view of your institution', label: 'Institution overview', type: 'dashboard', Icon: FiUsers },
-  { title: 'Keep every student journey moving', label: 'Admissions & student services', type: 'students', Icon: FiBookOpen },
-  { title: 'Make financial workflows easier to follow', label: 'Finance & collections', type: 'finance', Icon: FiCreditCard },
+  { title: 'One clear view of your institution', label: 'College admin dashboard', type: 'dashboard', Icon: FiUsers },
+  { title: 'Keep classes and teaching tasks on track', label: 'Faculty dashboard', type: 'faculty', Icon: FiBookOpen },
+  { title: 'Give learners a clear view of what comes next', label: 'Student dashboard', type: 'students', Icon: FiUsers },
+  { title: 'Make financial workflows easier to follow', label: 'Accountant dashboard', type: 'finance', Icon: FiCreditCard },
+  { title: 'Help campus teams manage daily operations', label: 'Staff dashboard', type: 'staff', Icon: FiCheck },
 ]
 
 function ProductPreview({ type }) {
   if (type === 'dashboard') return <AdminDashboardMock />
-  if (type === 'students') return <div className="plp-showcase-screen plp-showcase-students" role="img" aria-label="Student admissions dashboard preview">
-    <header><span className="plp-showcase-brand"><FiBookOpen /> Pirnav CMS</span><span className="plp-showcase-user">Demo Admin</span></header>
-    <div className="plp-showcase-body"><aside><b>Admissions</b><span>Student records</span><span>Applications</span><span>Academic setup</span><span>Reports</span></aside><section><small>STUDENT MANAGEMENT</small><h3>Admissions overview</h3><p>Track applicants and next steps from one workspace.</p><div className="plp-showcase-metrics"><article><small>Applications</small><b>248</b><em>↑ 12% this term</em></article><article><small>In review</small><b>36</b><em>Across 4 programs</em></article><article><small>Offers sent</small><b>184</b><em>74% of applicants</em></article></div><div className="plp-showcase-table"><b>Recent applications</b>{[['Aarav Mehta','Computer Science','Review'],['Mira Shah','Business Studies','Documents'],['Dev Patel','Engineering','Offer sent']].map(([name,course,status])=><div key={name}><span className="plp-showcase-avatar">{name[0]}</span><span><b>{name}</b><small>{course}</small></span><em>{status}</em></div>)}</div></section></div>
+  if (type === 'faculty') return <div className="plp-showcase-screen plp-showcase-faculty" role="img" aria-label="Faculty teaching dashboard preview">
+    <header><span className="plp-showcase-brand"><FiBookOpen /> Pirnav CMS</span><span className="plp-showcase-user">Faculty workspace</span></header>
+    <div className="plp-showcase-body"><aside><b>Teaching</b><span>My classes</span><span>Attendance</span><span>Gradebook</span><span>Timetable</span></aside><section><small>FACULTY DASHBOARD</small><h3>Good morning, Alex</h3><p>Your classes and teaching tasks for today.</p><div className="plp-showcase-metrics"><article><small>My classes</small><b>6</b><em>Across 3 semesters</em></article><article><small>Students</small><b>184</b><em>In your classes</em></article><article><small>Attendance</small><b>92%</b><em>This month</em></article></div><div className="plp-showcase-table"><b>Today’s schedule</b>{[['09:00','Computer Science','Room 204'],['11:00','Data Structures','Lab 2'],['14:00','Project review','Room 108']].map(([time,course,room])=><div key={course}><span className="plp-showcase-avatar">{time.slice(0,2)}</span><span><b>{course}</b><small>{room}</small></span><em>{time}</em></div>)}</div></section></div>
+  </div>
+  if (type === 'students') return <div className="plp-showcase-screen plp-showcase-students" role="img" aria-label="Student dashboard preview">
+    <header><span className="plp-showcase-brand"><FiBookOpen /> Pirnav CMS</span><span className="plp-showcase-user">Student portal</span></header>
+    <div className="plp-showcase-body"><aside><b>My campus</b><span>My dashboard</span><span>Attendance</span><span>Courses</span><span>Exams & results</span></aside><section><small>STUDENT DASHBOARD</small><h3>Welcome back, Aarav</h3><p>Your academic updates and next steps at a glance.</p><div className="plp-showcase-metrics"><article><small>Attendance</small><b>92%</b><em>This semester</em></article><article><small>My subjects</small><b>6</b><em>Current term</em></article><article><small>Assignments</small><b>3</b><em>Due this week</em></article></div><div className="plp-showcase-table"><b>Coming up</b>{[['09:00','Data Structures','Today · Room 204'],['12 Jan','Midterm examination','Hall B'],['14 Jan','Library return','2 books']].map(([when,item,detail])=><div key={item}><span className="plp-showcase-avatar">{when.slice(0,2)}</span><span><b>{item}</b><small>{detail}</small></span><em>{when}</em></div>)}</div></section></div>
+  </div>
+  if (type === 'staff') return <div className="plp-showcase-screen plp-showcase-staff" role="img" aria-label="Campus staff operations dashboard preview">
+    <header><span className="plp-showcase-brand"><FiCheck /> Pirnav CMS</span><span className="plp-showcase-user">Staff workspace</span></header>
+    <div className="plp-showcase-body"><aside><b>Operations</b><span>My workspace</span><span>Requests</span><span>Facilities</span><span>Campus updates</span></aside><section><small>STAFF DASHBOARD</small><h3>Campus operations</h3><p>Assigned tasks and service requests in one place.</p><div className="plp-showcase-metrics"><article><small>Open tasks</small><b>12</b><em>3 due today</em></article><article><small>Requests</small><b>8</b><em>2 need review</em></article><article><small>Resolved</small><b>34</b><em>This week</em></article></div><div className="plp-showcase-table"><b>Assigned to your team</b>{[['Lecture hall setup','Facilities','In progress'],['Library access request','Library','New'],['Projector maintenance','IT support','Scheduled']].map(([task,team,status])=><div key={task}><span className="plp-showcase-avatar">✓</span><span><b>{task}</b><small>{team}</small></span><em>{status}</em></div>)}</div></section></div>
   </div>
   return <div className="plp-showcase-screen plp-showcase-finance" role="img" aria-label="Finance and collections dashboard preview">
     <header><span className="plp-showcase-brand"><FiCreditCard /> Pirnav CMS</span><span className="plp-showcase-user">Finance workspace</span></header>
