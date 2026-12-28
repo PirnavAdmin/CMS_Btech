@@ -473,9 +473,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
   const activeCollegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
-  // Personal profile endpoints are college-scoped by the signed-in account,
-  // not by the currently selected campus workspace.
-  const campusIndependentProfileRequest = /(?:^|\/)api\/v1\/profile(?:\/|$)/i.test(String(url).split(/[?#]/)[0])
+  // Personal profile and college-wide placement endpoints are college-scoped,
+  // not restricted by the currently selected campus workspace.
+  const campusIndependentProfileRequest = /(?:^|\/)api\/v1\/(?:profile|placements)(?:\/|$)/i.test(String(url).split(/[?#]/)[0])
   if (method === 'GET' && !bypassDedupe && !options.signal) {
     const activeCampusId = options.headers?.['X-Campus-Id'] ?? (activeCollegeId && getCampusModeActive(activeCollegeId) ? getCampusSelection(activeCollegeId) : '')
     const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${activeCampusId ?? ''}`
