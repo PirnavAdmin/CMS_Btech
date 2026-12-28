@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { accountingApi as api } from './accountingWorkflowApi.js'
+import { accountingApi as api } from '../../api/apiEndpoints.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
 
 export const workflows = {
@@ -200,7 +200,10 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
           })}</details>}
         <div className="acct-toolbar">
           {details.state==='DRAFT' && details.creator===access.userId && <>
-            {write && kind!=='Documents' && <button className={button} onClick={()=>edit(details)}>Edit draft</button>}
+            {write && kind!=='Documents' && <button className={button} onClick={()=>edit({
+              ...details,
+              entry: { ...details.entry, date: details.entry.date?.slice(0,10), end: details.entry.end?.slice(0,10) }
+            })}>Edit draft</button>}
             {write && <button className={button} onClick={()=>change(details,'SUBMIT')}>Submit</button>}
             {rights.create && access.canSubmit && <label>Attach PDF (2 MiB)<input type="file" accept=".pdf" onChange={ev=>{
               const file=ev.target.files[0]

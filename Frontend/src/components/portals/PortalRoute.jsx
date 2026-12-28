@@ -37,8 +37,26 @@ export default function PortalRoute({ roles, permissionCheckedByChild = false })
 }
 export function RoleDashboard() {
   const role = getUserRole()
+  const account = getAuthStorage()
+  const needsDesignationLookup = isAuthenticated() && ['faculty', 'staff'].includes(role)
+    && account?.getItem('btech-designation-checked') !== 'true'
+  const [designationLookup, setDesignationLookup] = useState(() => needsDesignationLookup ? 'loading' : 'done')
+  useEffect(() => {
+    if (!needsDesignationLookup) return undefined
+    let active = true
+    profileApi.getProfile()
+      .then(profile => { if (active) rememberUserDesignation(profile.designation) })
+      .catch(() => {})
+      .finally(() => { if (active) setDesignationLookup('done') })
+    return () => { active = false }
+  }, [needsDesignationLookup])
   if (!isAuthenticated()) return <Navigate to="/login" replace />
+  if (needsDesignationLookup && designationLookup === 'loading') return <main className="screen-access-loading" role="status" aria-busy="true"><span className="screen-access-loading__spinner" aria-hidden="true" />Loading your workspace...</main>
   if (isLibrarian()) return <Navigate to="/staff-portal/dashboard" replace />
+  const placementDesignation = `${account?.getItem('btech-user-designation') || ''} ${account?.getItem('btech-user-assigned-role') || ''} ${getUserRoleDisplayName() || ''}`
+  if (['faculty', 'staff'].includes(role) && /placement\s*(coordinator|officer)|training\s*(and|&)\s*placement|(?:^|[_\s-])t\s*&\s*p(?:[_\s-]|$)|(?:^|[_\s-])tpo(?:[_\s-]|$)/i.test(placementDesignation)) {
+    return <Navigate to="/placement-coordinator/dashboard" replace />
+  }
   if (role === 'admin') return isPortalPreview() ? <Navigate to="/user-access" replace /> : <Navigate to="/admin/dashboard" replace />
   if (role === 'super_admin') return <Navigate to="/superadmin/dashboard" replace />
   if (!['faculty', 'student', 'staff'].includes(role)) {

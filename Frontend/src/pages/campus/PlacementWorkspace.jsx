@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { FiAward, FiBriefcase, FiCalendar, FiFileText, FiInfo, FiLayers, FiPlus, FiSearch, FiUsers } from 'react-icons/fi'
+import { useNavigate } from 'react-router-dom'
+import { FiAward, FiBriefcase, FiCalendar, FiCheck, FiClock, FiDollarSign, FiDownload, FiEdit2, FiEye, FiFileText, FiInfo, FiLayers, FiPlus, FiSearch, FiTrash2, FiUpload, FiUsers } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import ViewDialog from '../../components/ViewDialog'
 import FilterPanel from '../../components/FilterPanel'
@@ -8,14 +9,16 @@ import TablePagination from '../../components/TablePagination'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
 import { ProjectSelect } from '../../components/SearchableSelect'
 import { useAcademic } from '../../context/AcademicContext'
+import { API_BASE_URL, authenticatedRequest, blobRequest } from '../../api/apiEndpoints'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import useScopedModule from '../../services/useScopedModule'
 import * as api from '../../services/scopedModulesService'
 import {
   applicationTransitions, applyTimePreset, canFinalizeSelection, driveTransitions, offerTransitions, placementDate,
-  placementDateLabel, placementLocalInput, placementLpaHint, placementMoney, placementMoneyRange, placementUtc, validatePlacementForm,
+  placementDateLabel, placementDateOnlyLabel, placementLocalInput, placementLpaHint, placementMoney, placementMoneyRange, placementUtc, validatePlacementForm,
 } from '../../utils/placementWorkflow'
 import { CampusServiceEmpty, CampusServiceHeader, CampusServiceViews } from './CampusServiceUI'
+import '../staff-portal/staff-leave.css'
 import './PlacementWorkspace.css'
 
 const route = '/placement'
@@ -33,7 +36,7 @@ const emptyCopy = {
 }
 const singular = { drives: 'drive', companies: 'company', applications: 'application', interviews: 'interview', offers: 'offer' }
 const headings = {
-  drives: [['title', 'Drive / Job Title'], ['company', 'Company'], ['branches', 'Eligible Branches'], ['driveStartAt', 'Drive Date'], ['package', 'Package / CTC'], ['applicantsCount', 'Applications'], ['status', 'Status']],
+  drives: [['title', 'Job Title'], ['company', 'Company'], ['jobLocation', 'Location'], ['employmentTypeLabel', 'Type'], ['package', 'Salary'], ['vacancies', 'Vacancies'], ['driveStartAt', 'Drive Date'], ['status', 'Status']],
   companies: [['name', 'Company Name'], ['industry', 'Industry'], ['contactPerson', 'Contact Person'], ['contactEmail', 'Email'], ['contactPhone', 'Phone'], ['totalDrives', 'Total Drives'], ['status', 'Status']],
   applications: [['studentName', 'Student Name'], ['rollNumber', 'Roll / Registration No.'], ['branch', 'Branch'], ['semesterBatch', 'Semester / Batch'], ['companyName', 'Company'], ['role', 'Job Role'], ['eligibilityLabel', 'Eligibility'], ['status', 'Application Status']],
   interviews: [['studentName', 'Student'], ['companyName', 'Company'], ['role', 'Job Role'], ['roundName', 'Interview Round'], ['scheduledAt', 'Date & Time'], ['modeVenue', 'Mode / Venue'], ['status', 'Status']],
@@ -45,22 +48,33 @@ const label = value => api.statusLabel(value)
 const numeric = value => value === '' || value == null ? null : Number(value)
 const finalApplication = row => ['SELECTED', 'REJECTED', 'WITHDRAWN'].includes(status(row.applicationStatus || row.status))
 
-export default function PlacementWorkspace() {
+export default function PlacementWorkspace({ embedded = false, initialTab = 'drives' } = {}) {
   const academic = useAcademic()
-  return <PlacementContent key={`${academic.selectedCollegeId}:${academic.selectedAcademicYearId}`} academic={academic} />
+  return <PlacementContent key={`${academic.selectedCollegeId}:${academic.selectedAcademicYearId}:${initialTab}:${embedded}`} academic={academic} embedded={embedded} initialTab={initialTab} />
 }
 
-function PlacementContent({ academic }) {
+function PlacementContent({ academic, embedded = false, initialTab = 'drives' }) {
+  const navigate = useNavigate()
   const { selectedCollegeId: collegeId, selectedAcademicYearId: academicYearId } = academic
   const scope = { collegeId, academicYearId, enabled: Boolean(collegeId) }
   const { data, state, reload, mutate } = useScopedModule(api.loadPlacements, scope, empty)
   const { canAction } = useScreenAccess()
-  const [tab, setTab] = useState('drives')
+  const [tab, setTab] = useState(initialTab)
+  useEffect(() => {
+    setTab(initialTab)
+    setFilters({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' })
+    setPage(1)
+  }, [initialTab])
   const [filters, setFilters] = useState({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [dialog, setDialog] = useState(null)
   const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!notice) return undefined
+    const timer = setTimeout(() => setNotice(''), 5000)
+    return () => clearTimeout(timer)
+  }, [notice])
   const [selectedAppIds, setSelectedAppIds] = useState([])
   const canCreate = canAction(route, 'create')
   const canEdit = canAction(route, 'edit')
@@ -75,6 +89,7 @@ function PlacementContent({ academic }) {
     branch: branchName(row.branchId),
     semesterBatch: [row.semesterId ? academic.semesters?.find(item => String(item.semesterId || item.id) === String(row.semesterId))?.semesterName || `Semester ${row.semesterId}` : '', row.batch].filter(Boolean).join(' / '),
     package: tab === 'offers' ? placementMoney(row.offeredCtc, row.currencyCode || 'INR') : placementMoneyRange(row.ctcMin, row.ctcMax, row.currencyCode || 'INR'),
+    employmentTypeLabel: label(row.employmentType),
     totalDrives: ready('drives') ? data.drives.filter(drive => String(drive.companyId) === String(row.companyId)).length : null,
     eligibilityLabel: data.relatedErrors?.[`eligibility-${row.driveId}`] ? 'Unavailable' : row.eligibilityStatus ? label(row.eligibilityStatus) : 'Not evaluated',
     modeVenue: [row.interviewMode && label(row.interviewMode), row.venue || row.meetingUrl].filter(Boolean).join(' · '),
@@ -97,7 +112,24 @@ function PlacementContent({ academic }) {
   const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const changeFilter = (key, value) => { setFilters(current => ({ ...current, [key]: value })); setPage(1) }
   const clearFilters = () => { setFilters({ query: '', companyId: '', driveId: '', branchId: '', date: '', round: '', batch: '', eligibility: '', status: '', placementStatus: '' }); setPage(1) }
-  const switchTab = next => { setTab(next); clearFilters() }
+  const switchTab = next => {
+    if (embedded) {
+      const embeddedPaths = {
+        drives: '/staff-portal/placement-drives',
+        companies: '/staff-portal/placement-companies',
+        applications: '/staff-portal/placement-applications',
+        interviews: '/staff-portal/placement-interviews',
+        offers: '/staff-portal/placement-offers',
+      }
+      if (embeddedPaths[next]) {
+        navigate(embeddedPaths[next])
+        return
+      }
+    }
+    setTab(next)
+    setNotice('')
+    clearFilters()
+  }
   const newRecord = (type, form = {}) => {
     if (!canCreate) return
     setDialog({ mode: 'edit', type, form })
@@ -125,12 +157,14 @@ function PlacementContent({ academic }) {
   const openAction = (operation, row, type = singular[tab]) => setDialog({ mode: 'action', operation, row, type })
   const actionsFor = row => {
     const options = []
-    if (canEdit && (tab === 'companies' || tab === 'drives' || (tab === 'applications' && !finalApplication(row)) || (tab === 'interviews' && row.interviewStatus === 'SCHEDULED'))) options.push(['edit', 'Edit'])
+    const driveHasUsage = tab === 'drives' && (row.applicantsCount > 0 || data.eligibility.some(item => String(item.driveId) === String(row.id)))
+    if (canEdit && (tab === 'companies' || (tab === 'drives' && !driveHasUsage) || (tab === 'applications' && !finalApplication(row)) || (tab === 'interviews' && row.interviewStatus === 'SCHEDULED'))) options.push(['edit', 'Edit'])
     if (tab === 'drives') {
       options.push(['rules', 'Eligibility rules'], ['applications', 'Student applications'])
+      if (canCreate) options.push(['papers', 'Company question papers'])
       if (canEdit) options.push(['evaluate', 'Verify eligibility'])
       if (canEdit && driveTransitions[status(row.driveStatus)]?.length) options.push(['status', 'Update status'])
-      if (canDelete && status(row.driveStatus) === 'DRAFT' && row.applicantsCount === 0) options.push(['delete', 'Delete draft'])
+      if (canDelete && status(row.driveStatus) === 'DRAFT' && !driveHasUsage) options.push(['delete', 'Delete draft'])
     }
     if (tab === 'companies' && canDelete) options.push(['delete', 'Delete company'])
     if (tab === 'applications') {
@@ -152,7 +186,14 @@ function PlacementContent({ academic }) {
     const type = singular[tab]
     if (action === 'edit') return openEdit(type, row)
     if (action === 'rules' || action === 'evaluate') return setDialog({ mode: action, row })
-    if (action === 'applications') { setTab('applications'); clearFilters(); changeFilter('driveId', String(row.id)); return }
+    if (action === 'papers') return setDialog({ mode: 'papers', row })
+    if (action === 'applications') {
+      if (embedded) {
+        navigate('/staff-portal/placement-applications')
+        return
+      }
+      setTab('applications'); clearFilters(); changeFilter('driveId', String(row.id)); return
+    }
     if (action === 'schedule') return newRecord('interview', { applicationId: row.id })
     openAction(action, row, type)
   }
@@ -182,21 +223,61 @@ function PlacementContent({ academic }) {
     }, `Shortlisted ${targets.length} application(s).`)
   }
   const [, viewTitle, ViewIcon] = tabs.find(([key]) => key === tab)
-  return <DashboardLayout>
+  const embeddedAction = canCreate && (
+    tab === 'drives' ? (
+      <button className="placement-primary" disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company before creating a drive.' : undefined} onClick={() => newRecord('drive')}><FiPlus aria-hidden="true" /> New Drive</button>
+    ) : (
+      <button className="placement-primary" disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus aria-hidden="true" />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>
+    )
+  )
+  const embeddedMeta = {
+    drives: {
+      title: 'Recruitment Drives',
+      subtitle: 'Create campus recruitment drives, configure eligibility rules, and verify student eligibility.',
+    },
+    companies: {
+      title: 'Partner Companies',
+      subtitle: 'Manage recruiting partner organizations, HR contacts, and active hiring status.',
+    },
+    applications: {
+      title: 'Student Applications',
+      subtitle: 'Review student applications, verify eligibility, and shortlist candidates for interviews.',
+    },
+    interviews: {
+      title: 'Interview Schedule',
+      subtitle: 'Schedule Aptitude, Technical, and HR rounds and record candidate interview outcomes.',
+    },
+    offers: {
+      title: 'Offers & Selections',
+      subtitle: 'Record and track company offer letters, student acceptances, and confirm final joining.',
+    },
+  }[tab]
+  const content = (
     <div className="campus-service campus-service--placement placement-workspace">
-      <CampusServiceHeader title="Training & Placements" icon={FiBriefcase} metrics={[
-          ['Active drives', count('drives', data.drives.filter(row => ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'].includes(status(row.driveStatus))).length), FiBriefcase],
-          ['Partner companies', count('companies', data.companies.length), FiLayers],
-          ['Student applications', count('applications', data.applications.length), FiFileText],
-          ['Students selected', count('offers', selectedStudents.size), FiUsers],
-        ]}
-        actions={canCreate && <>
-          <button className={tab === 'drives' ? 'placement-primary' : undefined} disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company before creating a drive.' : undefined} onClick={() => newRecord('drive')}><FiPlus aria-hidden="true" /> New Drive</button>
-          {tab !== 'drives' && <button className="placement-primary" disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus aria-hidden="true" />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>}
-        </>} />
+      {embedded ? (
+        <div className="sl-head" style={{ marginBottom: '0.9rem' }}>
+          <div className="sl-heading-copy">
+            <p className="sl-eyebrow">DIGITAL CAMPUS / TRAINING &amp; PLACEMENT CELL</p>
+            <h1>{embeddedMeta.title}</h1>
+            <p className="sl-sub">{embeddedMeta.subtitle}</p>
+          </div>
+          {embeddedAction && <div className="sl-head-actions">{embeddedAction}</div>}
+        </div>
+      ) : (
+        <CampusServiceHeader title="Training & Placements" icon={FiBriefcase} metrics={[
+            ['Active drives', count('drives', data.drives.filter(row => ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'].includes(status(row.driveStatus))).length), FiBriefcase],
+            ['Partner companies', count('companies', data.companies.length), FiLayers],
+            ['Student applications', count('applications', data.applications.length), FiFileText],
+            ['Students selected', count('offers', selectedStudents.size), FiUsers],
+          ]}
+          actions={canCreate && <>
+            <button className={tab === 'drives' ? 'placement-primary' : undefined} disabled={!ready('companies') || !academicYearId} title={!academicYearId ? 'Select an active academic year first.' : !ready('companies') ? 'Add or load partner companies first.' : !data.companies.length ? 'Add at least one company before creating a drive.' : undefined} onClick={() => newRecord('drive')}><FiPlus aria-hidden="true" /> New Drive</button>
+            {tab !== 'drives' && <button className="placement-primary" disabled={!ready(tab) || (!ready('applications') && ['interviews', 'offers'].includes(tab))} title={!ready(tab) ? 'Records are still loading or unavailable.' : (!ready('applications') && ['interviews', 'offers'].includes(tab)) ? 'Applications must load before scheduling interviews or recording selections.' : undefined} onClick={() => newRecord(singular[tab])}><FiPlus aria-hidden="true" />{({ companies: 'Add Company', applications: 'Add Application', interviews: 'Schedule Interview', offers: 'Record Selection' })[tab]}</button>}
+          </>} />
+      )}
       <ScopedModuleNotice state={state} data={data} resource={tab} onRetry={reload} showRelated={false} />
       {notice && <p className="placement-notice" role="status">{notice}</p>}
-      <CampusServiceViews label="Placement views" views={tabs} current={tab} onChange={switchTab} />
+      {!embedded && <CampusServiceViews label="Placement views" views={tabs} current={tab} onChange={switchTab} />}
       {tab === 'offers' && ready('offers') && data.offers.length > 0 && (() => {
         const activeOffers = data.offers.filter(row => row.selectionStatus === 'SELECTED' && !['DECLINED', 'EXPIRED', 'REVOKED'].includes(status(row.offerStatus)))
         const ctcs = activeOffers.map(row => Number(row.offeredCtc)).filter(value => Number.isFinite(value) && value > 0)
@@ -245,11 +326,11 @@ function PlacementContent({ academic }) {
           hideClear={tab === 'companies'}
           filters={tab === 'companies' ? null : <>
             <FilterSelect name="Company" value={filters.companyId} options={data.companies.map(row => ({ value: row.id, label: row.name }))} onChange={value => changeFilter('companyId', value)} />
-            {tab === 'applications' && <FilterSelect name="Drive" value={filters.driveId} options={data.drives.map(row => ({ value: row.id, label: row.title }))} onChange={value => changeFilter('driveId', value)} />}
+            {tab === 'applications' && <FilterSelect name="Drive" value={filters.driveId} options={data.drives.map(row => ({ value: row.id, label: `${row.title} · ${row.role} (${row.company || row.companyId})` }))} onChange={value => changeFilter('driveId', value)} />}
             {['drives', 'applications'].includes(tab) && <FilterSelect name="Branch" value={filters.branchId} options={branchOptions} onChange={value => changeFilter('branchId', value)} />}
             {['drives', 'interviews'].includes(tab) && <label>Date<input type="date" value={filters.date} onChange={event => changeFilter('date', event.target.value)} /></label>}
             {tab === 'applications' && <FilterSelect name="Eligibility" value={filters.eligibility} options={['ELIGIBLE', 'NOT_ELIGIBLE', 'PENDING']} onChange={value => changeFilter('eligibility', value)} />}
-            {tab === 'interviews' && <FilterSelect name="Round" value={filters.round} options={[...new Set(rows.map(row => row.roundName).filter(Boolean))]} onChange={value => changeFilter('round', value)} />}
+            {tab === 'interviews' && <FilterSelect name="Round" value={filters.round} options={[...new Set(rows.map(row => row.roundName).filter(Boolean))].map(r => ({ value: r, label: r }))} onChange={value => changeFilter('round', value)} />}
             {tab === 'offers' && <FilterSelect name="Batch" value={filters.batch} options={[...new Set(rows.map(row => row.batch).filter(value => value != null && String(value).trim() !== '').map(String))]} onChange={value => changeFilter('batch', value)} />}
             <FilterSelect name={tab === 'offers' ? 'Offer Status' : 'Status'} value={filters.status} options={[...new Set([...(({
               drives: ['Draft', 'Published', 'Registration Open', 'Registration Closed', 'Ongoing', 'Completed', 'Cancelled'],
@@ -261,7 +342,7 @@ function PlacementContent({ academic }) {
           </>}
           actions={<>{tab === 'applications' && canEdit && selectedAppIds.length > 0 && <button type="button" className="placement-primary" disabled={state.saving} onClick={bulkShortlist}><FiCheck aria-hidden="true" /> Shortlist Selected ({selectedAppIds.length})</button>}{canAction(route, 'export') && <ExportMenu rows={ready(tab) ? exportRows : []} columns={exportColumns} title={viewTitle} filename={`placements-${tab}`} />}</>} />
         {ready(tab) && visible.length > 0 && <div className="placement-table-scroll campus-service-scroll" role="region" aria-label={`${viewTitle} table`} tabIndex={0}><table className="placement-table campus-service-table">
-          <thead><tr>{tab === 'applications' && canEdit && <th scope="col"><input type="checkbox" aria-label="Select all shortlistable applications" checked={shortlistableIds.length > 0 && shortlistableIds.every(id => selectedAppIds.includes(id))} onChange={() => setSelectedAppIds(current => shortlistableIds.every(id => current.includes(id)) ? current.filter(id => !shortlistableIds.includes(id)) : [...new Set([...current, ...shortlistableIds])])} /></th>}{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
+          <thead><tr>{tab === 'applications' && canEdit && shortlistableIds.length > 0 && <th scope="col"><input type="checkbox" aria-label="Select all shortlistable applications" checked={shortlistableIds.every(id => selectedAppIds.includes(id))} onChange={() => setSelectedAppIds(current => shortlistableIds.every(id => current.includes(id)) ? current.filter(id => !shortlistableIds.includes(id)) : [...new Set([...current, ...shortlistableIds])])} /></th>}{headings[tab].map(([key, title]) => <th key={key} scope="col">{title}</th>)}<th scope="col">Actions</th></tr></thead>
           <tbody>{ready(tab) && visible.map(row => {
             const activeRulesCount = tab === 'drives' ? data.rules.filter(rule => String(rule.driveId) === String(row.id) && rule.status !== 0 && rule.status !== false).length : 0
             const driveReadyNote = tab === 'drives'
@@ -272,19 +353,21 @@ function PlacementContent({ academic }) {
             const rowActions = actionsFor(row)
             const canBulkShortlist = tab === 'applications' && canEdit && ['APPLIED', 'UNDER_REVIEW'].includes(status(row.applicationStatus))
             return <tr key={row.id}>
-            {tab === 'applications' && canEdit && <td>{canBulkShortlist ? <input type="checkbox" aria-label={`Select ${row.studentName || row.id}`} checked={selectedAppIds.includes(String(row.id))} onChange={() => toggleAppId(String(row.id))} /> : null}</td>}
+            {tab === 'applications' && canEdit && shortlistableIds.length > 0 && <td>{canBulkShortlist ? <input type="checkbox" aria-label={`Select ${row.studentName || row.id}`} checked={selectedAppIds.includes(String(row.id))} onChange={() => toggleAppId(String(row.id))} /> : null}</td>}
             {headings[tab].map(([key]) => <td key={key}>{
               key === 'title' ? <><strong>{row.title}</strong>{row.role && row.role !== row.title && <small>{row.role}</small>}</>
               : ['name', 'studentName'].includes(key) ? <strong>{clean(row[key])}</strong>
-              : ['driveStartAt', 'scheduledAt', 'offerDate', 'joiningDate'].includes(key) ? <>{placementDateLabel(row[key])}{key === 'joiningDate' && !row.joinedAt && row.expectedJoiningDate && <small>Expected</small>}</>
+              : ['driveStartAt', 'scheduledAt', 'offerDate', 'joiningDate'].includes(key) ? <>{key === 'joiningDate' && !row.joinedAt && row.expectedJoiningDate ? placementDateOnlyLabel(row.expectedJoiningDate) : placementDateLabel(row[key])}{key === 'joiningDate' && !row.joinedAt && row.expectedJoiningDate && <small>Expected</small>}</>
               : key === 'package' ? <>{clean(row[key])}{placementLpaHint(tab === 'offers' ? row.offeredCtc : row.ctcMax ?? row.ctcMin, row.currencyCode || 'INR') && <small className="placement-subhint">{placementLpaHint(tab === 'offers' ? row.offeredCtc : row.ctcMax ?? row.ctcMin, row.currencyCode || 'INR')}</small>}</>
               : key === 'totalDrives' && Number(row.totalDrives) > 0 ? <button type="button" className="placement-link-pill" onClick={() => { switchTab('drives'); changeFilter('companyId', row.id) }}>{row.totalDrives} {Number(row.totalDrives) === 1 ? 'drive' : 'drives'}</button>
               : ['status', 'eligibilityLabel', 'placementStatus'].includes(key) ? <><span className={`placement-badge tone-${(() => { const code = status(key === 'eligibilityLabel' ? row.eligibilityStatus || row.eligibilityLabel : key === 'placementStatus' ? (row.joinedAt ? 'JOINED' : row.selectionStatus) : row[key]); return ['ELIGIBLE', 'PASSED', 'SELECTED', 'ACCEPTED', 'JOINED', 'COMPLETED', 'ACTIVE'].includes(code) ? 'success' : ['REGISTRATION_OPEN', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'IN_PROGRESS', 'ISSUED', 'SCHEDULED', 'PUBLISHED'].includes(code) ? 'open' : ['NOT_ELIGIBLE', 'FAILED', 'REJECTED', 'WITHDRAWN', 'DECLINED', 'EXPIRED', 'REVOKED', 'CANCELLED', 'NO_SHOW'].includes(code) ? 'danger' : 'neutral' })()}`}>{clean(row[key])}</span>{key === 'status' && driveReadyNote && <small className="placement-subhint">{driveReadyNote}</small>}</>
               : key === 'offerStatus' ? <span className={`placement-badge tone-${(() => { const code = status(row[key]); return ['ACCEPTED'].includes(code) ? 'success' : ['ISSUED'].includes(code) ? 'open' : ['DECLINED', 'EXPIRED', 'REVOKED'].includes(code) ? 'danger' : 'neutral' })()}`}>{label(row[key])}</span>
               : clean(row[key])
             }</td>)}
-            <td><div className="placement-row-actions"><button onClick={() => setDialog({ mode: 'view', type: singular[tab], row })}>View</button>
-              {rowActions.length > 0 && <select className="campus-action-select" aria-label={`Actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{rowActions.map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
+            <td><div className="placement-row-actions"><button type="button" onClick={() => setDialog({ mode: 'view', type: singular[tab], row })} aria-label={`View ${row.title || row.name || row.studentName || row.id}`} title="View"><FiEye aria-hidden="true" /></button>
+              {rowActions.some(([key]) => key === 'edit') && <button type="button" onClick={() => chooseAction('edit', row)} aria-label={`Edit ${row.title || row.name || row.studentName || row.id}`} title="Edit"><FiEdit2 aria-hidden="true" /></button>}
+              {rowActions.some(([key]) => key === 'delete') && <button type="button" className="is-danger" onClick={() => chooseAction('delete', row)} aria-label={`Delete ${row.title || row.name || row.studentName || row.id}`} title="Delete"><FiTrash2 aria-hidden="true" /></button>}
+              {rowActions.some(([key]) => !['edit', 'delete'].includes(key)) && <select className="campus-action-select" aria-label={`More actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{rowActions.filter(([key]) => !['edit', 'delete'].includes(key)).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
             </div></td>
           </tr>
           })}</tbody>
@@ -298,11 +381,11 @@ function PlacementContent({ academic }) {
               <button type="button" onClick={() => switchTab('drives')}>Go to Recruitment Drives</button>
             ) : ['interviews', 'offers'].includes(tab) && !data.applications.length ? (
               <button type="button" onClick={() => switchTab('applications')}>Go to Applications</button>
-            ) : (
+            ) : !embedded ? (
               <button type="button" className="placement-primary" disabled={tab === 'drives' ? (!ready('companies') || !academicYearId) : !ready(tab)} onClick={() => newRecord(tab === 'drives' && !data.companies.length ? 'company' : singular[tab])}>
                 <FiPlus aria-hidden="true" />{tab === 'drives' && !data.companies.length ? 'Register First Company' : ({ drives: 'Create First Drive', companies: 'Register Company', applications: 'Submit First Application', interviews: 'Schedule First Interview', offers: 'Record First Selection' })[tab]}
               </button>
-            )
+            ) : null
           )}
           {!ready(tab) && !state.loading && !state.waitingForContext && <button onClick={() => reload().catch(() => {})}>Retry</button>}
         </CampusServiceEmpty>}
@@ -319,8 +402,82 @@ function PlacementContent({ academic }) {
       {dialog?.mode === 'rules' && <EligibilityRules drive={dialog.row} data={data} academic={academic} scope={scope} run={run} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'evaluate' && <EligibilityReview drive={dialog.row} data={data} scope={scope} run={run} canEdit={canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'action' && <PlacementAction dialog={dialog} data={data} scope={scope} run={run} allowed={dialog.operation === 'delete' ? canDelete : canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
+      {dialog?.mode === 'papers' && <DrivePapersDialog drive={dialog.row} canUpload={canCreate} onClose={() => setDialog(null)} />}
     </div>
-  </DashboardLayout>
+  )
+  return embedded ? content : <DashboardLayout>{content}</DashboardLayout>
+}
+
+function DrivePapersDialog({ drive, canUpload, onClose }) {
+  const driveId = drive.id ?? drive.driveId
+  const [papers, setPapers] = useState([])
+  const [title, setTitle] = useState('')
+  const [file, setFile] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const url = `${API_BASE_URL}/api/v1/placement-drive-papers/drives/${encodeURIComponent(driveId)}`
+  const describePaperError = reason => reason?.status === 404
+    ? API_BASE_URL && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(API_BASE_URL)
+      ? 'The configured hosted backend does not have the question-paper API yet. Deploy the latest backend to that service, then apply the placement-paper database migration.'
+      : 'The local question-paper API is missing. Restart the backend with the latest placement-paper changes, then apply the database migration.'
+    : reason?.status >= 500
+      ? 'Question-paper storage is not ready. Apply the placement-paper database migration and restart the backend.'
+      : reason?.message || 'Question papers could not be loaded.'
+  const load = async () => {
+    setLoading(true)
+    try {
+      const response = await authenticatedRequest(url)
+      const rows = response?.data ?? response
+      setPapers(Array.isArray(rows) ? rows : [])
+      setError('')
+    } catch (reason) { setError(describePaperError(reason)) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { load() }, [url])
+  const upload = async event => {
+    event.preventDefault()
+    if (!file || !title.trim()) return
+    const form = event.currentTarget
+    setBusy(true); setError(''); setNotice('')
+    const body = new FormData()
+    body.append('title', title.trim())
+    body.append('file', file)
+    try {
+      await authenticatedRequest(url, { method: 'POST', body })
+      setTitle(''); setFile(null); form.reset()
+      setNotice('Question paper uploaded for this drive.')
+      await load()
+    } catch (reason) { setError(describePaperError(reason)) }
+    finally { setBusy(false) }
+  }
+  const download = async paper => {
+    setError('')
+    try {
+      const result = await blobRequest(`${API_BASE_URL}/api/v1/placement-drive-papers/${encodeURIComponent(paper.paperId)}/download`)
+      const objectUrl = URL.createObjectURL(result.blob)
+      const link = document.createElement('a')
+      link.href = objectUrl; link.download = paper.fileName || paper.title || 'question-paper.pdf'
+      document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch (reason) { setError(describePaperError(reason)) }
+  }
+  return <ViewDialog title="Company question papers" subtitle={`${drive.title || drive.driveName || 'Placement drive'} · ${drive.company || ''}`} icon={FiFileText} onClose={onClose} hideFooter showExport={false} className="placement-dialog">
+    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {canUpload && <form className="placement-form" onSubmit={upload}>
+      <fieldset>
+        <label>Paper title<input required maxLength={200} value={title} onChange={event => setTitle(event.target.value)} placeholder="e.g. TCS aptitude practice paper" /></label>
+        <label>PDF file<input required type="file" accept="application/pdf,.pdf" onChange={event => setFile(event.target.files?.[0] || null)} /></label>
+      </fieldset>
+      <div className="placement-paper-actions">
+        <button className="placement-primary" type="submit" disabled={busy || !file || !title.trim()}><FiUpload />{busy ? 'Uploading…' : 'Upload PDF'}</button>
+      </div>
+    </form>}
+    <section aria-label="Uploaded company papers">
+      <h3>Uploaded papers</h3>
+      {loading ? <p>Loading papers…</p> : papers.length ? papers.map(paper => <article key={paper.paperId} className="placement-paper-row"><div><strong>{paper.title}</strong><small>{paper.fileName} · {Math.max(1, Math.round(Number(paper.fileSizeBytes || 0) / 1024))} KB</small></div><button type="button" onClick={() => download(paper)}><FiDownload /> Download</button></article>) : <p>No question papers uploaded for this drive yet.</p>}
+    </section>
+  </ViewDialog>
 }
 
 function formatBranchOptions(branches = [], courses = []) {
@@ -396,7 +553,7 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       venue: type === 'interview' && !old && !row.venue && initDrive?.venue ? initDrive.venue : row.venue,
       driveStartAt: dialog.localDates ? row.driveStartAt : placementLocalInput(row.driveStartAt), driveEndAt: dialog.localDates ? row.driveEndAt : placementLocalInput(row.driveEndAt),
       applicationOpenAt: dialog.localDates ? row.applicationOpenAt : placementLocalInput(row.applicationOpenAt), applicationCloseAt: dialog.localDates ? row.applicationCloseAt : placementLocalInput(row.applicationCloseAt),
-      scheduledAt: placementLocalInput(row.scheduledAt), expectedJoiningDate: placementLocalInput(row.expectedJoiningDate),
+      scheduledAt: placementLocalInput(row.scheduledAt), expectedJoiningDate: row.expectedJoiningDate ? String(row.expectedJoiningDate).slice(0, 10) : '',
       roundName: row.roundName || '', interviewRoundType: row.roundType || '',
     }
   })
@@ -433,12 +590,14 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
   const eligibilityText = data.relatedErrors?.[`eligibility-${form.driveId}`] ? 'Unavailable' : eligible ? label(eligible.eligibilityStatus) : 'Not evaluated'
   const submit = async () => {
     const found = validatePlacementForm(type, form, data, Boolean(old))
+    if (!old && type === 'application' && drive && drive.driveStatus !== 'REGISTRATION_OPEN') found.driveId = 'Only Registration Open drives accept applications.'
     if (!old && type === 'application' && eligible?.eligibilityStatus !== 'ELIGIBLE') found.studentId = 'Verify eligibility before submitting an application.'
     setErrors(found)
     if (Object.keys(found).length) throw new Error(Object.values(found)[0])
     const payload = { ...form }
-    const dates = type === 'drive' ? ['driveStartAt', 'driveEndAt', 'applicationOpenAt', 'applicationCloseAt'] : type === 'interview' ? ['scheduledAt'] : type === 'offer' ? ['expectedJoiningDate'] : []
+    const dates = type === 'drive' ? ['driveStartAt', 'driveEndAt', 'applicationOpenAt', 'applicationCloseAt'] : type === 'interview' ? ['scheduledAt'] : []
     dates.forEach(key => { payload[key] = placementUtc(form[key]) })
+    if (type === 'offer') payload.expectedJoiningDate = form.expectedJoiningDate || null
     await onSave(type, payload, old)
   }
   const title = `${old ? 'Edit' : type === 'offer' ? 'Record' : type === 'drive' ? 'New' : 'Add'} ${({ company: 'Company', drive: 'Recruitment Drive', application: 'Student Application', interview: 'Interview', offer: 'Selection Decision' })[type]}`
@@ -462,13 +621,13 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       {field('ctcMin', 'Minimum Annual CTC (₹)', { type: 'number', min: 0, step: '.01', placeholder: 'e.g. 450000 for 4.5 LPA', hint: placementLpaHint(form.ctcMin, form.currencyCode) })}{field('ctcMax', 'Maximum Annual CTC (₹)', { type: 'number', min: form.ctcMin || 0, step: '.01', placeholder: 'e.g. 650000 for 6.5 LPA', hint: placementLpaHint(form.ctcMax, form.currencyCode) })}
       {field('monthlyStipend', 'Monthly Stipend (₹)', { type: 'number', min: 0, step: '.01', placeholder: 'Optional internship stipend' })}{field('vacancies', 'Vacancies', { type: 'number', min: 1, step: 1, placeholder: 'Openings count' })}
       {choice('driveType', 'Recruitment Mode *', ['ON_CAMPUS', 'OFF_CAMPUS', 'POOLED', 'VIRTUAL'], { required: true })}{field('venue', 'Venue', { maxLength: 250, placeholder: 'e.g. Placement Seminar Hall' })}
-      {field('jobLocation', 'Job Location', { maxLength: 250, placeholder: 'e.g. Hyderabad, Bengaluru' })}{field('meetingUrl', 'Meeting URL', { type: 'url', required: form.driveType === 'VIRTUAL', placeholder: form.driveType === 'VIRTUAL' ? 'https://meet.google.com/...' : 'Required only for Virtual drives' })}
-      {old && field('driveCode', 'Drive Code', { required: true, maxLength: 50 })}
+      {field('jobLocation', 'Job Location', { maxLength: 250, placeholder: 'e.g. Hyderabad, Bengaluru' })}{field('meetingUrl', form.driveType === 'VIRTUAL' ? 'Meeting URL *' : 'Meeting URL', { type: 'url', required: form.driveType === 'VIRTUAL', placeholder: form.driveType === 'VIRTUAL' ? 'https://meet.google.com/...' : 'Required only for Virtual drives' })}
+      {field('driveCode', old ? 'Drive Code *' : 'Drive Code', { required: Boolean(old), maxLength: 50, placeholder: old ? '' : 'Auto-generated if blank' })}
       <label className="placement-full">Job Description<textarea rows={3} maxLength={10000} value={form.description || ''} onChange={event => setForm(current => ({ ...current, description: event.target.value }))} /></label>
       <p className="placement-hint placement-full">{old ? 'Manage course, branch and academic criteria in Eligibility rules.' : 'The drive is saved as a draft. Configure eligibility rules next.'}</p>
     </>}
     {type === 'application' && <>
-      {choice('driveId', 'Drive *', [...data.drives].sort((a, b) => Number(b.driveStatus === 'REGISTRATION_OPEN') - Number(a.driveStatus === 'REGISTRATION_OPEN')).map(row => ({ value: row.id, label: `${row.title} · ${row.company || row.companyId} (${row.status || label(row.driveStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
+      {choice('driveId', 'Drive *', [...data.drives].sort((a, b) => Number(b.driveStatus === 'REGISTRATION_OPEN') - Number(a.driveStatus === 'REGISTRATION_OPEN')).map(row => ({ value: row.id, label: `${row.title} · ${row.role} · ${row.company || row.companyId} (${row.status || label(row.driveStatus)})` })), { required: true, disabled: Boolean(old), searchable: true })}
       {choice('studentId', 'Student *', data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` })), { required: true, disabled: Boolean(old), searchable: true })}
       <section className="placement-application-summary placement-full" aria-label="Application details">
         <div className="placement-application-summary__heading"><h3>Application details</h3><p>Details are filled from the selected student and drive.</p></div>
@@ -498,7 +657,7 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       {field('roundNumber', 'Round Number *', { type: 'number', min: 1, step: 1, required: true, disabled: Boolean(old) })}
       {field('roundName', 'Round Name *', { required: true, maxLength: 150 })}{choice('interviewRoundType', 'Round Type *', ['APTITUDE', 'CODING', 'GROUP_DISCUSSION', 'TECHNICAL', 'HR', 'MANAGERIAL', 'OTHER'], { required: true })}
       {field('scheduledAt', 'Date & Time *', { type: 'datetime-local', required: true, fallbackDate: interviewDrive ? placementLocalInput(interviewDrive.driveStartAt) : '', presets: [{ label: '09:30 AM', time: '09:30', days: 1 }, { label: '11:00 AM', time: '11:00', days: 1 }, { label: '02:00 PM', time: '14:00', days: 1 }, { label: '04:00 PM', time: '16:00', days: 1 }], hint: interviewDrive ? `Drive window: ${placementDateLabel(interviewDrive.driveStartAt)}${interviewDrive.driveEndAt ? ` to ${placementDateLabel(interviewDrive.driveEndAt)}` : ''}` : '' })}{choice('interviewMode', 'Interview Mode *', ['ONLINE', 'OFFLINE', 'TELEPHONE'], { required: true })}
-      {field('venue', 'Venue', { required: form.interviewMode === 'OFFLINE', maxLength: 250, placeholder: form.interviewMode === 'OFFLINE' ? 'Required for Offline interviews' : 'Optional' })}{field('meetingUrl', 'Meeting URL', { type: 'url', required: form.interviewMode === 'ONLINE', placeholder: form.interviewMode === 'ONLINE' ? 'Required for Online interviews' : 'Optional' })}
+      {field('venue', form.interviewMode === 'OFFLINE' ? 'Venue *' : 'Venue', { required: form.interviewMode === 'OFFLINE', maxLength: 250, placeholder: form.interviewMode === 'OFFLINE' ? 'Required for Offline interviews' : 'Optional' })}{field('meetingUrl', form.interviewMode === 'ONLINE' ? 'Meeting URL *' : 'Meeting URL', { type: 'url', required: form.interviewMode === 'ONLINE', placeholder: form.interviewMode === 'ONLINE' ? 'Required for Online interviews' : 'Optional' })}
       {field('interviewerName', 'Interviewer', { maxLength: 150 })}
       {!interviewApps.length && <p className="placement-hint placement-full">No active applications available yet. Submit an eligible student application in the Applications tab first.</p>}
       {selectedApplication && <p className="placement-hint placement-full">{selectedApplication.studentName} · {selectedApplication.role} · {selectedApplication.status}</p>}
@@ -510,16 +669,16 @@ function PlacementEditor({ dialog, data, academic, busy, onSave, onClose, onAddC
       {choice('selectionStatus', 'Selection Decision *', ['SELECTED', 'REJECTED', 'ON_HOLD'], { required: true })}
       {field('role', form.selectionStatus === 'SELECTED' ? 'Offered Job Title *' : 'Offered Job Title', { required: form.selectionStatus === 'SELECTED', maxLength: 150 })}{field('offeredCtc', 'Offered Annual CTC (₹)', { type: 'number', min: 0, step: '.01', hint: placementLpaHint(form.offeredCtc) })}
       {field('monthlyStipend', 'Monthly Stipend (₹)', { type: 'number', min: 0, step: '.01' })}{field('location', 'Job Location', { maxLength: 250 })}
-      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local', presets: [{ label: '09:30 AM', time: '09:30', days: 7 }, { label: '10:00 AM', time: '10:00', days: 7 }] })}{field('remarks', 'Remarks', { maxLength: 2000 })}
+      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'date' })}{field('remarks', 'Remarks', { maxLength: 2000 })}
       {!offerApps.length && <p className="placement-hint placement-full">No pending applications available yet. Submit an eligible student application and complete interview rounds first.</p>}
       {selectedApplication && <p className="placement-hint placement-full">{canFinalizeSelection(selectedApplication, data.interviews) ? 'All interview rounds are completed and passed — ready to record selection.' : `Current status is ${label(selectedApplication.applicationStatus)}. Marking Selected requires at least one completed and passed interview round.`}</p>}
     </>})()}
   </PlacementForm>
 }
 
-const hiddenDetailKeys = new Set(['collegeId', 'academicYearId', 'createdBy', 'updatedBy', 'deletedAt', 'deletedBy', 'decidedBy', 'evaluatedBy', 'coordinatorUserId', 'interviewerUserId'])
+const hiddenDetailKeys = new Set(['id', 'apiId', 'collegeId', 'academicYearId', 'driveId', 'companyId', 'applicationId', 'interviewId', 'selectionId', 'studentId', 'matchedRuleId', 'createdBy', 'updatedBy', 'deletedAt', 'deletedBy', 'decidedBy', 'evaluatedBy', 'coordinatorUserId', 'interviewerUserId', 'eligibleBranches', 'applicantsCount'])
 const moneyDetailKeys = new Set(['ctcMin', 'ctcMax', 'offeredCtc', 'monthlyStipend'])
-const dateDetailKeys = new Set(['driveStartAt', 'driveEndAt', 'applicationOpenAt', 'applicationCloseAt', 'appliedAt', 'withdrawnAt', 'scheduledAt', 'completedAt', 'decisionAt', 'offerIssuedAt', 'offerExpiresAt', 'offerRespondedAt', 'expectedJoiningDate', 'joinedAt', 'createdAt', 'updatedAt'])
+const dateDetailKeys = new Set(['driveStartAt', 'driveEndAt', 'applicationOpenAt', 'applicationCloseAt', 'appliedAt', 'withdrawnAt', 'scheduledAt', 'completedAt', 'decisionAt', 'offerIssuedAt', 'offerExpiresAt', 'offerRespondedAt', 'joinedAt', 'createdAt', 'updatedAt'])
 const enumDetailKeys = new Set(['employmentType', 'driveType', 'driveStatus', 'eligibilityStatus', 'applicationStatus', 'roundType', 'interviewMode', 'interviewStatus', 'interviewResult', 'selectionStatus', 'offerStatus'])
 function recordFields(record) {
   const currency = record?.currencyCode || 'INR'
@@ -527,6 +686,7 @@ function recordFields(record) {
     key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, first => first.toUpperCase()),
     typeof value === 'object' ? JSON.stringify(value, null, 2)
       : moneyDetailKeys.has(key) ? placementMoney(value, currency)
+      : key === 'expectedJoiningDate' ? placementDateOnlyLabel(value)
       : dateDetailKeys.has(key) ? placementDateLabel(value)
       : enumDetailKeys.has(key) ? label(value)
       : String(value),
@@ -544,7 +704,15 @@ function PlacementDetails({ dialog, data, scope, canEdit, onEdit, onClose }) {
     let active = true
     const collection = { company: 'companies', drive: 'drives', application: 'applications', interview: 'interviews', offer: 'selections' }[type]
     api.call(`placements/${collection}/${api.requireId(row.id)}`, { query: { collegeId: scope.collegeId } }).then(result => {
-      if (active) setDetails(api.record(api.unwrap(result)))
+      if (active) {
+        const fetched = api.record(api.unwrap(result))
+        const context = {}
+        if (row.studentName && !fetched.studentName) context.studentName = row.studentName
+        if (row.rollNumber && !fetched.rollNumber) context.rollNumber = row.rollNumber
+        if ((row.companyName || row.company) && !fetched.companyName) context.companyName = row.companyName || row.company
+        if (row.role && !fetched.role && !fetched.jobTitle && !fetched.offeredJobTitle) context.jobRole = row.role
+        setDetails({ ...context, ...fetched })
+      }
     }).catch(failure => { if (active) setError(failure.message) })
     if (type === 'application') {
       api.list(`placements/applications/${row.id}/interviews`, { collegeId: scope.collegeId }).then(result => {
@@ -679,7 +847,7 @@ function EligibilityReview({ drive, data, scope, run, canEdit, busy, onClose }) 
   return <PlacementForm title={`Verify Eligibility · ${drive.title}`} busy={busy} onClose={onClose} onSubmit={submit} submitLabel={mode === 'bulk' ? 'Evaluate Selected' : 'Evaluate Eligibility'}
     footer={!canEdit ? <span>View access only</span> : <button type="button" onClick={() => { setBulkSummary(null); setMode(current => current === 'single' ? 'bulk' : 'single') }}>{mode === 'single' ? 'Bulk Evaluate' : 'Single Student'}</button>}>
     {mode === 'single' ? (
-      <Choice name="studentId" title="Student *" searchable required form={form} setForm={setForm} options={data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` }))} />
+      <Choice name="studentId" title="Student *" placeholder="Select student" searchable required form={form} setForm={setForm} options={data.students.map(row => ({ value: String(row.studentId || row.id), label: `${row.fullName || row.studentName || row.name} · ${row.rollNumber || row.admissionNumber || row.studentCode || row.studentId}` }))} />
     ) : (
       <div className="placement-full">
         <div className="placement-row-actions" style={{ marginBottom: 6 }}>
@@ -728,6 +896,7 @@ function PlacementAction({ dialog, data, scope, run, allowed, busy, onClose }) {
     offeredCtc: operation === 'selection' && (selectionDrive?.ctcMax != null || selectionDrive?.ctcMin != null) ? String(selectionDrive.ctcMax ?? selectionDrive.ctcMin) : '',
     monthlyStipend: operation === 'selection' && selectionDrive?.monthlyStipend != null ? String(selectionDrive.monthlyStipend) : '',
     location: operation === 'selection' ? (selectionDrive?.jobLocation || '') : '',
+    expectedJoiningDate: row.expectedJoiningDate ? String(row.expectedJoiningDate).slice(0, 10) : '',
     offerStatus: '',
   }))
   const field = (name, title, props = {}) => <Field {...props} name={name} title={title} form={form} setForm={setForm} />
@@ -748,7 +917,7 @@ function PlacementAction({ dialog, data, scope, run, allowed, busy, onClose }) {
     } else if (operation === 'result') {
       if (!form.interviewResult) throw new Error('Select the interview result.')
       const completedAt = placementUtc(form.completedAt)
-      if (!completedAt || new Date(completedAt) > new Date() || new Date(completedAt) < placementDate(row.scheduledAt)) throw new Error('Completion must be after the scheduled time and on or before now.')
+      if (!completedAt || new Date(completedAt) > new Date()) throw new Error('Completion time cannot be in the future.')
       if (form.score && (!form.maxScore || Number(form.score) > Number(form.maxScore))) throw new Error('Score must be within the maximum score.')
       endpoint = `placements/interviews/${row.id}/result`
       body = { interviewResult: form.interviewResult, completedAt, score: numeric(form.score), maxScore: numeric(form.maxScore), feedback: form.feedback || null }
@@ -758,14 +927,14 @@ function PlacementAction({ dialog, data, scope, run, allowed, busy, onClose }) {
         if (!String(form.role || '').trim()) throw new Error('Enter the offered job title when marking selected.')
         if (!selectionReady) throw new Error('Complete and pass at least one interview round before marking Selected (or mark On Hold / Rejected).')
       }
-      await run(() => api.savePlacement('offer', { ...form, applicationId: row.id, expectedJoiningDate: placementUtc(form.expectedJoiningDate) }, false, scope, data), 'Selection decision recorded.')
+      await run(() => api.savePlacement('offer', { ...form, applicationId: row.id, expectedJoiningDate: form.expectedJoiningDate || null }, false, scope, data), 'Selection decision recorded.')
       onClose(); return
     } else if (operation === 'offer') {
       if (!offerTransitions[row.offerStatus]?.includes(form.offerStatus)) throw new Error('Select a valid offer status.')
       const offerExpiresAt = placementUtc(form.offerExpiresAt)
       if (form.offerStatus === 'ISSUED' && offerExpiresAt && new Date(offerExpiresAt) <= new Date()) throw new Error('Offer expiry must be in the future.')
       endpoint = `placements/selections/${row.id}/offer`
-      body = { offerStatus: form.offerStatus, expectedJoiningDate: placementUtc(form.expectedJoiningDate) }
+      body = { offerStatus: form.offerStatus, expectedJoiningDate: form.expectedJoiningDate || null }
       if (form.offerStatus === 'ISSUED') {
         body.offerLetterPath = form.offerLetterPath || null
         body.offerExpiresAt = offerExpiresAt
@@ -783,20 +952,20 @@ function PlacementAction({ dialog, data, scope, run, allowed, busy, onClose }) {
     {operation === 'status' && <>{choice('status', 'Next Status *', transitions)}{field('reason', 'Reason', { required: form.status === 'WITHDRAWN', maxLength: 1000 })}</>}
     {operation === 'result' && <>
       {choice('interviewResult', 'Interview Result *', ['PASSED', 'FAILED', 'ON_HOLD'])}{field('completedAt', 'Completed At *', { type: 'datetime-local', required: true })}
-      {field('score', 'Score', { type: 'number', min: 0, step: '.01' })}{field('maxScore', 'Maximum Score', { type: 'number', min: '.01', step: '.01' })}
+      {field('score', 'Score', { type: 'number', min: 0, max: form.maxScore || undefined, step: '.01' })}{field('maxScore', 'Maximum Score', { type: 'number', min: '.01', step: '.01' })}
       <label className="placement-full">Feedback<textarea rows={3} maxLength={10000} value={form.feedback || ''} onChange={event => setForm(current => ({ ...current, feedback: event.target.value }))} /></label>
     </>}
     {operation === 'selection' && <>
       {choice('selectionStatus', 'Decision *', ['SELECTED', 'REJECTED', 'ON_HOLD'])}{field('role', 'Offered Job Title', { required: form.selectionStatus === 'SELECTED', maxLength: 150 })}
       {field('offeredCtc', 'Offered Annual CTC (₹)', { type: 'number', min: 0, step: '.01', hint: placementLpaHint(form.offeredCtc) })}{field('monthlyStipend', 'Monthly Stipend (₹)', { type: 'number', min: 0, step: '.01' })}
-      {field('location', 'Job Location', { maxLength: 250 })}{field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local', presets: [{ label: '09:30 AM', time: '09:30', days: 7 }, { label: '10:00 AM', time: '10:00', days: 7 }] })}
+      {field('location', 'Job Location', { maxLength: 250 })}{field('expectedJoiningDate', 'Expected Joining Date', { type: 'date' })}
       {field('remarks', 'Remarks', { maxLength: 2000 })}
       <p className="placement-hint placement-full">{selectionReady ? 'All interview rounds are completed and passed — ready to record selection.' : `Current status is ${label(row.applicationStatus)}. Marking Selected requires at least one completed and passed interview round.`}</p>
     </>}
     {operation === 'offer' && <>
       {choice('offerStatus', 'Offer Status *', offerTransitions[row.offerStatus] || [])}
       {form.offerStatus === 'ISSUED' && <>{field('offerLetterPath', 'Offer Letter Document Path', { maxLength: 1000 })}{field('offerExpiresAt', 'Offer Expiry', { type: 'datetime-local', presets: [{ label: '+7 Days 6 PM', time: '18:00', days: 7 }, { label: '11:59 PM', time: '23:59', days: 7 }] })}</>}
-      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'datetime-local', presets: [{ label: '09:30 AM', time: '09:30', days: 7 }, { label: '10:00 AM', time: '10:00', days: 7 }] })}
+      {field('expectedJoiningDate', 'Expected Joining Date', { type: 'date' })}
     </>}
   </PlacementForm>
 }

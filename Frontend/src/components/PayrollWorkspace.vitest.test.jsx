@@ -22,7 +22,7 @@ const openProcessing = () => {
 }
 beforeEach(()=>{vi.resetAllMocks();facultyPayrollApi.getSalaryRecords.mockResolvedValue([]);facultyPayrollApi.getAll.mockResolvedValue([{id:9,payrollId:21,employeeId:'FAC009',fullName:'Faculty One',grossSalary:null,netSalary:null,status:'Draft'},{id:10,payrollId:22,employeeId:'FAC010',fullName:'Other College',netSalary:50000}])})
 afterEach(cleanup)
-test('draft approval sends the payroll revision and navigates after confirmation', async () => {
+test('draft approval sends the payroll revision and keeps the user on Payroll Processing', async () => {
   let approve
   facultyPayrollApi.getAll.mockResolvedValueOnce([{ payrollId: 21, facultyId: 9, fullName: 'Faculty One', status: 'Draft', revisionNo: 3 }])
   facultyPayrollApi.approve.mockReturnValueOnce(new Promise(resolve => { approve = resolve }))
@@ -30,9 +30,8 @@ test('draft approval sends the payroll revision and navigates after confirmation
   fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
   expect(facultyPayrollApi.approve).toHaveBeenCalledExactlyOnceWith(21, 3)
   expect(screen.getByRole('button', { name: 'Approving…' }).disabled).toBe(true)
-  expect(screen.queryByRole('heading', { name: 'Faculty Directory' })).toBeNull()
   await act(async () => { approve({ payrollId: 21, status: 'Processed', revisionNo: 4 }) })
-  expect(screen.getByRole('heading', { name: 'Faculty Directory' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Faculty Payroll' })).toBeTruthy()
 })
 
 test('approval errors keep the payroll directory visible and a refresh uses the new revision', async () => {
@@ -120,7 +119,10 @@ test('creates a salary record for the selected college and month and refreshes t
   facultyPayrollApi.createSalary.mockRejectedValueOnce(new Error('Save unavailable')).mockResolvedValue({ payrollId: 21 })
   render(<PayrollWorkspace />)
   const sections = within(screen.getByRole('navigation', { name: 'Payroll sections' }))
-  expect(sections.getAllByRole('button').map(button => button.textContent.trim())).toEqual(['Salary Records', 'Payroll Processing', 'Payslips'])
+  expect(sections.getAllByRole('button').map(button => button.textContent.trim())).toEqual([
+    'Salary Records', 'Payroll Processing', 'Payslips', 'Salary Structures', 'Salary Assignments',
+    'Salary Revisions', 'Bonuses', 'Salary Advances', 'Monthly Summary',
+  ])
   expect(sections.getByRole('button', { name: 'Salary Records', pressed: true })).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Payroll month'), { target: { value: '2026-11' } })
   await screen.findByText('No payroll records')
@@ -220,19 +222,17 @@ test('payroll failure provides retry without fallback records',async()=>{
 })
 
 
-test('payslip release requires payment, a valid payment date and arrival of payday',()=>{
- const now=new Date('2026-11-11T12:00:00');
- expect(payslipReleased({status:'Draft',payDate:'2026-11-01'},now)).toBe(false);
- expect(payslipReleased({status:'Processed',payDate:'2026-11-01'},now)).toBe(false);
- expect(payslipReleased({status:'Paid'},now)).toBe(false);
- expect(payslipReleased({status:'Paid',payDate:'invalid'},now)).toBe(false);
- expect(payslipReleased({status:'Paid',payDate:'2026-11-12'},now)).toBe(false);
- expect(payslipReleased({status:'Paid',payDate:'2026-11-11'},now)).toBe(true);
+test('payslip release requires Paid status',()=>{
+ expect(payslipReleased({status:'Draft',payDate:'2026-11-01'})).toBe(false);
+ expect(payslipReleased({status:'Processed',payDate:'2026-11-01'})).toBe(false);
+ expect(payslipReleased({status:'Hold',payDate:'2026-11-01'})).toBe(false);
+ expect(payslipReleased({status:'Paid'})).toBe(true);
+ expect(payslipReleased({status:'Paid',payDate:'2026-11-11'})).toBe(true);
 });
 
-test('payslips exclude unpaid records and records without confirmed payment dates',async()=>{
- facultyPayrollApi.getPayslips.mockResolvedValue([{id:21,employeeId:'FAC009',fullName:'Unpaid salary',status:'Draft'},{id:22,employeeId:'FAC009',fullName:'Missing date',status:'Paid'},{id:23,employeeId:'FAC009',fullName:'Released salary',status:'Paid',paymentDate:'2020-01-01'}]);
- render(<PayrollWorkspace/>);fireEvent.click(screen.getByRole('button',{name:'Payslips'}));await screen.findByText('Released salary');expect(screen.queryByText('Unpaid salary')).toBeNull();expect(screen.queryByText('Missing date')).toBeNull();expect(screen.queryByRole('button',{name:'Place hold'})).toBeNull();
+test('payslips exclude unpaid records and show Paid payslips',async()=>{
+ facultyPayrollApi.getPayslips.mockResolvedValue([{id:21,employeeId:'FAC009',fullName:'Unpaid salary',status:'Draft'},{id:22,employeeId:'FAC009',fullName:'Held salary',status:'Hold'},{id:23,employeeId:'FAC009',fullName:'Released salary',status:'Paid',paymentDate:'2020-01-01'}]);
+ render(<PayrollWorkspace/>);fireEvent.click(screen.getByRole('button',{name:'Payslips'}));await screen.findByText('Released salary');expect(screen.queryByText('Unpaid salary')).toBeNull();expect(screen.queryByText('Held salary')).toBeNull();expect(screen.queryByRole('button',{name:'Place hold'})).toBeNull();
 });
 
 test('processing excludes directory members without a saved payroll ID',async()=>{

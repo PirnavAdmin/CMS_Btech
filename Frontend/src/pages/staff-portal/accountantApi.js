@@ -27,7 +27,7 @@ const requiredText = (value, label, maxLength = 500) => {
 
 export const accountantApi = {
   requestAudit: params => feeFinanceApi.requestAudit(params),
-  documents: params => feeFinanceApi.documents(params),
+  documents: params => feeFinanceApi.documentReferences(params),
   payrollAudit: params => facultyPayrollApi.audit(params),
   paymentReferences: params => feeCollectionApi.history(params),
   studentDirectory: async () => {

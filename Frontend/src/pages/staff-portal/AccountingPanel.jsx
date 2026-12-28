@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { accountingApi as api } from './accountingWorkflowApi.js'
+import { accountingApi as api } from '../../api/apiEndpoints.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
 import './accounting-panel.css'
 

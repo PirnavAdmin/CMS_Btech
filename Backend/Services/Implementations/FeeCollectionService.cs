@@ -89,6 +89,47 @@ public sealed class FeeCollectionService : IFeeCollectionService
         return receipt;
     }
 
+    public Task<ManagementQuotaDashboardDto> GetManagementQuotaDashboardAsync(long collegeId, ManagementQuotaSeatQuery query)
+    {
+        if (collegeId <= 0) throw new ArgumentException("CollegeId must be positive.");
+        if (query.AcademicYearId is <= 0) throw new ArgumentException("AcademicYearId must be positive.");
+        if (query.DepartmentId is <= 0) throw new ArgumentException("DepartmentId must be positive.");
+        if (query.CourseId is <= 0) throw new ArgumentException("CourseId must be positive.");
+        if (query.BranchId is <= 0) throw new ArgumentException("BranchId must be positive.");
+        return _repo.GetManagementQuotaDashboardAsync(collegeId, query);
+    }
+
+    public Task<ManagementQuotaDashboardDto> UpsertManagementQuotaConfigAsync(long collegeId, UpdateManagementQuotaConfigRequest request, long actorId)
+    {
+        if (actorId <= 0) throw new UnauthorizedAccessException("Invalid authenticated user.");
+        if (collegeId <= 0) throw new ArgumentException("CollegeId must be positive.");
+        if (request.DepartmentId <= 0) throw new ArgumentException("DepartmentId must be positive.");
+        if (request.CourseId is < 0) throw new ArgumentException("CourseId cannot be negative.");
+        if (request.BranchId is < 0) throw new ArgumentException("BranchId cannot be negative.");
+        if (request.AcademicYearId is < 0) throw new ArgumentException("AcademicYearId cannot be negative.");
+        if (!request.IntakeCapacity.HasValue && !request.ManagementQuotaPercentage.HasValue)
+            throw new ArgumentException("Provide either IntakeCapacity or ManagementQuotaPercentage to update.");
+        if (request.IntakeCapacity is < 0 or > 100000)
+            throw new ArgumentException("IntakeCapacity must be between 0 and 100000.");
+        if (request.IntakeCapacity.HasValue && (request.BranchId is null or <= 0))
+            throw new ArgumentException("Select a branch to configure Total Intake.");
+        if (request.ManagementQuotaPercentage is < 0m or > 100m)
+            throw new ArgumentException("ManagementQuotaPercentage must be between 0 and 100.");
+        return _repo.UpsertManagementQuotaConfigAsync(collegeId, request, actorId);
+    }
+
+    public Task<ManagementQuotaDashboardDto> UpsertMultiQuotaMatrixAsync(long collegeId, UpdateMultiQuotaMatrixRequest request, long actorId)
+    {
+        if (actorId <= 0) throw new UnauthorizedAccessException("Invalid authenticated user.");
+        if (collegeId <= 0) throw new ArgumentException("CollegeId must be positive.");
+        if (request.DepartmentId <= 0) throw new ArgumentException("DepartmentId must be positive.");
+        if (request.CourseId is < 0) throw new ArgumentException("CourseId cannot be negative.");
+        if (request.BranchId is < 0) throw new ArgumentException("BranchId cannot be negative.");
+        if (request.AcademicYearId is < 0) throw new ArgumentException("AcademicYearId cannot be negative.");
+        BTech.Services.Fees.SeatQuotaMatrixRules.ValidateMatrixEntries(request.Quotas);
+        return _repo.UpsertMultiQuotaMatrixAsync(collegeId, request, actorId);
+    }
+
     static void Normalize(FeePendingQuery q){ q.Page=Math.Max(1,q.Page); q.PageSize=Math.Clamp(q.PageSize,1,100); q.Search=q.Search?.Trim(); }
     static void Normalize(FeeHistoryQuery q){ q.Page=Math.Max(1,q.Page); q.PageSize=Math.Clamp(q.PageSize,1,100); q.Search=q.Search?.Trim(); q.PaymentMode=string.IsNullOrWhiteSpace(q.PaymentMode)?null:q.PaymentMode.Trim().ToUpperInvariant(); }
     static void Normalize(FeeFineQuery q){ q.Page=Math.Max(1,q.Page); q.PageSize=Math.Clamp(q.PageSize,1,100); q.Status=q.Status?.Trim().ToUpperInvariant(); }

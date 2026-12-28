@@ -187,7 +187,7 @@ namespace BTech.Controllers
             public string? SenderName { get; set; }
         }
 
-        [Authorize(Roles = "SUPER_ADMIN,COLLEGE_ADMIN,PRINCIPAL")]
+        [Authorize]
         [HttpPost("test-email")]
         public async Task<IActionResult> SendTestEmail([FromBody] TestEmailRequest request)
         {

@@ -219,6 +219,7 @@ _logger = logger;
             dependency = "access-snapshot/user-year-access/user_academic_year_access";
             var assignedAcademicYearIds = (await connection.QueryAsync<long>(new CommandDefinition(
                 "SELECT academic_year_id FROM user_academic_year_access WHERE user_id=@userId ORDER BY academic_year_id",new{userId},cancellationToken:cancellationToken))).ToArray();
+            var userOverrideMap = new Dictionary<string, PermissionRow>(StringComparer.OrdinalIgnoreCase);
             if (!isSuperAdmin)
             {
                 dependency = "access-snapshot/user-permissions/user_module_permissions";
@@ -227,6 +228,7 @@ _logger = logger;
                     new{userId,collegeId=effectiveCollegeId},cancellationToken:cancellationToken));
                 foreach(var p in userOverrides)
                 {
+                    userOverrideMap[p.ModuleKey] = p;
                     if(!matrix.TryGetValue(p.ModuleKey,out var target))continue;
                     target.View &= p.CanView==1;target.Create &= p.CanCreate==1;target.Edit &= p.CanEdit==1;target.Delete &= p.CanDelete==1;target.Export &= p.CanExport==1;
                 }
@@ -242,6 +244,23 @@ _logger = logger;
                 accountantAccess = await StaffWorkspace.AccessAsync(connection, userId, effectiveCollegeId,
                     staffDesignation, roleCodes, cancellationToken);
                 matrix["fees"] = new PermissionActionsDto { View = accountantAccess?.Fees == true };
+                if (StaffWorkspace.IsPlacementCoordinator(staffDesignation))
+                {
+                    var placementOverride = userOverrideMap.GetValueOrDefault("placement");
+                    matrix["placement"] = new PermissionActionsDto
+                    {
+                        View = placementOverride is null || placementOverride.CanView == 1,
+                        Create = placementOverride is null || placementOverride.CanCreate == 1,
+                        Edit = placementOverride is null || placementOverride.CanEdit == 1,
+                        Delete = placementOverride is null || placementOverride.CanDelete == 1,
+                        Export = placementOverride is null || placementOverride.CanExport == 1,
+                    };
+                    var studentsOverride = userOverrideMap.GetValueOrDefault("students");
+                    matrix["students"] = new PermissionActionsDto
+                    {
+                        View = studentsOverride is null || studentsOverride.CanView == 1,
+                    };
+                }
             }
             // Reading the assigned college's own record is a baseline College Admin
             // capability. The middleware permits only the known college metadata GET

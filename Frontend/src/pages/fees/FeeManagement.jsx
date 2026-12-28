@@ -12,6 +12,7 @@ import FeeTypesConfiguration from './FeeTypesConfiguration'
 import FeeTypeCreateDialog from './FeeTypeCreateDialog'
 import FeeWorkspaceTabs from './FeeWorkspaceTabs'
 import FeeReimbursementUpload from './FeeReimbursementUpload'
+import ManagementQuotaDashboard from './ManagementQuotaDashboard'
 import '../admin-management/AdminManagement.css'
 import './fees.css'
 import './fees-advanced.css'
@@ -2427,7 +2428,9 @@ export const FeeStructureModule = (() => {
 
     return (
       <div className="fm-page-container fm-structure-directory">
-        <FeePageHeading title="Fee Structures" description="Configure fee applicability, components and payment schedules." />
+        <FeePageHeading title="Fee Structures" description="Configure fee applicability, components and payment schedules.">
+          <Link to="/fees/management-quota" className="erp-btn erp-btn--secondary">Management Quota Seats</Link>
+        </FeePageHeading>
         {tab==="academic" && workflow?.error && <p role="alert" className="fm-error-banner">{workflow.error} <button type="button" onClick={workflow.retry}>Retry fee structures</button></p>}
         {tab==="academic" && workflow?.loading && <p role="status">Loading academic fee plans…</p>}
         {lookupError && <div className="fm-error-banner" role="alert">{lookupError} <button type="button" onClick={()=>setLookupAttempt(value=>value+1)}>Retry academic options</button></div>}
@@ -4970,6 +4973,19 @@ export const ServerFeeCollectionModule = (() => {
 // ============================================================================
 // MODULE 4: FEE MANAGEMENT MODULE (STUDENT FEES, DETAILS, ASSIGNMENTS & ROUTER)
 // ============================================================================
+import AccountantWorkspace from '../staff-portal/AccountantWorkspace.jsx'
+
+function FinanceRegisters() {
+  const { access, status, collegeId } = useScreenAccess()
+  if (status === 'loading') return <p role="status">Checking access...</p>
+  if (status !== 'ready' || !access?.roleCodes?.includes('COLLEGE_ADMIN') ||
+      access.roleCodes.includes('STUDENT') || access.permissions?.fees?.view !== true ||
+      !collegeId || String(access.collegeId) !== String(collegeId)) {
+    return <p role="alert">College administrator finance access required.</p>
+  }
+  return <AccountantWorkspace adminView key={collegeId} screen="student-accounts" />
+}
+
 export const FeeManagementModule = (() => {
   const { useEffect, useId, useMemo, useRef, useState } = external0;
   const { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } =
@@ -4988,6 +5004,7 @@ export const FeeManagementModule = (() => {
     FiFileText,
     FiFilter,
     FiLayers,
+    FiPieChart,
     FiPlus,
     FiPrinter,
     FiRefreshCw,
@@ -6041,6 +6058,7 @@ export const FeeManagementModule = (() => {
           { label: "Directory", to: "/fees/students", active: activeView === "directory", icon: FiUsers },
           { label: "Receipts", to: "/fees/students/receipts", active: activeView === "transactions", icon: FiFileText },
           { label: "Upload Fee Reimbursement List", to: "/fees/reimbursement", active: false, icon: FiUpload },
+          { label: "Management Quota", to: "/fees/management-quota", active: false, icon: FiPieChart },
         ]} />
 
         {/* DIRECTORY VIEW: STUDENT TABLE */}
@@ -6828,7 +6846,7 @@ export const FeeManagementModule = (() => {
     const ledgers = []; // Financial rows are loaded from backend fee APIs only.
 
     const feeManagementTabs = [
-      ['Overview','overview'],['Fee Types','types'],['Fee Structure','structures'],['Student Fees','students'],['Fee Reimbursement','reimbursement']
+      ['Overview','overview'],['Fee Types','types'],['Fee Structure','structures'],['Student Fees','students'],['Fee Reimbursement','reimbursement'],['Management Quota','management-quota']
     ].map(([label,path]) => ({label,to:'/fees/' + path,active:pathname === '/fees/' + path || pathname.startsWith('/fees/' + path + '/')}));
 
 
@@ -6837,6 +6855,7 @@ export const FeeManagementModule = (() => {
     return (
       <DashboardLayout>
         <main className="fs-page fm-page">
+          {pathname !== '/fees/registers' && <Link className="erp-btn erp-btn--secondary" to="/fees/registers">Finance registers</Link>}
           <FeeRequestState loading={!workspaceReady} error={storageError}>
           <Routes>
             <Route path="types" element={<FeeTypesConfiguration feeManagementTabs={feeManagementTabs} />} />
@@ -7023,6 +7042,10 @@ export const FeeManagementModule = (() => {
                 </div>
               }
             />
+            <Route
+              path="management-quota"
+              element={<ManagementQuotaDashboard />}
+            />
             <Route path="scholarships" element={<Navigate to="/fees/reimbursement" replace />} />
             <Route path="student-lookup" element={<Navigate to="/fees/reimbursement" replace />} />
             <Route path="concessions" element={<Navigate to="/fees/reimbursement" replace />} />
@@ -7044,6 +7067,7 @@ export const FeeManagementModule = (() => {
   function FeeManagement() {
     return (
       <Routes>
+        <Route path="registers" element={<DashboardLayout><Link to="/fees/structures">Back to fees</Link><FinanceRegisters /></DashboardLayout>} />
         <Route path="legacy" element={<Navigate to="/fees/structures" replace />} />
         <Route path="*" element={<FeeWorkspace />} />
       </Routes>

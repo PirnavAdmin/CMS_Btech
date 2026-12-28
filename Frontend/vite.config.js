@@ -8,7 +8,6 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const baseUrl = (env.VITE_API_BASE_URL || 'https://uncrusted-kazuko-undeducted.ngrok-free.dev').trim().replace(/\/+$/, '')
-
   const secureApiProxy = !/^https:\/\/localhost(?::|\/|$)/i.test(baseUrl)
   return {
   plugins: [tailwindcss(), react(), {

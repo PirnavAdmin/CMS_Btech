@@ -109,7 +109,14 @@ export default function StudentPlacements() {
         </div>
         <div className="sp-table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Package</th><th>Date</th><th>Action</th></tr></thead><tbody>
           {pageRows.map((row, index) => { const company = driveCompany(row); const id = driveId(row); const alreadyApplied = applications.some(app => String(app.driveId ?? app.placementDriveId) === String(id)); return <tr key={id ?? index}>
-            <td><span className="sp-company-logo" aria-hidden="true">{company.slice(0, 2).toUpperCase()}</span><strong>{company}</strong></td>
+            <td>
+              <span className="sp-company-logo" aria-hidden="true">{company.slice(0, 2).toUpperCase()}</span>
+              <strong>{company}</strong>
+              {(row.companyIndustry || row.companyType || row.companyLocation || row.companyEmail || row.companyPhone || row.companyDescription) && <small className="sp-company-details">
+                {[row.companyIndustry, row.companyType, row.companyLocation, row.companyEmail, row.companyPhone, row.companyDescription].filter(Boolean).join(' · ')}
+              </small>}
+              {row.companyWebsite && <a className="sp-company-website" href={/^https?:\/\//i.test(row.companyWebsite) ? row.companyWebsite : `https://${row.companyWebsite}`} target="_blank" rel="noreferrer">Company website</a>}
+            </td>
             <td>{show(row.jobTitle ?? row.jobRole ?? row.role)}</td><td>{show(row.packageLpa ?? row.package ?? row.ctc ?? row.offeredCtc)}{(row.packageLpa ?? row.package ?? row.ctc ?? row.offeredCtc) != null && ' LPA'}</td><td>{dateText(row.driveDate ?? row.driveAt ?? row.applicationDeadline)}</td>
             <td>{alreadyApplied ? <span className="sp-applied-label">Applied</span> : <button className="sp-apply-button" type="button" disabled={busyId === String(id) || row.eligible === false || row.canApply === false} onClick={() => apply(row)}>{busyId === String(id) ? 'Applying…' : row.applyLabel || (row.eligible === false || row.canApply === false ? 'Not eligible' : 'Apply')}</button>}</td>
           </tr>})}

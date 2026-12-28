@@ -4,6 +4,7 @@ import { MeetingsEventsWorkspace, LibraryWorkspace, PlacementWorkspace } from '.
 import { Dashboard, LandingPage, Login, ActivateAccount, Register, Unauthorized } from './pages/Pages'
 import { CollegeInstitutionManagement, AddCollege, AcademicYearManagement, RolesAndDesignations, RoomsManagement } from './pages/admin-management/AdminManagement'
 import { MyProfile, Settings } from './pages/profile/MyProfile'
+import { getStaffEmployeeIdentity, isPlacementCoordinator } from './pages/staff-portal/staffPortalConfig.js'
 import { SettingsConfiguration } from './pages/settings/SettingsConfiguration.jsx'
 import { PlatformSettings } from './pages/settings/GlobalSettings.jsx'
 import { NumberSeriesManagement, NumberSeriesEdit } from './pages/settings/NumberSeriesManagement.jsx'
@@ -19,13 +20,15 @@ import { FacultyManagement, FacultyLeaveManagement, Payroll } from './pages/facu
 import { ExaminationSetup, ExaminationList, CreateExamination, ExamType } from './pages/examinations/examination-setup/ExaminationSetup'
 import { ExamTimetable, ExamScheduleList, DepartmentExamSchedule, StudentExamSchedule, HallAllocation, ExamConfiguration, CompletedExams } from './pages/examinations/exam-timetable/ExamModule'
 import { MarksManagement, MarksEntry, EditMarks, StudentMarks, SubjectMarksReport, MarksApproval } from './pages/examinations/marks-management/MarksManagement'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import ScreenPermissionBoundary from './auth/ScreenPermissionBoundary.jsx'
 import PortalRoute, { RoleDashboard, RoleAlias } from './components/portals/PortalRoute.jsx'
 import { facultyRouteByPath } from './features/faculty/routeConfig.js'
+import { getUserRole } from './auth/auth.js'
 const AcademicPortal = lazy(() => import('./pages/portals/AcademicPortal.jsx'))
 const StaffPortal = lazy(() => import('./pages/staff-portal/StaffPortal.jsx'))
+const PlacementCoordinatorPortal = lazy(() => import('./pages/placement/PlacementCoordinatorPortal.jsx'))
 const UserAccessManagement = lazy(() => import('./pages/admin-management/UserAccessManagement.jsx'))
 const DemoRequests = lazy(() => import('./pages/platform/DemoRequests.jsx'))
 const Subscriptions = lazy(() => import('./pages/platform/Subscriptions.jsx'))
@@ -39,6 +42,34 @@ const FacultySessionExpiredPage = lazy(() => import('./features/faculty/FacultyS
 function FacultyScreenBoundary({ children }) {
   const { pathname } = useLocation()
   return <FacultyRouteErrorBoundary key={pathname}>{children}</FacultyRouteErrorBoundary>
+}
+
+function AccountProfileRoute() {
+  return isPlacementCoordinator(getStaffEmployeeIdentity())
+    ? <PlacementCoordinatorPortal initialScreen="profile" />
+    : <MyProfile />
+}
+
+function PlacementCoordinatorEntry() {
+  const { screen = 'dashboard' } = useParams()
+  const staffScreens = {
+    dashboard: 'dashboard',
+    calendar: 'placement-interviews',
+    students: 'dashboard',
+    companies: 'placement-companies',
+    drives: 'placement-drives',
+    applications: 'placement-applications',
+    tracking: 'placement-reports',
+    offers: 'placement-offers',
+    reports: 'placement-reports',
+    notices: 'notices',
+    documents: 'documents',
+    profile: 'my-profile',
+  }
+  if (getUserRole() === 'staff' && isPlacementCoordinator(getStaffEmployeeIdentity())) {
+    return <Navigate to={`/staff-portal/${staffScreens[screen] || 'dashboard'}`} replace />
+  }
+  return <PlacementCoordinatorPortal />
 }
 
 
@@ -158,8 +189,9 @@ function FormValidationGuard() {
         const value = String(control.value || '').trim()
         const label = control.closest('label')?.innerText || control.labels?.[0]?.innerText || ''
         const required = control.required || /\*/.test(label)
-        const isIdentifier = /identifier|username|login|mobile.*id|id.*mobile|email.*mobile/i.test(`${control.name} ${control.id} ${label}`)
-        const isEmail = !isIdentifier && (control.type === 'email' || (/\bemail\b/i.test(`${control.name} ${control.id} ${label}`) && !/mobile|id|identifier|username/i.test(`${control.name} ${control.id} ${label}`)))
+        const isTextInput = control instanceof HTMLInputElement && !['checkbox', 'radio', 'file', 'number', 'date', 'datetime-local'].includes(control.type)
+        const isIdentifier = isTextInput && /identifier|username|login|mobile.*id|id.*mobile|email.*mobile/i.test(`${control.name} ${control.id} ${label}`)
+        const isEmail = isTextInput && !isIdentifier && (control.type === 'email' || (/\bemail\b/i.test(`${control.name} ${control.id} ${label}`) && !/mobile|id|identifier|username/i.test(`${control.name} ${control.id} ${label}`)))
         const mobilePattern = /^[6-9]\d{9}$/
         const idPattern = /^[A-Za-z0-9][A-Za-z0-9._/-]{1,}$/
         const message = required && !value
@@ -206,7 +238,7 @@ export default function App() {
 
           <Route path="/portal-preview" element={<PortalPreview />} />
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.SUPER_ADMIN, ROLES.STAFF, ROLES.FACULTY]} />}>
-            <Route path="/my-profile" element={<MyProfile />} />
+            <Route path="/my-profile" element={<AccountProfileRoute />} />
           </Route>
           <Route path="/dashboard" element={<RoleDashboard />} />
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} permissionCheckedByChild />}>
@@ -238,6 +270,9 @@ export default function App() {
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF]} />}>
             <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
+          </Route>
+          <Route element={<PortalRoute roles={[ROLES.STAFF, ROLES.FACULTY]} permissionCheckedByChild />}>
+            <Route path="/placement-coordinator/:screen?" element={<PlacementCoordinatorEntry />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} />}>
             <Route path="/user-access" element={<UserAccessManagement />} />
