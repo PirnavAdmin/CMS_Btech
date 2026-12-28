@@ -20,11 +20,12 @@ import { FacultyManagement, FacultyLeaveManagement, Payroll } from './pages/facu
 import { ExaminationSetup, ExaminationList, CreateExamination, ExamType } from './pages/examinations/examination-setup/ExaminationSetup'
 import { ExamTimetable, ExamScheduleList, DepartmentExamSchedule, StudentExamSchedule, HallAllocation, ExamConfiguration, CompletedExams } from './pages/examinations/exam-timetable/ExamModule'
 import { MarksManagement, MarksEntry, EditMarks, StudentMarks, SubjectMarksReport, MarksApproval } from './pages/examinations/marks-management/MarksManagement'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import ScreenPermissionBoundary from './auth/ScreenPermissionBoundary.jsx'
 import PortalRoute, { RoleDashboard, RoleAlias } from './components/portals/PortalRoute.jsx'
 import { facultyRouteByPath } from './features/faculty/routeConfig.js'
+import { getUserRole } from './auth/auth.js'
 const AcademicPortal = lazy(() => import('./pages/portals/AcademicPortal.jsx'))
 const StaffPortal = lazy(() => import('./pages/staff-portal/StaffPortal.jsx'))
 const PlacementCoordinatorPortal = lazy(() => import('./pages/placement/PlacementCoordinatorPortal.jsx'))
@@ -47,6 +48,28 @@ function AccountProfileRoute() {
   return isPlacementCoordinator(getStaffEmployeeIdentity())
     ? <PlacementCoordinatorPortal initialScreen="profile" />
     : <MyProfile />
+}
+
+function PlacementCoordinatorEntry() {
+  const { screen = 'dashboard' } = useParams()
+  const staffScreens = {
+    dashboard: 'dashboard',
+    calendar: 'placement-interviews',
+    students: 'dashboard',
+    companies: 'placement-companies',
+    drives: 'placement-drives',
+    applications: 'placement-applications',
+    tracking: 'placement-reports',
+    offers: 'placement-offers',
+    reports: 'placement-reports',
+    notices: 'notices',
+    documents: 'documents',
+    profile: 'my-profile',
+  }
+  if (getUserRole() === 'staff' && isPlacementCoordinator(getStaffEmployeeIdentity())) {
+    return <Navigate to={`/staff-portal/${staffScreens[screen] || 'dashboard'}`} replace />
+  }
+  return <PlacementCoordinatorPortal />
 }
 
 
@@ -248,7 +271,7 @@ export default function App() {
             <Route path="/staff-portal/:screen?" element={<StaffPortal />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.STAFF, ROLES.FACULTY]} permissionCheckedByChild />}>
-            <Route path="/placement-coordinator/:screen?" element={<PlacementCoordinatorPortal />} />
+            <Route path="/placement-coordinator/:screen?" element={<PlacementCoordinatorEntry />} />
           </Route>
           <Route element={<PortalRoute roles={[ROLES.ADMIN]} />}>
             <Route path="/user-access" element={<UserAccessManagement />} />
