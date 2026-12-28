@@ -113,3 +113,4 @@
 .hod-metrics--static{gap:8px}
 .hod-metrics--static>.hod-metric{min-height:80px;padding:10px}
 @media(max-width:600px){.hod-page{gap:9px;margin-inline:0}.hod-card{padding:12px}.hod-dashboard-module{min-height:138px;padding:12px}}
+.hod-inline-actions{display:flex;flex-wrap:wrap;gap:6px}.hod-nested-card{margin-top:22px;padding:0;border:0;box-shadow:none;background:transparent}.hod-nested-card .hod-card-head{margin-bottom:10px}

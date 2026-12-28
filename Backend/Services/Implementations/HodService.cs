@@ -18,6 +18,16 @@ public sealed class HodService(IHodRepository repository,IHttpContextAccessor ac
     public Task<IReadOnlyList<long>> BranchesAsync(long? departmentId, long? facultyId, CancellationToken ct)
         => repository.BranchesAsync(Actor(),departmentId,facultyId,ct);
 
+    public Task<IReadOnlyList<HodDepartmentDto>> MyDepartmentsAsync(CancellationToken ct)
+        => repository.MyDepartmentsAsync(Actor(),ct);
+
+    public Task ValidateTimetableAssignmentAsync(long timetableId, long sectionId, long facultyId, CancellationToken ct)
+    {
+        if (timetableId <= 0 || sectionId <= 0 || facultyId <= 0)
+            throw new ContractException(400,"HOD_TIMETABLE","Timetable, section and faculty are required.");
+        return repository.ValidateTimetableAssignmentAsync(Actor(),timetableId,sectionId,facultyId,ct);
+    }
+
     public Task<IReadOnlyList<dynamic>> ListAsync(HodList list,HodListQuery q,CancellationToken ct)
     {
         if(q.AcademicYearId==null && list is not (HodList.Reports or HodList.AdminReports or HodList.Requests or HodList.Inbox))

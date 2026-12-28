@@ -10,6 +10,18 @@ public sealed class HodRepository(ITenantConnectionFactory connections) : IHodRe
 {
     private static ContractException Denied() => new(403,"HOD_SCOPE","Department or academic year access denied.");
 
+    public async Task<IReadOnlyList<HodDepartmentDto>> MyDepartmentsAsync(HodActor actor,CancellationToken ct)
+    {
+        await using var c=await connections.OpenConnectionAsync(ct);
+        var rows=await c.QueryAsync<HodDepartmentDto>(new CommandDefinition("""
+            SELECT department_id AS DepartmentId,department_name AS DepartmentName,department_code AS DepartmentCode
+            FROM departments
+            WHERE college_id=@CollegeId AND hod_user_id=@UserId AND status=1 AND deleted_at IS NULL
+            ORDER BY department_name,department_id
+            """,new{actor.CollegeId,actor.UserId},cancellationToken:ct));
+        return rows.AsList();
+    }
+
     public async Task<IReadOnlyList<long>> BranchesAsync(HodActor actor, long? departmentId, long? facultyId, CancellationToken ct)
     {
         await using var c = await connections.OpenConnectionAsync(ct);
@@ -21,6 +33,23 @@ public sealed class HodRepository(ITenantConnectionFactory connections) : IHodRe
                 AND f.college_id=d.college_id AND f.department_id=d.department_id AND f.deleted_at IS NULL))
             """, new { actor.CollegeId,actor.UserId,departmentId,facultyId }, cancellationToken:ct));
         return rows.Any() ? rows.Where(x=>x>0).ToArray() : throw Denied();
+    }
+
+    public async Task ValidateTimetableAssignmentAsync(HodActor actor,long timetableId,long sectionId,long facultyId,CancellationToken ct)
+    {
+        await using var c=await connections.OpenConnectionAsync(ct);
+        var valid=await c.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*) FROM departments d
+            JOIN branches b ON b.department_id=d.department_id AND b.deleted_at IS NULL
+            JOIN sections s ON s.branch_id=b.branch_id AND s.department_id=d.department_id
+              AND s.college_id=d.college_id AND s.deleted_at IS NULL
+            JOIN faculty f ON f.department_id=d.department_id AND f.college_id=d.college_id
+              AND f.deleted_at IS NULL AND f.status=1
+            JOIN timetables t ON t.section_id=s.section_id AND t.timetable_id=@timetableId
+            WHERE d.college_id=@CollegeId AND d.hod_user_id=@UserId AND d.status=1 AND d.deleted_at IS NULL
+              AND s.section_id=@sectionId AND f.faculty_id=@facultyId
+            """,new{actor.CollegeId,actor.UserId,timetableId,sectionId,facultyId},cancellationToken:ct));
+        if(valid!=1) throw Denied();
     }
 
     private static object Args(HodActor actor,HodListQuery q,HodList list) => new {

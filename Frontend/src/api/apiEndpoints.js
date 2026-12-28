@@ -2515,8 +2515,8 @@ export const subjectApi = {
 // Verified against the deployed Swagger TimetableEntries contract (2026-09-23).
 // Timetable/slot setup and publication routes are not exposed by this contract.
 export const timetableEntryApi = {
-  list: async () => {
-    const response = await request(endpoint('/api/v1/timetable-entries'))
+  list: async params => {
+    const response = await request(withQuery(endpoint('/api/v1/timetable-entries'), params))
     const rows = response?.data ?? response
     if (!Array.isArray(rows) || (response?.count != null && Number(response.count) !== rows.length)) throw new Error('The timetable service returned an incomplete or invalid schedule. Conflict validation requires the complete list.')
     return rows
@@ -2533,6 +2533,38 @@ export const timetableManagementApi = {
   post: async (path, payload) => dataResponse(await jsonRequest(timetableManagementUrl(path), 'POST', payload)),
   put: async (path, payload) => dataResponse(await jsonRequest(timetableManagementUrl(path), 'PUT', payload)),
   remove: async path => dataResponse(await request(timetableManagementUrl(path), { method: 'DELETE' })),
+}
+
+// HOD routes enforce college and department ownership on the server. Keep the
+// department/year explicit in requests so screens cannot silently mix scopes.
+const hodUrl = (path, query) => withQuery(endpoint(`/api/v1/hod${path}`), query)
+const hodGet = async (path, query) => dataResponse(await request(hodUrl(path, query)))
+const hodPost = async (path, payload) => dataResponse(await jsonRequest(hodUrl(path), 'POST', payload))
+const hodPatch = async (path, payload) => dataResponse(await jsonRequest(hodUrl(path), 'PATCH', payload))
+export const hodApi = {
+  myDepartments: () => hodGet('/my-departments'),
+  faculty: query => hodGet('/faculty', query),
+  workload: facultyId => hodGet(`/faculty/${requiredId(facultyId, 'Faculty ID')}/workload`),
+  timetable: query => hodGet('/timetable', query),
+  workspace: query => hodGet('/workspace', query),
+  reports: query => hodGet('/reports', query),
+  createReport: payload => hodPost('/reports', payload),
+  facultyRequests: query => hodGet('/faculty-requests', query),
+  createFacultyRequest: payload => hodPost('/faculty-requests', payload),
+  reviewFacultyRequest: (requestId, payload) => hodPatch(`/faculty-requests/${requiredId(requestId, 'Request ID')}/review`, payload),
+  facultyInbox: query => hodGet('/faculty-inbox', query),
+  respondFacultyRequest: (requestId, message) => hodPatch(`/faculty-inbox/${requiredId(requestId, 'Request ID')}/response`, { message }),
+  adminReports: query => hodGet('/admin-reports', query),
+  replyToReport: (reportId, message) => hodPatch(`/admin-reports/${requiredId(reportId, 'Report ID')}/reply`, { message }),
+  students: query => hodGet('/students', query),
+  followUps: query => hodGet('/follow-ups', query),
+  createFollowUp: payload => hodPost('/follow-ups', payload),
+  closeFollowUp: (id, message) => hodPatch(`/follow-ups/${requiredId(id, 'Follow-up ID')}/close`, { message }),
+  attendance: query => hodGet('/attendance', query),
+  examCoordination: query => hodGet('/exam-coordination', query),
+  academicReviews: query => hodGet('/academic-reviews', query),
+  academicSnapshot: query => hodGet('/academic-snapshot', query),
+  dashboard: query => hodGet('/dashboard', query),
 }
 
 const isNumericId = (val) => Number.isInteger(Number(val)) && Number(val) > 0
