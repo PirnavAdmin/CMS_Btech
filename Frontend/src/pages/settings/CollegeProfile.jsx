@@ -295,12 +295,14 @@ export function CampusManagement() {
           {canAdd && current?.items?.length > 0 && <div className="college-campus-assignment-actions">
             <strong>Assign Existing College Data</strong>
             <p>Select one campus to receive the existing college operational data. This is a one-time operation.</p>
-            {current.items.map(row => {
-              const id = String(row.campusId ?? row.id)
-              return <button key={id} type="button" className="erp-btn erp-btn--secondary" onClick={() => setAssignmentCandidate(row)} disabled={Boolean(assigning)}>
-                {assigning === id ? 'Assigning…' : `Assign to ${row.name ?? row.campusName ?? id}`}
-              </button>
-            })}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+              {current.items.map(row => {
+                const id = String(row.campusId ?? row.id)
+                return <button key={id} type="button" className="erp-btn erp-btn--secondary" onClick={() => setAssignmentCandidate(row)} disabled={Boolean(assigning)}>
+                  {assigning === id ? 'Assigning…' : `Assign to ${row.name ?? row.campusName ?? id}`}
+                </button>
+              })}
+            </div>
           </div>}
         </div>}
       {(page > 1 || current?.hasNext) && <div className="college-campus-pagination">

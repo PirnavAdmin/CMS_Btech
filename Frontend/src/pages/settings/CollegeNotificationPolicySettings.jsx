@@ -37,14 +37,18 @@ const validateNotificationPolicy = (v) => {
 
 export default function CollegeNotificationPolicySettings() {
   const [testEmail, setTestEmail] = useState('')
+  const [testEmailError, setTestEmailError] = useState('')
   const [sendingTest, setSendingTest] = useState(false)
 
   const handleSendTest = async (values) => {
     const target = String(testEmail || values.supportContactEmail || '').trim()
     if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
-      showError('Enter a valid recipient email address to send a test email.')
+      const msg = 'Enter a valid recipient email address to send a test email.'
+      setTestEmailError(msg)
+      showError(msg)
       return
     }
+    setTestEmailError('')
     setSendingTest(true)
     try {
       const res = await globalSettingsApi.sendTestEmail({
@@ -119,7 +123,7 @@ export default function CollegeNotificationPolicySettings() {
 
           <label className="ns-form-wide" htmlFor="notif-support-email">
             <span>Support / Helpdesk Reply-To Email</span>
-            <input id="notif-support-email" type="text" inputMode="email" maxLength={150} value={values.supportContactEmail}
+            <input id="notif-support-email" type="email" maxLength={150} value={values.supportContactEmail}
               placeholder="e.g. academics@college.edu.in"
               onChange={e => setValues(prev => ({ ...prev, supportContactEmail: e.target.value }))} />
             <small className="ns-muted">Optional college helpdesk email displayed in automated alert footers.</small>
@@ -131,7 +135,7 @@ export default function CollegeNotificationPolicySettings() {
               <input id="notif-test-email" type="email" maxLength={150}
                 value={testEmail}
                 placeholder={values.supportContactEmail || 'Enter email to receive a test alert'}
-                onChange={e => setTestEmail(e.target.value)} />
+                onChange={e => { setTestEmail(e.target.value); if (testEmailError) setTestEmailError('') }} />
             </label>
             <button type="button" className="erp-btn erp-btn--secondary" disabled={sendingTest}
               onClick={() => handleSendTest(values)}
@@ -139,6 +143,7 @@ export default function CollegeNotificationPolicySettings() {
               <Send size={15} />
               {sendingTest ? 'Sending…' : 'Send Test Email'}
             </button>
+            {testEmailError && <small className="ns-muted" role="alert" style={{ flexBasis: '100%', color: 'var(--danger, #b42318)', fontWeight: 600 }}>{testEmailError}</small>}
           </div>
         </>
       )}

@@ -189,8 +189,9 @@ function FormValidationGuard() {
         const value = String(control.value || '').trim()
         const label = control.closest('label')?.innerText || control.labels?.[0]?.innerText || ''
         const required = control.required || /\*/.test(label)
-        const isIdentifier = /identifier|username|login|mobile.*id|id.*mobile|email.*mobile/i.test(`${control.name} ${control.id} ${label}`)
-        const isEmail = !isIdentifier && (control.type === 'email' || (/\bemail\b/i.test(`${control.name} ${control.id} ${label}`) && !/mobile|id|identifier|username/i.test(`${control.name} ${control.id} ${label}`)))
+        const isTextInput = control instanceof HTMLInputElement && !['checkbox', 'radio', 'file', 'number', 'date', 'datetime-local'].includes(control.type)
+        const isIdentifier = isTextInput && /identifier|username|login|mobile.*id|id.*mobile|email.*mobile/i.test(`${control.name} ${control.id} ${label}`)
+        const isEmail = isTextInput && !isIdentifier && (control.type === 'email' || (/\bemail\b/i.test(`${control.name} ${control.id} ${label}`) && !/mobile|id|identifier|username/i.test(`${control.name} ${control.id} ${label}`)))
         const mobilePattern = /^[6-9]\d{9}$/
         const idPattern = /^[A-Za-z0-9][A-Za-z0-9._/-]{1,}$/
         const message = required && !value
