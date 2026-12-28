@@ -195,7 +195,7 @@ describe('placement workspace', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Round Type *' }), { target: { value: 'TECHNICAL' } })
     fireEvent.change(screen.getByLabelText('Date & Time *'), { target: { value: placementLocalInput('2099-11-11T10:00:00Z') } })
     fireEvent.change(screen.getByRole('combobox', { name: 'Interview Mode *' }), { target: { value: 'OFFLINE' } })
-    fireEvent.change(screen.getByLabelText('Venue'), { target: { value: 'Interview Room' } })
+    fireEvent.change(screen.getByLabelText(/^Venue/), { target: { value: 'Interview Room' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
     await screen.findByText('Technical Round')
     expect(payloads('/api/v1/placements/applications/9/interviews')[0]).toMatchObject({ method: 'POST', body: { scheduledAt: '2099-11-11T10:00:00.000Z', roundType: 'TECHNICAL', interviewMode: 'OFFLINE', roundNumber: 1 } })

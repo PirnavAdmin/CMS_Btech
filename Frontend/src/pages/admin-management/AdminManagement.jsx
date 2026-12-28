@@ -55,6 +55,7 @@ import '../../styles/directory-search.css'
 import './AdminManagement.css'
 import { selectedCollegeId as readSelectedCollegeId, createCollegeScope } from '../../utils/collegeScope.js'
 import CreateCollegeForm from './CreateCollegeForm.jsx'
+import AccountAccessDialog from './AccountAccessDialog.jsx'
 import { SYSTEM_MODULES as systemPermissionModules } from './systemPermissionModules.js'
 import {
   getRoleEligibleModules,
@@ -5348,6 +5349,7 @@ function RolesAndDesignationsWorkspace() {
   const [selectedStaffScopeType, setSelectedStaffScopeType] = useState('Department') // 'Institution-wide' | 'Department' | 'Self / Assigned Classes'
   const [selectedStaffScopeDept, setSelectedStaffScopeDept] = useState('')
   const [assignModalError, setAssignModalError] = useState('')
+  const [accessStaffUser, setAccessStaffUser] = useState(null)
 
   // Lavender Delete Confirmation Modal State
   const [deletingRole, setDeletingRole] = useState(null)
@@ -7350,6 +7352,20 @@ function RolesAndDesignationsWorkspace() {
                           >
                             <FiUserCheck /> Assign Access
                           </button>
+                          <button
+                            type="button"
+                            className="rbac-action-assign-btn"
+                            disabled={!canEditAccess || !staff.userId}
+                            title={staff.userId ? 'Grant or override module permissions for this individual user' : 'User account not linked'}
+                            onClick={() => setAccessStaffUser({
+                              userId: staff.userId,
+                              fullName: staff.fullName,
+                              collegeId: Number(permissionCollegeId || staff.collegeId),
+                              collegeName: selectedCollege?.collegeName || String(permissionCollegeId || staff.collegeId || ''),
+                            })}
+                          >
+                            <FiKey /> User Permissions
+                          </button>
                           {canEditAccess && (staff.canResendRegistrationEmail || staff.mustChangePassword) && (() => {
                             const cooldown = staffCooldownFor(staff)
                             const sending = resendingStaffId === String(staff.id)
@@ -8554,6 +8570,16 @@ function RolesAndDesignationsWorkspace() {
               </div>
             </div>
           </ViewDialog>
+        )}
+
+        {accessStaffUser && (
+          <AccountAccessDialog
+            key={`${accessStaffUser.userId}:${accessStaffUser.collegeId}`}
+            user={accessStaffUser}
+            canEdit={canEditAccess}
+            onClose={() => setAccessStaffUser(null)}
+            onSaved={message => toastImports_showSuccess(message)}
+          />
         )}
 
         {/* ============================================================== */}

@@ -172,9 +172,7 @@ namespace BTech.Controllers
                 if (roleCode is "SUPER_ADMIN" or "COLLEGE_ADMIN")
                     return BadRequest(new { success = false, message = "Administrator role codes are reserved." });
                 roleCollegeId = actor.CollegeId;
-                // Keep the existing globally unique code index and avoid granting
-                // built-in privileges to a college-defined role with a familiar code.
-                saveRequest.Code = $"COLLEGE_{roleCollegeId}_{roleCode}";
+                saveRequest.Code = roleCode;
                 permissions ??= new(StringComparer.OrdinalIgnoreCase);
                 NormalizePermissionMatrix(permissions);
                 var exceeded = FindDelegationCeilingViolation(permissions, actor.Permissions);
@@ -995,14 +993,18 @@ namespace BTech.Controllers
 
         private static object ToFrontendRole(AccessRoleDto role)
         {
+            var displayCode = System.Text.RegularExpressions.Regex.Replace(
+                CanonicalRoleCode.Normalize(role.Code),
+                @"^COLLEGE_\d+_",
+                string.Empty);
             return new
             {
                 id = role.Id,
                 roleId = role.Id,
                 name = role.Name,
                 roleName = role.Name,
-                code = CanonicalRoleCode.Normalize(role.Code),
-                roleCode = CanonicalRoleCode.Normalize(role.Code),
+                code = displayCode,
+                roleCode = displayCode,
                 category = role.Category,
                 level = role.Level,
                 description = role.Description,

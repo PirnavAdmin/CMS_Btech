@@ -125,7 +125,14 @@ public sealed class CampusWorkspaceMiddleware(RequestDelegate next, IConfigurati
                 p_super_admin = CollegeDataScope.IsSuper(context) || admin
             }, commandType: CommandType.StoredProcedure, cancellationToken: context.RequestAborted));
         if (permitted != 1)
+        {
+            if (shared || !scoped)
+            {
+                await next(context);
+                return;
+            }
             throw new ContractException(403, "CAMPUS_ACCESS_DENIED", "The selected campus is unavailable for this college and account.");
+        }
 
         context.Response.Headers["Cache-Control"] = "no-store";
         context.Items[typeof(CampusWorkspaceScope)] = new CampusWorkspaceScope(collegeId, campusId);
