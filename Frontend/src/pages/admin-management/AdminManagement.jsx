@@ -5286,7 +5286,7 @@ function RolesAndDesignationsWorkspace() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
-  const { selectedCollegeId } = AcademicContextImports_useAcademic()
+  const { selectedCollegeId, selectedCollege } = AcademicContextImports_useAcademic()
   const [organizations, setOrganizations] = useState([])
   const [selectedOrganizationId, setSelectedOrganizationId] = useState(String(selectedCollegeId || ''))
   const [organizationLoadError, setOrganizationLoadError] = useState('')
@@ -6780,7 +6780,7 @@ function RolesAndDesignationsWorkspace() {
     return isSuperAdmin ? [] : [
       rolesSummary,
       { label: 'DESIGNATIONS', value: designations.length, tone: 'default', active: activeTab === 'designations', onClick: () => openAccessList('designations') },
-      { label: 'ASSIGNED', value: assignedCount, tone: 'active', active: activeTab === 'assignments', onClick: () => openAccessList('assignments') },
+      { label: 'ASSIGNED', value: assignedCount, tone: 'active', active: false, onClick: () => openAccessList('assignments') },
       { label: 'STAFF', value: facultyList.length, tone: 'default', active: activeTab === 'assignments', onClick: () => openAccessList('assignments') },
       { label: 'STUDENTS', value: eligibleStudentAccessList.length, tone: 'default', active: activeTab === 'students', onClick: () => openAccessList('students') },
     ]
@@ -7046,6 +7046,9 @@ function RolesAndDesignationsWorkspace() {
                 columns={exportColumns}
                 filename={`export_${activeTab}_${new Date().toISOString().slice(0, 10)}`}
                 title={`${activeTab.toUpperCase()} Directory`}
+                reportType="excel"
+                includeCsv
+                onDownload={activeDataset.length ? exportToXlsx : undefined}
               />
             </div>
           </div>
@@ -7088,7 +7091,7 @@ function RolesAndDesignationsWorkspace() {
                           </div>
                         </td>
                         <td className="rbac-col-center">
-                          <span className="rbac-code-badge">{role.code}</span>
+                          <span className="rbac-code-badge" title={role.code}>{role.code}</span>
                         </td>
                         <td className="rbac-col-center">
                           <span className={`rbac-tag rbac-tag--${role.category ? role.category.toLowerCase() : 'academic'}`}>
@@ -7138,9 +7141,9 @@ function RolesAndDesignationsWorkspace() {
                             {!isSuperAdmin && (
                               <button
                                 type="button"
-                                disabled={!canEditAccess || isCollegeAdminRole(role)}
+                                disabled={!canEditAccess || isCollegeAdminRole(role) || role.isSystem}
                                 onClick={() => handleOpenEditRole(role)}
-                                title={isCollegeAdminRole(role) ? 'College Admin profile is managed by Super Admin only' : 'Edit Role Details'}
+                                title={isCollegeAdminRole(role) || role.isSystem ? 'System role details are managed by Super Admin only (use Key icon for Permissions Matrix)' : 'Edit Role Details'}
                                 className="rbac-icon-btn is-edit"
                               >
                                 <FiEdit2 />
@@ -7735,13 +7738,13 @@ function RolesAndDesignationsWorkspace() {
                 </div>
               )}
 
-              <form onSubmit={handleSaveRole}>
+              <form onSubmit={handleSaveRole} noValidate>
                 <div className="rbac-modal-grid">
                   <div className={`sa-field ${roleFieldErrors.name ? 'has-error' : ''}`}>
                     <label htmlFor="access-role-name">Role Name <b>*</b></label>
                     <input
                       type="text"
-                      required
+                      aria-required="true"
                       maxLength={100}
                       autoComplete="off"
                       id="access-role-name" aria-label="Role Name" value={editingRole.name}
@@ -7780,7 +7783,7 @@ function RolesAndDesignationsWorkspace() {
                     </div>
                     <input
                       type="text"
-                      required
+                      aria-required="true"
                       maxLength={50}
                       autoComplete="off"
                       id="access-role-code" aria-label="Role Code" value={editingRole.code}
@@ -7833,7 +7836,7 @@ function RolesAndDesignationsWorkspace() {
                   <div className={`sa-field ${roleFieldErrors.status ? 'has-error' : ''}`}>
                     <label htmlFor="access-role-status">Status <b>*</b></label>
                     <ProjectSelect
-                      required
+                      aria-required="true"
                       id="access-role-status" aria-label="Role Status" value={editingRole.status}
                       onChange={(e) => {
                         setEditingRole({ ...editingRole, status: e.target.value })
@@ -7859,7 +7862,7 @@ function RolesAndDesignationsWorkspace() {
                       )}
                     </div>
                     <ProjectSelect
-                      required
+                      aria-required="true"
                       id="access-role-level" aria-label="Role Hierarchy Level" value={editingRole.level}
                       onChange={(e) => {
                         setCustomizedRoleFields((prev) => ({ ...prev, level: true }))

@@ -36,6 +36,11 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             hasStudentsTable: hasStudentsTable,
             hasStudentAccessApprovalsTable: hasStudentAccessApprovalsTable);
         var rows = (await connection.QueryAsync<AccessRoleDto>(sql, new { category, status, collegeId })).ToList();
+        foreach (var row in rows)
+        {
+            if (!string.IsNullOrWhiteSpace(row.Code))
+                row.Code = System.Text.RegularExpressions.Regex.Replace(row.Code.Trim().ToUpperInvariant(), @"^COLLEGE_\d+_", string.Empty);
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -61,7 +66,10 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             orderByClause: ";",
             hasStudentsTable: hasStudentsTable,
             hasStudentAccessApprovalsTable: hasStudentAccessApprovalsTable);
-        return await connection.QuerySingleOrDefaultAsync<AccessRoleDto>(sql, new { roleId, collegeId });
+        var role = await connection.QuerySingleOrDefaultAsync<AccessRoleDto>(sql, new { roleId, collegeId });
+        if (role != null && !string.IsNullOrWhiteSpace(role.Code))
+            role.Code = System.Text.RegularExpressions.Regex.Replace(role.Code.Trim().ToUpperInvariant(), @"^COLLEGE_\d+_", string.Empty);
+        return role;
     }
 
     private static async Task<(bool HasStudentsTable, bool HasStudentAccessApprovalsTable)> GetStudentSchemaFlagsAsync(MySqlConnection connection)
@@ -168,17 +176,19 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         return await connection.ExecuteScalarAsync<bool>(sql, new { roleName, excludeRoleId, collegeId });
     }
 
-    public async Task<bool> RoleCodeExistsAsync(string roleCode, long? excludeRoleId = null)
+    public async Task<bool> RoleCodeExistsAsync(string roleCode, long? excludeRoleId = null, long? collegeId = null)
     {
         const string sql = """
             SELECT EXISTS(
                 SELECT 1 FROM roles
-                WHERE deleted_at IS NULL AND UPPER(role_code)=UPPER(@roleCode)
+                WHERE deleted_at IS NULL
+                  AND UPPER(role_code)=UPPER(@roleCode)
+                  AND (@collegeId IS NULL OR college_id IS NULL OR college_id=@collegeId)
                   AND (@excludeRoleId IS NULL OR role_id<>@excludeRoleId)
             );
             """;
         await using var connection = CreateConnection();
-        return await connection.ExecuteScalarAsync<bool>(sql, new { roleCode, excludeRoleId });
+        return await connection.ExecuteScalarAsync<bool>(sql, new { roleCode, excludeRoleId, collegeId });
     }
 
     public async Task<long> CreateRoleAsync(SaveAccessRoleRequest request, byte status, long? actorUserId)
@@ -439,6 +449,16 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             """;
         await using var connection = CreateConnection();
         return await connection.ExecuteScalarAsync<bool>(sql, new { collegeId, code, excludeDesignationId });
+    }
+
+    public async Task<bool> DesignationTitleExistsAsync(long collegeId, string title, long? excludeDesignationId = null)
+    {
+        const string sql = """
+            SELECT EXISTS(SELECT 1 FROM designations WHERE college_id=@collegeId AND deleted_at IS NULL
+                AND LOWER(TRIM(title))=LOWER(TRIM(@title)) AND (@excludeDesignationId IS NULL OR designation_id<>@excludeDesignationId));
+            """;
+        await using var connection = CreateConnection();
+        return await connection.ExecuteScalarAsync<bool>(sql, new { collegeId, title, excludeDesignationId });
     }
 
     public async Task<long> CreateDesignationAsync(long collegeId, SaveDesignationRequest request, byte status, long? actorUserId)
