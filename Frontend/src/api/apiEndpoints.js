@@ -558,6 +558,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     const payrollRequest = url.includes('/api/v1/faculty-payroll')
     const studentAccessRequest = url.includes('/api/v1/access-governance/student-access')
     const accountingRequest = url.includes('/api/v1/fee-accounting')
+    const managementQuotaRequest = url.includes('/api/v1/fee-collection/management-quota')
     const academicFeeFallback = accountingRequest ? {
       403: 'Your account does not have the required accounting permission for this college. Ask an administrator to grant accounting access.',
       404: 'The accounting record or endpoint was not found. Confirm the accounting API is deployed and restarted.',
@@ -576,6 +577,10 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] : studentAccessRequest ? {
       403: 'You do not have permission to view Student Access for this college.',
       404: 'Student Access endpoint was not found (404). Rebuild and restart the backend API service.',
+    }[response.status] : managementQuotaRequest ? {
+      403: 'You do not have permission to configure Management Quota for this college.',
+      404: 'Management Quota configuration endpoint or scope record was not found.',
+      409: 'Unable to save Management Quota configuration due to a schema or state conflict.',
     }[response.status] : undefined
     const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
@@ -2005,6 +2010,9 @@ export const feeCollectionApi = {
   allPending: params => allFinancialPages(feeCollectionApi.pending, params, 'studentFeeId'),
   allHistory: params => allFinancialPages(feeCollectionApi.history, params, 'paymentId'),
   allFines: params => allFinancialPages(feeCollectionApi.fines, params, 'fineId'),
+  managementQuota: async params => (await request(withQuery(endpoint('/api/v1/fee-collection/management-quota'), params)))?.data,
+  updateManagementQuotaConfig: async payload => (await request(endpoint('/api/v1/fee-collection/management-quota/config'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }))?.data,
+  updateMultiQuotaMatrix: async payload => (await request(endpoint('/api/v1/fee-collection/management-quota/matrix'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }))?.data,
 }
 export const feeConcessionApi = {
   list: async params => {

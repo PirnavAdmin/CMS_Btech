@@ -12,4 +12,7 @@ public interface IFeeCollectionService
     Task<FeeFineDto> WaiveFineAsync(long fineId, FineWaiveRequest r, long actorId, long? collegeId, bool superAdmin);
     Task<FeeReceiptDto?> GetReceiptAsync(long receiptId, long? collegeId, bool superAdmin);
     Task<FeeReceiptDto?> GetReceiptByPaymentAsync(long paymentId, long? collegeId, bool superAdmin);
+    Task<ManagementQuotaDashboardDto> GetManagementQuotaDashboardAsync(long collegeId, ManagementQuotaSeatQuery query);
+    Task<ManagementQuotaDashboardDto> UpsertManagementQuotaConfigAsync(long collegeId, UpdateManagementQuotaConfigRequest request, long actorId);
+    Task<ManagementQuotaDashboardDto> UpsertMultiQuotaMatrixAsync(long collegeId, UpdateMultiQuotaMatrixRequest request, long actorId);
 }
