@@ -14,7 +14,8 @@ public sealed class TimetableEntriesController : ControllerBase
 {
     private const string AdminRoles="SUPER_ADMIN,COLLEGE_ADMIN,PRINCIPAL,HOD";
     private readonly ITimetableService _service;
-    public TimetableEntriesController(ITimetableService service)=>_service=service;
+    private readonly IHodService _hod;
+    public TimetableEntriesController(ITimetableService service,IHodService hod){_service=service;_hod=hod;}
 
     [HttpPost]
     [Authorize(Roles=AdminRoles)]
@@ -22,6 +23,7 @@ public sealed class TimetableEntriesController : ControllerBase
     {
         try
         {
+            if(User.IsInRole("HOD")) await _hod.ValidateTimetableAssignmentAsync(request.TimetableId,request.SectionId,request.FacultyId,HttpContext.RequestAborted);
             var rows=await _service.LegacyCreateEntryAsync(request,UserId(),CollegeId(),IsSuperAdmin());
             return StatusCode(201,new{success=true,message="Timetable entry created successfully.",data=rows});
         } catch(Exception ex){return Error(ex);}

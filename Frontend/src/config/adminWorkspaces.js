@@ -27,7 +27,7 @@ export function groupAdminWorkspaces(groups) {
       ? [
           { ...members[0], id: 'fee_types', label: 'Fee Types', path: '/fees/types', aliases: [] },
           { ...members[0], id: 'fee_structures', label: 'Fee Structure', path: '/fees/structures', aliases: [] },
-          { ...members[0], id: 'workspace_student_fees', label: 'Student Fees', path: '/fees/students', aliases: ['/fees/accounts', '/fees/ledger', '/fees/collection', '/fees/concessions', '/fees/reimbursement'] },
+          { ...members[0], id: 'workspace_student_fees', label: 'Student Fees', path: '/fees/students', aliases: ['/fees/accounts', '/fees/ledger', '/fees/collection', '/fees/concessions', '/fees/reimbursement', '/fees/management-quota'] },
         ]
       : children
     const spatialDirectory = workspace.id === 'academic'

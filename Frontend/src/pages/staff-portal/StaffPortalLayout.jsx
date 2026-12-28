@@ -46,6 +46,7 @@ const accountantSidebarIcons = {
   'student-accounts': GraduationCap,
   expenses: Wallet,
   'funds-grants': Landmark,
+  reconciliation: Landmark,
   cashbook: Landmark,
   'tax-compliance': ShieldCheck,
   'financial-statements': ChartNoAxesCombined,
@@ -56,11 +57,11 @@ const accountantSidebarIcons = {
   'staff-claims': BriefcaseBusiness,
 }
 const accountantSidebarOrder = [
-  'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'cashbook',
+  'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'funds-grants', 'cashbook', 'reconciliation',
   'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
 ]
 const accountantStudentScreens = new Set([
-  'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
+  'dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
   'fee-structures', 'payment-plans', 'scholarships', 'refunds',
 ])
 const labNavigationIconModules = {
@@ -113,7 +114,7 @@ export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts', iconEmoji: '\u{1F4E3}', group: 'Resources' },
 ]
 
-export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false }) {
+export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false, accountantAssigned }) {
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
   const placementCoordinatorWorkspace = navigation.some(item => item.key.startsWith('placement-')) ||
     roleLabelOverride.toLowerCase().includes('placement coordinator')
@@ -121,7 +122,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || (placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName())
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
   const roleDisplayName = placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName()
-  const accountantWorkspace = /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
+  const accountantWorkspace = accountantAssigned ?? /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
   const location = useLocation()
   const navigate = useNavigate()
   const routeScreen = location.pathname.split('/').filter(Boolean)[1] || 'dashboard'
@@ -214,7 +215,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
-  const rawSidebarSections = flatNavigation
+  const rawSidebarSections = flatNavigation || accountantWorkspace
     ? [{ title: '', items: sidebarNavigation }]
     : sidebarNavigation.reduce((sections, item) => {
     const title = item.section || 'MY WORKSPACE'
@@ -434,8 +435,8 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                 </section>
               )
             }
-            if (flatNavigation) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
-              const Icon = item.icon
+            if (flatNavigation || accountantWorkspace) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
+              const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
               const navIcon = placementCoordinatorWorkspace
                 ? <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
                 : item.iconModule

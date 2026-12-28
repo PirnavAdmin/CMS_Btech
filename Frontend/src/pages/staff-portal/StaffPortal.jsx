@@ -14,6 +14,8 @@ import StaffTasks from './StaffTasks.jsx'
 import StaffNotices from './StaffNotices.jsx'
 import StaffMeetings from './StaffMeetings.jsx'
 import StaffDocuments from './StaffDocuments.jsx'
+import { accountantRights } from './accountantPermissions.js'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import StaffPayroll from './StaffPayroll.jsx'
 import LibrarianPortal from '../librarian/LibrarianPortal.jsx'
 import LabAssistantOperations from './LabAssistantOperations.jsx'
@@ -107,8 +109,21 @@ export default function StaffPortal() {
 }
 
 function StaffPortalWorkspace({ screen }) {
-  const { canView, loading } = useScreenAccess()
+  const { canView, loading, access, status, collegeId } = useScreenAccess()
   const identity = getStaffEmployeeIdentity()
+  // Resolve the live assignment before an unknown deep link redirects to the default screen.
+  if (loading && (isAccountantStaff(identity) || !['dashboard', 'profile', 'my-profile'].includes(screen))) return <main role="status">Loading your workspace...</main>
+  // Legacy snapshots lack designation. Require both live roles and the login designation.
+  const legacyCollector = access && !Object.hasOwn(access, 'staffDesignation') &&
+    access.roleCodes?.includes('NON_TEACHING') && access.roleCodes.includes('ACCOUNTANT_FEE_COLLECTOR') &&
+    /^accountant$/i.test(identity.designation)
+  const designation = legacyCollector ? identity.designation : access?.staffDesignation
+  if (designation && (isAccountantStaff(identity) || /^accountant$/i.test(designation))) {
+    Object.assign(identity, { designation, assignedRole: designation, roleDisplayName: designation })
+  }
+  if (isAccountantStaff(identity) && !/^accountant$/i.test(designation || '')) {
+    return <main role="alert">Accountant assignment could not be verified.</main>
+  }
   const isLabRole = isLabStaff(identity)
   const isAccountant = isAccountantStaff(identity)
   const isHod = isHodStaff(identity)
@@ -117,12 +132,16 @@ function StaffPortalWorkspace({ screen }) {
   const canViewPlacement = !loading && canView('/placement')
   const navigation = getStaffPortalNavigation(identity, canViewExamManagement, canViewPlacement)
 
+  if (isAccountant && ['profile', 'my-profile'].includes(screen)) return <Navigate to="/my-profile" replace />
+  if (isAccountant && screen === 'my-payroll') return <StaffPortalLayout accountantAssigned currentScreen="staff-accounts" title="My payroll" navigation={navigation}>
+    <StaffPayroll employee={identity} personalOnly />
+  </StaffPortalLayout>
   if (isHod) {
     const hodScreen = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
     const currentNav = navigation.find(item => item.key === hodScreen) || navigation[0]
     return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Head of Department" hideSidebarProfile flatNavigation>
       {currentNav.key.startsWith('hod-') || currentNav.key === 'dashboard'
-        ? currentNav.key === 'hod-announcements' ? <StaffNotices /> : <HodWorkspace screen={currentNav.key} identity={identity} />
+        ? currentNav.key === 'hod-announcements' ? <StaffNotices /> : <HodWorkspace key={currentNav.key} screen={currentNav.key} identity={identity} />
         : currentNav.key === 'my-profile' ? <StaffProfile />
           : currentNav.key === 'my-attendance' ? <StaffAttendance />
             : currentNav.key === 'leave' ? <StaffLeave />
@@ -184,14 +203,15 @@ function StaffPortalWorkspace({ screen }) {
 
   return (
     <StaffPortalLayout
+      accountantAssigned={isAccountant}
       currentScreen={currentNav.key}
       title={currentNav.label}
       subtitle={currentNav.desc}
       navigation={navigation}
     >
       {currentNav.key === 'dashboard' && !isLabRole && !isAccountant && <StaffDashboard />}
-      {isAccountant && ['dashboard', 'my-profile', 'student-accounts', 'staff-accounts', 'expenses', 'vendors', 'staff-claims', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports'].includes(currentNav.key) && <AccountantWorkspace screen={normalizedKey} employee={identity} />}
-      {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub employee={identity} />}
+      {isAccountant && ['dashboard', 'my-profile', 'student-accounts', 'staff-accounts', 'expenses', 'vendors', 'staff-claims', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports'].includes(currentNav.key) && <AccountantWorkspace key={collegeId} screen={['payslips', 'salary-structure', 'payroll-register', 'tax-salary-deductions'].includes(screen) ? 'payroll' : screen === 'profile' ? normalizedKey : screen} employee={identity} />}
+      {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub key={collegeId} rights={accountantRights(access, status, collegeId, isPortalPreview())} />}
       {currentNav.key === 'my-profile' && !isAccountant && <StaffProfile />}
       {currentNav.key === 'my-attendance' && <StaffAttendance />}
       {currentNav.key === 'leave' && <StaffLeave />}
@@ -221,7 +241,7 @@ function StaffPortalWorkspace({ screen }) {
       {currentNav.key === 'exam-results' && <ExamResultsScreen key={currentNav.key} />}
       {currentNav.key === 'exam-reports' && <ExamReportsScreen key={currentNav.key} />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }

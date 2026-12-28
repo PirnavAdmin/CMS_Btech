@@ -1,12 +1,13 @@
 import Link from '../../components/portals/PermissionLink.jsx'
 /* eslint-disable react/set-state-in-effect -- Reset dependent registers before synchronizing them with the selected backend class. */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { FiAlertCircle, FiBookOpen, FiDownload, FiFileText, FiSearch, FiX } from 'react-icons/fi'
 import PortalLayout from '../../layouts/PortalLayout.jsx'
 import FilterPanel from '../../components/FilterPanel.jsx'
 import { Feedback, Field, PortalDialog, Stats, Status } from '../../components/portals/PortalUI.jsx'
 import { TableActionButton, TableActionsGroup } from '../../components/TableActionButton.jsx'
 import { teachingService as service } from '../../services/portals/teachingService.js'
+import { hodApi } from '../../api/apiEndpoints.js'
 import { usePortalData } from '../../hooks/usePortalData.js'
 import './teaching-portal.css'
 import './teaching-portal-enhanced.css'
@@ -17,7 +18,6 @@ import TeachingMarks from './TeachingMarks.jsx'
 import TeachingLeave from './TeachingLeave.jsx'
 
 const same = (a, b) => String(a) === String(b)
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const time = value => String(value || '').slice(0, 5) || '—'
 const formatDate = value => value ? String(value).slice(0, 10) : '—'
 const descriptions = { dashboard: 'Your teaching schedule, assigned classes, and daily academic work.', students: 'View students enrolled in the sections assigned to you.', subjects: 'Your teaching allocations, sections, and weekly workload.', attendance: 'Record and review attendance for your assigned classes.', 'my-attendance': 'Track your daily check-in, check-out times, working hours, and review weekly and monthly attendance records.', marks: 'Enter assessment marks for students in your assigned subjects.', timetable: 'Your published teaching schedule, organised by weekday.', materials: 'Learning resources for your assigned subjects.', leave: 'Apply for leave using your college’s active policies.', notifications: 'College announcements and updates for your account.', profile: 'Your faculty identity and employment information.' }
@@ -64,9 +64,35 @@ export default function TeachingPortal({ screen, title }) {
       {screen === 'timetable' && <Timetable data={data} />}
       {screen === 'leave' && <TeachingLeave data={data} summaryTarget={leaveSummaryTarget} />}
       {screen === 'profile' && <Profile data={data} />}
-      {['materials', 'notifications'].includes(screen) && <Unavailable screen={screen} data={data} />}
+      {screen === 'materials' && <Unavailable screen={screen} data={data} />}
+      {screen === 'notifications' && <FacultyHodRequests data={data} />}
     </>}
   </main></PortalLayout>
+}
+function FacultyHodRequests({ data }) {
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [replies, setReplies] = useState({})
+  const [busyId, setBusyId] = useState('')
+  const departmentId = Number(data.me?.departmentId || data.identity?.departmentId || data.assignments?.[0]?.departmentId || localStorage.getItem('btech-user-department-id'))
+  const load = useCallback(async () => {
+    if (!(departmentId > 0)) { setError('Your faculty account is missing its department mapping. Ask Admin to check the faculty profile.'); setLoading(false); return }
+    setLoading(true)
+    try { const result = await hodApi.facultyInbox({ departmentId, pageNumber: 1, pageSize: 100 }); setRows(Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : []); setError('') }
+    catch (reason) { setError(reason?.backendMessage || reason?.message || 'Could not load HOD requests.') }
+    finally { setLoading(false) }
+  }, [departmentId])
+  useEffect(() => { void load() }, [load])
+  const respond = async row => {
+    const message = String(replies[row.id] || '').trim()
+    if (!message) return
+    setBusyId(String(row.id)); setError('')
+    try { await hodApi.respondFacultyRequest(row.id, message); setReplies(current => ({ ...current, [row.id]: '' })); await load() }
+    catch (reason) { setError(reason?.backendMessage || reason?.message || 'Could not submit your response.') }
+    finally { setBusyId('') }
+  }
+  return <section className="portal-card"><header className="portal-section-heading"><div><p className="portal-eyebrow">DEPARTMENT COORDINATION</p><h2>Requests from your HOD</h2><p>Reply to teaching updates requested for your department.</p></div><button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></header>{error && <p className="portal-feedback error" role="alert">{error}</p>}{loading ? <p role="status">Loading HOD requests…</p> : rows.length ? <div className="tf-request-list">{rows.map(row => <article key={row.id}><div><h3>{row.topic}</h3><p>{row.details}</p><small>{row.category} · {row.status} · {formatDate(row.date)}</small>{row.remarks && <p>HOD note: {row.remarks}</p>}</div>{['PENDING', 'RETURNED'].includes(String(row.status).toUpperCase()) ? <form onSubmit={event => { event.preventDefault(); void respond(row) }}><label htmlFor={`hod-reply-${row.id}`}>Your response</label><textarea id={`hod-reply-${row.id}`} required rows="3" value={replies[row.id] || ''} onChange={event => setReplies(current => ({ ...current, [row.id]: event.target.value }))} /><button type="submit" disabled={busyId === String(row.id)}>{busyId === String(row.id) ? 'Sending…' : 'Send response'}</button></form> : <span className="tf-request-status">{row.status}</span>}</article>)}</div> : <div className="tf-empty"><FiBookOpen /><strong>No HOD requests</strong><p>New department requests will appear here.</p></div>}</section>
 }
 function StudentDirectory({ data }) {
   const [search, setSearch] = useState(''), [section, setSection] = useState(''), [page, setPage] = useState(1), [pageSize, setPageSize] = useState(10), [selected, setSelected] = useState(null)

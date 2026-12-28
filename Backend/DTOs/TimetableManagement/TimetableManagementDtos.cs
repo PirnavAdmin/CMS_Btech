@@ -189,6 +189,24 @@ public sealed class GenerateTimetableBatchItem
 public sealed class GenerateTimetableBatchResultDto
 {
     public List<TimetableGenerationResultDto> Results { get; set; } = new();
+    public List<TimetableBatchConflictDto> Conflicts { get; set; } = new();
+    public List<TimetableUnscheduledDto> ValidationErrors { get; set; } = new();
+}
+
+public sealed class TimetableBatchConflictDto
+{
+    public long LeftTimetableId { get; set; }
+    public long LeftEntryId { get; set; }
+    public long RightTimetableId { get; set; }
+    public long RightEntryId { get; set; }
+    public string ConflictType { get; set; } = string.Empty;
+    public long? LeftFacultyId { get; set; }
+    public long? RightFacultyId { get; set; }
+    public long? LeftClassroomId { get; set; }
+    public long? RightClassroomId { get; set; }
+    public string DayOfWeek { get; set; } = string.Empty;
+    public TimeSpan PeriodStart { get; set; }
+    public TimeSpan PeriodEnd { get; set; }
 }
 
 public sealed class ManualTimetableEntryRequest

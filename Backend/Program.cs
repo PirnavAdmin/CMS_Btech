@@ -809,6 +809,9 @@ builder.Services.AddScoped<ILabAssistantService, LabAssistantService>();
 builder.Services.AddScoped<ITimetableRepository, TimetableRepository>();
 builder.Services.AddScoped<IHodRepository, HodRepository>();
 builder.Services.AddScoped<IHodService, HodService>();
+builder.Services.AddScoped<IElectiveProposalService, ElectiveProposalService>();
+builder.Services.AddScoped<IElectiveProposalRepository, ElectiveProposalRepository>();
+builder.Services.AddHostedService<ElectiveWaitlistWorker>();
 
 builder.Services.AddScoped<BTech.Repositories.Interfaces.ITeachingFacultyRepository, BTech.Repositories.Implementations.TeachingFacultyRepository>();
 builder.Services.AddScoped<BTech.Services.Interfaces.ITeachingFacultyService, BTech.Services.Implementations.TeachingFacultyService>();

@@ -84,7 +84,7 @@ export default function PolicySettingsShell({
 
   const handleSave = async (event) => {
     event.preventDefault()
-    if (!collegeId || saving) return
+    if (!canEdit || !collegeId || saving) return
     const validationError = typeof validate === 'function' ? validate(values) : ''
     if (validationError) {
       setError(validationError)
@@ -112,12 +112,6 @@ export default function PolicySettingsShell({
   return (
     <DashboardLayout>
       <main className="configuration-workspace ns-workspace">
-        <nav className="ns-breadcrumbs" aria-label="Breadcrumb">
-          <Link to="/settings">Global Settings</Link>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">{title}</span>
-        </nav>
-
         <PageHeader
           title={title}
           subtitle={subtitle}
@@ -138,8 +132,6 @@ export default function PolicySettingsShell({
           <AsyncState status="empty" title="Select a working college" message={`Select a working college under Global Settings to manage ${entityName}.`} />
         ) : loading ? (
           <AsyncState status="loading" title={`Loading ${entityName}…`} />
-        ) : error && !savedValues ? (
-          <AsyncState status="error" message={error} onRetry={() => window.location.reload()} />
         ) : (
           <section className="ns-editor-card">
             <header className="ns-editor-title">
