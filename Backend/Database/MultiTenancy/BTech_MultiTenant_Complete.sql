@@ -25,7 +25,6 @@ CREATE TABLE IF NOT EXISTS `organizations` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted_at` DATETIME NULL,
-  `deleted_at` DATETIME NULL,
   PRIMARY KEY (`organization_id`),
   UNIQUE KEY `uq_master_org_code` (`organization_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

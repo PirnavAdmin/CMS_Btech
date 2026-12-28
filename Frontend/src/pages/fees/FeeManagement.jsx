@@ -4970,6 +4970,19 @@ export const ServerFeeCollectionModule = (() => {
 // ============================================================================
 // MODULE 4: FEE MANAGEMENT MODULE (STUDENT FEES, DETAILS, ASSIGNMENTS & ROUTER)
 // ============================================================================
+import AccountantWorkspace from '../staff-portal/AccountantWorkspace.jsx'
+
+function FinanceRegisters() {
+  const { access, status, collegeId } = useScreenAccess()
+  if (status === 'loading') return <p role="status">Checking access...</p>
+  if (status !== 'ready' || !access?.roleCodes?.includes('COLLEGE_ADMIN') ||
+      access.roleCodes.includes('STUDENT') || access.permissions?.fees?.view !== true ||
+      !collegeId || String(access.collegeId) !== String(collegeId)) {
+    return <p role="alert">College administrator finance access required.</p>
+  }
+  return <AccountantWorkspace adminView key={collegeId} screen="student-accounts" />
+}
+
 export const FeeManagementModule = (() => {
   const { useEffect, useId, useMemo, useRef, useState } = external0;
   const { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } =
@@ -6837,6 +6850,7 @@ export const FeeManagementModule = (() => {
     return (
       <DashboardLayout>
         <main className="fs-page fm-page">
+          {pathname !== '/fees/registers' && <Link className="erp-btn erp-btn--secondary" to="/fees/registers">Finance registers</Link>}
           <FeeRequestState loading={!workspaceReady} error={storageError}>
           <Routes>
             <Route path="types" element={<FeeTypesConfiguration feeManagementTabs={feeManagementTabs} />} />
@@ -7044,6 +7058,7 @@ export const FeeManagementModule = (() => {
   function FeeManagement() {
     return (
       <Routes>
+        <Route path="registers" element={<DashboardLayout><Link to="/fees/structures">Back to fees</Link><FinanceRegisters /></DashboardLayout>} />
         <Route path="legacy" element={<Navigate to="/fees/structures" replace />} />
         <Route path="*" element={<FeeWorkspace />} />
       </Routes>

@@ -189,7 +189,7 @@ function PayslipDetails({ row, onClose, collegeName, collegeLogo }) {
   </div>
 }
 
-export default function StaffPayroll({ employee }) {
+export default function StaffPayroll({ employee, personalOnly = false }) {
   const { collegeName, collegeLogo } = useStaffCollegeInfo()
   const [selectedYear, setSelectedYear] = useState(currentYear)
   const [selectedMonth, setSelectedMonth] = useState('all')
@@ -209,6 +209,7 @@ export default function StaffPayroll({ employee }) {
     setErrorsByYear(previous => ({ ...previous, [year]: '' }))
     try {
       const summary = await facultyPayrollApi.getMySummary({ year })
+      if (personalOnly && !Array.isArray(summary?.payslips)) throw new Error('Payroll summary unavailable')
       const records = Array.isArray(summary?.payslips) ? summary.payslips : []
       const unique = [...new Map(records.map(row => [String(row.payrollId ?? row.id), row])).values()]
         .sort((left, right) => String(right.payrollMonth || '').localeCompare(String(left.payrollMonth || '')))
@@ -251,7 +252,7 @@ export default function StaffPayroll({ employee }) {
     setDetailError('')
     setDetailLoading(true)
     try {
-      const detail = await facultyPayrollApi.getById(row.payrollId ?? row.id)
+      const detail = await (personalOnly ? facultyPayrollApi.getMyPayslip : facultyPayrollApi.getById)(row.payrollId ?? row.id)
       setSelectedPayslip(detail)
     } catch (error) {
       setDetailError(errorText(error))
@@ -295,7 +296,7 @@ export default function StaffPayroll({ employee }) {
       {loadingYears[selectedYear] && <div className="sp-payroll-state" role="status"><span className="sp-payroll-spinner" />Loading your payslips…</div>}
       {!loadingYears[selectedYear] && !errorsByYear[selectedYear] && !selectedRows.length && <div className="sp-payroll-state"><FileText size={22} /><strong>No payroll records available</strong><span>No salary records were returned for {selectedYear}. Ask your administrator to confirm the salary record is assigned to your staff account.</span></div>}
       {!loadingYears[selectedYear] && selectedRows.length > 0 && <div className="sp-payroll-table-wrap"><table className="sp-payroll-table"><thead><tr><th>Month and year</th><th>Gross salary</th><th>Total deductions</th><th>Net salary</th><th>Payment status</th><th>Payment date</th><th>Actions</th></tr></thead><tbody>
-        {pageRows.map(row => <tr key={row.payrollId ?? row.id}><td><strong>{formatMonth(row.payrollMonth)}</strong></td><td>{formatMoney(row.grossSalary)}</td><td>{formatMoney(row.deductions)}</td><td><strong>{formatMoney(row.netSalary)}</strong></td><td><span className="sp-payroll-status">{display(row.status)}</span></td><td>{formatDate(row.paidAt || row.scheduledPayday)}</td><td><div className="sp-payroll-row-actions"><button type="button" onClick={() => openDetails(row)} disabled={detailLoading} title="View payroll details">View Details</button><button type="button" onClick={() => download(row)} disabled={!row.releaseEligible} title={row.releaseEligible ? 'Download payslip PDF' : 'Payslip available after payment and release'} aria-label={`Download payslip PDF for ${formatMonth(row.payrollMonth)}`}><ArrowDownToLine size={14} /></button></div></td></tr>)}
+        {pageRows.map(row => <tr key={row.payrollId ?? row.id}><td><strong>{formatMonth(row.payrollMonth)}</strong></td><td>{formatMoney(row.grossSalary)}</td><td>{formatMoney(row.deductions)}</td><td><strong>{formatMoney(row.netSalary)}</strong></td><td><span className="sp-payroll-status">{display(row.status)}</span></td><td>{formatDate(row.paidAt || row.scheduledPayday)}</td><td><div className="sp-payroll-row-actions"><button type="button" onClick={() => openDetails(row)} disabled={detailLoading} title="View payroll details">{personalOnly ? 'View Payslip' : 'View Details'}</button><button type="button" onClick={() => download(row)} disabled={!row.releaseEligible} title={row.releaseEligible ? 'Download payslip PDF' : 'Payslip available after payment and release'} aria-label={`Download payslip PDF for ${formatMonth(row.payrollMonth)}`}><ArrowDownToLine size={14} /></button></div></td></tr>)}
       </tbody></table>{visibleRows.length === 0 ? <div className="sp-payroll-filter-empty">No payslips for {monthNames[Number(selectedMonth) - 1]} {selectedYear}.</div> : <Pagination currentPage={currentPage} totalPages={pageCount} pageSize={pageSize} onPageChange={setPage} recordCount={visibleRows.length} firstRecord={firstRecord} lastRecord={lastRecord} recordLabel="payslips" showStepButtons={false} />}</div>}
     </section>
 
