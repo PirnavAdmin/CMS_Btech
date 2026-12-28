@@ -16,6 +16,7 @@ namespace BTech.DTOs.DemoRequest
 
         [Required]
         [MaxLength(20)]
+        [RegularExpression(@"^(?!(\d)\1{9}$)[6-9]\d{9}$", ErrorMessage = "Enter a valid 10-digit Indian mobile number without all repeated digits.")]
         public string Mobile { get; set; } = string.Empty;
 
         [Required]

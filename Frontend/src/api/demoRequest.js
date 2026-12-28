@@ -29,7 +29,9 @@ export function validateDemo(v) {
   if (atIndex < 1 || !EMAIL_LOCAL_PART_PATTERN.test(email.slice(0, atIndex)) || !EMAIL_DOMAIN_PATTERN.test(email.slice(atIndex + 1))) {
     errors.email = 'Please enter a valid email address.'
   }
-  if (!/^[6-9]\d{9}$/.test(v.mobile.trim())) errors.mobile = 'Enter a 10-digit Indian mobile number starting with 6-9.'
+  const mobile = v.mobile.trim()
+  if (!/^[6-9]\d{9}$/.test(mobile)) errors.mobile = 'Enter a 10-digit Indian mobile number starting with 6-9.'
+  else if (/^(\d)\1{9}$/.test(mobile)) errors.mobile = 'Mobile number cannot have the same digit repeated 10 times.'
   const institution = v.institution.trim()
   if (!institution) errors.institution = 'Enter your organization or college name.'
   else if (!INSTITUTION_NAME_PATTERN.test(institution)) errors.institution = 'Please enter a valid organization or college name.'
