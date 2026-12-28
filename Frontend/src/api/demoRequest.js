@@ -14,11 +14,15 @@ export function normalizeDemo(values) {
 }
 export function validateDemo(v) {
   const errors = {}
-  const fullName = v.fullName.trim()
+  const fullName = v.fullName.trim().replace(/\s+/g, ' ')
   if (fullName && !/^\p{L}[\p{L}\p{M} ]*$/u.test(fullName)) {
     errors.fullName = 'Full Name must start with a letter and contain only letters and spaces.'
   } else if (fullName.length < 2) {
     errors.fullName = 'Enter your full name (at least 2 characters).'
+  } else if (fullName.length > 50) {
+    errors.fullName = 'Full Name must not exceed 50 characters.'
+  } else if (/\S{26,}/u.test(fullName) || /(.)\1{3,}/iu.test(fullName)) {
+    errors.fullName = 'Please enter a valid full name (avoid long unbroken or repeated characters).'
   }
   const email = v.email.trim()
   const atIndex = email.indexOf('@')

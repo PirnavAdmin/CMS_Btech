@@ -5,7 +5,8 @@ namespace BTech.DTOs.DemoRequest
     public class CreateDemoRequestDto
     {
         [Required]
-        [MaxLength(150)]
+        [StringLength(50, MinimumLength = 2, ErrorMessage = "Full Name must be between 2 and 50 characters.")]
+        [RegularExpression(@"^[\p{L}][\p{L}\p{M} ]*$", ErrorMessage = "Full Name must start with a letter and contain only letters and spaces.")]
         public string FullName { get; set; } = string.Empty;
 
         [Required]
