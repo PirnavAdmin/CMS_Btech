@@ -39,6 +39,7 @@ import {
 import ExaminationDashboard from './ExaminationDashboard.jsx'
 import { ExaminationCalendar, TimetableManagement } from './ExaminationScheduleScreens.jsx'
 import './examination-operations.css'
+import './hod-workspace.css'
 
 const MODULE_COPY = {
   'library-management': 'Library operations and circulation assigned to your account.',
