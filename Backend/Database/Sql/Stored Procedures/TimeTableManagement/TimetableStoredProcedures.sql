@@ -469,12 +469,14 @@ main: BEGIN
  DECLARE done INT DEFAULT 0;
  DECLARE v_subject BIGINT; DECLARE v_periods INT; DECLARE v_block INT; DECLARE v_name VARCHAR(255);
  DECLARE v_existing INT; DECLARE v_target INT; DECLARE v_done INT;
- DECLARE v_day VARCHAR(20); DECLARE v_slot BIGINT; DECLARE v_faculty BIGINT; DECLARE v_room BIGINT; DECLARE v_candidate_count INT DEFAULT 0;
+ DECLARE v_day VARCHAR(20); DECLARE v_slot BIGINT; DECLARE v_faculty BIGINT; DECLARE v_room BIGINT; DECLARE v_default_room BIGINT; DECLARE v_is_lab TINYINT DEFAULT 0; DECLARE v_is_ecs TINYINT DEFAULT 0; DECLARE v_candidate_count INT DEFAULT 0;
  DECLARE v_rooms INT; DECLARE v_scheduled INT DEFAULT 0; DECLARE v_added INT DEFAULT 0;
  DECLARE cur CURSOR FOR
    SELECT r.subject_id,r.periods_per_week,r.block_size,su.subject_name
    FROM timetable_subject_requirements r JOIN subjects su ON su.subject_id=r.subject_id
-   WHERE r.timetable_id=p_timetable_id AND r.status=1 ORDER BY r.subject_id;
+   WHERE r.timetable_id=p_timetable_id AND r.status=1
+   ORDER BY CASE WHEN UPPER(COALESCE(su.subject_type,'')) LIKE '%LAB%' OR UPPER(COALESCE(su.subject_type,'')) LIKE '%PRACTICAL%' THEN 0 ELSE 1 END,
+            r.block_size DESC,r.periods_per_week DESC,r.subject_id;
  DECLARE CONTINUE HANDLER FOR NOT FOUND SET done=1;
 
  IF NOT EXISTS (SELECT 1 FROM timetables t JOIN sections s ON s.section_id=t.section_id
@@ -493,7 +495,38 @@ main: BEGIN
  JOIN classrooms c ON c.classroom_id=j.classroom_id AND c.status=1
  JOIN sections s ON s.section_id=(SELECT section_id FROM timetables WHERE timetable_id=p_timetable_id)
  WHERE c.college_id=s.college_id;
+ INSERT IGNORE INTO tmp_tt_rooms(classroom_id)
+ SELECT c.classroom_id
+ FROM timetables t JOIN sections s ON s.section_id=t.section_id
+ JOIN classrooms c ON c.college_id=s.college_id AND c.status=1
+  AND LOWER(TRIM(c.classroom_name))=LOWER(TRIM(s.room))
+ WHERE t.timetable_id=p_timetable_id;
+ INSERT IGNORE INTO tmp_tt_rooms(classroom_id)
+ SELECT m.classroom_id FROM timetables t JOIN cms_tt_section_lab_rooms m ON m.section_id=t.section_id
+ WHERE t.timetable_id=p_timetable_id;
+ INSERT IGNORE INTO tmp_tt_rooms(classroom_id)
+ SELECT m.classroom_id FROM timetables t JOIN cms_tt_lab_sections m ON m.section_id=t.section_id
+ WHERE t.timetable_id=p_timetable_id;
+ INSERT IGNORE INTO tmp_tt_rooms(classroom_id)
+ SELECT m.classroom_id FROM timetable_subject_requirements r
+ JOIN cms_tt_lab_subject_rooms m ON m.subject_id=r.subject_id
+ WHERE r.timetable_id=p_timetable_id AND r.status=1;
  SELECT COUNT(*) INTO v_rooms FROM tmp_tt_rooms;
+
+ CREATE TEMPORARY TABLE IF NOT EXISTS tmp_tt_working_days(day_of_week VARCHAR(20) PRIMARY KEY);
+ TRUNCATE TABLE tmp_tt_working_days;
+ INSERT INTO tmp_tt_working_days
+ SELECT DISTINCT UPPER(TRIM(d.day_name))
+ FROM timetable_planning p
+ JOIN JSON_TABLE(p.planning,'$.calendar.workingDays[*]' COLUMNS(day_name VARCHAR(20) PATH '$')) d
+ WHERE p.timetable_id=p_timetable_id;
+ INSERT IGNORE INTO tmp_tt_working_days
+ SELECT day_of_week FROM academic_working_days w
+ JOIN timetables t ON t.academic_year_id=w.academic_year_id AND t.timetable_id=p_timetable_id
+ WHERE w.status=1;
+ IF NOT EXISTS (SELECT 1 FROM tmp_tt_working_days) THEN
+   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='No working days configured for this timetable or academic year.';
+ END IF;
 
  IF p_replace_generated=1 THEN
    UPDATE timetable_entries SET status=0,updated_by=p_actor_id,updated_at=CURRENT_TIMESTAMP
@@ -517,7 +550,21 @@ main: BEGIN
    ELSE
       SET v_target=v_periods;
    END IF;
+   IF v_block IS NULL OR v_block < 1 OR MOD(v_target,v_block) <> 0 THEN
+     INSERT INTO tmp_tt_unscheduled VALUES(v_subject,v_name,'INVALID_BLOCK_REQUIREMENT','The remaining weekly periods must be divisible by the configured consecutive block size.');
+     ITERATE req_loop;
+   END IF;
    SET v_done=0;
+   SELECT CASE WHEN UPPER(COALESCE(su.subject_type,'')) LIKE '%LAB%' OR UPPER(COALESCE(su.subject_type,'')) LIKE '%PRACTICAL%' THEN 1 ELSE 0 END,
+          CASE WHEN UPPER(CONCAT(COALESCE(su.subject_name,''),' ',COALESCE(su.subject_code,''))) LIKE '%ENGLISH COMMUNICATION%'
+                    OR UPPER(CONCAT(COALESCE(su.subject_name,''),' ',COALESCE(su.subject_code,''))) LIKE '%ECS%' THEN 1 ELSE 0 END
+     INTO v_is_lab,v_is_ecs FROM subjects su WHERE su.subject_id=v_subject;
+   SET v_default_room=NULL;
+   SELECT c.classroom_id INTO v_default_room
+   FROM timetables t JOIN sections s ON s.section_id=t.section_id
+   JOIN classrooms c ON c.college_id=s.college_id AND c.status=1
+    AND LOWER(TRIM(c.classroom_name))=LOWER(TRIM(s.room))
+   WHERE t.timetable_id=p_timetable_id LIMIT 1;
 
    slot_loop: WHILE v_done<v_target DO
      DROP TEMPORARY TABLE IF EXISTS tmp_tt_candidate;
@@ -528,8 +575,10 @@ main: BEGIN
      IF v_rooms>0 THEN
        INSERT INTO tmp_tt_candidate(day_of_week,slot_id,faculty_id,classroom_id)
        SELECT w.day_of_week,ts.timetable_slot_id,fsa.faculty_id,c.classroom_id
-       FROM academic_working_days w
+       FROM tmp_tt_working_days w
        JOIN timetable_slots ts ON ts.timetable_id=p_timetable_id AND ts.status=1
+       JOIN timetable_slots last_slot ON last_slot.timetable_id=p_timetable_id AND last_slot.status=1
+         AND last_slot.slot_number=ts.slot_number+GREATEST(v_block,1)-1
        JOIN timetables t ON t.timetable_id=p_timetable_id
        JOIN faculty_subject_allocations fsa
          ON fsa.subject_id=v_subject AND fsa.branch_id=t.branch_id AND fsa.semester_id=t.semester_id
@@ -539,11 +588,28 @@ main: BEGIN
         AND fsa.status=1 AND fsa.deleted_at IS NULL
        JOIN faculty f ON f.faculty_id=fsa.faculty_id AND f.status=1
        JOIN tmp_tt_rooms r ON 1=1 JOIN classrooms c ON c.classroom_id=r.classroom_id
-       WHERE w.academic_year_id=t.academic_year_id AND w.status=1
+        AND ((v_is_lab=1 AND (UPPER(COALESCE(c.room_type,'')) REGEXP 'LAB|WORKSHOP|DRAWING' OR (v_is_ecs=1 AND UPPER(COALESCE(c.room_type,'')) REGEXP 'SEMINAR[ _-]*HALL|SEMINAR'))) OR (v_is_lab=0 AND (v_default_room IS NULL OR c.classroom_id=v_default_room)))
+        AND (v_is_lab=0 OR (
+          EXISTS (SELECT 1 FROM cms_tt_section_lab_rooms m WHERE m.section_id=t.section_id AND m.subject_id=v_subject AND m.classroom_id=c.classroom_id)
+          OR (NOT EXISTS (SELECT 1 FROM cms_tt_section_lab_rooms m WHERE m.section_id=t.section_id AND m.subject_id=v_subject)
+              AND EXISTS (SELECT 1 FROM cms_tt_lab_subject_rooms m WHERE m.subject_id=v_subject AND m.classroom_id=c.classroom_id))
+          OR EXISTS (SELECT 1 FROM cms_tt_lab_sections ls WHERE ls.section_id=t.section_id AND ls.classroom_id=c.classroom_id)
+          OR (NOT EXISTS (SELECT 1 FROM cms_tt_section_lab_rooms m WHERE m.section_id=t.section_id AND m.subject_id=v_subject)
+              AND NOT EXISTS (SELECT 1 FROM cms_tt_lab_subject_rooms m WHERE m.subject_id=v_subject))
+        ))
+       WHERE cms_tt_working_day(t.timetable_id,w.day_of_week)=1
+         AND (GREATEST(v_block,1)=1 OR (SELECT COUNT(*) FROM timetable_slots z
+              WHERE z.timetable_id=p_timetable_id AND z.status=1
+                AND z.slot_number BETWEEN ts.slot_number AND last_slot.slot_number)=v_block
+              AND NOT EXISTS (SELECT 1 FROM timetable_slots z JOIN timetable_slots n
+                ON n.timetable_id=z.timetable_id AND n.status=1 AND n.slot_number=z.slot_number+1
+                WHERE z.timetable_id=p_timetable_id AND z.status=1
+                  AND z.slot_number BETWEEN ts.slot_number AND last_slot.slot_number-1
+                  AND z.end_time<>n.start_time))
          AND NOT EXISTS (
            SELECT 1 FROM timetable_entries e JOIN timetable_slots x ON x.timetable_slot_id=e.timetable_slot_id
            JOIN timetables ot ON ot.timetable_id=e.timetable_id
-           WHERE e.status=1 AND e.day_of_week=w.day_of_week AND x.start_time<ts.end_time AND x.end_time>ts.start_time
+           WHERE e.status=1 AND e.timetable_id<>p_timetable_id AND e.day_of_week=w.day_of_week AND x.start_time<ts.end_time AND x.end_time>ts.start_time
              AND (e.faculty_id=fsa.faculty_id OR e.section_id=t.section_id OR e.classroom_id=c.classroom_id)
              AND COALESCE(ot.effective_from,'1000-01-01')<=COALESCE(t.effective_to,'9999-12-31')
              AND COALESCE(ot.effective_to,'9999-12-31')>=COALESCE(t.effective_from,'1000-01-01')
@@ -553,8 +619,10 @@ main: BEGIN
      ELSE
        INSERT INTO tmp_tt_candidate(day_of_week,slot_id,faculty_id,classroom_id)
        SELECT w.day_of_week,ts.timetable_slot_id,fsa.faculty_id,NULL
-       FROM academic_working_days w
+       FROM tmp_tt_working_days w
        JOIN timetable_slots ts ON ts.timetable_id=p_timetable_id AND ts.status=1
+       JOIN timetable_slots last_slot ON last_slot.timetable_id=p_timetable_id AND last_slot.status=1
+         AND last_slot.slot_number=ts.slot_number+GREATEST(v_block,1)-1
        JOIN timetables t ON t.timetable_id=p_timetable_id
        JOIN faculty_subject_allocations fsa
          ON fsa.subject_id=v_subject AND fsa.branch_id=t.branch_id AND fsa.semester_id=t.semester_id
@@ -563,10 +631,19 @@ main: BEGIN
         AND (fsa.academic_year_id IS NULL OR fsa.academic_year_id=t.academic_year_id)
         AND fsa.status=1 AND fsa.deleted_at IS NULL
        JOIN faculty f ON f.faculty_id=fsa.faculty_id AND f.status=1
-       WHERE w.academic_year_id=t.academic_year_id AND w.status=1
+       WHERE cms_tt_working_day(t.timetable_id,w.day_of_week)=1
+         AND (GREATEST(v_block,1)=1 OR (SELECT COUNT(*) FROM timetable_slots z
+              WHERE z.timetable_id=p_timetable_id AND z.status=1
+                AND z.slot_number BETWEEN ts.slot_number AND last_slot.slot_number)=v_block
+              AND NOT EXISTS (SELECT 1 FROM timetable_slots z JOIN timetable_slots n
+                ON n.timetable_id=z.timetable_id AND n.status=1 AND n.slot_number=z.slot_number+1
+                WHERE z.timetable_id=p_timetable_id AND z.status=1
+                  AND z.slot_number BETWEEN ts.slot_number AND last_slot.slot_number-1
+                  AND z.end_time<>n.start_time))
          AND NOT EXISTS (
            SELECT 1 FROM timetable_entries e JOIN timetable_slots x ON x.timetable_slot_id=e.timetable_slot_id
-           WHERE e.status=1 AND e.day_of_week=w.day_of_week AND x.start_time<ts.end_time AND x.end_time>ts.start_time
+           JOIN timetables ot ON ot.timetable_id=e.timetable_id
+           WHERE e.status=1 AND e.timetable_id<>p_timetable_id AND e.day_of_week=w.day_of_week AND x.start_time<ts.end_time AND x.end_time>ts.start_time
              AND (e.faculty_id=fsa.faculty_id OR e.section_id=t.section_id)
          )
        ORDER BY FIELD(w.day_of_week,'MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'),ts.slot_number
@@ -576,7 +653,8 @@ main: BEGIN
      SELECT COUNT(*) INTO v_candidate_count FROM tmp_tt_candidate;
      IF v_candidate_count=0 THEN
        INSERT INTO tmp_tt_unscheduled VALUES(v_subject,v_name,'NO_AVAILABLE_SLOT','No free working-day/period/faculty/classroom combination was found.');
-       LEAVE req_loop;
+       SET v_done=v_target;
+       LEAVE slot_loop;
      END IF;
      SELECT day_of_week,slot_id,faculty_id,classroom_id INTO v_day,v_slot,v_faculty,v_room
      FROM tmp_tt_candidate LIMIT 1;
@@ -584,13 +662,15 @@ main: BEGIN
      INSERT INTO timetable_entries
      (timetable_id,timetable_slot_id,faculty_id,subject_id,section_id,day_of_week,classroom,classroom_id,
       entry_type,generated_source,schedule_group_key,status,created_by,updated_by)
-     SELECT p_timetable_id,v_slot,v_faculty,v_subject,t.section_id,v_day,
+     SELECT p_timetable_id,x.timetable_slot_id,v_faculty,v_subject,t.section_id,v_day,
             c.classroom_name,v_room,'LECTURE','GENERATED',
             LEFT(CONCAT('GEN-',p_timetable_id,'-',v_subject,'-',UUID()),64),1,p_actor_id,p_actor_id
-     FROM timetables t LEFT JOIN classrooms c ON c.classroom_id=v_room
+     FROM timetables t JOIN timetable_slots first_slot ON first_slot.timetable_slot_id=v_slot
+       JOIN timetable_slots x ON x.timetable_id=t.timetable_id AND x.status=1
+        AND x.slot_number BETWEEN first_slot.slot_number AND first_slot.slot_number+GREATEST(v_block,1)-1
+       LEFT JOIN classrooms c ON c.classroom_id=v_room
      WHERE t.timetable_id=p_timetable_id;
-
-     SET v_done=v_done+1; SET v_scheduled=v_scheduled+1; SET v_added=v_added+1;
+     SET v_done=v_done+GREATEST(v_block,1); SET v_scheduled=v_scheduled+GREATEST(v_block,1); SET v_added=v_added+GREATEST(v_block,1);
    END WHILE slot_loop;
  END LOOP;
  CLOSE cur;
@@ -605,6 +685,7 @@ main: BEGIN
  DROP TEMPORARY TABLE IF EXISTS tmp_tt_candidate;
  DROP TEMPORARY TABLE IF EXISTS tmp_tt_unscheduled;
  DROP TEMPORARY TABLE IF EXISTS tmp_tt_rooms;
+ DROP TEMPORARY TABLE IF EXISTS tmp_tt_working_days;
 END$$
 
 
