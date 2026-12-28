@@ -341,6 +341,7 @@ public sealed class FacultyPayrollController : ControllerBase
             var row=(await Read(null,"DETAIL",id)).First();
             if (action == "PAY")
             {
+                await ApplyAdvanceRecoveryAsync(c, college.Value, Convert.ToInt64(row.facultyId ?? row.FacultyId ?? 0));
                 await SendPayslipEmailAsync(row);
                 await PublishPayslipNotificationAsync(row, college.Value, CollegeDataScope.Actor(HttpContext));
             }
@@ -348,6 +349,16 @@ public sealed class FacultyPayrollController : ControllerBase
             return Ok(new{success=true,message="Payroll status updated successfully.",data=row});
         }
         catch(MySqlException ex){return Error(ex);}
+    }
+
+    private async Task ApplyAdvanceRecoveryAsync(MySqlConnection c, long collegeId, long facultyId)
+    {
+        if (facultyId <= 0) return;
+        await c.ExecuteAsync(
+            @"UPDATE payroll_salary_advances
+              SET balance_amount = GREATEST(0, balance_amount - LEAST(monthly_deduction, balance_amount))
+              WHERE college_id = @CollegeId AND faculty_id = @FacultyId AND status = 'Approved' AND balance_amount > 0",
+            new { CollegeId = collegeId, FacultyId = facultyId });
     }
 
     private async Task PublishPayslipNotificationAsync(dynamic row, long college, long? actor)
@@ -429,6 +440,7 @@ public sealed class FacultyPayrollController : ControllerBase
                 int rev = Convert.ToInt32(row.revisionNo);
                 await c.QuerySingleAsync("sp_payroll_transition", new { p_id = id, p_college = college, p_actor = actor, p_action = "PAY", p_reason = (string?)null, p_reference = $"{baseRef}-{id}", p_revision = rev }, commandType: CommandType.StoredProcedure);
                 var updated = (await Read(null, "DETAIL", id, requestedCollegeId: college)).First();
+                await ApplyAdvanceRecoveryAsync(c, college.Value, Convert.ToInt64(updated.facultyId ?? updated.FacultyId ?? 0));
                 await SendPayslipEmailAsync(updated);
                 await PublishPayslipNotificationAsync(updated, college.Value, actor);
                 confirmed++;
@@ -755,6 +767,23 @@ public sealed class FacultyPayrollController : ControllerBase
                   WHERE f.college_id = @CollegeId AND p.payroll_month = @Month",
                 new { CollegeId = college, Month = monthDate })).ToHashSet();
 
+            var monthKey = monthDate.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            var bonusByFaculty = (await c.QueryAsync(
+                @"SELECT faculty_id AS facultyId, COALESCE(SUM(amount), 0) AS totalBonus
+                  FROM payroll_bonuses
+                  WHERE college_id = @CollegeId AND payroll_month = @MonthKey AND status = 'Approved'
+                  GROUP BY faculty_id",
+                new { CollegeId = college, MonthKey = monthKey }))
+                .ToDictionary(b => Convert.ToInt64(b.facultyId), b => Convert.ToDecimal(b.totalBonus));
+
+            var advanceByFaculty = (await c.QueryAsync(
+                @"SELECT faculty_id AS facultyId, COALESCE(SUM(LEAST(monthly_deduction, balance_amount)), 0) AS totalEmi
+                  FROM payroll_salary_advances
+                  WHERE college_id = @CollegeId AND status = 'Approved' AND balance_amount > 0
+                  GROUP BY faculty_id",
+                new { CollegeId = college }))
+                .ToDictionary(a => Convert.ToInt64(a.facultyId), a => Convert.ToDecimal(a.totalEmi));
+
             var created = 0;
             var skipped = 0;
             foreach (var a in assignments)
@@ -762,8 +791,12 @@ public sealed class FacultyPayrollController : ControllerBase
                 long facultyId = Convert.ToInt64(a.faculty_id);
                 if (existingFacultyIds.Contains(facultyId)) { skipped++; continue; }
 
-                decimal gross = Convert.ToDecimal(a.gross_salary);
-                decimal deductions = Convert.ToDecimal(a.total_deductions);
+                decimal bonus = bonusByFaculty.GetValueOrDefault(facultyId);
+                decimal gross = Convert.ToDecimal(a.gross_salary) + bonus;
+                decimal baseDeductions = Convert.ToDecimal(a.total_deductions);
+                decimal rawEmi = advanceByFaculty.GetValueOrDefault(facultyId);
+                decimal advanceEmi = Math.Min(rawEmi, Math.Max(0m, gross - baseDeductions));
+                decimal deductions = baseDeductions + advanceEmi;
                 var payrollId = await c.QuerySingleAsync<long>(
                     "sp_payroll_save",
                     new { p_id = (long?)null, p_college = college, p_faculty = facultyId, p_month = monthDate, p_gross = gross, p_deductions = deductions, p_payday = payDate, p_revision = (int?)null, p_actor = actor },
@@ -784,12 +817,12 @@ public sealed class FacultyPayrollController : ControllerBase
                         Da = Convert.ToDecimal(a.da),
                         Conveyance = Convert.ToDecimal(a.conveyance_allowance),
                         Medical = Convert.ToDecimal(a.medical_allowance),
-                        OtherAllowance = Convert.ToDecimal(a.other_allowance),
+                        OtherAllowance = Convert.ToDecimal(a.other_allowance) + bonus,
                         Pf = Convert.ToDecimal(a.pf),
                         Pt = Convert.ToDecimal(a.professional_tax),
                         Tds = Convert.ToDecimal(a.tds),
                         Esi = Convert.ToDecimal(a.esi),
-                        OtherDed = Convert.ToDecimal(a.other_deductions)
+                        OtherDed = Convert.ToDecimal(a.other_deductions) + advanceEmi
                     });
                 created++;
             }
