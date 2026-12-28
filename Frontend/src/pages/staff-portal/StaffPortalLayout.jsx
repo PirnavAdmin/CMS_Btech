@@ -9,6 +9,7 @@ import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
 import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
+import FacultySignOutDialog from '../../components/portals/FacultySignOutDialog.jsx'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFolder, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
@@ -45,6 +46,7 @@ const accountantSidebarIcons = {
   'student-accounts': GraduationCap,
   expenses: Wallet,
   'funds-grants': Landmark,
+  reconciliation: Landmark,
   cashbook: Landmark,
   'tax-compliance': ShieldCheck,
   'financial-statements': ChartNoAxesCombined,
@@ -55,11 +57,11 @@ const accountantSidebarIcons = {
   'staff-claims': BriefcaseBusiness,
 }
 const accountantSidebarOrder = [
-  'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'cashbook',
+  'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'funds-grants', 'cashbook', 'reconciliation',
   'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
 ]
 const accountantStudentScreens = new Set([
-  'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
+  'dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
   'fee-structures', 'payment-plans', 'scholarships', 'refunds',
 ])
 const labNavigationIconModules = {
@@ -73,6 +75,20 @@ const labNavigationIconModules = {
   'practical-support': 'examinations',
   'laboratory-operations': 'workspace_administration',
   notices: 'workspace_administration',
+}
+
+const placementNavigationIconModules = {
+  'placement-dashboard': 'placement',
+  'placement-drives': 'faculty_attendance',
+  'placement-companies': 'campus',
+  'placement-applications': 'student_admissions',
+  'placement-interviews': 'timetable',
+  'placement-offers': 'workspace_student_fees',
+  'placement-reports': 'results',
+  'my-profile': 'faculty_directory',
+  'my-attendance': 'faculty_attendance',
+  leave: 'faculty_leaves',
+  'meetings-events': 'meetings_events',
 }
 const labSidebarImageIcons = {
   'equipment-inventory': labEquipmentInventoryIcon,
@@ -97,14 +113,15 @@ export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts', iconEmoji: '\u{1F4E3}', group: 'Resources' },
 ]
 
-export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false }) {
+export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false, accountantAssigned }) {
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
-  const placementCoordinatorWorkspace = navigation.some(item => item.key === 'profile' && item.path?.startsWith('/placement-coordinator/'))
+  const placementCoordinatorWorkspace = navigation.some(item => item.key.startsWith('placement-')) ||
+    roleLabelOverride.toLowerCase().includes('placement coordinator')
   const authStorage = getAuthStorage()
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || (placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName())
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
   const roleDisplayName = placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName()
-  const accountantWorkspace = /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
+  const accountantWorkspace = accountantAssigned ?? /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
   const location = useLocation()
   const navigate = useNavigate()
   const routeScreen = location.pathname.split('/').filter(Boolean)[1] || 'dashboard'
@@ -197,7 +214,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
-  const rawSidebarSections = flatNavigation
+  const rawSidebarSections = flatNavigation || accountantWorkspace
     ? [{ title: '', items: sidebarNavigation }]
     : sidebarNavigation.reduce((sections, item) => {
     const title = item.section || 'MY WORKSPACE'
@@ -260,7 +277,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </span>
           <div className="sidebar-brand__copy">
             <strong title={collegeName || 'Pirnav Engineering College'}>{collegeName || (accountantWorkspace ? 'Pirnav Engineering College' : '')}</strong>
-            <span className="sidebar-brand__subtitle">{labAssistantWorkspace ? 'Laboratory Operations' : 'Staff Portal'}</span>
+            <span className="sidebar-brand__subtitle">{placementCoordinatorWorkspace ? 'Placement Coordinator' : labAssistantWorkspace ? 'Laboratory Operations' : 'Staff Portal'}</span>
           </div>
           <button
             type="button"
@@ -415,9 +432,14 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                 </section>
               )
             }
-            if (flatNavigation) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
-              const Icon = item.icon
-              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? item.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{item.label}</span></NavLink>
+            if (flatNavigation || accountantWorkspace) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
+              const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
+              const navIcon = placementCoordinatorWorkspace
+                ? <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
+                : item.iconModule
+                  ? <NavigationIcon moduleId={item.iconModule} icon={item.iconName} />
+                  : <Icon aria-hidden="true" />
+              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? item.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}>{navIcon}<span>{item.label}</span></NavLink>
             })}</div>
             return (
             <section
@@ -679,35 +701,14 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
 
       {/* Logout Confirmation Dialog */}
       {logoutOpen && (
-        <dialog className="portal-dialog" open style={{ zIndex: 9999 }}>
-          <header>
-            <h2>Sign Out from Staff Portal?</h2>
-            <button
-              type="button"
-              onClick={() => setLogoutOpen(false)}
-              aria-label="Close dialog"
-            >
-              <FiX />
-            </button>
-          </header>
-          <p>Are you sure you want to log out of your session, {userName}?</p>
-          <div className="portal-actions">
-            <button type="button" onClick={() => setLogoutOpen(false)}>
-              Stay Signed In
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setLogoutOpen(false)
-                signOut()
-                navigate('/login', { replace: true })
-              }}
-            >
-              Confirm Sign Out
-            </button>
-          </div>
-        </dialog>
+        <FacultySignOutDialog
+          onClose={() => setLogoutOpen(false)}
+          onConfirm={() => {
+            setLogoutOpen(false)
+            signOut()
+            navigate('/login', { replace: true })
+          }}
+        />
       )}
     </div>
     </StaffFinanceModeContext.Provider>

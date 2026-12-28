@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://interact-baptist-dame-janet.trycloudflare.com';
+const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -258,9 +258,12 @@ export const API_ENDPOINTS = Object.freeze({
     selfCancel: endpoint('/api/v1/faculty-leave/self/cancel'),
   }),
   facultyPayroll: Object.freeze({
+    audit: endpoint('/api/v1/faculty-payroll/audit'),
+    myPayslip: id => endpoint('/api/v1/faculty-payroll/my-payslips/' + id),
     list: endpoint('/api/v1/faculty-payroll'),
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
+    salaryDetail: id => endpoint('/api/v1/faculty-payroll/' + id + '/salary'),
     payslips: endpoint('/api/v1/faculty-payroll/payslips'),
     mySummary: endpoint('/api/v1/faculty-payroll/my-summary'),
     process: id => endpoint('/api/v1/faculty-payroll/' + id + '/process'),
@@ -279,10 +282,13 @@ export const API_ENDPOINTS = Object.freeze({
     salaryAssignmentStatus: id => endpoint('/api/v1/faculty-payroll/salary-assignments/' + id + '/status'),
     revisions: endpoint('/api/v1/faculty-payroll/revisions'),
     approveRevision: id => endpoint('/api/v1/faculty-payroll/revisions/' + id + '/approve'),
+    rejectRevision: id => endpoint('/api/v1/faculty-payroll/revisions/' + id + '/reject'),
     bonuses: endpoint('/api/v1/faculty-payroll/bonuses'),
     approveBonus: id => endpoint('/api/v1/faculty-payroll/bonuses/' + id + '/approve'),
+    rejectBonus: id => endpoint('/api/v1/faculty-payroll/bonuses/' + id + '/reject'),
     advances: endpoint('/api/v1/faculty-payroll/advances'),
     approveAdvance: id => endpoint('/api/v1/faculty-payroll/advances/' + id + '/approve'),
+    rejectAdvance: id => endpoint('/api/v1/faculty-payroll/advances/' + id + '/reject'),
     summary: endpoint('/api/v1/faculty-payroll/summary'),
     export: endpoint('/api/v1/faculty-payroll/export'),
   }),
@@ -469,9 +475,9 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
   if (!retried && !bypassDedupe && typeof collegeRequest === 'function') ({ url, options } = collegeRequest(url, options))
   const method = String(options.method || 'GET').toUpperCase()
   const activeCollegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
-  // Personal profile endpoints are college-scoped by the signed-in account,
-  // not by the currently selected campus workspace.
-  const campusIndependentProfileRequest = /(?:^|\/)api\/v1\/profile(?:\/|$)/i.test(String(url).split(/[?#]/)[0])
+  // Personal profile and college-wide placement endpoints are college-scoped,
+  // not restricted by the currently selected campus workspace.
+  const campusIndependentProfileRequest = /(?:^|\/)api\/v1\/(?:profile|placements)(?:\/|$)/i.test(String(url).split(/[?#]/)[0])
   if (method === 'GET' && !bypassDedupe && !options.signal) {
     const activeCampusId = options.headers?.['X-Campus-Id'] ?? (activeCollegeId && getCampusModeActive(activeCollegeId) ? getCampusSelection(activeCollegeId) : '')
     const key = `${getAccessToken()}:${method}:${url}:${activeCollegeId ?? ''}:${activeCampusId ?? ''}`
@@ -552,6 +558,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     const payrollRequest = url.includes('/api/v1/faculty-payroll')
     const studentAccessRequest = url.includes('/api/v1/access-governance/student-access')
     const accountingRequest = url.includes('/api/v1/fee-accounting')
+    const managementQuotaRequest = url.includes('/api/v1/fee-collection/management-quota')
     const academicFeeFallback = accountingRequest ? {
       403: 'Your account does not have the required accounting permission for this college. Ask an administrator to grant accounting access.',
       404: 'The accounting record or endpoint was not found. Confirm the accounting API is deployed and restarted.',
@@ -570,6 +577,10 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] : studentAccessRequest ? {
       403: 'You do not have permission to view Student Access for this college.',
       404: 'Student Access endpoint was not found (404). Rebuild and restart the backend API service.',
+    }[response.status] : managementQuotaRequest ? {
+      403: 'You do not have permission to configure Management Quota for this college.',
+      404: 'Management Quota configuration endpoint or scope record was not found.',
+      409: 'Unable to save Management Quota configuration due to a schema or state conflict.',
     }[response.status] : undefined
     const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
@@ -1971,6 +1982,7 @@ async function allFinancialPages(load, params, idKey) {
   }
 }
 export const feeCollectionApi = {
+  studentLedger: async id => listData(await request(endpoint(`/api/v1/fee-students/${requiredId(id, 'Student ID')}/ledger`))),
   dashboard: async params => {
     const data = financialData(await request(withQuery(endpoint('/api/v1/fee-collection/dashboard'), params)), ['totalAssigned', 'totalConcession', 'totalPayable', 'totalCollected', 'totalPending', 'totalOverdue', 'totalFineAssessed', 'totalFineCollected', 'totalFinePending', 'studentsWithPending', 'studentsOverdue', 'paymentsCount', 'receiptsCount'], ['collectionTrend', 'byCategory', 'byPaymentMode'])
     for (const [key, amounts] of [['collectionTrend', ['amount', 'paymentCount']], ['byCategory', ['assigned', 'collected', 'pending']], ['byPaymentMode', ['amount', 'paymentCount']]]) {
@@ -1998,6 +2010,9 @@ export const feeCollectionApi = {
   allPending: params => allFinancialPages(feeCollectionApi.pending, params, 'studentFeeId'),
   allHistory: params => allFinancialPages(feeCollectionApi.history, params, 'paymentId'),
   allFines: params => allFinancialPages(feeCollectionApi.fines, params, 'fineId'),
+  managementQuota: async params => (await request(withQuery(endpoint('/api/v1/fee-collection/management-quota'), params)))?.data,
+  updateManagementQuotaConfig: async payload => (await request(endpoint('/api/v1/fee-collection/management-quota/config'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }))?.data,
+  updateMultiQuotaMatrix: async payload => (await request(endpoint('/api/v1/fee-collection/management-quota/matrix'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }))?.data,
 }
 export const feeConcessionApi = {
   list: async params => {
@@ -2013,6 +2028,51 @@ export const feeConcessionApi = {
     return data
   },
 }
+// Reuse the signed-in request pipeline and its college and session checks.
+// Adapt the shared fee client to the workspace's validated, paginated contract.
+export const accountingApi = {
+  workflows: async () => financialData({ data: await feeAccountingApi.getWorkflows() }, [], ['items','files','events']),
+  draft: async body => financialData({ data: await feeAccountingApi.createWorkflow(body) }, ['id','revision']),
+  change: async body => financialData({ data: await feeAccountingApi.updateWorkflow(body) }, ['id','revision']),
+  upload: async body => financialData({ data: await feeAccountingApi.uploadFile(body) }, ['id']),
+  file: async id => financialData({ data: await feeAccountingApi.getFile(id) }, ['workflowId']),
+  register: async (name, page = 1, pageSize = 25) =>
+    financialPage({ data: await feeAccountingApi.getRegister(name, { page, pageSize }) }, ['id', 'version', 'createdBy']),
+  options: async name => {
+    const rows = []
+    const seen = new Set()
+    for (let page = 1; ; page++) {
+      const result = await accountingApi.register(name, page, 100)
+      for (const row of result.items) {
+        if (seen.has(row.id)) throw new Error('Register changed. Refresh to load the latest options.')
+        seen.add(row.id)
+        rows.push(row)
+      }
+      if (page >= result.totalPages) return rows
+    }
+  },
+  submit: async (name, body) => {
+    const create = { periods: feeAccountingApi.createPeriod, accounts: feeAccountingApi.createAccount,
+      funds: feeAccountingApi.createFund, budgets: feeAccountingApi.createBudget, journals: feeAccountingApi.createJournal,
+      investments: feeAccountingApi.createInvestment, observations: feeAccountingApi.createObservation }
+    if (!Object.hasOwn(create, name)) throw new Error('Unknown accounting register.')
+    return financialData({ data: await create[name](body) }, ['id', 'version'])
+  },
+  decide: async (id, body) => financialData({ data: await feeAccountingApi.decideRecord(id, body) }, ['id', 'version']),
+  history: id => feeAccountingApi.getHistory(id),
+  lines: id => feeAccountingApi.getJournalLines(id),
+  report: async (name, periodId, page = 1, accountId) => {
+    const ledger = name === 'general-ledger'
+    const params = { periodId: requiredId(periodId, 'Period ID'), ...(ledger ? { page, pageSize: 25, accountId: accountId || undefined } : {}) }
+    const result = { data: await feeAccountingApi.getReport(name, params) }
+    if (ledger) return financialPage(result, ['journalId', 'accountId', 'debit', 'credit'])
+    const data = financialData(result, ['periodId'])
+    if (String(data.periodId) !== String(periodId) || typeof data.hasPostings !== 'boolean' || !Array.isArray(data.statement?.rows))
+      throw new Error('The accounting report is incomplete or for a different period.')
+    return data
+  },
+}
+
 export const feeFinanceApi = {
   allRequestAudit: params => allFinancialPages(feeFinanceApi.requestAudit, params, 'eventKey'),
   allDocumentReferences: params => allFinancialPages(feeFinanceApi.documentReferences, params, 'eventKey'),
@@ -2117,6 +2177,15 @@ export const feeFinanceApi = {
   },
 }
 export const feeRefundApi = {
+  limit: async id => {
+    const data = financialData(await request(endpoint(`/api/v1/fee-refunds/payments/${requiredId(id, 'Payment ID')}/request-limit`)),
+      ['paymentId','originalPaymentAmount','openRequestedAmount','remainingRequestAmount'])
+    const cents = n => Math.round(n * 100)
+    if (String(data.paymentId) !== String(id) || data.originalPaymentAmount <= 0 || data.openRequestedAmount < 0 ||
+        cents(data.remainingRequestAmount) !== Math.max(0, cents(data.originalPaymentAmount) - cents(data.openRequestedAmount)))
+      throw new Error('Inconsistent refund request limit. Refresh the payment.')
+    return data
+  },
   list: async params => financialPage(await request(withQuery(endpoint('/api/v1/fee-refunds'), params)), [
     'refundRequestId', 'collegeId', 'paymentId', 'studentId', 'originalPaymentAmount', 'requestedAmount', 'createdBy',
   ]),
@@ -2437,16 +2506,22 @@ export const facultyLeaveApi = {
   cancelSelf: async leaveRequestId => jsonRequest(API_ENDPOINTS.facultyLeave.selfCancel, 'PUT', { leaveRequestId: Number(leaveRequestId) }),
 }
 export const facultyPayrollApi = {
+  getMyPayslip: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.myPayslip(requiredId(id, 'Payroll ID')))),
+  audit: async params => financialPage(await request(withQuery(API_ENDPOINTS.facultyPayroll.audit, params)), ['eventId', 'actorId', 'revisionNo']),
+  employees: async () => listData(await request(endpoint('/api/v1/faculty-payroll/employees'))),
+  updateSalary: async (id, data) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/salary', 'PUT', data)),
+  process: async (id, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/process', 'POST', { revisionNo }),
   getAll: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.list, params), requestOptions)),
   getById: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')))),
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
+  updateSalary: async (id, data) => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaryDetail(requiredId(id, 'Payroll ID')), { collegeId: data.collegeId }), 'PUT', data)),
   getPayslips: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.payslips, params))),
   getMySummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.mySummary, params))),
   approve: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.process(requiredId(id, 'Payroll ID')), 'POST', { revisionNo })),
   confirmPayment: async (id, revisionNo, paymentReference) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPayment(requiredId(id, 'Payroll ID')), 'POST', { revisionNo, paymentReference })),
   confirmPaymentBulk: async (payrollIds, paymentReference) => jsonRequest(API_ENDPOINTS.facultyPayroll.confirmPaymentBulk, 'POST', { payrollIds, paymentReference }),
-  hold: async (id, reason) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', { reason }),
+  hold: async (id, reason, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.hold(requiredId(id, 'Payroll ID')), 'PUT', revisionNo ? { reason, revisionNo } : { reason }),
   releaseHold: async (id, revisionNo) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.releaseHold(requiredId(id, 'Payroll ID')), 'PUT', { revisionNo })),
   sendEmail: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.sendEmail(requiredId(id, 'Payroll ID')), 'POST', {}),
   sendEmailBulk: async payrollIds => jsonRequest(API_ENDPOINTS.facultyPayroll.sendEmailBulk, 'POST', { payrollIds }),
@@ -2463,14 +2538,17 @@ export const facultyPayrollApi = {
   getRevisions: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.revisions, params))),
   createRevision: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.revisions, 'POST', data)),
   approveRevision: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.approveRevision(requiredId(id, 'Revision ID')), 'PATCH', {}),
+  rejectRevision: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.rejectRevision(requiredId(id, 'Revision ID')), 'PATCH', {}),
   getBonuses: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.bonuses, params))),
   createBonus: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.bonuses, 'POST', data)),
   approveBonus: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.approveBonus(requiredId(id, 'Bonus ID')), 'PATCH', {}),
+  rejectBonus: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.rejectBonus(requiredId(id, 'Bonus ID')), 'PATCH', {}),
   getAdvances: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.advances, params))),
   createAdvance: async data => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.advances, 'POST', data)),
   approveAdvance: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.approveAdvance(requiredId(id, 'Advance ID')), 'PATCH', {}),
+  rejectAdvance: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.rejectAdvance(requiredId(id, 'Advance ID')), 'PATCH', {}),
   getSummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.summary, params))),
-  export: async params => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params)),
+  export: async (params, options) => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params), options),
 }
 
 export const facultyMasterApi = {

@@ -212,10 +212,22 @@ public sealed class TeachingFacultyService(ITeachingFacultyRepository repository
         }).ToArray();
         return Ok(new { success = true, data = id.HasValue ? (object)assignments[0] : assignments });
     }
+    private bool IsHodTeachingAction()
+    {
+        var path = HttpContext.Request.Path;
+        if (path.StartsWithSegments("/api/v1/student-attendance/me", out var action))
+            return action.Value?.Trim('/').ToLowerInvariant() is "identity" or "allocations" or "students";
+        if (!path.StartsWithSegments("/api/v1/teaching-faculty/me", out var rest)) return false;
+        return rest.Value?.Trim('/').Split('/')[0].ToLowerInvariant() is
+            "identity" or "allocations" or "students" or "timetable" or "materials" or "assignments"
+            or "meetings" or "events" or "exams" or "exam-schedules";
+    }
+
     private TeachingFacultyScope? GetScope()
     {
         if (HttpContext.Items[ModulePermissionMiddleware.ActiveRolesItem] is not HashSet<string> roles ||
-            !roles.Contains("FACULTY") || roles.Contains("NON_TEACHING") || roles.Contains("STUDENT") ||
+            (!roles.Contains("FACULTY") && !(roles.Contains("HOD") && IsHodTeachingAction())) ||
+            roles.Contains("NON_TEACHING") || roles.Contains("STUDENT") ||
             roles.Contains("SUPER_ADMIN") || roles.Contains("COLLEGE_ADMIN")) return null;
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var userId) || userId <= 0 ||
             HttpContext.Items[ModulePermissionMiddleware.CurrentCollegeItem] is not long collegeId || collegeId <= 0) return null;

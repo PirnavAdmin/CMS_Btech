@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FiAward, FiBriefcase, FiCalendar, FiCheckCircle, FiDownload, FiFileText, FiRefreshCw, FiTrendingUp } from 'react-icons/fi'
+import NavigationIcon from '../../config/NavigationIcon.jsx'
 import { useAcademic } from '../../context/AcademicContext'
 import * as api from '../../services/scopedModulesService'
 import { placementLpaHint, placementMoney } from '../../utils/placementWorkflow'
@@ -47,26 +48,29 @@ export default function PlacementCoordinatorPortal({ screen = 'dashboard', ident
 function usePlacementAnalytics() {
   const academic = useAcademic()
   const collegeId = academic?.selectedCollegeId
+  const campusId = academic?.selectedCampusId
   const academicYearId = academic?.selectedAcademicYearId
   const [report, setReport] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const latestRequest = useRef(0)
 
   const load = useCallback(async () => {
     if (!collegeId) return
+    const requestId = ++latestRequest.current
     setLoading(true)
     setError('')
     try {
       const response = await api.call('placements/reports', {
         query: { collegeId, academicYearId: academicYearId || undefined },
       })
-      setReport(response?.data || response || null)
+      if (requestId === latestRequest.current) setReport(response?.data || response || null)
     } catch (err) {
-      setError(err?.message || 'Unable to load placement analytics.')
+      if (requestId === latestRequest.current) setError(err?.message || 'Unable to load placement analytics.')
     } finally {
-      setLoading(false)
+      if (requestId === latestRequest.current) setLoading(false)
     }
-  }, [collegeId, academicYearId])
+  }, [collegeId, campusId, academicYearId])
 
   useEffect(() => {
     load()
@@ -105,15 +109,15 @@ function PlacementDashboardView({ identity }) {
           <h1>Placement Dashboard</h1>
           <p className="sl-sub">Welcome back, {identity?.name || 'Placement Coordinator'}. Monitor campus drives, partner companies, interviews, and offers.</p>
         </div>
-        <div className="sl-head-actions">
+        <div className="sl-head-actions sl-actions" aria-label="Placement dashboard actions">
           <button type="button" className="sl-primary" onClick={() => navigate('/staff-portal/placement-drives')}>
-            <FiBriefcase aria-hidden="true" /> Manage Drives
+            <NavigationIcon moduleId="faculty_attendance" /> Manage Drives
           </button>
           <button type="button" className="sp-btn" onClick={() => navigate('/staff-portal/placement-companies')}>
-            Companies
+            <NavigationIcon moduleId="campus" /> Companies
           </button>
           <button type="button" className="sp-btn" onClick={() => navigate('/staff-portal/placement-reports')}>
-            Reports
+            <NavigationIcon moduleId="results" /> Reports
           </button>
           <button type="button" className="sp-btn" onClick={reload} disabled={loading} title="Refresh placement overview">
             <FiRefreshCw aria-hidden="true" /> {loading ? 'Refreshing...' : 'Refresh'}

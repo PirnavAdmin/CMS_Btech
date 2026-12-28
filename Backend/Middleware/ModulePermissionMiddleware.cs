@@ -427,6 +427,16 @@ public sealed class ModulePermissionMiddleware
                 await Deny(context, StatusCodes.Status403Forbidden, "Cross-college access is not permitted.");
                 return false;
             }
+            // Shared finance reads require the live role grant and all college checks above.
+            if (granted == 1 && collegeId is > 0 && roleCodes.Contains("COLLEGE_ADMIN") &&
+                !roleCodes.Contains("STUDENT") && HttpMethods.IsGet(context.Request.Method) &&
+                module == "fees" && action == "view" &&
+                (context.Request.Path.StartsWithSegments("/api/v1/fee-accounting") ||
+                 context.Request.Path.StartsWithSegments("/api/v1/fee-finance")))
+            {
+                context.Items[StaffWorkspace.AuthorizedItem] =
+                    new StaffWorkspace.Authorization(module, action, collegeId.Value, userId);
+            }
             return true;
         }
         catch (MySqlException ex)
@@ -504,6 +514,21 @@ public sealed class ModulePermissionMiddleware
         var parts = p.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var index = parts.Length > 1 && parts[1] == "v1" ? 2 : 1;
         var resource = parts.Length > index ? parts[index] : "";
+        if (parts is ["api","v1","hod",var area,..])
+            return area switch
+            {
+                "dashboard" => "dashboard",
+                "faculty" or "workspace" or "faculty-requests" or "academic-reviews" or "academic-snapshot" => "faculty_directory",
+                "faculty-inbox" => "subjects",
+                "reports" or "admin-reports" => "departments",
+                "timetable" => "timetable",
+                "students" or "follow-ups" => "student_profiles",
+                "attendance" => "student_attendance",
+                "exam-coordination" => "examinations",
+                _ => null
+            };
+        if (resource == "elective-proposals") return "electives";
+        if (parts is ["api","v1","student-portal","elective-preferences",..]) return "subjects";
         var mapped = resource switch
         {
             "lab-assistant" => "lab_operations",
@@ -606,6 +631,8 @@ public sealed class ModulePermissionMiddleware
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
         var assignmentPath = p.Split('/');
+        if (HttpMethods.IsPut(method) && assignmentPath is ["","api","v1","student-portal","elective-preferences",_])
+            return "view"; // Student can only update their own ballot within the open window.
         if (HttpMethods.IsPost(method) && assignmentPath is ["", "api", "v1", "student-portal", "assignments", var assignmentId, "submission"] &&
             long.TryParse(assignmentId, out var id) && id > 0)
             return "view"; // Students submit their own work under the assignment view grant. The service checks roster ownership.

@@ -28,7 +28,7 @@ export function normalizeUserRole(role) {
   if (['super_admin', 'superadmin', 'super_administrator'].includes(normalizedRole)) return 'super_admin'
   if (['admin', 'administrator', 'college_admin', 'collegeadmin', 'college_administrator'].includes(normalizedRole)) return 'admin'
   if (librarianLabel(rawRole)) return 'staff'
-  if (normalizedRole === 'accountant_fee_collector') return 'staff'
+
   if (/^college_[1-9]\d*_/.test(normalizedRole)) return 'staff'
   if (['staff', 'non_teaching', 'non_teaching_staff', 'nonteaching', 'nonteaching_staff', 'nonteachingstaff', 'principal', 'hod', 'accountant', 'librarian', 'examination_head'].includes(normalizedRole)) return 'staff'
   return normalizedRole
@@ -44,6 +44,7 @@ export function decodeAccessClaims(token) {
 
 export function resolveRoleList(values) {
   const roles = new Set([values].flat(2).map(normalizeStoredRole).filter(Boolean))
+  if (roles.has('staff')) roles.delete('accountant_fee_collector')
   // Match live server authorization: platform access wins and a student
   // assignment caps ordinary module permissions.
   for (const role of ['super_admin', 'student', 'admin']) {

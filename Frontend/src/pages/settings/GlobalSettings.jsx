@@ -175,7 +175,7 @@ function CollegeSettings({ screenAccess }) {
         <small>Your working selection is saved in this browser. Changing it does not activate or deactivate an academic year.</small>
       </>}
     </section>
-    {!loading && !error && !accessLoading && !accessError && !canView('/college-institution-management') && !canView('/academic-year-management') && <AsyncState status="empty" title="No configuration access" message="Your current permissions allow working-context selection only." />}
+    {!loading && !error && !accessLoading && !accessError && !canView('/college-institution-management') && !canView('/academic-year-management') && !canView('/settings') && <AsyncState status="empty" title="No configuration access" message="Your current permissions allow working-context selection only." />}
     <div className="configuration-grid">
       {canView('/college-institution-management') && <section className="configuration-card" aria-labelledby="college-configuration-heading"><header><img src={collegeImage} alt="" /><h2 id="college-configuration-heading">College Profile</h2></header><p>View and edit college details, affiliation, contact information, branding and status.</p><footer><Link className="erp-btn erp-btn--primary" to="/college-profile">View college profile <ArrowRight aria-hidden="true" /></Link></footer></section>}
       {canView('/college-institution-management') && <section className="configuration-card"><header><img src={dashboardImage} alt="" /><h2>Campus Management</h2></header><p>View campus availability for your assigned college.</p><footer><Link className="erp-btn erp-btn--primary" to="/campus-management">Manage campuses <ArrowRight aria-hidden="true" /></Link></footer></section>}

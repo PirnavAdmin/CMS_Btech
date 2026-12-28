@@ -2694,6 +2694,17 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   gap: 6px;
 }
 
+#root .staff-portal-shell .staff-portal-workspace:has(.hod-page) > .app-breadcrumb {
+  padding-left: 12px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 600px) {
+  #root .staff-portal-shell .staff-portal-workspace:has(.hod-page) > .app-breadcrumb {
+    padding-left: 0;
+  }
+}
+
 #root .staff-portal-shell .staff-portal-workspace :is(.sp-page, .sa-page, .sl-root, .tk-root, .dr-root, .nt-root, .me-root, .sd-page, .la-page) {
   display: grid;
   align-content: start;
