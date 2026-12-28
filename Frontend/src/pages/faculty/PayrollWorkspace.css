@@ -8,9 +8,9 @@
 
 .payroll-navigation {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 2px;
-  padding: 5px 10px 0;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 10px 0;
   border-bottom: 1px solid var(--border);
   border-radius: 14px 14px 0 0;
   background: var(--surface-soft);
@@ -509,6 +509,8 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 20px 22px;
+  max-height: 70vh;
+  overflow-y: auto;
   display: grid;
   gap: 16px;
   color: #111827;
