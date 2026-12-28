@@ -9,6 +9,7 @@ import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon
 import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
 import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
+import FacultySignOutDialog from '../../components/portals/FacultySignOutDialog.jsx'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFolder, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
@@ -432,7 +433,12 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             }
             if (flatNavigation) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
               const Icon = item.icon
-              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? item.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}>{placementCoordinatorWorkspace ? <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} /> : <Icon aria-hidden="true" />}<span>{item.label}</span></NavLink>
+              const navIcon = placementCoordinatorWorkspace
+                ? <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
+                : item.iconModule
+                  ? <NavigationIcon moduleId={item.iconModule} icon={item.iconName} />
+                  : <Icon aria-hidden="true" />
+              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? item.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}>{navIcon}<span>{item.label}</span></NavLink>
             })}</div>
             return (
             <section
@@ -694,35 +700,14 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
 
       {/* Logout Confirmation Dialog */}
       {logoutOpen && (
-        <dialog className="portal-dialog" open style={{ zIndex: 9999 }}>
-          <header>
-            <h2>Sign Out from Staff Portal?</h2>
-            <button
-              type="button"
-              onClick={() => setLogoutOpen(false)}
-              aria-label="Close dialog"
-            >
-              <FiX />
-            </button>
-          </header>
-          <p>Are you sure you want to log out of your session, {userName}?</p>
-          <div className="portal-actions">
-            <button type="button" onClick={() => setLogoutOpen(false)}>
-              Stay Signed In
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setLogoutOpen(false)
-                signOut()
-                navigate('/login', { replace: true })
-              }}
-            >
-              Confirm Sign Out
-            </button>
-          </div>
-        </dialog>
+        <FacultySignOutDialog
+          onClose={() => setLogoutOpen(false)}
+          onConfirm={() => {
+            setLogoutOpen(false)
+            signOut()
+            navigate('/login', { replace: true })
+          }}
+        />
       )}
     </div>
     </StaffFinanceModeContext.Provider>

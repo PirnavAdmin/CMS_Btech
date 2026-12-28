@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
-  Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts'
-import {
   FiAward, FiBell, FiBriefcase, FiCalendar, FiClipboard, FiFileText, FiFolder, FiGrid, FiUsers, FiUser, FiDownload, FiPlus, FiTrendingUp,
 } from 'react-icons/fi'
 import { useAcademic } from '../../context/AcademicContext.jsx'
@@ -143,8 +140,8 @@ function PlacementDashboard() {
         <Panel title="Top recruiters"><p className="pc-panel-subtitle">Companies with the most placements</p><CompactList rows={recruiters} empty="Placement results will appear after selections are recorded." render={row => <><strong>{row.name}</strong><span>{row.placed} students placed</span></>} /></Panel>
         <Panel title="Needs attention"><p className="pc-panel-subtitle">Departments with placement rates below 75%</p><CompactList rows={needsAttention} empty="Department placement rates are on track." render={row => <><strong>{row.department}</strong><span>{row.placed} of {row.students} students placed · {row.rate}%</span></>} /></Panel>
       </> : <>
-        <Panel title="Department placement statistics" className="pc-panel--wide">{departments.length ? <div className="pc-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={departments} margin={{ top: 10, right: 10, left: -20, bottom: 5 }}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="department" tick={{ fontSize: 11 }} interval={0} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip /><Legend /><Bar dataKey="students" name="Registered" fill="#3478d4" radius={[5, 5, 0, 0]} /><Bar dataKey="placed" name="Placed" fill="#14866d" radius={[5, 5, 0, 0]} /></BarChart></ResponsiveContainer></div> : <EmptyCopy loading={state.loading} error={data.resourceErrors?.students} message="Student department statistics will appear when records are available." />}</Panel>
-        <Panel title="Placement status overview">{statusData.length ? <div className="pc-chart pc-chart--donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={statusData} dataKey="value" nameKey="name" innerRadius="54%" outerRadius="78%" paddingAngle={3}>{statusData.map(row => <Cell key={row.name} fill={row.color} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer></div> : <EmptyCopy loading={state.loading} message="Placement status will appear as records are loaded." />}</Panel>
+        <Panel title="Department placement statistics" className="pc-panel--wide">{departments.length ? <SimpleBarChart data={departments} labelKey="department" series={[{ key: 'students', name: 'Registered', color: '#3478d4' }, { key: 'placed', name: 'Placed', color: '#14866d' }]} /> : <EmptyCopy loading={state.loading} error={data.resourceErrors?.students} message="Student department statistics will appear when records are available." />}</Panel>
+        <Panel title="Placement status overview">{statusData.length ? <SimpleDonutChart data={statusData} /> : <EmptyCopy loading={state.loading} message="Placement status will appear as records are loaded." />}</Panel>
       </>}
     </section>
   </main>
@@ -201,8 +198,8 @@ function PlacementReports() {
   return <main className="pc-page"><PageHeading title="Reports & Analytics" description="Placement outcomes calculated from the current academic-year placement records." />
     <div className="pc-report-actions"><ExportMenu rows={reportRows} filename="placement-summary" title="Placement Summary" columns={[{ key: 'metric', label: 'Metric' }, { key: 'value', label: 'Value' }]} reportType="Excel" onDownload={exportToXlsx} includeCsv /></div>
     <section className="pc-metrics pc-metrics--reports">{reportRows.map(row => <Metric key={row.metric} label={row.metric} value={state.loading ? '…' : row.value} />)}</section>
-    <section className="pc-dashboard-grid"><Panel title="Department-wise placement percentage" className="pc-panel--wide">{departmentData.length ? <div className="pc-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={departmentData} margin={{ top: 8, right: 10, left: -20, bottom: 5 }}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="department" tick={{ fontSize: 11 }} interval={0} /><YAxis unit="%" tick={{ fontSize: 11 }} /><Tooltip /><Bar dataKey="percentage" name="Placed" fill="#3478d4" radius={[5, 5, 0, 0]} /></BarChart></ResponsiveContainer></div> : <EmptyCopy loading={state.loading} message="Department data is not available." />}</Panel>
-      <Panel title="Selection round statistics">{data.interviews?.length ? <div className="pc-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={[...new Set(data.interviews.map(row => row.roundName || row.roundType || 'Interview'))].map(round => ({ round, scheduled: data.interviews.filter(row => (row.roundName || row.roundType || 'Interview') === round).length, passed: data.interviews.filter(row => (row.roundName || row.roundType || 'Interview') === round && String(row.interviewResult || '').toUpperCase() === 'PASSED').length }))}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="round" tick={{ fontSize: 10 }} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip /><Legend /><Bar dataKey="scheduled" fill="#3478d4" /><Bar dataKey="passed" fill="#14866d" /></BarChart></ResponsiveContainer></div> : <EmptyCopy loading={state.loading} message="Interview rounds will appear when interview results are recorded." />}</Panel>
+    <section className="pc-dashboard-grid"><Panel title="Department-wise placement percentage" className="pc-panel--wide">{departmentData.length ? <SimpleBarChart data={departmentData} labelKey="department" unit="%" maxOverride={100} series={[{ key: 'percentage', name: 'Placed', color: '#3478d4' }]} /> : <EmptyCopy loading={state.loading} message="Department data is not available." />}</Panel>
+      <Panel title="Selection round statistics">{data.interviews?.length ? <SimpleBarChart data={[...new Set(data.interviews.map(row => row.roundName || row.roundType || 'Interview'))].map(round => ({ round, scheduled: data.interviews.filter(row => (row.roundName || row.roundType || 'Interview') === round).length, passed: data.interviews.filter(row => (row.roundName || row.roundType || 'Interview') === round && String(row.interviewResult || '').toUpperCase() === 'PASSED').length }))} labelKey="round" series={[{ key: 'scheduled', name: 'Scheduled', color: '#3478d4' }, { key: 'passed', name: 'Passed', color: '#14866d' }]} /> : <EmptyCopy loading={state.loading} message="Interview rounds will appear when interview results are recorded." />}</Panel>
     </section>
     <Panel title="Department report"><div className="pc-table-wrap"><table className="pc-table"><thead><tr><th>Department</th><th>Registered</th><th>Placed</th><th>Placement rate</th></tr></thead><tbody>{departmentData.map(row => <tr key={row.department}><td>{row.department}</td><td>{row.registered}</td><td>{row.placed}</td><td>{row.percentage}%</td></tr>)}</tbody></table></div></Panel>
   </main>
@@ -262,3 +259,74 @@ function reportExportRows(students, eligible, placed, rate, companies, drives) {
   { metric: 'Students placed', value: placed }, { metric: 'Placement rate', value: `${rate}%` },
   { metric: 'Companies visited', value: companies }, { metric: 'Active jobs', value: drives },
 ] }
+
+function SimpleBarChart({ data, labelKey, series, unit = '', maxOverride = 0 }) {
+  const maxVal = maxOverride || Math.max(1, ...data.flatMap(row => series.map(s => Number(row[s.key]) || 0)))
+  return (
+    <div className="pc-chart" style={{ display: 'grid', gap: 10, padding: '8px 0', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12 }}>
+        {series.map(s => (
+          <span key={s.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 3, background: s.color, display: 'inline-block' }} />
+            {s.name}
+          </span>
+        ))}
+      </div>
+      <div style={{ display: 'grid', gap: 8 }}>
+        {data.map((row, idx) => (
+          <div key={row[labelKey] || idx} style={{ display: 'grid', gap: 4 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
+              <span>{row[labelKey]}</span>
+              <span style={{ color: 'var(--text-muted)' }}>
+                {series.map(s => `${s.name}: ${row[s.key] ?? 0}${unit}`).join(' · ')}
+              </span>
+            </div>
+            <div style={{ display: 'grid', gap: 3 }}>
+              {series.map(s => {
+                const val = Number(row[s.key]) || 0
+                const pct = Math.min(100, Math.round((val / maxVal) * 100))
+                return (
+                  <div key={s.key} style={{ height: 8, borderRadius: 999, background: '#edf2f7', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: s.color, borderRadius: 999 }} />
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SimpleDonutChart({ data }) {
+  const total = Math.max(1, data.reduce((sum, item) => sum + (Number(item.value) || 0), 0))
+  let offset = 0
+  const segments = data.map(item => {
+    const start = (offset / total) * 100
+    offset += Number(item.value) || 0
+    const end = (offset / total) * 100
+    return `${item.color} ${start.toFixed(2)}% ${end.toFixed(2)}%`
+  })
+  return (
+    <div className="pc-chart pc-chart--donut" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 20, flexWrap: 'wrap' }}>
+      <div style={{
+        width: 148, height: 148, borderRadius: '50%',
+        background: `conic-gradient(${segments.join(', ')})`,
+        display: 'grid', placeItems: 'center',
+      }}>
+        <div style={{ width: 88, height: 88, borderRadius: '50%', background: 'var(--surface, #fff)', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 16 }}>
+          {total}
+        </div>
+      </div>
+      <div style={{ display: 'grid', gap: 6, fontSize: 12 }}>
+        {data.map(item => (
+          <span key={item.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 3, background: item.color, display: 'inline-block' }} />
+            <strong>{item.name}:</strong> {item.value}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}

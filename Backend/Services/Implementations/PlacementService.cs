@@ -392,7 +392,7 @@ public sealed class PlacementService : IPlacementService
         return Run(userId,collegeId,true,async(s,a)=>
         {
             var i=await s.Interview(id,a.CollegeId,true);var app=await s.Application(i.ApplicationId,a.CollegeId,true);OpenApplication(app);OpenDrive(await s.Drive(app.DriveId,a.CollegeId,true));
-            if(i.InterviewStatus is not ("SCHEDULED" or "COMPLETED") || r.CompletedAt<i.ScheduledAt)throw new PlacementApiException(409,"Interview state or completion date is invalid.");
+            if(i.InterviewStatus is not ("SCHEDULED" or "COMPLETED"))throw new PlacementApiException(409,"Only scheduled or completed interviews can record results.");
             if(i.InterviewStatus=="COMPLETED" && (await s.Interviews(i.ApplicationId)).Any(x=>x.RoundNumber>i.RoundNumber))throw new PlacementApiException(409,"A result cannot be changed after a later round exists.");
             await s.InterviewResult(id,r,a.UserId);await s.ApplicationStatus(i.ApplicationId,r.InterviewResult=="ON_HOLD"?"ON_HOLD":"IN_PROGRESS",a.UserId);return await s.Interview(id,a.CollegeId);
         },ct);
