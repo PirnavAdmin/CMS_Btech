@@ -517,6 +517,7 @@ public sealed class ModulePermissionMiddleware
         if (parts is ["api","v1","hod",var area,..])
             return area switch
             {
+                "my-departments" => "departments",
                 "dashboard" => "dashboard",
                 "faculty" or "workspace" or "faculty-requests" or "academic-reviews" or "academic-snapshot" => "faculty_directory",
                 "faculty-inbox" => "subjects",

@@ -177,6 +177,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
       : isModuleHub && !moduleOption
         ? <ModuleHub title={title} options={hubOptions} onOpen={setModuleOption} />
         : <section className="hod-card" role="status"><CardHead title="Live data connection needed" detail={`${title} is not connected to a live data source yet.`} /><p className="hod-help">Demo records are hidden here so they are not mistaken for college data.</p></section>}
+  </main>
 }
 
 const hodRows = value => Array.isArray(value) ? value : Array.isArray(value?.data) ? value.data : []
