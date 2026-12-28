@@ -480,9 +480,7 @@ public sealed class CollegeGlobalSettingsStore
             "SELECT next_number FROM college_number_series WHERE college_id = @collegeId AND series_id = @seriesId;",
             new { collegeId, seriesId = normalizedId }, cancellationToken: ct));
 
-        var nextNumber = Math.Max(request.StartNumber, currentNext ?? request.StartNumber);
-        if (currentNext.HasValue && request.StartNumber > currentNext.Value)
-            nextNumber = request.StartNumber;
+        var nextNumber = request.StartNumber;
 
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE college_number_series
@@ -810,6 +808,10 @@ public sealed class CollegeGlobalSettingsStore
         Require(!string.IsNullOrWhiteSpace(senderName) && senderName.Length <= 100, "Alert sender name is required (max 100 chars).");
         var supportEmail = (request.SupportContactEmail ?? string.Empty).Trim();
         Require(supportEmail.Length <= 150, "Support contact email must be 150 characters or fewer.");
+        if (!string.IsNullOrEmpty(supportEmail))
+        {
+            Require(System.Net.Mail.MailAddress.TryCreate(supportEmail, out var parsed) && parsed.Address == supportEmail && supportEmail.Contains('.'), "Enter a valid support contact email address.");
+        }
 
         await using var db = await OpenAsync(ct);
         await db.ExecuteAsync(new CommandDefinition("""

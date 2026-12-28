@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FiAward, FiBriefcase, FiCalendar, FiCheck, FiClock, FiDollarSign, FiFileText, FiInfo, FiLayers, FiPlus, FiSearch, FiUsers } from 'react-icons/fi'
+import { FiAward, FiBriefcase, FiCalendar, FiCheck, FiClock, FiDollarSign, FiDownload, FiEdit2, FiEye, FiFileText, FiInfo, FiLayers, FiPlus, FiSearch, FiTrash2, FiUpload, FiUsers } from 'react-icons/fi'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import ViewDialog from '../../components/ViewDialog'
 import FilterPanel from '../../components/FilterPanel'
@@ -9,6 +9,7 @@ import TablePagination from '../../components/TablePagination'
 import ScopedModuleNotice from '../../components/ScopedModuleNotice'
 import { ProjectSelect } from '../../components/SearchableSelect'
 import { useAcademic } from '../../context/AcademicContext'
+import { API_BASE_URL, authenticatedRequest, blobRequest } from '../../api/apiEndpoints'
 import { useScreenAccess } from '../../auth/ScreenAccess'
 import useScopedModule from '../../services/useScopedModule'
 import * as api from '../../services/scopedModulesService'
@@ -160,6 +161,7 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
     if (canEdit && (tab === 'companies' || (tab === 'drives' && !driveHasUsage) || (tab === 'applications' && !finalApplication(row)) || (tab === 'interviews' && row.interviewStatus === 'SCHEDULED'))) options.push(['edit', 'Edit'])
     if (tab === 'drives') {
       options.push(['rules', 'Eligibility rules'], ['applications', 'Student applications'])
+      if (canCreate) options.push(['papers', 'Company question papers'])
       if (canEdit) options.push(['evaluate', 'Verify eligibility'])
       if (canEdit && driveTransitions[status(row.driveStatus)]?.length) options.push(['status', 'Update status'])
       if (canDelete && status(row.driveStatus) === 'DRAFT' && !driveHasUsage) options.push(['delete', 'Delete draft'])
@@ -184,6 +186,7 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
     const type = singular[tab]
     if (action === 'edit') return openEdit(type, row)
     if (action === 'rules' || action === 'evaluate') return setDialog({ mode: action, row })
+    if (action === 'papers') return setDialog({ mode: 'papers', row })
     if (action === 'applications') {
       if (embedded) {
         navigate('/staff-portal/placement-applications')
@@ -361,8 +364,10 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
               : key === 'offerStatus' ? <span className={`placement-badge tone-${(() => { const code = status(row[key]); return ['ACCEPTED'].includes(code) ? 'success' : ['ISSUED'].includes(code) ? 'open' : ['DECLINED', 'EXPIRED', 'REVOKED'].includes(code) ? 'danger' : 'neutral' })()}`}>{label(row[key])}</span>
               : clean(row[key])
             }</td>)}
-            <td><div className="placement-row-actions"><button onClick={() => setDialog({ mode: 'view', type: singular[tab], row })}>View</button>
-              {rowActions.length > 0 && <select className="campus-action-select" aria-label={`Actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{rowActions.map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
+            <td><div className="placement-row-actions"><button type="button" onClick={() => setDialog({ mode: 'view', type: singular[tab], row })} aria-label={`View ${row.title || row.name || row.studentName || row.id}`} title="View"><FiEye aria-hidden="true" /></button>
+              {rowActions.some(([key]) => key === 'edit') && <button type="button" onClick={() => chooseAction('edit', row)} aria-label={`Edit ${row.title || row.name || row.studentName || row.id}`} title="Edit"><FiEdit2 aria-hidden="true" /></button>}
+              {rowActions.some(([key]) => key === 'delete') && <button type="button" className="is-danger" onClick={() => chooseAction('delete', row)} aria-label={`Delete ${row.title || row.name || row.studentName || row.id}`} title="Delete"><FiTrash2 aria-hidden="true" /></button>}
+              {rowActions.some(([key]) => !['edit', 'delete'].includes(key)) && <select className="campus-action-select" aria-label={`More actions for ${row.title || row.name || row.studentName || row.id}`} value="" onChange={event => chooseAction(event.target.value, row)}><option value="">More actions</option>{rowActions.filter(([key]) => !['edit', 'delete'].includes(key)).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>}
             </div></td>
           </tr>
           })}</tbody>
@@ -397,9 +402,82 @@ function PlacementContent({ academic, embedded = false, initialTab = 'drives' })
       {dialog?.mode === 'rules' && <EligibilityRules drive={dialog.row} data={data} academic={academic} scope={scope} run={run} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'evaluate' && <EligibilityReview drive={dialog.row} data={data} scope={scope} run={run} canEdit={canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
       {dialog?.mode === 'action' && <PlacementAction dialog={dialog} data={data} scope={scope} run={run} allowed={dialog.operation === 'delete' ? canDelete : canEdit} busy={state.saving} onClose={() => setDialog(null)} />}
+      {dialog?.mode === 'papers' && <DrivePapersDialog drive={dialog.row} canUpload={canCreate} onClose={() => setDialog(null)} />}
     </div>
   )
   return embedded ? content : <DashboardLayout>{content}</DashboardLayout>
+}
+
+function DrivePapersDialog({ drive, canUpload, onClose }) {
+  const driveId = drive.id ?? drive.driveId
+  const [papers, setPapers] = useState([])
+  const [title, setTitle] = useState('')
+  const [file, setFile] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const url = `${API_BASE_URL}/api/v1/placement-drive-papers/drives/${encodeURIComponent(driveId)}`
+  const describePaperError = reason => reason?.status === 404
+    ? API_BASE_URL && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(API_BASE_URL)
+      ? 'The configured hosted backend does not have the question-paper API yet. Deploy the latest backend to that service, then apply the placement-paper database migration.'
+      : 'The local question-paper API is missing. Restart the backend with the latest placement-paper changes, then apply the database migration.'
+    : reason?.status >= 500
+      ? 'Question-paper storage is not ready. Apply the placement-paper database migration and restart the backend.'
+      : reason?.message || 'Question papers could not be loaded.'
+  const load = async () => {
+    setLoading(true)
+    try {
+      const response = await authenticatedRequest(url)
+      const rows = response?.data ?? response
+      setPapers(Array.isArray(rows) ? rows : [])
+      setError('')
+    } catch (reason) { setError(describePaperError(reason)) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { load() }, [url])
+  const upload = async event => {
+    event.preventDefault()
+    if (!file || !title.trim()) return
+    const form = event.currentTarget
+    setBusy(true); setError(''); setNotice('')
+    const body = new FormData()
+    body.append('title', title.trim())
+    body.append('file', file)
+    try {
+      await authenticatedRequest(url, { method: 'POST', body })
+      setTitle(''); setFile(null); form.reset()
+      setNotice('Question paper uploaded for this drive.')
+      await load()
+    } catch (reason) { setError(describePaperError(reason)) }
+    finally { setBusy(false) }
+  }
+  const download = async paper => {
+    setError('')
+    try {
+      const result = await blobRequest(`${API_BASE_URL}/api/v1/placement-drive-papers/${encodeURIComponent(paper.paperId)}/download`)
+      const objectUrl = URL.createObjectURL(result.blob)
+      const link = document.createElement('a')
+      link.href = objectUrl; link.download = paper.fileName || paper.title || 'question-paper.pdf'
+      document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch (reason) { setError(describePaperError(reason)) }
+  }
+  return <ViewDialog title="Company question papers" subtitle={`${drive.title || drive.driveName || 'Placement drive'} · ${drive.company || ''}`} icon={FiFileText} onClose={onClose} hideFooter showExport={false} className="placement-dialog">
+    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {canUpload && <form className="placement-form" onSubmit={upload}>
+      <fieldset>
+        <label>Paper title<input required maxLength={200} value={title} onChange={event => setTitle(event.target.value)} placeholder="e.g. TCS aptitude practice paper" /></label>
+        <label>PDF file<input required type="file" accept="application/pdf,.pdf" onChange={event => setFile(event.target.files?.[0] || null)} /></label>
+      </fieldset>
+      <div className="placement-paper-actions">
+        <button className="placement-primary" type="submit" disabled={busy || !file || !title.trim()}><FiUpload />{busy ? 'Uploading…' : 'Upload PDF'}</button>
+      </div>
+    </form>}
+    <section aria-label="Uploaded company papers">
+      <h3>Uploaded papers</h3>
+      {loading ? <p>Loading papers…</p> : papers.length ? papers.map(paper => <article key={paper.paperId} className="placement-paper-row"><div><strong>{paper.title}</strong><small>{paper.fileName} · {Math.max(1, Math.round(Number(paper.fileSizeBytes || 0) / 1024))} KB</small></div><button type="button" onClick={() => download(paper)}><FiDownload /> Download</button></article>) : <p>No question papers uploaded for this drive yet.</p>}
+    </section>
+  </ViewDialog>
 }
 
 function formatBranchOptions(branches = [], courses = []) {

@@ -664,7 +664,7 @@ function AcademicYear() {
                             >
                               <FiEdit2 />
                             </button>
-                            {['UPCOMING','INACTIVE'].includes(x.status) && (
+                            {['UPCOMING','INACTIVE','ARCHIVED'].includes(x.status) && (
                               <button
                                 type="button"
                                 className="table-action-btn action-activate erp-action-btn erp-action-btn--danger"

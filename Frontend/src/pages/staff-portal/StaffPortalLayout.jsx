@@ -75,6 +75,20 @@ const labNavigationIconModules = {
   'laboratory-operations': 'workspace_administration',
   notices: 'workspace_administration',
 }
+
+const placementNavigationIconModules = {
+  'placement-dashboard': 'placement',
+  'placement-drives': 'faculty_attendance',
+  'placement-companies': 'campus',
+  'placement-applications': 'student_admissions',
+  'placement-interviews': 'timetable',
+  'placement-offers': 'workspace_student_fees',
+  'placement-reports': 'results',
+  'my-profile': 'faculty_directory',
+  'my-attendance': 'faculty_attendance',
+  leave: 'faculty_leaves',
+  'meetings-events': 'meetings_events',
+}
 const labSidebarImageIcons = {
   'equipment-inventory': labEquipmentInventoryIcon,
   'maintenance-requests': labMaintenanceRequestsIcon,
@@ -100,7 +114,8 @@ export const LAB_ASSISTANT_NAVIGATION = [
 
 export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false }) {
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
-  const placementCoordinatorWorkspace = navigation.some(item => item.key === 'profile' && item.path?.startsWith('/placement-coordinator/'))
+  const placementCoordinatorWorkspace = navigation.some(item => item.key.startsWith('placement-')) ||
+    roleLabelOverride.toLowerCase().includes('placement coordinator')
   const authStorage = getAuthStorage()
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || (placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName())
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
@@ -261,7 +276,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </span>
           <div className="sidebar-brand__copy">
             <strong title={collegeName || 'Pirnav Engineering College'}>{collegeName || (accountantWorkspace ? 'Pirnav Engineering College' : '')}</strong>
-            <span className="sidebar-brand__subtitle">{labAssistantWorkspace ? 'Laboratory Operations' : 'Staff Portal'}</span>
+            <span className="sidebar-brand__subtitle">{placementCoordinatorWorkspace ? 'Placement Coordinator' : labAssistantWorkspace ? 'Laboratory Operations' : 'Staff Portal'}</span>
           </div>
           <button
             type="button"
@@ -418,7 +433,12 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             }
             if (flatNavigation) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
               const Icon = item.icon
-              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? item.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}>{item.iconModule ? <NavigationIcon moduleId={item.iconModule} icon={item.iconName} /> : <Icon aria-hidden="true" />}<span>{item.label}</span></NavLink>
+              const navIcon = placementCoordinatorWorkspace
+                ? <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
+                : item.iconModule
+                  ? <NavigationIcon moduleId={item.iconModule} icon={item.iconName} />
+                  : <Icon aria-hidden="true" />
+              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? item.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}>{navIcon}<span>{item.label}</span></NavLink>
             })}</div>
             return (
             <section

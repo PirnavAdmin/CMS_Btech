@@ -133,7 +133,7 @@ function StaffPortalWorkspace({ screen }) {
   if (isPlacement) {
     const placementScreen = screen === 'profile' ? 'my-profile' : screen === 'attendance' ? 'my-attendance' : screen
     const currentNav = navigation.find(item => item.key === placementScreen) || navigation[0]
-    return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Training & Placement Coordinator" hideSidebarProfile flatNavigation>
+    return <StaffPortalLayout currentScreen={currentNav.key} title={currentNav.label} subtitle={currentNav.desc} navigation={navigation} roleLabelOverride="Training & Placement Coordinator" flatNavigation>
       {currentNav.key === 'dashboard' || currentNav.key.startsWith('placement-')
         ? <PlacementCoordinatorPortal screen={currentNav.key} identity={identity} />
         : currentNav.key === 'my-profile' ? <StaffProfile />

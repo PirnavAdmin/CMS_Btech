@@ -276,7 +276,7 @@ export const AcademicProvider = ({ children }) => {
 
   const canListCampuses = collegeAuthorization?.isSuperAdmin === true || collegeAuthorization?.isCollegeAdmin === true
   useEffect(() => {
-    if (!canListCampuses || !selectedCollegeId || !getAccessToken()) {
+    if (!selectedCollegeId || !getAccessToken()) {
       setCampusDirectory(null)
       setSelectedCampusId('')
       return undefined
@@ -292,12 +292,14 @@ export const AcademicProvider = ({ children }) => {
         setSelectedCampusId('')
         return null
       }
-      return campusApi.list({
-      collegeId: selectedCollegeId,
-      isSuperAdmin: collegeAuthorization?.isSuperAdmin === true,
-      pageSize: 100,
-      isActive: true,
-      })
+      return canListCampuses
+        ? campusApi.list({
+          collegeId: selectedCollegeId,
+          isSuperAdmin: collegeAuthorization?.isSuperAdmin === true,
+          pageSize: 100,
+          isActive: true,
+        })
+        : campusApi.workspaceOptions(selectedCollegeId)
     })
       .then(result => {
         if (!result) return
@@ -313,7 +315,7 @@ export const AcademicProvider = ({ children }) => {
         const matches = activeRows.some(c => String(c?.id ?? c?.campusId) === String(stored))
         const nextId = matches ? stored : String(activeRows[0]?.id ?? activeRows[0]?.campusId ?? '')
         setSelectedCampusId(nextId)
-        if (nextId && nextId !== stored) saveCampusSelection(selectedCollegeId, nextId)
+        if (nextId !== stored) saveCampusSelection(selectedCollegeId, nextId)
       })
       .catch(() => {
         if (active) {
