@@ -221,12 +221,16 @@ export const LAB_ASSISTANT_PORTAL_MODULES = [
   ['practical-support', 'Practical Support', 'Prepare practical sessions and update checklists.'],
   ['safety-inspection', 'Safety Inspection', 'Record inspection results and evidence.'],
 ].map(([id, name, description]) => ({ id, name, description, category: 'Lab Assistant Portal', permissionKey: 'lab_operations' }))
-  .concat(buildPortalList([{ id: 'faculty_attendance', category: 'Lab Assistant Portal', name: 'My Attendance',
-    description: 'View personal attendance, check in, and check out.' },
+  .concat(buildPortalList([
+    { id: 'inventory_management', category: 'Lab Assistant Portal — Store & Assets', name: 'Inventory (My Assets, Issued Supplies & Supply Requests)',
+      description: 'Covers Central Store assigned assets (acknowledge, return, report repair), issued lab consumables, and supply requests sent to Admin.' },
+    { id: 'faculty_attendance', category: 'Lab Assistant Portal', name: 'My Attendance',
+      description: 'View personal attendance, check in, and check out.' },
     { id: 'faculty_leaves', category: 'Lab Assistant Portal', name: 'Leave Management',
       description: 'View balances, apply for leave, and cancel pending requests.' },
     { id: 'notifications', category: 'Lab Assistant Portal', name: 'Announcements',
-      description: 'View official notices and circulars in the Staff Portal.' }]))
+      description: 'View official notices and circulars in the Staff Portal.' },
+  ]))
 
 export const modulePermissionKey = (module) => module.permissionKey || module.id
 
@@ -362,6 +366,7 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
 
   if (presetName === 'lab-assistant') {
     emptyAll.lab_operations = { view: true, create: true, edit: true, delete: false, export: false }
+    emptyAll.inventory_management = { view: true, create: true, edit: true, delete: false, export: true }
     emptyAll.faculty_attendance = { view: true, create: true, edit: true, delete: false, export: false }
     emptyAll.faculty_leaves = { view: true, create: true, edit: true, delete: false, export: false }
     return emptyAll
