@@ -660,6 +660,16 @@ export const campusApi = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(campus),
   }),
+  update: (id, campus) => request(endpoint(`/api/v1/campuses/${encodeURIComponent(id)}`), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(campus),
+  }),
+  updateStatus: (id, isActive) => request(endpoint(`/api/v1/campuses/${encodeURIComponent(id)}/status`), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ isActive: Boolean(isActive) }),
+  }),
   assignExistingData: campusId => request(endpoint(`/api/v1/campuses/${encodeURIComponent(campusId)}/assign-existing-data`), { method: 'POST' }),
 }
 
@@ -2746,6 +2756,18 @@ export const globalSettingsApi = {
     dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/notification-policy'), { collegeId }), 'PUT', payload)),
   sendTestEmail: async payload =>
     jsonRequest(endpoint('/api/college-settings/test-email'), 'POST', payload),
+  getRegulations: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/regulations'), { collegeId }), options)),
+  createRegulation: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/regulations'), { collegeId }), 'POST', payload)),
+  updateRegulation: async (regulationId, payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/regulations/${encodeURIComponent(regulationId)}`), { collegeId }), 'PUT', payload)),
+  deleteRegulation: async (regulationId, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint(`/api/v1/college-settings/global/regulations/${encodeURIComponent(regulationId)}`), { collegeId }), 'DELETE')),
+  getBranding: async (collegeId, options = {}) =>
+    dataResponse(await request(withQuery(endpoint('/api/v1/college-settings/global/branding'), { collegeId }), options)),
+  saveBranding: async (payload, collegeId) =>
+    dataResponse(await jsonRequest(withQuery(endpoint('/api/v1/college-settings/global/branding'), { collegeId }), 'PUT', payload)),
 };
 
 const feeAccountingBase = endpoint('/api/v1/fee-accounting')

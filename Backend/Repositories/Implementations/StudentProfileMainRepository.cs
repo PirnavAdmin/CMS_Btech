@@ -103,6 +103,26 @@ namespace BTech.Repositories
                     new[] { row.StudentId },
                     Array.Empty<long>());
                 var snapshot = previewSnapshots.FirstOrDefault();
+                await BTech.Settings.StudentRegulationHelper.EnsureStudentsRegulationColumnAsync(connection);
+                var dbRegulation = await connection.QueryFirstOrDefaultAsync<string?>(
+                    """
+                    SELECT COALESCE(NULLIF(TRIM(s.regulation_code), ''), NULLIF(TRIM(sa.Regulation), ''))
+                    FROM students s
+                    LEFT JOIN studentadmissions sa ON sa.AdmissionId = s.admission_id
+                    WHERE s.student_id = @studentId
+                    LIMIT 1;
+                    """,
+                    new { studentId = row.StudentId });
+                var formData = string.IsNullOrWhiteSpace(row.FrontendFormDataJson)
+                    ? (System.Text.Json.JsonElement?)null
+                    : System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(row.FrontendFormDataJson);
+                var formRegulation = ExtractAcademicRegulation(formData);
+                var resolvedRegulation = !string.IsNullOrWhiteSpace(dbRegulation)
+                    ? dbRegulation
+                    : !string.IsNullOrWhiteSpace(formRegulation)
+                        ? formRegulation
+                        : await BTech.Settings.StudentRegulationHelper.ResolveRegulationCodeAsync(
+                            connection, null, collegeId, null, null, row.AcademicYearId, null);
                 var resolvedRollNumber = StudentRollNumberResolver.ResolveRollNumber(
                     snapshot?.StudentCode ?? row.StudentCode,
                     row.FrontendFormDataJson ?? snapshot?.FormDataJson,
@@ -113,7 +133,7 @@ namespace BTech.Repositories
 
                 return new StudentProfilePreviewDto
                 {
-                    FormData = string.IsNullOrWhiteSpace(row.FrontendFormDataJson) ? null : System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(row.FrontendFormDataJson),
+                    FormData = formData,
                     Header = new StudentProfileHeaderDto
                     {
                         StudentId = row.StudentId,
@@ -149,7 +169,8 @@ namespace BTech.Repositories
                         SectionId = row.SectionId ?? snapshot?.SectionId,
                         Section = !string.IsNullOrWhiteSpace(row.Section) ? row.Section : snapshot?.SectionName,
                         RollNumber = resolvedRollNumber,
-                        RegistrationNumber = row.RegistrationNumber
+                        RegistrationNumber = row.RegistrationNumber,
+                        Regulation = resolvedRegulation
                     },
 
                     PersonalInformation = new StudentPersonalInformationDto
@@ -234,6 +255,28 @@ namespace BTech.Repositories
                     },
                     commandType: CommandType.StoredProcedure);
 
+                if (updated == 1)
+                {
+                    var editedRegulation = ExtractAcademicRegulation(request.Student);
+                    if (!string.IsNullOrWhiteSpace(editedRegulation))
+                    {
+                        await BTech.Settings.StudentRegulationHelper.EnsureStudentsRegulationColumnAsync(connection);
+                        var normalizedReg = await BTech.Settings.StudentRegulationHelper.ResolveRegulationCodeAsync(
+                            connection, null, collegeId, editedRegulation, null, null, null);
+                        await connection.ExecuteAsync(
+                            """
+                            UPDATE students s
+                            LEFT JOIN studentadmissions sa ON sa.AdmissionId = s.admission_id
+                            SET s.regulation_code = @reg,
+                                sa.Regulation = @reg
+                            WHERE s.student_id = @studentId
+                              AND s.college_id = @collegeId
+                              AND s.deleted_at IS NULL;
+                            """,
+                            new { reg = normalizedReg, studentId, collegeId });
+                    }
+                }
+
                 return updated == 1;
             }
             catch (Exception ex)
@@ -245,6 +288,17 @@ namespace BTech.Repositories
                     collegeId);
                 throw;
             }
+        }
+
+        private static string? ExtractAcademicRegulation(System.Text.Json.JsonElement? root)
+        {
+            if (root is not { ValueKind: System.Text.Json.JsonValueKind.Object } obj) return null;
+            if (!obj.TryGetProperty("academic", out var academic) || academic.ValueKind != System.Text.Json.JsonValueKind.Object)
+                return null;
+            if (!academic.TryGetProperty("regulation", out var reg) || reg.ValueKind != System.Text.Json.JsonValueKind.String)
+                return null;
+            var value = reg.GetString()?.Trim();
+            return string.IsNullOrWhiteSpace(value) ? null : value;
         }
 
         private static async Task EnrichListAcademicAndRollAsync(
@@ -260,6 +314,18 @@ namespace BTech.Repositories
                 Array.Empty<long>());
             var byStudentId = snapshots.ToDictionary(s => s.StudentId);
 
+            await BTech.Settings.StudentRegulationHelper.EnsureStudentsRegulationColumnAsync(connection);
+            var regulations = (await connection.QueryAsync<(long StudentId, string? Regulation)>(
+                """
+                SELECT s.student_id AS StudentId,
+                       COALESCE(NULLIF(TRIM(s.regulation_code), ''), NULLIF(TRIM(sa.Regulation), '')) AS Regulation
+                FROM students s
+                LEFT JOIN studentadmissions sa ON sa.AdmissionId = s.admission_id
+                WHERE s.student_id IN @studentIds;
+                """,
+                new { studentIds })).ToDictionary(x => x.StudentId, x => x.Regulation);
+
+            var regFallbackCache = new Dictionary<(long CollegeId, long? AcademicYearId), string?>();
             foreach (var row in rows)
             {
                 byStudentId.TryGetValue(row.StudentId, out var snapshot);
@@ -267,6 +333,21 @@ namespace BTech.Repositories
                 if (string.IsNullOrWhiteSpace(row.Section) && !string.IsNullOrWhiteSpace(snapshot?.SectionName))
                     row.Section = snapshot.SectionName;
                 row.Semester ??= snapshot?.SemesterNumber;
+                if (regulations.TryGetValue(row.StudentId, out var reg) && !string.IsNullOrWhiteSpace(reg))
+                {
+                    row.Regulation = reg;
+                }
+                else if (row.CollegeId > 0)
+                {
+                    var key = (row.CollegeId, row.AcademicYearId);
+                    if (!regFallbackCache.TryGetValue(key, out var fallbackReg))
+                    {
+                        fallbackReg = await BTech.Settings.StudentRegulationHelper.ResolveRegulationCodeAsync(
+                            connection, null, row.CollegeId, null, null, row.AcademicYearId, null);
+                        regFallbackCache[key] = fallbackReg;
+                    }
+                    row.Regulation = fallbackReg;
+                }
 
                 row.RollNumber = StudentRollNumberResolver.ResolveRollNumber(
                     snapshot?.StudentCode ?? row.StudentCode,

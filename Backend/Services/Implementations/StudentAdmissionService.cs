@@ -35,6 +35,17 @@ namespace BTech.Services.Implementations
             Validate(dto);
 
             await using var transaction = await _db.Database.BeginTransactionAsync();
+            if (dto.CollegeId is > 0)
+            {
+                dto.Regulation = await BTech.Settings.StudentRegulationHelper.ResolveRegulationCodeAsync(
+                    _db.Database.GetDbConnection(),
+                    _db.Database.CurrentTransaction?.GetDbTransaction(),
+                    dto.CollegeId.Value,
+                    dto.Regulation,
+                    dto.Batch,
+                    dto.AcademicYearId,
+                    dto.AdmissionDate);
+            }
             await _fees.PrepareAsync(dto, null);
             await ValidateSemesterScopeAsync(dto);
             var entity = BuildEntity(dto);
@@ -67,6 +78,17 @@ namespace BTech.Services.Implementations
             Validate(dto);
 
             await using var transaction = await _db.Database.BeginTransactionAsync();
+            if (dto.CollegeId is > 0)
+            {
+                dto.Regulation = await BTech.Settings.StudentRegulationHelper.ResolveRegulationCodeAsync(
+                    _db.Database.GetDbConnection(),
+                    _db.Database.CurrentTransaction?.GetDbTransaction(),
+                    dto.CollegeId.Value,
+                    dto.Regulation,
+                    dto.Batch,
+                    dto.AcademicYearId,
+                    dto.AdmissionDate);
+            }
             var previousStatus = await _fees.PrepareAsync(dto, admissionId);
             await ValidateSemesterScopeAsync(dto);
             var entity = BuildEntity(dto);
@@ -411,6 +433,17 @@ namespace BTech.Services.Implementations
                 PreviousHallTicket = Clean(dto.PreviousHallTicket),
                 UpdatedBy = userId
             });
+
+            if (!string.IsNullOrWhiteSpace(dto.Regulation))
+            {
+                var conn = _db.Database.GetDbConnection();
+                var tx = _db.Database.CurrentTransaction?.GetDbTransaction();
+                await BTech.Settings.StudentRegulationHelper.EnsureStudentsRegulationColumnAsync(conn, tx);
+                await conn.ExecuteAsync(
+                    "UPDATE studentadmissions SET Regulation = @reg WHERE AdmissionId = @admissionId; UPDATE students SET regulation_code = @reg WHERE admission_id = @admissionId AND deleted_at IS NULL;",
+                    new { reg = Clean(dto.Regulation), admissionId },
+                    tx);
+            }
         }
 
         private async Task ValidateSemesterScopeAsync(CreateStudentAdmissionDto dto)

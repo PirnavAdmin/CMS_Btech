@@ -129,16 +129,21 @@ function validateCampusValues(fields) {
   return errors
 }
 
-function AddCampusDialog({ collegeId, isSuperAdmin, onClose, onSaved }) {
+function CampusFormDialog({ collegeId, isSuperAdmin, initialCampus = null, onClose, onSaved }) {
+  const isEdit = Boolean(initialCampus)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
-  const [values, setValues] = useState(() => Object.fromEntries(campusFields.map(([key]) => [key, ''])))
+  const [values, setValues] = useState(() => Object.fromEntries(campusFields.map(([key]) => [
+    key,
+    initialCampus ? String(initialCampus[key] ?? (key === 'name' ? initialCampus.campusName : key === 'code' ? initialCampus.campusCode : '') ?? '') : '',
+  ])))
+  const [isMainCampus, setIsMainCampus] = useState(() => Boolean(initialCampus?.isMainCampus))
   const [pinStatus, setPinStatus] = useState('')
 
   useEffect(() => {
     const pin = String(values.postalCode || '')
-    if (!/^\d{6}$/.test(pin)) return undefined
+    if (!/^\d{6}$/.test(pin) || (isEdit && pin === String(initialCampus?.postalCode || ''))) return undefined
     let active = true
     const timer = window.setTimeout(async () => {
       setPinStatus('Looking up PIN code…')
@@ -157,12 +162,11 @@ function AddCampusDialog({ collegeId, isSuperAdmin, onClose, onSaved }) {
       }
     }, 350)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [values.postalCode])
+  }, [values.postalCode, isEdit, initialCampus?.postalCode])
 
   async function save(event) {
     event.preventDefault()
     if (busy) return
-    const data = new FormData(event.currentTarget)
     const fields = Object.fromEntries(campusFields.map(([key]) => [key, String(values[key] || '').trim() || null]))
     const nextErrors = validateCampusValues(fields)
     setFieldErrors(nextErrors)
@@ -173,16 +177,21 @@ function AddCampusDialog({ collegeId, isSuperAdmin, onClose, onSaved }) {
     setBusy(true)
     setError('')
     try {
-      await campusApi.create({ ...fields, ...(isSuperAdmin ? { collegeId: Number(collegeId) } : {}), isMainCampus: data.has('isMainCampus') })
+      const payload = { ...fields, ...(isSuperAdmin ? { collegeId: Number(collegeId) } : {}), isMainCampus }
+      if (isEdit) {
+        await campusApi.update(initialCampus.campusId ?? initialCampus.id, payload)
+      } else {
+        await campusApi.create(payload)
+      }
       onSaved()
     } catch (reason) {
-      setError(reason.status === 403 ? 'Your account does not have permission to add a campus.' : reason.message)
+      setError(reason.status === 403 ? `Your account does not have permission to ${isEdit ? 'edit' : 'add'} a campus.` : reason.message)
     } finally {
       setBusy(false)
     }
   }
-  return <ViewDialog title="Add Campus" onClose={onClose} showExport={false} busy={busy}
-    footerContent={<><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" form="campus-create-form" className="erp-btn erp-btn--primary" disabled={busy}>{busy ? 'Saving…' : 'Save Campus'}</button></>}>
+  return <ViewDialog title={isEdit ? 'Edit Campus' : 'Add Campus'} onClose={onClose} showExport={false} busy={busy}
+    footerContent={<><button type="button" className="erp-btn erp-btn--secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" form="campus-create-form" className="erp-btn erp-btn--primary" disabled={busy}>{busy ? 'Saving…' : isEdit ? 'Save Changes' : 'Save Campus'}</button></>}>
     <form id="campus-create-form" className="college-campus-form" onSubmit={save} noValidate>
       {error && <p role="alert">{error}</p>}
       {campusFields.map(([key, label, maxLength, type = 'text']) => <label key={key}>
@@ -213,7 +222,7 @@ function AddCampusDialog({ collegeId, isSuperAdmin, onClose, onSaved }) {
         {fieldErrors[key] && <small className="college-campus-field-error" role="alert">{fieldErrors[key]}</small>}
         {key === 'postalCode' && pinStatus && <small className="college-campus-pin-status" role="status">{pinStatus}</small>}
       </label>)}
-      <label className="college-campus-main"><input name="isMainCampus" type="checkbox" /> Main campus</label>
+      <label className="college-campus-main"><input name="isMainCampus" type="checkbox" checked={isMainCampus} onChange={e => setIsMainCampus(e.target.checked)} /> Main campus</label>
     </form>
   </ViewDialog>
 }
@@ -226,6 +235,8 @@ export function CampusManagement() {
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
   const [addingFor, setAddingFor] = useState('')
+  const [editingCampus, setEditingCampus] = useState(null)
+  const [togglingId, setTogglingId] = useState('')
   const [assigning, setAssigning] = useState('')
   const [assignmentCandidate, setAssignmentCandidate] = useState(null)
   const [assignmentNotice, setAssignmentNotice] = useState(null)
@@ -247,7 +258,23 @@ export function CampusManagement() {
     return () => { active = false }
   }, [collegeId, isSuperAdmin, page, requestKey, context.loading, context.error])
   const canAdd = Boolean(collegeId && !context.loading && !context.error && canAction('/college-institution-management', 'edit'))
-  const columns = ['Campus Name', 'Code', 'Type', 'Location', 'Contact', 'Status']
+  const columns = canAdd
+    ? ['Campus Name', 'Code', 'Type', 'Location', 'Contact', 'Status', 'Actions']
+    : ['Campus Name', 'Code', 'Type', 'Location', 'Contact', 'Status']
+  const toggleCampusStatus = async row => {
+    const campusId = row.campusId ?? row.id
+    const currentActive = row.isActive == null ? String(row.status || '').toLowerCase() === 'active' : Boolean(row.isActive)
+    setTogglingId(String(campusId))
+    try {
+      await campusApi.updateStatus(campusId, !currentActive)
+      setRevision(value => value + 1)
+      context.refreshCampuses?.()
+    } catch (error) {
+      setAssignmentNotice({ type: 'error', title: 'Status update failed', message: error.message || 'Could not update campus status.' })
+    } finally {
+      setTogglingId('')
+    }
+  }
   const assignExisting = async row => {
     const campusId = row.campusId ?? row.id
     setAssignmentCandidate(null)
@@ -289,6 +316,19 @@ export function CampusManagement() {
                 <td>{[row.city, row.state].filter(Boolean).join(', ') || row.address || '—'}</td>
                 <td>{row.email || row.phoneNumber || '—'}</td>
                 <td>{row.isActive == null ? row.status ?? '—' : row.isActive ? 'Active' : 'Inactive'}</td>
+                {canAdd && <td>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setEditingCampus(row)}>Edit</button>
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn--secondary"
+                      disabled={togglingId === String(row.campusId ?? row.id)}
+                      onClick={() => toggleCampusStatus(row)}
+                    >
+                      {togglingId === String(row.campusId ?? row.id) ? 'Updating…' : (row.isActive == null ? String(row.status || '').toLowerCase() === 'active' : Boolean(row.isActive)) ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </div>
+                </td>}
               </tr>)}
             </tbody>
           </table>
@@ -311,9 +351,10 @@ export function CampusManagement() {
         <button type="button" className="erp-btn erp-btn--secondary" disabled={!current?.hasNext} onClick={() => setPage(page + 1)}>Next</button>
       </div>}
     </section>
-    {canAdd && addingFor === collegeId && <AddCampusDialog collegeId={collegeId} isSuperAdmin={isSuperAdmin}
-      onClose={() => setAddingFor('')} onSaved={() => {
+    {canAdd && (addingFor === collegeId || editingCampus) && <CampusFormDialog collegeId={collegeId} isSuperAdmin={isSuperAdmin} initialCampus={editingCampus}
+      onClose={() => { setAddingFor(''); setEditingCampus(null) }} onSaved={() => {
         setAddingFor('')
+        setEditingCampus(null)
         setPage(1)
         setRevision(value => value + 1)
         context.refreshCampuses?.()

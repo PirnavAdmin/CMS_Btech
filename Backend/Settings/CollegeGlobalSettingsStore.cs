@@ -157,6 +157,104 @@ public sealed class NotificationPolicyUpdateRequest
     public string SupportContactEmail { get; set; } = string.Empty;
 }
 
+public sealed class RegulationRecord
+{
+    public long RegulationId { get; set; }
+    public long CollegeId { get; set; }
+    public string RegulationCode { get; set; } = string.Empty;
+    public string RegulationName { get; set; } = string.Empty;
+    public int EffectiveFromYear { get; set; }
+    public int? EffectiveToYear { get; set; }
+    public int TotalCredits { get; set; } = 160;
+    public int DurationYears { get; set; } = 4;
+    public int TotalSemesters { get; set; } = 8;
+    public int MinAttendancePercent { get; set; } = 75;
+    public int CondonationMinPercent { get; set; } = 65;
+    public int InternalPassPercent { get; set; } = 35;
+    public int ExternalPassPercent { get; set; } = 35;
+    public int OverallPassPercent { get; set; } = 40;
+    public string GradingScale { get; set; } = "10-Point CGPA";
+    public int MinCreditsForPromotionPercent { get; set; } = 50;
+    public int MaxBacklogsForPromotion { get; set; } = 4;
+    public int MaxSupplementaryAttempts { get; set; } = 6;
+    public bool AllowGraceMarks { get; set; } = true;
+    public int MaxGraceMarks { get; set; } = 5;
+    public bool IsDefault { get; set; }
+    public string Status { get; set; } = "Active";
+    public string Description { get; set; } = string.Empty;
+    public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public sealed class RegulationSaveRequest
+{
+    public string RegulationCode { get; set; } = string.Empty;
+    public string RegulationName { get; set; } = string.Empty;
+    public int EffectiveFromYear { get; set; }
+    public int? EffectiveToYear { get; set; }
+    public int TotalCredits { get; set; } = 160;
+    public int DurationYears { get; set; } = 4;
+    public int TotalSemesters { get; set; } = 8;
+    public int MinAttendancePercent { get; set; } = 75;
+    public int CondonationMinPercent { get; set; } = 65;
+    public int InternalPassPercent { get; set; } = 35;
+    public int ExternalPassPercent { get; set; } = 35;
+    public int OverallPassPercent { get; set; } = 40;
+    public string GradingScale { get; set; } = "10-Point CGPA";
+    public int MinCreditsForPromotionPercent { get; set; } = 50;
+    public int MaxBacklogsForPromotion { get; set; } = 4;
+    public int MaxSupplementaryAttempts { get; set; } = 6;
+    public bool AllowGraceMarks { get; set; } = true;
+    public int MaxGraceMarks { get; set; } = 5;
+    public bool IsDefault { get; set; }
+    public string Status { get; set; } = "Active";
+    public string? Description { get; set; }
+}
+
+public sealed class BrandingRecord
+{
+    public long CollegeId { get; set; }
+    public string LogoDataUrl { get; set; } = string.Empty;
+    public int LogoSize { get; set; } = 38;
+    public string FirstLineText { get; set; } = string.Empty;
+    public string FirstLineColor { get; set; } = "#111827";
+    public int FirstLineSize { get; set; } = 14;
+    public string FirstLineWeight { get; set; } = "700";
+    public string FirstLineAlign { get; set; } = "left";
+    public string SecondLineText { get; set; } = "College Administration";
+    public string SecondLineColor { get; set; } = "#4b5563";
+    public int SecondLineSize { get; set; } = 11;
+    public string SecondLineWeight { get; set; } = "500";
+    public string SecondLineAlign { get; set; } = "left";
+    public string TaglineText { get; set; } = string.Empty;
+    public string TaglineColor { get; set; } = "#6b7280";
+    public int TaglineSize { get; set; } = 10;
+    public string TaglineWeight { get; set; } = "600";
+    public string TaglineAlign { get; set; } = "left";
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public sealed class BrandingUpdateRequest
+{
+    public string? LogoDataUrl { get; set; }
+    public int LogoSize { get; set; } = 38;
+    public string? FirstLineText { get; set; }
+    public string? FirstLineColor { get; set; }
+    public int FirstLineSize { get; set; } = 14;
+    public string? FirstLineWeight { get; set; }
+    public string? FirstLineAlign { get; set; }
+    public string? SecondLineText { get; set; }
+    public string? SecondLineColor { get; set; }
+    public int SecondLineSize { get; set; } = 11;
+    public string? SecondLineWeight { get; set; }
+    public string? SecondLineAlign { get; set; }
+    public string? TaglineText { get; set; }
+    public string? TaglineColor { get; set; }
+    public int TaglineSize { get; set; } = 10;
+    public string? TaglineWeight { get; set; }
+    public string? TaglineAlign { get; set; }
+}
+
 /// <summary>
 /// College-scoped MySQL persistence for Global Settings: ID/Number Series and
 /// institutional Attendance, Examination, and Fee policies.
@@ -296,6 +394,60 @@ public sealed class CollegeGlobalSettingsStore
                     preferred_channel VARCHAR(40) NOT NULL DEFAULT 'Email & SMS',
                     alert_sender_name VARCHAR(100) NOT NULL DEFAULT 'Academic Office',
                     support_contact_email VARCHAR(150) NOT NULL DEFAULT '',
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    updated_by BIGINT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+                CREATE TABLE IF NOT EXISTS college_regulations (
+                    regulation_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    college_id BIGINT NOT NULL,
+                    regulation_code VARCHAR(20) NOT NULL,
+                    regulation_name VARCHAR(150) NOT NULL,
+                    effective_from_year INT NOT NULL,
+                    effective_to_year INT NULL,
+                    total_credits INT NOT NULL DEFAULT 160,
+                    duration_years INT NOT NULL DEFAULT 4,
+                    total_semesters INT NOT NULL DEFAULT 8,
+                    min_attendance_percent INT NOT NULL DEFAULT 75,
+                    condonation_min_percent INT NOT NULL DEFAULT 65,
+                    internal_pass_percent INT NOT NULL DEFAULT 35,
+                    external_pass_percent INT NOT NULL DEFAULT 35,
+                    overall_pass_percent INT NOT NULL DEFAULT 40,
+                    grading_scale VARCHAR(40) NOT NULL DEFAULT '10-Point CGPA',
+                    min_credits_for_promotion_percent INT NOT NULL DEFAULT 50,
+                    max_backlogs_for_promotion INT NOT NULL DEFAULT 4,
+                    max_supplementary_attempts INT NOT NULL DEFAULT 6,
+                    allow_grace_marks TINYINT(1) NOT NULL DEFAULT 1,
+                    max_grace_marks INT NOT NULL DEFAULT 5,
+                    is_default TINYINT(1) NOT NULL DEFAULT 0,
+                    status VARCHAR(20) NOT NULL DEFAULT 'Active',
+                    description VARCHAR(500) NOT NULL DEFAULT '',
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    created_by BIGINT NULL,
+                    updated_by BIGINT NULL,
+                    UNIQUE KEY uq_college_regulation_code (college_id, regulation_code)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+                CREATE TABLE IF NOT EXISTS college_branding (
+                    college_id BIGINT NOT NULL PRIMARY KEY,
+                    logo_data_url MEDIUMTEXT NULL,
+                    logo_size INT NOT NULL DEFAULT 38,
+                    first_line_text VARCHAR(150) NOT NULL DEFAULT '',
+                    first_line_color VARCHAR(16) NOT NULL DEFAULT '#111827',
+                    first_line_size INT NOT NULL DEFAULT 14,
+                    first_line_weight VARCHAR(8) NOT NULL DEFAULT '700',
+                    first_line_align VARCHAR(12) NOT NULL DEFAULT 'left',
+                    second_line_text VARCHAR(100) NOT NULL DEFAULT 'College Administration',
+                    second_line_color VARCHAR(16) NOT NULL DEFAULT '#4b5563',
+                    second_line_size INT NOT NULL DEFAULT 11,
+                    second_line_weight VARCHAR(8) NOT NULL DEFAULT '500',
+                    second_line_align VARCHAR(12) NOT NULL DEFAULT 'left',
+                    tagline_text VARCHAR(100) NOT NULL DEFAULT '',
+                    tagline_color VARCHAR(16) NOT NULL DEFAULT '#6b7280',
+                    tagline_size INT NOT NULL DEFAULT 10,
+                    tagline_weight VARCHAR(8) NOT NULL DEFAULT '600',
+                    tagline_align VARCHAR(12) NOT NULL DEFAULT 'left',
                     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     updated_by BIGINT NULL
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -843,5 +995,310 @@ public sealed class CollegeGlobalSettingsStore
         }, cancellationToken: ct));
 
         return await GetNotificationPolicyAsync(collegeId, ct);
+    }
+
+    private const string RegulationColumns = """
+        regulation_id AS RegulationId,
+        college_id AS CollegeId,
+        regulation_code AS RegulationCode,
+        regulation_name AS RegulationName,
+        effective_from_year AS EffectiveFromYear,
+        effective_to_year AS EffectiveToYear,
+        total_credits AS TotalCredits,
+        duration_years AS DurationYears,
+        total_semesters AS TotalSemesters,
+        min_attendance_percent AS MinAttendancePercent,
+        condonation_min_percent AS CondonationMinPercent,
+        internal_pass_percent AS InternalPassPercent,
+        external_pass_percent AS ExternalPassPercent,
+        overall_pass_percent AS OverallPassPercent,
+        grading_scale AS GradingScale,
+        min_credits_for_promotion_percent AS MinCreditsForPromotionPercent,
+        max_backlogs_for_promotion AS MaxBacklogsForPromotion,
+        max_supplementary_attempts AS MaxSupplementaryAttempts,
+        allow_grace_marks AS AllowGraceMarks,
+        max_grace_marks AS MaxGraceMarks,
+        is_default AS IsDefault,
+        status AS Status,
+        description AS Description,
+        created_at AS CreatedAt,
+        updated_at AS UpdatedAt
+        """;
+
+    private static async Task SeedRegulationsForCollegeAsync(MySqlConnection db, long collegeId, CancellationToken ct)
+    {
+        var count = await db.ExecuteScalarAsync<long>(new CommandDefinition(
+            "SELECT COUNT(*) FROM college_regulations WHERE college_id = @collegeId;",
+            new { collegeId }, cancellationToken: ct));
+        if (count > 0) return;
+
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT IGNORE INTO college_regulations
+            (college_id, regulation_code, regulation_name, effective_from_year, effective_to_year, total_credits, duration_years, total_semesters,
+             min_attendance_percent, condonation_min_percent, internal_pass_percent, external_pass_percent, overall_pass_percent, grading_scale,
+             min_credits_for_promotion_percent, max_backlogs_for_promotion, max_supplementary_attempts, allow_grace_marks, max_grace_marks,
+             is_default, status, description)
+            VALUES
+            (@collegeId, 'R22', 'B.Tech R22 Academic Regulations', 2022, NULL, 160, 4, 8, 75, 65, 35, 35, 40, '10-Point CGPA', 50, 4, 6, 1, 5, 1, 'Active',
+             'Standard 4-year B.Tech regulation (160 credits, 75% attendance eligibility, 65% condonation floor, 50% credit promotion norm).'),
+            (@collegeId, 'R20', 'B.Tech R20 Academic Regulations', 2020, 2021, 160, 4, 8, 75, 65, 35, 35, 40, '10-Point CGPA', 50, 4, 6, 1, 5, 0, 'Active',
+             'Legacy B.Tech R20 regulation for 2020 and 2021 admitted batches.');
+            """, new { collegeId }, cancellationToken: ct));
+    }
+
+    public async Task<List<RegulationRecord>> ListRegulationsAsync(long collegeId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        await SeedRegulationsForCollegeAsync(db, collegeId, ct);
+        var rows = await db.QueryAsync<RegulationRecord>(new CommandDefinition($"""
+            SELECT {RegulationColumns}
+            FROM college_regulations
+            WHERE college_id = @collegeId
+            ORDER BY is_default DESC, effective_from_year DESC, regulation_code ASC;
+            """, new { collegeId }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<RegulationRecord> SaveRegulationAsync(long collegeId, long? regulationId, long actorId, RegulationSaveRequest request, CancellationToken ct)
+    {
+        var code = (request.RegulationCode ?? string.Empty).Trim().ToUpperInvariant();
+        Require(Regex.IsMatch(code, @"^[A-Z0-9][A-Z0-9_-]{1,19}$"), "Regulation code must be 2–20 uppercase letters, numbers, hyphens, or underscores (e.g. R22).");
+        var name = (request.RegulationName ?? string.Empty).Trim();
+        Require(!string.IsNullOrWhiteSpace(name) && name.Length <= 150, "Regulation name is required (max 150 chars).");
+        Require(request.EffectiveFromYear is >= 1990 and <= 2100, "Effective From Year must be between 1990 and 2100.");
+        Require(!request.EffectiveToYear.HasValue || (request.EffectiveToYear.Value >= request.EffectiveFromYear && request.EffectiveToYear.Value <= 2100),
+            "Effective To Year must be on or after Effective From Year.");
+        Require(request.TotalCredits is >= 1 and <= 300, "Total Credits must be between 1 and 300.");
+        Require(request.DurationYears is >= 1 and <= 8, "Duration (Years) must be between 1 and 8.");
+        Require(request.TotalSemesters is >= 1 and <= 16, "Total Semesters must be between 1 and 16.");
+        Require(request.MinAttendancePercent is >= 0 and <= 100, "Minimum Attendance (%) must be between 0 and 100.");
+        Require(request.CondonationMinPercent is >= 0 and <= 100, "Condonation Minimum Attendance (%) must be between 0 and 100.");
+        Require(request.CondonationMinPercent < request.MinAttendancePercent,
+            $"Condonation Minimum Attendance ({request.CondonationMinPercent}%) must be below Minimum Attendance ({request.MinAttendancePercent}%).");
+        Require(request.InternalPassPercent is >= 0 and <= 100 && request.ExternalPassPercent is >= 0 and <= 100 && request.OverallPassPercent is >= 0 and <= 100,
+            "Internal, External, and Overall pass percentages must be between 0 and 100.");
+        var scale = (request.GradingScale ?? string.Empty).Trim();
+        Require(scale is "10-Point CGPA" or "Percentage" or "4-Point GPA", "Choose a valid grading scale.");
+        Require(request.MinCreditsForPromotionPercent is >= 0 and <= 100, "Minimum Credits for Promotion (%) must be between 0 and 100.");
+        Require(request.MaxBacklogsForPromotion is >= 0 and <= 40, "Max Backlogs for Promotion must be between 0 and 40.");
+        Require(request.MaxSupplementaryAttempts is >= 0 and <= 20, "Max Supplementary Attempts must be between 0 and 20.");
+        Require(request.MaxGraceMarks is >= 0 and <= 25, "Max Grace Marks must be between 0 and 25.");
+        var status = string.Equals(request.Status, "Inactive", StringComparison.OrdinalIgnoreCase) ? "Inactive" : "Active";
+        Require(!(request.IsDefault && status == "Inactive"), "An Inactive regulation cannot be set as the default regulation.");
+        var description = (request.Description ?? string.Empty).Trim();
+        Require(description.Length <= 500, "Description must be 500 characters or fewer.");
+        var graceMarks = request.AllowGraceMarks ? request.MaxGraceMarks : 0;
+
+        await using var db = await OpenAsync(ct);
+        await SeedRegulationsForCollegeAsync(db, collegeId, ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+
+        var duplicate = await db.ExecuteScalarAsync<long?>(new CommandDefinition(
+            "SELECT regulation_id FROM college_regulations WHERE college_id = @collegeId AND regulation_code = @code AND (@regulationId IS NULL OR regulation_id <> @regulationId) LIMIT 1;",
+            new { collegeId, code, regulationId }, tx, cancellationToken: ct));
+        Require(duplicate is null, $"Regulation code '{code}' already exists for this college.", "DUPLICATE_REGULATION_CODE", 409);
+
+        if (request.IsDefault)
+        {
+            await db.ExecuteAsync(new CommandDefinition(
+                "UPDATE college_regulations SET is_default = 0 WHERE college_id = @collegeId;",
+                new { collegeId }, tx, cancellationToken: ct));
+        }
+
+        long savedId;
+        if (regulationId.HasValue)
+        {
+            var affected = await db.ExecuteAsync(new CommandDefinition("""
+                UPDATE college_regulations
+                SET regulation_code = @code,
+                    regulation_name = @name,
+                    effective_from_year = @fromYear,
+                    effective_to_year = @toYear,
+                    total_credits = @totalCredits,
+                    duration_years = @durationYears,
+                    total_semesters = @totalSemesters,
+                    min_attendance_percent = @minAtt,
+                    condonation_min_percent = @condMin,
+                    internal_pass_percent = @intPass,
+                    external_pass_percent = @extPass,
+                    overall_pass_percent = @ovrPass,
+                    grading_scale = @scale,
+                    min_credits_for_promotion_percent = @minCredits,
+                    max_backlogs_for_promotion = @maxBacklogs,
+                    max_supplementary_attempts = @maxSupp,
+                    allow_grace_marks = @allowGrace,
+                    max_grace_marks = @graceMarks,
+                    is_default = @isDefault,
+                    status = @status,
+                    description = @description,
+                    updated_by = @actorId,
+                    updated_at = UTC_TIMESTAMP()
+                WHERE college_id = @collegeId AND regulation_id = @regulationId;
+                """, new
+            {
+                collegeId, regulationId = regulationId.Value, code, name,
+                fromYear = request.EffectiveFromYear, toYear = request.EffectiveToYear,
+                totalCredits = request.TotalCredits, durationYears = request.DurationYears, totalSemesters = request.TotalSemesters,
+                minAtt = request.MinAttendancePercent, condMin = request.CondonationMinPercent,
+                intPass = request.InternalPassPercent, extPass = request.ExternalPassPercent, ovrPass = request.OverallPassPercent,
+                scale, minCredits = request.MinCreditsForPromotionPercent, maxBacklogs = request.MaxBacklogsForPromotion,
+                maxSupp = request.MaxSupplementaryAttempts, allowGrace = request.AllowGraceMarks ? 1 : 0, graceMarks,
+                isDefault = request.IsDefault ? 1 : 0, status, description, actorId
+            }, tx, cancellationToken: ct));
+            Require(affected > 0, "Academic regulation not found for this college.", "REGULATION_NOT_FOUND", 404);
+            savedId = regulationId.Value;
+        }
+        else
+        {
+            savedId = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+                INSERT INTO college_regulations
+                    (college_id, regulation_code, regulation_name, effective_from_year, effective_to_year, total_credits, duration_years, total_semesters,
+                     min_attendance_percent, condonation_min_percent, internal_pass_percent, external_pass_percent, overall_pass_percent, grading_scale,
+                     min_credits_for_promotion_percent, max_backlogs_for_promotion, max_supplementary_attempts, allow_grace_marks, max_grace_marks,
+                     is_default, status, description, created_by, updated_by)
+                VALUES
+                    (@collegeId, @code, @name, @fromYear, @toYear, @totalCredits, @durationYears, @totalSemesters,
+                     @minAtt, @condMin, @intPass, @extPass, @ovrPass, @scale,
+                     @minCredits, @maxBacklogs, @maxSupp, @allowGrace, @graceMarks,
+                     @isDefault, @status, @description, @actorId, @actorId);
+                SELECT LAST_INSERT_ID();
+                """, new
+            {
+                collegeId, code, name,
+                fromYear = request.EffectiveFromYear, toYear = request.EffectiveToYear,
+                totalCredits = request.TotalCredits, durationYears = request.DurationYears, totalSemesters = request.TotalSemesters,
+                minAtt = request.MinAttendancePercent, condMin = request.CondonationMinPercent,
+                intPass = request.InternalPassPercent, extPass = request.ExternalPassPercent, ovrPass = request.OverallPassPercent,
+                scale, minCredits = request.MinCreditsForPromotionPercent, maxBacklogs = request.MaxBacklogsForPromotion,
+                maxSupp = request.MaxSupplementaryAttempts, allowGrace = request.AllowGraceMarks ? 1 : 0, graceMarks,
+                isDefault = request.IsDefault ? 1 : 0, status, description, actorId
+            }, tx, cancellationToken: ct));
+        }
+
+        await tx.CommitAsync(ct);
+        var saved = await db.QuerySingleAsync<RegulationRecord>(new CommandDefinition(
+            $"SELECT {RegulationColumns} FROM college_regulations WHERE college_id = @collegeId AND regulation_id = @savedId;",
+            new { collegeId, savedId }, cancellationToken: ct));
+        return saved;
+    }
+
+    public async Task<object> DeleteRegulationAsync(long collegeId, long regulationId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        var existing = await db.QuerySingleOrDefaultAsync<RegulationRecord>(new CommandDefinition(
+            $"SELECT {RegulationColumns} FROM college_regulations WHERE college_id = @collegeId AND regulation_id = @regulationId;",
+            new { collegeId, regulationId }, cancellationToken: ct));
+        Require(existing is not null, "Academic regulation not found for this college.", "REGULATION_NOT_FOUND", 404);
+        Require(!existing!.IsDefault, "Cannot delete the default regulation. Set another regulation as default first.", "DEFAULT_REGULATION_LOCKED", 409);
+
+        await db.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM college_regulations WHERE college_id = @collegeId AND regulation_id = @regulationId;",
+            new { collegeId, regulationId }, cancellationToken: ct));
+        return new { regulationId, deleted = true };
+    }
+
+    public async Task<BrandingRecord> GetBrandingAsync(long collegeId, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<BrandingRecord>(new CommandDefinition("""
+            SELECT college_id AS CollegeId,
+                   COALESCE(logo_data_url, '') AS LogoDataUrl,
+                   logo_size AS LogoSize,
+                   first_line_text AS FirstLineText,
+                   first_line_color AS FirstLineColor,
+                   first_line_size AS FirstLineSize,
+                   first_line_weight AS FirstLineWeight,
+                   first_line_align AS FirstLineAlign,
+                   second_line_text AS SecondLineText,
+                   second_line_color AS SecondLineColor,
+                   second_line_size AS SecondLineSize,
+                   second_line_weight AS SecondLineWeight,
+                   second_line_align AS SecondLineAlign,
+                   tagline_text AS TaglineText,
+                   tagline_color AS TaglineColor,
+                   tagline_size AS TaglineSize,
+                   tagline_weight AS TaglineWeight,
+                   tagline_align AS TaglineAlign,
+                   updated_at AS UpdatedAt
+            FROM college_branding
+            WHERE college_id = @collegeId;
+            """, new { collegeId }, cancellationToken: ct));
+        return row ?? new BrandingRecord { CollegeId = collegeId };
+    }
+
+    public async Task<BrandingRecord> SaveBrandingAsync(long collegeId, long actorId, BrandingUpdateRequest request, CancellationToken ct)
+    {
+        var logoSize = Math.Clamp(request.LogoSize, 28, 56);
+        var firstSize = Math.Clamp(request.FirstLineSize, 11, 22);
+        var secondSize = Math.Clamp(request.SecondLineSize, 9, 16);
+        var taglineSize = Math.Clamp(request.TaglineSize, 8, 14);
+        var logoDataUrl = request.LogoDataUrl ?? string.Empty;
+        Require(logoDataUrl.Length <= 2_000_000, "Branding logo payload is too large (max 2 MB).");
+        var firstText = (request.FirstLineText ?? string.Empty).Trim();
+        var secondText = (request.SecondLineText ?? "College Administration").Trim();
+        var taglineText = (request.TaglineText ?? string.Empty).Trim();
+        Require(firstText.Length <= 150 && secondText.Length <= 100 && taglineText.Length <= 100, "Branding text exceeds maximum length.");
+
+        static string Hex(string? value, string fallback) =>
+            !string.IsNullOrWhiteSpace(value) && Regex.IsMatch(value.Trim(), @"^#[0-9a-fA-F]{6}$") ? value.Trim() : fallback;
+        static string Weight(string? value, string fallback) =>
+            value is "400" or "500" or "600" or "700" or "800" ? value : fallback;
+        static string Align(string? value, string fallback) =>
+            value is "left" or "center" or "right" ? value : fallback;
+
+        await using var db = await OpenAsync(ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO college_branding
+                (college_id, logo_data_url, logo_size, first_line_text, first_line_color, first_line_size, first_line_weight, first_line_align,
+                 second_line_text, second_line_color, second_line_size, second_line_weight, second_line_align,
+                 tagline_text, tagline_color, tagline_size, tagline_weight, tagline_align, updated_by, updated_at)
+            VALUES
+                (@collegeId, @logoDataUrl, @logoSize, @firstText, @firstColor, @firstSize, @firstWeight, @firstAlign,
+                 @secondText, @secondColor, @secondSize, @secondWeight, @secondAlign,
+                 @taglineText, @taglineColor, @taglineSize, @taglineWeight, @taglineAlign, @actorId, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE
+                logo_data_url = VALUES(logo_data_url),
+                logo_size = VALUES(logo_size),
+                first_line_text = VALUES(first_line_text),
+                first_line_color = VALUES(first_line_color),
+                first_line_size = VALUES(first_line_size),
+                first_line_weight = VALUES(first_line_weight),
+                first_line_align = VALUES(first_line_align),
+                second_line_text = VALUES(second_line_text),
+                second_line_color = VALUES(second_line_color),
+                second_line_size = VALUES(second_line_size),
+                second_line_weight = VALUES(second_line_weight),
+                second_line_align = VALUES(second_line_align),
+                tagline_text = VALUES(tagline_text),
+                tagline_color = VALUES(tagline_color),
+                tagline_size = VALUES(tagline_size),
+                tagline_weight = VALUES(tagline_weight),
+                tagline_align = VALUES(tagline_align),
+                updated_by = VALUES(updated_by),
+                updated_at = UTC_TIMESTAMP();
+            """, new
+        {
+            collegeId,
+            logoDataUrl,
+            logoSize,
+            firstText,
+            firstColor = Hex(request.FirstLineColor, "#111827"),
+            firstSize,
+            firstWeight = Weight(request.FirstLineWeight, "700"),
+            firstAlign = Align(request.FirstLineAlign, "left"),
+            secondText,
+            secondColor = Hex(request.SecondLineColor, "#4b5563"),
+            secondSize,
+            secondWeight = Weight(request.SecondLineWeight, "500"),
+            secondAlign = Align(request.SecondLineAlign, "left"),
+            taglineText,
+            taglineColor = Hex(request.TaglineColor, "#6b7280"),
+            taglineSize,
+            taglineWeight = Weight(request.TaglineWeight, "600"),
+            taglineAlign = Align(request.TaglineAlign, "left"),
+            actorId
+        }, cancellationToken: ct));
+
+        return await GetBrandingAsync(collegeId, ct);
     }
 }

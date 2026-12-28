@@ -15,6 +15,7 @@ import CollegeFeePolicySettings from './pages/settings/CollegeFeePolicySettings.
 import CollegePromotionPolicySettings from './pages/settings/CollegePromotionPolicySettings.jsx'
 import CollegeHallTicketPolicySettings from './pages/settings/CollegeHallTicketPolicySettings.jsx'
 import CollegeNotificationPolicySettings from './pages/settings/CollegeNotificationPolicySettings.jsx'
+import CollegeRegulationsSettings from './pages/settings/CollegeRegulationsSettings.jsx'
 import { Attendance, AttendanceSessionDetails } from './pages/attendance/Attendance'
 import { FacultyManagement, FacultyLeaveManagement, Payroll } from './pages/faculty/FacultyManagement'
 import { ExaminationSetup, ExaminationList, CreateExamination, ExamType } from './pages/examinations/examination-setup/ExaminationSetup'
@@ -302,6 +303,7 @@ export default function App() {
               <Route path="/settings/promotion-policy" element={<CollegePromotionPolicySettings />} />
               <Route path="/settings/hall-ticket-policy" element={<CollegeHallTicketPolicySettings />} />
               <Route path="/settings/notification-policy" element={<CollegeNotificationPolicySettings />} />
+              <Route path="/settings/regulations" element={<CollegeRegulationsSettings />} />
               <Route path="/settings/branding" element={<CollegeBrandingSettings />} />
 
               {/* Faculty demo module */}
