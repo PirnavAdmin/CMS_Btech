@@ -400,6 +400,18 @@ public sealed class ModulePermissionMiddleware
                 module == "inventory_management" &&
                 IsEmployeeInventorySelfService(context.Request.Method, path))
                 granted = 1;
+            // Employee self-service attendance punch (own check-in / check-out) and own leave apply/cancel
+            // are strictly scoped to the authenticated actor in their controllers.
+            if (!roleCodes.Contains("STUDENT") &&
+                (userOverride is null or 1) &&
+                ((module == "faculty_attendance" &&
+                  ((HttpMethods.IsPost(context.Request.Method) && path.Equals("/api/v1/faculty-attendance/self/check-in", StringComparison.OrdinalIgnoreCase)) ||
+                   (HttpMethods.IsPut(context.Request.Method) && path.Equals("/api/v1/faculty-attendance/self/check-out", StringComparison.OrdinalIgnoreCase)))) ||
+                 (module == "faculty_leaves" &&
+                  ((HttpMethods.IsPost(context.Request.Method) && path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(context.Request.Query["self"], "true", StringComparison.OrdinalIgnoreCase)) ||
+                   (HttpMethods.IsPut(context.Request.Method) && path.Equals("/api/v1/faculty-leave/self/cancel", StringComparison.OrdinalIgnoreCase))))))
+                granted = 1;
             if (granted != 1)
             {
                 _logger.LogWarning("Module permission denied. UserId={UserId}, CollegeId={CollegeId}, Module={Module}, Action={Action}, Method={Method}, Path={Path}, CorrelationId={CorrelationId}",
