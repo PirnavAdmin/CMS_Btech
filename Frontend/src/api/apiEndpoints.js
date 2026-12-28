@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev';
+const DEFAULT_API_BASE_URL = 'https://prune-abroad-blemish.ngrok-free.dev';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -2423,6 +2423,7 @@ const leaveList = async (url, params, keys, requestOptions) => {
 export const facultyLeaveApi = {
   getRequests: async (params, requestOptions) => leaveList(API_ENDPOINTS.facultyLeave.requests, params, ['requests', 'leaveRequests'], requestOptions),
   createRequest: async (payload, self = false) => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyLeave.requests, { self: self || undefined }), 'POST', payload)),
+  createOwnRequest: async payload => facultyLeaveApi.createRequest(payload, true),
   getRequest: async id => normalizeRecord(await request(API_ENDPOINTS.facultyLeave.request(requiredId(id, 'Request ID')))),
   approve: async id => request(API_ENDPOINTS.facultyLeave.approve(requiredId(id, 'Request ID')), { method: 'PUT' }),
   reject: async (id, rejectionReason) => jsonRequest(API_ENDPOINTS.facultyLeave.reject(requiredId(id, 'Request ID')), 'PUT', { rejectionReason }),
@@ -2439,7 +2440,21 @@ export const facultyLeaveApi = {
   activatePolicy: async id => request(API_ENDPOINTS.facultyLeave.activate(requiredId(id, 'Policy ID')), { method: 'POST' }),
   deactivatePolicy: async id => request(API_ENDPOINTS.facultyLeave.deactivate(requiredId(id, 'Policy ID')), { method: 'POST' }),
   cancelSelf: async leaveRequestId => jsonRequest(API_ENDPOINTS.facultyLeave.selfCancel, 'PUT', { leaveRequestId: Number(leaveRequestId) }),
+  cancelOwnRequest: async leaveRequestId => facultyLeaveApi.cancelSelf(leaveRequestId),
 }
+const PLACEMENT_TRAINING_RESOURCES_URL = endpoint('/api/v1/placement-drive-papers')
+export const placementTrainingResourcesApi = {
+  list: async params => listData(await request(withQuery(PLACEMENT_TRAINING_RESOURCES_URL, params))),
+  create: async form => dataResponse(await request(PLACEMENT_TRAINING_RESOURCES_URL, { method: 'POST', body: form })),
+  update: async (id, form) => dataResponse(await request(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}`, { method: 'PUT', body: form })),
+  delete: async id => request(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}`, { method: 'DELETE' }),
+  publish: async id => request(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}/publish`, { method: 'PATCH' }),
+  unpublish: async id => request(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}/unpublish`, { method: 'PATCH' }),
+  studentList: async params => listData(await request(withQuery(`${PLACEMENT_TRAINING_RESOURCES_URL}/student`, params))),
+  download: id => blobRequest(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}/download`),
+  studentDownload: id => blobRequest(`${PLACEMENT_TRAINING_RESOURCES_URL}/student/${requiredId(id, 'Resource ID')}/download`),
+}
+
 export const facultyPayrollApi = {
   getAll: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.list, params), requestOptions)),
   getById: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')))),

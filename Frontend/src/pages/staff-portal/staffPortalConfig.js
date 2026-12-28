@@ -72,6 +72,7 @@ export const isPlacementStaff = identity => /training\s*(?:and|&)\s*placement|pl
 export const PLACEMENT_COORDINATOR_NAVIGATION = [
   { ...STAFF_NAVIGATION[0], label: 'Placement Dashboard', icon: LayoutDashboard, section: 'PLACEMENT CELL', desc: 'Campus recruitment overview, active drives, offers and package insights.' },
   { key: 'placement-drives', label: 'Recruitment Drives', path: '/staff-portal/placement-drives', icon: BriefcaseBusiness, tone: 'teal', section: 'PLACEMENT CELL', desc: 'Create drives, configure eligibility rules and evaluate student eligibility.' },
+  { key: 'placement-training-resources', label: 'Training & Resources', path: '/staff-portal/placement-training-resources', icon: BookMarked, tone: 'purple', section: 'PLACEMENT CELL', desc: 'Manage company question papers and student placement materials.' },
   { key: 'placement-companies', label: 'Partner Companies', path: '/staff-portal/placement-companies', icon: Building2, tone: 'blue', section: 'PLACEMENT CELL', desc: 'Manage recruiting companies, HR contacts and hiring status.' },
   { key: 'placement-applications', label: 'Student Applications', path: '/staff-portal/placement-applications', icon: ClipboardList, tone: 'purple', section: 'PLACEMENT CELL', desc: 'Review applications, shortlist candidates and track eligibility.' },
   { key: 'placement-interviews', label: 'Interview Schedule', path: '/staff-portal/placement-interviews', icon: CalendarCheck, tone: 'orange', section: 'PLACEMENT CELL', desc: 'Schedule Aptitude, Technical and HR rounds and record results.' },

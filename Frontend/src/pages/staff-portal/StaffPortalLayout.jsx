@@ -79,6 +79,7 @@ const labNavigationIconModules = {
 const placementNavigationIconModules = {
   'placement-dashboard': 'placement',
   'placement-drives': 'faculty_attendance',
+  'placement-training-resources': 'placement',
   'placement-companies': 'campus',
   'placement-applications': 'student_admissions',
   'placement-interviews': 'timetable',
@@ -272,7 +273,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               ? <img src={pirnavLogo} alt="" />
               : collegeInfo.collegeLogo
                 ? <img src={collegeInfo.collegeLogo} alt="" onError={() => setCollegeInfo(current => ({ ...current, collegeLogo: '' }))} />
-                : <FiBookOpen />}
+                : placementCoordinatorWorkspace
+                  ? <span className="sidebar-brand__college-initial">{(collegeName.trim().charAt(0) || 'C').toUpperCase()}</span>
+                  : <FiBookOpen />}
           </span>
           <div className="sidebar-brand__copy">
             <strong title={collegeName || 'Pirnav Engineering College'}>{collegeName || (accountantWorkspace ? 'Pirnav Engineering College' : '')}</strong>

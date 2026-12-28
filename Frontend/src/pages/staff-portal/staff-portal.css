@@ -998,6 +998,7 @@
 /* Staff workspace sidebar refinements */
 #root .staff-portal-shell .sidebar-brand { gap: 10px; padding: 9px 10px; }
 #root .staff-portal-shell .sidebar-brand__mark { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; }
+#root .staff-portal-shell .sidebar-brand__college-initial { color: #fff; font-size: 20px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
 #root .staff-portal-shell .sidebar-brand__copy strong { font-size: 13px; letter-spacing: .025em; }
 #root .staff-portal-shell.lab-assistant-shell .sidebar-brand__copy strong { text-transform: capitalize; }
 #root .staff-portal-shell .sidebar-brand__copy span { margin-top: 4px; font-size: 9px; letter-spacing: .09em; }

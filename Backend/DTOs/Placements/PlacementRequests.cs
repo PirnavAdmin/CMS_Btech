@@ -24,6 +24,7 @@ public sealed class SavePlacementDriveRequest
     public DateTime? ApplicationCloseAt { get; set; }
     [MaxLength(250)] public string? Venue { get; set; }
     [MaxLength(1000)] public string? MeetingUrl { get; set; }
+    [MaxLength(1000)] public string? SelectionRounds { get; set; }
     [Range(1,long.MaxValue)] public long? CoordinatorUserId { get; set; }
     [MaxLength(1000)] public string? Remarks { get; set; }
 }

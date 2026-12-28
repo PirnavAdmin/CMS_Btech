@@ -434,6 +434,7 @@ export async function savePlacement(type, form, edit, scope, data) {
       monthlyStipend: optionalNumber(form.monthlyStipend), currencyCode: form.currencyCode || 'INR', vacancies: optionalNumber(form.vacancies),
       driveStartAt: form.driveStartAt || form.driveDate, driveEndAt: form.driveEndAt || null,
       applicationOpenAt: form.applicationOpenAt || null, applicationCloseAt: form.applicationCloseAt || form.deadline || null,
+      selectionRounds: form.selectionRounds?.trim() || null,
       venue: form.venue || null, meetingUrl: form.meetingUrl || null,
       coordinatorUserId: optionalNumber(form.coordinatorUserId), remarks: form.remarks ?? form.eligibility ?? null,
     }
