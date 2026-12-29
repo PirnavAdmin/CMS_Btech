@@ -34,6 +34,10 @@ public sealed class StudentStudyMaterialsController(
         WHERE m.college_id=@CollegeId
           AND m.academic_year_id=@AcademicYearId
           AND m.deleted_at IS NULL
+          AND (UPPER(TRIM(COALESCE(sub.elective_type,''))) <> 'ELECTIVE' OR EXISTS(
+              SELECT 1 FROM vw_elective_live_seats seat WHERE seat.college_id=m.college_id
+                AND seat.student_id=@StudentId AND seat.subject_id=m.subject_id
+                AND seat.academic_year_id=m.academic_year_id AND seat.semester_id=s.semester_id))
           AND EXISTS (
               SELECT 1
               FROM vw_tf_self_allocations allocation

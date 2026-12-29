@@ -2271,11 +2271,25 @@ export const electiveManagementApi = {
 const electiveProposalBase = endpoint('/api/v1/elective-proposals')
 const electiveProposalAction = (id, action) => `${electiveProposalBase}/${requiredId(id, 'Proposal ID')}/${action}`
 export const electiveProposalApi = {
+  records: async query => normalizeRecord(await request(withQuery(`${electiveProposalBase}/records`, query))),
+  student: async (id, query) => normalizeRecord(await request(withQuery(`${electiveProposalBase}/students/${requiredId(id, 'Student ID')}`, query))),
+  summary: async query => normalizeRecord(await request(withQuery(`${electiveProposalBase}/summary`, query))),
+  catalog: async () => normalizeRecord(await request(`${electiveProposalBase}/catalog`)),
+  move: async (id, action, revision, note) => {
+    if (!['approve', 'return', 'reject', 'submit', 'publish', 'allocate', 'finalize'].includes(action)) throw new Error('Invalid elective action')
+    return normalizeRecord(await jsonRequest(electiveProposalAction(id, action), 'PATCH', { revision, note }))
+  },
+  details: id => electiveProposalApi.get(id),
+  save: (id, draft) => id ? electiveProposalApi.update(id, draft) : electiveProposalApi.create(draft),
+  mine: query => electiveProposalApi.studentPreferences(query),
+  ballot: id => electiveProposalApi.studentPreference(id),
   list: async params => listData(await request(withQuery(electiveProposalBase, params))),
   get: async id => normalizeRecord(await request(`${electiveProposalBase}/${requiredId(id, 'Proposal ID')}`)),
   create: async payload => normalizeRecord(await jsonRequest(electiveProposalBase, 'POST', payload)),
   update: async (id, payload) => normalizeRecord(await jsonRequest(`${electiveProposalBase}/${requiredId(id, 'Proposal ID')}`, 'PUT', payload)),
-  submit: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'submit'), 'PATCH', payload)),
+  submit: async (id, payload) => Array.isArray(payload)
+    ? electiveProposalApi.saveStudentPreferences(id, payload)
+    : normalizeRecord(await jsonRequest(electiveProposalAction(id, 'submit'), 'PATCH', payload)),
   approve: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'approve'), 'PATCH', payload)),
   returnForChanges: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'return'), 'PATCH', payload)),
   reject: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'reject'), 'PATCH', payload)),

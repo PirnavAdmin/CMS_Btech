@@ -490,8 +490,8 @@ SELECT
     d.marked_at AS markedAt,
     d.updated_at AS updatedAt
 FROM students st
-LEFT JOIN student_section_assignments ssa
-    ON ssa.student_id = st.student_id
+LEFT JOIN vw_elective_attendance_roster ssa
+    ON ssa.attendance_session_id = @sessionId AND ssa.student_id = st.student_id
    AND ssa.section_id = @sectionId
    AND ssa.academic_year_id = @academicYearId
    AND ssa.status = 1
@@ -684,9 +684,9 @@ ORDER BY st.student_code, st.full_name, st.student_id;";
 
             var rosterIds = (await connection.QueryAsync<long>(
                 @"SELECT st.student_id
-                  FROM student_section_assignments ssa
+                  FROM vw_elective_attendance_roster ssa
                   INNER JOIN students st ON st.student_id = ssa.student_id
-                  WHERE ssa.section_id = @sectionId
+                  WHERE ssa.attendance_session_id = @sessionId AND ssa.section_id = @sectionId
                     AND ssa.academic_year_id = @academicYearId
                     AND ssa.status = 1
                     AND ssa.removed_at IS NULL
@@ -695,6 +695,7 @@ ORDER BY st.student_code, st.full_name, st.student_id;";
                     AND st.deleted_at IS NULL;",
                 new
                 {
+                    sessionId,
                     sectionId = (long)session.sectionId,
                     academicYearId = (long)session.academicYearId,
                     collegeId = resolvedCollegeId
@@ -730,9 +731,9 @@ ORDER BY st.student_code, st.full_name, st.student_id;";
                        remarks, marked_at, marked_by, updated_at, updated_by)
                       SELECT @sessionId, st.student_id, 'ABSENT', NULL,
                              UTC_TIMESTAMP(), @actor, UTC_TIMESTAMP(), @actor
-                      FROM student_section_assignments ssa
+                      FROM vw_elective_attendance_roster ssa
                       INNER JOIN students st ON st.student_id = ssa.student_id
-                      WHERE ssa.section_id = @sectionId
+                      WHERE ssa.attendance_session_id = @sessionId AND ssa.section_id = @sectionId
                         AND ssa.academic_year_id = @academicYearId
                         AND ssa.status = 1
                         AND ssa.removed_at IS NULL
@@ -784,12 +785,12 @@ VALUES
                 var activeStudentCount = rosterIds.Count;
                 var unmarkedActiveCount = await connection.ExecuteScalarAsync<int>(
                     @"SELECT COUNT(*)
-                      FROM student_section_assignments ssa
+                      FROM vw_elective_attendance_roster ssa
                       INNER JOIN students st ON st.student_id = ssa.student_id
                       LEFT JOIN student_attendance_details d
                         ON d.attendance_session_id = @sessionId
                        AND d.student_id = st.student_id
-                      WHERE ssa.section_id = @sectionId
+                      WHERE ssa.attendance_session_id = @sessionId AND ssa.section_id = @sectionId
                         AND ssa.academic_year_id = @academicYearId
                         AND ssa.status = 1
                         AND ssa.removed_at IS NULL
@@ -893,9 +894,9 @@ VALUES
                 var counts = await connection.QueryFirstOrDefaultAsync(
                     @"SELECT
                           (SELECT COUNT(*)
-                           FROM student_section_assignments ssa
+                           FROM vw_elective_attendance_roster ssa
                            INNER JOIN students st ON st.student_id = ssa.student_id
-                           WHERE ssa.section_id = a.section_id
+                           WHERE ssa.attendance_session_id = a.attendance_session_id AND ssa.section_id = a.section_id
                              AND ssa.academic_year_id = a.academic_year_id
                              AND ssa.status = 1
                              AND ssa.removed_at IS NULL
@@ -903,12 +904,12 @@ VALUES
                              AND st.status = 1
                              AND st.deleted_at IS NULL) AS activeStudentCount,
                           (SELECT COUNT(*)
-                           FROM student_section_assignments ssa
+                           FROM vw_elective_attendance_roster ssa
                            INNER JOIN students st ON st.student_id = ssa.student_id
                            LEFT JOIN student_attendance_details d
                              ON d.attendance_session_id = a.attendance_session_id
                             AND d.student_id = st.student_id
-                           WHERE ssa.section_id = a.section_id
+                           WHERE ssa.attendance_session_id = a.attendance_session_id AND ssa.section_id = a.section_id
                              AND ssa.academic_year_id = a.academic_year_id
                              AND ssa.status = 1
                              AND ssa.removed_at IS NULL
@@ -1019,9 +1020,9 @@ SELECT
     ts.slot_number AS slotNumber,
     ts.slot_name AS slotName,
     (SELECT COUNT(*)
-     FROM student_section_assignments ssa
+     FROM vw_elective_attendance_roster ssa
      INNER JOIN students st ON st.student_id = ssa.student_id
-     WHERE ssa.section_id = a.section_id
+     WHERE ssa.attendance_session_id = a.attendance_session_id AND ssa.section_id = a.section_id
        AND ssa.academic_year_id = a.academic_year_id
        AND ssa.status = 1
        AND ssa.removed_at IS NULL
