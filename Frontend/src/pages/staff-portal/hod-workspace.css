@@ -16,6 +16,22 @@
 @media(max-width:900px){.hod-module-options{grid-template-columns:1fr}}
 @media(max-width:600px){.hod-title-wrap{align-items:flex-start}.hod-title-icon{width:38px;height:38px}.hod-breadcrumb{flex-wrap:wrap;font-size:10px}.hod-card{padding:13px}.hod-heading-actions{justify-content:flex-start;flex-wrap:wrap}.hod-heading-actions .hod-module-back{flex:none}.hod-module-option{min-height:82px}}
 
+.hod-dashboard-topline{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(620px,1.55fr);align-items:center;gap:24px;min-width:0;padding:2px 0 15px;border-bottom:1px solid var(--border)}
+.hod-dashboard-intro{min-width:0}.hod-dashboard-intro h1{margin:5px 0 7px;color:var(--text-primary);font-size:clamp(27px,2.4vw,38px);line-height:1.1;letter-spacing:-.04em}.hod-dashboard-intro>p:last-child{max-width:520px;margin:0;color:var(--text-secondary);font-size:14px;line-height:1.5}
+.hod-dashboard-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-self:start;min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:0 5px 18px #2520330a}
+.hod-dashboard-kpi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:100px;padding:10px 9px;border-right:1px solid var(--border);text-align:center}
+.hod-dashboard-kpi:last-child{border-right:0}
+.hod-dashboard-kpi>strong{order:0;color:var(--text-primary);font-size:27px;line-height:1}
+.hod-dashboard-kpi>span{order:1;color:var(--text-secondary);font-size:10px;font-weight:800;line-height:1.25;text-transform:uppercase}
+.hod-dashboard-kpi>small{order:2;color:var(--text-muted);font-size:9px;line-height:1.3}
+.hod-dashboard-welcome{grid-template-columns:minmax(0,1fr) minmax(320px,40%);gap:22px;min-height:300px;padding:22px 28px}
+.hod-dashboard-welcome .hod-welcome-image{height:260px;min-height:230px;max-height:320px}
+.hod-dashboard-welcome .hod-welcome-description{margin:10px 0 13px;font-size:13px}
+.hod-dashboard-welcome .hod-actions{gap:8px;margin-top:15px}
+.hod-dashboard-welcome .hod-welcome-link{min-height:37px;padding:0 10px;font-size:10px}
+@media(max-width:1100px){.hod-dashboard-topline{grid-template-columns:minmax(0,1fr);gap:13px}.hod-dashboard-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.hod-dashboard-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hod-dashboard-kpi:nth-child(2){border-right:0}.hod-dashboard-kpi:nth-child(-n+2){border-bottom:1px solid var(--border)}.hod-dashboard-welcome{min-height:0;padding:18px}.hod-dashboard-welcome .hod-welcome-image{height:clamp(180px,48vw,260px);min-height:180px}.hod-dashboard-kpi{min-height:82px}.hod-dashboard-kpi>strong{font-size:24px}}
+
 /* Keep HOD pages in sync with the selected portal theme. */
 .hod-page{--hi:var(--text-primary);--hm:var(--text-muted);--hl:var(--border);--hs:var(--surface);--ha:var(--brand)}
 .hod-welcome{border-color:var(--border);background:linear-gradient(118deg,var(--surface-soft),var(--surface) 66%);color:var(--text-primary)}
