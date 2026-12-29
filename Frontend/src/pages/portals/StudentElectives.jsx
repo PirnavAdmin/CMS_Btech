@@ -1,182 +1,284 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiBookOpen, FiCalendar, FiCheckCircle, FiClock, FiInfo, FiRefreshCw, FiSend, FiStar, FiUsers, FiX } from 'react-icons/fi'
-import { electiveManagementApi, profileApi } from '../../api/apiEndpoints'
+﻿import { useEffect, useRef, useState } from 'react'
+import { FiArrowDown, FiArrowUp, FiBookOpen, FiCheck, FiCheckCircle, FiClock, FiList, FiPlus, FiRefreshCw, FiX } from 'react-icons/fi'
+import { API_BASE_URL, authenticatedRequest, electiveProposalApi, profileApi } from '../../api/apiEndpoints'
+import { getUserCollegeId } from '../../auth/auth.js'
 import './student-electives.css'
 
-const dateKey = value => {
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? String(value).slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
+const tabs = ['Available Electives', 'My Preferences', 'My Allocations']
+async function getGroup(row) {
+  const data = await electiveProposalApi.ballot(row.id)
+  if (data.proposal?.id !== row.id || !Array.isArray(data.options)) throw new Error('Invalid elective details.')
+  const quotas = new Map((data.sections ?? []).map(q => [q.subjectId, q]))
+  const options = data.options.map(item => {
+    const quota = quotas.get(item.subjectId)
+    return quota ? { ...item, capacity: quota.capacity, sectionName: quota.sectionName } : item
+  })
+  const record = { ...data.proposal, options, subjectCount: options.length, subjectIds: data.subjectIds ?? [],
+    submittedAt: data.submittedAt ?? null, assignedSubjectId: data.assignedSubjectId ?? null, waitPosition: data.waitPosition ?? null }
+  return record
 }
-const prettyDate = value => {
-  const key = dateKey(value)
-  if (!key) return 'Not configured'
-  const date = new Date(`${key}T00:00:00Z`)
-  return Number.isNaN(date.getTime()) ? 'Not configured' : new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
+
+async function listGroups() {
+  const groups = []
+  for (let page = 1; ; page++) {
+    const rows = await electiveProposalApi.mine({ page, size: 100 })
+    // The student list contains proposals only. Limit concurrent per-group reads.
+    for (let i = 0; i < rows.length; i += 4) {
+      groups.push(...await Promise.all(rows.slice(i, i + 4).map(getGroup)))
+    }
+    if (rows.length < 100) break
+  }
+  if (groups.some(group => group.assignedSubjectId)) {
+    const response = await authenticatedRequest(API_BASE_URL + '/api/v1/student-portal/subjects', { suppressApiFailureNotice: true }).catch(() => null)
+    const subjects = new Map((Array.isArray(response?.data) ? response.data : []).map(item => [item.subjectId, item]))
+    for (const group of groups) {
+      const subject = subjects.get(group.assignedSubjectId)
+      const option = group.options.find(item => item.subjectId === group.assignedSubjectId)
+      if (subject && option) {
+        option.subjectCode = subject.subjectCode
+        option.credits = subject.credits
+      }
+    }
+  }
+  return groups
 }
-const value = (...values) => values.find(item => item !== undefined && item !== null && String(item).trim() !== '')
-const groupId = row => row?.electiveGroupId ?? row?.groupId ?? row?.id
-const subjectId = row => row?.subjectId ?? row?.id
-const selectionDateStatus = (group, today) => {
-  const start = dateKey(group?.selectionStartDate)
-  const end = dateKey(group?.selectionEndDate)
-  const active = ['open', 'active', 'published'].includes(String(group?.status ?? '').toLowerCase()) || Number(group?.status) === 1
-  if (!active) return { label: 'Closed', open: false, message: 'This elective group is not open for student selection.' }
-  if (start && today < start) return { label: 'Not started', open: false, message: `Preferences open on ${prettyDate(start)}.` }
-  if (end && today > end) return { label: 'Closed', open: false, message: `The selection period ended on ${prettyDate(end)}.` }
-  return { label: 'Open', open: true, message: end ? `Submit your choices by ${prettyDate(end)}.` : 'The selection period is open.' }
+const utcTime = stamp => stamp ? Date.parse(/(Z|[+-]\d\d:\d\d)$/i.test(stamp) ? stamp : stamp + 'Z') : NaN
+const date = stamp => Number.isFinite(utcTime(stamp))
+  ? new Date(utcTime(stamp)).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST'
+  : 'Unavailable'
+const open = row => row?.stage === 'Open' && utcTime(row.opensAt) <= Date.now() && Date.now() < utcTime(row.closesAt)
+const final = row => row.stage === 'Final'
+const status = row => final(row)
+  ? row.assignedSubjectId ? 'Allocated' : row.waitPosition != null ? 'Waitlisted' : 'Unallocated'
+  : row.submittedAt ? 'Submitted' : open(row) ? 'Open' : 'Closed'
+const statusLabel = row => {
+  const subject = final(row) && row.options.find(item => item.subjectId === row.assignedSubjectId)
+  return subject?.subjectName ? 'Allocated: ' + subject.subjectName : status(row)
+}
+const tabFor = row => final(row) ? 2 : row.submittedAt ? 1 : 0
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th')
+const priority = index => ['First', 'Second', 'Third'][index] || ordinal(index + 1)
+const draftKey = (profile, id) => {
+  const user = profile?.studentId || profile?.id
+  return user ? 'student-proposal-draft:' + (profile.collegeId || getUserCollegeId()) + ':' + user + ':' + id : ''
+}
+
+function Facts({ items }) {
+  return <dl className="se-facts">{items.map(([name, content]) =>
+    <div key={name}><dt>{name}</dt><dd>{content || '—'}</dd></div>)}</dl>
+}
+
+function Result({ group }) {
+  const assigned = group.options.find(subject => subject.subjectId === group.assignedSubjectId)
+  const rank = group.subjectIds.indexOf(group.assignedSubjectId) + 1
+  if (assigned) return <section className="se-result" role="status">
+    <h3><FiCheckCircle /> Elective Successfully Allocated</h3>
+    <h2>{assigned.subjectName}</h2>
+    <Facts items={[['Subject Code', assigned.subjectCode], ['Faculty', assigned.facultyName], ['Credits', assigned.credits?.toString()],
+      ['Preference Received', rank ? ordinal(rank) + ' Preference' : null], ['Elective Group', group.title]]} />
+    <a className="se-primary" href="/student-portal/subjects">View My Subjects</a>
+  </section>
+  if (group.waitPosition != null) return <section className="se-result se-wait" role="status">
+    <h3><FiClock /> You are on the Waiting List</h3>
+    <h2>Waiting Position — {group.waitPosition}</h2>
+    <p>A seat will be allocated automatically when an eligible vacancy becomes available.</p>
+  </section>
+  return <p role="status">{group.assignedSubjectId ? 'Subject details are unavailable. Check My Subjects.' : 'No subject was allocated for this group.'}</p>
+}
+
+function Tracker({ group }) {
+  const done = final(group)
+  const stages = ['Preferences Selected', 'Successfully Submitted', done ? 'Allocation Processed' : 'Allocation Pending', 'Final Result']
+  return <ol className="se-tracker" aria-label="Application progress">{stages.map((label, i) =>
+    <li key={label} className={i < 2 || done ? 'done' : i === 2 ? 'pending' : ''}>
+      {i < 2 || done ? <FiCheckCircle /> : i === 2 ? <FiClock /> : <span aria-hidden="true">○</span>}{label}
+    </li>)}</ol>
 }
 
 export default function StudentElectives() {
   const [profile, setProfile] = useState(null)
-  const [groups, setGroups] = useState([])
-  const [activeGroupId, setActiveGroupId] = useState('')
-  const [subjects, setSubjects] = useState([])
-  const [selections, setSelections] = useState([])
+  const [rows, setRows] = useState([])
+  const [tab, setTab] = useState(null)
+  const [group, setGroup] = useState(null)
   const [chosen, setChosen] = useState([])
-  const [detail, setDetail] = useState(null)
-  const [confirmSubmit, setConfirmSubmit] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [confirm, setConfirm] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const panel = useRef(null)
+  const dialog = useRef(null)
+  const saving = useRef(false)
+  const [, tick] = useState(0)
 
-  const load = useCallback(async (preferredGroupId = '') => {
-    setLoading(true); setError(''); setNotice('')
-    try {
-      const student = await profileApi.getProfile()
-      const studentId = value(student?.studentId, student?.id)
-      if (!studentId || !/^\d+$/.test(String(studentId))) throw new Error('Your student profile is not linked to an elective record yet. Contact your college administrator.')
-      const [allGroups, savedSelections] = await Promise.all([
-        electiveManagementApi.getGroups(),
-        electiveManagementApi.getStudentSelections(studentId),
-      ])
-      const matchesStudent = (allGroups || []).filter(group => ['courseId', 'branchId', 'semesterId', 'academicYearId'].every(key => {
-        const studentValue = student?.[key] ?? student?.academic?.[key]
-        return studentValue != null && String(studentValue) === String(group?.[key])
-      }))
-      const groupsWithSubjects = await Promise.all(matchesStudent.map(async group => {
-        try { return { ...group, subjects: await electiveManagementApi.getGroupSubjects(groupId(group)) } }
-        catch { return { ...group, subjects: [], subjectsUnavailable: true } }
-      }))
-      const activeGroups = groupsWithSubjects.filter(group => ['open', 'active', 'published'].includes(String(group.status ?? '').toLowerCase()) || Number(group.status) === 1)
-      setProfile(student)
-      setGroups(activeGroups)
-      setSelections(savedSelections || [])
-      const selectedGroup = activeGroups.find(row => String(groupId(row)) === String(preferredGroupId)) || activeGroups[0]
-      setActiveGroupId(String(groupId(selectedGroup) ?? ''))
-      const prior = (savedSelections || []).filter(row => String(row.electiveGroupId ?? row.groupId) === String(groupId(selectedGroup)))
-      const priorIds = prior.map(row => String(subjectId(row))).filter(Boolean)
-      const draftKey = `student-elective-draft:${studentId}:${groupId(selectedGroup)}`
-      let draftIds = []
-      try { draftIds = JSON.parse(localStorage.getItem(draftKey) || '[]') } catch { draftIds = [] }
-      setSubjects(selectedGroup?.subjects || [])
-      const currentSubjectIds = new Set((selectedGroup?.subjects || []).map(row => String(subjectId(row))))
-      setChosen(priorIds.length ? priorIds : Array.isArray(draftIds) ? draftIds.map(String).filter(id => currentSubjectIds.has(id)).slice(0, Number(selectedGroup?.maxSelections ?? selectedGroup?.maximumSelection ?? 1) || 1) : [])
-    } catch (reason) {
-      setProfile(null); setGroups([]); setSubjects([]); setSelections([]); setChosen([])
-      setError(reason?.message || 'Unable to load your elective options. Please try again.')
-    } finally { setLoading(false) }
-  }, [])
+  useEffect(() => {
+    let current = true
+    Promise.all([listGroups(), profileApi.getProfile().catch(() => null)])
+      .then(([list, student]) => {
+        if (!current) return
+        setRows(list)
+        setProfile(student)
+        if (!student) setNotice('Academic information could not be loaded. Refresh to try again.')
+      })
+      .catch(reason => { if (current) setError(reason.message || 'Could not load your electives.') })
+      .finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
+  }, [attempt])
 
-  useEffect(() => { void load() }, [load, attempt])
+  useEffect(() => {
+    let timer
+    const schedule = () => {
+      const now = Date.now()
+      const deadlines = rows.filter(r => r.stage === 'Open').flatMap(r => [utcTime(r.opensAt), utcTime(r.closesAt)]).filter(t => t > now)
+      if (deadlines.length) timer = setTimeout(() => {
+        tick(n => n + 1)
+        if (!open(group)) setConfirm(false)
+        schedule()
+      }, Math.min(Math.min(...deadlines) - now, 2147483647))
+    }
+    schedule()
+    return () => clearTimeout(timer)
+  }, [rows, group])
 
-  const group = groups.find(row => String(groupId(row)) === String(activeGroupId)) || groups[0]
-  const today = dateKey(new Date())
-  const windowState = selectionDateStatus(group, today)
-  const maximum = Math.max(1, Number(group?.maxSelections ?? group?.maximumSelection ?? group?.maximumSelections ?? 1) || 1)
-  const savedForGroup = useMemo(() => selections.filter(row => String(row.electiveGroupId ?? row.groupId) === String(groupId(group))), [selections, group])
-  const isSubmitted = savedForGroup.length > 0
-  const ordered = useMemo(() => chosen.map(id => subjects.find(row => String(subjectId(row)) === String(id))).filter(Boolean), [chosen, subjects])
-  const draftKey = profile ? `student-elective-draft:${value(profile.studentId, profile.id)}:${groupId(group)}` : ''
-  const chooseGroup = nextId => {
-    const nextGroup = groups.find(row => String(groupId(row)) === String(nextId))
-    if (!nextGroup) return
-    setActiveGroupId(String(nextId)); setSubjects(nextGroup.subjects || [])
-    const saved = selections.filter(row => String(row.electiveGroupId ?? row.groupId) === String(nextId))
-    const savedIds = saved.map(row => String(subjectId(row))).filter(Boolean)
-    let draftIds = []
-    try { draftIds = JSON.parse(localStorage.getItem(`student-elective-draft:${value(profile?.studentId, profile?.id)}:${nextId}`) || '[]') } catch { draftIds = [] }
-    const ids = new Set((nextGroup.subjects || []).map(row => String(subjectId(row))))
-    setChosen(savedIds.length ? savedIds : Array.isArray(draftIds) ? draftIds.map(String).filter(id => ids.has(id)).slice(0, Number(nextGroup.maxSelections ?? nextGroup.maximumSelection ?? 1) || 1) : [])
-    setNotice('')
+  useEffect(() => { if (confirm) dialog.current?.showModal() }, [confirm])
+  useEffect(() => { if (group) panel.current?.focus() }, [group])
+
+  const submitted = rows.filter(row => !final(row) && row.submittedAt)
+  const pending = rows.filter(row => !row.submittedAt && open(row))
+  const allocated = rows.filter(row => final(row) && row.assignedSubjectId)
+  const lists = [rows.filter(open), submitted, rows.filter(final)]
+  const active = tab ?? (pending.length ? 0 : submitted.length ? 1 : lists[2].length ? 2 : 0)
+  const stats = [['Available Groups', rows.length, FiBookOpen], ['Submitted', submitted.length, FiCheckCircle],
+    ['Allocated', allocated.length, FiCheck], ['Pending', pending.length, FiClock]]
+  const editable = open(group)
+  const options = group?.options ?? []
+  const limit = Math.min(50, options.length)
+  const key = draftKey(profile, group?.id)
+  const visibleIds = editable ? chosen : group?.subjectIds ?? []
+  const selections = visibleIds.map(id => options.find(item => item.subjectId === id))
+  const mayLeave = () => !editable || !dirty || window.confirm('Discard unsaved changes to your preferences?')
+  const clear = () => {
+    setGroup(null); setChosen([]); setDirty(false); setError(''); setNotice(''); setConfirm(false)
   }
-
-  const toggle = id => {
-    setNotice('')
-    const key = String(id)
-    setChosen(current => current.includes(key) ? current.filter(item => item !== key) : current.length >= maximum ? current : [...current, key])
+  const refresh = () => {
+    if (!mayLeave()) return
+    clear(); setTab(null); setLoading(true); setRows([]); setAttempt(n => n + 1)
   }
-  const setRank = (id, rank) => {
-    const from = chosen.indexOf(String(id))
-    const to = Number(rank) - 1
-    if (from < 0 || to < 0) return
+  const switchTab = index => {
+    if (!mayLeave()) return
+    clear(); setTab(index)
+  }
+  const updateRow = row => {
+    setRows(current => current.map(item => item.id === row.id ? { ...item, ...row } : item))
+    setTab(tabFor(row))
+  }
+  const selectGroup = row => {
+    if (busy || !mayLeave()) return
+    clear()
+    {
+      const record = row
+      const { options } = record
+      let ids = record.subjectIds
+      const storage = draftKey(profile, row.id)
+      if (storage && open(record) && !ids.length) {
+        try {
+          const draft = JSON.parse(localStorage.getItem(storage))
+          if (Array.isArray(draft)) ids = [...new Set(draft.map(Number))].filter(id => options.some(o => o.subjectId === id)).slice(0, 50)
+        } catch { /* Device storage is optional. */ }
+      }
+      updateRow(record); setGroup(record); setChosen(ids)
+    }
+  }
+  const change = ids => {
+    if (busy || !open(group) || ids.length > limit || new Set(ids).size !== ids.length) return
+    setChosen(ids); setDirty(true); setNotice(''); setError('')
+  }
+  const move = (index, offset) => {
     const next = [...chosen]
-    next.splice(from, 1)
-    next.splice(to, 0, String(id))
-    setChosen(next)
+    const [id] = next.splice(index, 1)
+    next.splice(index + offset, 0, id)
+    change(next)
   }
   const saveDraft = () => {
-    try { localStorage.setItem(draftKey, JSON.stringify(chosen)); setNotice('Draft saved on this device. You can return before the selection deadline.') }
-    catch { setNotice('This browser could not save your draft. Keep this page open until you submit.') }
+    try {
+      localStorage.setItem(key, JSON.stringify(chosen))
+      setDirty(false); setError(''); setNotice('Draft saved on this device.')
+    } catch { setError('Could not save this draft on your device.') }
   }
   const submit = async () => {
-    if (!group || !windowState.open || isSubmitted || !chosen.length) return
-    setSaving(true); setError(''); setNotice(''); setConfirmSubmit(false)
+    if (saving.current || !chosen.length || !group) return
+    setConfirm(false)
+    if (!open(group)) { setError('The selection period has ended.'); return }
+    saving.current = true
+    setBusy(true); setError(''); setNotice('')
     try {
-      const studentId = value(profile?.studentId, profile?.id)
-      for (const id of chosen) {
-        await electiveManagementApi.createStudentSelection(studentId, {
-          electiveGroupId: Number(groupId(group)), subjectId: Number(id),
-          academicYearId: Number(group.academicYearId), semesterId: Number(group.semesterId),
-        })
-      }
-      try { localStorage.removeItem(draftKey) } catch { /* Draft storage is optional. */ }
-      setNotice('Your elective selection was submitted successfully.')
-      await load(groupId(group))
-    } catch (reason) {
-      setError(reason?.message || 'Some preferences could not be submitted. Refresh to check which selections were saved.')
-    } finally { setSaving(false) }
+      const saved = await electiveProposalApi.saveStudentPreferences(group.id, chosen)
+      const record = { ...group, subjectIds: saved.subjectIds ?? chosen, submittedAt: saved.submittedAt || new Date().toISOString() }
+      updateRow(record); setGroup(record); setDirty(false)
+      try { if (key) localStorage.removeItem(key) } catch { /* Storage is optional. */ }
+      setNotice(group.submittedAt ? 'Preferences updated successfully.' : 'Preferences submitted successfully.')
+    } catch (reason) { setError(reason.message || 'Could not submit your preferences. Please try again.') }
+    finally { saving.current = false; setBusy(false) }
   }
 
-  if (loading) return <main className="portal-page student-dashboard student-electives"><section className="student-electives-state" role="status"><span className="student-electives-spinner" />Loading your elective options…</section></main>
   return <main className="portal-page student-dashboard student-electives">
-    <header className="student-electives-heading">
-      <div><p className="student-electives-eyebrow">ACADEMIC WORKSPACE</p><h1><FiStar aria-hidden="true" /> My Electives</h1><p>Select your preferred elective subjects for the current academic period.</p></div>
-      <div className={`student-electives-window is-${windowState.label.toLowerCase().replace(' ', '-')}`}><FiCalendar aria-hidden="true" /><span><small>Selection period</small><strong>{prettyDate(group?.selectionStartDate)} – {prettyDate(group?.selectionEndDate)}</strong><small>{windowState.open && dateKey(group?.selectionEndDate) ? `${Math.max(0, Math.ceil((Date.parse(`${dateKey(group.selectionEndDate)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000))} days remaining` : windowState.message}</small></span><b>{windowState.label}</b></div>
-    </header>
-    {error && <div className="student-electives-alert is-error" role="alert">{error}<button type="button" onClick={() => setAttempt(value => value + 1)}><FiRefreshCw /> Retry</button></div>}
-    {notice && <div className="student-electives-alert is-success" role="status"><FiCheckCircle />{notice}</div>}
-    {!error && !group && <section className="student-electives-state"><FiBookOpen /><h2>No elective selection is open</h2><p>Published electives matching your current course, branch, year and semester will appear here.</p><button type="button" onClick={() => setAttempt(value => value + 1)}><FiRefreshCw /> Refresh</button></section>}
-    {group && <>
-      <section className="student-electives-facts" aria-label="Academic information">
-        {[[FiCalendar, 'Academic year', value(profile?.academicYearName, profile?.academicYear, group.academicYearName, group.academicYear, 'Not available')], [FiBookOpen, 'College', value(profile?.collegeName, profile?.college, 'Not available')], [FiUsers, 'Department', value(profile?.departmentName, profile?.department, group.departmentName, 'Not available')], [FiBookOpen, 'Course / branch', [value(profile?.courseName, profile?.course), value(profile?.branchName, profile?.branch)].filter(Boolean).join(' · ') || 'Not available'], [FiStar, 'Semester', value(profile?.semesterName, profile?.semester, group.semesterName, group.semester, 'Not available')], [FiBookOpen, 'Elective group', value(group.groupName, group.groupCode, 'Not specified')], [FiCheckCircle, 'Selection limit', `${maximum} ${maximum === 1 ? 'subject' : 'subjects'}`]].map(([Icon, label, content]) => <article key={label}><Icon aria-hidden="true" /><span><small>{label}</small><strong>{content}</strong></span></article>)}
+    <header className="se-heading"><div><FiList /><div><h1>My Electives</h1><p>Choose subjects and track your allocation.</p></div></div>
+      <button disabled={loading || busy} onClick={refresh}><FiRefreshCw /> Refresh</button></header>
+    {loading ? <p role="status">Loading your electives…</p> : <>
+      <Facts items={[['Academic Year', profile?.academicYear], ['Branch', profile?.branch], ['Semester', profile?.semester], ['Section', profile?.section]]} />
+      <section className="se-stats" aria-label="Elective summary">{stats.map(([label, count, Icon]) =>
+        <article key={label}><Icon /><div><span>{label}</span><strong>{error && !rows.length ? '—' : count}</strong></div></article>)}</section>
+      {error && <p className="se-error" role="alert">{error}</p>}
+      {notice && <p className="se-notice" role="status">{notice}</p>}
+      <section className="se-box">
+        <nav aria-label="Elective groups">{tabs.map((label, i) =>
+          <button key={label} disabled={busy} aria-pressed={i === active} onClick={() => switchTab(i)}>{label} <span>{lists[i].length}</span></button>)}</nav>
+        {lists[active].length ? <div className="se-scroll"><table><thead><tr>
+          {['Elective Group','Subjects','Deadline','Status','Action'].map(label => <th key={label}>{label}</th>)}
+        </tr></thead><tbody>{lists[active].map(row => <tr key={row.id} className={group?.id === row.id ? 'selected' : ''}>
+          <th scope="row">{row.title}</th><td data-label="Subjects">{row.subjectCount ?? '—'}</td><td data-label="Deadline">{date(row.closesAt)}</td>
+          <td><span className={'se-pill ' + status(row)}>{statusLabel(row)}</span></td>
+          <td><button disabled={busy} onClick={() => selectGroup(row)}>{final(row) ? 'View Result' : open(row) ? row.submittedAt ? 'Edit Preferences' : 'Select Subjects' : 'View Preferences'}</button></td>
+        </tr>)}</tbody></table></div> : !error && <p className="se-empty">{['No electives available for selection.', 'No submitted preferences awaiting allocation.', 'No results published yet.'][active]}</p>}
       </section>
-      <div className="student-electives-layout">
-        <section className="student-electives-list">
-          <header className="student-electives-section-heading"><div><h2>Available electives</h2>{groups.length > 1 ? <label className="student-electives-group-select"><span>Elective group</span><select aria-label="Elective group" value={String(groupId(group))} onChange={event => chooseGroup(event.target.value)}>{groups.map(row => <option key={groupId(row)} value={groupId(row)}>{row.groupName || row.groupCode || `Group ${groupId(row)}`}</option>)}</select></label> : <p>{group.groupName || group.groupCode || 'Your eligible elective group'}</p>}</div><span>{subjects.length} {subjects.length === 1 ? 'subject' : 'subjects'}</span></header>
-          {!windowState.open && <p className="student-electives-period-note"><FiClock />{windowState.message}</p>}
-          {group.subjectsUnavailable && <p className="student-electives-alert is-error" role="alert">Elective subjects could not be loaded. Try refreshing the page.</p>}
-          {!group.subjectsUnavailable && !subjects.length && <p className="student-electives-state">No subjects have been published for this elective group yet.</p>}
-          <div className="student-elective-cards">{subjects.map((subject, index) => {
-            const id = String(subjectId(subject))
-            const checked = chosen.includes(id)
-            const faculty = value(subject.facultyName, subject.faculty?.fullName, subject.faculty?.name, subject.teacherName)
-            return <article className={`student-elective-card${checked ? ' is-selected' : ''}`} key={id || index}>
-              <label className="student-elective-check"><input type="checkbox" checked={checked} disabled={!windowState.open || isSubmitted || (!checked && chosen.length >= maximum)} onChange={() => toggle(id)} /><span className="student-elective-checkmark"><FiCheckCircle /></span><span className="student-elective-card-copy"><strong>{value(subject.subjectName, subject.name, 'Elective subject')}</strong><small>{value(subject.subjectCode, subject.code, 'Code not provided')} · {value(subject.credits, group.credits, 'Credits not listed')} credits</small></span></label>
-              <div className="student-elective-card-meta"><span>{faculty ? `Faculty: ${faculty}` : 'Faculty to be announced'}</span>{value(subject.capacity, subject.totalCapacity) != null && <span>Capacity: {value(subject.capacity, subject.totalCapacity)}</span>}{value(subject.availableSeats, subject.seatsAvailable) != null && <span>Seats: {value(subject.availableSeats, subject.seatsAvailable)} available</span>}</div>
-              <div className="student-elective-card-actions"><button type="button" className="student-elective-details" onClick={() => setDetail(subject)}><FiInfo /> Details</button>{checked && <label className="student-elective-rank">Preference <select aria-label={`Preference for ${value(subject.subjectName, subject.name, 'subject')}`} value={chosen.indexOf(id) + 1} onChange={event => setRank(id, event.target.value)} disabled={!windowState.open || isSubmitted}>{chosen.map((_, rank) => <option key={rank + 1} value={rank + 1}>{rank + 1}</option>)}</select></label>}</div>
-            </article>
-          })}</div>
-          {isSubmitted && <p className="student-electives-period-note"><FiCheckCircle />Your selections have been submitted. Contact your department if you need to make a correction.</p>}
-          <div className="student-electives-actions"><span>{chosen.length} of {maximum} selected</span><button type="button" onClick={saveDraft} disabled={!windowState.open || isSubmitted || saving}>Save draft</button><button type="button" className="is-primary" onClick={() => setConfirmSubmit(true)} disabled={!windowState.open || isSubmitted || saving || !chosen.length}>{saving ? 'Submitting…' : isSubmitted ? 'Submitted' : <><FiSend /> Submit preferences</>}</button></div>
-        </section>
-        <aside className="student-electives-aside"><section className="student-electives-instructions"><h2><FiInfo /> Important instructions</h2><ul><li>Choose up to {maximum} subject{maximum === 1 ? '' : 's'} from the available electives.</li><li>Use the preference controls to arrange your choices.</li><li>Selections are available only during the open period.</li><li>Once submitted, contact your department for corrections.</li></ul><p>{windowState.message}</p></section>
-          <section className="student-electives-summary"><h2>Your selection summary</h2><dl><div><dt>Selected preferences</dt><dd>{ordered.length ? ordered.map((row, index) => `${index + 1}. ${value(row.subjectName, row.name, 'Elective')}`).join(' · ') : 'None selected'}</dd></div><div><dt>Submission status</dt><dd><span className={`student-electives-status${isSubmitted ? ' is-submitted' : ''}`}>{isSubmitted ? 'Submitted' : 'Pending'}</span></dd></div>{isSubmitted && <div><dt>Submitted on</dt><dd>{prettyDate(savedForGroup[0]?.selectionDate ?? savedForGroup[0]?.createdAt)}</dd></div>}<div><dt>Selection deadline</dt><dd>{prettyDate(group.selectionEndDate)}</dd></div></dl></section></aside>
-      </div>
+      {busy && <p role="status">Updating electives…</p>}
+      {group && <section className="se-box se-panel" tabIndex={-1} ref={panel}>
+        <header className="se-heading"><div><div><h2>{group.title}</h2><p>Deadline · {date(group.closesAt)}</p></div></div>
+          <button aria-label="Close panel" disabled={busy} onClick={() => switchTab(active)}><FiX /></button></header>
+        {group.submittedAt && <Tracker group={group} />}
+        {final(group) && <Result group={group} />}
+        {editable && <p className="se-info">Select your preferred subjects in priority order. Only one subject can be allocated. Your first preference is not guaranteed. Capacity shows the seat limit, not remaining seats.</p>}
+        {!editable && !final(group) && <p className="se-info">The deadline has passed. Preferences are locked.</p>}
+        {!final(group) && <div className="se-scroll"><table><thead><tr>
+          <th>Subject</th><th>Faculty</th><th>Credits</th><th>Capacity</th>{editable && <th>Action</th>}
+        </tr></thead><tbody>{options.map(item => <tr key={item.subjectId}>
+          <th scope="row">{item.subjectName}<small>{item.subjectCode}</small></th>
+          <td data-label="Faculty">{item.facultyName || '—'}</td><td data-label="Credits">{item.credits ?? '—'}</td><td data-label="Capacity">{item.capacity ?? '—'}<small>{item.sectionName}</small></td>
+          {editable && <td><button disabled={busy || chosen.includes(item.subjectId) || chosen.length >= limit} onClick={() => change([...chosen,item.subjectId])}>
+            {chosen.includes(item.subjectId) ? <><FiCheck /> Added</> : <><FiPlus /> Add</>}</button></td>}
+        </tr>)}</tbody></table></div>}
+        <h3>My Preferences</h3>
+        {selections.length ? <ol className="se-ranks">{selections.map((item, i) => <li key={visibleIds[i]}>
+          <span>{priority(i)}</span><strong>{item?.subjectName || 'Subject unavailable'}</strong>
+          {editable && <div>{[-1,1].map(offset => <button key={offset} aria-label={'Move ' + item?.subjectName + (offset < 0 ? ' up' : ' down')}
+            disabled={busy || i + offset < 0 || i + offset >= chosen.length} onClick={() => move(i,offset)}>{offset < 0 ? <FiArrowUp /> : <FiArrowDown />}</button>)}
+            <button aria-label={'Remove ' + item?.subjectName} disabled={busy} onClick={() => change(chosen.filter(id => id !== chosen[i]))}><FiX /></button></div>}
+        </li>)}</ol> : <p>{editable ? 'Add a subject to start ranking your choices.' : 'No preferences submitted.'}</p>}
+        {editable && <footer>
+          <button disabled={busy} onClick={() => change(group.subjectIds)}>Reset</button>
+          {key && !group.submittedAt && <button disabled={busy} onClick={saveDraft}>Save Draft</button>}
+          <button className="se-primary" disabled={busy || !chosen.length || selections.includes(undefined) || (Boolean(group.submittedAt) && !dirty)} onClick={() => setConfirm(true)}>
+            {group.submittedAt ? 'Update Preferences' : 'Submit Preferences'}</button>
+        </footer>}
+        {confirm && <dialog ref={dialog} aria-labelledby="se-confirm" onCancel={() => setConfirm(false)}>
+          <h2 id="se-confirm">Submit preferences?</h2><p>{group.title}</p>
+          <ol>{selections.map(item => <li key={item.subjectId}>{item.subjectName}</li>)}</ol>
+          <p>You can change your preferences until {date(group.closesAt)}.</p>
+          <footer><button onClick={() => setConfirm(false)}>Keep editing</button><button className="se-primary" onClick={submit}>Confirm submission</button></footer>
+        </dialog>}
+      </section>}
     </>}
-    {detail && <div className="student-electives-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setDetail(null) }}><section className="student-electives-modal" role="dialog" aria-modal="true" aria-labelledby="student-elective-detail-title"><button type="button" className="student-electives-modal-close" onClick={() => setDetail(null)} aria-label="Close details"><FiX /></button><p className="student-electives-eyebrow">ELECTIVE DETAILS</p><h2 id="student-elective-detail-title">{value(detail.subjectName, detail.name, 'Elective subject')}</h2><p className="student-electives-modal-code">{value(detail.subjectCode, detail.code, 'Subject code unavailable')}</p><dl><div><dt>Credits</dt><dd>{value(detail.credits, group?.credits, 'Not listed')}</dd></div><div><dt>Faculty</dt><dd>{value(detail.facultyName, detail.faculty?.fullName, detail.faculty?.name, 'To be announced')}</dd></div><div><dt>Description</dt><dd>{value(detail.description, detail.subjectDescription, 'No description has been provided.')}</dd></div><div><dt>Prerequisites</dt><dd>{value(detail.prerequisites, detail.prerequisite, 'Not specified')}</dd></div><div><dt>Syllabus</dt><dd>{value(detail.syllabus, detail.syllabusOverview, 'Syllabus details have not been provided.')}</dd></div></dl><button type="button" className="is-primary" onClick={() => setDetail(null)}>Close</button></section></div>}
-    {confirmSubmit && <div className="student-electives-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setConfirmSubmit(false) }}><section className="student-electives-modal" role="dialog" aria-modal="true" aria-labelledby="student-elective-confirm-title"><button type="button" className="student-electives-modal-close" onClick={() => setConfirmSubmit(false)} aria-label="Close confirmation"><FiX /></button><p className="student-electives-eyebrow">FINAL REVIEW</p><h2 id="student-elective-confirm-title">Submit your preferences?</h2><p className="student-electives-modal-code">Review the selected subjects before sending them to your department.</p><ol className="student-electives-confirm-list">{ordered.map((row, index) => <li key={subjectId(row)}><b>Preference {index + 1}</b><span>{value(row.subjectName, row.name, 'Elective subject')}</span><small>{value(row.subjectCode, row.code, '')}</small></li>)}</ol><div className="student-electives-modal-actions"><button type="button" onClick={() => setConfirmSubmit(false)}>Keep editing</button><button type="button" className="is-primary" disabled={saving} onClick={() => void submit()}>{saving ? 'Submitting…' : 'Confirm submission'}</button></div></section></div>}
   </main>
 }

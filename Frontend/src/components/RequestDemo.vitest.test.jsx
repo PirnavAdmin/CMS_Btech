@@ -10,7 +10,7 @@ afterEach(() => {
 test('Full Name distinguishes unsupported characters from a name that is too short', () => {
   render(<RequestDemo onClose={vi.fn()} />)
   const name = screen.getByRole('textbox', { name: /^Full Name/ })
-  const formatError = 'Start your full name with a letter and remove unsupported characters.'
+  const formatError = 'Full Name cannot contain special characters or numbers. Use only letters and spaces.'
   const lengthError = 'Enter your full name (at least 2 characters).'
 
   fireEvent.change(name, { target: { value: 'varshitha%#%$#' } })
@@ -18,11 +18,15 @@ test('Full Name distinguishes unsupported characters from a name that is too sho
   expect(screen.getByText(formatError).id).toBe(name.getAttribute('aria-describedby'))
   expect(screen.queryByText(lengthError)).toBeNull()
 
+  fireEvent.change(name, { target: { value: '#' } })
+  expect(screen.getByText(formatError)).toBeTruthy()
+  expect(screen.queryByText(lengthError)).toBeNull()
+
   fireEvent.change(name, { target: { value: 'V' } })
   expect(screen.getByText(lengthError)).toBeTruthy()
   expect(screen.queryByText(formatError)).toBeNull()
 
-  fireEvent.change(name, { target: { value: "Éva O'Connor" } })
+  fireEvent.change(name, { target: { value: 'Éva Rao' } })
   expect(name.getAttribute('aria-invalid')).toBe('false')
   expect(name.hasAttribute('aria-describedby')).toBe(false)
 })

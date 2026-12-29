@@ -61,4 +61,4 @@ public sealed class SyllabusDownload : SyllabusDocument
     public byte[] Content { get; set; } = [];
 }
 
-public sealed record SyllabusAccess(long CollegeId, long UserId, bool Portal, bool Student, bool Faculty);
+public sealed record SyllabusAccess(long CollegeId, long UserId, bool Portal, bool Student, bool Faculty, bool Head = false);

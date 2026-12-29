@@ -271,8 +271,6 @@ public sealed class FacultySubjectAllocationRepository
                         },
                         transaction));
 
-            await transaction.CommitAsync();
-
             await connection.ExecuteAsync(@"INSERT INTO faculty_module_notifications
                 (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id)
                 SELECT f.college_id,f.faculty_id,'subjects','Subject allocation updated',
@@ -281,8 +279,9 @@ public sealed class FacultySubjectAllocationRepository
                 FROM faculty f JOIN subjects s ON s.subject_id=@SubjectId
                 LEFT JOIN sections sec ON sec.section_id=@SectionId
                 WHERE f.faculty_id=@FacultyId AND f.status=1 AND f.deleted_at IS NULL;",
-                new { AllocationId = allocationId, request.SubjectId, request.SectionId, request.FacultyId });
+                new { AllocationId = allocationId, request.SubjectId, request.SectionId, request.FacultyId }, transaction);
 
+            await transaction.CommitAsync();
             return allocationId;
         }
         catch

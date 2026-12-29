@@ -149,6 +149,7 @@ namespace BTech.Repositories.Implementations
                 // Open MySQL connection
                 // ----------------------------------------------------
                 await connection.OpenAsync();
+                await ElectiveGroupRepository.GuardLegacySelection(connection, collegeId, selectionId);
 
                 // ----------------------------------------------------
                 // Validate request

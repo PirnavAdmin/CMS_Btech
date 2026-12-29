@@ -201,7 +201,10 @@
   position: relative;
   display: grid;
   min-height: 100dvh;
-  padding: 48px clamp(28px, 4vw, 60px);
+  /* Leave 16px below the action row (20px inset + 40px controls). */
+  padding: 76px clamp(28px, 4vw, 60px) 20px;
+  align-content: safe center;
+  overflow-y: auto;
   place-items: center;
   background: var(--main-bg);
 }
@@ -546,7 +549,7 @@
   }
   .pirnav-login .login-panel {
     min-height: auto;
-    padding: 64px 20px 38px;
+    padding: 76px 20px 38px;
   }
   .pirnav-login .login-form {
     width: min(100%, 520px);

@@ -88,7 +88,38 @@ namespace BTech.Repositories.Implementations
                         parameters,
                         commandType: CommandType.StoredProcedure);
 
-                return result;
+                // Legacy selections start pending. The approval procedure only
+                // creates an approval row when someone records a decision.
+                if (!string.IsNullOrWhiteSpace(request.ApprovalStatus) &&
+                    !string.Equals(request.ApprovalStatus.Trim(), "PENDING", StringComparison.OrdinalIgnoreCase))
+                    return result;
+
+                var pending = await connection.QueryAsync<ElectiveApprovalResponseDto>("""
+                    SELECT sel.selection_id AS SelectionId, s.student_id AS StudentId,
+                           s.student_code AS StudentCode, s.full_name AS StudentName,
+                           g.elective_group_id AS ElectiveGroupId, g.group_code AS GroupCode, g.group_name AS GroupName,
+                           sub.subject_id AS SubjectId, sub.subject_code AS SubjectCode, sub.subject_name AS SubjectName,
+                           sel.selection_status AS ApprovalStatus
+                    FROM student_elective_selections sel
+                    JOIN students s ON s.student_id=sel.student_id AND s.college_id=@collegeId AND s.deleted_at IS NULL
+                    JOIN elective_groups g ON g.elective_group_id=sel.elective_group_id AND g.college_id=@collegeId AND g.deleted_at IS NULL
+                    JOIN subjects sub ON sub.subject_id=sel.subject_id AND sub.college_id=@collegeId
+                    WHERE sel.selection_status='PENDING'
+                      AND NOT EXISTS (SELECT 1 FROM elective_approvals ea WHERE ea.selection_id=sel.selection_id)
+                      AND NOT EXISTS (SELECT 1 FROM elective_proposals p WHERE p.published_group_id=g.elective_group_id)
+                      AND (@AcademicYearId IS NULL OR sel.academic_year_id=@AcademicYearId)
+                      AND (@CourseId IS NULL OR g.course_id=@CourseId)
+                      AND (@BranchId IS NULL OR g.branch_id=@BranchId)
+                      AND (@SemesterId IS NULL OR g.semester_id=@SemesterId)
+                      AND (@ElectiveGroupId IS NULL OR g.elective_group_id=@ElectiveGroupId)
+                      AND (@Search IS NULL OR s.student_code LIKE @Search OR s.full_name LIKE @Search
+                           OR g.group_code LIKE @Search OR g.group_name LIKE @Search
+                           OR sub.subject_code LIKE @Search OR sub.subject_name LIKE @Search)
+                    ORDER BY sel.selection_id DESC
+                    """, new { collegeId, request.AcademicYearId, request.CourseId, request.BranchId,
+                        request.SemesterId, request.ElectiveGroupId,
+                        Search = string.IsNullOrWhiteSpace(request.Search) ? null : $"%{request.Search.Trim()}%" });
+                return result.Concat(pending);
             }
             catch (Exception ex)
             {
@@ -112,6 +143,7 @@ namespace BTech.Repositories.Implementations
             try
             {
                 await connection.OpenAsync();
+                await ElectiveGroupRepository.GuardLegacySelection(connection, collegeId, selectionId);
 
                 var parameters = new DynamicParameters();
 

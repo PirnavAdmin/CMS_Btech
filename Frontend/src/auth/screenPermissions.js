@@ -57,6 +57,7 @@ export function assignedPermissions(rows, roles) {
 }
 
 const portalModules = {
+  'hod-marks': 'marks',
   dashboard: 'dashboard',
   profile: 'my_profile',
   notifications: 'notifications',
@@ -75,6 +76,11 @@ const portalModules = {
   assignments: 'materials',
   exams: 'examinations',
   'exam-management': 'examinations',
+  'exam-scheduling': 'examinations',
+  'exam-student-administration': 'examinations',
+  'exam-staff-invigilation': 'examinations',
+  'exam-day-operations': 'examinations',
+  'exam-evaluation-results': 'examinations',
   'exam-examinations': 'examinations',
   'exam-calendar': 'examinations',
   'exam-timetable': 'examinations',

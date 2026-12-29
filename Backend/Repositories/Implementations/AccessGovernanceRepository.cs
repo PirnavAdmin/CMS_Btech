@@ -672,7 +672,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
         try
         {
             const string lookup = """
-                SELECT ep.user_id AS UserId, des.title AS DesignationTitle
+                SELECT ep.user_id AS UserId, des.title AS DesignationTitle, r.role_code AS RoleCode
                 FROM employee_profiles ep
                 JOIN users u ON u.user_id=ep.user_id AND u.college_id=@collegeId
                 JOIN roles r ON r.role_id=@RoleId AND r.status=1 AND r.deleted_at IS NULL
@@ -686,6 +686,31 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
             var previousRoleId = await connection.ExecuteScalarAsync<long?>(
                 "SELECT role_id FROM staff_access_profiles WHERE employee_profile_id=@employeeProfileId AND status=1 FOR UPDATE;",
                 new { employeeProfileId }, transaction);
+            if (previousRoleId != request.RoleId && target.RoleCode == "HOD")
+            {
+                // Check the same college override and user restrictions as the middleware.
+                // Do not modify a shared role when assigning a single employee.
+                const string available = """
+                    SELECT pm.module_key
+                    FROM permission_modules pm
+                    LEFT JOIN role_permissions local_role ON local_role.module_key=pm.module_key
+                        AND local_role.role_id=@RoleId AND local_role.college_id=@collegeId
+                    LEFT JOIN role_permissions base_role ON base_role.module_key=pm.module_key
+                        AND base_role.role_id=@RoleId AND base_role.college_id IS NULL
+                    LEFT JOIN user_module_permissions personal ON personal.module_key=pm.module_key
+                        AND personal.college_id=@collegeId AND personal.user_id=@UserId
+                    WHERE pm.status=1 AND pm.module_key IN @modules
+                      AND COALESCE(local_role.can_view,base_role.can_view,0)=1
+                      AND COALESCE(personal.can_view,1)=1
+                    """;
+                var modules = BTech.Services.HodWorkspacePermissions.RequiredViews;
+                var granted = await connection.QueryAsync<string>(available,
+                    new { request.RoleId, collegeId, target.UserId, modules }, transaction);
+                var missing = modules.Except(granted, StringComparer.OrdinalIgnoreCase).ToArray();
+                if (missing.Length > 0)
+                    throw new ArgumentException("HOD assignment was not saved. Missing View access for " +
+                        string.Join(", ", missing) + ". Check the selected role and employee restrictions.");
+            }
             if (previousRoleId.HasValue && previousRoleId.Value != request.RoleId)
             {
                 await connection.ExecuteAsync(
@@ -1414,6 +1439,7 @@ public sealed class AccessGovernanceRepository : IAccessGovernanceRepository
 
     private sealed class StaffTargetRow
     {
+        public string RoleCode { get; set; } = string.Empty;
         public long UserId { get; set; }
         public string DesignationTitle { get; set; } = string.Empty;
     }

@@ -34,6 +34,24 @@ namespace BTech.Repositories
         {
             await using var connection = await _tenantConnections.OpenConnectionForCollegeAsync(collegeId);
 
+            await using var tx = await connection.BeginTransactionAsync();
+            var group = await connection.QuerySingleOrDefaultAsync<ElectiveGroupResponseDto>("""
+                SELECT selection_start_date AS SelectionStartDate,selection_end_date AS SelectionEndDate
+                FROM elective_groups WHERE elective_group_id=@ElectiveGroupId AND college_id=@collegeId
+                  AND status=1 AND deleted_at IS NULL AND academic_year_id=@AcademicYearId AND semester_id=@SemesterId
+                  AND NOT EXISTS(SELECT 1 FROM elective_proposals WHERE published_group_id=@ElectiveGroupId AND college_id=@collegeId)
+                FOR UPDATE
+                """, new { collegeId, request.ElectiveGroupId, request.AcademicYearId, request.SemesterId }, tx);
+            if (group == null)
+                throw new BTech.Services.ContractException(409, "GROUP_CLOSED", "This group is unavailable for selection.");
+            if (group.SelectionStartDate != null || group.SelectionEndDate != null)
+            {
+                var zone = await connection.QuerySingleAsync<string>(
+                    "SELECT timezone FROM colleges WHERE college_id=@collegeId", new { collegeId }, tx);
+                var today = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, zone).Date;
+                if (today < group.SelectionStartDate || today > group.SelectionEndDate)
+                    throw new BTech.Services.ContractException(409, "GROUP_DATES", "The selection period is closed.");
+            }
             var parameters = new
             {
                 p_college_id = collegeId,
@@ -57,9 +75,8 @@ namespace BTech.Repositories
 
             var result = await connection.QuerySingleAsync<long>(
                 "sp_student_elective_selection_create",
-                parameters,
-                commandType: CommandType.StoredProcedure);
-
+                parameters, tx, commandType: CommandType.StoredProcedure);
+            await tx.CommitAsync();
             return result;
         }
 

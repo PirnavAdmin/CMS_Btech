@@ -16,6 +16,22 @@
 @media(max-width:900px){.hod-module-options{grid-template-columns:1fr}}
 @media(max-width:600px){.hod-title-wrap{align-items:flex-start}.hod-title-icon{width:38px;height:38px}.hod-breadcrumb{flex-wrap:wrap;font-size:10px}.hod-card{padding:13px}.hod-heading-actions{justify-content:flex-start;flex-wrap:wrap}.hod-heading-actions .hod-module-back{flex:none}.hod-module-option{min-height:82px}}
 
+.hod-dashboard-topline{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(620px,1.55fr);align-items:center;gap:24px;min-width:0;padding:2px 0 15px;border-bottom:1px solid var(--border)}
+.hod-dashboard-intro{min-width:0}.hod-dashboard-intro h1{margin:5px 0 7px;color:var(--text-primary);font-size:clamp(27px,2.4vw,38px);line-height:1.1;letter-spacing:-.04em}.hod-dashboard-intro>p:last-child{max-width:520px;margin:0;color:var(--text-secondary);font-size:14px;line-height:1.5}
+.hod-dashboard-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-self:start;min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:0 5px 18px #2520330a}
+.hod-dashboard-kpi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:100px;padding:10px 9px;border-right:1px solid var(--border);text-align:center}
+.hod-dashboard-kpi:last-child{border-right:0}
+.hod-dashboard-kpi>strong{order:0;color:var(--text-primary);font-size:27px;line-height:1}
+.hod-dashboard-kpi>span{order:1;color:var(--text-secondary);font-size:10px;font-weight:800;line-height:1.25;text-transform:uppercase}
+.hod-dashboard-kpi>small{order:2;color:var(--text-muted);font-size:9px;line-height:1.3}
+.hod-dashboard-welcome{grid-template-columns:minmax(0,1fr) minmax(320px,40%);gap:22px;min-height:300px;padding:22px 28px}
+.hod-dashboard-welcome .hod-welcome-image{height:260px;min-height:230px;max-height:320px}
+.hod-dashboard-welcome .hod-welcome-description{margin:10px 0 13px;font-size:13px}
+.hod-dashboard-welcome .hod-actions{gap:8px;margin-top:15px}
+.hod-dashboard-welcome .hod-welcome-link{min-height:37px;padding:0 10px;font-size:10px}
+@media(max-width:1100px){.hod-dashboard-topline{grid-template-columns:minmax(0,1fr);gap:13px}.hod-dashboard-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.hod-dashboard-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hod-dashboard-kpi:nth-child(2){border-right:0}.hod-dashboard-kpi:nth-child(-n+2){border-bottom:1px solid var(--border)}.hod-dashboard-welcome{min-height:0;padding:18px}.hod-dashboard-welcome .hod-welcome-image{height:clamp(180px,48vw,260px);min-height:180px}.hod-dashboard-kpi{min-height:82px}.hod-dashboard-kpi>strong{font-size:24px}}
+
 /* Keep HOD pages in sync with the selected portal theme. */
 .hod-page{--hi:var(--text-primary);--hm:var(--text-muted);--hl:var(--border);--hs:var(--surface);--ha:var(--brand)}
 .hod-welcome{border-color:var(--border);background:linear-gradient(118deg,var(--surface-soft),var(--surface) 66%);color:var(--text-primary)}
@@ -114,3 +130,27 @@
 .hod-metrics--static>.hod-metric{min-height:80px;padding:10px}
 @media(max-width:600px){.hod-page{gap:9px;margin-inline:0}.hod-card{padding:12px}.hod-dashboard-module{min-height:138px;padding:12px}}
 .hod-inline-actions{display:flex;flex-wrap:wrap;gap:6px}.hod-nested-card{margin-top:22px;padding:0;border:0;box-shadow:none;background:transparent}.hod-nested-card .hod-card-head{margin-bottom:10px}
+.hod-elective-json-label{display:grid;gap:6px;color:var(--text-secondary);font-size:10px;font-weight:700}.hod-elective-json-label textarea,.hod-elective-json-label input,.hod-elective-form-grid select,.hod-elective-policy input{box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text-primary);font:inherit;font-size:11px}.hod-elective-json-label textarea{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}.hod-elective-json-label small{font-weight:500;color:var(--text-muted)}.hod-elective-monitor{max-height:280px;overflow:auto;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-soft);color:var(--text-primary);font-size:10px;white-space:pre-wrap}
+
+/* Keep HOD workspace panels full-width so their tables do not need horizontal scrolling. */
+.hod-grid,.hod-grid--wide{grid-template-columns:minmax(0,1fr)!important}
+.hod-table-scroll,.hod-elective-table-wrap{overflow-x:hidden}
+.hod-table-scroll,.hod-elective-table-wrap{width:calc(100% + 28px);margin-inline:-14px}
+.hod-table,.hod-elective-table-wrap .hod-table{width:100%;min-width:0!important;table-layout:fixed}
+.hod-table th,.hod-table td{overflow-wrap:anywhere;word-break:normal}
+.hod-table td :is(button,a){max-width:100%;white-space:normal}
+.hod-elective-flow-nav{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.hod-elective-flow-nav button{min-height:32px;padding:6px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text-secondary);font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.hod-elective-flow-nav button.is-active{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.hod-elective-toolbar{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
+.hod-elective-toolbar label,.hod-elective-options-heading,.hod-elective-option-row label{display:grid;gap:5px;min-width:0;color:var(--text-secondary);font-size:10px;font-weight:700}
+.hod-elective-toolbar label{width:min(520px,100%)}
+.hod-elective-toolbar select,.hod-elective-option-row :is(select,input){box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text-primary);font:inherit;font-size:11px}
+.hod-elective-toolbar>span{color:var(--text-muted);font-size:10px;font-weight:700}
+.hod-elective-options-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;padding-top:5px}
+.hod-elective-options-heading>div{display:grid;gap:3px}.hod-elective-options-heading b{color:var(--text-primary);font-size:11px}.hod-elective-options-heading small{color:var(--text-muted);font-size:9px;font-weight:500}
+.hod-elective-option-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.5fr) minmax(110px,.7fr) auto;align-items:end;gap:8px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
+.hod-elective-option-row>.hod-secondary{min-height:36px}
+.hod-elective-monitor-panel{display:grid;gap:10px;min-width:0;padding:11px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
+@media(max-width:900px){.hod-elective-option-row{grid-template-columns:repeat(2,minmax(0,1fr))}.hod-elective-option-row>.hod-secondary{justify-self:start}}
+@media(max-width:600px){.hod-elective-flow-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hod-elective-flow-nav button{min-width:0}.hod-elective-option-row{grid-template-columns:minmax(0,1fr)}.hod-elective-option-row>.hod-secondary{width:100%}}
