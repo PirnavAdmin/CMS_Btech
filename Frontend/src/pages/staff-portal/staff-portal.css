@@ -2378,7 +2378,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   --staff-space-6: 24px;
   --sidebar-width: 260px;
   --header-height: 52px;
-  --staff-content-gutter: clamp(12px, 1vw, 16px);
+  --staff-content-gutter: clamp(10px, 0.7vw, 14px);
   --staff-section-gap: var(--staff-space-2);
   --staff-card-gap: var(--staff-space-2);
   --staff-control-gap: var(--staff-space-2);
@@ -2972,6 +2972,18 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .staff-portal-workspace.staff-portal-workspace--roster {
   padding-bottom: 8px;
+}
+
+/* Keep every staff module clear of the fixed sidebar edge. */
+#root .staff-portal-shell .staff-portal-workspace {
+  box-sizing: border-box;
+  padding-inline: clamp(10px, 0.7vw, 14px) !important;
+}
+
+@media (max-width: 650px) {
+  #root .staff-portal-shell .staff-portal-workspace {
+    padding-inline: 8px !important;
+  }
 }
 
 /* Compact Lab Assistant dashboard summary without changing its workflows. */

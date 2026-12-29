@@ -150,6 +150,15 @@ namespace BTech.Controllers
             try
             {
                 permissions = ParsePermissions(request.Permissions);
+                if (roleCode == "HOD")
+                {
+                    if (permissions is null || permissions.Count == 0)
+                        permissions = HodWorkspacePermissions.Defaults();
+                    else
+                        foreach (var key in HodWorkspacePermissions.RequiredViews)
+                            if (!permissions.Keys.Contains(key, StringComparer.OrdinalIgnoreCase))
+                                permissions.Add(key, new PermissionActionsDto { View = true });
+                }
             }
             catch (ArgumentException ex)
             {

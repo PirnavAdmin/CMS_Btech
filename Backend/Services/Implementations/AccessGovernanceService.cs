@@ -77,6 +77,8 @@ public sealed class AccessGovernanceService : IAccessGovernanceService
     public async Task<AccessRoleDto> CreateRoleAsync(SaveAccessRoleRequest request, long? actorUserId)
     {
         NormalizeAndValidateRole(request);
+        if (CanonicalRoleCode.Normalize(request.Code) == "HOD")
+            return await CreateRoleAndPermissionsAsync(request, HodWorkspacePermissions.Defaults(), actorUserId);
         if (await _repository.RoleNameExistsAsync(request.Name))
             throw new InvalidOperationException("Role name already exists.");
         if (await _repository.RoleCodeExistsAsync(request.Code))

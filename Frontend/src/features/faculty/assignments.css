@@ -478,6 +478,40 @@
   text-align: center;
 }
 
+/* Lay assignment filters out in aligned rows instead of a horizontal scroller. */
+.fw-assignment-filters--inline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  overflow: visible;
+}
+.fw-assignment-filters--inline > .fw-search {
+  grid-column: span 2;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.fw-assignment-filters--inline > .fw-field,
+.fw-assignment-filters--inline > .fw-assignment-status-filter {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  white-space: normal;
+}
+.fw-assignment-filters--inline .fw-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .fw-assignment-filters--inline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .fw-assignment-filters--inline { grid-template-columns: minmax(0, 1fr); }
+  .fw-assignment-filters--inline > .fw-search { grid-column: auto; }
+}
+
 #root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(1),
 #root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(3),
 #root .faculty-portal-shell .fw-assignments-page .fw-assignment-list-table td:nth-child(4),

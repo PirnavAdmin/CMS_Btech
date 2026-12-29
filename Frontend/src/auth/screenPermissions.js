@@ -57,6 +57,7 @@ export function assignedPermissions(rows, roles) {
 }
 
 const portalModules = {
+  'hod-marks': 'marks',
   dashboard: 'dashboard',
   profile: 'my_profile',
   notifications: 'notifications',
