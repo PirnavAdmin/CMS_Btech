@@ -5,7 +5,7 @@ import { API_BASE_URL, authenticatedRequest } from '../../api/apiEndpoints.js'
 import './student-placements.css'
 
 const listFrom = value => Array.isArray(value) ? value : Array.isArray(value?.data) ? value.data : Array.isArray(value?.items) ? value.items : []
-const show = value => value == null || value === '' ? '—' : value
+const show = value => value == null || value === '' ? 'â€”' : value
 const dateText = value => {
   if (!value) return 'Date to be announced'
   const parsed = new Date(value)
@@ -93,10 +93,10 @@ export default function StudentPlacements() {
     {error && <div className="sp-feedback" role="alert"><span>{error}</span><button type="button" onClick={load}>Retry</button></div>}
 
     <section className="sp-metrics" aria-label="Placement summary">
-      <Metric icon={FiCheckCircle} title="Placement Eligibility" value={loading ? '…' : eligible === true ? 'Eligible' : eligible === false ? 'Not Eligible' : 'Pending'} detail={payload?.eligibility?.label ?? payload?.eligibility?.reason ?? 'Eligibility status'} tone="blue" />
-      <Metric icon={FiCalendar} title="Upcoming Drives" value={loading ? '…' : stats.upcomingDrives ?? stats.upcomingDriveCount ?? drives.length} detail="View published opportunities" tone="purple" />
-      <Metric icon={FiSend} title="Applied Jobs" value={loading ? '…' : stats.appliedJobs ?? stats.applicationCount ?? applications.length} detail="Track your applications" tone="green" to="/student-portal/placements?view=applications" />
-      <Metric icon={FiUsers} title="Shortlisted Companies" value={loading ? '…' : stats.shortlistedCompanies ?? shortlisted} detail="Shortlisted applications" tone="orange" to="/student-portal/placements?view=applications" />
+      <Metric icon={FiCheckCircle} title="Placement Eligibility" value={loading ? 'â€¦' : eligible === true ? 'Eligible' : eligible === false ? 'Not Eligible' : 'Pending'} detail={payload?.eligibility?.label ?? payload?.eligibility?.reason ?? 'Eligibility status'} tone="blue" />
+      <Metric icon={FiCalendar} title="Upcoming Drives" value={loading ? 'â€¦' : stats.upcomingDrives ?? stats.upcomingDriveCount ?? drives.length} detail="View published opportunities" tone="purple" />
+      <Metric icon={FiSend} title="Applied Jobs" value={loading ? 'â€¦' : stats.appliedJobs ?? stats.applicationCount ?? applications.length} detail="Track your applications" tone="green" to="/student-portal/placements?view=applications" />
+      <Metric icon={FiUsers} title="Shortlisted Companies" value={loading ? 'â€¦' : stats.shortlistedCompanies ?? shortlisted} detail="Shortlisted applications" tone="orange" to="/student-portal/placements?view=applications" />
     </section>
 
     <div className="sp-main-grid">
@@ -112,33 +112,40 @@ export default function StudentPlacements() {
             <td>
               <span className="sp-company-logo" aria-hidden="true">{company.slice(0, 2).toUpperCase()}</span>
               <strong>{company}</strong>
-              {(row.companyIndustry || row.companyType || row.companyLocation || row.companyEmail || row.companyPhone || row.companyDescription) && <small className="sp-company-details">
-                {[row.companyIndustry, row.companyType, row.companyLocation, row.companyEmail, row.companyPhone, row.companyDescription].filter(Boolean).join(' · ')}
+              {(row.companyIndustry || row.companyType || row.companyLocation || row.companyEmail || row.companyPhone || row.companyContact || row.companyDescription) && <small className="sp-company-details">
+                {[row.companyIndustry, row.companyType, row.companyLocation, row.companyEmail, row.companyPhone, row.companyContact, row.companyDescription].filter(Boolean).join(' Â· ')}
               </small>}
               {row.companyWebsite && <a className="sp-company-website" href={/^https?:\/\//i.test(row.companyWebsite) ? row.companyWebsite : `https://${row.companyWebsite}`} target="_blank" rel="noreferrer">Company website</a>}
             </td>
             <td>{show(row.jobTitle ?? row.jobRole ?? row.role)}</td><td>{show(row.packageLpa ?? row.package ?? row.ctc ?? row.offeredCtc)}{(row.packageLpa ?? row.package ?? row.ctc ?? row.offeredCtc) != null && ' LPA'}</td><td>{dateText(row.driveDate ?? row.driveAt ?? row.applicationDeadline)}</td>
-            <td>{alreadyApplied ? <span className="sp-applied-label">Applied</span> : <button className="sp-apply-button" type="button" disabled={busyId === String(id) || row.eligible === false || row.canApply === false} onClick={() => apply(row)}>{busyId === String(id) ? 'Applying…' : row.applyLabel || (row.eligible === false || row.canApply === false ? 'Not eligible' : 'Apply')}</button>}</td>
+            <td>{alreadyApplied ? <span className="sp-applied-label">Applied</span> : <button className="sp-apply-button" type="button" disabled={busyId === String(id) || row.eligible === false || row.canApply === false} onClick={() => apply(row)}>{busyId === String(id) ? 'Applyingâ€¦' : row.applyLabel || (row.eligible === false || row.canApply === false ? 'Not eligible' : 'Apply')}</button>}</td>
           </tr>})}
-          {!pageRows.length && <tr><td colSpan="5" className="sp-empty">{loading ? 'Loading published drives…' : error ? 'Placement drives could not be loaded.' : 'No published placement drives match your search.'}</td></tr>}
+          {!pageRows.length && <tr><td colSpan="5" className="sp-empty">{loading ? 'Loading published drivesâ€¦' : error ? 'Placement drives could not be loaded.' : 'No published placement drives match your search.'}</td></tr>}
         </tbody></table></div>
-        <footer className="sp-table-footer"><span>{visibleDrives.length ? `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, visibleDrives.length)} of ${visibleDrives.length} drives` : 'No placement drives available'}</span><div><button type="button" onClick={() => setPage(value => Math.max(1, value - 1))} disabled={page <= 1}>Previous</button><span>{page} / {maxPages}</span><button type="button" onClick={() => setPage(value => Math.min(maxPages, value + 1))} disabled={page >= maxPages}>Next</button></div></footer>
+        <footer className="sp-table-footer"><span>{visibleDrives.length ? `Showing ${(page - 1) * pageSize + 1}â€“${Math.min(page * pageSize, visibleDrives.length)} of ${visibleDrives.length} drives` : 'No placement drives available'}</span><div><button type="button" onClick={() => setPage(value => Math.max(1, value - 1))} disabled={page <= 1}>Previous</button><span>{page} / {maxPages}</span><button type="button" onClick={() => setPage(value => Math.min(maxPages, value + 1))} disabled={page >= maxPages}>Next</button></div></footer>
       </section>
 
       <section className="sp-panel sp-statistics">
         <SectionHeading icon={FiCode} title="Placement Statistics" />
         <div className="sp-stat-content">
-          <div className="sp-donut" style={{ '--placed': `${placed}%`, '--higher': `${higher}%` }}><div><strong>{loading ? '…' : `${placed}%`}</strong><span>Placed</span></div></div>
-          <ul className="sp-legend"><li><i className="placed" />Placed <b>{loading ? '…' : `${placed}%`}</b></li><li><i className="higher" />Higher Studies <b>{loading ? '…' : `${higher}%`}</b></li><li><i className="not-placed" />Not Placed <b>{loading ? '…' : `${notPlaced}%`}</b></li></ul>
+          <div className="sp-donut" style={{ '--placed': `${placed}%`, '--higher': `${higher}%` }}><div><strong>{loading ? 'â€¦' : `${placed}%`}</strong><span>Placed</span></div></div>
+          <ul className="sp-legend"><li><i className="placed" />Placed <b>{loading ? 'â€¦' : `${placed}%`}</b></li><li><i className="higher" />Higher Studies <b>{loading ? 'â€¦' : `${higher}%`}</b></li><li><i className="not-placed" />Not Placed <b>{loading ? 'â€¦' : `${notPlaced}%`}</b></li></ul>
         </div>
       </section>
 
       <section className="sp-panel sp-applications" id="my-applications">
         <SectionHeading icon={FiBriefcase} title="My Applications" to={showAllApplications ? undefined : '/student-portal/placements?view=applications'}>{showAllApplications && <button className="sp-view-summary" type="button" onClick={() => setSearchParams({})}>Back to summary</button>}</SectionHeading>
         <div className="sp-table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Applied On</th></tr></thead><tbody>
-          {(showAllApplications ? applications : applications.slice(0, 5)).map((row, index) => { const status = statusName(row); const label = status.replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()); return <tr key={row.applicationId ?? row.id ?? index}><td><strong>{driveCompany(row)}</strong></td><td>{show(row.jobTitle ?? row.jobRole ?? row.role)}</td><td><span className={`sp-status sp-status-${status}`}>{label}</span></td><td>{dateText(row.appliedAt ?? row.appliedDate ?? row.createdAt)}</td></tr>})}
-          {!applications.length && <tr><td colSpan="4" className="sp-empty">{loading ? 'Loading your applications…' : 'You have not applied to any placement drives yet.'}</td></tr>}
+          {(showAllApplications ? applications : applications.slice(0, 5)).map((row, index) => { const status = statusName(row); const label = status.replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()); return <tr key={row.applicationId ?? row.id ?? index}><td><strong>{driveCompany(row)}</strong>{[row.companyIndustry, row.companyLocation, row.companyEmail, row.companyPhone, row.companyContact].filter(Boolean).length > 0 && <small className="sp-company-details">{[row.companyIndustry, row.companyLocation, row.companyEmail, row.companyPhone, row.companyContact].filter(Boolean).join(' Â· ')}</small>}{row.companyWebsite && <a className="sp-company-website" href={/^https?:\/\//i.test(row.companyWebsite) ? row.companyWebsite : `https://${row.companyWebsite}`} target="_blank" rel="noreferrer">Company website</a>}</td><td>{show(row.jobTitle ?? row.jobRole ?? row.role)}</td><td><span className={`sp-status sp-status-${status}`}>{label}</span></td><td>{dateText(row.appliedAt ?? row.appliedDate ?? row.createdAt)}</td></tr>})}
+          {!applications.length && <tr><td colSpan="4" className="sp-empty">{loading ? 'Loading your applicationsâ€¦' : 'You have not applied to any placement drives yet.'}</td></tr>}
         </tbody></table></div>
+        {(showAllApplications ? applications : applications.slice(0, 5)).some(row => row.interviews?.length || row.selection) && <div className="sp-placement-updates">
+          {(showAllApplications ? applications : applications.slice(0, 5)).filter(row => row.interviews?.length || row.selection).map(row => <article className="sp-placement-update" key={`updates-${row.applicationId}`}>
+            <header><strong>{driveCompany(row)} Â· {row.jobTitle}</strong><span className={`sp-status sp-status-${statusName(row)}`}>{statusName(row).replace(/-/g, ' ')}</span></header>
+            {row.interviews?.length > 0 && <div className="sp-placement-interviews"><h3><FiCalendar /> Interview schedule</h3>{row.interviews.map(interview => <p key={interview.interviewId}><strong>{interview.roundName}</strong> Â· {dateText(interview.scheduledAt)} Â· {interview.interviewMode}{interview.venue ? ` Â· ${interview.venue}` : ''}{interview.meetingUrl ? <> Â· <a href={interview.meetingUrl} target="_blank" rel="noreferrer">Join interview</a></> : ''}{interview.interviewerName ? ` Â· Interviewer: ${interview.interviewerName}` : ''} Â· {String(interview.interviewStatus || '').replaceAll('_', ' ')}</p>)}</div>}
+            {row.selection && <div className="sp-placement-selection"><h3><FiAward /> {row.selection.selectionStatus === 'SELECTED' ? 'You have been selected' : `Selection update: ${row.selection.selectionStatus}`}</h3>{row.selection.selectionStatus === 'SELECTED' && <p>{[row.selection.offeredJobTitle, row.selection.offeredCtc != null ? `${row.selection.currencyCode} ${Number(row.selection.offeredCtc).toLocaleString('en-IN')}` : null, row.selection.jobLocation, row.selection.offerStatus !== 'NOT_ISSUED' ? `Offer: ${row.selection.offerStatus}` : null, row.selection.expectedJoiningDate ? `Expected joining: ${dateText(row.selection.expectedJoiningDate)}` : null].filter(Boolean).join(' Â· ')}</p>}</div>}
+          </article>)}
+        </div>}
       </section>
 
       <section className="sp-panel sp-resources">

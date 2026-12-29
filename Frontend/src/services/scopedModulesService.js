@@ -337,7 +337,7 @@ export async function loadPlacements(scope) {
     applications: () => list('placements/applications', { collegeId }),
     interviews: () => list('placements/interviews', { collegeId }),
     offers: () => list('placements/selections', { collegeId }),
-    students: () => list('students', { collegeId }),
+    lookups: () => call('placements/lookups', { query: { collegeId } }),
   })
   const { resourceErrors, values } = resources
   const companies = values.companies.filter(row => String(row.collegeId) === String(collegeId))
@@ -346,7 +346,26 @@ export async function loadPlacements(scope) {
   const driveIds = new Set(drives.map(row => String(row.driveId)))
   const applications = values.applications.filter(row => driveIds.has(String(row.driveId)))
   const applicationIds = new Set(applications.map(row => String(row.applicationId)))
-  const students = values.students.filter(row => row.collegeId == null || String(row.collegeId) === String(collegeId))
+  const lookupData = values.lookups?.data ?? values.lookups
+  const students = (Array.isArray(lookupData?.students) ? lookupData.students : [])
+    .map(row => {
+      const normalized = record(row)
+      return {
+        ...normalized,
+        studentId: normalized.studentId ?? normalized.StudentId,
+        studentCode: normalized.studentCode ?? normalized.StudentCode,
+        fullName: normalized.fullName ?? normalized.FullName,
+        courseId: normalized.courseId ?? normalized.CourseId,
+        courseName: normalized.courseName ?? normalized.CourseName,
+        branchId: normalized.branchId ?? normalized.BranchId,
+        branchName: normalized.branchName ?? normalized.BranchName,
+        academicYearId: normalized.academicYearId ?? normalized.AcademicYearId,
+        academicYearName: normalized.academicYearName ?? normalized.AcademicYearName,
+        collegeId: normalized.collegeId ?? normalized.CollegeId,
+      }
+    })
+    .filter(row => row.collegeId == null || String(row.collegeId) === String(collegeId))
+  if (resourceErrors.lookups) resourceErrors.students = resourceErrors.lookups
   if (resourceErrors.drives) resourceErrors.applications = resourceErrors.drives
   if (resourceErrors.applications) {
     resourceErrors.interviews = resourceErrors.applications

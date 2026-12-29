@@ -10,6 +10,7 @@ import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png
 import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
 import ModulePageTransition from '../../components/ModulePageTransition.jsx'
 import FacultySignOutDialog from '../../components/portals/FacultySignOutDialog.jsx'
+import HeaderNotifications from '../../components/HeaderNotifications.jsx'
 import { FiBell, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFolder, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
@@ -585,15 +586,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           {/* Top Bar Actions */}
           <div className="dashboard-header__actions">
             <div className="faculty-navbar-actions">
-              {/* Notification Bell */}
-              <Link
-                className={`faculty-navbar-icon ${currentScreen === 'notices' ? 'is-active' : ''}`}
-                to="/staff-portal/notices"
-                aria-label="Notices and Announcements"
-                title="Notices"
-              >
-                <FiBell aria-hidden="true" />
-              </Link>
+              <HeaderNotifications />
 
               {/* Dark-mode toggle */}
               <ThemeColorPicker />
