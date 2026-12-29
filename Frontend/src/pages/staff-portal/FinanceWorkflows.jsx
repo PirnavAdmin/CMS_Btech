@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { accountingApi as api } from '../../api/apiEndpoints.js'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
 
@@ -126,19 +127,21 @@ export default function FinanceWorkflows({screen,rights,collegeId}) {
   const entry=draft?.entry
   const button='acct-button'
   return <section className="acct-panel book-panel">
-    <header className="acct-panel__head"><h2>Finance register {data?.currency}</h2>
-      <button className={button} disabled={busy} onClick={()=>run()}>Refresh</button></header>
+    <header className="acct-panel__head">
+      <h2>Finance register{data?.currency && <span className="acct-badge-pill">{data.currency}</span>}</h2>
+      <button type="button" className="acct-button acct-button--secondary" disabled={busy} onClick={()=>run()}>Refresh</button>
+    </header>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Updating register…</p>}
     {data && <fieldset disabled={busy} className="book-form">
-      <nav className="acct-workflow-tabs">{tabs.map(t=><button key={t} aria-pressed={kind===t} className={kind===t?'is-active':''}
+      <nav className="acct-workflow-tabs acct-workflow-tabs--inline">{tabs.map(t=><button type="button" key={t} aria-pressed={kind===t} className={kind===t?'is-active':''}
         onClick={()=>{choose(t);edit(null);select(null);search('');importRows('')}}>{t}</button>)}</nav>
       {screen==='tax-compliance' && <p>Administrative records only. Enter verified amounts. Statutory calculation and filing are disabled.</p>}
       {kind==='Statement' && <p>{byKind(kind).filter(x=>matched(x.id)).length} matched · {byKind(kind).filter(x=>!matched(x.id)).length} unmatched approved lines</p>}
       {kind==='Tax' && byKind(kind).map(x=><p key={x.id}>{x.entry.code} · approved transactions {money(sum('Transaction',x.id))}</p>)}
       <div className="acct-toolbar">
-        <input aria-label="Filter register" placeholder="Code, name or status" value={query} onChange={e=>search(e.target.value)}/>
-        {kind!=='Documents' && rights.create && access?.canSubmit && <button className={button} onClick={()=>edit({entry:{kind}})}>New {kind}</button>}
+        <input id="acct-workflow-filter" name="workflowFilter" aria-label="Filter register" placeholder="Code, name or status" value={query} onChange={e=>search(e.target.value)}/>
+        {kind!=='Documents' && rights.create && access?.canSubmit && <button type="button" className="acct-button acct-button--primary" onClick={()=>edit({entry:{kind}})}><Plus size={14} aria-hidden="true" />New {kind}</button>}
         {['Grant','Tax','Transaction','Deadline'].includes(kind) && <button className={button} onClick={()=>{
           const report=rows.filter(x=>x.state==='APPROVED').map(x=>({...x,summary:summary(x),
             related:approved.filter(y=>parents[y.entry.kind]?.includes(kind) && y.entry.parent===x.id)}))

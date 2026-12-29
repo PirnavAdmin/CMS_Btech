@@ -67,7 +67,7 @@ const accountantSidebarLabels = {
   reconciliation: 'Reconciliation',
   'tax-compliance': 'Tax Compliance',
   'fee-reports': 'Fee Reports',
-  'attendance-leave': 'Attendance Leave',
+  'attendance-leave': 'Attendance & Leave',
 }
 const accountantStudentScreens = new Set(['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds'])
 const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
