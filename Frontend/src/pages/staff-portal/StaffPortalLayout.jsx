@@ -1,3 +1,4 @@
+import NavigationIcon from '../../config/NavigationIcon.jsx'
 import ThemeColorPicker from '../../components/ThemeColorPicker'
 import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName, signOut } from '../../auth/auth'
 import { profileApi } from '../../api/apiEndpoints.js'
@@ -18,9 +19,6 @@ import '../../styles/portals.css'
 import '../../styles/portalAdmin.css'
 import '../../components/portals/FacultyNavbarActions.css'
 import './staff-portal.css'
-import ModulePageTransition from '../../components/ModulePageTransition.jsx'
-import { profileApi } from '../../api/apiEndpoints.js'
-import { fetchCollegeLogo, isBackendCollegeLogo } from '../../auth/collegeApi.js'
 
 const pirnavLogo = `${import.meta.env.BASE_URL}pirnav.png`
 const StaffCollegeContext = createContext({ collegeName: '', collegeLogo: '' })
@@ -352,6 +350,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             })}
           </> : sidebarSections.map((section, sectionIndex) => {
             const isExpanded = expandedSections[section.title] ?? activeSectionTitle === section.title
+            const isExamWorkspaceSection = section.title === 'Examination Management'
             const renderLink = item => {
               const Icon = item.icon
               const isMatch = currentScreen === item.key || (item.key === 'my-profile' && currentScreen === 'profile') || (item.key === 'my-attendance' && currentScreen === 'attendance')
@@ -375,7 +374,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               className={`sidebar-section ${activeSectionTitle === section.title ? 'is-active' : ''}`}
               key={`${section.title}-${sectionIndex}`}
             >
-              <button
+              {!isExamWorkspaceSection && <button
                 type="button"
                 className="sidebar-section-toggle"
                 aria-expanded={isExpanded}
@@ -391,6 +390,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                 {section.items.map(renderLink)}
               </div>
             </section>
+            )
           })}
         </nav>
         {!hideSidebarProfile && <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
