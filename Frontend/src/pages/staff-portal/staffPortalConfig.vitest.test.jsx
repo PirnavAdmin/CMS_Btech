@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { getStaffPortalNavigation } from './staffPortalConfig.js'
+import { resolveExaminationWorkspace } from './ExaminationWorkspace.jsx'
 import { readLabAssistantDemo, writeLabAssistantDemo } from './labAssistantDemoStore.js'
 import { LAB_SAMPLE_DATA } from './labAssistantSampleData.js'
 
@@ -67,27 +68,36 @@ describe('designation and department portal scoping', () => {
     expect(readLabAssistantDemo(cse).recentActivity).toContain('CSE-only activity')
   })
 
-  it('includes Exam Management only when the caller confirms screen permission', () => {
+  it('keeps one shared dashboard and lists examination workflows without a second dashboard item', () => {
     expect(getStaffPortalNavigation({ designation: 'Staff' }).map(item => item.key)).not.toContain('exam-management')
     expect(getStaffPortalNavigation({ designation: 'Examination Head' }).map(item => item.key)).toContain('exam-management')
-    const navigation = getStaffPortalNavigation({ designation: 'Staff' }, true)
+    const navigation = getStaffPortalNavigation({ designation: 'Examination Head' })
     const examItems = navigation.filter(item => item.key.startsWith('exam-'))
-    expect(navigation.filter(item => item.key === 'exam-management')).toHaveLength(1)
-    expect(navigation.find(item => item.key === 'exam-management')).toMatchObject({
-      path: '/staff-portal/exam-management',
-      section: 'EXAMINATION',
-    })
-    expect(examItems.map(item => item.section)).toContain('EXAMINATION SETUP')
-    expect(examItems.map(item => item.section)).toContain('SCHEDULING & INFRASTRUCTURE')
-    expect(examItems.map(item => item.section)).toContain('STAFF & DUTIES')
-    expect(examItems.map(item => item.section)).toContain('EXAMINATION OPERATIONS')
-    expect(examItems.map(item => item.section)).toContain('EVALUATION & RESULTS')
-    expect(navigation.filter(item => item.section === 'DASHBOARD')).toHaveLength(1)
+    const workspaceKeys = ['exam-management', 'exam-scheduling', 'exam-student-administration', 'exam-staff-invigilation', 'exam-day-operations', 'exam-evaluation-results']
+    expect(navigation.filter(item => item.key === 'dashboard')).toHaveLength(1)
+    expect(examItems.map(item => item.key)).toEqual(workspaceKeys)
+    expect(examItems.every(item => item.section === 'EXAMINATION WORKSPACES')).toBe(true)
+    expect(navigation.filter(item => item.section === 'OVERVIEW')).toHaveLength(1)
     expect(navigation.filter(item => item.section === 'STAFF WORKSPACE').map(item => item.key)).toContain('my-attendance')
     expect(navigation.map(item => item.key)).toContain('tasks')
     expect(navigation.some(item => !item.section)).toBe(false)
     expect(navigation.map(item => item.key)).toContain('my-profile')
     expect(getStaffPortalNavigation({ designation: 'Staff', permissions: ['dashboard'] }, true).map(item => item.key)).toContain('exam-management')
+    expect(navigation.filter(item => item.label.toLowerCase() === 'dashboard')).toHaveLength(1)
+  })
+
+  it('preserves every legacy examination route inside one of the six workspaces', () => {
+    const legacyRoutes = {
+      'exam-examinations': 'exam-management', 'exam-halls': 'exam-management', 'exam-seating': 'exam-management',
+      'exam-calendar': 'exam-scheduling', 'exam-timetable': 'exam-scheduling',
+      'exam-subject-mapping': 'exam-student-administration', 'exam-registration': 'exam-student-administration', 'exam-student-records': 'exam-student-administration',
+      'exam-staff-directory': 'exam-staff-invigilation', 'exam-invigilation': 'exam-staff-invigilation', 'exam-duty-schedule': 'exam-staff-invigilation',
+      'exam-attendance': 'exam-day-operations', 'exam-monitoring': 'exam-day-operations', 'exam-incidents': 'exam-day-operations',
+      'exam-evaluation': 'exam-evaluation-results', 'exam-results': 'exam-evaluation-results', 'exam-reports': 'exam-evaluation-results',
+    }
+    for (const [route, workspaceKey] of Object.entries(legacyRoutes)) {
+      expect(resolveExaminationWorkspace(route)?.workspaceKey, route).toBe(workspaceKey)
+    }
   })
 
   it('restores and scopes the existing Science Laboratory sample data without deleting the legacy record', () => {
