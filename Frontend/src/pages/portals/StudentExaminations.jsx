@@ -36,6 +36,38 @@ function SummaryCard({ icon: Icon, title, value, tone, caption }) {
   return <article className={`se-summary-card se-summary-card--${tone}`}><span className="se-summary-icon"><Icon aria-hidden="true" /></span><span className="se-summary-copy"><small>{title}</small><strong>{value}</strong><em>{caption}</em></span><span className="se-summary-arrow" aria-hidden="true">›</span></article>
 }
 
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
+
+function printExaminations(rows, profile, tab) {
+  const printWindow = window.open('', '_blank', 'width=1100,height=800')
+  if (!printWindow) return
+  const title = tab === 'upcoming' ? 'Upcoming Examinations' : 'Examination Timetable'
+  const columns = ['Subject', 'Subject Code', 'Exam Name', 'Exam Date', 'Day', 'Time', 'Duration', 'Type', 'Centre', 'Status']
+  const body = rows.length ? rows.map(row => `<tr>
+    <td>${escapeHtml(text(row.subjectName))}</td><td>${escapeHtml(text(row.subjectCode))}</td>
+    <td>${escapeHtml(text(row.examName))}</td><td>${escapeHtml(date(row.examDate))}</td>
+    <td>${escapeHtml(day(row.examDate))}</td><td>${escapeHtml(`${clock(row.startTime)} – ${clock(row.endTime)}`)}</td>
+    <td>${escapeHtml(durationLabel(row.durationMinutes))}</td><td>${escapeHtml(text(row.examTypeName))}</td>
+    <td>${escapeHtml(text(row.classroomName || row.classroomCode))}</td><td>${escapeHtml(row.computedStatus)}</td>
+  </tr>`).join('') : '<tr><td colspan="10" class="empty">No examination records match the current filters.</td></tr>'
+  const academicYears = [...new Set(rows.map(row => row.academicYearName).filter(Boolean))].join(', ') || text(profile?.academicYearName)
+  const semesters = [...new Set(rows.map(row => row.semesterName).filter(Boolean))].join(', ') || text(profile?.semester)
+  printWindow.document.open()
+  printWindow.onload = () => { printWindow.focus(); printWindow.print() }
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+    @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{margin:0;color:#172b4d;font:11px/1.4 Arial,sans-serif}
+    h1{margin:0 0 5px;font-size:20px}p{margin:3px 0;color:#4b5e78}.meta{display:flex;flex-wrap:wrap;gap:18px;margin:14px 0;padding:9px 0;border-block:1px solid #ccd5e1}
+    table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
+    th,td{padding:7px 5px;border:1px solid #aebaca;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#e8edf4;color:#172b4d;font-weight:700}
+    th:nth-child(1){width:13%}th:nth-child(2){width:8%}th:nth-child(3){width:13%}th:nth-child(4){width:9%}th:nth-child(5){width:8%}th:nth-child(6){width:11%}th:nth-child(7){width:7%}th:nth-child(8){width:12%}th:nth-child(9){width:9%}th:nth-child(10){width:10%}.empty{text-align:center;padding:18px}
+    @media screen{body{padding:24px}.meta{margin-top:18px}}
+  </style></head><body><h1>Examinations</h1><p>${escapeHtml(title)} · ${rows.length} examination${rows.length === 1 ? '' : 's'}</p>
+  <div class="meta"><span>Student: <strong>${escapeHtml(text(profile?.fullName))}</strong></span><span>Registration No: <strong>${escapeHtml(text(profile?.registrationNumber || profile?.identifier))}</strong></span><span>Academic Year: <strong>${escapeHtml(academicYears)}</strong></span><span>Semester: <strong>${escapeHtml(semesters)}</strong></span></div>
+  <table><thead><tr>${columns.map(column => `<th>${column}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
+  </body></html>`)
+  printWindow.document.close()
+}
+
 export default function StudentExaminations() {
   const [state, setState] = useState({ loading: true, profile: null, rows: [], results: [], loadingResults: true, error: '', scheduleError: '', resultError: '' })
   const [retry, setRetry] = useState(0)
@@ -115,7 +147,7 @@ export default function StudentExaminations() {
   const showRows = tab === 'upcoming' ? filtered.filter(row => ['Upcoming', 'Scheduled'].includes(row.computedStatus)) : filtered
 
   return <main className="portal-page student-dashboard student-examinations">
-    <header className="se-heading"><span className="se-heading-icon"><FiFileText aria-hidden="true" /></span><div><h1>Examinations</h1><p>View your examination schedule, hall tickets and results.</p></div></header>
+    <header className="sex-heading"><span className="sex-heading-icon"><FiFileText aria-hidden="true" /></span><div><h1>Examinations</h1><p>View your examination schedule, hall tickets and results.</p></div></header>
     <div className="se-toolbar">
       <label className="se-search"><FiSearch aria-hidden="true" /><span className="se-visually-hidden">Search examinations</span><input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setSubmittedQuery(query) }} placeholder="Search by Subject Name, Subject Code or Exam Name" /></label>
       <label><span className="se-visually-hidden">Semester</span><select value={semester} onChange={event => setSemester(event.target.value)}><option value="">All Semesters</option>{semesters.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
@@ -144,7 +176,7 @@ export default function StudentExaminations() {
         state.loading ? <div className="se-state" role="status"><span className="se-spinner" /> Loading your examination schedule…</div>
         : state.scheduleError ? <div className="se-error" role="alert"><span>{state.scheduleError}</span><button type="button" onClick={retryLoad}>Retry</button></div>
         : <section className="se-panel">
-        <header className="se-panel-heading"><div><h2>{tab === 'upcoming' ? 'Upcoming Examinations' : 'Examination Timetable'}</h2><p>{showRows.length} examination{showRows.length === 1 ? '' : 's'}</p></div><div className="se-panel-actions"><button type="button" onClick={() => window.print()}><FiDownload aria-hidden="true" /> Save as PDF</button><button type="button" onClick={() => window.print()}><FiPrinter aria-hidden="true" /> Print</button></div></header>
+        <header className="se-panel-heading"><div><h2>{tab === 'upcoming' ? 'Upcoming Examinations' : 'Examination Timetable'}</h2><p>{showRows.length} examination{showRows.length === 1 ? '' : 's'}</p></div><div className="se-panel-actions"><button type="button" onClick={() => printExaminations(showRows, state.profile, tab)}><FiDownload aria-hidden="true" /> Save as PDF</button><button type="button" onClick={() => printExaminations(showRows, state.profile, tab)}><FiPrinter aria-hidden="true" /> Print</button></div></header>
         <div className="se-table-scroll"><table className="se-table"><thead><tr>{(tab === 'upcoming' ? ['Subject', 'Subject Code', 'Exam Name', 'Exam Date', 'Day', 'Time', 'Duration', 'Type', 'Centre', 'Status', 'Action'] : ['Subject', 'Subject Code', 'Exam Date', 'Day', 'Start Time', 'End Time', 'Duration', 'Type', 'Room', 'Status', 'Action']).map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{showRows.map(row => <tr key={row.examScheduleId}><td>{text(row.subjectName)}</td><td>{text(row.subjectCode)}</td>{tab === 'upcoming' && <td>{text(row.examName)}</td>}<td>{date(row.examDate)}</td><td>{day(row.examDate)}</td>{tab === 'upcoming' ? <td>{clock(row.startTime)} – {clock(row.endTime)}</td> : <><td>{clock(row.startTime)}</td><td>{clock(row.endTime)}</td></>}<td>{durationLabel(row.durationMinutes)}</td><td>{text(row.examTypeName)}</td><td>{text(row.classroomName || row.classroomCode)}</td><td><Status value={row.computedStatus} /></td><td><button type="button" className="se-view" onClick={() => setSelected(row)}><FiEye aria-hidden="true" /> View</button></td></tr>)}{showRows.length === 0 && <tr><td colSpan={11}><div className="se-empty"><FiCalendar aria-hidden="true" /><strong>{hasSection ? 'No examination records found' : 'Your section has not been assigned yet'}</strong><span>{!hasSection ? 'Your exam schedule will appear once your section is assigned and a schedule is published.' : rows.length ? 'Try changing or clearing your search and filters.' : 'No examination schedule has been published for your section.'}</span></div></td></tr>}</tbody></table></div>
         <footer className="se-table-footer"><span>Showing {showRows.length} examination{showRows.length === 1 ? '' : 's'}</span></footer>
         </section>
