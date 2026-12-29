@@ -153,6 +153,22 @@ public sealed class FacultyPayrollController : ControllerBase
         catch (MySqlException ex) { return Error(ex); }
     }
 
+    [HttpGet("my-payslips/{payrollId:long}/pdf")]
+    public async Task<IActionResult> MyPayslipPdf(long payrollId)
+    {
+        if (payrollId <= 0) return BadRequest(new { success = false, message = "Invalid payroll ID." });
+        try
+        {
+            // Keep this download scoped to the signed-in staff member, including HOD accounts.
+            var row = (await Read(null, "DETAIL", payrollId, personal: true)).FirstOrDefault();
+            if (row is null) return NotFound(new { success = false, message = "Payslip not found." });
+            if (!string.Equals(Convert.ToString(row.status), "PAID", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { success = false, message = "Payslip is available only after payment confirmation." });
+            return File(BTech.Services.FacultyPayslipPdf.Create(row), "application/pdf", $"payslip-{payrollId}.pdf");
+        }
+        catch (MySqlException ex) { return Error(ex); }
+    }
+
     [HttpGet("my-summary")]
     public async Task<IActionResult> MySummary([FromQuery]string? month,[FromQuery]int? year)
     {
