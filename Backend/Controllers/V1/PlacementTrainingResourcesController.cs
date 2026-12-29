@@ -1000,7 +1000,7 @@ public sealed class PlacementTrainingResourcesController(
         LEFT JOIN placement_drives d
             ON d.drive_id=r.drive_id
            AND d.college_id=r.college_id
-        """;
+        """ + "\n";
 
     private static string Normalize(string? value) =>
         (value ?? "")

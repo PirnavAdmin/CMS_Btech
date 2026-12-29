@@ -809,3 +809,109 @@ button.uem-calendar-event:hover:not(:disabled) { border-color: var(--brand); bac
   .uem-schedule-view-controls button { flex: 1; padding-inline: 8px; }
   .uem-seating-summary { grid-template-columns: 1fr; }
 }
+.uem-demo-note {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid #d7e4f2;
+  border-radius: 8px;
+  background: #f3f8fd;
+  color: #3c536b;
+  font-size: 13px;
+}
+
+/* Staff Portal examination workspace refinements use the CMS theme tokens so
+   the same management, timetable, hall and seating views work in both themes. */
+.uem-page {
+  gap: 16px;
+  color: var(--text-primary);
+}
+
+.uem-page .uem-workspace-tabs {
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.uem-page .uem-workspace-tabs button {
+  min-height: 36px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+}
+
+.uem-page .uem-workspace-tabs button[aria-selected="true"] {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand);
+}
+
+.uem-page .uem-overview-metric,
+.uem-page .uem-overview-card,
+.uem-page .uem-directory-card,
+.uem-page .uem-operations-panel,
+.uem-page .uem-summary-row {
+  border-color: var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.uem-page .uem-overview-metric span,
+.uem-page .uem-overview-card header p,
+.uem-page .uem-summary-row { color: var(--text-secondary); }
+.uem-page .uem-overview-metric strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+.uem-page :is(.uem-table-wrap, .uem-operations-table-wrap, .uem-subject-table-wrap) {
+  max-width: 100%;
+  border-color: var(--border);
+  border-radius: 8px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.uem-page :is(.uem-table-wrap, .uem-operations-table-wrap, .uem-subject-table-wrap) th {
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+
+.uem-page :is(.uem-table-wrap, .uem-operations-table-wrap, .uem-subject-table-wrap) td {
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.uem-page :is(.uem-table-wrap, .uem-operations-table-wrap, .uem-subject-table-wrap) tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.uem-demo-note {
+  border-color: color-mix(in srgb, var(--info) 30%, var(--border));
+  background: var(--info-soft);
+  color: var(--text-secondary);
+}
+
+.uem-page :is(input, select, textarea) {
+  border-color: var(--border);
+  background-color: var(--input-bg);
+  color: var(--text-primary);
+}
+
+.uem-page :is(input, select, textarea):focus-visible,
+.uem-page button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand) 34%, transparent);
+  outline-offset: 2px;
+}
+
+.uem-page button:disabled { opacity: .58; cursor: not-allowed; }
+
+@media (max-width: 760px) {
+  .uem-page { gap: 12px; }
+  .uem-page .uem-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .uem-page .uem-overview-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .uem-page .uem-overview-metrics { grid-template-columns: 1fr; }
+  .uem-page .uem-view-meta { grid-template-columns: 1fr; }
+}

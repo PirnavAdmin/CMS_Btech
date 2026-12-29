@@ -88,6 +88,11 @@ public sealed class StudentExaminationsController(IConfiguration configuration) 
             JOIN academicyears ay ON ay.academic_year_id=e.academic_year_id
             JOIN subjects sub ON sub.subject_id=es.subject_id AND (sub.college_id IS NULL OR sub.college_id=@collegeId)
             LEFT JOIN classrooms cr ON cr.classroom_id=es.classroom_id AND cr.college_id=@collegeId
+            WHERE UPPER(TRIM(COALESCE(sub.elective_type,''))) <> 'ELECTIVE'
+               OR EXISTS (SELECT 1 FROM vw_elective_live_seats seat
+                          WHERE seat.college_id=@collegeId AND seat.student_id=@studentId
+                            AND seat.subject_id=es.subject_id AND seat.semester_id=e.semester_id
+                            AND seat.academic_year_id=e.academic_year_id)
             ORDER BY es.exam_date, es.start_time, es.exam_schedule_id
             """, new { studentId = studentIds[0], collegeId }, cancellationToken: cancellationToken));
 

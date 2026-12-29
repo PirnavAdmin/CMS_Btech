@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { FileText, MapPin, Search, Users } from 'lucide-react'
 import FacultyAssignmentsScreen from '../../features/faculty/FacultyAssignmentsScreen.jsx'
 import { useLiveFacultyService } from '../../features/faculty/services/liveFacultyService.js'
 import { facultyPayrollApi, marksApi } from '../../api/apiEndpoints.js'
@@ -32,6 +33,136 @@ export function HodTeachingSubjects() {
   return <section className="hod-card"><header className="hod-card-head"><div><h2>My teaching allocations</h2><p>Subjects and sections assigned to your signed-in teaching faculty account.</p></div><span className="hod-badge">{allocations.length} allocations</span></header>
     <div className="hod-table-scroll"><table className="hod-table"><thead><tr><th>Subject</th><th>Section</th><th>Semester</th><th>Academic year</th><th>Periods / week</th><th>Status</th></tr></thead><tbody>{allocations.map(row => <tr key={row.allocationId ?? row.id}><td><b>{row.subjectName || row.subject || '—'}</b><small>{row.subjectCode || ''}</small></td><td>{row.sectionName || row.section || row.sectionId || '—'}</td><td>{row.semesterName || row.semesterNumber || '—'}</td><td>{row.academicYearName || row.academicYear || '—'}</td><td>{row.periodsPerWeek ?? '—'}</td><td>{row.status ?? 'Active'}</td></tr>)}</tbody></table>{!allocations.length && <p className="hod-empty">No teaching allocations were returned.</p>}</div>
   </section>
+}
+
+export function HodMyTimetable() {
+  const service = useLiveFacultyService()
+  const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+  const todayName = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date())
+  const [state, setState] = useState({ loading: true, error: '', weekly: [], today: [] })
+  const [mode, setMode] = useState('Week')
+  const [day, setDay] = useState(weekdays.includes(todayName) ? todayName : 'Monday')
+  const [search, setSearch] = useState('')
+  const [revision, setRevision] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setState(current => ({ ...current, loading: true, error: '' }))
+    service.getTimetable()
+      .then(data => {
+        if (!active) return
+        setState({ loading: false, error: '', weekly: rows(data?.weekly), today: rows(data?.today) })
+      })
+      .catch(error => {
+        if (!active) return
+        setState({ loading: false, error: error?.backendMessage || error?.message || 'Could not load your teaching timetable.', weekly: [], today: [] })
+      })
+    return () => { active = false }
+  }, [service, revision])
+
+  const normalizeDay = value => {
+    const raw = String(value || '').trim()
+    if (!raw) return '—'
+    return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase()
+  }
+  const timeText = value => String(value || '').slice(0, 5)
+  const dayOrder = useMemo(() => new Map([...weekdays, 'Sunday'].map((name, index) => [name, index])), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const normalizedRows = useMemo(() => state.weekly.map((row, index) => ({
+    id: row.id ?? row.timetableEntryId ?? row.timetable_entry_id ?? index,
+    day: normalizeDay(row.day ?? row.dayOfWeek ?? row.day_of_week),
+    startTime: timeText(row.startTime ?? row.start_time),
+    endTime: timeText(row.endTime ?? row.end_time),
+    slotTime: row.slotTime || (row.startTime || row.endTime ? `${timeText(row.startTime ?? row.start_time)}–${timeText(row.endTime ?? row.end_time)}` : '—'),
+    subjectName: row.subjectName || row.subject_name || '—',
+    subjectCode: row.subjectCode || row.subject_code || '',
+    sectionId: row.sectionId ?? row.section_id,
+    sectionName: row.sectionName || row.section_name || '—',
+    room: row.room || row.classroomName || row.classroom_name || row.classroom || 'Room to be confirmed',
+    type: row.type || row.entryType || row.entry_type || 'Lecture',
+  })), [state.weekly])
+
+  const entries = useMemo(() => {
+    const dayFiltered = mode === 'Day' ? normalizedRows.filter(row => row.day === day) : normalizedRows
+    const query = search.trim().toLowerCase()
+    return dayFiltered
+      .filter(row => !query || [row.day, row.slotTime, row.subjectName, row.subjectCode, row.sectionName, row.room, row.type].some(value => String(value || '').toLowerCase().includes(query)))
+      .sort((a, b) => (dayOrder.get(a.day) ?? 99) - (dayOrder.get(b.day) ?? 99) || a.startTime.localeCompare(b.startTime))
+  }, [day, dayOrder, mode, normalizedRows, search])
+
+  const teachingDays = new Set(normalizedRows.map(row => row.day).filter(value => value !== '—')).size
+  const assignedSections = new Set(normalizedRows.map(row => row.sectionId || row.sectionName).filter(Boolean)).size
+
+  if (state.loading) {
+    return <section className="hod-card hod-loading" role="status"><div className="hod-content-skeleton"><span /><span /><span /></div></section>
+  }
+  if (state.error) {
+    return <section className="hod-card hod-loading has-error" role="alert"><div className="hod-load-copy"><p className="hod-eyebrow">TIMETABLE UNAVAILABLE</p><h2>We couldn’t load your timetable</h2><p>{state.error}</p><button className="hod-retry-button" type="button" onClick={() => setRevision(value => value + 1)}>Try again</button></div></section>
+  }
+
+  return <div className="hod-timetable-page">
+    <section className="hod-timetable-overview" aria-label="Weekly schedule overview">
+      {[
+        ['Classes this week', normalizedRows.length, 'Across your teaching schedule'],
+        ['Teaching days', teachingDays, 'Days with scheduled classes'],
+        ["Today's classes", state.today.length, 'Classes scheduled for today'],
+        ['Assigned sections', assignedSections, 'Sections on your timetable'],
+      ].map(([label, value, detail]) => <article className="hod-faculty-metric" key={label}>
+        <div className="hod-faculty-metric-copy">
+          <span className="hod-faculty-metric-label">{label}</span>
+          <strong>{value}</strong>
+          <small>{detail}</small>
+        </div>
+      </article>)}
+    </section>
+
+    <section className="hod-card">
+      <header className="hod-card-head hod-timetable-head">
+        <div>
+          <p className="hod-faculty-eyebrow">CLASS PLANNER</p>
+          <h2>Class schedule</h2>
+          <p>Only classes assigned to your signed-in teaching account are shown.</p>
+        </div>
+        <div className="hod-timetable-actions">
+          <button type="button" className="hod-secondary" onClick={() => window.print()}><FileText size={14} aria-hidden="true" /> Print timetable</button>
+          <div className="hod-timetable-tabs" role="tablist" aria-label="Timetable view">
+            {['Week', 'Day'].map(item => <button key={item} type="button" role="tab" aria-selected={mode === item} className={mode === item ? 'is-active' : ''} onClick={() => setMode(item)}>{item}</button>)}
+          </div>
+        </div>
+      </header>
+
+      <div className="hod-timetable-filterbar">
+        <label className="hod-timetable-search"><Search size={15} aria-hidden="true" /><input aria-label="Search classes" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search subject, section or room" /></label>
+        <span className="hod-timetable-count">{entries.length} {entries.length === 1 ? 'class' : 'classes'}</span>
+      </div>
+
+      {mode === 'Day' && <div className="hod-timetable-days" aria-label="Choose day">{weekdays.map(name => <button key={name} type="button" className={day === name ? 'is-active' : ''} onClick={() => setDay(name)}>{name.slice(0, 3)}</button>)}</div>}
+
+      {entries.length ? <div className="hod-table-scroll">
+        <table className="hod-table">
+          <thead>
+            <tr>
+              {mode !== 'Day' && <th>Day</th>}
+              <th>Time</th>
+              <th>Subject</th>
+              <th>Section</th>
+              <th>Room</th>
+              <th>Class type</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map(row => <tr key={row.id}>
+              {mode !== 'Day' && <td><span className={`hod-tt-day${row.day === todayName ? ' is-today' : ''}`}>{row.day}{row.day === todayName && <small>Today</small>}</span></td>}
+              <td><b>{row.slotTime}</b></td>
+              <td><b>{row.subjectName}</b>{row.subjectCode && <small>{row.subjectCode}</small>}</td>
+              <td><span className="hod-tt-meta"><Users size={13} aria-hidden="true" />{row.sectionName}</span></td>
+              <td><span className="hod-tt-meta"><MapPin size={13} aria-hidden="true" />{row.room}</span></td>
+              <td><span className="hod-badge">{row.type}</span></td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div> : <p className="hod-empty">{search.trim() ? `No classes match "${search.trim()}". Try another subject, section or room.` : mode === 'Day' ? `No classes scheduled on ${day}.` : 'No classes are assigned on your timetable yet.'}</p>}
+    </section>
+  </div>
 }
 
 export function HodTeachingAssignments() {

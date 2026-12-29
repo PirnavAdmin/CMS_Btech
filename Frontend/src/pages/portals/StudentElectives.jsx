@@ -6,7 +6,7 @@ import './student-electives.css'
 
 const tabs = ['Available Electives', 'My Preferences', 'My Allocations']
 async function getGroup(row) {
-  const data = await electiveProposalApi.studentPreference(row.id)
+  const data = await electiveProposalApi.ballot(row.id)
   if (data.proposal?.id !== row.id || !Array.isArray(data.options)) throw new Error('Invalid elective details.')
   const quotas = new Map((data.sections ?? []).map(q => [q.subjectId, q]))
   const options = data.options.map(item => {
@@ -21,7 +21,7 @@ async function getGroup(row) {
 async function listGroups() {
   const groups = []
   for (let page = 1; ; page++) {
-    const rows = await electiveProposalApi.studentPreferences({ page, size: 100 })
+    const rows = await electiveProposalApi.mine({ page, size: 100 })
     // The student list contains proposals only. Limit concurrent per-group reads.
     for (let i = 0; i < rows.length; i += 4) {
       groups.push(...await Promise.all(rows.slice(i, i + 4).map(getGroup)))
@@ -51,6 +51,10 @@ const final = row => row.stage === 'Final'
 const status = row => final(row)
   ? row.assignedSubjectId ? 'Allocated' : row.waitPosition != null ? 'Waitlisted' : 'Unallocated'
   : row.submittedAt ? 'Submitted' : open(row) ? 'Open' : 'Closed'
+const statusLabel = row => {
+  const subject = final(row) && row.options.find(item => item.subjectId === row.assignedSubjectId)
+  return subject?.subjectName ? 'Allocated: ' + subject.subjectName : status(row)
+}
 const tabFor = row => final(row) ? 2 : row.submittedAt ? 1 : 0
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th')
 const priority = index => ['First', 'Second', 'Third'][index] || ordinal(index + 1)
@@ -235,7 +239,7 @@ export default function StudentElectives() {
           {['Elective Group','Subjects','Deadline','Status','Action'].map(label => <th key={label}>{label}</th>)}
         </tr></thead><tbody>{lists[active].map(row => <tr key={row.id} className={group?.id === row.id ? 'selected' : ''}>
           <th scope="row">{row.title}</th><td data-label="Subjects">{row.subjectCount ?? '—'}</td><td data-label="Deadline">{date(row.closesAt)}</td>
-          <td><span className={'se-pill ' + status(row)}>{status(row)}</span></td>
+          <td><span className={'se-pill ' + status(row)}>{statusLabel(row)}</span></td>
           <td><button disabled={busy} onClick={() => selectGroup(row)}>{final(row) ? 'View Result' : open(row) ? row.submittedAt ? 'Edit Preferences' : 'Select Subjects' : 'View Preferences'}</button></td>
         </tr>)}</tbody></table></div> : !error && <p className="se-empty">{['No electives available for selection.', 'No submitted preferences awaiting allocation.', 'No results published yet.'][active]}</p>}
       </section>
