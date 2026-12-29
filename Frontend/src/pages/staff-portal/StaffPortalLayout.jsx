@@ -44,7 +44,6 @@ const accountantSidebarIcons = {
   'my-profile': UserRound,
   'student-accounts': GraduationCap,
   expenses: Wallet,
-  'funds-grants': Landmark,
   cashbook: Landmark,
   'tax-compliance': ShieldCheck,
   'financial-statements': ChartNoAxesCombined,
@@ -56,12 +55,20 @@ const accountantSidebarIcons = {
 }
 const accountantSidebarOrder = [
   'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'cashbook',
-  'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
+  'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
 ]
-const accountantStudentScreens = new Set([
-  'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
-  'fee-structures', 'payment-plans', 'scholarships', 'refunds',
-])
+const accountantSidebarLabels = {
+  'student-accounts': 'Student Accounts',
+  'staff-accounts': 'Staff Accounts',
+  expenses: 'Expenses',
+  cashbook: 'Cashbook',
+  reconciliation: 'Reconciliation',
+  'tax-compliance': 'Tax Compliance',
+  'fee-reports': 'Fee Reports',
+  'attendance-leave': 'Attendance Leave',
+}
+const accountantStudentScreens = new Set(['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds'])
+const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
 const labNavigationIconModules = {
   dashboard: 'workspace_dashboard',
   'my-payroll': 'faculty_payroll',
@@ -80,7 +87,6 @@ const labSidebarImageIcons = {
   'safety-inspection': labSafetyInspectionIcon,
   'laboratory-operations': labSafetyInspectionIcon,
 }
-const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
 
 export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION[0], group: 'Main menu', iconEmoji: '\u{1F4CA}' },
@@ -97,7 +103,7 @@ export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts', iconEmoji: '\u{1F4E3}', group: 'Resources' },
 ]
 
-export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false }) {
+export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false, hideAccountantModeSwitch = false }) {
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
   const authStorage = getAuthStorage()
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
@@ -107,12 +113,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const location = useLocation()
   const navigate = useNavigate()
   const routeScreen = location.pathname.split('/').filter(Boolean)[1] || 'dashboard'
-  const routeAccountantSection = accountantStaffScreens.has(routeScreen)
-    ? 'staff'
-    : accountantStudentScreens.has(routeScreen) ? 'student' : null
+  const routeAccountantSection = accountantStaffScreens.has(routeScreen) ? 'staff' : accountantStudentScreens.has(routeScreen) ? 'student' : null
   const [accountantSection, setAccountantSection] = useState(() => {
     if (routeAccountantSection) return routeAccountantSection
-    if (routeScreen === 'dashboard') return 'student'
     try { return localStorage.getItem('pirnav-accountant-section') === 'staff' ? 'staff' : 'student' } catch { return 'student' }
   })
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
@@ -413,8 +416,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               )
             }
             if (flatNavigation) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
-              const Icon = item.icon
-              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? item.label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{item.label}</span></NavLink>
+              const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
+              const label = accountantSidebarLabels[item.key] || item.label
+              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${accountantWorkspace ? `sidebar-link--accountant-${item.key}` : ''} ${isActive || currentScreen === item.key ? 'active' : ''}`}><Icon aria-hidden="true" /><span>{label}</span></NavLink>
             })}</div>
             return (
             <section
@@ -535,23 +539,9 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             )}
           </div>
 
-          {accountantWorkspace && <nav className="accountant-mode-switch" aria-label="Accountant workspace section">
-            <Link
-              className={accountantSection === 'student' ? 'is-active' : ''}
-              to="/staff-portal/dashboard"
-              aria-current={accountantSection === 'student' ? 'page' : undefined}
-            >
-              <GraduationCap aria-hidden="true" />
-              Student
-            </Link>
-            <Link
-              className={accountantSection === 'staff' ? 'is-active' : ''}
-              to="/staff-portal/staff-accounts"
-              aria-current={accountantSection === 'staff' ? 'page' : undefined}
-            >
-              <Users aria-hidden="true" />
-              Staff
-            </Link>
+          {accountantWorkspace && !hideAccountantModeSwitch && <nav className="accountant-mode-switch" aria-label="Accountant workspace section">
+            <Link className={accountantSection === 'student' ? 'is-active' : ''} to="/staff-portal/dashboard" aria-current={accountantSection === 'student' ? 'page' : undefined}><GraduationCap aria-hidden="true" />Student</Link>
+            <Link className={accountantSection === 'staff' ? 'is-active' : ''} to="/staff-portal/staff-accounts" aria-current={accountantSection === 'staff' ? 'page' : undefined}><Users aria-hidden="true" />Staff</Link>
           </nav>}
 
           {/* Top Bar Actions */}

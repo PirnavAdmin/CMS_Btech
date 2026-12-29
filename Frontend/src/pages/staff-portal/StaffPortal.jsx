@@ -1,9 +1,10 @@
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { FiInfo } from 'react-icons/fi'
 import { isLibrarian } from '../../auth/auth.js'
 import StaffPortalLayout, { STAFF_NAVIGATION } from './StaffPortalLayout.jsx'
 import AccountantWorkspace from './AccountantWorkspace.jsx'
 import AccountantAttendanceHub from './AccountantAttendanceHub.jsx'
+import { accountantRights } from './accountantPermissions.js'
 import StaffDashboard from './StaffDashboard.jsx'
 import StaffProfile from './StaffProfile.jsx'
 import StaffAttendance from './StaffAttendance.jsx'
@@ -20,6 +21,7 @@ import LabAssistantOperations from './LabAssistantOperations.jsx'
 import { getStaffEmployeeIdentity, getStaffPortalNavigation, isAccountantStaff, isHodStaff, isLabStaff } from './staffPortalConfig.js'
 import HodWorkspace from './HodWorkspace.jsx'
 import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
+import { isPortalPreview } from '../../auth/portalPreview.js'
 import UnifiedExamManagement from '../examinations/UnifiedExamManagement.jsx'
 import {
   ExamAttendanceScreen,
@@ -100,12 +102,13 @@ function DesignationWorkspace({ title, identity, screen }) {
 
 export default function StaffPortal() {
   const { screen = 'dashboard' } = useParams()
+  const { search } = useLocation()
   if (isLibrarian()) return <LibrarianPortal basePath="/staff-portal" />
-  return <StaffPortalWorkspace screen={screen} />
+  return <StaffPortalWorkspace screen={screen} search={search} />
 }
 
-function StaffPortalWorkspace({ screen }) {
-  const { canView, loading } = useScreenAccess()
+function StaffPortalWorkspace({ screen, search = '' }) {
+  const { canView, loading, access, status, collegeId } = useScreenAccess()
   const identity = getStaffEmployeeIdentity()
   const isLabRole = isLabStaff(identity)
   const isAccountant = isAccountantStaff(identity)
@@ -133,7 +136,7 @@ function StaffPortalWorkspace({ screen }) {
     scholarships: 'student-accounts', refunds: 'student-accounts', budgets: 'expenses',
     payslips: 'staff-accounts', 'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts',
     'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', payroll: 'staff-accounts',
-    vendors: 'expenses', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
+    vendors: 'expenses', investments: 'cashbook',
     'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements',
     'audit-findings': 'fee-reports', documents: 'fee-reports',
   }
@@ -170,10 +173,17 @@ function StaffPortalWorkspace({ screen }) {
       title={currentNav.label}
       subtitle={currentNav.desc}
       navigation={navigation}
+      flatNavigation={isAccountant}
+      hideAccountantModeSwitch={isAccountant && currentNav.key === 'staff-accounts'}
     >
       {currentNav.key === 'dashboard' && !isLabRole && !isAccountant && <StaffDashboard />}
-      {isAccountant && ['dashboard', 'my-profile', 'student-accounts', 'staff-accounts', 'expenses', 'vendors', 'staff-claims', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports'].includes(currentNav.key) && <AccountantWorkspace screen={normalizedKey} employee={identity} />}
-      {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub employee={identity} />}
+      {isAccountant && ['dashboard', 'my-profile', 'student-accounts', 'staff-accounts', 'expenses', 'vendors', 'staff-claims', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports'].includes(currentNav.key) && <AccountantWorkspace screen={[
+        'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds',
+        'payroll', 'payslips', 'salary-structure', 'staff-claims', 'payroll-register', 'tax-salary-deductions',
+        'vendors', 'budgets', 'general-ledger', 'trial-balance', 'asset-register', 'investments',
+        'income-expenditure', 'balance-sheet', 'cash-flow', 'audit-findings', 'documents',
+      ].includes(screen) ? screen : normalizedKey} employee={identity} initialStaffCreate={new URLSearchParams(search).get('action') === 'create'} />}
+      {isAccountant && currentNav.key === 'attendance-leave' && <AccountantAttendanceHub employee={identity} rights={accountantRights(access, status, collegeId, isPortalPreview())} />}
       {currentNav.key === 'my-profile' && !isAccountant && <StaffProfile />}
       {currentNav.key === 'my-attendance' && <StaffAttendance />}
       {currentNav.key === 'leave' && <StaffLeave />}
@@ -203,7 +213,7 @@ function StaffPortalWorkspace({ screen }) {
       {currentNav.key === 'exam-results' && <ExamResultsScreen key={currentNav.key} />}
       {currentNav.key === 'exam-reports' && <ExamReportsScreen key={currentNav.key} />}
       {isLabRole && (currentNav.key === 'dashboard' || labScreens.includes(currentNav.key)) && <LabAssistantOperations key={currentNav.key} screen={currentNav.key} employee={identity} />}
-      {currentNav.key !== 'dashboard' && !isLabRole && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
+      {currentNav.key !== 'dashboard' && !isLabRole && !isAccountant && !['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents', 'exam-management', 'exam-examinations', 'exam-calendar', 'exam-timetable', 'exam-halls', 'exam-seating', 'exam-subject-mapping', 'exam-registration', 'exam-student-records', 'exam-staff-directory', 'exam-invigilation', 'exam-duty-schedule', 'exam-attendance', 'exam-monitoring', 'exam-incidents', 'exam-evaluation', 'exam-results', 'exam-reports'].includes(currentNav.key) && <DesignationWorkspace title={currentNav.label} identity={identity} screen={currentNav.key} />}
     </StaffPortalLayout>
   )
 }
