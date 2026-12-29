@@ -125,6 +125,10 @@ public sealed class StudentSubjectsController(
                     JOIN exam_types et ON et.exam_type_id=e.exam_type_id AND et.college_id=e.college_id
                     JOIN subjects sub ON sub.subject_id=es.subject_id AND sub.college_id=e.college_id
                     WHERE er.student_id=@StudentId AND er.published_at IS NOT NULL
+                      AND (UPPER(TRIM(COALESCE(sub.elective_type,''))) <> 'ELECTIVE' OR EXISTS(
+                          SELECT 1 FROM vw_elective_live_seats seat WHERE seat.college_id=@CollegeId
+                            AND seat.student_id=@StudentId AND seat.subject_id=es.subject_id
+                            AND seat.academic_year_id=@AcademicYearId AND seat.semester_id=@SemesterId))
                       AND er.status=1 AND er.deleted_at IS NULL AND UPPER(TRIM(et.type_code))='INTERNAL_ASSESSMENT'
                       AND e.academic_year_id=@AcademicYearId AND e.semester_id=@SemesterId
                       AND e.course_id=@CourseId AND e.branch_id=@BranchId

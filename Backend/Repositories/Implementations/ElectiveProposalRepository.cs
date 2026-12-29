@@ -9,7 +9,7 @@ using MySqlConnector;
 
 namespace BTech.Repositories.Implementations;
 
-public sealed class ElectiveProposalRepository(ITenantConnectionFactory connections) : IElectiveProposalRepository
+public sealed partial class ElectiveProposalRepository(ITenantConnectionFactory connections) : IElectiveProposalRepository
 {
     private sealed class Proposal
     {
@@ -24,6 +24,11 @@ public sealed class ElectiveProposalRepository(ITenantConnectionFactory connecti
         public DateTime OpensAt { get; init; }
         public DateTime ClosesAt { get; init; }
         public long? PublishedGroupId { get; init; }
+        public string? DepartmentName { get; init; }
+        public string? CourseName { get; init; }
+        public string? BranchName { get; init; }
+        public string? SemesterName { get; init; }
+        public string? AcademicYearName { get; init; }
     }
 
     private static ContractException Invalid(string text)=>new(400,"ELECTIVE_INPUT",text);
@@ -37,11 +42,17 @@ public sealed class ElectiveProposalRepository(ITenantConnectionFactory connecti
 
     private const string Visible = """
         SELECT p.id,p.department_id AS DepartmentId,p.academic_year_id AS AcademicYearId,
+          d.department_name AS DepartmentName,c.course_name AS CourseName,b.branch_name AS BranchName,
+          sem.semester_name AS SemesterName,ay.academic_year_name AS AcademicYearName,
           p.branch_id AS BranchId,p.semester_id AS SemesterId,p.title,p.revision,
           p.opens_at AS OpensAt,p.closes_at AS ClosesAt,p.published_group_id AS PublishedGroupId,
           IF(@Student AND p.stage='Preview','Open',p.stage) AS Stage
         FROM elective_proposals p
         JOIN departments d ON d.department_id=p.department_id AND d.college_id=p.college_id AND d.deleted_at IS NULL AND d.status=1
+        LEFT JOIN courses c ON c.course_id=p.course_id AND c.college_id=p.college_id
+        LEFT JOIN branches b ON b.branch_id=p.branch_id AND b.course_id=p.course_id AND b.department_id=p.department_id
+        LEFT JOIN semesters sem ON sem.semester_id=p.semester_id AND sem.branch_id=p.branch_id
+        LEFT JOIN academicyears ay ON ay.academic_year_id=p.academic_year_id AND ay.college_id=p.college_id
         JOIN users u ON u.user_id=@UserId AND u.college_id=p.college_id AND u.status=1 AND u.deleted_at IS NULL
         WHERE p.college_id=@CollegeId AND (u.academic_year_restricted=0 OR EXISTS (
           SELECT 1 FROM user_academic_year_access y WHERE y.user_id=u.user_id AND y.college_id=p.college_id
@@ -82,6 +93,56 @@ public sealed class ElectiveProposalRepository(ITenantConnectionFactory connecti
         return result;
     }
 
+    public Task<object> CatalogAsync(ProposalActor actor,CancellationToken ct)
+        => Run(actor,ct,async s=>{
+            var subjects=await s.Rows<dynamic>($"""
+                SELECT DISTINCT d.department_id AS departmentId,d.department_name AS departmentName,
+                    y.academic_year_id AS academicYearId,y.academic_year_name AS academicYearName,
+                    b.branch_id AS branchId,b.branch_name AS branchName,m.semester_id AS semesterId,
+                    m.semester_name AS semesterName,t.subject_id AS subjectId,t.subject_name AS subjectName,t.credits
+                FROM departments d
+                JOIN users u ON u.user_id=@UserId AND u.college_id=d.college_id AND u.status=1 AND u.deleted_at IS NULL
+                JOIN branches b ON b.department_id=d.department_id AND b.status=1 AND b.deleted_at IS NULL
+                JOIN courses c ON c.course_id=b.course_id AND c.college_id=d.college_id AND c.status=1 AND c.deleted_at IS NULL
+                JOIN semesters m ON m.branch_id=b.branch_id AND m.course_id=c.course_id AND m.status=1 AND m.is_archived=0
+                JOIN academicyears y ON y.academic_year_id=m.academic_year_id AND y.college_id=d.college_id AND y.deleted_at IS NULL
+                JOIN subject_semesters x ON x.semester_id=m.semester_id AND x.course_id=c.course_id AND x.branch_id=b.branch_id AND x.status=1
+                JOIN subjects t ON t.subject_id=x.subject_id AND t.college_id=d.college_id AND t.status=1 AND t.deleted_at IS NULL
+                WHERE {HodSql.Department} AND UPPER(TRIM(t.elective_type))='ELECTIVE'
+                  AND (u.academic_year_restricted=0 OR EXISTS (SELECT 1 FROM user_academic_year_access a
+                    WHERE a.user_id=u.user_id AND a.college_id=d.college_id AND a.academic_year_id=y.academic_year_id))
+                ORDER BY academicYearId DESC,semesterId,subjectName
+                """,new {});
+            var faculty=await s.Rows<dynamic>($"""
+                SELECT d.department_id AS departmentId,f.faculty_id AS facultyId,f.faculty_name AS facultyName
+                FROM departments d JOIN faculty f ON f.department_id=d.department_id AND f.college_id=d.college_id
+                JOIN users u ON u.user_id=@UserId AND u.college_id=d.college_id AND u.status=1 AND u.deleted_at IS NULL
+                WHERE {HodSql.Department} AND f.status=1 AND f.deleted_at IS NULL ORDER BY f.faculty_name
+                """,new {});
+            var sections=await s.Rows<dynamic>($"""
+                SELECT sec.section_id AS sectionId,sec.section_name AS sectionName,sec.semester_id AS semesterId,
+                    sec.department_id AS departmentId,sec.academic_year_id AS academicYearId,sec.branch_id AS branchId
+                FROM sections sec JOIN departments d ON d.department_id=sec.department_id AND d.college_id=sec.college_id
+                JOIN users u ON u.user_id=@UserId AND u.college_id=d.college_id AND u.status=1 AND u.deleted_at IS NULL
+                WHERE {HodSql.Department} AND sec.status=1 AND sec.is_archived=0 AND sec.deleted_at IS NULL
+                  AND (u.academic_year_restricted=0 OR EXISTS(SELECT 1 FROM user_academic_year_access a
+                    WHERE a.user_id=u.user_id AND a.college_id=d.college_id AND a.academic_year_id=sec.academic_year_id))
+                ORDER BY sec.section_name
+                """,new {});
+            return new {subjects,faculty,sections};
+        });
+
+    public Task<object> SummaryAsync(ProposalActor actor,ProposalPage page,CancellationToken ct)
+        => Run(actor,ct,async s=>await s.One<object>($"""
+            SELECT COUNT(CASE WHEN p.Stage='Pending' THEN 1 END) AS pending,
+                   COUNT(CASE WHEN p.Stage='Open' THEN 1 END) AS open,
+                   COUNT(CASE WHEN p.Stage='Preview' THEN 1 END) AS preview,
+                   COUNT(CASE WHEN p.Stage='Final' THEN 1 END) AS published
+            FROM ({Visible}) p
+            WHERE (@AcademicYearId IS NULL OR p.AcademicYearId=@AcademicYearId)
+              AND (@DepartmentId IS NULL OR p.DepartmentId=@DepartmentId)
+            """,new {page.AcademicYearId,page.DepartmentId}));
+
     public Task<object> ListAsync(ProposalActor actor,ProposalPage page,CancellationToken ct)
         => Run(actor,ct,async s=>await s.Rows<Proposal>(Visible+"""
 
@@ -95,7 +156,7 @@ public sealed class ElectiveProposalRepository(ITenantConnectionFactory connecti
             var proposal=await s.Find(id);
             var options=await s.Rows<dynamic>("""
                 SELECT o.subject_id AS subjectId,b.subject_name AS subjectName,o.faculty_id AS facultyId,
-                    f.faculty_name AS facultyName,o.capacity
+                    f.faculty_name AS facultyName,o.capacity,b.subject_code AS subjectCode,b.credits
                 FROM elective_proposal_options o JOIN subjects b ON b.subject_id=o.subject_id AND b.college_id=@CollegeId
                 JOIN faculty f ON f.faculty_id=o.faculty_id AND f.college_id=@CollegeId
                 WHERE o.proposal_id=@id ORDER BY o.subject_id
@@ -253,7 +314,7 @@ public sealed class ElectiveProposalRepository(ITenantConnectionFactory connecti
             var sections=await s.Rows<dynamic>("SELECT s.section_id AS sectionId,s.section_name AS sectionName,"+
                 metrics+" "+joined+" GROUP BY s.section_id,s.section_name ORDER BY s.section_id",args);
             var students=await s.Rows<dynamic>("SELECT s.student_id AS studentId,s.full_name AS studentName,s.section_id AS sectionId, "+
-                "v.submitted_at AS submittedAt,v.assigned_subject AS subjectId,v.wait_position AS waitPosition "+
+                "s.section_name AS sectionName,CAST(v.rankings AS CHAR) AS rankings,v.submitted_at AS submittedAt,v.assigned_subject AS subjectId,v.wait_position AS waitPosition "+
                 joined+" AND (@waitlistOnly=0 OR v.wait_position IS NOT NULL) ORDER BY v.wait_position,s.student_id LIMIT @offset,@Size",args);
             var demand=await s.Rows<dynamic>("""
                 SELECT o.subject_id AS subjectId,IF(@SectionId IS NULL,o.capacity,q.capacity) AS capacity,
@@ -325,6 +386,18 @@ public sealed class ElectiveProposalRepository(ITenantConnectionFactory connecti
                 }
             }
             else seats.AddRange(ElectiveProposalService.Allocate(ballots,remaining));
+        }
+        if(!groupId.HasValue && seats.Any(seat=>seat.SubjectId.HasValue))
+        {
+            if(await s.One<bool>("""
+                SELECT EXISTS(SELECT 1 FROM elective_proposals p
+                    JOIN vw_elective_live_seats e ON e.college_id=p.college_id
+                      AND e.academic_year_id=p.academic_year_id AND e.semester_id=p.semester_id
+                    JOIN JSON_TABLE(@json,'$[*]' COLUMNS(studentId BIGINT PATH '$.StudentId',subjectId BIGINT PATH '$.SubjectId')) j
+                      ON j.studentId=e.student_id AND j.subjectId=e.subject_id
+                    WHERE p.id=@id)
+                """,new {id,json=JsonSerializer.Serialize(seats)}))
+                throw Conflict("A student already holds this elective in the same term. Resolve the duplicate before publication.");
         }
         if(verify)
         {

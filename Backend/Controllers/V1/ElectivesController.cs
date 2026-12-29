@@ -62,6 +62,22 @@ namespace BTech.Controllers.V1
         // ============================================================
         // GET: api/v1/electives/groups/{groupId}/subjects
         // ============================================================
+        [Authorize(Roles = "COLLEGE_ADMIN")]
+        [HttpPut("groups/{groupId:long:min(1)}")]
+        public async Task<IActionResult> UpdateGroup(long groupId, CreateElectiveGroupDto request)
+        {
+            await _electiveGroupService.UpdateAsync(GetCollegeIdFromToken(), groupId, request, GetUserIdFromToken());
+            return Ok(new { electiveGroupId = groupId });
+        }
+
+        [Authorize(Roles = "COLLEGE_ADMIN")]
+        [HttpDelete("groups/{groupId:long:min(1)}")]
+        public async Task<IActionResult> DeleteGroup(long groupId)
+        {
+            await _electiveGroupService.DeleteAsync(GetCollegeIdFromToken(), groupId, GetUserIdFromToken());
+            return Ok(new { electiveGroupId = groupId });
+        }
+
         [HttpGet("groups/{groupId:long}/subjects")]
         public async Task<IActionResult> GetGroupSubjects(
             long groupId)

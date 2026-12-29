@@ -18,7 +18,7 @@ import CollegeHallTicketPolicySettings from './pages/settings/CollegeHallTicketP
 import CollegeNotificationPolicySettings from './pages/settings/CollegeNotificationPolicySettings.jsx'
 import { Attendance, AttendanceSessionDetails } from './pages/attendance/Attendance'
 import { FacultyManagement, FacultyLeaveManagement, Payroll } from './pages/faculty/FacultyManagement'
-import { ExaminationSetup, ExaminationList, CreateExamination, ExamType } from './pages/examinations/examination-setup/ExaminationSetup'
+import { ExaminationSetup, ExaminationList, CreateExamination, ExamType, ExamSchedule, ExamRules } from './pages/examinations/examination-setup/ExaminationSetup'
 import { ExamTimetable, ExamScheduleList, DepartmentExamSchedule, StudentExamSchedule, HallAllocation, ExamConfiguration, CompletedExams } from './pages/examinations/exam-timetable/ExamModule'
 import { MarksManagement, MarksEntry, EditMarks, StudentMarks, SubjectMarksReport, MarksApproval } from './pages/examinations/marks-management/MarksManagement'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
@@ -283,8 +283,8 @@ export default function App() {
               <Route path="/examination-setup/examination-list" element={<ExaminationList />} />
               <Route path="/examination-setup/create-examination" element={<CreateExamination />} />
               <Route path="/examination-setup/exam-type" element={<ExamType />} />
-              <Route path="/examination-setup/exam-schedule" element={<Navigate to="/examination-setup/examination-list" replace />} />
-              <Route path="/examination-setup/exam-rules" element={<Navigate to="/examination-setup/examination-list" replace />} />
+              <Route path="/examination-setup/exam-schedule" element={<ExamSchedule />} />
+              <Route path="/examination-setup/exam-rules" element={<ExamRules />} />
               <Route path="/exam-timetable/*" element={<ExamTimetable />} />
               <Route path="/exam-timetable/create-exam-timetable" element={<Navigate to="/exam/timetable" replace />} />
               <Route path="/exam-timetable/exam-schedule-list" element={<ExamScheduleList />} />
@@ -344,7 +344,7 @@ export default function App() {
               <Route path="/syllabus-management" element={<ScreenPermissionBoundary><SyllabusManagement /></ScreenPermissionBoundary>} />
               <Route path="/syllabus-management/:semesterId" element={<ScreenPermissionBoundary><SyllabusManagement /></ScreenPermissionBoundary>} />
               <Route path="/credits-management" element={<CreditsManagement />} />
-              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.FACULTY]} />}><Route path="/timetable" element={<TimetableManagement />} /></Route>
+              <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.FACULTY, ROLES.STAFF]} />}><Route path="/timetable" element={<TimetableManagement />} /></Route>
               <Route path="/elective-management" element={<ElectiveManagement />} />
               <Route path="/student-management/admissions" element={<StudentAdmission />} />
               <Route path="/student-management/admissions/new" element={<StudentAdmission />} />

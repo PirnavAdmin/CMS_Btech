@@ -1,0 +1,187 @@
+.exam-workspace {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.exam-workspace {
+  --exam-accent: var(--brand-solid);
+  --exam-accent-soft: var(--brand-soft);
+  --exam-line: var(--border);
+  gap: 16px;
+}
+
+.exam-workspace__heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 82px;
+  padding: 16px 20px 16px 22px;
+  overflow: hidden;
+  border: 1px solid var(--exam-line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.exam-workspace__heading::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--exam-accent);
+  content: '';
+}
+
+.exam-workspace__heading > div { min-width: 0; }
+.exam-workspace__heading h1 { font-size: clamp(1.35rem, 2vw, 1.8rem); }
+.exam-workspace__heading p:last-child { max-width: 760px; line-height: 1.5; }
+
+.exam-workspace__tabs {
+  gap: 4px;
+  padding: 4px 5px 0;
+  border: 1px solid var(--exam-line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.exam-workspace__tabs a {
+  min-height: 40px;
+  padding: 10px 13px;
+  border-radius: 7px 7px 0 0;
+  font-size: 0.82rem;
+  transition: color .15s ease, background-color .15s ease;
+}
+
+.exam-workspace__tabs a.is-active {
+  position: relative;
+  border-color: transparent;
+  background: var(--exam-accent-soft);
+  color: var(--brand);
+}
+
+.exam-workspace__tabs a.is-active::after {
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--exam-accent);
+  content: '';
+}
+
+.exam-workspace__tabs a:focus-visible,
+.exam-workspace__view-switch button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand) 38%, transparent);
+  outline-offset: 2px;
+}
+
+.exam-workspace__panel { min-width: 0; }
+
+.exam-workspace__view-switch {
+  margin: 0 0 12px;
+  padding: 3px;
+  border-color: var(--border);
+  background: var(--surface-soft);
+}
+
+.exam-workspace__view-switch button { min-height: 34px; padding-inline: 13px; }
+.exam-workspace__view-switch button[aria-pressed="true"] { background: var(--brand-solid); }
+
+:root[data-theme="dark"] .exam-workspace__tabs a.is-active {
+  background: color-mix(in srgb, var(--brand-solid) 24%, var(--surface));
+  color: var(--text-primary);
+}
+
+.exam-workspace__heading h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(1.65rem, 2.3vw, 2.2rem);
+  line-height: 1.2;
+}
+
+.exam-workspace__heading p:last-child {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+}
+
+.exam-workspace__tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+
+.exam-workspace__tabs a {
+  flex: 0 0 auto;
+  padding: 10px 13px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.exam-workspace__tabs a:hover {
+  background: var(--surface-soft);
+  color: var(--text-primary);
+}
+
+.exam-workspace__tabs a.is-active {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: var(--brand-active, var(--brand));
+}
+
+.exam-workspace__panel {
+  min-width: 0;
+}
+
+.exam-workspace__view-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-soft);
+}
+
+.exam-workspace__view-switch button {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.exam-workspace__view-switch button[aria-pressed="true"] {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-dark);
+}
+
+:root[data-theme="dark"] #root .exam-workspace__tabs a.is-active,
+:root[data-theme="dark"] #root .exam-workspace__view-switch button[aria-pressed="true"] {
+  border-color: var(--brand-solid) !important;
+  background: var(--brand-solid) !important;
+  color: var(--text-on-dark) !important;
+}
+
+@media (max-width: 680px) {
+  .exam-workspace { gap: 11px; }
+  .exam-workspace__heading { min-height: 72px; padding: 13px 14px 13px 18px; }
+  .exam-workspace__tabs { margin-inline: -2px; }
+  .exam-workspace__tabs a {
+    padding-inline: 10px;
+    font-size: 0.9rem;
+  }
+}

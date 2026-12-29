@@ -728,6 +728,10 @@ public sealed class TimetableRepository : ITimetableRepository
             LEFT JOIN branches b ON b.branch_id = t.branch_id
             LEFT JOIN classrooms cr ON cr.classroom_id = e.classroom_id
             WHERE st.user_id = @userId AND st.college_id = @collegeId AND st.status = 1 AND st.deleted_at IS NULL
+              AND (UPPER(TRIM(COALESCE(su.elective_type,''))) <> 'ELECTIVE' OR EXISTS(
+                  SELECT 1 FROM vw_elective_live_seats seat WHERE seat.college_id=st.college_id
+                    AND seat.student_id=st.student_id AND seat.subject_id=e.subject_id
+                    AND seat.academic_year_id=t.academic_year_id AND seat.semester_id=t.semester_id))
               AND (t.effective_from IS NULL OR t.effective_from <= COALESCE(@date, CURRENT_DATE))
               AND (t.effective_to IS NULL OR t.effective_to >= COALESCE(@date, CURRENT_DATE))
               AND (@date IS NULL OR e.day_of_week = ELT(WEEKDAY(@date) + 1,

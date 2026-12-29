@@ -147,3 +147,35 @@
    become unreadable against the dark workspace. */
 
 /* Official results score badges need dark surfaces with distinct foregrounds. */
+
+/* Selected controls in Examination and Staff workspaces use a paired dark
+   surface and foreground so custom accent colors cannot turn the label pale. */
+:root[data-theme="dark"] #root :is(
+  .exam-dedicated__segmented button[aria-pressed="true"],
+  .exam-workspace__tabs a.is-active,
+  .exam-workspace__view-switch button[aria-pressed="true"],
+  .uem-workspace-tabs button.is-active,
+  .uem-schedule-view-controls button.is-active
+) {
+  border-color: var(--brand-solid) !important;
+  background: var(--brand-solid) !important;
+  color: var(--text-on-dark) !important;
+}
+
+:root[data-theme="dark"] #root .exam-dedicated__status.is-eligible,
+:root[data-theme="dark"] #root .exam-dedicated__status.is-present,
+:root[data-theme="dark"] #root .exam-dedicated__status.is-registered,
+:root[data-theme="dark"] #root .exam-dedicated__status.is-resolved {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+:root[data-theme="dark"] #root .exam-dedicated__status.is-absent,
+:root[data-theme="dark"] #root .exam-dedicated__status.is-review-required,
+:root[data-theme="dark"] #root .exam-dedicated__status.is-under-review,
+:root[data-theme="dark"] #root .exam-dedicated__status.is-pending-approval {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
