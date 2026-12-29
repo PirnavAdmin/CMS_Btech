@@ -141,6 +141,8 @@ public sealed partial class UserAccessService
     private async Task CheckOnboardingConflict(MySqlConnection c,OnboardCollegeRequest request,string trace)
     {
         var code=request.CollegeCode.Trim();var email=request.AdminEmail.Trim();var mobile=request.AdminMobile?.Trim();
+        if (await BTech.Data.AdmissionEmailChecks.IsStudentAsync(c, email, null))
+            throw new OnboardingConflictException("ADMIN_EMAIL_CONFLICT", "This email is already used for a student admission. Enter a different administrator email.");
         var collegeExists=await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM colleges WHERE college_code=@code",new{code})>0;
         var users=await c.QueryAsync<IdentityConflict>("SELECT user_id AS UserId,college_id AS CollegeId,email AS Email,mobile AS Mobile FROM users WHERE email=@email OR (@mobile IS NOT NULL AND @mobile<>'' AND mobile=@mobile)",new{email,mobile});
         var identities=users.ToList();

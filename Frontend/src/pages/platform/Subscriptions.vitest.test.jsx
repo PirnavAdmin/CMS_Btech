@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { subscriptionsApi } from '../../api/apiEndpoints.js'
 import Subscriptions from './Subscriptions.jsx'
+import FormValidationGuard from '../../components/FormValidationGuard.jsx'
 
 vi.mock('../../layouts/DashboardLayout.jsx', () => ({ default: ({ children }) => children }))
 vi.mock('../../auth/ScreenAccess.jsx', () => ({
@@ -20,11 +21,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-test('Create subscription blocks past dates and accepts a term starting today', async () => {
+test('Create subscription shows all missing fields with the global guard mounted and validates dates', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-21T06:00:00Z'))
   subscriptionsApi.create.mockResolvedValue({ subscriptionId: 42 })
-  render(<Subscriptions />)
+  render(<><FormValidationGuard /><Subscriptions /></>)
   fireEvent.click(screen.getByRole('button', { name: 'New subscription' }))
   await screen.findByText('City College')
   const save = screen.getByRole('button', { name: 'Create subscription' })
