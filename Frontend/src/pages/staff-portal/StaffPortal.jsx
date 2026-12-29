@@ -40,6 +40,7 @@ import {
   SubjectCourseMappingScreen,
 } from './ExaminationDedicatedScreens.jsx'
 import ExaminationDashboard from './ExaminationDashboard.jsx'
+import { resolveExaminationWorkspace } from './ExaminationWorkspace.jsx'
 import { ExaminationCalendar, TimetableManagement } from './ExaminationScheduleScreens.jsx'
 import './examination-operations.css'
 import './hod-workspace.css'

@@ -1,13 +1,22 @@
 using BTech.InventoryManagement;
+using BTech.Middleware;
 using BTech.Repositories.Interfaces;
 
 namespace BTech.Services;
 
 public sealed class InventoryOperationsService(InventoryService inventory, IInventoryOperationsRepository repository)
 {
+    private InventoryScope ResolveReadScope(HttpContext context)
+    {
+        var scope = inventory.ResolveWorkspace(context);
+        if (!CollegeDataScope.HasRole(context, "STUDENT") &&
+            StaffWorkspace.Authorized(context, "fees", "view", scope.CollegeId))
+            return scope;
+        return inventory.ResolveScope(context);
+    }
 
     public Task<object> Vendors(HttpContext context, InventoryOperationsQuery query, CancellationToken ct)
-        => repository.Vendors(inventory.ResolveScope(context), query, ct);
+        => repository.Vendors(ResolveReadScope(context), query, ct);
 
     public Task<object> CreateVendor(HttpContext context, InventoryVendorRequest request, CancellationToken ct)
         => repository.SaveVendor(inventory.ResolveScope(context), null, request, ct);
@@ -64,19 +73,19 @@ public sealed class InventoryOperationsService(InventoryService inventory, IInve
         => repository.DecidePurchaseRequest(inventory.ResolveScope(context), id, request, ct);
 
     public Task<object> PurchaseOrders(HttpContext context, InventoryOperationsQuery query, CancellationToken ct)
-        => repository.PurchaseOrders(inventory.ResolveScope(context), query, ct);
+        => repository.PurchaseOrders(ResolveReadScope(context), query, ct);
 
     public Task<object> GetPurchaseOrder(HttpContext context, long id, CancellationToken ct)
-        => repository.GetPurchaseOrder(inventory.ResolveScope(context), id, ct);
+        => repository.GetPurchaseOrder(ResolveReadScope(context), id, ct);
 
     public Task<object> CreatePurchaseOrder(HttpContext context, InventoryPurchaseOrderRequest request, CancellationToken ct)
         => repository.CreatePurchaseOrder(inventory.ResolveScope(context), request, ct);
 
     public Task<object> Receipts(HttpContext context, InventoryOperationsQuery query, CancellationToken ct)
-        => repository.Receipts(inventory.ResolveScope(context), query, ct);
+        => repository.Receipts(ResolveReadScope(context), query, ct);
 
     public Task<object> GetReceipt(HttpContext context, long id, CancellationToken ct)
-        => repository.GetReceipt(inventory.ResolveScope(context), id, ct);
+        => repository.GetReceipt(ResolveReadScope(context), id, ct);
 
     public Task<object> CreateReceipt(HttpContext context, InventoryReceiptRequest request, CancellationToken ct)
         => repository.CreateReceipt(inventory.ResolveScope(context), request, ct);
