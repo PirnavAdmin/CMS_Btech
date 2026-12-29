@@ -55,6 +55,21 @@ namespace BTech.DTOs.Profile
         [StringLength(100)]
         public string? Country { get; set; }
 
+        [StringLength(12)]
+        public string? AadhaarNumber { get; set; }
+        [StringLength(10)]
+        public string? PanNumber { get; set; }
+        [StringLength(120)]
+        public string? BankName { get; set; }
+        [StringLength(60)]
+        public string? BankAccountNumber { get; set; }
+        [StringLength(11)]
+        public string? IfscCode { get; set; }
+        [StringLength(40)]
+        public string? UanNumber { get; set; }
+        [StringLength(30)]
+        public string? PfNumber { get; set; }
+
         // Alias for the current setup form; existing aboutMe clients keep working.
         [StringLength(1000)]
         public string? Bio { get; set; }

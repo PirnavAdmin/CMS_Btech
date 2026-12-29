@@ -88,7 +88,7 @@ public sealed partial class InventoryOperationsRepository
         var values=new
         {
             Id=id,r.ItemId,r.LocationId,AssetTag=Required(r.AssetTag,60,"assetTag").ToUpperInvariant(),
-            SerialNumber=Required(r.SerialNumber,100,"serialNumber"),WarrantyUntil=r.WarrantyUntil?.ToDateTime(TimeOnly.MinValue),
+            SerialNumber=Text(r.SerialNumber,100,"serialNumber"),WarrantyUntil=r.WarrantyUntil?.ToDateTime(TimeOnly.MinValue),
             Condition=condition,Status=AvailableStatus(condition),
         };
         await RequireLocation(s,ct,r.LocationId,tx);

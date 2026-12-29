@@ -55,9 +55,11 @@ import '../../styles/directory-search.css'
 import './AdminManagement.css'
 import { selectedCollegeId as readSelectedCollegeId, createCollegeScope } from '../../utils/collegeScope.js'
 import CreateCollegeForm from './CreateCollegeForm.jsx'
+import AccountAccessDialog from './AccountAccessDialog.jsx'
 import { SYSTEM_MODULES as systemPermissionModules } from './systemPermissionModules.js'
 import {
   getRoleEligibleModules,
+  newHodPermissions,
   getRolePermissionPresets,
   getRoleScopeNotice,
   buildPortalPresetPermissions,
@@ -663,7 +665,7 @@ function AcademicYear() {
                             >
                               <FiEdit2 />
                             </button>
-                            {['UPCOMING','INACTIVE'].includes(x.status) && (
+                            {['UPCOMING','INACTIVE','ARCHIVED'].includes(x.status) && (
                               <button
                                 type="button"
                                 className="table-action-btn action-activate erp-action-btn erp-action-btn--danger"
@@ -2636,10 +2638,15 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
     }
   }
 
+  const openCollegeSummary = (status) => {
+    setStatusFilter(status || '')
+    setCurrentPage(1)
+    setViewMode('list')
+  }
   const summaryCards = [
-    { label: 'Total', value: collegeSummary.total, tone: 'default' },
-    { label: 'Active', value: collegeSummary.active, tone: 'active' },
-    { label: 'Inactive', value: collegeSummary.inactive, tone: 'inactive' },
+    { label: 'Total', value: collegeSummary.total, tone: 'default', active: !statusFilter, onClick: () => openCollegeSummary('') },
+    { label: 'Active', value: collegeSummary.active, tone: 'active', active: statusFilter === 'active', onClick: () => openCollegeSummary('active') },
+    { label: 'Inactive', value: collegeSummary.inactive, tone: 'inactive', active: statusFilter === 'inactive', onClick: () => openCollegeSummary('inactive') },
   ]
 
   return (
@@ -2653,10 +2660,12 @@ function CollegeInstitutionManagement({ initialView = 'list' }) {
               <div>
                 <h1>Organization Configuration</h1>
               </div>
-              <CompactSummaryImports_default label="Organization summary" items={summaryCards.map(({ label, value, tone }) => ({
+              <CompactSummaryImports_default label="Organization summary" items={summaryCards.map(({ label, value, tone, active, onClick }) => ({
                 label: `${label} Organizations`,
                 value: collegeSummary.loading || value === null ? '—' : Number(value).toLocaleString('en-IN'),
                 tone: tone === 'inactive' ? 'danger' : tone,
+                active,
+                onClick,
               }))} />
             </header>
             {collegeSummary.error && !collegeError && <p role="alert">{collegeSummary.error}</p>}
@@ -4565,7 +4574,7 @@ const STANDARD_ROLE_TEMPLATES = [
   },
   {
     name: 'Department Head (HOD)',
-    code: 'HOD_ACCESS',
+    code: 'HOD',
     category: 'Academic',
     level: 'Level 3 (Department Leadership)',
     description: 'Departmental faculty management, subject-period timetables, syllabus tracking, and internal exam approvals.',
@@ -4647,6 +4656,7 @@ const STANDARD_ROLE_TEMPLATES = [
 
 const generateCodeFromName = (name) => {
   if (!name) return ''
+  if (/^(?:head of department|department head)(?:\s*\(hod\))?$/i.test(name.trim())) return 'HOD'
   return name
     .trim()
     .toUpperCase()
@@ -5258,7 +5268,7 @@ function RolesAndDesignationsWorkspace() {
     return Math.max(localLeft, Number(staff?.retryAfterSeconds || 0))
   }
   const roleStarterPermissions = preset => {
-    const permissions = getPermissionsByPresetKey(preset)
+    const permissions = preset === 'new-hod' ? newHodPermissions() : getPermissionsByPresetKey(preset)
     if (isSuperAdmin) return permissions
     for (const [module, actions] of Object.entries(permissions)) {
       const allowed = access?.permissions?.[module]
@@ -5341,6 +5351,7 @@ function RolesAndDesignationsWorkspace() {
   const [selectedStaffScopeType, setSelectedStaffScopeType] = useState('Department') // 'Institution-wide' | 'Department' | 'Self / Assigned Classes'
   const [selectedStaffScopeDept, setSelectedStaffScopeDept] = useState('')
   const [assignModalError, setAssignModalError] = useState('')
+  const [accessStaffUser, setAccessStaffUser] = useState(null)
 
   // Lavender Delete Confirmation Modal State
   const [deletingRole, setDeletingRole] = useState(null)
@@ -5606,7 +5617,7 @@ function RolesAndDesignationsWorkspace() {
         if (!customizedRoleFields.category) updated.category = suggestion.category
         if (!customizedRoleFields.level) updated.level = suggestion.level
         if (!customizedRoleFields.description) updated.description = suggestion.description
-        updated.permissions = roleStarterPermissions(suggestion.presetPerms)
+        updated.permissions = roleStarterPermissions(autoCode === 'HOD' ? 'new-hod' : suggestion.presetPerms)
       }
       return updated
     })
@@ -5629,6 +5640,7 @@ function RolesAndDesignationsWorkspace() {
     setEditingRole((prev) => ({
       ...prev,
       code: rawVal,
+      ...(!Number(prev.id) && rawVal === 'HOD' ? { permissions: roleStarterPermissions('new-hod') } : {}),
     }))
     const codeErr = validateRoleCode(rawVal, editingRole?.id, roles)
     setRoleFieldErrors((prev) => ({ ...prev, code: codeErr }))
@@ -5666,7 +5678,7 @@ function RolesAndDesignationsWorkspace() {
     }
     const tmpl = availableRoleTemplates.find((t) => t.name === tmplName)
     if (!tmpl) return
-    const perms = roleStarterPermissions(tmpl.presetPerms)
+    const perms = roleStarterPermissions(tmpl.code === 'HOD' ? 'new-hod' : tmpl.presetPerms)
 
     setIsRoleCodeCustomized(false)
     setCustomizedRoleFields({ category: false, level: false, description: false })
@@ -5721,6 +5733,17 @@ function RolesAndDesignationsWorkspace() {
     }
 
     const normalizedCode = editingRole.code.trim().toUpperCase()
+    const creatingHod = !editingExisting && normalizedCode === 'HOD'
+    const rolePermissions = creatingHod ? roleStarterPermissions('new-hod') : editingRole.permissions
+    if (creatingHod) {
+      const missing = ['dashboard', 'departments', 'faculty_directory', 'subjects', 'student_profiles',
+        'examinations', 'marks', 'materials', 'notifications'].filter(key => !rolePermissions[key]?.view)
+      if (missing.length) {
+        const message = 'Your account cannot delegate HOD View access for ' + missing.join(', ') + '. Contact your administrator.'
+        setRoleModalError(message)
+        return showError(message)
+      }
+    }
     const isBoolStatus = editingRole.status === 'Active' || editingRole.status === true || editingRole.status === 1
     const payload = {
       name: editingRole.name.trim(),
@@ -5732,7 +5755,7 @@ function RolesAndDesignationsWorkspace() {
       description: editingRole.description || '',
       status: isBoolStatus,
       isActive: isBoolStatus,
-      permissions: typeof editingRole.permissions === 'object' ? JSON.stringify(editingRole.permissions) : editingRole.permissions || '{}',
+      permissions: typeof rolePermissions === 'object' ? JSON.stringify(rolePermissions) : rolePermissions || '{}',
     }
 
     const isExistingNumeric = Number.isInteger(Number(editingRole.id)) && Number(editingRole.id) > 0
@@ -5756,7 +5779,7 @@ function RolesAndDesignationsWorkspace() {
       // API succeeded -> Mutate state, notify, and close modal
       setRoles((current) => {
         const exists = current.some((r) => r.id === editingRole.id)
-        const finalRole = { ...editingRole, id: savedId, roleId: savedId, code: savedCode }
+        const finalRole = { ...editingRole, id: savedId, roleId: savedId, code: savedCode, permissions: rolePermissions }
         if (exists) {
           return current.map((r) => (r.id === editingRole.id ? finalRole : r))
         }
@@ -5915,7 +5938,9 @@ function RolesAndDesignationsWorkspace() {
     if (!portalPresetPerms) {
       if (presetName === 'full') newPerms = fullAccessPermissions()
       if (presetName === 'read') newPerms = readOnlyPermissions()
-      if (presetName === 'hod') newPerms = hodPresetPermissions()
+      if (presetName === 'hod') newPerms = editingPermissionsRole.code === 'HOD'
+        ? { ...editingPermissionsRole.permissions, ...roleStarterPermissions('new-hod') }
+        : hodPresetPermissions()
       if (presetName === 'faculty') newPerms = facultyPresetPermissions()
     }
 
@@ -5931,10 +5956,11 @@ function RolesAndDesignationsWorkspace() {
     if (!canEditAccess || isSavingPerms || governanceLock.current) return
     setPermsModalError('')
     const isBoolStatus = editingPermissionsRole.status === 'Active' || editingPermissionsRole.status === true || editingPermissionsRole.status === 1
-    // The API accepts only canonical ERP module keys. Portal-only accountant
-    // labels use their supported finance key and must not be sent as custom IDs.
+    // The API accepts only canonical ERP module keys. Preserve visible portal
+    // module keys (e.g. dashboard, my_profile, notifications) alongside system modules.
+    const allowedPermissionKeys = new Set([...SYSTEM_MODULES, ...visibleMatrixModules].map(modulePermissionKey))
     const supportedPermissions = Object.fromEntries(Object.entries(editingPermissionsRole.permissions || {})
-      .filter(([key]) => SYSTEM_MODULES.some(module => modulePermissionKey(module) === key)))
+      .filter(([key]) => allowedPermissionKeys.has(key)))
     const payload = {
       name: editingPermissionsRole.name,
       roleName: editingPermissionsRole.name,
@@ -6765,15 +6791,16 @@ function RolesAndDesignationsWorkspace() {
   }, [staffAssignmentRows])
 
   const compactSummaryItems = useMemo(() => {
-    const rolesSummary = { label: 'ROLES', value: roleDirectory.length, tone: 'default' }
+    const openAccessList = (tab) => { setActiveTab(tab); setQuery(''); setCategoryFilter('') }
+    const rolesSummary = { label: 'ROLES', value: roleDirectory.length, tone: 'default', active: activeTab === 'roles', onClick: () => openAccessList('roles') }
     return isSuperAdmin ? [] : [
       rolesSummary,
-      { label: 'DESIGNATIONS', value: designations.length, tone: 'default' },
-      { label: 'ASSIGNED', value: assignedCount, tone: 'active' },
-      { label: 'STAFF', value: facultyList.length, tone: 'default' },
-      { label: 'STUDENTS', value: eligibleStudentAccessList.length, tone: 'default' },
+      { label: 'DESIGNATIONS', value: designations.length, tone: 'default', active: activeTab === 'designations', onClick: () => openAccessList('designations') },
+      { label: 'ASSIGNED', value: assignedCount, tone: 'active', active: activeTab === 'assignments', onClick: () => openAccessList('assignments') },
+      { label: 'STAFF', value: facultyList.length, tone: 'default', active: activeTab === 'assignments', onClick: () => openAccessList('assignments') },
+      { label: 'STUDENTS', value: eligibleStudentAccessList.length, tone: 'default', active: activeTab === 'students', onClick: () => openAccessList('students') },
     ]
-  }, [roleDirectory.length, isSuperAdmin, designations.length, assignedCount, facultyList.length, eligibleStudentAccessList.length])
+  }, [roleDirectory.length, isSuperAdmin, designations.length, assignedCount, facultyList.length, eligibleStudentAccessList.length, activeTab])
 
   // Recommended role for currently selected designation in assignment modal
   const recommendedRoleForSelectedDes = useMemo(() => {
@@ -7341,6 +7368,20 @@ function RolesAndDesignationsWorkspace() {
                           >
                             <FiUserCheck /> Assign Access
                           </button>
+                          <button
+                            type="button"
+                            className="rbac-action-assign-btn"
+                            disabled={!canEditAccess || !staff.userId}
+                            title={staff.userId ? 'Grant or override module permissions for this individual user' : 'User account not linked'}
+                            onClick={() => setAccessStaffUser({
+                              userId: staff.userId,
+                              fullName: staff.fullName,
+                              collegeId: Number(permissionCollegeId || staff.collegeId),
+                              collegeName: selectedCollege?.collegeName || String(permissionCollegeId || staff.collegeId || ''),
+                            })}
+                          >
+                            <FiKey /> User Permissions
+                          </button>
                           {canEditAccess && (staff.canResendRegistrationEmail || staff.mustChangePassword) && (() => {
                             const cooldown = staffCooldownFor(staff)
                             const sending = resendingStaffId === String(staff.id)
@@ -7644,7 +7685,7 @@ function RolesAndDesignationsWorkspace() {
         {/* ============================================================== */}
         {isRoleModalOpen && editingRole && (() => {
           const isEditingExistingRole = Boolean(editingRole.id && !String(editingRole.id).startsWith('ROLE-'))
-          const starterPermCount = countVisiblePermissions(editingRole.permissions)
+          const starterPermCount = countVisiblePermissions(editingRole.permissions, getRoleEligibleModules(editingRole, SYSTEM_MODULES))
           const showLevel1Option = isSuperAdmin || editingRole.level === 'Level 1 (Highest Privileges)'
           return (
           <ViewDialog
@@ -8547,6 +8588,16 @@ function RolesAndDesignationsWorkspace() {
           </ViewDialog>
         )}
 
+        {accessStaffUser && (
+          <AccountAccessDialog
+            key={`${accessStaffUser.userId}:${accessStaffUser.collegeId}`}
+            user={accessStaffUser}
+            canEdit={canEditAccess}
+            onClose={() => setAccessStaffUser(null)}
+            onSaved={message => toastImports_showSuccess(message)}
+          />
+        )}
+
         {/* ============================================================== */}
         {/* MODAL 6: DELETE DESIGNATION CONFIRMATION */}
         {/* ============================================================== */}
@@ -9034,6 +9085,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   const [blockFilter, setBlockFilter] = useState('')
   const [floorFilter, setFloorFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [summaryFilter, setSummaryFilter] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
 
   // Modals state
@@ -9213,11 +9265,14 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
       const matchesType = !typeFilter || normalizeRoomType(r.roomType) === normalizeRoomType(typeFilter)
       const matchesBlock = !blockFilter || r.buildingBlock === blockFilter
       const matchesFloor = !floorFilter || r.floor === floorFilter
-      const matchesStatus = !statusFilter || r.status === statusFilter
+      const matchesStatus = (!statusFilter || r.status === statusFilter) &&
+        (summaryFilter !== 'available' || r.status === 'Available') &&
+        (summaryFilter !== 'allocated' || r.status === 'Allocated' || Boolean(r.assignedSection)) &&
+        (summaryFilter !== 'labs' || /lab|workshop/i.test(r.roomType))
 
       return matchesSearch && matchesType && matchesBlock && matchesFloor && matchesStatus
     })
-  }, [rooms, query, typeFilter, blockFilter, floorFilter, statusFilter, getRoomSection])
+  }, [rooms, query, typeFilter, blockFilter, floorFilter, statusFilter, summaryFilter, getRoomSection])
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredRooms.length / PAGE_SIZE))
@@ -9234,9 +9289,18 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1)
-  }, [query, typeFilter, blockFilter, floorFilter, statusFilter])
+  }, [query, typeFilter, blockFilter, floorFilter, statusFilter, summaryFilter])
 
   // Header Compact Summary
+  const openRoomSummary = (filter) => {
+    setSummaryFilter(current => current === filter || filter === 'total' ? '' : filter)
+    setQuery('')
+    setTypeFilter('')
+    setBlockFilter('')
+    setFloorFilter('')
+    setStatusFilter('')
+    setCurrentPage(1)
+  }
   const compactSummaryItems = useMemo(() => {
     const total = rooms.length
     const available = rooms.filter((r) => r.status === 'Available').length
@@ -9244,12 +9308,12 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     const labs = rooms.filter((r) => /lab|workshop/i.test(r.roomType)).length
 
     return [
-      { label: 'TOTAL', value: total, tone: 'default' },
-      { label: 'AVAILABLE', value: available, tone: 'active' },
-      { label: 'ALLOCATED', value: allocated, tone: 'upcoming' },
-      { label: 'LABS', value: labs, tone: 'default' },
+      { label: 'TOTAL', value: total, tone: 'default', active: !summaryFilter, onClick: () => openRoomSummary('total') },
+      { label: 'AVAILABLE', value: available, tone: 'active', active: summaryFilter === 'available', onClick: () => openRoomSummary('available') },
+      { label: 'ALLOCATED', value: allocated, tone: 'upcoming', active: summaryFilter === 'allocated', onClick: () => openRoomSummary('allocated') },
+      { label: 'LABS', value: labs, tone: 'default', active: summaryFilter === 'labs', onClick: () => openRoomSummary('labs') },
     ]
-  }, [rooms])
+  }, [rooms, summaryFilter])
 
   const savedBuildings = useMemo(() => [...new Set(rooms.map((room) => String(room.buildingBlock || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rooms])
   const maxGeneratedFloors = 50
@@ -9619,6 +9683,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
     setBlockFilter('')
     setFloorFilter('')
     setStatusFilter('')
+    setSummaryFilter('')
   }
 
   const getRoomIcon = (type) => {
@@ -10335,7 +10400,7 @@ function RoomsManagement({ formMode = false, viewMode = false }) {
           {/* Controls Toolbar */}
           <FilterPanel
             className="rooms-directory-filters"
-            active={Boolean(query || typeFilter || blockFilter || floorFilter || statusFilter)}
+            active={Boolean(query || typeFilter || blockFilter || floorFilter || statusFilter || summaryFilter)}
             onClear={clearFilters}
             search={<label className="rooms-search">
               <FiSearch aria-hidden="true" />

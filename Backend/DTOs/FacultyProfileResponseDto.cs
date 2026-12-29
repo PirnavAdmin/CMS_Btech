@@ -33,5 +33,12 @@
         public string? EmergencyContactRelation { get; set; }
 
         public byte Status { get; set; }
+        public string? AadhaarNumber { get; set; }
+        public string? PanNumber { get; set; }
+        public string? BankName { get; set; }
+        public string? BankAccountNumber { get; set; }
+        public string? IfscCode { get; set; }
+        public string? UanNumber { get; set; }
+        public string? PfNumber { get; set; }
     }
 }

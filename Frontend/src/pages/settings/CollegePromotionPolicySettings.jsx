@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { GraduationCap } from 'lucide-react'
 import { globalSettingsApi } from '../../api/apiEndpoints.js'
+import { useAcademic } from '../../context/AcademicContext.jsx'
 import PolicySettingsShell from './PolicySettingsShell.jsx'
 
 const DEFAULTS = {
@@ -39,6 +41,32 @@ const validatePromotionPolicy = (v) => {
 }
 
 export default function CollegePromotionPolicySettings() {
+  const { selectedCollegeId, selectedCollege } = useAcademic()
+  const collegeId = String(selectedCollegeId || selectedCollege?.id || selectedCollege?.collegeId || '').trim()
+  const [minAttendanceLimit, setMinAttendanceLimit] = useState(75)
+
+  useEffect(() => {
+    if (!collegeId) return undefined
+    let active = true
+    globalSettingsApi.getAttendancePolicy(collegeId)
+      .then(data => {
+        if (active && Number.isFinite(Number(data?.minAttendancePercent))) {
+          setMinAttendanceLimit(Number(data.minAttendancePercent))
+        }
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [collegeId])
+
+  const validateWithAttendance = (v) => {
+    const baseError = validatePromotionPolicy(v)
+    if (baseError) return baseError
+    if (Number(v.condonationMinPercent) >= minAttendanceLimit) {
+      return `Condonation Minimum Attendance (%) must be below the institutional Attendance Eligibility (${minAttendanceLimit}%).`
+    }
+    return ''
+  }
+
   return (
     <PolicySettingsShell
       title="Promotion, Detention & Condonation Policy"
@@ -48,7 +76,7 @@ export default function CollegePromotionPolicySettings() {
       icon={GraduationCap}
       defaults={DEFAULTS}
       normalize={normalize}
-      validate={validatePromotionPolicy}
+      validate={validateWithAttendance}
       loadPolicy={globalSettingsApi.getPromotionPolicy}
       savePolicy={globalSettingsApi.savePromotionPolicy}
       saveLabel="Save Promotion Policy"

@@ -50,6 +50,13 @@ namespace BTech.DTOs.Profile
         public string? AddressLine1 => Address;
         public string? PostalCode => Pincode;
         public string? Country { get; set; }
+        public string? AadhaarNumber { get; set; }
+        public string? PanNumber { get; set; }
+        public string? BankName { get; set; }
+        public string? BankAccountNumber { get; set; }
+        public string? IfscCode { get; set; }
+        public string? UanNumber { get; set; }
+        public string? PfNumber { get; set; }
         public long? CollegeId { get; set; }
         public string? CollegeName { get; set; }
         public AssignedOrganizationResponseDto? AssignedOrganization { get; set; }

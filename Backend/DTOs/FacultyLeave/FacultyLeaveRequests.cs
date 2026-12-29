@@ -43,6 +43,8 @@ public class FacultyLeavePolicyRequest
     public long? DepartmentId { get; set; }
     [Range(1,long.MaxValue)]
     public long? BranchId { get; set; }
+    [Range(1,long.MaxValue)]
+    public long? FacultyId { get; set; }
     [Required,StringLength(200)]
     public string Name { get; set; } = string.Empty;
     [Required,StringLength(30)]

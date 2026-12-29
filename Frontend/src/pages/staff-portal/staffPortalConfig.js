@@ -3,10 +3,11 @@ import { FiActivity, FiBookOpen, FiCalendar, FiClipboard, FiUserCheck, FiUsers }
 import { isLabAssistantIdentity } from '../../auth/labAssistantRole.js'
 import { resolveLocalStaffEmployee } from './staffLocalAttendanceService.js'
 import { STAFF_NAVIGATION, LAB_ASSISTANT_NAVIGATION } from './StaffPortalLayout.jsx'
+import { Award, BellRing, BookOpenCheck, BookMarked, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileBarChart2, FileOutput, GraduationCap, LibraryBig, LayoutDashboard, MessageSquareText, NotebookTabs, Presentation, Send, ShieldCheck, UsersRound, WalletCards } from 'lucide-react'
 
 const designationGroups = [
   { match: /librarian/i, keys: ['library-management', 'book-inventory', 'book-issue-return', 'maintenance-requests'] },
-  { match: /accountant|accounts/i, keys: ['student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'funds-grants', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'] },
+  { match: /accountant|accounts/i, keys: ['student-accounts', 'staff-accounts', 'payroll', 'staff-claims', 'expenses', 'vendors', 'cashbook', 'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave'] },
   { match: /system\s*administrator/i, keys: ['duty-roster', 'tasks', 'notices', 'meetings-events', 'system-management', 'network-monitoring', 'it-assets', 'maintenance-requests'] },
   { match: /network\s*(assistant|administrator)/i, keys: ['network-support', 'equipment-inventory', 'maintenance-requests'] },
 ]
@@ -26,10 +27,65 @@ const labAttendanceLeave = { ...STAFF_NAVIGATION[2], key: 'attendance-leave', la
 const labOperationKeys = new Set(['dashboard', 'duty-roster', ...LAB_ASSISTANT_NAVIGATION.slice(3).map(item => item.key)
   .filter(key => key !== 'documents' && key !== 'notices')])
 
-export const isLabStaff = identity => isLabAssistantIdentity(identity.designation, identity.assignedRole)
+// The login response may expose the lab role only in the JWT claims. Include
+// the saved display role so Lab Assistant/Incharge accounts still get the lab
+// workspace when designation fields are absent from the profile response.
+export const isLabStaff = (identity = {}) => isLabAssistantIdentity(
+  identity.designation,
+  identity.assignedRole,
+  identity.roleDisplayName,
+  getUserRoleDisplayName(),
+)
 export const isAccountantStaff = identity => /accountant|accounts/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`)
+export const isHodStaff = identity => /\bHOD\b|head\s+of\s+department|department\s+head/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`)
+
+export const HOD_NAVIGATION = [
+  { ...STAFF_NAVIGATION[0], label: 'Department Overview', icon: LayoutDashboard, iconModule: 'dashboard', desc: 'Department activity, faculty updates and Admin follow-ups.' },
+  { key: 'hod-faculty-hub', label: 'Faculty', path: '/staff-portal/hod-faculty-hub', icon: UsersRound, iconModule: 'faculty_directory', tone: 'teal', desc: 'Faculty coordination, workload, reviews and communications.' },
+  { key: 'hod-electives', label: 'Electives', path: '/staff-portal/hod-electives', icon: NotebookTabs, iconModule: 'electives', tone: 'purple', desc: 'Elective proposal, Principal approval, student preferences and allocation.' },
+  { key: 'hod-students', label: 'Student Advising', path: '/staff-portal/hod-students', icon: GraduationCap, iconModule: 'student_profiles', tone: 'blue', desc: 'Track student progress, mentoring and academic follow-ups.' },
+  { key: 'hod-dept-attendance', label: 'Department Attendance', path: '/staff-portal/hod-dept-attendance', icon: CalendarCheck, iconModule: 'student_attendance', tone: 'green', desc: 'Monitor class attendance submissions and student shortages.' },
+  { key: 'hod-exam-coordination', label: 'Exam Coordination', path: '/staff-portal/hod-exam-coordination', icon: Presentation, iconModule: 'examinations', tone: 'pink', desc: 'Coordinate department exam readiness, schedules and duties.' },
+  { key: 'hod-academics', label: 'Academic Review', path: '/staff-portal/hod-academics', icon: BookOpenCheck, iconModule: 'workspace_academic', tone: 'purple', desc: 'Review syllabus coverage, lesson plans and assessment readiness.' },
+  { key: 'hod-admin', label: 'Reports to Admin', path: '/staff-portal/hod-admin', icon: Send, iconModule: 'administration', tone: 'orange', desc: 'Send department reports and resource requests to Admin.' },
+  { key: 'hod-attendance', label: 'Student Attendance', path: '/staff-portal/hod-attendance', icon: CalendarCheck, iconModule: 'student_attendance', tone: 'green', desc: 'Review student attendance by department subject and section.' },
+  { ...STAFF_NAVIGATION[2], icon: CalendarCheck, iconModule: 'faculty_attendance', label: 'My Attendance', desc: 'Review your own attendance and monthly records.' },
+  { key: 'hod-subjects', label: 'My Subjects', path: '/staff-portal/hod-subjects', icon: NotebookTabs, iconModule: 'subjects', tone: 'purple', desc: 'Review the subjects and sections assigned to your department.' },
+  { key: 'hod-syllabus', label: 'Syllabus Library', path: '/staff-portal/hod-syllabus', icon: BookMarked, iconModule: 'syllabus_management', iconName: 'book-open-check', tone: 'blue', desc: 'Track syllabus coverage and teaching materials.' },
+  { key: 'hod-marks', label: 'Marks Entry', path: '/staff-portal/hod-marks', icon: ClipboardCheck, iconModule: 'marks', tone: 'orange', desc: 'Review internal assessment submissions from faculty.' },
+  { key: 'hod-exams', label: 'Exams', path: '/staff-portal/hod-exams', icon: Presentation, iconModule: 'examinations', tone: 'pink', desc: 'Department examination schedule and readiness.' },
+  { key: 'hod-timetable', label: 'My Timetable', path: '/staff-portal/hod-timetable', icon: CalendarDays, iconModule: 'timetable', tone: 'teal', desc: 'Department teaching and class schedule.' },
+  { key: 'hod-assignments', label: 'Assignments', path: '/staff-portal/hod-assignments', icon: ClipboardList, iconModule: 'materials', iconName: 'clipboard-check', tone: 'orange', desc: 'Assignment activity and faculty submissions.' },
+  { key: 'hod-library', label: 'Library', path: '/staff-portal/hod-library', icon: LibraryBig, iconModule: 'library', tone: 'blue', desc: 'Academic books and department references.' },
+  { key: 'hod-announcements', label: 'Announcements', path: '/staff-portal/hod-announcements', icon: BellRing, iconModule: 'announcements', tone: 'gold', desc: 'Department announcements and institutional notices.' },
+  { key: 'hod-materials', label: 'Study Materials', path: '/staff-portal/hod-materials', icon: BookOpenCheck, iconModule: 'materials', iconName: 'book-open-check', tone: 'purple', desc: 'Teaching and study materials shared with students.' },
+  { ...STAFF_NAVIGATION[3], icon: CalendarDays, iconModule: 'faculty_leaves', desc: 'Review your leave balance and requests.' },
+  { key: 'hod-payslips', label: 'My Payslips', path: '/staff-portal/hod-payslips', icon: WalletCards, iconModule: 'faculty_payroll', tone: 'green', desc: 'View your salary records and payslips.' },
+  { ...STAFF_NAVIGATION[7], iconModule: 'meetings_events', label: 'Meetings & Events', desc: 'Department meetings, academic events and schedules.' },
+  { ...STAFF_NAVIGATION[1], icon: ClipboardCheck, iconModule: 'my_profile', iconName: 'user-round', label: 'My Profile' },
+]
 
 export const isExaminationHead = identity => /examination\s*(head|controller|officer)|controller\s*of\s*examinations/i.test(`${identity?.designation || ''} ${identity?.assignedRole || ''}`)
+export const isPlacementStaff = identity => /training\s*(?:and|&)\s*placement|placement\s*(coordinator|officer|head|incharge|cell)|(?:^|[_\s-])t\s*&\s*p(?:[_\s-]|$)|\btpo\b/i.test(
+  `${identity?.designation || ''} ${identity?.assignedRole || ''} ${identity?.roleDisplayName || getUserRoleDisplayName() || ''}`,
+)
+
+export const PLACEMENT_COORDINATOR_NAVIGATION = [
+  { ...STAFF_NAVIGATION[0], label: 'Placement Dashboard', icon: LayoutDashboard, section: 'PLACEMENT CELL', desc: 'Campus recruitment overview, active drives, offers and package insights.' },
+  { key: 'placement-drives', label: 'Recruitment Drives', path: '/staff-portal/placement-drives', icon: BriefcaseBusiness, tone: 'teal', section: 'PLACEMENT CELL', desc: 'Create drives, configure eligibility rules and evaluate student eligibility.' },
+  { key: 'placement-training-resources', label: 'Training & Resources', path: '/staff-portal/placement-training-resources', icon: BookMarked, tone: 'purple', section: 'PLACEMENT CELL', desc: 'Manage company question papers and student placement materials.' },
+  { key: 'placement-companies', label: 'Partner Companies', path: '/staff-portal/placement-companies', icon: Building2, tone: 'blue', section: 'PLACEMENT CELL', desc: 'Manage recruiting companies, HR contacts and hiring status.' },
+  { key: 'placement-applications', label: 'Student Applications', path: '/staff-portal/placement-applications', icon: ClipboardList, tone: 'purple', section: 'PLACEMENT CELL', desc: 'Review applications, shortlist candidates and track eligibility.' },
+  { key: 'placement-interviews', label: 'Interview Schedule', path: '/staff-portal/placement-interviews', icon: CalendarCheck, tone: 'orange', section: 'PLACEMENT CELL', desc: 'Schedule Aptitude, Technical and HR rounds and record results.' },
+  { key: 'placement-offers', label: 'Offers & Selections', path: '/staff-portal/placement-offers', icon: Award, tone: 'green', section: 'PLACEMENT CELL', desc: 'Finalize selections, issue offer letters and confirm joining.' },
+  { key: 'placement-reports', label: 'Placement Reports', path: '/staff-portal/placement-reports', icon: FileBarChart2, tone: 'gold', section: 'PLACEMENT CELL', desc: 'Company-wise, branch-wise and drive-wise placement analytics.' },
+  { ...STAFF_NAVIGATION[1], icon: ClipboardCheck, label: 'My Profile', section: 'MY WORKSPACE' },
+  { ...STAFF_NAVIGATION[2], icon: CalendarCheck, label: 'My Attendance', section: 'MY WORKSPACE' },
+  { ...STAFF_NAVIGATION[3], icon: CalendarDays, section: 'MY WORKSPACE' },
+  { ...STAFF_NAVIGATION[6], section: 'MY WORKSPACE' },
+  { ...STAFF_NAVIGATION[7], label: 'Meetings & Events', section: 'MY WORKSPACE' },
+]
+export const isPlacementCoordinator = isPlacementStaff
 
 export function getStaffEmployeeIdentity() {
   const storage = getAuthStorage()
@@ -62,8 +118,30 @@ export function getStaffEmployeeIdentity() {
   }
 }
 
-export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), canViewExamManagement = false) {
+export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), canViewExamManagement = false, canViewPlacement = false) {
+  canViewPlacement = canViewPlacement || isPlacementCoordinator(identity)
   const labStaff = isLabStaff(identity)
+  if (labStaff) {
+    const permissions = identity.permissions
+    if (!Array.isArray(permissions) || !permissions.length) return LAB_ASSISTANT_NAVIGATION
+    const allowed = new Set(permissions
+      .filter(item => item?.view !== false && item?.canView !== false)
+      .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
+    const filtered = LAB_ASSISTANT_NAVIGATION.filter(item => item.key === 'dashboard'
+      || allowed.has(item.key) || allowed.has(item.permissionKey) || allowed.has(item.path) || allowed.has(item.label)
+      || item.key === 'laboratory-operations' && (allowed.has('practical-support') || allowed.has('safety-inspection')
+        || allowed.has('/staff-portal/practical-support') || allowed.has('/staff-portal/safety-inspection'))
+      || item.key === 'attendance-leave' && (allowed.has('my-attendance') || allowed.has('leave') || allowed.has('faculty_attendance') || allowed.has('faculty_leaves'))
+      || allowed.has('lab_operations') && labOperationKeys.has(item.key))
+    const legacySections = ['practical-support', 'safety-inspection'].filter(key => allowed.has(key)
+      || allowed.has(`/staff-portal/${key}`))
+    const hasUnifiedGrant = allowed.has('laboratory-operations') || allowed.has('/staff-portal/laboratory-operations') || allowed.has('lab_operations')
+    return filtered.map(item => item.key === 'laboratory-operations' && legacySections.length && !hasUnifiedGrant
+      ? { ...item, availableSections: legacySections }
+      : item)
+  }
+  if (isHodStaff(identity)) return HOD_NAVIGATION
+  if (isPlacementStaff(identity)) return PLACEMENT_COORDINATOR_NAVIGATION
   // Identity determines navigation presentation for the role; route boundaries
   // continue to enforce the backend effective-access response.
   const examinationHead = isExaminationHead(identity) || canViewExamManagement
@@ -100,20 +178,31 @@ export function getStaffPortalNavigation(identity = getStaffEmployeeIdentity(), 
     }
   }
   items = [...new Map(items.map(item => [item.key, item])).values()]
+  if (canViewPlacement) items.push({
+    key: 'placement-coordinator', label: 'Placement Coordinator', path: '/placement-coordinator/dashboard',
+    icon: icons.find(item => item.key === 'tasks')?.icon, tone: 'blue',
+    desc: 'Students, companies, placement drives and outcomes.', section: 'PLACEMENT',
+  })
   const permissions = identity.permissions
   if (Array.isArray(permissions) && permissions.length) {
     const allowed = new Set(permissions
       .filter(item => item?.view !== false && item?.canView !== false)
       .map(item => typeof item === 'string' ? item : item?.moduleKey || item?.module || item?.key).filter(Boolean))
     items = items.filter(item => item.key === 'dashboard' || item.key === 'my-payroll' && allowed.has(item.key) || allowed.has(item.key) || allowed.has(item.permissionKey) || allowed.has(item.path) || allowed.has(item.label)
+      || (isAccountantStaff(identity) && keys.includes(item.key) && (
+        item.key === 'attendance-leave' ? allowed.has('faculty_attendance') || allowed.has('faculty_leaves') :
+        item.key === 'payroll' ? allowed.has('faculty_payroll') :
+        allowed.has('fees') || (item.key === 'staff-accounts' && allowed.has('faculty_payroll'))))
       || (item.key === 'my-attendance' && allowed.has('faculty_attendance'))
       || (item.key === 'leave' && allowed.has('faculty_leaves'))
       || (labStaff && allowed.has('lab_operations') && labOperationKeys.has(item.key))
+      || (item.key === 'exam-management' && canViewExamManagement)
+      || (item.key === 'placement-coordinator' && canViewPlacement)
       || (examinationHead && ['my-profile', 'my-attendance', 'leave', 'duty-roster', 'tasks', 'notices', 'meetings-events', 'documents'].includes(item.key))
       || (examinationHead && item.key.startsWith('exam-')))
   }
   if (isAccountantStaff(identity)) {
-    const sections = { dashboard: 'Overview', 'my-profile': 'Overview', 'student-accounts': 'Student finance', 'staff-accounts': 'Staff finance', payroll: 'Staff finance', 'staff-claims': 'Staff finance', expenses: 'Accounts & payables', vendors: 'Accounts & payables', 'funds-grants': 'Funds & treasury', cashbook: 'Funds & treasury', reconciliation: 'Funds & treasury', 'tax-compliance': 'Compliance & reporting', 'financial-statements': 'Compliance & reporting', 'fee-reports': 'Compliance & reporting', 'attendance-leave': 'Staff & administration' }
+    const sections = { dashboard: 'Overview', 'my-profile': 'Overview', 'student-accounts': 'Student finance', 'staff-accounts': 'Staff finance', payroll: 'Staff finance', 'staff-claims': 'Staff finance', expenses: 'Accounts & payables', vendors: 'Accounts & payables', cashbook: 'Funds & treasury', reconciliation: 'Funds & treasury', 'tax-compliance': 'Compliance & reporting', 'financial-statements': 'Compliance & reporting', 'fee-reports': 'Compliance & reporting', 'attendance-leave': 'Staff & administration' }
     return items.map(item => ({ ...item, group: sections[item.key] || 'Reports & records' }))
   }
   return items

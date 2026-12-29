@@ -998,6 +998,7 @@
 /* Staff workspace sidebar refinements */
 #root .staff-portal-shell .sidebar-brand { gap: 10px; padding: 9px 10px; }
 #root .staff-portal-shell .sidebar-brand__mark { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; }
+#root .staff-portal-shell .sidebar-brand__college-initial { color: #fff; font-size: 20px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
 #root .staff-portal-shell .sidebar-brand__copy strong { font-size: 13px; letter-spacing: .025em; }
 #root .staff-portal-shell.lab-assistant-shell .sidebar-brand__copy strong { text-transform: capitalize; }
 #root .staff-portal-shell .sidebar-brand__copy span { margin-top: 4px; font-size: 9px; letter-spacing: .09em; }
@@ -1029,9 +1030,9 @@
 .lab-assistant-navigation .sidebar-link.active .staff-sidebar-icon { border-color: rgba(255,255,255,.6); box-shadow: 0 0 0 2px color-mix(in srgb,#14b8a6 25%,transparent),0 4px 10px rgba(31,41,55,.18),inset 0 1px 0 rgba(255,255,255,.28); }
 .lab-assistant-navigation .lab-sidebar-dropdown__toggle .staff-sidebar-icon { flex-basis: 32px; width: 32px; height: 32px; }
 .lab-sidebar-dropdown { display: grid; gap: 3px; margin: 2px 0 5px; }
-.lab-sidebar-dropdown__toggle { display: flex; align-items: center; gap: 10px; width: calc(100% - 4px); min-height: 38px; margin-left: 4px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-primary); cursor: pointer; font: 700 12px/1.25 var(--font-family); text-align: left; }
-.lab-sidebar-dropdown__toggle:hover { border-color: color-mix(in srgb,#14b8a6 40%,var(--border)); background: var(--surface-hover); }
-.lab-sidebar-dropdown__toggle.is-current { border-color: color-mix(in srgb,#14b8a6 50%,var(--border)); background: color-mix(in srgb,#14b8a6 12%,var(--surface)); }
+.lab-sidebar-dropdown__toggle { display: flex; align-items: center; gap: 10px; width: calc(100% - 4px); min-height: 38px; margin-left: 4px; padding: 5px 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text-primary); cursor: pointer; font: 700 12px/1.25 var(--font-family); text-align: left; box-shadow: none; transition: background-color .16s ease, border-color .16s ease; }
+.lab-sidebar-dropdown__toggle:hover { border-color: color-mix(in srgb,#14b8a6 28%,transparent); background: color-mix(in srgb,#14b8a6 8%,transparent); }
+.lab-sidebar-dropdown__toggle.is-current { border-color: color-mix(in srgb,#14b8a6 45%,var(--border)); background: color-mix(in srgb,#14b8a6 12%,var(--surface)); }
 .lab-sidebar-dropdown__chevron { width: 15px; height: 15px; margin-left: auto; transition: transform .18s ease; }
 .lab-sidebar-dropdown__toggle[aria-expanded="true"] .lab-sidebar-dropdown__chevron { transform: rotate(180deg); }
 .lab-sidebar-dropdown__links { display: grid; gap: 2px; margin-left: 8px; padding-left: 7px; border-left: 1px solid color-mix(in srgb,#14b8a6 30%,var(--border)); }
@@ -1126,7 +1127,9 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .sidebar-link--accountant-dashboard > svg,
 #root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg,
+#root .staff-portal-shell .sidebar-link--accountant-staff-accounts > svg,
 #root .staff-portal-shell .sidebar-link--accountant-expenses > svg,
+#root .staff-portal-shell .sidebar-link--accountant-reconciliation > svg,
 #root .staff-portal-shell .sidebar-link--accountant-cashbook > svg,
 #root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg,
 #root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg,
@@ -1139,12 +1142,15 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
 
 #root .staff-portal-shell .sidebar-link--accountant-dashboard > svg { color: #16a34a; }
 #root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg { color: #9333ea; }
+#root .staff-portal-shell .sidebar-link--accountant-staff-accounts > svg { color: #2563eb; }
 #root .staff-portal-shell .sidebar-link--accountant-expenses > svg { color: #0d9488; }
+#root .staff-portal-shell .sidebar-link--accountant-reconciliation > svg { color: #0891b2; }
 #root .staff-portal-shell .sidebar-link--accountant-cashbook > svg { color: #ea580c; }
 #root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg { color: #9333ea; }
 #root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg { color: #2563eb; }
 #root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg { color: #dc2626; }
 #root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg { color: #0891b2; }
+#root .staff-portal-shell .sidebar-link--accountant-staff-accounts.active > svg { color: #2563eb; }
 
 #root .staff-portal-shell .sidebar-link:hover {
   background: color-mix(in srgb, #14b8a6 9%, var(--sidebar-bg));
@@ -2372,7 +2378,7 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   --staff-space-6: 24px;
   --sidebar-width: 260px;
   --header-height: 52px;
-  --staff-content-gutter: clamp(12px, 1vw, 16px);
+  --staff-content-gutter: clamp(10px, 0.7vw, 14px);
   --staff-section-gap: var(--staff-space-2);
   --staff-card-gap: var(--staff-space-2);
   --staff-control-gap: var(--staff-space-2);
@@ -2595,6 +2601,33 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   }
 }
 
+/* Keep accountant navigation icons at the reference size and color after the shared sidebar rules. */
+#root .staff-portal-shell .sidebar-link--accountant-dashboard > svg,
+#root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg,
+#root .staff-portal-shell .sidebar-link--accountant-staff-accounts > svg,
+#root .staff-portal-shell .sidebar-link--accountant-expenses > svg,
+#root .staff-portal-shell .sidebar-link--accountant-cashbook > svg,
+#root .staff-portal-shell .sidebar-link--accountant-reconciliation > svg,
+#root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg,
+#root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg,
+#root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg,
+#root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.8;
+}
+#root .staff-portal-shell .sidebar-link--accountant-dashboard > svg { color: #16a34a; }
+#root .staff-portal-shell .sidebar-link--accountant-student-accounts > svg { color: #9333ea; }
+#root .staff-portal-shell .sidebar-link--accountant-staff-accounts > svg { color: #2563eb; }
+#root .staff-portal-shell .sidebar-link--accountant-expenses > svg { color: #0d9488; }
+#root .staff-portal-shell .sidebar-link--accountant-cashbook > svg { color: #ea580c; }
+#root .staff-portal-shell .sidebar-link--accountant-reconciliation > svg { color: #0891b2; }
+#root .staff-portal-shell .sidebar-link--accountant-tax-compliance > svg { color: #9333ea; }
+#root .staff-portal-shell .sidebar-link--accountant-financial-statements > svg { color: #2563eb; }
+#root .staff-portal-shell .sidebar-link--accountant-fee-reports > svg { color: #dc2626; }
+#root .staff-portal-shell .sidebar-link--accountant-attendance-leave > svg { color: #0891b2; }
+
 #root .staff-portal-shell .sidebar-link:is(:hover, .active) > svg {
   color: inherit;
 }
@@ -2615,6 +2648,43 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   min-width: 0;
   height: 36px;
   padding: 4px 10px;
+}
+
+#root .staff-portal-shell .accountant-mode-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-color, #cbd2e3);
+  border-radius: 12px;
+  background: var(--surface-color, #fff);
+}
+
+#root .staff-portal-shell .accountant-mode-switch a {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--text-color, #334155);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+#root .staff-portal-shell .accountant-mode-switch a.is-active {
+  color: #fff;
+  background: #555b78;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 18%);
+}
+
+#root .staff-portal-shell .accountant-mode-switch svg {
+  width: 17px;
+  height: 17px;
 }
 
 #root .staff-portal-shell .dashboard-header__actions,
@@ -2673,6 +2743,17 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   max-width: 1440px;
   margin: 0 auto;
   gap: 6px;
+}
+
+#root .staff-portal-shell .staff-portal-workspace:has(.hod-page) > .app-breadcrumb {
+  padding-left: 12px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 600px) {
+  #root .staff-portal-shell .staff-portal-workspace:has(.hod-page) > .app-breadcrumb {
+    padding-left: 0;
+  }
 }
 
 #root .staff-portal-shell .staff-portal-workspace :is(.sp-page, .sa-page, .sl-root, .tk-root, .dr-root, .nt-root, .me-root, .sd-page, .la-page) {
@@ -2911,6 +2992,18 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   padding-bottom: 8px;
 }
 
+/* Keep every staff module clear of the fixed sidebar edge. */
+#root .staff-portal-shell .staff-portal-workspace {
+  box-sizing: border-box;
+  padding-inline: clamp(10px, 0.7vw, 14px) !important;
+}
+
+@media (max-width: 650px) {
+  #root .staff-portal-shell .staff-portal-workspace {
+    padding-inline: 8px !important;
+  }
+}
+
 /* Compact Lab Assistant dashboard summary without changing its workflows. */
 #root .staff-portal-shell .la-page:has(.la-metrics) {
   gap: 12px;
@@ -3130,86 +3223,58 @@ a.staff-sidebar-user__profile:hover { transform: translateY(-1px); border-color:
   }
 }
 
-/* Keep the staff dashboard welcome photo crisp and contained across themes. */
-#root .staff-portal-shell .sp-dashboard-page .sp-welcome-card {
-  min-height: 206px;
-  padding: 16px;
-  gap: 20px;
+/* Restore the roomy laboratory sidebar shown in the Lab Incharge workspace. */
+#root .staff-portal-shell .lab-assistant-navigation {
+  padding: 10px 8px 16px;
 }
-
-#root .staff-portal-shell .sp-dashboard-page .sp-welcome-content {
-  position: relative;
-  z-index: 2;
-  flex: 1 1 0;
-  justify-content: center;
-  padding: 6px 8px;
+#root .staff-portal-shell .lab-assistant-navigation .sidebar-section-label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 4px 8px;
+  padding: 10px 12px;
 }
-
-#root .staff-portal-shell .sp-dashboard-page .sp-welcome-art {
-  position: relative;
-  z-index: 0;
+#root .staff-portal-shell .lab-assistant-navigation .sidebar-link {
+  min-height: 54px;
+  margin: 0 0 6px;
+  padding: 9px 10px;
+  gap: 12px;
+  border-radius: 11px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+#root .staff-portal-shell .lab-assistant-navigation .sidebar-link .reference-nav-icon {
   display: block;
-  width: min(38%, 420px);
-  min-width: 0;
-  flex: 0 1 min(38%, 420px);
-  height: 172px;
-  max-height: none;
-  border-radius: 10px;
-  object-fit: cover;
-  object-position: 58% 54%;
-  opacity: 1;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgb(28 43 64 / 18%));
 }
-
-#root .staff-portal-shell .sp-dashboard-page .sp-welcome-card::after {
-  position: absolute;
-  z-index: 1;
-  top: 16px;
-  right: 16px;
-  bottom: 16px;
-  width: min(38%, 420px);
-  border-radius: 10px;
-  background: linear-gradient(90deg, rgba(12, 35, 70, .34) 0%, rgba(12, 35, 70, .16) 20%, transparent 58%);
-  content: "";
-  pointer-events: none;
+#root .staff-portal-shell .lab-assistant-navigation .lab-sidebar-dropdown__toggle {
+  min-height: 54px;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  gap: 12px;
+  font-size: 13px;
 }
-
-@media (max-width: 768px) {
-  #root .staff-portal-shell .sp-dashboard-page .sp-welcome-card {
-    min-height: 176px;
-    gap: 12px;
-    padding: 12px;
-  }
-
-  #root .staff-portal-shell .sp-dashboard-page .sp-welcome-content {
-    padding: 4px;
-  }
-
-  #root .staff-portal-shell .sp-dashboard-page .sp-welcome-art {
-    width: 35%;
-    flex-basis: 35%;
-    height: 150px;
-  }
-
-  #root .staff-portal-shell .sp-dashboard-page .sp-welcome-card::after {
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
-    width: 35%;
-  }
+#root .staff-portal-shell .lab-assistant-navigation .lab-sidebar-dropdown__toggle .reference-nav-icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
 }
-
-@media (max-width: 520px) {
-  #root .staff-portal-shell .sp-dashboard-page .sp-welcome-card {
-    min-height: 0;
-    padding: 14px;
-  }
-
-  #root .staff-portal-shell .sp-dashboard-page .sp-welcome-art,
-  #root .staff-portal-shell .sp-dashboard-page .sp-welcome-card::after {
+#root .staff-portal-shell .lab-assistant-navigation .lab-sidebar-dropdown__links .sidebar-link {
+  min-height: 54px;
+  margin-bottom: 5px;
+  padding-left: 9px;
+}
+@media (min-width: 993px) {
+  #root .staff-portal-shell .sidebar.is-collapsed .lab-assistant-navigation .lab-sidebar-dropdown__toggle > span,
+  #root .staff-portal-shell .sidebar.is-collapsed .lab-assistant-navigation .lab-sidebar-dropdown__chevron {
     display: none;
   }
-
-  #root .staff-portal-shell .sp-dashboard-page .sp-welcome-content {
-    padding: 0;
+  #root .staff-portal-shell .sidebar.is-collapsed .lab-assistant-navigation .lab-sidebar-dropdown__toggle {
+    justify-content: center;
+    padding-inline: 0;
   }
 }

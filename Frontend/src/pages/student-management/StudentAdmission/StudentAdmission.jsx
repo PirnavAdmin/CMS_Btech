@@ -29,6 +29,7 @@ import CompactSummary from '../../../components/CompactSummary'
 import StatusBadge from '../../../components/StatusBadge'
 import { academicYearApi, facilityFeePlanApi, admissionFeePlanApi, feeReimbursementApi, branchApi, courseApi, departmentApi, lookupIndianPincode, studentAdmissionApi, studentAcademicDetailsApi, studentAdmissionStatusApi, studentDocumentApi, studentFeeApi, studentParentApi, studentPreviousEducationApi } from '../../../api/apiEndpoints'
 import { getDemoAdmissionById, mergeWithDemoAdmissions } from './demoAdmissions'
+import { EMAIL_LOCAL_PART_PATTERN } from '../../../utils/emailValidation.js'
 import { getOperationalAcademicYearOptions } from '../../../utils/academicYearUtils'
 import { calculateCourseBatch, normalizedCourseDurationYears } from '../../../utils/courseDuration'
 import { admissionSemesterOptions, resolveAdmissionAcademicIds, currentAdmissionSemester, admissionSemesterError, resetAdmissionAcademicDependents } from '../../../utils/admissionAcademicMapping'
@@ -358,8 +359,12 @@ const resolveFeeSummary = (_data, summaryResponse, structureResponse) => student
 const normalizeEmail = value => text(value).toLowerCase()
 const validEmail = value => { const email = normalizeEmail(value); return /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/i.test(email) && !email.includes('..') }
 const academicEndYear = data => Number(String(data.academic.academicYear || new Date().getFullYear()).slice(0,4)) || new Date().getFullYear()
+const validStudentEmail = value => {
+  const email = normalizeEmail(value)
+  return validEmail(email) && EMAIL_LOCAL_PART_PATTERN.test(email.split('@')[0])
+}
 const validPassingYear = (value, data, level) => { if (!/^\d{4}$/.test(text(value))) return 'Enter a valid 4-digit passing year.'; const year=Number(value), limit=academicEndYear(data); if(year>limit)return 'Year of passing cannot be in the future.'; const birthYear=data.personal.dob?new Date(`${data.personal.dob}T00:00:00`).getFullYear():null; if(birthYear&&year<birthYear+(level==='tenth'?14:16))return 'Year of passing is not valid for the student date of birth.'; if(level==='intermediate'&&data.previousEducation.tenth.passingYear&&year<Number(data.previousEducation.tenth.passingYear))return 'Qualification year cannot be earlier than the 10th passing year.'; return '' }
-const validScore = item => { const value=text(item.score); if(!value)return ''; if(!/^\d+(\.\d{1,2})?$/.test(value))return `Enter a valid ${item.scoreType.toLowerCase()}.`; const number=Number(value), max=item.scoreType==='CGPA'?10:100; return number<0||number>max?`${item.scoreType} must be between 0 and ${max}.`:'' }
+const validScore = item => { const value=text(item.score); if(!value)return ''; const scoreType = item.scoreType || 'Percentage'; if(!/^\d+(\.\d{1,2})?$/.test(value))return `Enter a valid ${scoreType.toLowerCase()}.`; const number=Number(value), max=scoreType==='CGPA'?10:100; return number<0||number>max?`${scoreType} must be between 0 and ${max}.`:'' }
 
 const _aadhaarChecksum = value => {
   const digits = text(value).replace(/\D/g, '')
@@ -369,15 +374,22 @@ const _aadhaarChecksum = value => {
   return [...digits].reverse().reduce((checksum, digit, index) => d[checksum][p[index % 8][Number(digit)]], 0) === 0
 }
 const validAadhaar = value => /^\d{12}$/.test(text(value)) && !/^(\d)\1{11}$/.test(text(value))
-const validDob = value => {
-  if (!text(value)) return true
-  const dob = new Date(`${value}T00:00:00`)
-  if (Number.isNaN(dob.getTime())) return false
+const MIN_ADMISSION_AGE = 16
+const birthDateError = value => {
+  const dob = new Date(value + 'T00:00:00')
+  if (Number.isNaN(dob.getTime()) || dob.getFullYear() < 1970) return 'Enter a valid date of birth.'
   const today = new Date()
-  return dob <= today && dob.getFullYear() >= 1970
+  if (dob > today) return 'Date of birth cannot be in the future.'
+  const birthday = new Date(dob.getFullYear() + MIN_ADMISSION_AGE, dob.getMonth(), dob.getDate())
+  return today < birthday ? 'The student must be at least ' + MIN_ADMISSION_AGE + ' years old.' : ''
 }
 const REQUIRED = ['personal.firstName','personal.lastName','personal.gender','personal.dob','contact.mobile','contact.email','academic.academicYear','academic.admissionType','academic.course','academic.branch','admission.collegeId']
 const requiredPaths = new Set(REQUIRED)
+const studentNamePaths = ['personal.firstName', 'personal.middleName', 'personal.lastName']
+const studentNamePattern = /^\p{L}[\p{L}\p{M} ]*$/u
+const requiredAddressFields = ['line1', 'pincode', 'town', 'city', 'district', 'state', 'country']
+const addressLinePattern = /^(?=.*\p{L})[\p{L}\p{M}\p{Nd} .,'’/#()&-]+$/u
+const placeNamePattern = /^\p{L}[\p{L}\p{M}]*(?:(?: +|[.'’-] *| +& +)\p{L}[\p{L}\p{M}]*)*(?:\.| +\(\p{L}[\p{L}\p{M} ]*\))?$/u
 const validationStep = path => {
   const prefixes = ['personal.','academic.','parents.','contact.','previousEducation.','admission.','fees.','documents.']
   const index = prefixes.findIndex(prefix => path.startsWith(prefix))
@@ -394,10 +406,18 @@ const validationLabel = path => {
 const validate = data => {
   const errors = {}
   REQUIRED.forEach(path => { if (!text(read(data, path))) errors[path] = 'This field is required.' })
-  if (data.personal.dob && !validDob(data.personal.dob)) errors['personal.dob'] = 'Enter a valid date of birth.'
+  for (const path of studentNamePaths) {
+    const name = text(read(data, path))
+    if (name && !studentNamePattern.test(name)) errors[path] = 'Use only letters and spaces. Numbers and special characters are not allowed.'
+  }
+  const dobError = data.personal.dob && birthDateError(data.personal.dob)
+  if (dobError) errors['personal.dob'] = dobError
   if (text(data.personal.aadhaar) && !validAadhaar(data.personal.aadhaar)) errors['personal.aadhaar'] = 'Enter a valid 12-digit Aadhaar number.'
   ;['contact.mobile','contact.alternateMobile','parents.father.mobile','parents.mother.mobile','parents.guardian.mobile'].forEach(path => { if (read(data, path) && !/^[6-9]\d{9}$/.test(read(data, path))) errors[path] = 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.' })
-  ;['contact.email','contact.alternateEmail','parents.father.email','parents.mother.email','parents.guardian.email'].forEach(path => { if (text(read(data,path)) && !validEmail(read(data,path))) errors[path] = 'Enter a valid email address.' })
+  if (text(data.contact.email) && !validStudentEmail(data.contact.email)) {
+    errors['contact.email'] = 'Enter a valid student email address, such as name@example.com.'
+  }
+  ;['contact.alternateEmail','parents.father.email','parents.mother.email','parents.guardian.email'].forEach(path => { if (text(read(data,path)) && !validEmail(read(data,path))) errors[path] = 'Enter a valid email address.' })
   if (text(data.contact.alternateMobile) && data.contact.mobile === data.contact.alternateMobile) errors['contact.alternateMobile'] = 'Alternate mobile number must be different from the student mobile number.'
   if (text(data.contact.alternateEmail) && text(data.contact.email).toLowerCase() === text(data.contact.alternateEmail).toLowerCase()) errors['contact.alternateEmail'] = 'Alternate email must be different from the student email.'
   ;[['tenth','tenth'],['intermediate','intermediate']].forEach(([key,level]) => { const item=data.previousEducation[key], yearError=item.passingYear?validPassingYear(item.passingYear,data,level):''; if(yearError)errors[`previousEducation.${key}.passingYear`]=yearError; const scoreError=validScore(item); if(scoreError)errors[`previousEducation.${key}.score`]=scoreError })
@@ -409,7 +429,31 @@ const validate = data => {
   ;['tuitionFee','admissionFee','scholarshipAmount','hostelFee','transportFee'].forEach(key => { if (text(data.fees[key]) && Number(data.fees[key]) < 0) errors[`fees.${key}`] = 'Amount cannot be negative.' })
   const grossFee = ['tuitionFee','admissionFee','hostelFee','transportFee'].reduce((sum,key) => sum + Number(data.fees[key] || 0), 0)
   if (Number(data.fees.scholarshipAmount || 0) > grossFee) errors['fees.scholarshipAmount'] = 'Scholarship cannot exceed the gross fee.'
-  ;['permanentAddress','currentAddress'].forEach(section => { if (section === 'permanentAddress' && data.contact.sameAddress) return; const item = data.contact[section]; if (item.pincode && !/^\d{6}$/.test(item.pincode)) errors[`contact.${section}.pincode`] = 'Enter a valid 6-digit PIN code.'; if (item.line1 && item.line1.length < 5) errors[`contact.${section}.line1`] = 'Enter a complete address.' })
+  for (const section of ['currentAddress', 'permanentAddress']) {
+    if (section === 'permanentAddress' && data.contact.sameAddress) continue
+    const address = data.contact[section]
+    const prefix = 'contact.' + section + '.'
+    for (const key of requiredAddressFields) {
+      if (!text(address[key])) errors[prefix + key] = 'This field is required.'
+    }
+    if (text(address.pincode) && !/^[1-9]\d{5}$/.test(address.pincode)) errors[prefix + 'pincode'] = 'Enter a valid 6-digit PIN code.'
+    if (text(address.line1) && text(address.line1).length < 5) errors[prefix + 'line1'] = 'Enter a complete address.'
+    for (const key of ['line1', 'line2']) {
+      const value = text(address[key])
+      if (!value) continue
+      if (!addressLinePattern.test(value) || /[^\p{L}\p{M}\p{Nd} ]{3}/u.test(value)) {
+        errors[prefix + key] = 'Include letters and remove unsupported special characters.'
+      } else if (/\p{Nd}{7}/u.test(value)) {
+        errors[prefix + key] = 'Use no more than 6 consecutive digits in an address.'
+      }
+    }
+    for (const key of ['town', 'city', 'district', 'state', 'country']) {
+      const value = text(address[key])
+      if (value && !placeNamePattern.test(value)) {
+        errors[prefix + key] = 'Enter a place name without numbers or unsupported special characters.'
+      }
+    }
+  }
   return errors
 }
 
@@ -518,7 +562,7 @@ function Field({ data, path, label, update, options, type = 'text', readOnly = f
           {options.map(option => <option key={option}>{option}</option>)}
         </ProjectSelect>
       ) : (
-        <input id={id} type={type} value={value} readOnly={readOnly || path === 'admission.batch'} disabled={disabled} inputMode={numeric ? 'numeric' : type === 'number' ? 'decimal' : undefined} min={type === 'number' ? 0 : undefined} maxLength={maxLength} placeholder={placeholder} onChange={change} onBlur={blur} aria-required={isRequired} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} />
+        <input id={id} type={type} value={value} required={required} readOnly={readOnly || path === 'admission.batch'} disabled={disabled} inputMode={numeric ? 'numeric' : type === 'number' ? 'decimal' : undefined} min={type === 'number' ? 0 : undefined} maxLength={maxLength} placeholder={placeholder} onChange={change} onBlur={blur} aria-required={isRequired} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} />
       )}
       {error && <small id={`${id}-error`} role="alert">{error}</small>}
     </label>
@@ -539,6 +583,7 @@ function AddressFields({ data, prefix, update, errors, markTouched }) {
       key={key}
       data={data}
       path={`${prefix}.${key}`}
+      required={requiredAddressFields.includes(key)}
       label={label}
       update={update}
       error={errors[`${prefix}.${key}`]}
@@ -864,7 +909,8 @@ function AdmissionList() {
       }
       return row
     }))
-    studentAdmissionApi.update(targetId, { personal: { photo: newPhoto } }).catch(() => {})
+    const updatedPayload = { ...targetStudent, personal: { ...(targetStudent?.personal || {}), photo: newPhoto, photoUrl: newPhoto } }
+    studentAdmissionApi.update(targetId, updatedPayload).catch(() => {})
     eventBus.emit(ERP_EVENTS.STUDENT_UPDATED, { admissionId: targetId, photo: newPhoto })
   }
 
@@ -986,7 +1032,7 @@ function AdmissionList() {
                   const normStat = normalizeStatus(item.status)
                   const feeStat = admissionFeeStatus(item.fees?.paymentStatus)
                   const isEditable = canEdit && ['DRAFT', 'CORRECTION_REQUIRED'].includes(normStat)
-                  const isReviewable = canEdit && ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED'].includes(normStat)
+                  const isReviewable = canEdit && ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED', 'DOCUMENT_VERIFICATION'].includes(normStat)
                   const targetId = item.admissionId || item.id || item.studentAdmissionId
                   const sName = studentName(item)
                   const sContact = item.contact.email || item.contact.mobile || 'Contact pending'
@@ -1993,7 +2039,7 @@ function AdmissionForm() {
     return init;
   });
   const [recordIds, setRecordIds] = useState({ admissionId: validId, studentId: null, academicId: null })
-  const [step, setStep] = useState(initialStep); const [errors, setErrors] = useToastState({}, 'error'); const [touched, setTouched] = useState({}); const [declared, setDeclared] = useState(false); const [, setToast] = useToastState(null, 'success'); const [pinStatus, setPinStatus] = useState({}); const [confirmSubmit, setConfirmSubmit] = useState(false); const [confirmCancel, setConfirmCancel] = useState(false); const [submitting, setSubmitting] = useState(false); const [savingDraft, setSavingDraft] = useState(false); const [savingStep, setSavingStep] = useState(false); const [feeState, setFeeState] = useState({ loading: false, loaded: false, error: '' })
+  const [step, setStep] = useState(initialStep); const [errors, setErrors] = useToastState({}, 'error'); const [touched, setTouched] = useState({}); const [declared, setDeclared] = useState(false); const [, setToast] = useToastState(null, 'success'); const [pinResults, setPinResults] = useState({}); const [confirmSubmit, setConfirmSubmit] = useState(false); const [confirmCancel, setConfirmCancel] = useState(false); const [submitting, setSubmitting] = useState(false); const [savingDraft, setSavingDraft] = useState(false); const [savingStep, setSavingStep] = useState(false); const [feeState, setFeeState] = useState({ loading: false, loaded: false, error: '' })
   useEffect(() => {
     if (previousStepRef.current === step) return
     previousStepRef.current = step
@@ -2007,6 +2053,7 @@ function AdmissionForm() {
   const [branchLoadError, setBranchLoadError] = useState('')
   const [assignedPlan, setAssignedPlan] = useState(null)
   const [feePlanChangeReason, setFeePlanChangeReason] = useState('')
+  const [enrollmentYear, setEnrollmentYear] = useState(null)
   const [savedAcademicYear, setSavedAcademicYear] = useState(null)
   const editableBatch = editableAdmission(formData.status)
   const collegeId = formData.admission.collegeId
@@ -2210,6 +2257,11 @@ function AdmissionForm() {
           })
         : baseLoaded
 
+      setEnrollmentYear({
+        id: baseLoaded.academic.academicYearId,
+        name: baseLoaded.academic.academicYear,
+        collegeId: baseLoaded.admission.collegeId,
+      })
       // Browser drafts may predate a corrected enrollment or a changed global
       // year. Restore the server's academic mapping as one consistent unit.
       setData({
@@ -2304,10 +2356,11 @@ function AdmissionForm() {
     let active = true
     const timer = window.setTimeout(async () => {
       await Promise.all(targets.map(async ([prefix, key, pin]) => {
-        if (!/^\d{6}$/.test(pin)) { setPinStatus(current => ({ ...current, [key]: '' })); lastPinLookupRef.current[key] = ''; return }
+        if (!/^\d{6}$/.test(pin)) { setPinResults(current => ({ ...current, [key]: '' })); lastPinLookupRef.current[key] = ''; return }
         if (lastPinLookupRef.current[key] === pin) return
-        lastPinLookupRef.current[key] = pin
-        setPinStatus(current => ({ ...current, [key]: 'Fetching location...' }))
+        lastPinLookupRef.current[key] = ''
+
+        setPinResults(current => ({ ...current, [key]: { pin, message: 'Fetching location...' } }))
         try {
           const location = await lookupIndianPincode(pin)
           if (!active) return
@@ -2332,9 +2385,10 @@ function AdmissionForm() {
             delete copy[`${prefix}.pincode`]
             return copy
           })
-          setPinStatus(current => ({ ...current, [key]: 'Address details filled' }))
+          lastPinLookupRef.current[key] = pin
+          setPinResults(current => ({ ...current, [key]: { pin, state: location.state, message: 'Address details filled' } }))
         } catch (error) {
-          if (active) setPinStatus(current => ({ ...current, [key]: error.message || 'PIN code not found - enter manually' }))
+          if (active) setPinResults(current => ({ ...current, [key]: { pin, message: error.message || 'PIN code not found - enter manually' } }))
         }
       }))
     }, 350)
@@ -2385,13 +2439,86 @@ function AdmissionForm() {
     }
   }, [masters.loaded, semesterOptions, data.academic.admissionType, data.academic.courseId, data.academic.branchId, data.academic.semesterId])
   const academicMappingReady = [data.admission?.collegeId, data.academic?.academicYearId, data.academic?.courseId, data.academic?.branchId, data.academic?.semesterId].every(value => Number.isInteger(Number(value)) && Number(value) > 0)
+  const studentEmail = normalizeEmail(data.contact.email)
+  const [emailCheck, setEmailCheck] = useState(null)
+  const [emailAttempt, setEmailAttempt] = useState(0)
+  useEffect(() => {
+    setEmailCheck(null)
+    if (!validStudentEmail(studentEmail)) return
+    let active = true
+    const timer = window.setTimeout(async () => {
+      try {
+        const { available } = await studentAdmissionApi.checkEmail(studentEmail, recordIds.admissionId)
+        if (active) setEmailCheck({ email: studentEmail, duplicate: available === false })
+      } catch (error) {
+        if (!active) return
+        let duplicate = error.code === 'EMAIL_IN_USE' || /email (?:is )?already in use/i.test(error.backendMessage || error.message)
+        if (!duplicate) {
+          try {
+            const rows = await studentAdmissionApi.getAll()
+            duplicate = rows.some(row => {
+              const id = row.admissionId ?? row.studentAdmissionId ?? row.id
+              if (recordIds.admissionId && String(id) === String(recordIds.admissionId)) return false
+              return normalizeEmail(row.studentEmail || row.contact?.email || row.email) === studentEmail
+            })
+          } catch {
+            // A failed lookup cannot establish availability.
+          }
+        }
+        if (active) setEmailCheck({ email: studentEmail, duplicate, failed: !duplicate })
+      }
+    }, 350)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [studentEmail, emailAttempt, recordIds.admissionId])
+  const checkingEmail = validStudentEmail(studentEmail) && emailCheck?.email !== studentEmail
+  const emailCheckFailed = emailCheck?.email === studentEmail && emailCheck.failed
+  const duplicateEmail = emailCheck?.email === studentEmail && emailCheck.duplicate
+  const pinStatus = {}
+  const stateErrors = {}
+  for (const key of ['current', 'permanent']) {
+    if (key === 'permanent' && sameAddress) continue
+    const address = data.contact[key + 'Address']
+    const result = pinResults[key]
+    if (!result || result.pin !== address.pincode) continue
+    const expected = text(result.state)
+    if (expected && text(address.state).toLowerCase() !== expected.toLowerCase()) {
+      stateErrors['contact.' + key + 'Address.state'] = 'Enter ' + expected + ' for PIN code ' + result.pin + '.'
+    } else {
+      pinStatus[key] = result.message
+    }
+  }
   const allErrors = validate(data)
+  for (const [path, message] of Object.entries(stateErrors)) allErrors[path] ??= message
+  const invalidAddressFields = Object.keys(allErrors).filter(path =>
+    /^contact\.(current|permanent)Address\./.test(path) && text(read(data, path)))
+  for (const key of ['current', 'permanent']) {
+    if (pinStatus[key] === 'Address details filled' && invalidAddressFields.some(path => path.startsWith('contact.' + key + 'Address.'))) {
+      delete pinStatus[key]
+    }
+  }
+  const invalidAddress = invalidAddressFields[0]
+  if (emailCheckFailed) allErrors['contact.email'] = 'Unable to verify this email. Retry before continuing.'
+  if (duplicateEmail) allErrors['contact.email'] = 'Email already in use.'
+  const blockPersonalDetailsConflict = () => {
+    if (checkingEmail) {
+      notify('Checking the student email. Please try again in a moment.', 'info')
+      return true
+    }
+    const dobError = data.personal.dob && allErrors['personal.dob']
+    const invalidName = studentNamePaths.find(path => text(read(data, path)) && allErrors[path])
+    if (!invalidName && !dobError && !(studentEmail && allErrors['contact.email']) && !invalidAddress && !Object.keys(stateErrors).length) return false
+    setConfirmCancel(false)
+    setConfirmSubmit(false)
+    setStep(0)
+    notify(allErrors[invalidName] || dobError || allErrors[invalidAddress] || allErrors['contact.email'] || 'Correct the state for the entered PIN code.', 'error')
+    return true
+  }
   const semesterError = masters.loaded ? admissionSemesterError(data.academic, semesterOptions) : ''
   if (semesterError) allErrors['academic.semester'] = semesterError
   if (batchError) allErrors['academic.course'] = batchError
   else if (requiredBatchError) allErrors['admission.batch'] = requiredBatchError
   if (replacementError) allErrors['fees.structureId'] = replacementError
-  const getFieldError = (path) => errors[path] || (touched[path] ? allErrors[path] : (read(data, path) && allErrors[path] ? allErrors[path] : ''))
+  const getFieldError = (path) => (path !== 'contact.email' && errors[path]) || (touched[path] ? allErrors[path] : (read(data, path) && allErrors[path] ? allErrors[path] : ''))
   const field = (path,label,options,type,readOnly,placeholder,disabled) => <Field {...{ data,path,label,options,type,readOnly,placeholder,disabled,update,markTouched }} error={getFieldError(path)} />
   const effectiveAddressErrors = Object.fromEntries(
     Object.keys(allErrors).map(path => [path, getFieldError(path)])
@@ -2436,8 +2563,16 @@ function AdmissionForm() {
 
   const academicOption=(item,idKeys,nameKeys)=>({id:idKeys.map(key=>read(item,key)).find(value=>value!=null&&value!==''),name:nameKeys.map(key=>read(item,key)).find(Boolean)||''})
   const yearOptions = masters.years.filter(scopedMaster).map(item => academicOption(item, ['academicYearId', 'id'], ['academicYearName', 'name'])).filter(item => item.id)
-  if (data.academic.academicYearId && !yearOptions.some(item => same(item.id, data.academic.academicYearId))) {
-    yearOptions.push({ id: data.academic.academicYearId, name: data.academic.academicYear })
+  // Keep the initial year selectable even when it isn't in the operational list.
+  const initialYear = validId ? enrollmentYear : {
+    id: globalAcademicYearId,
+    name: globalAcademicYear?.name || globalAcademicYear?.academicYearName,
+    collegeId: globalCollegeId,
+  }
+  for (const year of [initialYear, { id: data.academic.academicYearId, name: data.academic.academicYear }]) {
+    if (year?.id && year.name && scopedMaster(year) && !yearOptions.some(item => same(item.id, year.id))) {
+      yearOptions.push(year)
+    }
   }
   const selectedCollegeId = data.admission.collegeId
   const departmentOptions = [...new Map(masters.departments.filter(isItemActive).map(item => ({
@@ -2612,11 +2747,13 @@ function AdmissionForm() {
   }
   const screens = [
     <Section key="identity" title="Student Identity" icon={FiUser} hint="Essential candidate identity and personal details.">{field('personal.firstName','First Name')}{field('personal.middleName','Middle Name (Optional)')}{field('personal.lastName','Last Name')}{field('personal.gender','Gender',['Male','Female','Other'])}{field('personal.dob','Date of Birth',null,'date')}{field('personal.aadhaar','Aadhaar Number (Optional)')}</Section>,
-    <><Section title="Contact Information" icon={FiPhone}>{field('contact.mobile','Student Mobile')}{field('contact.email','Student Email',null,'email')}</Section><Section title="Current Address" icon={FiHome}><AddressFields data={data} prefix="contact.currentAddress" update={update} errors={effectiveAddressErrors} markTouched={markTouched} />{pinStatus.current && <p className={`sa-pincode-status ${pinStatus.current.includes('filled') ? 'success' : ''}`}>{pinStatus.current}</p>}</Section><Section title="Permanent Address" icon={FiHome} action={<label className="sa-same-addr-check" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 650, color: 'var(--brand, #125AA8)' }}><input type="checkbox" checked={Boolean(data.contact.sameAddress)} onChange={event => update('contact.sameAddress', event.target.checked)} style={{ width: '15px', height: '15px', accentColor: 'var(--brand, #125AA8)', cursor: 'pointer' }} /><span>Same as current address</span></label>}>{!data.contact.sameAddress && <><AddressFields data={data} prefix="contact.permanentAddress" update={update} errors={effectiveAddressErrors} markTouched={markTouched} />{pinStatus.permanent && <p className={`sa-pincode-status ${pinStatus.permanent.includes('filled') ? 'success' : ''}`}>{pinStatus.permanent}</p>}</>}</Section></>,
+    <><Section title="Contact Information" icon={FiPhone}>{field('contact.mobile','Student Mobile')}{field('contact.email','Student Email',null,'email')}
+      {emailCheckFailed && <button type="button" className="sa-btn sa-btn-secondary" onClick={() => setEmailAttempt(value => value + 1)}>Retry email check</button>}
+    </Section><Section title="Current Address" icon={FiHome}><AddressFields data={data} prefix="contact.currentAddress" update={update} errors={effectiveAddressErrors} markTouched={markTouched} />{pinStatus.current && <p className={`sa-pincode-status ${pinStatus.current.includes('filled') ? 'success' : ''}`}>{pinStatus.current}</p>}</Section><Section title="Permanent Address" icon={FiHome} action={<label className="sa-same-addr-check" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 650, color: 'var(--brand, #125AA8)' }}><input type="checkbox" checked={Boolean(data.contact.sameAddress)} onChange={event => update('contact.sameAddress', event.target.checked)} style={{ width: '15px', height: '15px', accentColor: 'var(--brand, #125AA8)', cursor: 'pointer' }} /><span>Same as current address</span></label>}>{!data.contact.sameAddress && <><AddressFields data={data} prefix="contact.permanentAddress" update={update} errors={effectiveAddressErrors} markTouched={markTouched} />{pinStatus.permanent && <p className={`sa-pincode-status ${pinStatus.permanent.includes('filled') ? 'success' : ''}`}>{pinStatus.permanent}</p>}</>}</Section></>,
     <Section title="Parent / Guardian Contact" icon={FiUsers} hint="Essential parent or guardian details for university records, emergency communication, and scholarship verification.">{field('parents.primaryContact','Primary Contact',['Father','Mother','Guardian'])}{field('parents.father.name', data.parents?.primaryContact === 'Mother' ? 'Mother Name' : data.parents?.primaryContact === 'Guardian' ? 'Guardian Name' : 'Father Name')}{data.parents?.primaryContact !== 'Mother' && field('parents.mother.name', 'Mother Name (Optional)')}{field('parents.father.mobile','Parent Mobile Number')}{field('parents.father.occupation','Parent Occupation (Optional)')}{field('parents.father.income','Annual Family Income',null,'number')}{field('parents.emergencyMobile','Emergency Contact Mobile')}</Section>,
     <Section key="academic" title="Academic Enrollment" icon={FiBookOpen} hint="Select the academic program and branch placement for this student.">{editableBatch ? masterField('academic.academicYear','academic.academicYearId','Academic Year',yearOptions,!masters.loaded) : field('academic.academicYear','Academic Year',null,'text',true)}{field('academic.admissionType','Admission Type',ADMISSION_TYPES)}{field('academic.quota','Admission Quota',ADMISSION_QUOTAS)}{data.academic.quota === 'Other' && field('academic.quotaOther','Specify Admission Quota')}{masterField('academic.course','academic.courseId','Program (Course)',courseOptions,!selectedCollegeId,[['academic.branchId','academic.branch']],true)}{masterField('academic.branch','academic.branchId','Branch / Specialization',branchOptions,!data.academic.courseId,[],true)}{departmentOptions.length > 0 && masterField('academic.department','academic.departmentId',data.academic.branchId ? 'Department (Auto-assigned from Branch)' : 'Department (Auto-assigned / Optional)',departmentOptions,!selectedCollegeId || Boolean(data.academic.branchId),[],false)}<label className={`sa-field ${getFieldError('academic.semester') ? 'invalid' : ''}`}><span>Semester{data.academic.requiresSemesterSelection && <b> *</b>}</span><ProjectSelect value={data.academic.semesterId || ''} disabled={!masters.loaded || !data.academic.courseId || !data.academic.branchId} onChange={event => update('academic.semesterId', event.target.value)}><option value="">Select Semester</option>{data.academic.semesterId && !semesterOptions.some(item => same(item.id, data.academic.semesterId)) && <option value={data.academic.semesterId} disabled>{data.academic.semester || 'Saved semester'} (unavailable)</option>}{semesterOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</ProjectSelect>{getFieldError('academic.semester') && <small role="alert">{getFieldError('academic.semester')}</small>}{masters.loaded && data.academic.branchId && !semesterOptions.length && <small>No matching semesters are configured. Ask an administrator to configure a semester for this program, branch and academic year.</small>}</label>{field('academic.studentCategory','Student Category',['General','SC','ST','BC','EWS','Other'])}</Section>,
     <><Section title="10th / SSC (Optional Verification)" icon={FiBookOpen} hint="Secondary school verification details (can be entered during certificate verification).">{field('previousEducation.tenth.board','Board')}{field('previousEducation.tenth.institution','School Name')}{field('previousEducation.tenth.passingYear','Year of Passing')}{field('previousEducation.tenth.score','Percentage (0-100)',null,'number')}</Section><Section title="Intermediate / Diploma (Optional Verification)" icon={FiBookOpen} hint="Qualifying-education details for eligibility verification (can be entered during certificate verification).">{field('previousEducation.intermediate.board','Board / University')}{field('previousEducation.intermediate.institution','College Name')}{field('previousEducation.intermediate.passingYear','Year of Passing')}{field('previousEducation.intermediate.stream','Stream',['MPC','Other'])}{data.previousEducation.intermediate.stream === 'Other' && field('previousEducation.intermediate.streamOther','Specify Stream')}{field('previousEducation.intermediate.score','Percentage (0-100)',null,'number')}</Section></>,
-    <><Section title="Application Information" icon={FiFileText} hint="Registration and entrance details (enter Hall Ticket / Application Number to auto-fetch uploaded fee reimbursement).">{field('application.number','Registration Number',null,'text',true)}{field('application.date','Registration Date',null,'date',false)}{field('application.hallTicketNo','Hall Ticket / Application Number (Optional)')}{field('application.entranceExam','Entrance Exam (Optional)',null,'text',false,'e.g. TG EAPCET, AP EAPCET, JEE Main, KCET, MHT CET')}{field('admission.batch','Batch')}</Section><Section title="Student Services" icon={FiHome}>{facilityPlans.error && <p role="alert">{facilityPlans.error}</p>}{field('admission.hostel','Hostel Required',['No','Yes'])}{data.admission.hostel === 'Yes' && field('admission.hostelPreference','Hostel Preference',data.personal.gender === 'Male' ? ['Boys Hostel'] : data.personal.gender === 'Female' ? ['Girls Hostel'] : ['Boys Hostel','Girls Hostel'],undefined,data.personal.gender === 'Male' || data.personal.gender === 'Female')}{field('admission.transport','Transportation Required',['No','Yes'])}{data.admission.transport === 'Yes' && field('admission.transportRoute','Transport Route',transportRouteOptions)}</Section></>,
+    <><Section title="Application Information" icon={FiFileText} hint="Registration and entrance details (enter Hall Ticket / Application Number to auto-fetch uploaded fee reimbursement).">{field('application.number','Registration Number',null,'text',true)}{field('application.date','Registration Date',null,'date',false)}{field('application.hallTicketNo','Hall Ticket / Application Number (Optional)')}{field('application.entranceExam','Entrance Exam (Optional)',null,'text',false,'e.g. TG EAPCET, AP EAPCET, JEE Main, KCET, MHT CET')}{field('admission.batch','Batch')}</Section><Section title="Student Services" icon={FiHome}>{facilityPlans.error && <p role="alert">{facilityPlans.error}</p>}{field('admission.hostel','Hostel Required',['No','Yes'])}{data.admission.hostel === 'Yes' && field('admission.hostelPreference','Hostel Preference',data.personal.gender === 'Male' ? ['Boys Hostel'] : data.personal.gender === 'Female' ? ['Girls Hostel'] : ['Boys Hostel','Girls Hostel'],undefined,data.personal.gender === 'Male' || data.personal.gender === 'Female')}{data.admission.hostel === 'Yes' && field('admission.hostelRoomType','Hostel Room Type',roomTypeOptions)}{field('admission.transport','Transportation Required',['No','Yes'])}{data.admission.transport === 'Yes' && field('admission.transportRoute','Transport Route',transportRouteOptions)}</Section></>,
     <ApplicantFeeStructure key="fees" data={data} update={update} error={errors['fees.paymentPlan']} batchError={batchError} assignedPlan={assignedPlan} feePlanReplacement={feePlanReplacement} setStep={setStep}>
       {feePlanReplacement && <label className="sa-field">
         <span>Reason for replacing the assigned fee plan</span>
@@ -2646,6 +2783,7 @@ function AdmissionForm() {
   const focusFirst = () => window.setTimeout(() => document.querySelector('.student-admission .sa-field.invalid :is(input,select)')?.focus({ preventScroll: false }), 0)
   const nextStep = async () => {
     if (savingStep || submitting || savingDraft) return
+    if ((step !== 0 || checkingEmail) && blockPersonalDetailsConflict()) return
     if (!canAction('/student-management/admissions', recordIds.admissionId ? 'edit' : 'create')) { setSaveError('You do not have permission to save this admission.'); return }
     setSaveError('')
     if (step === 1 && !masters.loaded) {
@@ -2768,6 +2906,7 @@ function AdmissionForm() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   const submit = async () => {
+    if (blockPersonalDetailsConflict()) return
     if (submitting || !canAction('/student-management/admissions', recordIds.admissionId ? 'edit' : 'create')) return;
     if (batchError || requiredBatchError || replacementError) { setSaveError(batchError || requiredBatchError || replacementError); return }
     setSubmitting(true);
@@ -2817,6 +2956,7 @@ function AdmissionForm() {
   }
 
   const saveAllDraftData = async (shouldNavigate = true) => {
+    if (blockPersonalDetailsConflict()) return
     if (savingDraft || !canAction('/student-management/admissions', recordIds.admissionId ? 'edit' : 'create')) return;
     setSaveError('');
     setSavingDraft(true);
@@ -3051,7 +3191,7 @@ function InfoGrid({ title, icon: Icon, items }) {
           {Icon && <span className="sa-panel-icon"><Icon /></span>}
           <h2>{terms[title] || title}</h2>
         </div>
-        <span className="sa-card-count-badge">{visible.length} items</span>
+        <span className="sa-card-count-badge">{visible.length} {visible.length === 1 ? 'item' : 'items'}</span>
       </header>
       <div className="sa-card-kv-grid sa-detail-kv-grid">
         {visible.map(([label, value, fullWidth]) => (
@@ -3077,7 +3217,7 @@ function DocumentDetails({ data }) {
           <span className="sa-panel-icon"><FiShield /></span>
           <h2>Document Status</h2>
         </div>
-        <span className="sa-card-count-badge">{documents.length} files</span>
+        <span className="sa-card-count-badge">{documents.length} {documents.length === 1 ? 'file' : 'files'}</span>
       </header>
       <div className="sa-doc-review-grid">
         {documents.map(([key, label, document]) => {
@@ -3111,7 +3251,7 @@ function Timeline({ activity = [] }) {
           <span className="sa-panel-icon"><FiClock /></span>
           <h2>Admission Activity Timeline</h2>
         </div>
-        <span className="sa-card-count-badge">{list.length} events</span>
+        <span className="sa-card-count-badge">{list.length} {list.length === 1 ? 'event' : 'events'}</span>
       </header>
       <div className="sa-timeline-wrap">
         {!list.length ? (
@@ -3555,7 +3695,8 @@ function AdmissionDetails({ approval = false, inDialog = false }) {
     saveAdmissionPhoto(id, newPhoto)
     const targetStudentId = data?.studentId || idsFromApi(data, id).studentId
     if (targetStudentId) saveAdmissionPhoto(targetStudentId, newPhoto)
-    studentAdmissionApi.update(id, { personal: { photo: newPhoto } }).catch(() => {})
+    const updatedPayload = { ...data, personal: { ...(data?.personal || {}), photo: newPhoto, photoUrl: newPhoto } }
+    studentAdmissionApi.update(id, updatedPayload).catch(() => {})
     eventBus.emit(ERP_EVENTS.STUDENT_UPDATED, { admissionId: id, photo: newPhoto })
     setToast({ message: 'Student photo updated successfully!', tone: 'success' })
   }
@@ -3630,12 +3771,12 @@ function AdmissionDetails({ approval = false, inDialog = false }) {
                     <small>{remarks.length}/500</small>
                   </label>
                   <footer>
-                    {authorized && ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED'].includes(normalizeStatus(data.status)) && (
+                    {authorized && ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED', 'DOCUMENT_VERIFICATION'].includes(normalizeStatus(data.status)) && (
                       <><Button disabled={!reviewed || savingStatus || !remarks.trim()} onClick={() => transition('CORRECTION_REQUIRED')}>Request Correction</Button><Button danger disabled={!reviewed || savingStatus || !remarks.trim()} onClick={() => transition('REJECTED')}>
                         Reject
                       </Button></>
                     )}
-                    {['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED'].includes(data.status) && (
+                    {authorized && ['SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'VERIFIED', 'DOCUMENT_VERIFICATION'].includes(normalizeStatus(data.status)) && (
                       <div className="sa-approve-btn-wrap">
                         <Button primary disabled={!reviewed || savingStatus} onClick={() => { setToast(null); setConfirmApproval(true) }}>
                           Approve Admission

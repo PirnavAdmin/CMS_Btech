@@ -40,10 +40,17 @@ public sealed class UserAccessController(UserAccessService service) : Controller
     {if(!Allowed)return Forbid();await service.Status(userId,request.Status!.Value,Actor,Trace);return Ok(new{success=true});}
     [HttpGet("{userId:long}/access")]
     public async Task<IActionResult> Access(long userId)
-    {if(!Allowed)return Forbid();return Ok(new{success=true,data=await service.GetAccess(userId)});}
+    {
+        if(!Allowed && (!IsCollegeAdminClaim || !CurrentCollegeId.HasValue))return Forbid();
+        return Ok(new{success=true,data=await service.GetAccess(userId, Allowed ? null : CurrentCollegeId)});
+    }
     [HttpPut("{userId:long}/permissions")]
     public async Task<IActionResult> Modules(long userId,ModuleAccessRequest request)
-    {if(!Allowed)return Forbid();await service.Modules(userId,request,Actor,Trace);return Ok(new{success=true});}
+    {
+        if(!Allowed && (!IsCollegeAdminClaim || !CurrentCollegeId.HasValue || request.CollegeId!=CurrentCollegeId.Value))return Forbid();
+        await service.Modules(userId,request,Actor,Trace,Allowed);
+        return Ok(new{success=true});
+    }
     [HttpPut("{userId:long}/academic-year-access")]
     public async Task<IActionResult> Years(long userId,YearAccessRequest request)
     {if(!Allowed)return Forbid();await service.Years(userId,request,Actor,Trace);return Ok(new{success=true});}

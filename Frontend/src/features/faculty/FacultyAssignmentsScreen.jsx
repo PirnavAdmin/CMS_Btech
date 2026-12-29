@@ -33,6 +33,13 @@ function normalizeAssignment(row) {
   }
 }
 const isoToday = () => new Date().toISOString().slice(0, 10)
+const isValidAssignmentDate = value => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false
+  const [year, month, day] = value.split('-').map(Number)
+  if (year < 1900 || year > 9999) return false
+  const parsed = new Date(Date.UTC(year, month - 1, day))
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day
+}
 const localDateTime = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}` }
 const countState = (assignment, state) => assignment.studentIds.filter(id => {
   const submission = assignment.submissions[id] || defaultStatus()
@@ -97,6 +104,7 @@ function AssignmentForm({ initial, onClose, onSave, subjectAllocations, students
     event.preventDefault()
     const { startDate, submissionDeadline } = form
     if (!allocation || !form.title.trim() || !startDate || !submissionDeadline || !form.studentIds.length) { setError('Complete the assignment details and select at least one student.'); return }
+    if (!isValidAssignmentDate(startDate) || !isValidAssignmentDate(submissionDeadline)) { setError('Enter valid start and submission dates with a year between 1900 and 9999.'); return }
     if (submissionDeadline < startDate) { setError('The submission deadline must be on or after the start date.'); return }
     if (!Number.isFinite(Number(form.maxMarks)) || Number(form.maxMarks) < 1 || Number(form.maxMarks) > 1000) { setError('Maximum marks must be between 1 and 1000.'); return }
     const savedDueDate = initial?.dueDate
@@ -114,8 +122,8 @@ function AssignmentForm({ initial, onClose, onSave, subjectAllocations, students
         <label className="fw-field"><span>Academic year</span><input value={allocation.academicYear} readOnly /></label>
         <label className="fw-field"><span>Assignment title</span><input required maxLength={120} value={form.title} onChange={set('title')} /></label>
         <label className="fw-field"><span>Assignment type</span><select value={form.type} onChange={set('type')}>{TYPES.map(type => <option key={type}>{type}</option>)}</select></label>
-        <label className="fw-field"><span>Start date</span><input required type="date" value={form.startDate} onChange={set('startDate')} /></label>
-        <label className="fw-field"><span>Submission deadline</span><input required type="date" min={form.startDate} value={form.submissionDeadline} onChange={set('submissionDeadline')} /></label>
+        <label className="fw-field"><span>Start date</span><input required type="date" min="1900-01-01" max="9999-12-31" value={form.startDate} onChange={set('startDate')} /></label>
+        <label className="fw-field"><span>Submission deadline</span><input required type="date" min={form.startDate || '1900-01-01'} max="9999-12-31" value={form.submissionDeadline} onChange={set('submissionDeadline')} /></label>
         <label className="fw-field"><span>Maximum marks</span><input required type="number" min="1" max="1000" value={form.maxMarks} onChange={set('maxMarks')} /></label>
         <label className="fw-field"><span>Priority</span><select value={form.priority} onChange={set('priority')}><option>Low</option><option>Medium</option><option>High</option></select></label>
         <label className="fw-field"><span>Difficulty</span><select value={form.difficulty} onChange={set('difficulty')}><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
@@ -212,7 +220,7 @@ function performanceForStudent(studentId, rows, criteria) {
   }
 }
 
-export default function FacultyAssignmentsScreen() {
+export default function FacultyAssignmentsScreen({ permissionPath = '/faculty-portal/assignments' } = {}) {
   const service = useLiveFacultyService()
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
@@ -230,18 +238,18 @@ export default function FacultyAssignmentsScreen() {
   if (result.error) return <section className="fw-card" role="alert">
     <p>{result.error}</p><button type="button" className="fw-button" onClick={() => setAttempt(value => value + 1)}>Retry</button>
   </section>
-  return <AssignmentWorkspace service={service} initial={result} />
+  return <AssignmentWorkspace service={service} initial={result} permissionPath={permissionPath} />
 }
 
-function AssignmentWorkspace({ service, initial }) {
+function AssignmentWorkspace({ service, initial, permissionPath }) {
   const { allocations: subjectAllocations, students } = initial
   const allocationFor = id => subjectAllocations.find(allocation => allocation.id === id)
   const studentFor = id => students.find(student => student.id === id)
   const { canAction } = useScreenAccess()
-  const canCreate = canAction('/faculty-portal/assignments', 'create')
-  const canEdit = canAction('/faculty-portal/assignments', 'edit')
-  const canDelete = canAction('/faculty-portal/assignments', 'delete')
-  const canExport = canAction('/faculty-portal/assignments', 'export')
+  const canCreate = canAction(permissionPath, 'create')
+  const canEdit = canAction(permissionPath, 'edit')
+  const canDelete = canAction(permissionPath, 'delete')
+  const canExport = canAction(permissionPath, 'export')
   const [assignments, setAssignments] = useState(() => initial.assignments.map(normalizeAssignment))
   const [criteria, setCriteria] = useState(initial.criteria)
   const [criteriaDraft, setCriteriaDraft] = useState(initial.criteria)

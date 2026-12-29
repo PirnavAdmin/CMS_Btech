@@ -70,6 +70,8 @@
 .sl-toast{position:fixed;bottom:24px;right:24px;background:#065f46;color:var(--text-on-dark);padding:12px 18px;border-radius:10px;z-index:1100}
 .sl-head{align-items:flex-end}
 .sl-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.sl-head-actions.sl-actions button:not(.sl-primary){display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;min-height:40px}
+.sl-head-actions.sl-actions .reference-nav-icon{width:22px;height:22px;flex:0 0 22px}
 .sl-selected-leave{color:var(--sl-muted);font-size:12px;font-weight:600}
 .sl-apply-button{background:#e8f1fb;color:#194d78;border:1px solid #d2e1f0}
 .sl-apply-button:hover:not(:disabled){background:#dceafa}
@@ -105,7 +107,7 @@
 [data-theme='dark'] .sl-balance-table tbody tr:not(.is-unavailable):hover{background:#192b46}
 [data-theme='dark'] .sl-balance-table tbody tr.is-selected{background:#1d3554}
 [data-theme='dark'] .sl-apply-button{background:#213b59;color:#d9eaff;border-color:#355473}
-@media(max-width:650px){.sl-head-actions{width:100%;justify-content:space-between}.sl-balance-container{padding:12px}.sl-balance-table{min-width:620px}.sl-balance-table thead th,.sl-balance-table td,.sl-balance-table tbody th{padding-right:10px;padding-left:10px}.sl-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.sl-head-actions{width:100%;justify-content:space-between;flex-wrap:wrap}.sl-head-actions.sl-actions button{flex:1 1 calc(50% - 10px)}.sl-balance-container{padding:12px}.sl-balance-table{min-width:620px}.sl-balance-table thead th,.sl-balance-table td,.sl-balance-table tbody th{padding-right:10px;padding-left:10px}.sl-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1180px){#root .staff-portal-shell .staff-portal-workspace .sl-root .sl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:900px){#root .staff-portal-shell .staff-portal-workspace .sl-root .sl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){#root .staff-portal-shell .staff-portal-workspace .sl-root .sl-grid{grid-template-columns:1fr}.sl-history-heading{align-items:flex-start}.sl-history-heading h2{font-size:17px}#root .staff-portal-shell .staff-portal-workspace .sl-root .sl-filters{grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.sl-search{grid-column:1/-1}.sl-two{grid-template-columns:1fr}.sl-head h1{font-size:26px}.sl-section-heading{align-items:flex-start;flex-direction:column}}

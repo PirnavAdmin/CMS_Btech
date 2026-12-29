@@ -9,7 +9,7 @@ const entries = [
     permission: {"module":"dashboard","action":"view","source":"existing access matrix"}, authorization: "existing-guards-and-permissions",
     roles: ["admin","faculty","student","staff"], scope: "platform-and-college", navigation: true,
     component: "src/pages/Pages.jsx", exportName: "Dashboard",
-    aliases: [], children: [], prerequisites: [],
+    aliases: ["/admin/dashboard"], children: [], prerequisites: [],
   },
   {
     id: "colleges", label: "Organizations", icon: "landmark",
@@ -256,6 +256,14 @@ const entries = [
     component: "src/pages/campus/CampusWorkspace.jsx", exportName: "PlacementWorkspace",
     aliases: [], children: [], prerequisites: ["college"],
     sidebarRoles: ["admin", "faculty", "student", "staff"],
+  },
+  {
+    id: "placement_coordinator", label: "Placement Coordinator", icon: "briefcase-business",
+    path: "/placement-coordinator", section: "staff", order: 30,
+    permission: {"module":"placement","action":"view","source":"existing placement access matrix"}, authorization: "existing-guards-and-permissions",
+    roles: ["staff"], scope: "college-and-academic-year", navigation: true,
+    component: "src/pages/placement/PlacementCoordinatorPortal.jsx", exportName: "default",
+    aliases: [], children: [], prerequisites: ["college", "academic-year"],
   },
   {
     id: "inventory", label: "Inventory Management", icon: "boxes",

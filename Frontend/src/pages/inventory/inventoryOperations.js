@@ -109,11 +109,44 @@ export async function saveOperation(kind, form, row, data) {
     case 'vendor':
       return save('vendors', { code: form.id, name: form.name, contactName: form.contact, phone: form.phone, email: form.email, gstin: form.gstin })
     case 'asset': {
-      const created = await save('assets', { itemId: Number(form.itemId), locationId: Number(form.locationId), assetTag: form.id,
-        serialNumber: form.serial, warrantyUntil: form.warranty || null, condition: conditionCode(form.condition) })
-      if (row || !(form.assignmentDepartment || form.assignmentLocationId || form.person)) return created
+      const qty = row ? 1 : Math.floor(Number(form.quantity || 1))
+      if (!Number.isFinite(qty) || qty < 1 || qty > 100) throw new Error('Quantity must be a whole number between 1 and 100.')
+      const makeTag = (base, index) => {
+        if (qty === 1 || index === 0) return base
+        const match = String(base || '').match(/^(.*?)(\d+)$/)
+        if (!match) return `${base}-${index + 1}`
+        const num = String(Number(match[2]) + index).padStart(match[2].length, '0')
+        return `${match[1]}${num}`
+      }
+      const serialValue = qty === 1 ? (String(form.serial || '').trim() || null) : null
+      let firstCreated = null
+      let createdCount = 0
       try {
-        const newAssetId = Number(created?.assetId ?? created?.id)
+        for (let i = 0; i < qty; i++) {
+          const created = await save('assets', {
+            itemId: Number(form.itemId),
+            locationId: Number(form.locationId),
+            assetTag: makeTag(String(form.id || '').trim(), i),
+            serialNumber: serialValue,
+            warrantyUntil: form.warranty || null,
+            condition: conditionCode(form.condition),
+          })
+          if (i === 0) firstCreated = created
+          createdCount++
+        }
+      } catch (cause) {
+        const msg = String(cause?.message || '')
+        if (!serialValue && /serial/i.test(msg)) {
+          throw new Error('Serial number is still required by this database. Apply Backend/Database/Migrations/20261222_OptionalAssetSerialNumber.sql to allow furniture/bulk assets without serial numbers, or enter a serial number.')
+        }
+        if (createdCount > 0) {
+          throw new Error(`Created ${createdCount} of ${qty} assets before stopping: ${msg || 'Inventory API request failed.'}`)
+        }
+        throw cause
+      }
+      if (row || qty > 1 || !(form.assignmentDepartment || form.assignmentLocationId || form.person)) return firstCreated
+      try {
+        const newAssetId = Number(firstCreated?.assetId ?? firstCreated?.id)
         if (!Number.isSafeInteger(newAssetId) || newAssetId <= 0) throw new Error('The API did not return the new asset ID.')
         await call('asset-assignments', 'POST', resolveAssignment(newAssetId, form.assignmentDepartment, form.assignmentLocationId))
       } catch (cause) {
@@ -121,7 +154,7 @@ export async function saveOperation(kind, form, row, data) {
         error.assetCreated = true
         throw error
       }
-      return created
+      return firstCreated
     }
     case 'assignment':
       return call('asset-assignments', 'POST', resolveAssignment(assetId, form.department, form.locationId))

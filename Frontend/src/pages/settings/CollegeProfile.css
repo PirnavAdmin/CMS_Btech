@@ -37,6 +37,17 @@
 .college-campus-pin-status { color: var(--text-secondary); font-size: 11px; font-weight: 500; line-height: 1.4; }
 .college-campus-form .college-campus-main { display: flex; align-items: center; }
 .college-campus-form [role="alert"] { grid-column: 1 / -1; margin: 0; color: var(--danger, var(--text-primary)); }
+.college-profile-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgb(24 28 24 / 48%); backdrop-filter: blur(3px); }
+.college-profile-modal { width: min(520px, 100%); overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: 0 24px 70px rgb(0 0 0 / 25%); }
+.college-profile-modal__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--border); }
+.college-profile-modal h2 { margin: 0; font-size: 20px; }
+.college-profile-modal__close { border: 0; background: transparent; color: var(--text-secondary); font-size: 28px; line-height: 1; cursor: pointer; }
+.college-profile-modal__body { padding: 20px 22px 8px; color: var(--text-primary); line-height: 1.55; }
+.college-profile-modal__body p { margin: 0 0 12px; }
+.college-profile-modal__warning { padding: 12px; border: 1px solid var(--warning-border, var(--border)); border-radius: 9px; background: var(--warning-soft, var(--surface-soft)); color: var(--text-secondary); font-size: 13px; }
+.college-profile-modal__actions { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 22px 20px; }
+.college-profile-modal--notice { padding: 22px; }
+.college-profile-modal--notice p { color: var(--text-secondary); line-height: 1.5; }
 @media (max-width: 768px) {
   .college-profile-sections { grid-template-columns: minmax(0, 1fr); }
   .college-profile-column { gap: 12px; }

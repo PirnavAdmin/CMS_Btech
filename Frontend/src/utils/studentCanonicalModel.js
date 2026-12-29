@@ -1026,8 +1026,13 @@ export const formatDisplay = (value) => {
 export const formatMoney = (value) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0))
 
-export const formatDateTime = (value) =>
-  value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-'
+export const formatDateTime = (value) => {
+  if (!value) return '-'
+  const raw = String(value).trim()
+  const isoUtc = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw) ? `${raw.replace(' ', 'T')}Z` : raw
+  const parsed = new Date(isoUtc)
+  return Number.isNaN(parsed.getTime()) ? '-' : parsed.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+}
 
 /**
  * Required fields metadata for single source of truth

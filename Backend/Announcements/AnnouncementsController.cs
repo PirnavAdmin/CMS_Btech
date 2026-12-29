@@ -17,6 +17,9 @@ public sealed class AnnouncementsController : ControllerBase
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly AnnouncementStore _store;
     private readonly ILogger<AnnouncementsController> _logger;
+    private bool DepartmentHead => CollegeDataScope.HasRole(HttpContext, "HOD") &&
+        !CollegeDataScope.IsSuper(HttpContext) && !CollegeDataScope.HasRole(HttpContext, "COLLEGE_ADMIN") &&
+        !CollegeDataScope.HasRole(HttpContext, "PRINCIPAL");
 
     public AnnouncementsController(BTech.MultiTenancy.ITenantConnectionFactory configuration, ILogger<AnnouncementsController> logger, IWebHostEnvironment env)
     {
@@ -30,6 +33,9 @@ public sealed class AnnouncementsController : ControllerBase
         {
             var collegeId = CollegeDataScope.Resolve(HttpContext, requestedCollegeId, required: true)!.Value;
             var actor = CollegeDataScope.Actor(HttpContext);
+            if (DepartmentHead && ControllerContext.ActionDescriptor.ActionName is
+                nameof(ListManage) or nameof(Update) or nameof(UpdateStatus) or nameof(Delete))
+                return Forbid();
             var data = await op(collegeId, actor, ct);
             return data is IActionResult result ? result : StatusCode(okStatus, new { success = true, message = $"{action} completed successfully.", data });
         }
@@ -125,7 +131,7 @@ public sealed class AnnouncementsController : ControllerBase
     [HttpPost("manage")]
     public Task<IActionResult> Create([FromBody] SaveAnnouncementRequest request, [FromQuery] long? collegeId = null, CancellationToken cancellationToken = default) =>
         Run("Create announcement", request.CollegeId ?? collegeId, async (resolvedCollege, actor, ct) =>
-            await _store.SaveAsync(resolvedCollege, actor, null, request, ct),
+            await _store.SaveAsync(resolvedCollege, actor, null, request, ct, departmentHead: DepartmentHead),
         201, cancellationToken);
 
     [HttpPut("manage/{announcementId:long:min(1)}")]
@@ -167,7 +173,7 @@ public sealed class AnnouncementsController : ControllerBase
                 throw new AnnouncementApiException(ex.StatusCode, "INVALID_ANNOUNCEMENT_PDF", ex.Message);
             }
 
-            return await _store.SaveAsync(resolvedCollege, actor, announcementId, request, ct, new AnnouncementPdf(file.OriginalName, file.Bytes));
+            return await _store.SaveAsync(resolvedCollege, actor, announcementId, request, ct, new AnnouncementPdf(file.OriginalName, file.Bytes), DepartmentHead);
         }, announcementId.HasValue ? 200 : 201, cancellationToken);
 
     [HttpGet("{announcementId:long:min(1)}/pdf")]

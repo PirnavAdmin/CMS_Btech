@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '../api/apiEndpoints.js'
 import { getAccessToken } from '../auth/auth.js'
 import { selectedCollegeId } from '../utils/collegeScope.js'
+import { getCampusModeActive, getCampusSelection } from '../utils/campusSelection.js'
 
 const root = '/api/v1/syllabi'
 const pendingLists = new Map()
@@ -33,7 +34,14 @@ const parseBody = async response => {
   try { return await response.json() } catch { return null }
 }
 async function request(path, options = {}) {
-  const headers = { 'ngrok-skip-browser-warning': 'true', ...(options.headers || {}) }
+  const collegeId = typeof selectedCollegeId === 'function' ? selectedCollegeId() : ''
+  const campusId = collegeId && getCampusModeActive(collegeId) ? getCampusSelection(collegeId) : ''
+  const headers = {
+    'ngrok-skip-browser-warning': 'true',
+    ...(collegeId ? { 'X-College-Id': String(collegeId) } : {}),
+    ...(campusId ? { 'X-Campus-Id': String(campusId) } : {}),
+    ...(options.headers || {}),
+  }
   const token = getAccessToken()
   if (token) headers.Authorization = 'Bearer ' + token
   if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json'

@@ -94,7 +94,7 @@ public sealed partial class InventoryOperationsRepository
 
     public Task<object> MyRequests(InventoryScope s,InventoryOperationsQuery q,CancellationToken ct)
         => Read(s,ct,()=>Page(s,ct,q,RequestList+"""
-        
+
             AND EXISTS(SELECT 1 FROM employee_profiles e WHERE e.employee_profile_id=x.employee_profile_id
               AND e.user_id=@ActorId AND e.status=1 AND e.deleted_at IS NULL)
             """+RequestOrder));

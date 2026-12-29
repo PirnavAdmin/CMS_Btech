@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FiArrowDown, FiCalendar, FiCreditCard, FiDownload, FiEye, FiFileText, FiPrinter, FiSearch, FiTrendingUp } from 'react-icons/fi'
-import { facultyPayrollApi } from '../../api/apiEndpoints.js'
+import { facultyPayrollApi, profileApi } from '../../api/apiEndpoints.js'
 import { teachingService } from '../../services/portals/teachingService.js'
 import { PortalDialog } from '../../components/portals/PortalUI.jsx'
 import './faculty-payslips.css'
@@ -95,6 +95,7 @@ export default function FacultyPayslips() {
   const [selectedMonth, setSelectedMonth] = useState(currentMonthKey)
   const [records, setRecords] = useState([])
   const [identity, setIdentity] = useState({})
+  const [profileDetails, setProfileDetails] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [sampleMode, setSampleMode] = useState(false)
@@ -133,6 +134,7 @@ export default function FacultyPayslips() {
   useEffect(() => {
     let active = true
     teachingService.getAuthenticatedIdentity().then(value => { if (active) setIdentity(value || {}) }).catch(() => { /* Payroll access remains independent of optional profile details. */ })
+    profileApi.getProfile().then(value => { if (active) setProfileDetails(value || {}) }).catch(() => { /* Optional payroll identity details. */ })
     return () => { active = false }
   }, [])
 
@@ -157,6 +159,8 @@ export default function FacultyPayslips() {
     college: identity.collegeName || selectedRecord?.collegeName,
     joined: identity.dateOfJoining || selectedRecord?.dateOfJoining,
     employment: identity.employmentType || selectedRecord?.employmentType,
+    panNumber: profileDetails.panNumber || identity.panNumber || selectedRecord?.panNumber,
+    bankAccountNumber: profileDetails.bankAccountNumber || identity.bankAccountNumber || selectedRecord?.bankAccountNumber,
   }
   const latestRecord = records[0]
 
@@ -210,7 +214,7 @@ export default function FacultyPayslips() {
     </div>
 
     <div className="fp-main-grid" hidden={activeOverview === 'earnings' || activeOverview === 'deductions'}>
-      <section className="fw-card fp-employment" hidden={activeOverview !== 'employment'}><header className="fp-section-title"><div><p className="portal-eyebrow">EMPLOYMENT</p><h2>Faculty Employment Information</h2></div></header><dl className="fp-info-grid">{[['Faculty Name', profile.name], ['Faculty ID', profile.id], ['Department', profile.department], ['Designation', profile.designation], ['College Name', profile.college], ['Date of Joining', profile.joined ? dateLabel(profile.joined) : 'Not available from profile service'], ['Employment Type', profile.employment], ['PAN Number', 'Not provided by payroll service'], ['Bank Account', 'Not provided by payroll service']].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{text(value)}</dd></div>)}</dl></section>
+      <section className="fw-card fp-employment" hidden={activeOverview !== 'employment'}><header className="fp-section-title"><div><p className="portal-eyebrow">EMPLOYMENT</p><h2>Faculty Employment Information</h2></div></header><dl className="fp-info-grid">{[['Faculty Name', profile.name], ['Faculty ID', profile.id], ['Department', profile.department], ['Designation', profile.designation], ['College Name', profile.college], ['Date of Joining', profile.joined ? dateLabel(profile.joined) : 'Not available from profile service'], ['Employment Type', profile.employment], ['PAN Number', profile.panNumber], ['Bank Account', profile.bankAccountNumber]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{text(value)}</dd></div>)}</dl></section>
       <section className="fw-card fp-annual" hidden={activeOverview !== 'annual'}><header className="fp-section-title"><div><p className="portal-eyebrow">FINANCIAL YEAR {fyLabel(financialYear)}</p><h2>Annual Salary Summary</h2></div><span>{paidMonths} months paid</span></header><div className="fp-annual-kpis"><div><span>Annual Gross</span><strong>{loading ? 'Loadingâ€¦' : money(sum('earnings'))}</strong></div><div><span>Annual Deductions</span><strong>{loading ? 'Loadingâ€¦' : money(sum('deductions'))}</strong></div><div><span>Annual Net</span><strong>{loading ? 'Loadingâ€¦' : money(sum('net'))}</strong></div><div><span>Pending Salary Months</span><strong>{loading ? 'â€”' : pendingMonths}</strong></div></div><div className="fp-chart" role="img" aria-label={`Gross earnings ${money(sum('earnings'))}; deductions ${money(sum('deductions'))}`}><span>Gross earnings</span><div><i className="fp-bar-earnings" style={{ width: `${sum('earnings') / maxAnnual * 100}%` }} /></div><strong>{money(sum('earnings'))}</strong><span>Deductions</span><div><i className="fp-bar-deductions" style={{ width: `${sum('deductions') / maxAnnual * 100}%` }} /></div><strong>{money(sum('deductions'))}</strong></div><small className="fp-note">Totals use published records returned for this financial year. {sampleMode ? 'Sample data is illustrative.' : 'Pending months count elapsed months without a published record.'}</small></section>
     </div>
 

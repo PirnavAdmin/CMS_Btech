@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
-    <DefaultExcludesInProjectFolder>$(DefaultExcludesInProjectFolder);build-check-*\**;build-check-*</DefaultExcludesInProjectFolder>
+    <DefaultExcludesInProjectFolder>$(DefaultExcludesInProjectFolder);build-check-*\**;build-check-*;bin\**;obj\**;tmpbuild*\**;tmpbuild*</DefaultExcludesInProjectFolder>
     <UserSecretsId>BTech-CMS-Backend-2026</UserSecretsId>
   </PropertyGroup>
 

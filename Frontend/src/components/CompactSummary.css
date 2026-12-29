@@ -3,7 +3,7 @@
 :root :is(#root, [role="dialog"]) :is(
   .compact-summary,
   .college-config-stats,
-  .sm-summary-strip, .em-kpi-grid, .em-report-summary, .cm-stat-grid, .cm-report-summary,
+  .sm-summary-strip, .cm-stat-grid, .cm-report-summary,
   .promotion-kpis, .user-directory__stats, .rooms-detail-summary-bar,
   .examination-setup__summary, .exm-summary, .grm-insight-metrics, .marks-approval-detail-summary,
   .fm-kpis-grid, .fm-summary-cards-grid, .fm-report-summary-strip, .fm-summary-strip,
@@ -124,6 +124,16 @@
 
 .compact-summary__item {
   min-width: 95px;
+}
+
+.compact-summary > button.compact-summary__item {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.compact-summary > button.compact-summary__item.is-selected {
+  background: var(--brand-soft, var(--surface-soft));
 }
 
 .compact-summary__item small {

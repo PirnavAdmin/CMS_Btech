@@ -191,10 +191,59 @@
   align-items: center;
   gap: 14px;
 }
+#root .librarian-shell .librarian-attendance__intro.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
 #root .librarian-shell .librarian-attendance__intro > .erp-page-header { grid-column: 1; width: 100%; align-items: flex-start; }
 #root .librarian-shell .librarian-attendance__intro > .librarian-attendance__summary { grid-column: 2; width: 100%; }
 @media (max-width: 1100px) {
   #root .librarian-shell .librarian-attendance__intro { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 8px; }
   #root .librarian-shell .librarian-attendance__intro > .erp-page-header,
   #root .librarian-shell .librarian-attendance__intro > .librarian-attendance__summary { grid-column: 1; }
+}
+
+.librarian-attendance__tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.librarian-attendance__tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.librarian-attendance__tabs button:hover {
+  background: var(--surface-soft);
+  color: var(--text-primary);
+}
+
+.librarian-attendance__tabs button.is-active {
+  border-color: var(--brand-solid);
+  background: var(--brand-solid);
+  color: var(--text-on-brand, #fff);
+}
+
+.librarian-attendance__tabs button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }

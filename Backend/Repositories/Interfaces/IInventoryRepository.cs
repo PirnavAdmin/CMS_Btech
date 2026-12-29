@@ -16,4 +16,5 @@ public interface IInventoryRepository
     Task<InventoryPage<InventoryMovementDto>> ListMovementsAsync(InventoryScope scope, InventoryMovementQuery query, CancellationToken ct);
     Task<InventoryMovementReceiptDto> RecordMovementAsync(InventoryScope scope, InventoryMovementRequest request, CancellationToken ct);
     Task<InventoryDashboardDto> GetDashboardAsync(InventoryScope scope, CancellationToken ct);
+    Task<InventoryIssuedSuppliesDto> ListIssuedSuppliesAsync(InventoryScope scope, string? location, string? search, CancellationToken ct);
 }

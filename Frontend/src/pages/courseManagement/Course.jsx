@@ -319,6 +319,7 @@ function List({ initialViewId = null }) {
 
   const setFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const clearFilters = () => setFilters({ query: '', courseId: '', branchType: '', status: '' })
+  const openBranchSummary = (status) => setFilters({ query: '', courseId: '', branchType: '', status: status || '' })
   const hasFilters = Object.values(filters).some(Boolean)
 
   const onToggleStatus = async (branch) => {
@@ -371,7 +372,7 @@ function List({ initialViewId = null }) {
 
   return <Page>
     <Header title="Branch Management" text="Manage branches and their course-defined semester structure.">
-      <CompactSummary label="Branch summary" items={[{ label: 'Total', value: loading || loadError ? '—' : stats.total }, { label: 'Active', value: loading || loadError ? '—' : stats.active, tone: 'active' }, { label: 'Inactive', value: loading || loadError ? '—' : stats.inactive, tone: 'inactive' }]} />
+      <CompactSummary label="Branch summary" items={[{ label: 'Total', value: loading || loadError ? '—' : stats.total, active: !filters.status && !filters.query && !filters.courseId && !filters.branchType, onClick: () => openBranchSummary('') }, { label: 'Active', value: loading || loadError ? '—' : stats.active, tone: 'active', active: filters.status === 'Active', onClick: () => openBranchSummary('Active') }, { label: 'Inactive', value: loading || loadError ? '—' : stats.inactive, tone: 'inactive', active: filters.status === 'Inactive', onClick: () => openBranchSummary('Inactive') }]} />
     </Header>
     <Notice>{error}</Notice>
     {pendingStatus && <StatusConfirmDialog entity="Branch" name={`${pendingStatus.branch.branchName} (${pendingStatus.branch.branchCode})`} nextStatus={pendingStatus.nextStatus} onCancel={() => setPendingStatus(null)} onConfirm={confirmStatusChange} details={pendingStatus.nextStatus === 'Inactive' ? [['Associated Students', `${pendingStatus.studentCount} student${pendingStatus.studentCount === 1 ? '' : 's'}`]] : []} description={pendingStatus.nextStatus === 'Inactive' ? pendingStatus.studentCount > 0 ? 'Students are associated with this branch. Deactivation will be checked when you continue.' : 'No students are associated with this branch, so it can be deactivated.' : 'This branch will become active again.'} confirmLabel={pendingStatus.nextStatus === 'Inactive' ? 'Deactivate Branch' : 'Activate Branch'} />}
@@ -1014,6 +1015,7 @@ function CourseList({ initialViewId = null }) {
   const stats = { total: scopedCourses.length, active: scopedCourses.filter(c => c.status === 'Active').length, inactive: scopedCourses.filter(c => c.status === 'Inactive').length }
   const hasFilters = Boolean(query || statusFilter)
   const clearFilters = () => { setQuery(''); setStatusFilter(''); setCurrentPage(1) }
+  const openCourseSummary = (status) => { setQuery(''); setStatusFilter(status || ''); setCurrentPage(1) }
   const studentCourseId = student => student.courseId ?? student.course?.id ?? student.academic?.courseId ?? student.academicInformation?.courseId ?? null
   const checkCourseImpact = async (course) => {
     const targetCourseId = String(course.id ?? course.courseId ?? '').trim()
@@ -1148,7 +1150,7 @@ function CourseList({ initialViewId = null }) {
 
   return <Page>
     <Header title="Course Management" text="Manage B.Tech courses, branches and structures.">
-      <CompactSummary label="Course summary" items={[{ label: 'Total', value: isLoading || error ? '—' : stats.total }, { label: 'Active', value: isLoading || error ? '—' : stats.active, tone: 'active' }, { label: 'Inactive', value: isLoading || error ? '—' : stats.inactive, tone: 'inactive' }]} />
+      <CompactSummary label="Course summary" items={[{ label: 'Total', value: isLoading || error ? '—' : stats.total, active: !statusFilter && !query, onClick: () => openCourseSummary('') }, { label: 'Active', value: isLoading || error ? '—' : stats.active, tone: 'active', active: statusFilter === 'Active', onClick: () => openCourseSummary('Active') }, { label: 'Inactive', value: isLoading || error ? '—' : stats.inactive, tone: 'inactive', active: statusFilter === 'Inactive', onClick: () => openCourseSummary('Inactive') }]} />
     </Header>
 
     <section className="course-reference-directory"><div className="course-reference-toolbar"><label className="course-reference-search"><FiSearch aria-hidden="true" /><input aria-label="Search courses" placeholder="Search course name or code" value={query} onChange={event => { setQuery(event.target.value); setCurrentPage(1) }} /></label><ProjectSelect aria-label="Status" value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setCurrentPage(1) }}><option value="">All statuses</option><option>Active</option><option>Inactive</option></ProjectSelect><div className="course-reference-actions"><ExportMenu rows={rows} columns={courseColumns} title="Courses" filename="courses" loading={isLoading || Boolean(error)} />{canCreate && <Link className="erp-btn erp-btn--primary" to="/courses/add"><FiPlus /> Add Course</Link>}</div></div>

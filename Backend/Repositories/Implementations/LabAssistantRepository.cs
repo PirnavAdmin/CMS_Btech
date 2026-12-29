@@ -65,7 +65,8 @@ public sealed class LabAssistantRepository(BTech.MultiTenancy.ITenantConnectionF
                            WHEN 'ASSIGNED' THEN 'In Use'
                            ELSE 'Available'
                        END AS availability,
-                       'Admin' AS source
+                       'Admin' AS source,
+                       aa.assignment_id AS assignmentId
                 FROM inventory_asset_assignments aa
                 JOIN inventory_assets a
                   ON a.college_id = aa.college_id AND a.campus_id = aa.campus_id AND a.asset_id = aa.asset_id

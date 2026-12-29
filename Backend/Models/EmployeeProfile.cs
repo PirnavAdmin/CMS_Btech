@@ -50,6 +50,21 @@ namespace BTech.Models
 
         public string? AboutMe { get; set; }
 
+        [System.ComponentModel.DataAnnotations.Schema.Column("aadhaar_number")]
+        public string? AadhaarNumber { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.Column("pan_number")]
+        public string? PanNumber { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.Column("bank_name")]
+        public string? BankName { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.Column("bank_account_number")]
+        public string? BankAccountNumber { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.Column("ifsc_code")]
+        public string? IfscCode { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.Column("uan_number")]
+        public string? UanNumber { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.Column("pf_number")]
+        public string? PfNumber { get; set; }
+
         public string? ProfileImagePath { get; set; }
 
         public byte Status { get; set; }

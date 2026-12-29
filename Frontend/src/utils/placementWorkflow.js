@@ -38,6 +38,7 @@ export function placementLocalInput(value) {
 
 export function placementUtc(value) {
   if (!value) return null
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value).trim())) return String(value).trim()
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) throw new Error('Enter a valid date and time.')
   return date.toISOString()
@@ -45,6 +46,16 @@ export function placementUtc(value) {
 
 export function placementDateLabel(value) {
   return placementDate(value)?.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) || '—'
+}
+
+export function placementDateOnlyLabel(value) {
+  if (!value) return '—'
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/)
+  if (match) {
+    const [y, m, d] = match[1].split('-').map(Number)
+    return new Date(y, m - 1, d).toLocaleDateString([], { dateStyle: 'medium' })
+  }
+  return placementDate(value)?.toLocaleDateString([], { dateStyle: 'medium' }) || '—'
 }
 
 export function placementMoney(value, currency = 'INR') {

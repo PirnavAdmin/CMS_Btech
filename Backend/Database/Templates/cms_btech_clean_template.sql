@@ -1973,6 +1973,13 @@ CREATE TABLE `employee_profiles` (
   `permanent_state` varchar(100) DEFAULT NULL,
   `permanent_country` varchar(100) DEFAULT 'India',
   `country` varchar(100) DEFAULT NULL,
+  `aadhaar_number` varchar(12) DEFAULT NULL,
+  `pan_number` varchar(10) DEFAULT NULL,
+  `bank_name` varchar(120) DEFAULT NULL,
+  `bank_account_number` varchar(60) DEFAULT NULL,
+  `ifsc_code` varchar(11) DEFAULT NULL,
+  `uan_number` varchar(40) DEFAULT NULL,
+  `pf_number` varchar(30) DEFAULT NULL,
   PRIMARY KEY (`employee_profile_id`),
   UNIQUE KEY `uq_employee_profiles_user_id` (`user_id`),
   KEY `idx_employee_profiles_department_id` (`department_id`),
@@ -2732,8 +2739,11 @@ CREATE TABLE `faculty_leave_policies` (
   `college_id` bigint DEFAULT NULL,
   `department_id` bigint DEFAULT NULL,
   `branch_id` bigint DEFAULT NULL,
+  `faculty_id` bigint DEFAULT NULL,
   PRIMARY KEY (`policy_id`),
-  KEY `idx_flp_status_dates` (`status`,`from_date`,`to_date`)
+  KEY `idx_flp_status_dates` (`status`,`from_date`,`to_date`),
+  KEY `idx_flp_faculty_scope` (`faculty_id`,`status`,`from_date`,`to_date`),
+  CONSTRAINT `fk_flp_faculty` FOREIGN KEY (`faculty_id`) REFERENCES `faculty` (`faculty_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

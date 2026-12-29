@@ -2,7 +2,7 @@ import { requestEffectiveAccess } from '../auth/accessRequests.js'
 import { canSelectCollege } from '../auth/collegeAuthorization.js'
 import { getCollegeById, unwrapCollegeRecord } from '../auth/collegeApi.js'
 import { campusApi } from '../api/apiEndpoints.js'
-import { getCampusSelection, saveCampusSelection } from '../utils/campusSelection.js'
+import { getCampusSelection, saveCampusSelection, getCampusModeActive, saveCampusMode, CAMPUS_SELECTION_EVENT } from '../utils/campusSelection.js'
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import academicService, { filterActiveOnly } from '../services/academicService'
 import eventBus, { ERP_EVENTS } from '../services/eventBus'
@@ -73,6 +73,7 @@ export const AcademicProvider = ({ children }) => {
   const [campusRevision, setCampusRevision] = useState(0)
   const refreshCampuses = useCallback(() => setCampusRevision(current => current + 1), [])
   const [campusDirectory, setCampusDirectory] = useState(null)
+  const [campusModeActive, setCampusModeActive] = useState(() => getCampusModeActive(readStoredContext().collegeId))
   const [academicYears, setAcademicYears] = useState([])
   const [departments, setDepartments] = useState([])
   const [courses, setCourses] = useState([])
@@ -273,6 +274,7 @@ export const AcademicProvider = ({ children }) => {
     return () => { hierarchyRequest.current++; contextChangeRequest.current++; unsubscribe(); window.removeEventListener('storage', syncStorage) }
   }, [loadHierarchy])
 
+  const canListCampuses = collegeAuthorization?.isSuperAdmin === true || collegeAuthorization?.isCollegeAdmin === true
   useEffect(() => {
     if (!selectedCollegeId || !getAccessToken()) {
       setCampusDirectory(null)
@@ -280,13 +282,27 @@ export const AcademicProvider = ({ children }) => {
       return undefined
     }
     let active = true
-    campusApi.list({
-      collegeId: selectedCollegeId,
-      isSuperAdmin: collegeAuthorization?.isSuperAdmin === true,
-      pageSize: 100,
-      isActive: true,
+    campusApi.status(selectedCollegeId).then(statusResponse => {
+      const activeMode = statusResponse?.data?.campusModeActive === true || statusResponse?.campusModeActive === true
+      if (!active) return
+      setCampusModeActive(activeMode)
+      saveCampusMode(selectedCollegeId, activeMode)
+      if (!activeMode) {
+        setCampusDirectory({ collegeId: selectedCollegeId, items: [] })
+        setSelectedCampusId('')
+        return null
+      }
+      return canListCampuses
+        ? campusApi.list({
+          collegeId: selectedCollegeId,
+          isSuperAdmin: collegeAuthorization?.isSuperAdmin === true,
+          pageSize: 100,
+          isActive: true,
+        })
+        : campusApi.workspaceOptions(selectedCollegeId)
     })
       .then(result => {
+        if (!result) return
         if (!active) return
         const rows = Array.isArray(result?.items) ? result.items : []
         const activeRows = rows.filter(item => {
@@ -299,16 +315,27 @@ export const AcademicProvider = ({ children }) => {
         const matches = activeRows.some(c => String(c?.id ?? c?.campusId) === String(stored))
         const nextId = matches ? stored : String(activeRows[0]?.id ?? activeRows[0]?.campusId ?? '')
         setSelectedCampusId(nextId)
-        if (nextId && nextId !== stored) saveCampusSelection(selectedCollegeId, nextId)
+        if (nextId !== stored) saveCampusSelection(selectedCollegeId, nextId)
       })
       .catch(() => {
         if (active) {
           setCampusDirectory(null)
+          setCampusModeActive(false)
           setSelectedCampusId('')
         }
       })
     return () => { active = false }
-  }, [selectedCollegeId, collegeAuthorization?.isSuperAdmin, campusRevision])
+  }, [selectedCollegeId, canListCampuses, collegeAuthorization?.isSuperAdmin, campusRevision])
+
+  useEffect(() => {
+    const refreshMode = event => {
+      if (event?.detail?.collegeId && String(event.detail.collegeId) !== String(selectedCollegeId)) return
+      if (selectedCollegeId) setCampusModeActive(getCampusModeActive(selectedCollegeId))
+      setCampusRevision(value => value + 1)
+    }
+    window.addEventListener(CAMPUS_SELECTION_EVENT, refreshMode)
+    return () => window.removeEventListener(CAMPUS_SELECTION_EVENT, refreshMode)
+  }, [selectedCollegeId])
 
   const scopeRecords = useMemo(() => {
     const hierarchy = { departments, courses, branches, semesters, sections }
@@ -346,9 +373,14 @@ export const AcademicProvider = ({ children }) => {
     const nextId = typeof campusOrId === 'object'
       ? String(campusOrId?.id ?? campusOrId?.campusId ?? '')
       : String(campusOrId ?? '')
+    const changed = nextId !== String(selectedCampusId ?? '')
     setSelectedCampusId(nextId)
     if (selectedCollegeId && nextId) saveCampusSelection(selectedCollegeId, nextId)
-  }, [selectedCollegeId])
+    if (changed) {
+      academicService.clearCache()
+      loadHierarchy()
+    }
+  }, [selectedCollegeId, selectedCampusId, loadHierarchy])
 
   const selectedAcademicYear = useMemo(() => {
     return academicYears.find(y => String(y.id ?? y.academicYearId) === String(selectedAcademicYearId)) || null
@@ -473,6 +505,7 @@ export const AcademicProvider = ({ children }) => {
     selectedCampus,
     campus: selectedCampus,
     campusId: selectedCampusId,
+    campusModeActive,
     selectCampus,
     // Academic Years
     academicYears,

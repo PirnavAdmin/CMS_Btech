@@ -5,7 +5,7 @@ import { academicLevel, scopeSections } from './timetableDomain'
 import { matchesScope, same } from '../../utils/timetableUtils'
 import { planningErrors, subjectRequirements, entryPlanningErrors, roomOptions, suitableRoom } from '../../utils/timetablePlanner'
 import { periodSessions } from '../../utils/timetablePeriods'
-import { getUserRole } from '../../auth/auth'
+import { getUserRole, getUserRoleDisplayName, getAuthStorage } from '../../auth/auth'
 import { selectedCollegeId } from '../../utils/collegeScope.js'
 import { scopeTimetableData } from './timetableCollegeScope.js'
 import { expandSubjectMappings } from '../../utils/subjectApiData.js'
@@ -18,7 +18,12 @@ export async function loadBackendWorkflow() {
   const contextual = scoped.tables.map(table => ({ ...table, departmentId: sources.branches.find(row => same(row.id, table.branchId))?.departmentId || '', level: academicLevel(sources.semesters.find(row => same(row.id, table.semesterId)) || {}) }))
   return { sources, tables: contextual, backend: backendEntries(contextual) }
 }
-const authorize = () => { if (getUserRole() !== 'admin') throw new Error('Administrator access is required.') }
+const authorize = () => {
+  const role = getUserRole()
+  const storage = getAuthStorage()
+  const isHod = role === 'staff' && /\bHOD\b|head\s+of\s+department|department\s+head/i.test(`${getUserRoleDisplayName()} ${storage?.getItem('btech-user-designation') || ''} ${storage?.getItem('btech-user-assigned-role') || ''}`)
+  if (role !== 'admin' && !isHod) throw new Error('Administrator or HOD access is required.')
+}
 const draft = async table => {
   authorize()
   const current = await service.detail(table.id)
@@ -57,7 +62,15 @@ export const backendWorkflow = {
         matchesScope(row, { ...scope, sectionId }) &&
         row.planning?.calendar?.startDate === config.calendar.startDate &&
         row.planning?.calendar?.endDate === config.calendar.endDate)
-      const current = previous ? await draft(previous) : null
+      let current = null
+      if (previous) {
+        if (previous.publicationStatus === 'published') {
+          const revision = await service.createRevision(previous.id, previous.revision, 'Replacement timetable regeneration')
+          current = await service.detail(revision.revisionTimetableId ?? revision.timetableId ?? revision.id)
+        } else {
+          current = await draft(previous)
+        }
+      }
       const sectionConfig = { ...config, requirements: effectiveRequirements(live.sources, { ...scope, sectionId }, config) }
       const name = current?.name || `${live.sources.branches.find(row => same(row.id, scope.branchId))?.name} / ${sections.find(row => same(row.id, sectionId))?.name} / ${config.calendar.startDate}`
       const initial = !current?.entries.length

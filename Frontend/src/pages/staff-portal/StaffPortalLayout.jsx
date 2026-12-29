@@ -1,8 +1,16 @@
 import ThemeColorPicker from '../../components/ThemeColorPicker'
-import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName } from '../../auth/auth'
+import { getAuthStorage, getUserCollegeId, getUserRoleDisplayName, signOut } from '../../auth/auth'
+import { profileApi } from '../../api/apiEndpoints.js'
+import { fetchCollegeLogo, getCollegeLogoUrl, isBackendCollegeLogo } from '../../auth/collegeApi.js'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FiBell, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFolder, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiClipboard } from 'react-icons/fi'
+import { BriefcaseBusiness, CalendarCheck, ChartNoAxesCombined, FileSearch, GraduationCap, IndianRupee, Landmark, LayoutDashboard, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react'
+import labEquipmentInventoryIcon from '../../assets/lab-equipment-inventory-icon.png'
+import labSafetyInspectionIcon from '../../assets/lab-safety-inspection-icon.png'
+import labMaintenanceRequestsIcon from '../../assets/lab-maintenance-requests-icon.png'
+import ModulePageTransition from '../../components/ModulePageTransition.jsx'
+import FacultySignOutDialog from '../../components/portals/FacultySignOutDialog.jsx'
+import { FiBell, FiBookOpen, FiCalendar, FiCheckSquare, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiFolder, FiGrid, FiLock, FiLogOut, FiMenu, FiSearch, FiUser, FiUsers, FiX, FiTool, FiPackage, FiShield, FiClipboard } from 'react-icons/fi'
 import '../../layouts/DashboardLayout.css'
 import '../../layouts/AccountMenu.css'
 import '../../components/Sidebar.css'
@@ -32,21 +40,77 @@ export const STAFF_NAVIGATION = [
   { key: 'documents', label: 'My Documents', path: '/staff-portal/documents', icon: FiFolder, emoji: '📁', tone: 'blue', desc: 'Appointment letters, service registers, payslips and circulars.' },
 ]
 
+const accountantSidebarIcons = {
+  dashboard: LayoutDashboard,
+  'my-profile': UserRound,
+  'student-accounts': GraduationCap,
+  expenses: Wallet,
+  reconciliation: Landmark,
+  cashbook: Landmark,
+  'tax-compliance': ShieldCheck,
+  'financial-statements': ChartNoAxesCombined,
+  'fee-reports': FileSearch,
+  'attendance-leave': CalendarCheck,
+  'staff-accounts': Users,
+  payroll: IndianRupee,
+  'staff-claims': BriefcaseBusiness,
+}
 const accountantSidebarOrder = [
   'dashboard', 'student-accounts', 'staff-accounts', 'expenses', 'cashbook',
-  'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
+  'reconciliation', 'tax-compliance', 'financial-statements', 'fee-reports', 'attendance-leave',
 ]
-const accountantStudentScreens = new Set([
-  'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger',
-  'fee-structures', 'payment-plans', 'scholarships', 'refunds',
-])
+const accountantSidebarLabels = {
+  'student-accounts': 'Student Accounts',
+  'staff-accounts': 'Staff Accounts',
+  expenses: 'Expenses',
+  cashbook: 'Cashbook',
+  reconciliation: 'Reconciliation',
+  'tax-compliance': 'Tax Compliance',
+  'fee-reports': 'Fee Reports',
+  'attendance-leave': 'Attendance Leave',
+}
+const accountantStudentScreens = new Set(['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-structures', 'payment-plans', 'scholarships', 'refunds'])
 const accountantStaffScreens = new Set(['staff-accounts', 'payroll', 'staff-claims'])
+const labNavigationIconModules = {
+  dashboard: 'workspace_dashboard',
+  'my-payroll': 'faculty_payroll',
+  'attendance-leave': 'workspace_attendance',
+  'duty-roster': 'timetable',
+  'my-laboratories': 'workspace_academic_structure',
+  'maintenance-requests': 'settings',
+  'stock-management': 'administration',
+  'practical-support': 'examinations',
+  'laboratory-operations': 'workspace_administration',
+  notices: 'workspace_administration',
+}
+
+const placementNavigationIconModules = {
+  'placement-dashboard': 'placement',
+  'placement-drives': 'faculty_attendance',
+  'placement-training-resources': 'placement',
+  'placement-companies': 'campus',
+  'placement-applications': 'student_admissions',
+  'placement-interviews': 'timetable',
+  'placement-offers': 'workspace_student_fees',
+  'placement-reports': 'results',
+  'my-profile': 'faculty_directory',
+  'my-attendance': 'faculty_attendance',
+  leave: 'faculty_leaves',
+  'meetings-events': 'meetings_events',
+}
+const labSidebarImageIcons = {
+  'equipment-inventory': labEquipmentInventoryIcon,
+  'maintenance-requests': labMaintenanceRequestsIcon,
+  'safety-inspection': labSafetyInspectionIcon,
+  'laboratory-operations': labSafetyInspectionIcon,
+}
 
 export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION[0], group: 'Main menu', iconEmoji: '\u{1F4CA}' },
   { ...STAFF_NAVIGATION[2], key: 'attendance-leave', label: 'Attendance & Leave',
     path: '/staff-portal/attendance-leave', desc: 'Review your attendance, balances and leave requests.', iconEmoji: '\u2705', group: 'My workday' },
   { ...STAFF_NAVIGATION[4], group: 'My workday', iconEmoji: '\u{1F559}' },
+  { key: 'my-payroll', label: 'My Payroll & Payslips', path: '/staff-portal/my-payroll', icon: IndianRupee, iconEmoji: '\u{1F4B0}', tone: 'purple', desc: 'View your salary records and released payslips.', group: 'My workday', permissionKey: 'my-payroll' },
   { key: 'my-laboratories', label: 'My Laboratories', path: '/staff-portal/my-laboratories', icon: FiGrid, iconEmoji: '\u{1F9EA}', tone: 'teal', desc: 'Assigned laboratory rooms and availability.', group: 'My Laboratories' },
   { key: 'lab-timetable', label: 'Lab Timetable', path: '/staff-portal/lab-timetable', icon: FiCalendar, iconEmoji: '\u{1F5D3}\uFE0F', tone: 'blue', desc: 'Practical schedule for assigned laboratories.', group: 'My Laboratories', sidebarHidden: true },
   { key: 'equipment-inventory', label: 'Equipment & Inventory', path: '/staff-portal/equipment-inventory', icon: FiTool, iconEmoji: '\u{1F6E0}\uFE0F', tone: 'orange', desc: 'Equipment register and availability.', group: 'Laboratory operations', dropdownGroup: 'Inventory' },
@@ -56,31 +120,35 @@ export const LAB_ASSISTANT_NAVIGATION = [
   { ...STAFF_NAVIGATION.find(item => item.key === 'notices'), label: 'Notices & Alerts', iconEmoji: '\u{1F4E3}', group: 'Resources' },
 ]
 
-export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION }) {
+export default function StaffPortalLayout({ children, currentScreen = 'dashboard', title = 'Dashboard', subtitle, navigation = STAFF_NAVIGATION, roleLabelOverride = '', hideSidebarProfile = false, flatNavigation = false, accountantAssigned, hideAccountantModeSwitch = false }) {
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
+  const placementCoordinatorWorkspace = navigation.some(item => item.key.startsWith('placement-')) ||
+    roleLabelOverride.toLowerCase().includes('placement coordinator')
   const authStorage = getAuthStorage()
-  const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || getUserRoleDisplayName()
+  const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || (placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName())
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
-  const roleDisplayName = getUserRoleDisplayName()
-  const accountantWorkspace = /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
+  const roleDisplayName = placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName()
+  const accountantWorkspace = accountantAssigned ?? /accountant|accounts/i.test(`${sidebarDesignation} ${roleDisplayName}`)
   const location = useLocation()
   const navigate = useNavigate()
   const routeScreen = location.pathname.split('/').filter(Boolean)[1] || 'dashboard'
-  const routeAccountantSection = accountantStaffScreens.has(routeScreen)
-    ? 'staff'
-    : accountantStudentScreens.has(routeScreen) ? 'student' : null
+  const routeAccountantSection = accountantStaffScreens.has(routeScreen) ? 'staff' : accountantStudentScreens.has(routeScreen) ? 'student' : null
   const [accountantSection, setAccountantSection] = useState(() => {
     if (routeAccountantSection) return routeAccountantSection
     try { return localStorage.getItem('pirnav-accountant-section') === 'staff' ? 'staff' : 'student' } catch { return 'student' }
   })
   const userName = authStorage?.getItem('btech-user-name')?.trim() || 'Staff'
   const sidebarName = userName
-  const sidebarInitial = sidebarName.charAt(0).toUpperCase() || 'S'
-  const hasProfileRoute = navigation.some(item => item.key === 'my-profile')
+  const sidebarInitial = sidebarName.charAt(0).toUpperCase()
+  const profileNavigation = navigation.find(item => ['my-profile', 'profile'].includes(item.key) && item.path)
+  const profilePath = profileNavigation?.path || '/staff-portal/my-profile'
+  const hasProfileRoute = Boolean(profileNavigation)
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pirnav-sidebar-collapsed') === 'true')
   const [query, setQuery] = useState('')
   const [expandedSections, setExpandedSections] = useState({})
+  const [expandedExamGroups, setExpandedExamGroups] = useState({})
+  const [sidebarDropdowns, setSidebarDropdowns] = useState({})
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const menuRef = useRef(null)
@@ -143,15 +211,16 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
     ? navigation.filter(item => !item.sidebarHidden)
     : accountantWorkspace
       ? accountantSidebarOrder.map(key => navigation.find(item => item.key === key)).filter(Boolean)
-      : navigation
+      : navigation.filter(item => item.key !== 'my-profile' && item.key !== 'notices')
   const filteredModules = query.trim()
     ? sidebarNavigation.filter(item =>
         item.label.toLowerCase().includes(query.trim().toLowerCase()) ||
         item.desc.toLowerCase().includes(query.trim().toLowerCase())
       )
     : []
-  const visibleSidebarNavigation = sidebarNavigation.filter(item => item.key !== 'my-profile' && item.key !== 'notices')
-  const rawSidebarSections = visibleSidebarNavigation.reduce((sections, item) => {
+  const rawSidebarSections = flatNavigation || accountantWorkspace
+    ? [{ title: '', items: sidebarNavigation }]
+    : sidebarNavigation.reduce((sections, item) => {
     const title = item.section || 'MY WORKSPACE'
     const current = sections[sections.length - 1]
     if (!current || current.title !== title) sections.push({ title, items: [item] })
@@ -185,7 +254,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   return (
     <StaffCollegeContext.Provider value={collegeInfo}>
     <StaffFinanceModeContext.Provider value={accountantSection}>
-    <div className={`dashboard-layout portal-shell staff-portal-shell ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`dashboard-layout portal-shell staff-portal-shell ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${flatNavigation ? 'staff-portal-flat-navigation' : ''} ${hideSidebarProfile ? 'staff-portal-hide-sidebar-profile' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
         type="button"
@@ -203,11 +272,13 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
               ? <img src={pirnavLogo} alt="" />
               : collegeInfo.collegeLogo
                 ? <img src={collegeInfo.collegeLogo} alt="" onError={() => setCollegeInfo(current => ({ ...current, collegeLogo: '' }))} />
-                : <FiBookOpen />}
+                : placementCoordinatorWorkspace
+                  ? <span className="sidebar-brand__college-initial">{(collegeName.trim().charAt(0) || 'C').toUpperCase()}</span>
+                  : <FiBookOpen />}
           </span>
           <div className="sidebar-brand__copy">
             <strong title={collegeName || 'Pirnav Engineering College'}>{collegeName || (accountantWorkspace ? 'Pirnav Engineering College' : '')}</strong>
-            <span className="sidebar-brand__subtitle">{labAssistantWorkspace ? 'Laboratory Operations' : 'Staff Portal'}</span>
+            <span className="sidebar-brand__subtitle">{placementCoordinatorWorkspace ? 'Placement Coordinator' : labAssistantWorkspace ? 'Laboratory Operations' : 'Staff Portal'}</span>
           </div>
           <button
             type="button"
@@ -228,9 +299,58 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
           </button>
         </div>
 
-        <nav className="sidebar-navigation">
-          {sidebarSections.map((section, sectionIndex) => {
-            const isExamWorkspaceSection = section.title === 'Examination Management'
+        <nav className={`sidebar-navigation${labAssistantWorkspace ? ' lab-assistant-navigation' : ''}`} aria-label={labAssistantWorkspace ? 'Laboratory operations navigation' : 'Staff workspace navigation'}>
+          {labAssistantWorkspace ? <>
+            <p className="sidebar-section-label">MY WORKSPACE</p>
+            {sidebarNavigation.map(item => {
+              if (item.dropdownGroup) {
+                const dropdownItems = sidebarNavigation.filter(entry => entry.dropdownGroup === item.dropdownGroup)
+                if (item.key !== dropdownItems[0]?.key) return null
+                const isCurrentGroup = dropdownItems.some(entry => entry.key === currentScreen)
+                const expanded = sidebarDropdowns[item.dropdownGroup] ?? isCurrentGroup
+                const groupId = `lab-sidebar-${item.dropdownGroup.toLowerCase()}`
+                return <div className="lab-sidebar-dropdown" key={groupId}>
+                  <button
+                    type="button"
+                    className={`lab-sidebar-dropdown__toggle${isCurrentGroup ? ' is-current' : ''}`}
+                    aria-expanded={expanded}
+                    aria-controls={`${groupId}-links`}
+                    onClick={() => setSidebarDropdowns(previous => ({ ...previous, [item.dropdownGroup]: !expanded }))}
+                  >
+                    <img className="reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--inventory" src={labEquipmentInventoryIcon} alt="" />
+                    <span>{item.dropdownGroup}</span>
+                    <FiChevronDown className="lab-sidebar-dropdown__chevron" aria-hidden="true" />
+                  </button>
+                  <div className="lab-sidebar-dropdown__links" id={`${groupId}-links`} hidden={!expanded}>
+                    {dropdownItems.map(entry => <NavLink
+                      key={entry.key}
+                      to={entry.path}
+                      onClick={() => { setOpen(false); setQuery('') }}
+                      title={collapsed ? entry.label : undefined}
+                      className={({ isActive }) => `sidebar-link sidebar-link--${entry.tone} ${isActive || currentScreen === entry.key ? 'active' : ''}`}
+                    >
+                      {labSidebarImageIcons[entry.key]
+                        ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${entry.key}`} src={labSidebarImageIcons[entry.key]} alt="" />
+                        : <NavigationIcon moduleId={labNavigationIconModules[entry.key]} />}
+                      <span>{entry.label}</span>
+                    </NavLink>)}
+                  </div>
+                </div>
+              }
+              return <NavLink
+                key={item.key}
+                to={item.path}
+                onClick={() => { setOpen(false); setQuery('') }}
+                title={collapsed ? item.label : undefined}
+                className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${isActive || currentScreen === item.key ? 'active' : ''}`}
+              >
+                {labSidebarImageIcons[item.key]
+                  ? <img className={`reference-nav-icon staff-sidebar-image-icon staff-sidebar-image-icon--${item.key}`} src={labSidebarImageIcons[item.key]} alt="" />
+                  : <NavigationIcon moduleId={labNavigationIconModules[item.key] || item.key} />}
+                <span>{item.label}</span>
+              </NavLink>
+            })}
+          </> : sidebarSections.map((section, sectionIndex) => {
             const isExpanded = expandedSections[section.title] ?? activeSectionTitle === section.title
             const renderLink = item => {
               const Icon = item.icon
@@ -240,8 +360,22 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                 <span>{item.label}</span>
               </NavLink>
             }
-            return <section className={`sidebar-section ${activeSectionTitle === section.title ? 'is-active' : ''}`} key={`${section.title}-${sectionIndex}`}>
-              {isExamWorkspaceSection ? <div className="sidebar-section-label" title={collapsed ? section.title : undefined}>{section.title}</div> : <button
+            if (flatNavigation || accountantWorkspace) return <div className="staff-flat-nav-list" key={`flat-${sectionIndex}`}>{section.items.map(item => {
+              const Icon = accountantWorkspace ? accountantSidebarIcons[item.key] || item.icon : item.icon
+              const label = accountantSidebarLabels[item.key] || item.label
+              const navIcon = placementCoordinatorWorkspace
+                ? <NavigationIcon moduleId={placementNavigationIconModules[item.key] || item.key} />
+                : item.iconModule
+                  ? <NavigationIcon moduleId={item.iconModule} icon={item.iconName} />
+                  : <Icon aria-hidden="true" />
+              return <NavLink key={item.key} to={item.path} onClick={() => { setOpen(false); setQuery('') }} title={collapsed ? label : undefined} className={({ isActive }) => `sidebar-link sidebar-link--${item.tone} ${accountantWorkspace ? `sidebar-link--accountant-${item.key}` : ''} ${isActive || currentScreen === item.key ? 'active' : ''}`}>{navIcon}<span>{label}</span></NavLink>
+            })}</div>
+            return (
+            <section
+              className={`sidebar-section ${activeSectionTitle === section.title ? 'is-active' : ''}`}
+              key={`${section.title}-${sectionIndex}`}
+            >
+              <button
                 type="button"
                 className="sidebar-section-toggle"
                 aria-expanded={isExpanded}
@@ -259,11 +393,11 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             </section>
           })}
         </nav>
-        <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
+        {!hideSidebarProfile && <div className={`staff-sidebar-user${labAssistantWorkspace ? ' staff-sidebar-user--lab' : ''}`}>
           {labAssistantWorkspace ? <div className="staff-sidebar-user__profile staff-sidebar-lab-card" title={collapsed ? `${sidebarName} · ${sidebarDesignation || 'Staff'}` : undefined}>
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
-          </div> : hasProfileRoute ? <Link className="staff-sidebar-user__profile" to="/staff-portal/my-profile" onClick={() => setOpen(false)} title={collapsed ? `${sidebarName} · ${sidebarDesignation}` : undefined}>
+          </div> : hasProfileRoute ? <Link className="staff-sidebar-user__profile" to={profilePath} onClick={() => setOpen(false)} title={collapsed ? `${sidebarName} · ${sidebarDesignation}` : undefined}>
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
             <FiChevronRight className="staff-sidebar-user__arrow" aria-hidden="true" />
@@ -271,7 +405,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             <span className="staff-sidebar-user__avatar" aria-hidden="true">{sidebarInitial}</span>
             <span className="staff-sidebar-user__details"><strong>{sidebarName}</strong><small>{sidebarDesignation || 'Staff'}</small></span>
           </div>}
-        </div>
+        </div>}
       </aside>
 
       {/* Main Content Area */}
@@ -321,6 +455,11 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
             )}
           </div>
 
+          {accountantWorkspace && !hideAccountantModeSwitch && <nav className="accountant-mode-switch" aria-label="Accountant workspace section">
+            <Link className={accountantSection === 'student' ? 'is-active' : ''} to="/staff-portal/dashboard" aria-current={accountantSection === 'student' ? 'page' : undefined}><GraduationCap aria-hidden="true" />Student</Link>
+            <Link className={accountantSection === 'staff' ? 'is-active' : ''} to="/staff-portal/staff-accounts" aria-current={accountantSection === 'staff' ? 'page' : undefined}><Users aria-hidden="true" />Staff</Link>
+          </nav>}
+
           {/* Top Bar Actions */}
           <div className="dashboard-header__actions">
             <div className="faculty-navbar-actions">
@@ -345,12 +484,12 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
                   </span>
                   <span className="faculty-account-identity">
                     <strong title={userName}>{userName}</strong>
-                    <small>{roleDisplayName || 'Non-Teaching Staff'}</small>
+                    <small>{roleLabelOverride || roleDisplayName || 'Non-Teaching Staff'}</small>
                   </span>
                   <FiChevronDown className="faculty-account-chevron" aria-hidden="true" />
                 </summary>
                 <div className="account-menu__panel faculty-account-panel">
-                  <Link to="/staff-portal/my-profile" onClick={closeMenu}>
+                  <Link to={profilePath} onClick={closeMenu}>
                     <FiUser aria-hidden="true" />
                     My Profile
                   </Link>
@@ -443,34 +582,14 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
 
       {/* Logout Confirmation Dialog */}
       {logoutOpen && (
-        <dialog className="portal-dialog" open style={{ zIndex: 9999 }}>
-          <header>
-            <h2>Sign Out from Staff Portal?</h2>
-            <button
-              type="button"
-              onClick={() => setLogoutOpen(false)}
-              aria-label="Close dialog"
-            >
-              <FiX />
-            </button>
-          </header>
-          <p>Are you sure you want to log out of your session, {userName}?</p>
-          <div className="portal-actions">
-            <button type="button" onClick={() => setLogoutOpen(false)}>
-              Stay Signed In
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setLogoutOpen(false)
-                navigate('/login')
-              }}
-            >
-              Confirm Sign Out
-            </button>
-          </div>
-        </dialog>
+        <FacultySignOutDialog
+          onClose={() => setLogoutOpen(false)}
+          onConfirm={() => {
+            setLogoutOpen(false)
+            signOut()
+            navigate('/login', { replace: true })
+          }}
+        />
       )}
     </div>
     </StaffFinanceModeContext.Provider>

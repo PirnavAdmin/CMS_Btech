@@ -3,7 +3,7 @@ import { hasModuleAction } from '../../auth/collegeAuthorization.js'
 import { Link, useLocation } from 'react-router-dom'
 import {
   Activity, AlertTriangle, ArrowDownToLine, ArrowLeftRight, Boxes, Check,
-  ChevronRight, ClipboardList, CreditCard, Eye, FilePlus2, Info,
+  ChevronDown, ChevronRight, ClipboardList, CreditCard, Eye, FilePlus2, Info,
   PackageCheck, Pencil, Plus, RefreshCw, Search, ShoppingCart, X,
 } from 'lucide-react'
 import AcademicContext from '../../context/AcademicContext.jsx'
@@ -85,7 +85,7 @@ const isDemoRows = rows => Array.isArray(rows) && rows.length > 0 && rows.every(
 
 const columns = {
   items: [['id', 'Code'], ['name', 'Item'], ['category', 'Category'], ['stock', 'In stock'], ['minimum', 'Reorder level'], ['active', 'Status']],
-  catalog: [['id', 'Code'], ['name', 'Asset type / model'], ['category', 'Category'], ['subcategory', 'Description'], ['unit', 'Unit'], ['active', 'Status']],
+  catalog: [['id', 'Code'], ['name', 'Asset type / model'], ['category', 'Category'], ['unitCount', 'Registered qty'], ['subcategory', 'Description'], ['active', 'Status']],
   assets: [['id', 'Asset ID'], ['name', 'Asset'], ['serial', 'Serial number'], ['department', 'Department'], ['location', 'Location'], ['condition', 'Condition'], ['status', 'Availability'], ['warranty', 'Warranty']],
   assignments: [['id', 'ID'], ['asset', 'Asset'], ['name', 'Equipment'], ['department', 'Department'], ['location', 'Location'], ['person', 'Person'], ['date', 'Assigned'], ['returned', 'Returned'], ['condition', 'Handover'], ['returnCondition', 'Return cond.'], ['returnNotes', 'Notes'], ['status', 'Status']],
   returnRequests: [['id', 'Request'], ['asset', 'Asset ID'], ['person', 'Requested by'], ['date', 'Requested'], ['reason', 'Reason'], ['status', 'Status']],
@@ -152,6 +152,29 @@ function Metric({ label, value, note, icon: Icon, to }) {
   </Link>
 }
 
+const CONSUMABLE_UNIT_OPTIONS = ['piece', 'box', 'pack', 'ream', 'sheet', 'bottle', 'can', 'kg', 'g', 'litre', 'ml', 'metre', 'roll', 'set', 'pair', 'cartridge', 'bundle']
+const ASSET_UNIT_OPTIONS = ['piece', 'unit', 'set', 'pair', 'kit']
+const DECIMAL_UNIT_OPTIONS = new Set(['kg', 'g', 'litre', 'ml', 'metre'])
+const isDecimalUnit = unit => DECIMAL_UNIT_OPTIONS.has(String(unit || '').trim().toLowerCase())
+
+function UnitPicker({ id, name, value, onChange, required, readOnly, options = CONSUMABLE_UNIT_OPTIONS }) {
+  const normalizedValue = String(value || '').trim().toLowerCase()
+  const allowedOptions = normalizedValue && !options.includes(normalizedValue)
+    ? [...options, normalizedValue]
+    : options
+  return <select
+    id={id}
+    name={name}
+    required={required}
+    disabled={readOnly}
+    value={normalizedValue}
+    onChange={event => onChange(event.target.value)}
+  >
+    <option value="">Select unit</option>
+    {allowedOptions.map(option => <option key={option} value={option}>{option}</option>)}
+  </select>
+}
+
 function SearchField({ label, placeholder, value, onChange }) {
   const fieldId = useId()
   return <label className="inv-search" htmlFor={fieldId}><Search size={15} aria-hidden="true" />
@@ -168,8 +191,8 @@ function WorklistTabs({ worklist, current, counts = {} }) {
 }
 
 const FORM_FIELDS = {
-  item: [['id', 'Item code', 'text', true], ['name', 'Item name', 'text', true], ['categoryId', 'Category', 'select:categories', true], ['subcategory', 'Description', 'text', false], ['unit', 'Unit', 'text', true], ['stock', 'Opening quantity', 'number', true], ['minimum', 'Reorder level', 'number', true], ['locationId', 'Opening stock location', 'select:sites', true]],
-  asset: [['id', 'Asset ID', 'text', true], ['itemId', 'Asset catalog item', 'select:catalog', true], ['serial', 'Serial number', 'text', true], ['locationId', 'Location', 'select:sites', true], ['warranty', 'Warranty until', 'date', false], ['condition', 'Condition', 'select:Good|Fair|Needs service|Damaged', true]],
+  item: [['id', 'Item code', 'text', true], ['name', 'Item name', 'text', true], ['categoryId', 'Category', 'select:categories', true], ['subcategory', 'Description', 'text', false], ['unit', 'Unit', 'text', true], ['stock', 'Stock currently on hand', 'number', true], ['minimum', 'Reorder level', 'number', true], ['locationId', 'Store location', 'select:sites', true]],
+  asset: [['id', 'Asset ID (or starting ID)', 'text', true], ['itemId', 'Asset type / model', 'select:catalog', true], ['quantity', 'Quantity', 'number', true], ['locationId', 'Store location', 'select:sites', true], ['serial', 'Serial number (optional)', 'text', false], ['warranty', 'Warranty until (optional)', 'date', false], ['condition', 'Condition', 'select:Good|Fair|Needs service|Damaged', true]],
   category: [['code', 'Category code', 'text', true], ['name', 'Category name', 'text', true]],
   location: [['code', 'Location code', 'text', true], ['name', 'Location name', 'text', true]],
   vendor: [['id', 'Vendor ID', 'text', true], ['name', 'Vendor name', 'text', true], ['contact', 'Contact person', 'text', false], ['phone', 'Phone', 'tel', false], ['email', 'Email', 'email', false], ['gstin', 'GSTIN', 'text', false]],
@@ -182,15 +205,17 @@ const FORM_FIELDS = {
   rejectInvoice: [['notes', 'Reason for rejection', 'text', true]],
   rejectPayment: [['notes', 'Reason for rejection', 'text', true]],
   assignment: [['asset', 'Asset', 'text', true], ['department', 'Department', 'select:departments', true], ['locationId', 'Location', 'select:sites', true], ['person', 'Responsible staff member', 'select:employees', true]],
-  issue: [['item', 'Stock item', 'text', true], ['sourceId', 'From location', 'select:balances', true], ['locationId', 'Destination', 'select:sites', true], ['qty', 'Quantity issued', 'number', true], ['reference', 'Issue reference', 'text', true]],
+  issue: [['item', 'Stock item (consumable)', 'text', true], ['sourceId', 'From store location', 'select:balances', true], ['locationId', 'Destination location', 'select:sites', true], ['person', 'Received by (staff / faculty)', 'select:employees', false], ['qty', 'Quantity issued', 'number', true], ['reference', 'Issue reference', 'text', true], ['remarks', 'Note (optional)', 'text', false]],
   stockReceipt: [['item', 'Stock item', 'text', true], ['qty', 'Quantity received', 'number', true], ['locationId', 'Receiving location', 'select:sites', true], ['reference', 'Receipt reference', 'text', true]],
   receipt: [['reference', 'Goods receipt note (GRN)', 'text', true], ['locationId', 'Receiving location', 'select:sites', true]],
 }
 
-function EditDialog({ kind, initial, original, data, onClose, onSave }) {
+function EditDialog({ kind, initial, original, data, onClose, onSave, onRetryLookups }) {
   const fields = kind === 'catalog' || (kind === 'item' && original)
     ? FORM_FIELDS.item.filter(([key]) => key !== 'locationId' && (kind !== 'catalog' || !['stock', 'minimum'].includes(key)))
-    : FORM_FIELDS[kind]
+    : kind === 'asset' && original
+      ? FORM_FIELDS.asset.filter(([key]) => key !== 'quantity')
+      : FORM_FIELDS[kind]
   const formId = useId()
   const [form, setForm] = useState(() => ({ ...initial }))
   const [error, setError] = useState('')
@@ -258,21 +283,34 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
     stock: 'e.g. 25', minimum: 'e.g. 5', cost: 'e.g. 1800', reference: kind === 'stockReceipt' ? 'e.g. RCV-2026-014' : 'e.g. ISS-2026-014',
     resolution: kind === 'maintenanceCancel' ? 'e.g. Duplicate report or no repair required' : 'e.g. Replaced HDMI cable; display tested successfully',
     returnNotes: 'e.g. Returned with power cable; minor casing mark',
+    remarks: 'e.g. Issue desk stationery or Mid-exam booklet batch',
     provider: 'e.g. Campus IT or approved vendor',
     contact: 'e.g. Ravi Kumar', phone: 'e.g. 98765 43210', email: 'e.g. orders@example.in',
     gstin: 'e.g. 37AABCS4567L1Z2', qty: 'e.g. 10', notes: 'Provide a clear reason for audit history',
   }
   const helper = {
-    categoryId: 'Group similar items together, e.g. Furniture or Stationery.',
-    itemId: 'Reusable asset type or model. Each physical unit gets its own tag and serial number.',
-    id: 'Unique reference code in this college workspace.',
-    unit: 'Unit used to count this item. Fractional quantities up to 3 decimals are supported.',
-    stock: original && kind === 'item' ? 'Opening stock is locked after setup. Use Receive / Issue to keep full movement history.' : 'Opening quantity available at the selected location.',
-    minimum: 'Overview flags items when stock is at or below this quantity.',
-    locationId: 'Choose an existing location. Create a new location only when the room or store does not exist yet.',
+    categoryId: 'Group similar items together, e.g. Furniture, Stationery, Lab Consumables.',
+    itemId: 'Reusable model/type (e.g. Student Bench, Dell OptiPlex).',
+    quantity: 'Enter 1 for a single asset or up to 100 to bulk-add identical units (auto-numbered Asset IDs).',
+    id: kind === 'asset' && Number(form.quantity || 1) > 1 ? 'Starting ID — subsequent units auto-increment (e.g. AST-2026-011, 012…).' : 'Unique reference code in this college workspace.',
+    serial: Number(form.quantity || 1) > 1 ? 'Disabled for bulk add. Leave blank for furniture (benches, chairs, desks).' : 'Optional — leave blank for furniture (benches, chairs, tables). Use for electronics & lab instruments.',
+    warranty: 'Optional — mainly for computers, projectors & lab instruments.',
+    unit: kind === 'catalog' ? 'Standardized asset unit (piece, unit, set, pair, kit).' : 'Choose a standard unit. Decimals apply only to weight/volume/length (kg, g, litre, ml, metre).',
+    stock: original && kind === 'item' ? 'Initial count is locked after setup. Use Receive / Issue stock to keep movement history.' : 'How many units are already in store today. Enter 0 if not purchased yet.',
+    minimum: 'Flags items for reorder when stock drops to or below this level.',
+    locationId: kind === 'item' ? 'Choose where stock is kept. Required only when stock on hand is above 0.' : 'Choose the room or store where this stock/asset is kept.',
     department: 'Active department configured in Admin setup.',
-    person: 'Active employee from this college directory.',
+    person: kind === 'issue' ? 'Optional — select the librarian, faculty, or lab assistant receiving this stock.' : 'Active employee from this college directory.',
+    remarks: 'Optional extra context (e.g. Issue desk stationery, Mid-exam booklet batch).',
   }
+  const flowHint = {
+    issue: 'Consumable stock flow — moves quantity (papers, pens, markers, labels) from Central Store to a department location (e.g. Library, CSE Lab). For tables, chairs, PCs, or scanners, use Assign asset.',
+    stockReceipt: 'Consumable stock flow — adds delivered quantity (papers, pens, markers, chemicals) to a store location.',
+    item: 'Consumable stock item — tracked by quantity (ream, box, piece, litre). Use Receive / Issue stock after creation.',
+    catalog: 'Fixed asset type (model) — e.g. Reading Room Table, Barcode Scanner, Dell OptiPlex. Add individual units under Assets → Add asset.',
+    asset: 'Fixed asset flow — registers reusable tagged units (tables, chairs, PCs, scanners). Serial number is optional for furniture.',
+    assignment: 'Fixed asset flow — assigns an individual tagged asset (table, chair, PC, scanner) to a department, location, and responsible staff member. For consumables (papers, pens), use Issue stock.',
+  }[kind]
   const saveLabel = {
     issue: 'Record issue',
     stockReceipt: 'Record receipt',
@@ -298,6 +336,43 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
       setSaving(true)
       setError('')
       try {
+        if (kind === 'asset' && !original) {
+          const qtyVal = Number(form.quantity)
+          if (!Number.isInteger(qtyVal) || qtyVal < 1 || qtyVal > 100) {
+            setError('Asset quantity must be a whole number between 1 and 100.')
+            return
+          }
+        }
+        if (['item', 'catalog'].includes(kind)) {
+          const allowedUnits = kind === 'catalog' ? ASSET_UNIT_OPTIONS : CONSUMABLE_UNIT_OPTIONS
+          const chosenUnit = String(form.unit || '').trim().toLowerCase()
+          if (!allowedUnits.includes(chosenUnit) && !(original && chosenUnit === String(original.unit || '').trim().toLowerCase())) {
+            setError(`Choose a standard unit from the list (${allowedUnits.join(', ')}).`)
+            return
+          }
+          if (kind === 'item' && !isDecimalUnit(chosenUnit)) {
+            if (!Number.isInteger(Number(form.stock || 0))) {
+              setError(`Stock on hand for "${chosenUnit}" must be a whole number.`)
+              return
+            }
+            if (!Number.isInteger(Number(form.minimum || 0))) {
+              setError(`Reorder level for "${chosenUnit}" must be a whole number.`)
+              return
+            }
+          }
+        }
+        if (kind === 'issue' || kind === 'stockReceipt') {
+          const unitToCheck = selectedStockItem?.unit || ''
+          const qtyVal = Number(form.qty)
+          if (!Number.isFinite(qtyVal) || qtyVal <= 0) {
+            setError('Enter a valid quantity greater than 0.')
+            return
+          }
+          if (!isDecimalUnit(unitToCheck) && !Number.isInteger(qtyVal)) {
+            setError(`Quantity for "${unitToCheck || 'this item'}" must be a whole number.`)
+            return
+          }
+        }
         if (kind === 'issue') {
           const source = balances.rows.find(row => row.id === form.sourceId)
           if (!source || Number(form.qty) > source.quantity) {
@@ -315,6 +390,7 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
         setError(await onSave(kind === 'receipt' ? { ...form, lines } : form) || '')
       } finally { setSaving(false) }
     }}>
+      {flowHint && <div className="inv-role-banner" style={{ marginBottom: 12 }} role="note">{flowHint}</div>}
       <div className="inv-form-grid">{fields.map(([key, label, type, required]) => {
         const inputId = `${formId}-${key}`
         const displayLabel = key === 'qty' && selectedStockItem ? `${label} (${selectedStockItem.unit})` : label
@@ -334,19 +410,32 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
         const options = choices || (type === 'select:departments' ? data.departments : type === 'select:employees' ? data.employees : assetSelect ? data.assets.filter(asset => !['Assigned', 'Maintenance', 'Archived'].includes(asset.status) && !asset.isDemo) : itemSelect ? data.items.filter(item => item.active && !item.isDemo) : [])
         if (categorySelect) options.push(...data.categories)
         const optionValue = option => type === 'select:employees' ? option.employeeProfileId : type === 'select:departments' ? option.name : itemSelect ? option.apiId : option.id
-        const optionLabel = option => type === 'select:employees' ? `${option.fullName}${option.designation ? ` · ${option.designation}` : ''}${option.department ? ` · ${option.department}` : ''}` : itemSelect ? `${option.id} · ${option.name} · ${option.stock} ${option.unit} available` : assetSelect ? `${option.id} · ${option.name}` : option.code ? option.code + ' · ' + option.name : option.name
+        const optionLabel = option => type === 'select:employees' ? `${option.fullName}${option.designation ? ` · ${option.designation}` : ''}${option.department ? ` · ${option.department}` : ''}` : itemSelect ? `${option.id} · ${option.name} · ${option.stock} ${String(option.unit || '').toLowerCase()} available` : assetSelect ? `${option.id} · ${option.name}` : type === 'select:sites' ? option.name : (option.code ? option.code + ' · ' + option.name : option.name)
+        const isBulkSerial = kind === 'asset' && key === 'serial' && Number(form.quantity || 1) > 1
+        const activeUnit = ['issue', 'stockReceipt'].includes(kind) ? selectedStockItem?.unit : form.unit
+        const allowDecimals = isDecimalUnit(activeUnit) && !['quantity'].includes(key)
+        const numberStep = type === 'number'
+          ? (key === 'quantity' ? '1' : ['qty', 'stock', 'minimum'].includes(key) ? (allowDecimals ? '0.001' : '1') : '0.01')
+          : undefined
+        const numberMin = type === 'number'
+          ? (key === 'qty' ? (allowDecimals ? '0.001' : '1') : key === 'quantity' ? '1' : '0')
+          : undefined
         const isTextarea = ['resolution', 'returnNotes', 'notes'].includes(key)
+        const totalPhysicalAssets = (data.assets || []).filter(asset => !asset.isDemo).length
+        const retryable = directoryField && ((type === 'select:employees' && data.directoryError) || (type === 'select:departments' && data.departmentsError))
         const emptyHelp = dynamic && !options.length
           ? (type === 'select:balances' ? balances.message
             : categorySelect ? 'Use + Category in the Stock register first.'
               : type === 'select:sites' ? 'Add a location in the Stock register first.'
                 : type === 'select:catalog' ? 'Add an asset type first.'
-                  : itemSelect ? 'No active live stock items are available.'
-                    : assetSelect ? 'No available physical assets are ready to assign.'
-                      : directoryField && data.directoryLoading ? 'Loading this college’s employee directory…'
-                        : directoryField && data.directoryError ? data.directoryError
-                          : type === 'select:suppliers' ? 'Add an active vendor in Requests & Procurement → Vendors first.'
-                            : `No active ${label.toLowerCase()} are available.`)
+                  : itemSelect ? 'No active live consumable stock items are available.'
+                    : assetSelect ? (totalPhysicalAssets > 0 ? `All ${totalPhysicalAssets} physical assets are currently assigned or in maintenance. Add a new asset or record a return first.` : 'No available physical assets are ready to assign. Add an asset first.')
+                      : directoryField && type === 'select:employees' && data.directoryLoading ? 'Loading this college’s employee directory…'
+                        : directoryField && type === 'select:employees' && data.directoryError ? data.directoryError
+                          : directoryField && type === 'select:departments' && data.departmentsLoading ? 'Loading this college’s departments…'
+                            : directoryField && type === 'select:departments' && data.departmentsError ? data.departmentsError
+                              : type === 'select:suppliers' ? 'Add an active vendor in Requests & Procurement → Vendors first.'
+                                : `No active ${label.toLowerCase()} are available.`)
           : ''
         return <Fragment key={key}><label htmlFor={inputId} className={isTextarea ? 'inv-span-2' : ''}><span>{displayLabel}{fieldRequired && ' *'}</span>
           {select || itemSelect || assetSelect ? <>
@@ -355,9 +444,18 @@ function EditDialog({ kind, initial, original, data, onClose, onSave }) {
               {dynamic && form[key] && !options.some(option => String(optionValue(option)) === String(form[key])) && <option value={form[key]}>Current value: {form[key]} (not in active directory)</option>}
               {dynamic ? options.map(option => <option key={optionValue(option)} value={optionValue(option)}>{optionLabel(option)}</option>) : type.slice(7).split('|').map(val => <option key={val}>{val}</option>)}
             </select>
-          </> : isTextarea ? <textarea id={inputId} name={key} required={fieldRequired} placeholder={examples[key] || 'Add a short note'} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} />
-            : <input id={inputId} name={key} required={fieldRequired} readOnly={(key === 'id' && Boolean(original)) || (kind === 'item' && ['stock', 'unit'].includes(key) && Boolean(original))} max={key === 'qty' && kind === 'issue' ? balances.rows.find(row => row.id === form.sourceId)?.quantity : undefined} type={type} placeholder={examples[key] || ''} min={type === 'number' ? (key === 'qty' ? '0.001' : '0') : undefined} step={type === 'number' ? (['qty', 'stock', 'minimum'].includes(key) ? '0.001' : '0.01') : undefined} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} />}
-          {emptyHelp ? <small className="inv-field-help">{emptyHelp}</small> : helper[key] ? <small className="inv-field-help">{helper[key]}</small> : null}
+          </> : key === 'unit' ? <UnitPicker
+              id={inputId}
+              name={key}
+              required={fieldRequired}
+              readOnly={kind === 'item' && Boolean(original)}
+              options={kind === 'catalog' ? ASSET_UNIT_OPTIONS : CONSUMABLE_UNIT_OPTIONS}
+              value={form[key] ?? ''}
+              onChange={val => update(key, val)}
+            />
+          : isTextarea ? <textarea id={inputId} name={key} required={fieldRequired} placeholder={examples[key] || 'Add a short note'} value={form[key] ?? ''} onChange={event => update(key, event.target.value)} />
+            : <input id={inputId} name={key} autoComplete="off" disabled={isBulkSerial} required={fieldRequired && !isBulkSerial} readOnly={(key === 'id' && Boolean(original)) || (kind === 'item' && ['stock', 'unit'].includes(key) && Boolean(original))} max={key === 'qty' && kind === 'issue' ? balances.rows.find(row => row.id === form.sourceId)?.quantity : key === 'quantity' ? 100 : undefined} type={type} placeholder={examples[key] || ''} min={numberMin} step={numberStep} value={isBulkSerial ? '' : (form[key] ?? '')} onChange={event => update(key, event.target.value)} />}
+          {emptyHelp ? <small className="inv-field-help">{emptyHelp}{retryable && onRetryLookups && <> <button type="button" className="inv-link-button" onClick={onRetryLookups}>Retry</button></>}</small> : helper[key] ? <small className="inv-field-help">{helper[key]}</small> : null}
         </label></Fragment>
       })}</div>
       {kind === 'receipt' && <div className="inv-request-lines">
@@ -397,9 +495,15 @@ function cellContent(row, key) {
   if (key === 'id' && row.isDemo) return <>{value}<span className="inv-demo-tag">Demo</span></>
   if (['status', 'type', 'receiptStatus', 'requestType', 'priority'].includes(key)) return value ? <Status>{formatStatusLabel(String(value))}</Status> : '—'
   if (key === 'active') return <Status>{value ? 'Active' : 'Inactive'}</Status>
-  if (key === 'stock') return <span className={Number(value) <= 0 ? 'inv-stock--out' : value <= row.minimum ? 'inv-stock--low' : ''}>{value} {row.unit}</span>
-  if (key === 'minimum') return `${value ?? 0} ${row.unit || ''}`.trim()
-  if (key === 'lines') return row.lines?.length ? row.lines.map(line => [line.item, '×', line.qty, line.unit].filter(part => part != null).join(' ')).join(', ') : '—'
+  if (key === 'stock') return <span className={Number(value) <= 0 ? 'inv-stock--out' : value <= row.minimum ? 'inv-stock--low' : ''}>{value} {String(row.unit || '').toLowerCase()}</span>
+  if (key === 'minimum') return `${value ?? 0} ${String(row.unit || '').toLowerCase()}`.trim()
+  if (key === 'gstRate') return value != null && value !== '' ? `${value}%` : '—'
+  if (key === 'unitCount') {
+    const count = Number(value || 0)
+    const note = row.unitBreakdown ? ` (${row.unitBreakdown})` : ''
+    return <span><strong>{plural(count, 'unit')}</strong>{note && <small style={{ display: 'block', color: 'var(--inv-muted)', fontSize: '11px' }}>{row.unitBreakdown}</small>}</span>
+  }
+  if (key === 'lines') return row.lines?.length ? row.lines.map(line => [line.item, '\u00A0×\u00A0' + line.qty, line.unit ? String(line.unit).toLowerCase() : null].filter(Boolean).join(' ')).join(', ') : '—'
   if (value == null && ['amount', 'cost'].includes(key)) return '—'
   if (moneyKeys.has(key)) return INR.format(key === 'balance' ? Math.max(0, Number(row.total || 0) - Number(row.paid || 0)) : Number(value || 0))
   if (dateKeys.has(key)) return shortDate(value)
@@ -414,13 +518,12 @@ function columnClass(key) {
 }
 
 function Table({
-  title, badge, rows, fields, onView, onAction, onReject, onEdit, onRowMenu, actionLabel,
+  title, badge, rows, fields, onView, onAction, onEdit, onRowActions, actionLabel,
   page = 1, setPage, query, onQuery, searchPlaceholder, filter, onFilter, filterOptions = [], filterLabel = 'All statuses',
   toolbarActions, emptyTitle = 'No records yet', emptyDetail, action, tabs, banner, loading = false,
 }) {
   const headingId = useId()
   const filterId = useId()
-  const actionSelectId = useId()
   const [sort, setSort] = useState({ key: '', direction: 1 })
   const sortedRows = useMemo(() => {
     if (!sort.key) return rows
@@ -438,9 +541,9 @@ function Table({
   const start = (currentPage - 1) * PAGE_SIZE
   const shown = setPage ? sortedRows.slice(start, start + PAGE_SIZE) : sortedRows
   const labelFor = row => typeof actionLabel === 'function' ? actionLabel(row) : actionLabel
-  const menuFor = row => onRowMenu ? onRowMenu(row) : []
+  const actionsFor = row => onRowActions ? onRowActions(row) : []
   const hasActions = rows.length > 0 && Boolean(
-    onView || onEdit || (onAction && rows.some(row => labelFor(row))) || (onReject && rows.some(row => row.status === 'Pending approval')) || (onRowMenu && rows.some(row => menuFor(row).length > 0))
+    onView || onEdit || (onAction && rows.some(row => labelFor(row))) || (onRowActions && rows.some(row => actionsFor(row).length > 0))
   )
   const filtered = Boolean(query?.trim() || filter)
   const sortBy = key => {
@@ -464,7 +567,7 @@ function Table({
         {badge}
       </div>
       <div className="inv-panel__tools-row">
-        <h2 id={headingId} className="inv-visually-hidden">{title}</h2>
+        <h2 id={headingId}>{title}</h2>
         <div className="inv-table-tools">{tools}</div>
       </div>
     </header> : <header className="inv-panel__heading">
@@ -481,9 +584,8 @@ function Table({
           {hasActions && <th scope="col" className="inv-cell-actions">Actions</th>}
         </tr></thead>
         <tbody>{shown.map(row => {
-          const menuItems = menuFor(row)
+          const customActions = actionsFor(row)
           const rowLabel = labelFor(row)
-          const rowActionId = `${actionSelectId}-${row.apiId ?? row.id}`
           return <tr key={row.apiId ?? row.id}>
             {fields.map(([key]) => <td key={key} className={columnClass(key)}>{cellContent(row, key)}</td>)}
             {hasActions && <td className="inv-cell-actions">
@@ -491,18 +593,10 @@ function Table({
                 {row.vendorId && row.code && <Link className="inv-link-button" to={'/inventory/purchases?view=orders&search=' + encodeURIComponent(row.name)}>PO history</Link>}
                 {onView && <button type="button" onClick={() => onView(row)} className="inv-icon-button" title={'View ' + (row.name || row.id)} aria-label={'View ' + (row.name || row.id)}><Eye size={14} /></button>}
                 {onEdit && (!row.assetTag || row.status === 'In store') && !row.isDemo && <button type="button" onClick={() => onEdit(row)} className="inv-icon-button" title={'Edit ' + (row.name || row.id)} aria-label={'Edit ' + (row.name || row.id)}><Pencil size={14} /></button>}
-                {menuItems.length > 0 ? <select id={rowActionId} name={rowActionId} className="inv-filter inv-action-menu" aria-label={'Actions for ' + row.id} value="" onChange={event => {
-                  const chosen = menuItems.find(item => item.value === event.target.value)
-                  if (chosen) chosen.onSelect(row)
-                }}>
-                  <option value="">Actions</option>
-                  {menuItems.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-                </select> : onReject && row.status === 'Pending approval' ? <select id={rowActionId} name={rowActionId} className="inv-filter inv-action-menu" aria-label={'Actions for ' + row.id} value="" onChange={event => {
-                  if (event.target.value === 'approve') onAction(row)
-                  if (event.target.value === 'reject') onReject(row)
-                }}>
-                  <option value="">Actions</option><option value="approve">{rowLabel}</option><option value="reject">Reject</option>
-                </select> : onAction && rowLabel && <button type="button" onClick={() => onAction(row)} className={`inv-link-button${/deactivate/i.test(rowLabel) ? ' inv-link-button--danger' : ''}`}>{rowLabel}</button>}
+                {customActions.length > 0 ? customActions.map(item => item.to
+                  ? <Link key={item.key} to={item.to} className={`inv-link-button inv-link-button--sm${item.tone === 'primary' ? ' inv-link-button--primary' : item.tone === 'danger' ? ' inv-link-button--danger' : ''}`}>{item.label}</Link>
+                  : <button key={item.key} type="button" onClick={() => item.onClick(row)} className={`inv-link-button inv-link-button--sm${item.tone === 'primary' ? ' inv-link-button--primary' : item.tone === 'danger' ? ' inv-link-button--danger' : ''}`}>{item.label}</button>)
+                  : onAction && rowLabel && <button type="button" onClick={() => onAction(row)} className={`inv-link-button inv-link-button--sm${/deactivate/i.test(rowLabel) ? ' inv-link-button--danger' : /create po|receive goods/i.test(rowLabel) ? ' inv-link-button--primary' : ''}`}>{rowLabel}</button>}
               </div>
             </td>}
           </tr>
@@ -609,6 +703,8 @@ function InventoryWorkspace({ academic, collegeId, access }) {
   }))
   const [notice, setNotice] = useState(null)
   const [employeeDirectory, setEmployeeDirectory] = useState({ collegeId: '', loading: false, error: '', rows: [] })
+  const [fallbackDepartments, setFallbackDepartments] = useState({ collegeId: '', loading: false, error: '', rows: [] })
+  const [lookupRetryTick, setLookupRetryTick] = useState(0)
   const [apiState, setApiState] = useState({ collegeId: '', status: 'loading', error: '', financeStatus: 'idle', financeError: '' })
   const [apiLookups, setApiLookups] = useState({ collegeId: '', categories: [], locations: [], summary: null })
   const cachedItemsRef = useRef([])
@@ -639,7 +735,10 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       if (key === 'requests' && includeRequestLines && !loaded.has('requests:lines')) return true
       return !loaded.has(key)
     })
-    if (!toFetch.length) return undefined
+    if (!toFetch.length) {
+      setApiState(current => current.collegeId === collegeId && current.error ? { ...current, error: '' } : current)
+      return undefined
+    }
 
     let active = true
     setApiState(current => ({
@@ -802,7 +901,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     return () => { active = false }
   }, [collegeId, revision, includeRequestLines, needed])
 
-  const needsDirectory = dialog?.kind === 'assignment' || dialog?.kind === 'asset'
+  const needsDirectory = dialog?.kind === 'assignment' || dialog?.kind === 'asset' || dialog?.kind === 'issue'
   useEffect(() => {
     if (!needsDirectory || !collegeId || collegeId === 'unselected') return undefined
     setEmployeeDirectory({ collegeId, loading: true, error: '', rows: [] })
@@ -820,7 +919,24 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       if (active) setEmployeeDirectory({ collegeId, loading: false, error: error?.message || 'Employee directory could not be loaded.', rows: [] })
     })
     return () => { active = false }
-  }, [collegeId, needsDirectory])
+  }, [collegeId, needsDirectory, lookupRetryTick])
+
+  useEffect(() => {
+    if (!needsDirectory || !collegeId || collegeId === 'unselected' || departmentOptions.length > 0) return undefined
+    setFallbackDepartments({ collegeId, loading: true, error: '', rows: [] })
+    let active = true
+    import('../../services/academicService.js').then(({ academicService }) => academicService.getDepartments(false)).then(rows => {
+      if (!active) return
+      const mapped = (Array.isArray(rows) ? rows : [])
+        .filter(row => isRecordActive(row) && (!row.collegeId || String(row.collegeId) === String(collegeId)))
+        .map(row => ({ id: row.departmentId ?? row.id, name: row.name || row.departmentName || row.title, collegeId: row.collegeId }))
+        .filter(row => row.id && row.name)
+      setFallbackDepartments({ collegeId, loading: false, error: '', rows: mapped })
+    }).catch(error => {
+      if (active) setFallbackDepartments({ collegeId, loading: false, error: error?.message || 'Departments could not be loaded.', rows: [] })
+    })
+    return () => { active = false }
+  }, [collegeId, needsDirectory, departmentOptions.length, lookupRetryTick])
 
   const section = NAV.find(item => item.id === pageKey) || NAV[0]
   const currentApiStatus = !collegeId || collegeId === 'unselected' ? 'unavailable' : apiState.collegeId === collegeId ? apiState.status : 'loading'
@@ -848,12 +964,17 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     }
   }, [data])
 
+  const effectiveDepartments = departmentOptions.length > 0
+    ? departmentOptions
+    : (fallbackDepartments.collegeId === collegeId ? fallbackDepartments.rows : [])
   const formData = {
     ...data,
     apiConnected: currentApiStatus === 'connected',
     categories: apiLookups.collegeId === collegeId ? apiLookups.categories : [],
     locations: apiLookups.collegeId === collegeId ? apiLookups.locations : [],
-    departments: departmentOptions,
+    departments: effectiveDepartments,
+    departmentsLoading: !effectiveDepartments.length && fallbackDepartments.loading,
+    departmentsError: !effectiveDepartments.length ? fallbackDepartments.error : '',
     employees: employeeDirectory.collegeId === collegeId ? employeeDirectory.rows : [],
     directoryLoading: employeeDirectory.loading || (Boolean(collegeId && collegeId !== 'unselected') && employeeDirectory.collegeId !== collegeId),
     directoryError: employeeDirectory.error || (collegeId === 'unselected' ? 'Select a college to load its employee directory.' : ''),
@@ -913,6 +1034,20 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       } catch (err) {
         setDetail({ title: `${row.id} · ${row.name}`, error: err.message || 'Could not load item details.' })
       }
+      return
+    }
+    if (type === 'vendor') {
+      setDetail({
+        title: `${row.id} · ${row.name}`,
+        fields: [
+          ['Vendor code', row.id || '—'],
+          ['Contact person', row.contact || '—'],
+          ['Phone', row.phone || '—'],
+          ['Email', row.email || '—'],
+          ['GSTIN', row.gstin || '—'],
+          ['Status', row.active ? 'Active' : 'Inactive'],
+        ],
+      })
       return
     }
     if (type === 'asset') {
@@ -1271,16 +1406,22 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       const source = locations.find(row => String(row.id) === normalized.sourceId)
       if (!targetLocation || (kind === 'issue' && (!source || source.id === targetLocation.id))) return 'Choose valid, distinct locations.'
       const isIssue = kind === 'issue'
+      const recipient = isIssue && normalized.person
+        ? (formData.employees || []).find(emp => String(emp.employeeProfileId) === String(normalized.person))
+        : null
+      const recipientLabel = recipient ? `${recipient.fullName}${recipient.designation ? ` · ${recipient.designation}` : ''}` : ''
+      const noteText = String(normalized.remarks || '').trim()
+      const combinedRemarks = [recipientLabel, noteText].filter(Boolean).join(' — ')
       try {
         await inventoryApi.createMovement({
           requestId: normalized.requestId, itemId: Number(item.apiId),
           movementType: isIssue ? 'TRANSFER' : 'RECEIVE', quantity: qty,
           fromLocationId: isIssue ? Number(source.id) : null, toLocationId: Number(targetLocation.id),
-          referenceNumber: normalized.reference, remarks: '',
+          referenceNumber: normalized.reference, remarks: combinedRemarks,
         })
         refreshInventoryCore()
         setDialog(null)
-        showNotice(`${qty} ${item.unit} of ${item.name} ${isIssue ? 'issued' : 'received'}.`)
+        showNotice(`${qty} ${item.unit} of ${item.name} ${isIssue ? `issued to ${targetLocation.name}${recipientLabel ? ` (${recipient.fullName})` : ''}` : 'received'}.`)
         return
       } catch (error) {
         return `Could not record the stock movement: ${error?.message || 'Inventory API request failed.'}`
@@ -1309,11 +1450,13 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       kind,
       initial: {
         id: `${prefix}-${next}`,
+        unit: kind === 'catalog' ? 'piece' : kind === 'item' ? 'piece' : undefined,
+        quantity: kind === 'asset' ? '1' : undefined,
         stock: '0',
         minimum: '0',
         locationId: (apiLookups.collegeId === collegeId ? apiLookups.locations.find(row => /central store/i.test(row.name))?.id : '') || '',
         condition: 'Good',
-        department: kind === 'assignment' ? (departmentOptions[0]?.name || '') : undefined,
+        department: '',
       },
     })
   }
@@ -1430,7 +1573,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
   const actionsLabel = {
     items: row => row.active ? 'Deactivate' : 'Reactivate',
     vendors: row => row.active ? 'Deactivate' : 'Reactivate',
-    requests: row => canEdit && row.status === 'Pending approval' ? 'Approve' : canCreate && row.status === 'Approved' && !String(row.purpose || '').startsWith('LAB STOCK REQUEST:') ? 'Create purchase order' : '',
+    requests: row => canEdit && row.status === 'Pending approval' ? 'Approve' : canCreate && row.status === 'Approved' && !String(row.purpose || '').startsWith('LAB STOCK REQUEST:') ? 'Create PO' : '',
     orders: row => row.status === 'Received' ? '' : 'Receive goods',
     assignments: row => row.status === 'Assigned' ? 'Record return' : '',
     returnRequests: row => row.status === 'Pending' ? 'Approve' : row.status === 'Approved' ? 'Record return' : '',
@@ -1438,34 +1581,58 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     paymentRequests: row => ['Payment requested', 'Pending owner verification'].includes(row.status) ? 'Verify payment' : '',
   }
 
-  const rowMenuFor = {
+  const rowActionsFor = {
+    requests: row => {
+      const actions = []
+      if (row.status === 'Pending approval' && canEdit) {
+        actions.push({ key: 'approve', label: 'Approve', tone: 'primary', onClick: handleRequest })
+        actions.push({ key: 'reject', label: 'Reject', tone: 'danger', onClick: original => setDialog({ kind: 'reject', original, initial: { notes: '' } }) })
+      } else if (row.status === 'Approved') {
+        if (String(row.purpose || '').startsWith('LAB STOCK REQUEST:')) {
+          actions.push({ key: 'issue', label: 'Issue stock', to: '/inventory/register?type=stock' })
+        } else if (canCreate) {
+          actions.push({ key: 'po', label: 'Create PO', tone: 'primary', onClick: handleRequest })
+        }
+      } else if (row.status === 'Ordered') {
+        const linkedPo = data.orders.find(order => (row.apiId && Number(order.purchaseRequestId) === Number(row.apiId)) || (order.request && order.request === row.id))
+        actions.push({ key: 'view-po', label: 'View PO', to: '/inventory/purchases?view=orders' + (linkedPo ? '&search=' + encodeURIComponent(linkedPo.id) : '') })
+      }
+      return actions
+    },
+    orders: row => {
+      if (row.status !== 'Received' && canCreate) return [{ key: 'receive', label: 'Receive goods', tone: 'primary', onClick: receiveOrder }]
+      if (row.request) return [{ key: 'view-pr', label: 'View PR', to: '/inventory/purchases?search=' + encodeURIComponent(row.request) }]
+      return []
+    },
     maintenance: row => {
       if (!canEdit || ['Resolved', 'Cancelled'].includes(row.status)) return []
       const items = []
-      if (row.status === 'Open') items.push({ value: 'start', label: 'Start progress', onSelect: r => setDialog({ kind: 'maintenanceStart', original: r, initial: { provider: r.assignedTo || '' } }) })
-      items.push({ value: 'resolve', label: 'Resolve', onSelect: r => setDialog({ kind: 'maintenanceResult', original: r, initial: { condition: 'Good', provider: r.assignedTo || '', cost: String(r.cost || 0), resolution: '' } }) })
-      items.push({ value: 'cancel', label: 'Cancel', onSelect: r => setDialog({ kind: 'maintenanceCancel', original: r, initial: { resolution: '' } }) })
+      if (row.status === 'Open') items.push({ key: 'start', label: 'Start', onClick: r => setDialog({ kind: 'maintenanceStart', original: r, initial: { provider: r.assignedTo || '' } }) })
+      items.push({ key: 'resolve', label: 'Resolve', tone: 'primary', onClick: r => setDialog({ kind: 'maintenanceResult', original: r, initial: { condition: 'Good', provider: r.assignedTo || '', cost: String(r.cost || 0), resolution: '' } }) })
+      items.push({ key: 'cancel', label: 'Cancel', tone: 'danger', onClick: r => setDialog({ kind: 'maintenanceCancel', original: r, initial: { resolution: '' } }) })
       return items
     },
     returnRequests: row => {
-      if (!canEdit || row.status !== 'Pending') return []
-      return [
-        { value: 'approve', label: 'Approve return', onSelect: r => changeStatus(`return-requests/${r.apiId}/approve`, undefined, `${r.id} approved.`) },
-        { value: 'reject', label: 'Reject return', onSelect: r => changeStatus(`return-requests/${r.apiId}/reject`, undefined, `${r.id} rejected.`) },
+      if (!canEdit) return []
+      if (row.status === 'Pending') return [
+        { key: 'approve', label: 'Approve', tone: 'primary', onClick: r => changeStatus(`return-requests/${r.apiId}/approve`, undefined, `${r.id} approved. Record physical handover when received.`) },
+        { key: 'reject', label: 'Reject', tone: 'danger', onClick: r => changeStatus(`return-requests/${r.apiId}/reject`, undefined, `${r.id} rejected.`) },
       ]
+      if (row.status === 'Approved') return [{ key: 'return', label: 'Record return', tone: 'primary', onClick: openReturnFromRequest }]
+      return []
     },
     invoices: row => {
       if (!canEdit || row.status !== 'Pending owner verification') return []
       return [
-        { value: 'verify', label: 'Verify invoice', onSelect: verifyInvoice },
-        { value: 'reject', label: 'Reject invoice', onSelect: r => setDialog({ kind: 'rejectInvoice', original: r, initial: { notes: '' } }) },
+        { key: 'verify', label: 'Verify', tone: 'primary', onClick: verifyInvoice },
+        { key: 'reject', label: 'Reject', tone: 'danger', onClick: r => setDialog({ kind: 'rejectInvoice', original: r, initial: { notes: '' } }) },
       ]
     },
     paymentRequests: row => {
       if (!canEdit || !['Payment requested', 'Pending owner verification'].includes(row.status)) return []
       return [
-        { value: 'verify', label: 'Verify payment', onSelect: verifyPayment },
-        { value: 'reject', label: 'Reject payment', onSelect: r => setDialog({ kind: 'rejectPayment', original: r, initial: { notes: '' } }) },
+        { key: 'verify', label: 'Verify', tone: 'primary', onClick: verifyPayment },
+        { key: 'reject', label: 'Reject', tone: 'danger', onClick: r => setDialog({ kind: 'rejectPayment', original: r, initial: { notes: '' } }) },
       ]
     },
   }
@@ -1505,12 +1672,12 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       page={controls.page || 1} setPage={value => updateControls(stateKey, { page: value })}
       onView={onView}
       onEdit={canEdit ? onEdit : undefined}
-      onRowMenu={rowMenuFor[key]}
+      onRowActions={rowActionsFor[key]}
       onAction={(key === 'orders' ? canCreate : key === 'requests' ? canEdit || canCreate : canEdit) ? actionFor[key] : undefined}
       actionLabel={actionsLabel[key]} />
   }
 
-  const addButton = (kind, label) => canCreate && <button type="button" className="inv-button inv-button--primary" disabled={currentApiStatus === 'unavailable' || currentApiStatus === 'loading'} onClick={() => createRecord(kind)}><Plus size={15} aria-hidden="true" />{label}</button>
+  const addButton = (kind, label, primary = true) => canCreate && <button type="button" className={`inv-button${primary ? ' inv-button--primary' : ''}`} disabled={currentApiStatus === 'unavailable' || currentApiStatus === 'loading'} onClick={() => createRecord(kind)}><Plus size={15} aria-hidden="true" />{label}</button>
   const panelLink = (to, label) => <Link className="inv-panel-link" to={to}>{label}<ChevronRight size={14} aria-hidden="true" /></Link>
   const showStock = inventoryView !== 'assets'
   const showAssets = inventoryView === 'all' || inventoryView === 'assets'
@@ -1536,7 +1703,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
             ['1', 'Requests & Returns', 'Lab, dept & staff', totals.pendingApprovals, '/inventory/purchases'],
             ['2', 'Admin Approval', 'Approve or reject', totals.pendingRequests, '/inventory/purchases'],
             ['3', 'Purchase Orders', 'Issued to vendors', data.orders.filter(o => o.status !== 'Received').length, '/inventory/purchases?view=orders'],
-            ['4', 'Goods Receipt', 'Updates live stock', data.receipts.length, '/inventory/register?type=stock'],
+            ['4', 'Goods Receipt', isDemoRows(data.receipts) ? 'Demo receipts' : 'Updates live stock', data.receipts.length, '/inventory/register?type=stock'],
             ['5', 'Accounts & Payables', financeStatus === 'connected' ? 'Live finance feed' : 'Invoices & claims', financeStatus === 'connected' ? totals.expenseCount + totals.staffClaimCount : 0, '/inventory/accounts'],
           ].map(([num, label, desc, count, to]) => <Link key={num} className="inv-flow-step" to={to}>
             <div className="inv-flow-step__head"><span className="inv-flow-step__num">{num}</span><span className="inv-flow-step__count">{count}</span></div>
@@ -1591,8 +1758,23 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         <button type="button" className="inv-button" disabled={isLoading || currentApiStatus === 'unavailable'} onClick={() => createRecord('location')}><Plus size={14} /> Location</button>
       </div>
       const allToolbar = canCreate && <div className="inv-register-actions">
-        {addButton('item', 'Add stock')}{addButton('asset', 'Add asset')}
+        {addButton('item', 'Add stock')}{addButton('asset', 'Add asset', false)}
       </div>
+      const assetTypesWithCounts = data.catalog.filter(row => row.recordKind === 'asset' && (showInactive || row.active)).map(type => {
+        const units = data.assets.filter(a => Number(a.itemId) === Number(type.apiId) || (!a.itemId && a.name === type.name))
+        const assigned = units.filter(a => a.status === 'Assigned').length
+        const inStore = units.filter(a => a.status === 'In store').length
+        const parts = []
+        if (assigned) parts.push(`${assigned} assigned`)
+        if (inStore) parts.push(`${inStore} in store`)
+        const other = units.length - assigned - inStore
+        if (other > 0) parts.push(`${other} maint.`)
+        return { ...type, unitCount: units.length, unitBreakdown: parts.join(' · ') }
+      })
+      const registerPlaceholder = inventoryView === 'stock' ? 'Search stock items, codes…'
+        : inventoryView === 'low-stock' ? 'Search low stock items…'
+          : inventoryView === 'assets' ? (assetView === 'types' ? 'Search asset types…' : assetView === 'assignments' ? 'Search assignments…' : assetView === 'returns' ? 'Search return requests…' : 'Search assets, serials…')
+            : 'Search items, codes, assets…'
       return <div className="inv-panel inv-register">
         <div className="inv-register-toolbar">
           <nav className="inv-segmented" aria-label="Inventory register views">
@@ -1600,9 +1782,9 @@ function InventoryWorkspace({ academic, collegeId, access }) {
               <Link key={value} to={'/inventory/register' + (value === 'all' ? '' : '?type=' + value)} aria-current={inventoryView === value ? 'page' : undefined}>{label}</Link>)}
           </nav>
           <div className="inv-table-tools">
-            <SearchField label="Search inventory" placeholder="Search items, codes, assets…" value={registerQuery} onChange={value => updateRegister({ query: value })} />
-            {showActivityFilter && <select id={activityFilterId} name={activityFilterId} className="inv-filter" aria-label="Record activity" value={showInactive ? 'all' : 'active'} onChange={event => updateRegister({ showInactive: event.target.value === 'all' })}>
-              <option value="active">Active only</option><option value="all">Include archived / inactive</option>
+            <SearchField label="Search inventory" placeholder={registerPlaceholder} value={registerQuery} onChange={value => updateRegister({ query: value })} />
+            {showActivityFilter && <select id={activityFilterId} name={activityFilterId} className="inv-filter" aria-label="Record visibility" value={showInactive ? 'all' : 'active'} onChange={event => updateRegister({ showInactive: event.target.value === 'all' })}>
+              <option value="active">Hide archived / inactive</option><option value="all">Include archived / inactive</option>
             </select>}
           </div>
         </div>
@@ -1640,7 +1822,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
           emptyTitle: 'No fixed assets yet',
         })}
         {inventoryView === 'assets' && assetView === 'types' && recordTable('catalog', {
-          title: 'Asset types and models', badge: sourcePillFor(data.catalog), rows: data.catalog.filter(row => row.recordKind === 'asset' && (showInactive || row.active)),
+          title: 'Asset types and models', badge: sourcePillFor(data.catalog), rows: assetTypesWithCounts,
           sharedSearch: true, onEdit: row => editRecord('catalog', row), emptyTitle: 'No asset types registered yet',
         })}
         {inventoryView === 'assets' && assetView === 'physical' && recordTable('assets', {
@@ -1664,13 +1846,15 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     }
 
     if (pageKey === 'procurement') {
+      const roleBanner = (text, isDemo) => <div className={`inv-banner inv-banner--${isDemo ? 'warning' : 'info'} inv-banner--inset`}>
+        <span className="inv-banner__content"><Info size={15} aria-hidden="true" /><span>{text}{isDemo ? ' (No live records yet — showing sample preview data.)' : ''}</span></span>
+      </div>
       if (procurementTab === 'requests') return recordTable('requests', {
         title: 'Department purchase requests',
         badge: sourcePillFor(data.requests),
         searchPlaceholder: 'Search PRs…',
-        banner: isDemoRows(data.requests) ? previewBanner('No live purchase requests exist yet — showing sample preview records.') : null,
+        banner: roleBanner('Departments & Lab Assistants send purchase requests → Admin approves or rejects them, then creates a Purchase Order for a vendor.', isDemoRows(data.requests)),
         onView: row => openDetail('request', row),
-        onReject: canEdit ? original => setDialog({ kind: 'reject', original, initial: { notes: '' } }) : undefined,
         emptyTitle: 'No purchase requests yet',
         emptyDetail: 'Departments and Lab Assistants submit purchase requests for Admin approval.',
         filterOptions: ['Pending approval', 'Approved', 'Ordered', 'Rejected'],
@@ -1679,17 +1863,17 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         title: 'Purchase orders',
         badge: sourcePillFor(data.orders),
         searchPlaceholder: 'Search POs…',
-        banner: isDemoRows(data.orders) ? previewBanner('No live purchase orders exist yet — showing sample preview records.') : null,
+        banner: roleBanner('Issued by Admin from approved purchase requests to registered vendors → click Receive goods (GRN) on delivery to update live stock.', isDemoRows(data.orders)),
         onView: row => openDetail('order', row),
         emptyTitle: 'No purchase orders yet',
-        emptyDetail: 'Approve a purchase request first, then create its purchase order from that row.',
+        emptyDetail: 'Approve a purchase request first, then click Create PO from that row.',
         filterOptions: ['Ordered', 'Partially received', 'Received'],
       })
       if (procurementTab === 'maintenance') return recordTable('maintenance', {
         title: 'Maintenance work orders',
         badge: sourcePillFor(data.maintenance),
         searchPlaceholder: 'Search maintenance…',
-        banner: isDemoRows(data.maintenance) ? previewBanner('No live maintenance requests exist yet — showing sample preview records.') : null,
+        banner: roleBanner('Lab Assistants & staff report faulty equipment → Admin starts progress, assigns a provider, and resolves or cancels the work order.', isDemoRows(data.maintenance)),
         onView: row => openDetail('maintenance', row),
         emptyTitle: 'No maintenance work orders yet',
         emptyDetail: 'Lab Assistants and employees report equipment issues here for Admin action.',
@@ -1699,9 +1883,12 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         title: 'Vendor directory',
         badge: sourcePillFor(data.vendors),
         searchPlaceholder: 'Search vendors…',
+        banner: roleBanner('Approved suppliers managed by Admin and selected when creating Purchase Orders.', isDemoRows(data.vendors)),
         filterField: 'active',
         filterLabel: 'All statuses',
         filterOptions: ['Active', 'Inactive'],
+        toolbarActions: addButton('vendor', 'Add vendor'),
+        onView: row => openDetail('vendor', row),
         onEdit: row => editRecord('vendor', row),
         emptyTitle: 'No vendors yet',
         emptyDetail: 'Add approved suppliers to issue purchase orders.',
@@ -1717,7 +1904,6 @@ function InventoryWorkspace({ academic, collegeId, access }) {
         onView: row => openDetail('expense', row),
         emptyTitle: financeStatus === 'forbidden' ? 'Fees view permission required' : 'No expense requests submitted yet',
         emptyDetail: financeStatus === 'forbidden' ? 'Ask your administrator for Fees view permission to see Accounts requests.' : 'Expense requests created by the Accountant appear here automatically.',
-        filterOptions: ['Requested'],
       })
       if (activeView === 'staff-claims') return recordTable('staffFinanceRequests', {
         title: 'Staff claims and advances',
@@ -1789,7 +1975,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       ['Stock movements', labeledMovements, sourceLabel(labeledMovements)],
       ['Accounts expense requests', data.expenseRequests, financeStatus === 'connected' ? 'Live API' : 'Fees access'],
       ['Staff claims & advances', data.staffFinanceRequests, financeStatus === 'connected' ? 'Live API' : 'Fees access'],
-      ['Supplier invoices (preview)', data.invoices.map(row => ({ ...row, balance: Math.max(0, Number(row.total) - Number(row.paid)) })), 'Local preview'],
+      ['Supplier invoices', data.invoices.map(row => ({ ...row, balance: Math.max(0, Number(row.total) - Number(row.paid)) })), 'Local preview'],
     ]
     return <section className="inv-panel inv-exports">
       <header className="inv-panel__heading">{worklistTabs}<h2 className="inv-visually-hidden">CSV exports</h2></header>
@@ -1818,18 +2004,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
     </button>
   )
 
-  const primaryActions = {
-    overview: refreshButton,
-    inventory: refreshButton,
-    procurement: {
-      requests: refreshButton,
-      orders: refreshButton,
-      maintenance: refreshButton,
-      vendors: <>{refreshButton}{addButton('vendor', 'Add vendor')}</>,
-    }[procurementTab],
-    accounts: refreshButton,
-    reports: refreshButton,
-  }[pageKey]
+  const primaryActions = refreshButton
 
   const navBadge = id => {
     if (id === 'procurement' && totals.pendingRequests + totals.openMaintenance > 0) return totals.pendingRequests + totals.openMaintenance
@@ -1870,7 +2045,7 @@ function InventoryWorkspace({ academic, collegeId, access }) {
       <button type="button" className="inv-icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={15} /></button>
     </div>}
 
-    {dialog && <EditDialog key={`${dialog.kind}:${dialog.original?.apiId ?? dialog.original?.id ?? 'new'}`} kind={dialog.kind} initial={dialog.initial || dialog.original} original={dialog.original} data={formData} onClose={() => setDialog(null)} onSave={saveRecord} />}
+    {dialog && <EditDialog key={`${dialog.kind}:${dialog.original?.apiId ?? dialog.original?.id ?? 'new'}`} kind={dialog.kind} initial={dialog.initial || dialog.original} original={dialog.original} data={formData} onClose={() => setDialog(null)} onSave={saveRecord} onRetryLookups={() => { setLookupRetryTick(n => n + 1); refreshInventoryCore() }} />}
     {detail && <DetailDialog detail={detail} onClose={() => setDetail(null)} />}
   </div></DashboardLayout>
 }

@@ -15,6 +15,7 @@
   --inv-radius: 12px;
   --inv-gap: 12px;
   --campus-accent: var(--brand-solid, #245bb5);
+  color-scheme: light;
   display: grid;
   gap: var(--inv-gap);
   min-width: 0;
@@ -418,6 +419,12 @@
   min-width: 0;
   width: 100%;
   padding-right: 16px;
+  justify-items: start;
+  text-align: left;
+}
+
+.inv-metric > div > * {
+  text-align: left;
 }
 
 .inv-metric > div > span {
@@ -532,7 +539,15 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 14px;
+}
+
+.inv-panel__tools-row h2 {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 720;
+  color: var(--inv-ink);
 }
 
 .inv-panel__tools-row .inv-table-tools {
@@ -693,19 +708,35 @@
   border-color: var(--brand-solid-hover, var(--inv-button-bg));
 }
 
+.inventory-page .inv-link-button--primary {
+  color: var(--inv-button-ink);
+  background: var(--inv-button-bg);
+  border-color: var(--inv-button-bg);
+}
+
+.inventory-page .inv-link-button--primary:hover:not(:disabled) {
+  background: var(--brand-solid-hover, var(--inv-button-bg));
+  border-color: var(--brand-solid-hover, var(--inv-button-bg));
+}
+
+.inventory-page .inv-dialog .shared-view-dialog__close-btn:focus {
+  outline: none;
+  box-shadow: none;
+}
+
 .inventory-page .inv-dialog .shared-view-dialog__close-btn:focus-visible {
   outline: 2px solid var(--inv-brand);
   outline-offset: 2px;
   box-shadow: none;
 }
 
-.inventory-page :is(.inv-button:not(.inv-button--primary), .inv-icon-button, .inv-link-button) {
+.inventory-page :is(.inv-button:not(.inv-button--primary), .inv-icon-button, .inv-link-button:not(.inv-link-button--primary)) {
   color: var(--inv-brand);
   background: var(--inv-control-bg);
   border-color: var(--inv-control-border);
 }
 
-.inventory-page :is(.inv-button:not(.inv-button--primary), .inv-icon-button, .inv-link-button):hover:not(:disabled) {
+.inventory-page :is(.inv-button:not(.inv-button--primary), .inv-icon-button, .inv-link-button:not(.inv-link-button--primary)):hover:not(:disabled) {
   background: var(--inv-control-hover);
   border-color: var(--inv-brand);
 }
@@ -884,10 +915,10 @@
 
 .inventory-page .inv-table th,
 .inventory-page .inv-table td {
-  padding: 8px 9px;
+  padding: 8px 10px;
   border-top: 1px solid var(--inv-border);
   vertical-align: middle;
-  text-align: left;
+  text-align: left !important;
 }
 
 .inventory-page .inv-table thead th {
@@ -922,7 +953,7 @@
 }
 
 .inventory-page .inv-table .inv-cell-money {
-  text-align: right;
+  text-align: right !important;
   font-variant-numeric: tabular-nums;
 }
 
@@ -931,7 +962,7 @@
   position: sticky;
   right: 0;
   z-index: 2;
-  text-align: right;
+  text-align: right !important;
   background: var(--inv-surface);
   border-left: 1px solid var(--inv-border);
   box-shadow: -6px 0 10px -6px rgba(15, 23, 42, 0.12);
@@ -951,6 +982,7 @@
   font-weight: 650;
   color: var(--inv-ink);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .inv-row-actions {
@@ -959,6 +991,12 @@
   justify-content: flex-end;
   flex-wrap: nowrap;
   gap: 5px;
+}
+
+.inventory-page .inv-link-button--sm {
+  min-height: 27px;
+  padding: 0 8px;
+  font-size: 11.5px;
 }
 
 .inv-sort {
@@ -1295,9 +1333,9 @@ th[aria-sort] .inv-sort {
 
 .inv-dialog :is(input, select, textarea) {
   min-width: 0;
-  min-height: 36px;
+  min-height: 34px;
   width: 100%;
-  padding: 6px 9px;
+  padding: 5px 9px;
   border: 1px solid var(--inv-border);
   border-radius: 7px;
   color: var(--inv-ink);
@@ -1306,10 +1344,110 @@ th[aria-sort] .inv-sort {
   font-weight: 450;
 }
 
-.inv-dialog :is(input, select, textarea):focus {
+.inv-dialog input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.inv-dialog input[type="number"]::-webkit-outer-spin-button,
+.inv-dialog input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.inventory-page .inv-dialog {
+  color-scheme: light;
+}
+
+.inventory-page .inv-dialog :is(input, select, textarea):focus {
   border-color: var(--inv-brand);
-  outline: 2px solid color-mix(in srgb, var(--inv-brand) 28%, transparent);
-  outline-offset: 0;
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--inv-brand) 22%, transparent);
+}
+
+/* Theme-matched custom Unit combobox (replaces OS dark datalist popup) */
+.inv-combo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.inv-combo input {
+  padding-right: 30px;
+}
+
+.inv-combo__toggle {
+  position: absolute;
+  right: 4px;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--inv-muted);
+  cursor: pointer;
+}
+
+.inv-combo__toggle:hover:not(:disabled) {
+  color: var(--inv-brand);
+  background: var(--inv-control-bg);
+}
+
+.inv-combo__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 210px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+  border: 1px solid var(--inv-border);
+  border-radius: 8px;
+  background: var(--inv-surface);
+  box-shadow: var(--inv-shadow-md);
+  color-scheme: light;
+}
+
+.inv-combo__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--inv-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inv-combo__option:hover,
+.inv-combo__option.is-active {
+  background: var(--inv-control-bg);
+  color: var(--inv-brand);
+}
+
+.inv-combo__option[aria-selected="true"] {
+  background: var(--inv-button-bg);
+  color: var(--inv-button-ink);
+  font-weight: 650;
+}
+
+.inv-combo__empty {
+  padding: 7px 9px;
+  color: var(--inv-muted);
+  font-size: 12px;
 }
 
 .inv-dialog textarea {

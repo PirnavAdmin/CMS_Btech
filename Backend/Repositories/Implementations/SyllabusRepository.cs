@@ -11,7 +11,12 @@ public sealed class SyllabusRepository(BTech.MultiTenancy.ITenantConnectionFacto
     private MySqlConnection Connect() => tenantConnections.CreateConnection();
 
     private const string Visibility = """
-        s.college_id = @CollegeId AND (
+        s.college_id = @CollegeId
+        AND (@Head = 0 OR EXISTS (
+          SELECT 1 FROM departments hd WHERE hd.department_id=s.department_id
+            AND hd.college_id=s.college_id AND hd.hod_user_id=@UserId
+            AND hd.status=1 AND hd.deleted_at IS NULL))
+        AND (
           @Portal = 0 OR (s.status = 'Published' AND (
             (@Student = 1 AND EXISTS (
               SELECT 1 FROM students st
@@ -125,6 +130,8 @@ public sealed class SyllabusRepository(BTech.MultiTenancy.ITenantConnectionFacto
 
             var args = new DynamicParameters(input);
             args.Add("CollegeId", access.CollegeId);
+            args.Add("UserId", access.UserId);
+            args.Add("Head", access.Head);
             args.Add("Id", id);
             var validScope = await db.ExecuteScalarAsync<int>("""
                 SELECT EXISTS (
@@ -140,6 +147,11 @@ public sealed class SyllabusRepository(BTech.MultiTenancy.ITenantConnectionFacto
                       SELECT 1 FROM departments dep WHERE dep.department_id = @DepartmentId
                         AND dep.college_id = c.college_id AND dep.deleted_at IS NULL
                         AND dep.department_id = COALESCE(b.department_id, c.department_id)
+                    ))
+                    AND (@Head = 0 OR EXISTS (
+                      SELECT 1 FROM departments hd WHERE hd.department_id=@DepartmentId
+                        AND hd.college_id=@CollegeId AND hd.hod_user_id=@UserId
+                        AND hd.status=1 AND hd.deleted_at IS NULL
                     ))
                     AND (@SubjectId IS NULL OR EXISTS (
                       SELECT 1 FROM vw_sm_subject_mappings m JOIN subjects sub ON sub.subject_id = m.subject_id
@@ -237,8 +249,11 @@ public sealed class SyllabusRepository(BTech.MultiTenancy.ITenantConnectionFacto
         if (id.HasValue)
         {
             current = await db.QuerySingleOrDefaultAsync<string>("""
-                SELECT status FROM syllabi WHERE syllabus_id = @id AND college_id = @CollegeId FOR UPDATE
-                """, new { id, access.CollegeId }, tx) ?? throw Missing("Syllabus not found.");
+                SELECT s.status FROM syllabi s WHERE s.syllabus_id = @id AND s.college_id = @CollegeId
+                  AND (@Head = 0 OR EXISTS (SELECT 1 FROM departments hd WHERE hd.department_id=s.department_id
+                    AND hd.college_id=s.college_id AND hd.hod_user_id=@UserId AND hd.status=1 AND hd.deleted_at IS NULL))
+                FOR UPDATE
+                """, new { id, access.CollegeId, access.UserId, access.Head }, tx) ?? throw Missing("Syllabus not found.");
         }
         var result = await write(db, tx, current);
         await tx.CommitAsync();
@@ -265,9 +280,16 @@ public sealed class SyllabusRepository(BTech.MultiTenancy.ITenantConnectionFacto
     public async Task<IEnumerable<object>> History(SyllabusAccess access, long id, bool versions)
     {
         await using var db = Connect();
-        var args = new { id, access.CollegeId };
+        var args = new { id, access.CollegeId, access.UserId, access.Head };
         if (!await db.ExecuteScalarAsync<bool>("""
-            SELECT EXISTS (SELECT 1 FROM syllabi WHERE syllabus_id = @id AND college_id = @CollegeId)
+            SELECT EXISTS (
+              SELECT 1 FROM syllabi s WHERE s.syllabus_id = @id AND s.college_id = @CollegeId
+                AND (@Head = 0 OR EXISTS (
+                  SELECT 1 FROM departments hd WHERE hd.department_id = s.department_id
+                    AND hd.college_id = s.college_id AND hd.hod_user_id = @UserId
+                    AND hd.status = 1 AND hd.deleted_at IS NULL
+                ))
+            )
             """, args))
             throw Missing("Syllabus not found.");
 

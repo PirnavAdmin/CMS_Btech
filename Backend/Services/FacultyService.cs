@@ -244,12 +244,23 @@ namespace BTech.Services
         }
 
         public async Task<FacultyWorkloadResponseDto?>
-    GetFacultyWorkloadAsync(long facultyId)
+            GetFacultyWorkloadAsync(long facultyId)
         {
             if (facultyId <= 0)
                 throw new ArgumentException("Invalid faculty ID.");
 
-            return await Task.FromResult<FacultyWorkloadResponseDto?>(null);
+            var workload = await _facultyRepository.GetFacultyWorkloadAsync(facultyId);
+            if (workload is not null)
+                return workload;
+
+            // A faculty member without allocations may have no aggregate row.
+            var faculty = await _facultyRepository.GetFacultyDetailsAsync(facultyId);
+            return faculty is null ? null : new FacultyWorkloadResponseDto
+            {
+                FacultyId = faculty.FacultyId,
+                FacultyCode = faculty.FacultyCode,
+                FacultyName = faculty.FacultyName
+            };
         }
     }
 }

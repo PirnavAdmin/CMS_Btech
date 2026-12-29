@@ -115,6 +115,12 @@ const PORTAL_CATALOG_META = {
     category: 'Finance & Campus Services',
     description: 'Search books, track issued items, or manage library circulation.',
   },
+  inventory_management: {
+    id: 'inventory_management',
+    name: 'Inventory Management',
+    category: 'Finance & Campus Services',
+    description: 'View assigned Central Store assets, report repairs/returns, and submit supply requests.',
+  },
   meetings_events: {
     id: 'meetings_events',
     name: 'Meetings & Events',
@@ -169,10 +175,11 @@ export const FACULTY_PORTAL_MODULES = buildPortalList([
 export const LIBRARIAN_PORTAL_MODULES = buildPortalList([
   { id: 'dashboard', category: 'Library Portal — Workspace', name: 'Dashboard' },
   { id: 'my_profile', category: 'Library Portal — Workspace', name: 'My Profile' },
-  { id: 'library', category: 'Library Portal — Operations', name: 'Library Catalog & Circulation', description: 'Covers All Books, Add Book, Issue & Return, fines, inventory records, and library reports.' },
+  { id: 'library', category: 'Library Portal — Operations', name: 'Library Catalog & Circulation', description: 'Covers All Books, Add Book, Issue & Return, fines, book inventory records, and library reports.' },
   { id: 'student_profiles', category: 'Library Portal — Operations', name: 'Student Borrowers Lookup', description: 'Covers Student Library Accounts, All Members, and the student lookup in Issue & Return.' },
   { id: 'faculty_directory', category: 'Library Portal — Operations', name: 'Faculty Borrowers Lookup', description: 'Covers Faculty Library Accounts and faculty results in All Members.' },
   { id: 'notifications', category: 'Library Portal — Operations', name: 'Notifications & Notices' },
+  { id: 'inventory_management', category: 'Library Portal — Store & Assets', name: 'Inventory (My Assets & Supply Requests)', description: 'Covers My Assets & Repairs (acknowledge, return, report repair) and non-book Supply Requests sent to Central Store Admin. Books remain under Library Catalog & Circulation.' },
 ])
 
 const ACCOUNTANT_MODULE_IDS = [
@@ -214,14 +221,32 @@ export const LAB_ASSISTANT_PORTAL_MODULES = [
   ['practical-support', 'Practical Support', 'Prepare practical sessions and update checklists.'],
   ['safety-inspection', 'Safety Inspection', 'Record inspection results and evidence.'],
 ].map(([id, name, description]) => ({ id, name, description, category: 'Lab Assistant Portal', permissionKey: 'lab_operations' }))
-  .concat(buildPortalList([{ id: 'faculty_attendance', category: 'Lab Assistant Portal', name: 'My Attendance',
-    description: 'View personal attendance, check in, and check out.' },
+  .concat(buildPortalList([
+    { id: 'inventory_management', category: 'Lab Assistant Portal — Store & Assets', name: 'Inventory (My Assets, Issued Supplies & Supply Requests)',
+      description: 'Covers Central Store assigned assets (acknowledge, return, report repair), issued lab consumables, and supply requests sent to Admin.' },
+    { id: 'faculty_attendance', category: 'Lab Assistant Portal', name: 'My Attendance',
+      description: 'View personal attendance, check in, and check out.' },
     { id: 'faculty_leaves', category: 'Lab Assistant Portal', name: 'Leave Management',
       description: 'View balances, apply for leave, and cancel pending requests.' },
     { id: 'notifications', category: 'Lab Assistant Portal', name: 'Announcements',
-      description: 'View official notices and circulars in the Staff Portal.' }]))
+      description: 'View official notices and circulars in the Staff Portal.' },
+  ]))
 
 export const modulePermissionKey = (module) => module.permissionKey || module.id
+
+const hodPortalKeys = ['dashboard', 'notifications', 'materials', 'examinations', 'my_profile', 'meetings_events']
+export function newHodPermissions() {
+  const grants = {}
+  for (const key of [...hodPortalKeys, 'colleges', 'academic_years', 'courses', 'branches', 'semesters',
+    'sections', 'subjects', 'syllabus_management', 'timetable', 'faculty_payroll', 'library']) {
+    grants[key] = { view: true, create: false, edit: false, delete: false, export: false }
+  }
+  for (const key of ['departments', 'faculty_directory', 'student_profiles', 'student_attendance',
+    'examinations', 'marks', 'materials', 'electives', 'faculty_attendance', 'faculty_leaves']) {
+    grants[key] = { view: true, create: true, edit: true, delete: false, export: false }
+  }
+  return grants
+}
 
 const normalizeRoleCode = (role) => String(role?.code || role?.roleCode || '').trim().toUpperCase().replace(/[\s-]+/g, '_').replace(/^COLLEGE_[1-9]\d*_/, '')
 
@@ -247,6 +272,11 @@ export const resolvePortalScopeKey = (role) => {
 }
 
 export const getRoleEligibleModules = (role, catalog) => {
+  if (normalizeRoleCode(role) === 'HOD') {
+    const workspace = hodPortalKeys.filter(id => !catalog.some(item => item.id === id))
+      .map(id => ({ ...PORTAL_CATALOG_META[id], category: 'HOD Workspace' }))
+    return [...workspace, ...catalog]
+  }
   const scope = resolvePortalScopeKey(role)
   if (scope === 'student') return STUDENT_PORTAL_MODULES
   if (scope === 'faculty') return FACULTY_PORTAL_MODULES
@@ -355,13 +385,14 @@ export const buildPortalPresetPermissions = (presetName, visibleModules, fullCat
 
   if (presetName === 'lab-assistant') {
     emptyAll.lab_operations = { view: true, create: true, edit: true, delete: false, export: false }
+    emptyAll.inventory_management = { view: true, create: true, edit: true, delete: false, export: true }
     emptyAll.faculty_attendance = { view: true, create: true, edit: true, delete: false, export: false }
     emptyAll.faculty_leaves = { view: true, create: true, edit: true, delete: false, export: false }
     return emptyAll
   }
 
   if (presetName === 'librarian') {
-    const editIds = new Set(['library'])
+    const editIds = new Set(['library', 'inventory_management'])
     scopeModules.forEach((mod) => {
       const canEdit = editIds.has(mod.id)
       emptyAll[mod.id] = { view: true, create: canEdit, edit: canEdit, delete: false, export: true }
