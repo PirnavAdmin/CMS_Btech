@@ -124,6 +124,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   const labAssistantWorkspace = navigation.some(item => item.iconEmoji) && !navigation.some(item => item.key === 'my-profile')
   const placementCoordinatorWorkspace = navigation.some(item => item.key.startsWith('placement-')) ||
     roleLabelOverride.toLowerCase().includes('placement coordinator')
+  const hodWorkspace = roleLabelOverride === 'Head of Department' || navigation.some(item => item.key.startsWith('hod-'))
   const authStorage = getAuthStorage()
   const sidebarDesignation = authStorage?.getItem('btech-user-designation')?.trim() || (placementCoordinatorWorkspace ? 'Placement Coordinator' : getUserRoleDisplayName())
   const [collegeInfo, setCollegeInfo] = useState({ collegeName: '', collegeLogo: '' })
@@ -259,7 +260,7 @@ export default function StaffPortalLayout({ children, currentScreen = 'dashboard
   return (
     <StaffCollegeContext.Provider value={collegeInfo}>
     <StaffFinanceModeContext.Provider value={accountantSection}>
-    <div className={`dashboard-layout portal-shell staff-portal-shell ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${flatNavigation ? 'staff-portal-flat-navigation' : ''} ${hideSidebarProfile ? 'staff-portal-hide-sidebar-profile' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`dashboard-layout portal-shell staff-portal-shell ${hodWorkspace ? 'staff-portal-shell--hod' : ''} ${labAssistantWorkspace ? 'lab-assistant-shell' : ''} ${flatNavigation ? 'staff-portal-flat-navigation' : ''} ${hideSidebarProfile ? 'staff-portal-hide-sidebar-profile' : ''} ${collapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Mobile Backdrop Scrim */}
       <button
         type="button"

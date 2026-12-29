@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, BellRing, BookMarked, BookOpenCheck, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileOutput, GraduationCap, LayoutDashboard, LibraryBig, MessageSquareText, NotebookTabs, Presentation, Send, ShieldCheck, Users, WalletCards } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, BellRing, BookMarked, BookOpenCheck, CalendarCheck, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileOutput, GraduationCap, LayoutDashboard, LibraryBig, MessageSquareText, NotebookTabs, Presentation, Send, ShieldCheck, Users, WalletCards } from 'lucide-react'
 import { announcementsApi, facultyLeaveApi, hodApi, timetableEntryApi } from '../../api/apiEndpoints.js'
 import HodElectives from './HodElectives.jsx'
-import { HodLibraryCatalog, HodMarksEntry, HodMyPayslips, HodSyllabusLibrary, HodTeachingAssignments, HodTeachingMaterials, HodTeachingSubjects } from './HodTeachingModules.jsx'
+import { HodLibraryCatalog, HodMarksEntry, HodMyPayslips, HodMyTimetable, HodSyllabusLibrary, HodTeachingAssignments, HodTeachingMaterials, HodTeachingSubjects } from './HodTeachingModules.jsx'
 import { getUserCollegeId } from '../../auth/auth.js'
 import NavigationIcon from '../../config/NavigationIcon.jsx'
 import hodDashboardImage from '../../assets/hod-dashboard-welcome-v2.png'
@@ -30,7 +30,8 @@ const ELECTIVE_OPTIONS = [
 ]
 export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   const [moduleOption, setModuleOption] = useState('')
-  useEffect(() => setModuleOption(''), [screen])
+  const [loadFailed, setLoadFailed] = useState(false)
+  useEffect(() => { setModuleOption(''); setLoadFailed(false) }, [screen])
   const department = identity.department || 'Department'
   const contentScreen = moduleOption || screen
   const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-attendance', 'hod-exams', 'hod-timetable', 'hod-faculty-timetable', 'hod-faculty-leaves', 'hod-subjects', 'hod-assignments', 'hod-materials', 'hod-syllabus', 'hod-marks', 'hod-library', 'hod-payslips', 'hod-electives', 'hod-communications', ...ELECTIVE_OPTIONS.map(option => option.screen)]
@@ -38,14 +39,17 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   const isModuleHub = screen === 'hod-faculty-hub' || screen === 'hod-electives'
   const hubOptions = screen === 'hod-faculty-hub' ? FACULTY_OPTIONS : ELECTIVE_OPTIONS
   const selectedOption = hubOptions.find(option => option.screen === moduleOption)
-  const screenIconModule = ({ dashboard: 'dashboard', 'hod-faculty-hub': 'faculty_directory', 'hod-electives': 'electives', 'hod-faculty': 'faculty_directory', 'hod-workload': 'faculty_directory', 'hod-elective-proposal': 'electives', 'hod-elective-capacity': 'faculty_directory', 'hod-elective-submit': 'administration', 'hod-elective-principal-review': 'administration', 'hod-elective-publish': 'electives', 'hod-elective-preferences': 'student_profiles', 'hod-elective-allocation': 'electives', 'hod-elective-results': 'results', 'hod-approvals': 'marks', 'hod-students': 'student_profiles', 'hod-dept-attendance': 'student_attendance', 'hod-exam-coordination': 'examinations', 'hod-communications': 'announcements', 'hod-faculty-timetable': 'timetable', 'hod-faculty-leaves': 'faculty_attendance', 'hod-subjects': 'subjects', 'hod-syllabus': 'syllabus_management', 'hod-attendance': 'student_attendance', 'hod-marks': 'marks', 'hod-exams': 'examinations', 'hod-timetable': 'timetable', 'hod-assignments': 'materials', 'hod-library': 'library', 'hod-announcements': 'announcements', 'hod-materials': 'materials', 'hod-payslips': 'faculty_payroll', 'hod-academics': 'workspace_academic', 'hod-admin': 'administration' })[contentScreen]
-  const screenIconName = ({ 'hod-syllabus': 'book-open-check', 'hod-assignments': 'clipboard-check', 'hod-materials': 'book-open-check' })[contentScreen]
+  const screenIconModule = ({ dashboard: 'dashboard', 'hod-faculty-hub': 'faculty_directory', 'hod-electives': 'electives', 'hod-faculty': 'faculty_directory', 'hod-workload': 'faculty_directory', 'hod-elective-proposal': 'electives', 'hod-elective-capacity': 'faculty_directory', 'hod-elective-submit': 'administration', 'hod-elective-principal-review': 'administration', 'hod-elective-publish': 'electives', 'hod-elective-preferences': 'student_profiles', 'hod-elective-allocation': 'electives', 'hod-elective-results': 'results', 'hod-approvals': 'marks', 'hod-students': 'student_profiles', 'hod-dept-attendance': 'student_attendance', 'hod-exam-coordination': 'examinations', 'hod-communications': 'announcements', 'hod-faculty-timetable': 'timetable', 'hod-faculty-leaves': 'faculty_attendance', 'hod-subjects': 'subjects', 'hod-syllabus': 'syllabus_management', 'hod-attendance': 'student_attendance', 'hod-marks': 'marks', 'hod-exams': 'examinations', 'hod-timetable': 'timetable', 'hod-assignments': 'student_admissions', 'hod-library': 'library', 'hod-announcements': 'announcements', 'hod-materials': 'courses', 'hod-payslips': 'faculty_payroll', 'hod-academics': 'workspace_academic', 'hod-admin': 'administration' })[contentScreen]
+  const screenIconName = ({ 'hod-syllabus': 'book-open-check' })[contentScreen]
   const title = ({ dashboard: 'Department overview', 'hod-faculty-hub': 'Faculty', 'hod-electives': 'Electives', 'hod-faculty': 'Faculty coordination', 'hod-workload': 'Faculty workload', 'hod-elective-proposal': 'Elective proposal', 'hod-elective-capacity': 'Elective faculty & capacity', 'hod-elective-submit': 'Submit to Principal', 'hod-elective-principal-review': 'Principal review', 'hod-elective-publish': 'Publish electives', 'hod-elective-preferences': 'Student preferences', 'hod-elective-allocation': 'Elective allocation', 'hod-elective-results': 'Verify & publish results', 'hod-approvals': 'Approvals & reviews', 'hod-students': 'Student advising', 'hod-dept-attendance': 'Department attendance', 'hod-exam-coordination': 'Exam coordination', 'hod-communications': 'My announcements', 'hod-faculty-timetable': 'Faculty timetable', 'hod-faculty-leaves': 'Faculty leave requests', 'hod-subjects': 'My subjects', 'hod-syllabus': 'Syllabus library', 'hod-attendance': 'Student attendance', 'hod-marks': 'Marks entry', 'hod-exams': 'Exams', 'hod-timetable': 'My timetable', 'hod-assignments': 'Assignments', 'hod-library': 'Library', 'hod-announcements': 'Announcements', 'hod-materials': 'Study materials', 'hod-payslips': 'My payslips', 'hod-academics': 'Academic review', 'hod-admin': 'Reports to administration' })[contentScreen] || 'Department overview'
   const ScreenIcon = ({ dashboard: LayoutDashboard, 'hod-faculty-hub': Users, 'hod-electives': NotebookTabs, 'hod-faculty': Users, 'hod-workload': ChartNoAxesCombined, 'hod-elective-proposal': NotebookTabs, 'hod-elective-capacity': Users, 'hod-elective-submit': Send, 'hod-elective-principal-review': ShieldCheck, 'hod-elective-publish': Send, 'hod-elective-preferences': GraduationCap, 'hod-elective-allocation': ChartNoAxesCombined, 'hod-elective-results': ClipboardCheck, 'hod-approvals': ShieldCheck, 'hod-students': GraduationCap, 'hod-dept-attendance': CalendarCheck, 'hod-exam-coordination': Presentation, 'hod-communications': MessageSquareText, 'hod-subjects': NotebookTabs, 'hod-syllabus': BookOpenCheck, 'hod-attendance': CalendarCheck, 'hod-marks': ClipboardList, 'hod-exams': Presentation, 'hod-timetable': CalendarDays, 'hod-assignments': ClipboardCheck, 'hod-library': LibraryBig, 'hod-announcements': BellRing, 'hod-materials': BookMarked, 'hod-payslips': WalletCards, 'hod-academics': BookOpenCheck, 'hod-admin': FileOutput })[contentScreen] || LayoutDashboard
-  return <main className="hod-page">
-    {screen !== 'dashboard' && <header className="hod-heading"><div className="hod-title-wrap"><span className="hod-title-icon">{screenIconModule ? <NavigationIcon moduleId={screenIconModule} icon={screenIconName} /> : <ScreenIcon size={22} />}</span><div><p className="hod-eyebrow">HOD WORKSPACE / {department.toUpperCase()}{screen === 'hod-faculty-hub' && moduleOption ? ' / FACULTY' : ''}</p><h1>{title}</h1><p>{selectedOption?.detail || (screen === 'hod-electives' ? 'Manage the elective workflow from proposal through result publication.' : screen === 'hod-faculty-hub' ? 'Coordinate teaching faculty, workload, reviews and department communication.' : 'Coordinate department teaching, review updates and send reports to administration.')}</p></div></div><div className="hod-heading-actions">{screen === 'hod-faculty-hub' && moduleOption && <button type="button" className="hod-module-back" onClick={() => setModuleOption('')}><ArrowLeft size={15} /> Back to Faculty</button>}{isApiScreen ? <span className="hod-demo-tag"><i /> Live HOD data</span> : <span className="hod-demo-tag"><i /> Live data needed</span>}</div></header>}
+  const liveLabel = loadFailed ? 'Workspace unavailable' : isApiScreen ? 'College records' : 'Live data needed'
+  return <main className={`hod-page${screen === 'dashboard' ? ' hod-page--dashboard' : ''}`}>
+    {screen !== 'dashboard' && <header className="hod-heading"><div className="hod-title-wrap"><span className="hod-title-icon">{screenIconModule ? <NavigationIcon moduleId={screenIconModule} icon={screenIconName} /> : <ScreenIcon size={22} />}</span><div><p className="hod-eyebrow">HOD WORKSPACE / {department.toUpperCase()}{screen === 'hod-faculty-hub' && moduleOption ? ' / FACULTY' : ''}</p><h1>{title}</h1><p>{selectedOption?.detail || (screen === 'hod-electives' ? 'Manage the elective workflow from proposal through result publication.' : screen === 'hod-faculty-hub' ? 'Coordinate teaching faculty, workload, reviews and department communication.' : 'Coordinate department teaching, review updates and send reports to administration.')}</p></div></div><div className="hod-heading-actions">{screen === 'hod-faculty-hub' && moduleOption && <button type="button" className="hod-module-back" onClick={() => setModuleOption('')}><ArrowLeft size={15} /> Back to Faculty</button>}<span className={`hod-live${loadFailed ? ' is-error' : ''}${!isApiScreen ? ' is-muted' : ''}`} role="status">{liveLabel}</span></div></header>}
     {screen === 'hod-subjects'
       ? <HodTeachingSubjects />
+      : screen === 'hod-timetable'
+        ? <HodMyTimetable />
       : screen === 'hod-assignments'
         ? <HodTeachingAssignments />
         : screen === 'hod-materials'
@@ -63,7 +67,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
       : contentScreen === 'hod-communications'
         ? <FacultyCommunications identity={identity} />
       : isApiScreen
-        ? <HodLiveModule screen={contentScreen} identity={identity} department={department} />
+        ? <HodLiveModule screen={contentScreen} identity={identity} department={department} onErrorChange={setLoadFailed} />
       : isModuleHub && !moduleOption
         ? <ModuleHub title={title} options={hubOptions} onOpen={setModuleOption} />
         : <section className="hod-card" role="status"><CardHead title="Live data connection needed" detail={`${title} is not connected to a live data source yet.`} /><p className="hod-help">Demo records are hidden here so they are not mistaken for college data.</p></section>}
@@ -80,7 +84,7 @@ function hodScope(identity) {
   const academicYearId = Number(context.academicYearId || localStorage.getItem('pirnav-selected-academic-year-id'))
   return { departmentId: Number.isInteger(departmentId) && departmentId > 0 ? departmentId : 0, academicYearId: Number.isInteger(academicYearId) && academicYearId > 0 ? academicYearId : null }
 }
-function HodLiveModule({ screen, identity, department }) {
+function HodLiveModule({ screen, identity, department, onErrorChange }) {
   const scope = hodScope(identity)
   const [mappedDepartmentId, setMappedDepartmentId] = useState(0)
   const departmentId = mappedDepartmentId
@@ -90,6 +94,7 @@ function HodLiveModule({ screen, identity, department }) {
   const [notice, setNotice] = useState('')
   const load = useCallback(async () => {
     setState(current => ({ ...current, loading: true, error: '' }))
+    onErrorChange?.(false)
     try {
       // The authenticated HOD mapping in the API is authoritative; browser storage can be empty or stale.
       const mappings = hodRows(await hodApi.myDepartments())
@@ -132,36 +137,97 @@ function HodLiveModule({ screen, identity, department }) {
         data = { faculty: people, requests: hodRows(requests).filter(row => deptFacultyIds.has(Number(row.facultyId))), types: hodRows(types) }
       }
       setState({ loading: false, error: '', data })
-    } catch (error) { setState({ loading: false, error: error?.backendMessage || error?.message || 'Could not load HOD data.', data: null }) }
-  }, [identity.departmentId, scope.academicYearId, screen])
+      onErrorChange?.(false)
+    } catch (error) {
+      setState({ loading: false, error: error?.backendMessage || error?.message || 'Could not load HOD data.', data: null })
+      onErrorChange?.(true)
+    }
+  }, [department, identity.departmentId, onErrorChange, scope.academicYearId, screen])
   useEffect(() => { void load() }, [load])
   const mutate = async (event, action) => { event.preventDefault(); setBusy(true); setNotice(''); try { await action(); setNotice('Saved successfully.'); await load() } catch (error) { setNotice(error?.backendMessage || error?.message || 'Could not save this change.') } finally { setBusy(false) } }
   const data = state.data || {}
-  const dashboardTop = screen === 'dashboard' && <section className="hod-dashboard-topline">
-    <div className="hod-dashboard-intro"><p className="hod-eyebrow">HOD WORKSPACE / ADMINISTRATION</p><h1>Department overview</h1><p>Welcome back, {identity.name || 'HOD'}. Review your department activity and academic work.</p></div>
-    <section className="hod-dashboard-kpi-grid" aria-label="Department summary">
-      {[['Faculty', data.dashboard?.facultyCount ?? data.faculty?.length ?? 0, 'Mapped faculty'], ['Updates to review', data.dashboard?.pendingUpdates ?? 0, 'Faculty responses'], ['Academic actions', data.dashboard?.openRequests ?? 0, 'Open items'], ['Admin follow-ups', data.dashboard?.openReports ?? 0, 'Reports in progress']].map(([label, value, detail]) => <article className="hod-dashboard-kpi" key={label}><strong>{value}</strong><span>{label}</span><small>{detail}</small></article>)}
-    </section>
-  </section>
-  if (state.loading) return <>{dashboardTop}<section className="hod-card"><p className="hod-help">Loading live HOD data…</p></section></>
-  if (state.error) return <>{dashboardTop}<section className="hod-card" role="alert"><CardHead title="HOD data unavailable" detail={state.error} /><button className="hod-secondary" type="button" onClick={() => void load()}>Retry</button></section></>
-  const table = (rows, columns, empty) => <div className="hod-table-scroll"><table className="hod-table"><thead><tr>{columns.map(([label]) => <th key={label}>{label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id ?? row.facultyId ?? row.studentId ?? row.examScheduleId ?? index}>{columns.map(([label, render]) => <td key={label}>{render(row)}</td>)}</tr>)}</tbody></table>{!rows.length && <p className="hod-empty">{empty || 'No records found for this department and academic year.'}</p>}</div>
   const title = ({ dashboard: 'Department overview', 'hod-faculty': 'Faculty coordination', 'hod-workload': 'Faculty workload', 'hod-students': 'Student advising', 'hod-dept-attendance': 'Department attendance', 'hod-attendance': 'Student attendance', 'hod-exam-coordination': 'Exam coordination', 'hod-exams': 'Exams', 'hod-academics': 'Academic review', 'hod-admin': 'Reports to Admin', 'hod-timetable': 'Department timetable', 'hod-faculty-timetable': 'Faculty timetable', 'hod-faculty-leaves': 'Faculty leave requests' })[screen]
-  return <div className="hod-live">
-    {dashboardTop}
-    {screen === 'dashboard' && <>
-      <section className="hod-welcome hod-dashboard-welcome">
-          <div className="hod-welcome-copy">
-            <span className="hod-welcome-label">HEAD OF DEPARTMENT WORKSPACE</span>
-            <div className="hod-welcome-title"><h2>Welcome back, {identity.name || 'HOD'}</h2><span className="hod-welcome-role">{identity.designation || 'Head of Department'}</span></div>
-            <p className="hod-welcome-description">Your department at a glance. Review faculty activity, academic progress and reports from one place.</p>
-            <div className="hod-welcome-meta"><span>{department}</span><span>{data.faculty.length} mapped faculty</span></div>
-            <div className="hod-actions"><Link className="hod-welcome-link" to="/staff-portal/hod-faculty-hub">Open faculty workspace <ArrowRight size={15} /></Link><Link className="hod-welcome-link" to="/staff-portal/hod-admin">View admin reports <ArrowRight size={15} /></Link></div>
-          </div>
-          <img className="hod-welcome-image" src={hodDashboardImage} alt="HOD department analytics and planning" />
+  const dashboardMetrics = [
+    ['Faculty', data.dashboard?.facultyCount ?? data.faculty?.length ?? 0, 'Mapped faculty', '/staff-portal/hod-faculty-hub', Users],
+    ['Updates to review', data.dashboard?.pendingUpdates ?? 0, 'Faculty responses', '/staff-portal/hod-academics', BookOpenCheck],
+    ['Academic actions', data.dashboard?.openRequests ?? 0, 'Open items', '/staff-portal/hod-students', ClipboardCheck],
+    ['Admin follow-ups', data.dashboard?.openReports ?? 0, 'Reports in progress', '/staff-portal/hod-admin', FileOutput],
+  ]
+  const dashboardHeader = screen === 'dashboard' && <header className="hod-faculty-heading">
+    <div className="hod-faculty-heading-copy">
+      <h1>Department overview</h1>
+      <p>Welcome back, {identity.name || 'HOD'}. Review your department activity, pending actions and academic schedule.</p>
+    </div>
+    <div className="hod-faculty-heading-aside">
+      <section className="hod-faculty-metrics" aria-label="Department summary">
+        {dashboardMetrics.map(([label, value, detail, path, Icon]) => <Link className="hod-faculty-metric" to={path} key={label}>
+          <span className="hod-faculty-metric-icon"><Icon size={19} aria-hidden="true" /></span>
+          <span className="hod-faculty-metric-copy">
+            <span className="hod-faculty-metric-label">{label}</span>
+            <strong>{state.loading ? '—' : value}</strong>
+            <small>{detail}</small>
+          </span>
+          <ArrowRight className="hod-faculty-metric-arrow" size={14} aria-hidden="true" />
+        </Link>)}
       </section>
-      <section className="hod-grid hod-dashboard-panels"><section className="hod-card"><CardHead title="Faculty coordination" detail="Mapped department faculty" badge={`${data.faculty.length} faculty`} />{table(data.faculty.slice(0, 6), [['Faculty', row => <><b>{hodField(row, 'facultyName', 'userFullName')}</b><small>{hodField(row, 'facultyCode')}</small></>], ['Designation', row => hodField(row, 'designation')], ['Email', row => hodField(row, 'officialEmail', 'userEmail')]])}</section><section className="hod-card"><CardHead title="Admin reports" detail="Live reports sent by this department" badge={`${data.reports.length} reports`} />{table(data.reports.slice(0, 6), [['Report', row => hodField(row, 'title')], ['Status', row => <Status value={String(hodField(row, 'status'))} />], ['Date', row => hodDate(row.date)]])}</section></section>
-    </>}
+    </div>
+  </header>
+  if (state.loading) return <>{dashboardHeader}<div className="hod-faculty-dashboard" aria-label="Loading HOD dashboard" aria-busy="true"><div className="hod-welcome-skeleton"><span /><span /><span /></div>{screen !== 'dashboard' && <div className="hod-skeleton-grid">{[0, 1, 2, 3].map(i => <div className="hod-card-skeleton" key={i}><span className="hod-skeleton-line short" /><span className="hod-skeleton-line number" /><span className="hod-skeleton-line subtitle" /><i className="hod-skeleton-shimmer" /></div>)}</div>}<div className="hod-content-skeleton"><span /><span /><span /></div></div></>
+  if (state.error) return <>{dashboardHeader}<section className="hod-card hod-loading has-error" role="alert" aria-labelledby="hod-load-title"><span className="hod-load-icon"><AlertCircle size={24} aria-hidden="true" /></span><div className="hod-load-copy"><p className="hod-eyebrow">{screen === 'dashboard' ? 'DASHBOARD UNAVAILABLE' : 'DATA UNAVAILABLE'}</p><h2 id="hod-load-title">{screen === 'dashboard' ? 'Your department workspace is unavailable' : `We couldn’t load ${title.toLowerCase()}`}</h2><p>{state.error}</p><button className="hod-retry-button" type="button" onClick={() => void load()}>Try again</button></div><aside className="hod-load-help"><strong>What to check</strong><span>Confirm your HOD account is mapped to an active department, an academic year is selected, and the college service is reachable.</span></aside></section></>
+  const table = (rows, columns, empty) => <div className="hod-table-scroll"><table className="hod-table"><thead><tr>{columns.map(([label]) => <th key={label}>{label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id ?? row.facultyId ?? row.studentId ?? row.examScheduleId ?? index}>{columns.map(([label, render]) => <td key={label}>{render(row)}</td>)}</tr>)}</tbody></table>{!rows.length && <p className="hod-empty">{empty || 'No records found for this department and academic year.'}</p>}</div>
+  const quickActions = [
+    ['/staff-portal/hod-faculty-hub', 'Faculty workspace', 'Coordinate faculty & workload', Users],
+    ['/staff-portal/hod-dept-attendance', 'Attendance', 'Review department attendance', CalendarCheck],
+    ['/staff-portal/hod-electives', 'Electives', 'Manage proposal & allocation', NotebookTabs],
+    ['/staff-portal/hod-admin', 'Admin reports', 'Submit updates to administration', Send],
+  ]
+  return <div className="hod-live">
+    {dashboardHeader}
+    {screen === 'dashboard' && <div className="hod-faculty-dashboard">
+      <section className="hod-welcome hod-faculty-welcome">
+        <div className="hod-welcome-copy">
+          <p className="hod-faculty-eyebrow">HEAD OF DEPARTMENT WORKSPACE</p>
+          <div className="hod-welcome-title">
+            <h1>Welcome back, {identity.name || 'HOD'}</h1>
+            <span className="hod-welcome-role">{identity.designation || 'Head of Department'}</span>
+          </div>
+          <p className="hod-welcome-description">Your department at a glance. Review faculty activity, academic progress and reports from one place.</p>
+          <div className="hod-welcome-meta"><span>{department}</span><span>{data.faculty.length} mapped faculty</span></div>
+          <nav className="hod-faculty-quick-links" aria-label="HOD quick actions">
+            <Link className="hod-faculty-btn-primary" to="/staff-portal/hod-faculty-hub"><Users size={15} aria-hidden="true" /> Open faculty workspace</Link>
+            <Link className="hod-faculty-btn-secondary" to="/staff-portal/hod-admin"><FileOutput size={15} aria-hidden="true" /> Admin reports</Link>
+            <Link className="hod-faculty-btn-text" to="/staff-portal/hod-timetable">View timetable <ArrowRight size={15} aria-hidden="true" /></Link>
+          </nav>
+        </div>
+        <div className="hod-welcome-art" aria-hidden="true">
+          <img className="hod-welcome-photo" src={hodDashboardImage} alt="" />
+        </div>
+      </section>
+      <section className="hod-faculty-panel">
+        <header className="hod-faculty-panel-head">
+          <div><p className="hod-faculty-eyebrow">DEPARTMENT</p><h2>Faculty coordination</h2></div>
+          <Link to="/staff-portal/hod-faculty-hub">All faculty <ArrowRight size={14} aria-hidden="true" /></Link>
+        </header>
+        {table(data.faculty.slice(0, 6), [['Faculty', row => <><b>{hodField(row, 'facultyName', 'userFullName')}</b><small>{hodField(row, 'facultyCode')}</small></>], ['Designation', row => hodField(row, 'designation')], ['Email', row => hodField(row, 'officialEmail', 'userEmail')]])}
+      </section>
+      <div className="hod-faculty-lower">
+        <section className="hod-faculty-panel">
+          <header className="hod-faculty-panel-head">
+            <div><p className="hod-faculty-eyebrow">ADMINISTRATION</p><h2>Admin reports</h2></div>
+            <Link to="/staff-portal/hod-admin">All reports <ArrowRight size={14} aria-hidden="true" /></Link>
+          </header>
+          {table(data.reports.slice(0, 6), [['Report', row => hodField(row, 'title')], ['Status', row => <Status value={String(hodField(row, 'status'))} />], ['Date', row => hodDate(row.date)]])}
+        </section>
+        <section className="hod-faculty-panel">
+          <header className="hod-faculty-panel-head">
+            <div><p className="hod-faculty-eyebrow">QUICK ACCESS</p><h2>Department actions</h2></div>
+            <Link to="/staff-portal/hod-subjects">My subjects <ArrowRight size={14} aria-hidden="true" /></Link>
+          </header>
+          <div className="hod-quick-actions">{quickActions.map(([path, actionTitle, description, Icon]) => <Link key={path} to={path}><span><Icon size={17} /></span><div><strong>{actionTitle}</strong><small>{description}</small></div><ArrowRight size={13} /></Link>)}</div>
+          <dl className="hod-summary-list hod-summary-list--spaced"><div><dt>Mapped faculty</dt><dd>{data.faculty.length}</dd></div><div><dt>Open faculty requests</dt><dd>{data.requests.length}</dd></div><div><dt>Submitted admin reports</dt><dd>{data.reports.length}</dd></div></dl>
+        </section>
+      </div>
+    </div>}
     {screen === 'hod-faculty' && <section className="hod-card"><CardHead title="Teaching faculty" detail="Live faculty linked to your mapped department" badge={`${data.faculty.length} faculty`} />{table(data.faculty, [['Faculty member', row => <><b>{hodField(row, 'facultyName', 'userFullName')}</b><small>{hodField(row, 'facultyCode')} · {hodField(row, 'designation')}</small></>], ['Email', row => hodField(row, 'officialEmail', 'userEmail')], ['Specialization', row => hodField(row, 'specialization')], ['Status', row => <Status value={Number(row.status) === 1 ? 'Active' : 'Inactive'} />]])}<form className="hod-form" onSubmit={event => mutate(event, () => hodApi.createFacultyRequest({ departmentId, academicYearId: scope.academicYearId, facultyId: Number(form.facultyId), category: form.category || 'General', topic: form.topic, details: form.details }))}><h3>Request an update from faculty</h3><label>Faculty member<select required value={form.facultyId || ''} onChange={event => setForm({ ...form, facultyId: event.target.value })}><option value="">Choose faculty</option>{data.faculty.map(row => <option key={row.facultyId} value={row.facultyId}>{row.facultyName} · {row.facultyCode}</option>)}</select></label><label>Topic<input required value={form.topic || ''} onChange={event => setForm({ ...form, topic: event.target.value })} /></label><label>Details<textarea required rows="3" value={form.details || ''} onChange={event => setForm({ ...form, details: event.target.value })} /></label><button className="hod-primary" disabled={busy}>Send request</button></form><section className="hod-card hod-nested-card"><CardHead title="Faculty request status" detail="Responses from assigned faculty" />{table(data.requests, [['Faculty', row => hodField(row, 'facultyName')], ['Request', row => hodField(row, 'topic')], ['Response', row => hodField(row, 'response')], ['Status', row => <Status value={String(hodField(row, 'status'))} />]])}</section></section>}
     {screen === 'hod-workload' && <section className="hod-card"><CardHead title={title} detail="Live workload for mapped faculty" />{table(data.workloads, [['Faculty', row => hodField(row.member, 'facultyName', 'userFullName')], ['Subjects', row => row.workload.totalSubjects], ['Sections', row => row.workload.totalSections], ['Periods / week', row => row.workload.totalPeriodsPerWeek], ['Hours / week', row => row.workload.totalHoursPerWeek], ['Allocations', row => row.workload.activeAllocations]])}</section>}
     {screen === 'hod-admin' && <div className="hod-grid hod-grid--wide"><section className="hod-card"><CardHead title="Prepare a report for Admin" detail="Submit to the live college Admin report queue" /><form className="hod-form" onSubmit={event => mutate(event, () => hodApi.createReport({ departmentId, academicYearId: scope.academicYearId, title: form.title, category: form.category || 'Monthly report', priority: form.priority || 'Normal', details: form.details }))}><label>Report title<input required value={form.title || ''} onChange={event => setForm({ ...form, title: event.target.value })} /></label><div className="hod-form-row"><label>Category<input required maxLength="50" value={form.category || 'Monthly report'} onChange={event => setForm({ ...form, category: event.target.value })} /></label><label>Priority<select value={form.priority || 'Normal'} onChange={event => setForm({ ...form, priority: event.target.value })}>{['Normal', 'High', 'Urgent'].map(item => <option key={item}>{item}</option>)}</select></label></div><label>Details<textarea required rows="5" value={form.details || ''} onChange={event => setForm({ ...form, details: event.target.value })} /></label><button className="hod-primary" disabled={busy}>Submit report</button></form></section><section className="hod-card"><CardHead title="Report history" detail="Live HOD/Admin report statuses" badge={`${data.reports.length} reports`} />{table(data.reports, [['Report', row => <><b>{hodField(row, 'title')}</b><small>{hodField(row, 'category')} · {hodField(row, 'priority')}</small></>], ['Status', row => <Status value={String(hodField(row, 'status'))} />], ['Submitted', row => hodDate(row.date)], ['Details', row => hodField(row, 'details')]])}</section></div>}
