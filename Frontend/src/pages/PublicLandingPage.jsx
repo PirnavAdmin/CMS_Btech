@@ -15,7 +15,7 @@ import './AdminDashboardPreview.css'
 import './DashboardPreviewMount.css'
 import './PublicLandingConversion.css'
 
-const navItems = [['home','Home'],['features','Why Pirnav'],['interactive-modules','Modules'],['solutions','Solutions'],['multi-campus','Multi-Campus'],['tour','Product Tour'],['pricing','Pricing'],['contact','Contact']]
+const navItems = [['home','Home'],['features','Why Pirnav'],['interactive-modules','Modules'],['solutions','Solutions'],['multi-campus','Multi-Campus'],['tour','Product Tour'],['contact','Contact']]
 export default function PublicLandingPage() {
   const [menu, setMenu] = useState(false); const [demoOpen, setDemoOpen] = useState(false); const [landing, setLanding] = useState(null)
   useEffect(() => { document.title = 'Pirnav CMS | College Management System'; let active = true; publicLandingApi.get().then(data => { if (active && data) setLanding(data) }).catch(() => {}); return () => { active = false } }, [])
