@@ -22,7 +22,15 @@ public class FacultyLeaveController : ControllerBase
         _logger = logger;
     }
     private MySqlConnection Connection() => new(HttpContext.RequestServices.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>().GetConnectionString());
-    private bool CanManageLeaves() => new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL","HOD"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x));
+    private bool CanManageLeaves() => new[]{"SUPER_ADMIN","COLLEGE_ADMIN","PRINCIPAL"}.Any(x=>CollegeDataScope.HasRole(HttpContext,x));
+    private bool IsDepartmentHead => !CanManageLeaves() && CollegeDataScope.HasRole(HttpContext, "HOD");
+    private const string HeadFilter = @" AND (@hod IS NULL OR (
+        f.status=1 AND f.college_id=@collegeScope AND d.college_id=f.college_id
+        AND d.hod_user_id=@hod AND d.status=1 AND d.deleted_at IS NULL
+        AND (" + FacultyLeaveEmployeeCategory.CaseSql + @")='Teaching'
+        AND (f.user_id IS NULL OR f.user_id<>@hod)
+        AND NOT EXISTS (SELECT 1 FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id AND ep.user_id=@hod)
+    )) ";
     private long? CurrentUserId()
     {
         var value = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("user_id")?.Value ?? User.FindFirst("sub")?.Value;
@@ -46,12 +54,13 @@ JOIN departments d ON d.department_id = f.department_id
 LEFT JOIN faculty_leave_types t ON t.leave_type_id = r.leave_type_id
 LEFT JOIN faculty_leave_policies p ON p.policy_id = r.policy_id
 WHERE (@collegeScope IS NULL OR f.college_id=@collegeScope) AND (@ownUser IS NULL OR COALESCE((SELECT ep.user_id FROM employee_profiles ep WHERE ep.employee_profile_id=f.employee_profile_id),f.user_id)=@ownUser) AND f.deleted_at IS NULL
+  " + HeadFilter + @"
   AND ((CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.status = (CAST(@status AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR (" + FacultyLeaveEmployeeCategory.CaseSql + @") COLLATE utf8mb4_unicode_ci = (CAST(@facultyType AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR d.department_name = (CAST(@department AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci))
   AND ((CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) IS NULL OR r.request_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR f.faculty_code LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%') OR t.name LIKE CONCAT('%',(CAST(@search AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci),'%'))
 ORDER BY r.applied_on DESC, r.leave_request_id DESC;";
-        return await Query(sql, new { search = Null(search), facultyType = Null(facultyType), department = Null(department), status = Null(status) }, "Leave requests retrieved successfully.", self: self);
+        return await Query(sql, new { search = Null(search), facultyType = Null(facultyType), department = Null(department), status = Null(status) }, "Leave requests retrieved successfully.", self: self, departmentRequests: true);
     }
 
     [HttpGet("requests/{id:long}")]
@@ -152,16 +161,18 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
 
     private async Task<IActionResult> Decide(long id,string status,string? rejectionReason)
     {
-        if(!CanManageLeaves()) return Forbid();
+        if(!CanManageLeaves() && !IsDepartmentHead) return Forbid();
         if(id<=0)return BadRequest(new {success=false,message="Invalid leave request ID."});
         if(status=="Rejected" && string.IsNullOrWhiteSpace(rejectionReason))return BadRequest(new {success=false,message="Rejection reason is required."});
         try
         {
             await using var c=Connection(); await c.OpenAsync();
+            var scope = new { id, collegeScope = CollegeDataScope.Resolve(HttpContext, required: IsDepartmentHead),
+                hod = IsDepartmentHead ? CollegeDataScope.Actor(HttpContext) : (long?)null };
             var row=await c.QueryFirstOrDefaultAsync<dynamic>(@"SELECT r.* FROM faculty_leave_requests r
                 JOIN faculty f ON f.faculty_id=r.faculty_id AND f.deleted_at IS NULL
-                WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@collegeScope) LIMIT 1",
-                new{id,collegeScope=CollegeDataScope.Resolve(HttpContext)});
+                LEFT JOIN departments d ON d.department_id=f.department_id
+                WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@collegeScope)" + HeadFilter + " LIMIT 1", scope);
             if(row is null)return NotFound(new {success=false,message="Leave request not found."});
             if((string)row.status!="Pending")return Conflict(new {success=false,message="Only Pending leave requests can be decided."});
             if(status=="Approved")
@@ -174,8 +185,14 @@ WHERE r.leave_request_id=@id AND (@collegeScope IS NULL OR f.college_id=@college
                 if(balance is null)return Conflict(new {success=false,message="Leave policy or balance is unavailable."});
                 if((string)balance.payCategory!="Unpaid Leave" && balance.entitlement is not null && Convert.ToDecimal(balance.used)+Convert.ToDecimal(balance.pending)+Convert.ToDecimal(row.days)>Convert.ToDecimal(balance.entitlement)) return Conflict(new {success=false,message="Insufficient leave balance."});
             }
-            const string sql=@"UPDATE faculty_leave_requests SET status=@Status,decision_date=UTC_TIMESTAMP(),rejection_reason=@Reason,updated_at=UTC_TIMESTAMP(),updated_by=@UpdatedBy WHERE leave_request_id=@id AND status='Pending';";
-            var affected=await c.ExecuteAsync(sql,new{Status=status,Reason=status=="Rejected"?rejectionReason:null,UpdatedBy=CurrentUserId(),id});
+            const string sql=@"UPDATE faculty_leave_requests r
+                JOIN faculty f ON f.faculty_id=r.faculty_id AND f.deleted_at IS NULL
+                LEFT JOIN departments d ON d.department_id=f.department_id
+                SET r.status=@Status,r.decision_date=UTC_TIMESTAMP(),r.rejection_reason=@Reason,
+                    r.updated_at=UTC_TIMESTAMP(),r.updated_by=@UpdatedBy
+                WHERE r.leave_request_id=@id AND r.status='Pending'
+                  AND (@collegeScope IS NULL OR f.college_id=@collegeScope)" + HeadFilter;
+            var affected=await c.ExecuteAsync(sql,new{Status=status,Reason=status=="Rejected"?rejectionReason:null,UpdatedBy=CurrentUserId(),id,scope.collegeScope,scope.hod});
             if(affected==0)return Conflict(new {success=false,message="Leave request was already decided."});
             await c.ExecuteAsync(@"INSERT INTO faculty_module_notifications
                 (college_id,faculty_id,module_key,title,message,target_route,entity_type,entity_id,created_by)
@@ -824,7 +841,7 @@ ORDER BY p.from_date, p.name, p.policy_id;";
         return (await connection.QueryAsync<PolicyEntitlementView>(sql,new {collegeId,policyId},transaction)).ToList();
     }
 
-    private async Task<IActionResult> Query(string sql,object args,string message,bool includePolicyEntitlements=false,bool self=false,bool useCollegeDate=false)
+    private async Task<IActionResult> Query(string sql,object args,string message,bool includePolicyEntitlements=false,bool self=false,bool useCollegeDate=false,bool departmentRequests=false)
     {
         try
         {
@@ -834,7 +851,9 @@ ORDER BY p.from_date, p.name, p.policy_id;";
             if (useCollegeDate && collegeScope.HasValue)
                 parameters.Add("asOf", (await EmployeeLocalTime.Now(HttpContext, c, collegeScope.Value)).Date);
             parameters.Add("collegeScope",collegeScope);
-            parameters.Add("ownUser", !self && CanManageLeaves() ? (long?)null : CollegeDataScope.Actor(HttpContext));
+            var head = departmentRequests && !self && IsDepartmentHead;
+            if (departmentRequests) parameters.Add("hod", head ? CollegeDataScope.Actor(HttpContext) : (long?)null);
+            parameters.Add("ownUser", !self && (CanManageLeaves() || head) ? (long?)null : CollegeDataScope.Actor(HttpContext));
             var rows=(await c.QueryAsync(sql,parameters)).ToList();
             object resultRows=rows;
             if (includePolicyEntitlements && rows.Count>0)
