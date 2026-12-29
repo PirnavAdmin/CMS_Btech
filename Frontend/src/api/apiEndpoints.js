@@ -262,6 +262,7 @@ export const API_ENDPOINTS = Object.freeze({
     myPayslip: id => endpoint('/api/v1/faculty-payroll/my-payslips/' + id),
     myPayslipPdf: id => endpoint('/api/v1/faculty-payroll/my-payslips/' + id + '/pdf'),
     list: endpoint('/api/v1/faculty-payroll'),
+    employees: endpoint('/api/v1/faculty-payroll/employees'),
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
     salaryDetail: id => endpoint('/api/v1/faculty-payroll/' + id + '/salary'),
@@ -1686,8 +1687,8 @@ const parentPayload = (form = {}) => compact({
 })
 
 export const studentAdmissionApi = {
-  checkEmail: async email => {
-    const response = await request(API_ENDPOINTS.studentAdmissions.list + '/check-email', {
+  checkEmail: async (email, admissionId) => {
+    const response = await request(withQuery(API_ENDPOINTS.studentAdmissions.list + '/check-email', { admissionId }), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(email),
     })
     const available = response?.data?.available ?? response?.available
@@ -2037,51 +2038,6 @@ export const feeConcessionApi = {
     return data
   },
 }
-// Reuse the signed-in request pipeline and its college and session checks.
-// Adapt the shared fee client to the workspace's validated, paginated contract.
-export const accountingApi = {
-  workflows: async () => financialData({ data: await feeAccountingApi.getWorkflows() }, [], ['items','files','events']),
-  draft: async body => financialData({ data: await feeAccountingApi.createWorkflow(body) }, ['id','revision']),
-  change: async body => financialData({ data: await feeAccountingApi.updateWorkflow(body) }, ['id','revision']),
-  upload: async body => financialData({ data: await feeAccountingApi.uploadFile(body) }, ['id']),
-  file: async id => financialData({ data: await feeAccountingApi.getFile(id) }, ['workflowId']),
-  register: async (name, page = 1, pageSize = 25) =>
-    financialPage({ data: await feeAccountingApi.getRegister(name, { page, pageSize }) }, ['id', 'version', 'createdBy']),
-  options: async name => {
-    const rows = []
-    const seen = new Set()
-    for (let page = 1; ; page++) {
-      const result = await accountingApi.register(name, page, 100)
-      for (const row of result.items) {
-        if (seen.has(row.id)) throw new Error('Register changed. Refresh to load the latest options.')
-        seen.add(row.id)
-        rows.push(row)
-      }
-      if (page >= result.totalPages) return rows
-    }
-  },
-  submit: async (name, body) => {
-    const create = { periods: feeAccountingApi.createPeriod, accounts: feeAccountingApi.createAccount,
-      funds: feeAccountingApi.createFund, budgets: feeAccountingApi.createBudget, journals: feeAccountingApi.createJournal,
-      investments: feeAccountingApi.createInvestment, observations: feeAccountingApi.createObservation }
-    if (!Object.hasOwn(create, name)) throw new Error('Unknown accounting register.')
-    return financialData({ data: await create[name](body) }, ['id', 'version'])
-  },
-  decide: async (id, body) => financialData({ data: await feeAccountingApi.decideRecord(id, body) }, ['id', 'version']),
-  history: id => feeAccountingApi.getHistory(id),
-  lines: id => feeAccountingApi.getJournalLines(id),
-  report: async (name, periodId, page = 1, accountId) => {
-    const ledger = name === 'general-ledger'
-    const params = { periodId: requiredId(periodId, 'Period ID'), ...(ledger ? { page, pageSize: 25, accountId: accountId || undefined } : {}) }
-    const result = { data: await feeAccountingApi.getReport(name, params) }
-    if (ledger) return financialPage(result, ['journalId', 'accountId', 'debit', 'credit'])
-    const data = financialData(result, ['periodId'])
-    if (String(data.periodId) !== String(periodId) || typeof data.hasPostings !== 'boolean' || !Array.isArray(data.statement?.rows))
-      throw new Error('The accounting report is incomplete or for a different period.')
-    return data
-  },
-}
-
 export const feeFinanceApi = {
   allRequestAudit: params => allFinancialPages(feeFinanceApi.requestAudit, params, 'eventKey'),
   allDocumentReferences: params => allFinancialPages(feeFinanceApi.documentReferences, params, 'eventKey'),
@@ -2556,11 +2512,10 @@ export const placementTrainingResourcesApi = {
 export const facultyPayrollApi = {
   getMyPayslip: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.myPayslip(requiredId(id, 'Payroll ID')))),
   downloadMyPayslip: async id => blobRequest(API_ENDPOINTS.facultyPayroll.myPayslipPdf(requiredId(id, 'Payroll ID'))),
-  audit: async params => financialPage(await request(withQuery(API_ENDPOINTS.facultyPayroll.audit, params)), ['eventId', 'actorId', 'revisionNo']),
-  employees: async () => listData(await request(endpoint('/api/v1/faculty-payroll/employees'))),
-  updateSalary: async (id, data) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/salary', 'PUT', data)),
+  audit: async params => financialPage(await request(withQuery(API_ENDPOINTS.facultyPayroll.audit, params)), ['eventId', 'actorId']),
   process: async (id, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/process', 'POST', { revisionNo }),
   getAll: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.list, params), requestOptions)),
+  employees: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.employees, params))),
   getById: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')))),
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
   createSalary: async data => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyPayroll.salaries, { collegeId: data.collegeId }), 'POST', data)),
@@ -2926,5 +2881,55 @@ export const feeAccountingApi = {
   getReport: async (report, params = {}) => {
     if (!feeAccountingReportNames.has(report)) throw new Error('Unknown accounting report.')
     return normalizeRecord(await request(withQuery(`${feeAccountingBase}/reports/${report}`, params)))
+  },
+}
+
+export const accountingApi = {
+  workflows: async () => financialData({ data: await feeAccountingApi.getWorkflows() }, [], ['items', 'files', 'events']),
+  draft: async body => financialData({ data: await feeAccountingApi.createWorkflow(body) }, ['id', 'revision']),
+  change: async body => financialData({ data: await feeAccountingApi.updateWorkflow(body) }, ['id', 'revision']),
+  upload: async body => financialData({ data: await feeAccountingApi.uploadFile(body) }, ['id']),
+  file: async id => financialData({ data: await feeAccountingApi.getFile(id) }, ['workflowId']),
+  register: async (name, page = 1, pageSize = 25) =>
+    financialPage({ data: await feeAccountingApi.getRegister(name, { page, pageSize }) }, ['id', 'version', 'createdBy']),
+  options: async name => {
+    const rows = []
+    const seen = new Set()
+    for (let page = 1; ; page++) {
+      const result = await accountingApi.register(name, page, 100)
+      for (const row of result.items) {
+        if (seen.has(row.id)) throw new Error('Register changed. Refresh to load the latest options.')
+        seen.add(row.id)
+        rows.push(row)
+      }
+      if (page >= result.totalPages) return rows
+    }
+  },
+  submit: async (name, body) => {
+    const create = {
+      periods: feeAccountingApi.createPeriod,
+      accounts: feeAccountingApi.createAccount,
+      funds: feeAccountingApi.createFund,
+      budgets: feeAccountingApi.createBudget,
+      journals: feeAccountingApi.createJournal,
+      investments: feeAccountingApi.createInvestment,
+      observations: feeAccountingApi.createObservation,
+    }
+    if (!Object.hasOwn(create, name)) throw new Error('Unknown accounting register.')
+    return financialData({ data: await create[name](body) }, ['id', 'version'])
+  },
+  decide: async (id, body) => financialData({ data: await feeAccountingApi.decideRecord(id, body) }, ['id', 'version']),
+  history: id => feeAccountingApi.getHistory(id),
+  lines: id => feeAccountingApi.getJournalLines(id),
+  report: async (name, periodId, page = 1, accountId) => {
+    const ledger = name === 'general-ledger'
+    const params = { periodId: requiredId(periodId, 'Period ID'), ...(ledger ? { page, pageSize: 25, accountId: accountId || undefined } : {}) }
+    const result = { data: await feeAccountingApi.getReport(name, params) }
+    if (ledger) return financialPage(result, ['journalId', 'accountId', 'debit', 'credit'])
+    const data = financialData(result, ['periodId'])
+    if (String(data.periodId) !== String(periodId) || typeof data.hasPostings !== 'boolean' || !Array.isArray(data.statement?.rows)) {
+      throw new Error('The accounting report is incomplete or for a different period.')
+    }
+    return data
   },
 }

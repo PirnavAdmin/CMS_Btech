@@ -27,15 +27,19 @@ namespace BTech.Services.Implementations
             _fees = fees;
         }
 
-        public Task<bool> IsAdministratorEmailAsync(string email) =>
-            AdmissionEmailChecks.IsAdministratorAsync(_db.Database.GetDbConnection(), email,
-                _db.Database.CurrentTransaction?.GetDbTransaction());
+        public async Task<bool> IsEmailInUseAsync(string email, long? admissionId)
+        {
+            var connection = _db.Database.GetDbConnection();
+            var transaction = _db.Database.CurrentTransaction?.GetDbTransaction();
+            return await AdmissionEmailChecks.IsAdministratorAsync(connection, email, transaction)
+                || await AdmissionEmailChecks.IsStudentAsync(connection, email, transaction, admissionId);
+        }
 
-        private async Task ValidateStudentEmailAsync(CreateStudentAdmissionDto dto)
+        private async Task ValidateStudentEmailAsync(CreateStudentAdmissionDto dto, long? admissionId)
         {
             var email = Clean(dto.StudentEmail) ?? Clean(dto.Email);
-            if (email != null && await IsAdministratorEmailAsync(email))
-                throw new ArgumentException("This email is already in use by an administrator. Enter a different student email.");
+            if (email != null && await IsEmailInUseAsync(email, admissionId))
+                throw new ArgumentException("Email already in use.");
         }
 
         public async Task<StudentAdmissionResponseDto> CreateAsync(
@@ -47,7 +51,7 @@ namespace BTech.Services.Implementations
 
             await using var transaction = await _db.Database.BeginTransactionAsync();
             await _fees.PrepareAsync(dto, null);
-            await ValidateStudentEmailAsync(dto);
+            await ValidateStudentEmailAsync(dto, null);
             await ValidateSemesterScopeAsync(dto);
             var entity = BuildEntity(dto);
             entity.CreatedBy = userId;
@@ -80,7 +84,7 @@ namespace BTech.Services.Implementations
 
             await using var transaction = await _db.Database.BeginTransactionAsync();
             var previousStatus = await _fees.PrepareAsync(dto, admissionId);
-            await ValidateStudentEmailAsync(dto);
+            await ValidateStudentEmailAsync(dto, admissionId);
             await ValidateSemesterScopeAsync(dto);
             var entity = BuildEntity(dto);
             entity.AdmissionId = admissionId;

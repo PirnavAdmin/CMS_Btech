@@ -18,11 +18,11 @@ internal static class AdmissionEmailChecks
             )
             """, new { email }, transaction);
 
-    internal static Task<bool> IsStudentAsync(IDbConnection connection, string email, IDbTransaction? transaction) =>
+    internal static Task<bool> IsStudentAsync(IDbConnection connection, string email, IDbTransaction? transaction, long? admissionId = null) =>
         connection.ExecuteScalarAsync<bool>("""
             SELECT EXISTS (
                 SELECT 1 FROM studentadmissions
-                WHERE IsDeleted = 0
+                WHERE IsDeleted = 0 AND (@admissionId IS NULL OR AdmissionId <> @admissionId)
                   AND LOWER(TRIM(COALESCE(NULLIF(TRIM(StudentEmail), ''), Email))) = LOWER(TRIM(@email))
             )
             """, new { email }, transaction);

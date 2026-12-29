@@ -29,6 +29,7 @@ import CompactSummary from '../../../components/CompactSummary'
 import StatusBadge from '../../../components/StatusBadge'
 import { academicYearApi, facilityFeePlanApi, admissionFeePlanApi, feeReimbursementApi, branchApi, courseApi, departmentApi, lookupIndianPincode, studentAdmissionApi, studentAcademicDetailsApi, studentAdmissionStatusApi, studentDocumentApi, studentFeeApi, studentParentApi, studentPreviousEducationApi } from '../../../api/apiEndpoints'
 import { getDemoAdmissionById, mergeWithDemoAdmissions } from './demoAdmissions'
+import { EMAIL_LOCAL_PART_PATTERN } from '../../../utils/emailValidation.js'
 import { getOperationalAcademicYearOptions } from '../../../utils/academicYearUtils'
 import { calculateCourseBatch, normalizedCourseDurationYears } from '../../../utils/courseDuration'
 import { admissionSemesterOptions, resolveAdmissionAcademicIds, currentAdmissionSemester, admissionSemesterError, resetAdmissionAcademicDependents } from '../../../utils/admissionAcademicMapping'
@@ -358,6 +359,10 @@ const resolveFeeSummary = (_data, summaryResponse, structureResponse) => student
 const normalizeEmail = value => text(value).toLowerCase()
 const validEmail = value => { const email = normalizeEmail(value); return /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/i.test(email) && !email.includes('..') }
 const academicEndYear = data => Number(String(data.academic.academicYear || new Date().getFullYear()).slice(0,4)) || new Date().getFullYear()
+const validStudentEmail = value => {
+  const email = normalizeEmail(value)
+  return validEmail(email) && EMAIL_LOCAL_PART_PATTERN.test(email.split('@')[0])
+}
 const validPassingYear = (value, data, level) => { if (!/^\d{4}$/.test(text(value))) return 'Enter a valid 4-digit passing year.'; const year=Number(value), limit=academicEndYear(data); if(year>limit)return 'Year of passing cannot be in the future.'; const birthYear=data.personal.dob?new Date(`${data.personal.dob}T00:00:00`).getFullYear():null; if(birthYear&&year<birthYear+(level==='tenth'?14:16))return 'Year of passing is not valid for the student date of birth.'; if(level==='intermediate'&&data.previousEducation.tenth.passingYear&&year<Number(data.previousEducation.tenth.passingYear))return 'Qualification year cannot be earlier than the 10th passing year.'; return '' }
 const validScore = item => { const value=text(item.score); if(!value)return ''; const scoreType = item.scoreType || 'Percentage'; if(!/^\d+(\.\d{1,2})?$/.test(value))return `Enter a valid ${scoreType.toLowerCase()}.`; const number=Number(value), max=scoreType==='CGPA'?10:100; return number<0||number>max?`${scoreType} must be between 0 and ${max}.`:'' }
 
@@ -369,15 +374,22 @@ const _aadhaarChecksum = value => {
   return [...digits].reverse().reduce((checksum, digit, index) => d[checksum][p[index % 8][Number(digit)]], 0) === 0
 }
 const validAadhaar = value => /^\d{12}$/.test(text(value)) && !/^(\d)\1{11}$/.test(text(value))
-const validDob = value => {
-  if (!text(value)) return true
-  const dob = new Date(`${value}T00:00:00`)
-  if (Number.isNaN(dob.getTime())) return false
+const MIN_ADMISSION_AGE = 16
+const birthDateError = value => {
+  const dob = new Date(value + 'T00:00:00')
+  if (Number.isNaN(dob.getTime()) || dob.getFullYear() < 1970) return 'Enter a valid date of birth.'
   const today = new Date()
-  return dob <= today && dob.getFullYear() >= 1970
+  if (dob > today) return 'Date of birth cannot be in the future.'
+  const birthday = new Date(dob.getFullYear() + MIN_ADMISSION_AGE, dob.getMonth(), dob.getDate())
+  return today < birthday ? 'The student must be at least ' + MIN_ADMISSION_AGE + ' years old.' : ''
 }
 const REQUIRED = ['personal.firstName','personal.lastName','personal.gender','personal.dob','contact.mobile','contact.email','academic.academicYear','academic.admissionType','academic.course','academic.branch','admission.collegeId']
 const requiredPaths = new Set(REQUIRED)
+const studentNamePaths = ['personal.firstName', 'personal.middleName', 'personal.lastName']
+const studentNamePattern = /^\p{L}[\p{L}\p{M} ]*$/u
+const requiredAddressFields = ['line1', 'pincode', 'town', 'city', 'district', 'state', 'country']
+const addressLinePattern = /^(?=.*\p{L})[\p{L}\p{M}\p{Nd} .,'’/#()&-]+$/u
+const placeNamePattern = /^\p{L}[\p{L}\p{M}]*(?:(?: +|[.'’-] *| +& +)\p{L}[\p{L}\p{M}]*)*(?:\.| +\(\p{L}[\p{L}\p{M} ]*\))?$/u
 const validationStep = path => {
   const prefixes = ['personal.','academic.','parents.','contact.','previousEducation.','admission.','fees.','documents.']
   const index = prefixes.findIndex(prefix => path.startsWith(prefix))
@@ -394,10 +406,18 @@ const validationLabel = path => {
 const validate = data => {
   const errors = {}
   REQUIRED.forEach(path => { if (!text(read(data, path))) errors[path] = 'This field is required.' })
-  if (data.personal.dob && !validDob(data.personal.dob)) errors['personal.dob'] = 'Enter a valid date of birth.'
+  for (const path of studentNamePaths) {
+    const name = text(read(data, path))
+    if (name && !studentNamePattern.test(name)) errors[path] = 'Use only letters and spaces. Numbers and special characters are not allowed.'
+  }
+  const dobError = data.personal.dob && birthDateError(data.personal.dob)
+  if (dobError) errors['personal.dob'] = dobError
   if (text(data.personal.aadhaar) && !validAadhaar(data.personal.aadhaar)) errors['personal.aadhaar'] = 'Enter a valid 12-digit Aadhaar number.'
   ;['contact.mobile','contact.alternateMobile','parents.father.mobile','parents.mother.mobile','parents.guardian.mobile'].forEach(path => { if (read(data, path) && !/^[6-9]\d{9}$/.test(read(data, path))) errors[path] = 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.' })
-  ;['contact.email','contact.alternateEmail','parents.father.email','parents.mother.email','parents.guardian.email'].forEach(path => { if (text(read(data,path)) && !validEmail(read(data,path))) errors[path] = 'Enter a valid email address.' })
+  if (text(data.contact.email) && !validStudentEmail(data.contact.email)) {
+    errors['contact.email'] = 'Enter a valid student email address, such as name@example.com.'
+  }
+  ;['contact.alternateEmail','parents.father.email','parents.mother.email','parents.guardian.email'].forEach(path => { if (text(read(data,path)) && !validEmail(read(data,path))) errors[path] = 'Enter a valid email address.' })
   if (text(data.contact.alternateMobile) && data.contact.mobile === data.contact.alternateMobile) errors['contact.alternateMobile'] = 'Alternate mobile number must be different from the student mobile number.'
   if (text(data.contact.alternateEmail) && text(data.contact.email).toLowerCase() === text(data.contact.alternateEmail).toLowerCase()) errors['contact.alternateEmail'] = 'Alternate email must be different from the student email.'
   ;[['tenth','tenth'],['intermediate','intermediate']].forEach(([key,level]) => { const item=data.previousEducation[key], yearError=item.passingYear?validPassingYear(item.passingYear,data,level):''; if(yearError)errors[`previousEducation.${key}.passingYear`]=yearError; const scoreError=validScore(item); if(scoreError)errors[`previousEducation.${key}.score`]=scoreError })
@@ -409,7 +429,31 @@ const validate = data => {
   ;['tuitionFee','admissionFee','scholarshipAmount','hostelFee','transportFee'].forEach(key => { if (text(data.fees[key]) && Number(data.fees[key]) < 0) errors[`fees.${key}`] = 'Amount cannot be negative.' })
   const grossFee = ['tuitionFee','admissionFee','hostelFee','transportFee'].reduce((sum,key) => sum + Number(data.fees[key] || 0), 0)
   if (Number(data.fees.scholarshipAmount || 0) > grossFee) errors['fees.scholarshipAmount'] = 'Scholarship cannot exceed the gross fee.'
-  ;['permanentAddress','currentAddress'].forEach(section => { if (section === 'permanentAddress' && data.contact.sameAddress) return; const item = data.contact[section]; if (item.pincode && !/^\d{6}$/.test(item.pincode)) errors[`contact.${section}.pincode`] = 'Enter a valid 6-digit PIN code.'; if (item.line1 && item.line1.length < 5) errors[`contact.${section}.line1`] = 'Enter a complete address.' })
+  for (const section of ['currentAddress', 'permanentAddress']) {
+    if (section === 'permanentAddress' && data.contact.sameAddress) continue
+    const address = data.contact[section]
+    const prefix = 'contact.' + section + '.'
+    for (const key of requiredAddressFields) {
+      if (!text(address[key])) errors[prefix + key] = 'This field is required.'
+    }
+    if (text(address.pincode) && !/^[1-9]\d{5}$/.test(address.pincode)) errors[prefix + 'pincode'] = 'Enter a valid 6-digit PIN code.'
+    if (text(address.line1) && text(address.line1).length < 5) errors[prefix + 'line1'] = 'Enter a complete address.'
+    for (const key of ['line1', 'line2']) {
+      const value = text(address[key])
+      if (!value) continue
+      if (!addressLinePattern.test(value) || /[^\p{L}\p{M}\p{Nd} ]{3}/u.test(value)) {
+        errors[prefix + key] = 'Include letters and remove unsupported special characters.'
+      } else if (/\p{Nd}{7}/u.test(value)) {
+        errors[prefix + key] = 'Use no more than 6 consecutive digits in an address.'
+      }
+    }
+    for (const key of ['town', 'city', 'district', 'state', 'country']) {
+      const value = text(address[key])
+      if (value && !placeNamePattern.test(value)) {
+        errors[prefix + key] = 'Enter a place name without numbers or unsupported special characters.'
+      }
+    }
+  }
   return errors
 }
 
@@ -518,7 +562,7 @@ function Field({ data, path, label, update, options, type = 'text', readOnly = f
           {options.map(option => <option key={option}>{option}</option>)}
         </ProjectSelect>
       ) : (
-        <input id={id} type={type} value={value} readOnly={readOnly || path === 'admission.batch'} disabled={disabled} inputMode={numeric ? 'numeric' : type === 'number' ? 'decimal' : undefined} min={type === 'number' ? 0 : undefined} maxLength={maxLength} placeholder={placeholder} onChange={change} onBlur={blur} aria-required={isRequired} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} />
+        <input id={id} type={type} value={value} required={required} readOnly={readOnly || path === 'admission.batch'} disabled={disabled} inputMode={numeric ? 'numeric' : type === 'number' ? 'decimal' : undefined} min={type === 'number' ? 0 : undefined} maxLength={maxLength} placeholder={placeholder} onChange={change} onBlur={blur} aria-required={isRequired} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} />
       )}
       {error && <small id={`${id}-error`} role="alert">{error}</small>}
     </label>
@@ -539,6 +583,7 @@ function AddressFields({ data, prefix, update, errors, markTouched }) {
       key={key}
       data={data}
       path={`${prefix}.${key}`}
+      required={requiredAddressFields.includes(key)}
       label={label}
       update={update}
       error={errors[`${prefix}.${key}`]}
@@ -2008,6 +2053,7 @@ function AdmissionForm() {
   const [branchLoadError, setBranchLoadError] = useState('')
   const [assignedPlan, setAssignedPlan] = useState(null)
   const [feePlanChangeReason, setFeePlanChangeReason] = useState('')
+  const [enrollmentYear, setEnrollmentYear] = useState(null)
   const [savedAcademicYear, setSavedAcademicYear] = useState(null)
   const editableBatch = editableAdmission(formData.status)
   const collegeId = formData.admission.collegeId
@@ -2211,6 +2257,11 @@ function AdmissionForm() {
           })
         : baseLoaded
 
+      setEnrollmentYear({
+        id: baseLoaded.academic.academicYearId,
+        name: baseLoaded.academic.academicYear,
+        collegeId: baseLoaded.admission.collegeId,
+      })
       // Browser drafts may predate a corrected enrollment or a changed global
       // year. Restore the server's academic mapping as one consistent unit.
       setData({
@@ -2393,19 +2444,33 @@ function AdmissionForm() {
   const [emailAttempt, setEmailAttempt] = useState(0)
   useEffect(() => {
     setEmailCheck(null)
-    if (!validEmail(studentEmail)) return
+    if (!validStudentEmail(studentEmail)) return
     let active = true
     const timer = window.setTimeout(async () => {
       try {
-        const { available } = await studentAdmissionApi.checkEmail(studentEmail)
+        const { available } = await studentAdmissionApi.checkEmail(studentEmail, recordIds.admissionId)
         if (active) setEmailCheck({ email: studentEmail, duplicate: available === false })
-      } catch {
-        if (active) setEmailCheck({ email: studentEmail, failed: true })
+      } catch (error) {
+        if (!active) return
+        let duplicate = error.code === 'EMAIL_IN_USE' || /email (?:is )?already in use/i.test(error.backendMessage || error.message)
+        if (!duplicate) {
+          try {
+            const rows = await studentAdmissionApi.getAll()
+            duplicate = rows.some(row => {
+              const id = row.admissionId ?? row.studentAdmissionId ?? row.id
+              if (recordIds.admissionId && String(id) === String(recordIds.admissionId)) return false
+              return normalizeEmail(row.studentEmail || row.contact?.email || row.email) === studentEmail
+            })
+          } catch {
+            // A failed lookup cannot establish availability.
+          }
+        }
+        if (active) setEmailCheck({ email: studentEmail, duplicate, failed: !duplicate })
       }
     }, 350)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [studentEmail, emailAttempt])
-  const checkingEmail = validEmail(studentEmail) && emailCheck?.email !== studentEmail
+  }, [studentEmail, emailAttempt, recordIds.admissionId])
+  const checkingEmail = validStudentEmail(studentEmail) && emailCheck?.email !== studentEmail
   const emailCheckFailed = emailCheck?.email === studentEmail && emailCheck.failed
   const duplicateEmail = emailCheck?.email === studentEmail && emailCheck.duplicate
   const pinStatus = {}
@@ -2422,19 +2487,30 @@ function AdmissionForm() {
       pinStatus[key] = result.message
     }
   }
-  const allErrors = { ...validate(data), ...stateErrors }
+  const allErrors = validate(data)
+  for (const [path, message] of Object.entries(stateErrors)) allErrors[path] ??= message
+  const invalidAddressFields = Object.keys(allErrors).filter(path =>
+    /^contact\.(current|permanent)Address\./.test(path) && text(read(data, path)))
+  for (const key of ['current', 'permanent']) {
+    if (pinStatus[key] === 'Address details filled' && invalidAddressFields.some(path => path.startsWith('contact.' + key + 'Address.'))) {
+      delete pinStatus[key]
+    }
+  }
+  const invalidAddress = invalidAddressFields[0]
   if (emailCheckFailed) allErrors['contact.email'] = 'Unable to verify this email. Retry before continuing.'
-  if (duplicateEmail) allErrors['contact.email'] = 'This email is already in use by an administrator. Enter a different student email.'
-  const blockContactConflict = () => {
+  if (duplicateEmail) allErrors['contact.email'] = 'Email already in use.'
+  const blockPersonalDetailsConflict = () => {
     if (checkingEmail) {
       notify('Checking the student email. Please try again in a moment.', 'info')
       return true
     }
-    if (!emailCheckFailed && !duplicateEmail && !Object.keys(stateErrors).length) return false
+    const dobError = data.personal.dob && allErrors['personal.dob']
+    const invalidName = studentNamePaths.find(path => text(read(data, path)) && allErrors[path])
+    if (!invalidName && !dobError && !(studentEmail && allErrors['contact.email']) && !invalidAddress && !Object.keys(stateErrors).length) return false
     setConfirmCancel(false)
     setConfirmSubmit(false)
     setStep(0)
-    notify(allErrors['contact.email'] || 'Correct the state for the entered PIN code.', 'error')
+    notify(allErrors[invalidName] || dobError || allErrors[invalidAddress] || allErrors['contact.email'] || 'Correct the state for the entered PIN code.', 'error')
     return true
   }
   const semesterError = masters.loaded ? admissionSemesterError(data.academic, semesterOptions) : ''
@@ -2487,8 +2563,16 @@ function AdmissionForm() {
 
   const academicOption=(item,idKeys,nameKeys)=>({id:idKeys.map(key=>read(item,key)).find(value=>value!=null&&value!==''),name:nameKeys.map(key=>read(item,key)).find(Boolean)||''})
   const yearOptions = masters.years.filter(scopedMaster).map(item => academicOption(item, ['academicYearId', 'id'], ['academicYearName', 'name'])).filter(item => item.id)
-  if (data.academic.academicYearId && !yearOptions.some(item => same(item.id, data.academic.academicYearId))) {
-    yearOptions.push({ id: data.academic.academicYearId, name: data.academic.academicYear })
+  // Keep the initial year selectable even when it isn't in the operational list.
+  const initialYear = validId ? enrollmentYear : {
+    id: globalAcademicYearId,
+    name: globalAcademicYear?.name || globalAcademicYear?.academicYearName,
+    collegeId: globalCollegeId,
+  }
+  for (const year of [initialYear, { id: data.academic.academicYearId, name: data.academic.academicYear }]) {
+    if (year?.id && year.name && scopedMaster(year) && !yearOptions.some(item => same(item.id, year.id))) {
+      yearOptions.push(year)
+    }
   }
   const selectedCollegeId = data.admission.collegeId
   const departmentOptions = [...new Map(masters.departments.filter(isItemActive).map(item => ({
@@ -2699,7 +2783,7 @@ function AdmissionForm() {
   const focusFirst = () => window.setTimeout(() => document.querySelector('.student-admission .sa-field.invalid :is(input,select)')?.focus({ preventScroll: false }), 0)
   const nextStep = async () => {
     if (savingStep || submitting || savingDraft) return
-    if ((step !== 0 || checkingEmail) && blockContactConflict()) return
+    if ((step !== 0 || checkingEmail) && blockPersonalDetailsConflict()) return
     if (!canAction('/student-management/admissions', recordIds.admissionId ? 'edit' : 'create')) { setSaveError('You do not have permission to save this admission.'); return }
     setSaveError('')
     if (step === 1 && !masters.loaded) {
@@ -2822,7 +2906,7 @@ function AdmissionForm() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   const submit = async () => {
-    if (blockContactConflict()) return
+    if (blockPersonalDetailsConflict()) return
     if (submitting || !canAction('/student-management/admissions', recordIds.admissionId ? 'edit' : 'create')) return;
     if (batchError || requiredBatchError || replacementError) { setSaveError(batchError || requiredBatchError || replacementError); return }
     setSubmitting(true);
@@ -2872,7 +2956,7 @@ function AdmissionForm() {
   }
 
   const saveAllDraftData = async (shouldNavigate = true) => {
-    if (blockContactConflict()) return
+    if (blockPersonalDetailsConflict()) return
     if (savingDraft || !canAction('/student-management/admissions', recordIds.admissionId ? 'edit' : 'create')) return;
     setSaveError('');
     setSavingDraft(true);
