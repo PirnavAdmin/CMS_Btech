@@ -28,7 +28,22 @@ namespace BTech.Services
                 request);
         }
 
-        public async Task<long> CreateAsync(
+        public Task<long> CreateAsync(long collegeId, CreateElectiveGroupDto request, long createdBy)
+        {
+            Validate(collegeId, request, createdBy);
+            return _repository.CreateAsync(collegeId, request, createdBy);
+        }
+
+        public Task UpdateAsync(long collegeId, long groupId, CreateElectiveGroupDto request, long actorId)
+        {
+            Validate(collegeId, request, actorId);
+            return _repository.UpdateAsync(collegeId, groupId, request, actorId);
+        }
+
+        public Task DeleteAsync(long collegeId, long groupId, long actorId)
+            => _repository.DeleteAsync(collegeId, groupId, actorId);
+
+        private static void Validate(
             long collegeId,
             CreateElectiveGroupDto request,
             long createdBy)
@@ -98,10 +113,18 @@ namespace BTech.Services
                 request.Description = request.Description.Trim();
             }
 
-            return await _repository.CreateAsync(
-                collegeId,
-                request,
-                createdBy);
+            request.ElectiveType = request.ElectiveType.ToLowerInvariant() switch
+            {
+                "elective" => "Elective",
+                "non-elective" or "core subject" => "Core Subject",
+                _ => throw new ContractException(400, "GROUP_TYPE", "Choose an existing subject classification.")
+            };
+            if (request.Credits is decimal credits && decimal.Round(credits, 2) != credits)
+                throw new ContractException(400, "GROUP_CREDITS", "Use at most two decimal places for credits.");
+            request.SelectionStartDate = request.SelectionStartDate?.Date;
+            request.SelectionEndDate = request.SelectionEndDate?.Date;
+            if (request.SelectionStartDate > request.SelectionEndDate)
+                throw new ContractException(400, "GROUP_DATES", "Selection end date precedes the start date.");
         }
 
         public async Task<IEnumerable<ElectiveGroupSubjectResponseDto>> GetSubjectsAsync(

@@ -120,6 +120,10 @@ public sealed class StudentAttendanceSelfController : ControllerBase
                 LEFT JOIN branches br ON br.branch_id = sec.branch_id
                 LEFT JOIN timetable_slots ts ON ts.timetable_slot_id = a.timetable_slot_id
                 WHERE d.student_id = @StudentId
+                  AND (UPPER(TRIM(COALESCE(sub.elective_type,''))) <> 'ELECTIVE' OR EXISTS(
+                      SELECT 1 FROM vw_elective_live_seats seat WHERE seat.college_id=a.college_id
+                        AND seat.student_id=@StudentId AND seat.subject_id=a.subject_id
+                        AND seat.academic_year_id=a.academic_year_id AND seat.semester_id=a.semester_id))
                   AND a.college_id = @CollegeId
                   AND a.session_status <> 'CANCELLED'
                   AND (@CurrentSemester = 0 OR (a.academic_year_id = @CurrentYearId AND a.semester_id = @CurrentSemesterId))

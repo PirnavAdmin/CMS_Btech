@@ -294,9 +294,15 @@ public sealed class ModulePermissionMiddleware
             };
             // A college-scoped row overrides the global row for the same role/module.
             // This allows College Admin to grant/revoke only within their own college.
+            // Default only the student's own placement endpoints to view when
+            // no role policy exists. Explicit college/global denies still apply.
+            var studentPlacementView = module == "placement" && action == "view" &&
+                roleCodes.Contains("STUDENT") && IsStudentPlacementRequest(context.Request.Method, path);
             var permissionSql = $"""
                 SELECT COALESCE(MAX(CASE
                     WHEN scoped.role_permission_id IS NOT NULL THEN scoped.{column}
+                    WHEN @studentPlacementView=1 AND r.role_code='STUDENT'
+                         AND global_permission.role_permission_id IS NULL THEN 1
                     ELSE COALESCE(global_permission.{column},0)
                 END),0)
                 FROM user_roles ur
@@ -313,7 +319,7 @@ public sealed class ModulePermissionMiddleware
                   AND (r.college_id IS NULL OR r.college_id=@collegeId);
                 """;
             dependency = "role-permissions/permission_modules+role_permissions";
-            var granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId }, cancellationToken: context.RequestAborted));
+            var granted = await connection.ExecuteScalarAsync<int>(new CommandDefinition(permissionSql, new { userId, module, collegeId, studentPlacementView }, cancellationToken: context.RequestAborted));
             dependency = "user-permissions/user_module_permissions";
             var userOverride = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
                 $"SELECT {column} FROM user_module_permissions WHERE user_id=@userId AND college_id=@collegeId AND module_key=@module",
@@ -518,7 +524,7 @@ public sealed class ModulePermissionMiddleware
     private static string? ResolveModule(string path)
     {
         if (path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase) ||
-            IsStudentPlacementApplyPath(path))
+            IsStudentPlacementApplyPath(path) || IsStudentPlacementResourcePath(path))
             return "placement";
         if (path.Equals("/api/v1/student-portal/examinations", StringComparison.OrdinalIgnoreCase))
             return "examinations";
@@ -668,7 +674,7 @@ public sealed class ModulePermissionMiddleware
     {
         // Self-service applications use the Placement view grant. The service
         // resolves the authenticated student's own record before saving.
-        if (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path)) return "view";
+        if (IsStudentPlacementRequest(method, path)) return "view";
         if (path.Contains("export", StringComparison.OrdinalIgnoreCase) || path.Contains("download", StringComparison.OrdinalIgnoreCase)) return "export";
         var p = path.ToLowerInvariant();
         var assignmentPath = p.Split('/');

@@ -11,6 +11,13 @@ using BTech.Services.Interfaces;
 using BTech.CampusManagement;
 using BTech.Models;
 using UserRoleManagement.API.Data;
+using CollegeManagement.API.Repositories.Implementations.Canteen;
+using CollegeManagement.API.Repositories.Interfaces.Canteen;
+using CollegeManagement.API.Services.Implementations.Canteen;
+using CollegeManagement.API.Services.Interfaces.Canteen;
+using CollegeManagement.API.Services.Interfaces;
+using CollegeManagement.API.Services.Implementations;
+
 using BTech.Task_FacultyStatusHistory.Repositories;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -217,6 +224,45 @@ builder.Services.AddDbContext<AppDbContext>(
         options.UseMySql(connStr, serverVersion);
     });
 
+
+// ============================================================
+// CANTEEN - BTECH TENANT-ONLY EF + DAPPER REGISTRATIONS
+// ============================================================
+
+// Keep this distinct from BTech's existing UserRoleManagement AppDbContext.
+// GetConnectionString() fails closed if the request has no resolved tenant.
+builder.Services.AddDbContext<CollegeManagement.API.Data.AppDbContext>((sp, options) =>
+    options.UseMySql(sp.GetRequiredService<BTech.MultiTenancy.ITenantConnectionFactory>()
+        .GetConnectionString(), serverVersion));
+builder.Services.AddScoped<CollegeManagement.API.Data.DatabaseContext>();
+builder.Services.AddScoped<IPaymentProofStorageService, PaymentProofStorageService>();
+builder.Services.AddScoped<ITenantJobRunner, CanteenTenantJobRunner>();
+builder.Services.AddScoped<ICanteenAuditService, CanteenAuditService>();
+builder.Services.AddScoped<ICanteenNotificationService, CanteenNotificationService>();
+builder.Services.AddScoped<ICanteenMediaStorageService, CanteenMediaStorageService>();
+
+builder.Services.AddScoped<ICanteenCategoryRepository, CanteenCategoryRepository>();
+builder.Services.AddScoped<ICanteenDashboardRepository, CanteenDashboardRepository>();
+builder.Services.AddScoped<ICanteenFeedbackRepository, CanteenFeedbackRepository>();
+builder.Services.AddScoped<ICanteenInventoryRepository, CanteenInventoryRepository>();
+builder.Services.AddScoped<ICanteenMenuRepository, CanteenMenuRepository>();
+builder.Services.AddScoped<ICanteenOrderRepository, CanteenOrderRepository>();
+builder.Services.AddScoped<ICanteenOutletRepository, CanteenOutletRepository>();
+builder.Services.AddScoped<ICanteenReportRepository, CanteenReportRepository>();
+builder.Services.AddScoped<ICanteenSettingsRepository, CanteenSettingsRepository>();
+
+builder.Services.AddScoped<ICanteenCategoryService, CanteenCategoryService>();
+builder.Services.AddScoped<ICanteenDashboardService, CanteenDashboardService>();
+builder.Services.AddScoped<ICanteenFeedbackService, CanteenFeedbackService>();
+builder.Services.AddScoped<ICanteenInventoryService, CanteenInventoryService>();
+builder.Services.AddScoped<ICanteenMenuService, CanteenMenuService>();
+builder.Services.AddScoped<ICanteenOrderService, CanteenOrderService>();
+builder.Services.AddScoped<ICanteenOutletService, CanteenOutletService>();
+builder.Services.AddScoped<ICanteenReportService, CanteenReportService>();
+builder.Services.AddScoped<ICanteenSettingsService, CanteenSettingsService>();
+builder.Services.AddScoped<ICanteenWalletService, CanteenWalletService>();
+builder.Services.AddSignalR();
+// Enable DailyCanteenMenuCapacityResetWorker after Canteen schema is present in every tenant.
 
 // ============================================================
 // JWT CONFIGURATION
@@ -1156,6 +1202,7 @@ app.UseMiddleware<CampusWorkspaceMiddleware>();
 // ============================================================
 
 app.MapControllers();
+app.MapHub<CollegeManagement.API.Hubs.NotificationHub>("/hubs/canteen");
 
 
 // ============================================================

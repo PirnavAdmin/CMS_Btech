@@ -19,6 +19,18 @@ public sealed class ElectiveProposalService(IElectiveProposalRepository reposito
         return new(CollegeDataScope.Resolve(http)!.Value,CollegeDataScope.Actor(http),role.Value);
     }
 
+    public Task<object> CatalogAsync(CancellationToken ct)
+        => repository.CatalogAsync(Actor(required:ProposalRole.Head),ct);
+
+    public Task<object> RecordsAsync(ProposalPage page,CancellationToken ct)
+        => repository.RecordsAsync(Actor(required:ProposalRole.Admin),page,ct);
+
+    public Task<object> StudentAsync(long studentId,ProposalPage page,CancellationToken ct)
+        => repository.StudentAsync(Actor(required:ProposalRole.Admin),studentId,page,ct);
+
+    public Task<object> SummaryAsync(ProposalPage page,CancellationToken ct)
+        => repository.SummaryAsync(Actor(required:ProposalRole.Admin),page,ct);
+
     public Task<object> ListAsync(ProposalPage page,bool student,CancellationToken ct)
         => repository.ListAsync(Actor(student),page,ct);
 

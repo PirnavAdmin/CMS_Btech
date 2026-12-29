@@ -188,13 +188,15 @@ function StaffPortalWorkspace({ screen, search = '' }) {
       : screen === 'attendance'
       ? 'my-attendance'
       : screen
+  const examinationRoute = resolveExaminationWorkspace(normalizedKey)
+  const resolvedKey = examinationRoute?.workspaceKey || normalizedKey
 
   // Match the navigation item
-  const currentNav = navigation.find(item => item.key === normalizedKey)
-    || (isLabRole && normalizedKey === 'my-profile' ? STAFF_NAVIGATION.find(item => item.key === 'my-profile') : null)
+  const currentNav = navigation.find(item => item.key === resolvedKey)
+    || (isLabRole && resolvedKey === 'my-profile' ? STAFF_NAVIGATION.find(item => item.key === 'my-profile') : null)
 
-  const supportPlaceholder = SUPPORT_PLACEHOLDERS[normalizedKey]
-  if (!currentNav && supportPlaceholder) return <StaffPortalLayout currentScreen={normalizedKey} title={supportPlaceholder.title} navigation={navigation}>
+  const supportPlaceholder = SUPPORT_PLACEHOLDERS[resolvedKey]
+  if (!currentNav && supportPlaceholder) return <StaffPortalLayout currentScreen={resolvedKey} title={supportPlaceholder.title} navigation={navigation}>
     <StaffSupportPlaceholder {...supportPlaceholder} />
   </StaffPortalLayout>
 
