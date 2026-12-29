@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Bell, BellRing, BookMarked, BookOpenCheck, CalendarCheck, CalendarDays, ChartNoAxesCombined, Check, ClipboardCheck, ClipboardList, FileOutput, GraduationCap, LayoutDashboard, LibraryBig, MessageSquareText, NotebookTabs, Presentation, Send, ShieldCheck, Users, WalletCards } from 'lucide-react'
 import { announcementsApi, hodApi, timetableEntryApi } from '../../api/apiEndpoints.js'
+import HodElectives from './HodElectives.jsx'
+import { HodLibraryCatalog, HodMarksEntry, HodMyPayslips, HodSyllabusLibrary, HodTeachingAssignments, HodTeachingMaterials, HodTeachingSubjects } from './HodTeachingModules.jsx'
 import { getUserCollegeId } from '../../auth/auth.js'
 import NavigationIcon from '../../config/NavigationIcon.jsx'
 import hodDashboardImage from '../../assets/hod-dashboard-analytics-hd.png'
@@ -129,7 +131,7 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
   const reportPending = data.reports.filter(row => row.status !== 'Submitted to Admin').length
   const department = identity.department || 'Computer Science and Engineering'
   const contentScreen = moduleOption || screen
-  const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-attendance', 'hod-exams', 'hod-timetable']
+  const apiScreens = ['dashboard', 'hod-faculty', 'hod-workload', 'hod-students', 'hod-dept-attendance', 'hod-exam-coordination', 'hod-academics', 'hod-approvals', 'hod-admin', 'hod-attendance', 'hod-exams', 'hod-timetable', 'hod-subjects', 'hod-assignments', 'hod-materials', 'hod-syllabus', 'hod-marks', 'hod-library', 'hod-payslips', ...ELECTIVE_OPTIONS.map(option => option.screen)]
   const isApiScreen = apiScreens.includes(contentScreen)
   const isModuleHub = screen === 'hod-faculty-hub' || screen === 'hod-electives'
   const hubOptions = screen === 'hod-faculty-hub' ? FACULTY_OPTIONS : ELECTIVE_OPTIONS
@@ -172,8 +174,24 @@ export default function HodWorkspace({ screen = 'dashboard', identity = {} }) {
 
   return <main className="hod-page">
     <header className="hod-heading"><div className="hod-title-wrap"><span className="hod-title-icon">{screenIconModule ? <NavigationIcon moduleId={screenIconModule} icon={screenIconName} /> : <ScreenIcon size={22} />}</span><div><p className="hod-eyebrow">HOD WORKSPACE / {department.toUpperCase()}{isModuleHub && moduleOption ? ` / ${screen === 'hod-electives' ? 'ELECTIVES' : 'FACULTY'}` : ''}</p><h1>{title}</h1><p>{selectedOption?.detail || (screen === 'hod-electives' ? 'Manage the elective workflow from proposal through result publication.' : screen === 'hod-faculty-hub' ? 'Coordinate teaching faculty, workload, reviews and department communication.' : 'Coordinate department teaching, review updates and send reports to administration.')}</p></div></div><div className="hod-heading-actions">{isModuleHub && moduleOption && <button type="button" className="hod-module-back" onClick={() => setModuleOption('')}><ArrowLeft size={15} /> Back to {screen === 'hod-electives' ? 'Electives' : 'Faculty'}</button>}{isApiScreen ? <span className="hod-demo-tag"><i /> Live HOD data</span> : <span className="hod-demo-tag"><i /> Live data needed</span>}</div></header>
-    {isApiScreen
-      ? <HodLiveModule screen={contentScreen} identity={identity} department={department} />
+    {screen === 'hod-subjects'
+      ? <HodTeachingSubjects />
+      : screen === 'hod-assignments'
+        ? <HodTeachingAssignments />
+        : screen === 'hod-materials'
+          ? <HodTeachingMaterials />
+          : screen === 'hod-syllabus'
+            ? <HodSyllabusLibrary identity={identity} />
+            : screen === 'hod-marks'
+              ? <HodMarksEntry />
+              : screen === 'hod-library'
+                ? <HodLibraryCatalog />
+                : screen === 'hod-payslips'
+                  ? <HodMyPayslips />
+      : screen === 'hod-electives' && moduleOption
+        ? <HodElectives departmentId={identity.departmentId || localStorage.getItem('btech-user-department-id')} />
+      : isApiScreen
+        ? <HodLiveModule screen={contentScreen} identity={identity} department={department} />
       : isModuleHub && !moduleOption
         ? <ModuleHub title={title} options={hubOptions} onOpen={setModuleOption} />
         : <section className="hod-card" role="status"><CardHead title="Live data connection needed" detail={`${title} is not connected to a live data source yet.`} /><p className="hod-help">Demo records are hidden here so they are not mistaken for college data.</p></section>}

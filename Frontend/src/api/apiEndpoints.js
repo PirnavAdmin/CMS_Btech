@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://prune-abroad-blemish.ngrok-free.dev';
+const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -260,6 +260,7 @@ export const API_ENDPOINTS = Object.freeze({
   facultyPayroll: Object.freeze({
     audit: endpoint('/api/v1/faculty-payroll/audit'),
     myPayslip: id => endpoint('/api/v1/faculty-payroll/my-payslips/' + id),
+    myPayslipPdf: id => endpoint('/api/v1/faculty-payroll/my-payslips/' + id + '/pdf'),
     list: endpoint('/api/v1/faculty-payroll'),
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
@@ -2299,6 +2300,30 @@ export const electiveManagementApi = {
   updateApproval: async (id, payload) => normalizeRecord(await jsonRequest(API_ENDPOINTS.electives.approval(requiredId(id, 'Selection ID')), 'PUT', payload)),
   getAllocations: async params => listData(await request(withQuery(API_ENDPOINTS.electives.allocations, params))),
   createAllocation: async (id, payload = {}) => normalizeRecord(await jsonRequest(API_ENDPOINTS.electives.allocation(requiredId(id, 'Selection ID')), 'POST', payload)),
+  createBulkAllocation: async payload => normalizeRecord(await jsonRequest(endpoint('/api/v1/electives/allocations'), 'POST', payload)),
+  updateApprovalV2: async (id, payload) => normalizeRecord(await jsonRequest(endpoint(`/api/v1/electives/selections/${requiredId(id, 'Selection ID')}/approval`), 'PATCH', payload)),
+}
+
+const electiveProposalBase = endpoint('/api/v1/elective-proposals')
+const electiveProposalAction = (id, action) => `${electiveProposalBase}/${requiredId(id, 'Proposal ID')}/${action}`
+export const electiveProposalApi = {
+  list: async params => listData(await request(withQuery(electiveProposalBase, params))),
+  get: async id => normalizeRecord(await request(`${electiveProposalBase}/${requiredId(id, 'Proposal ID')}`)),
+  create: async payload => normalizeRecord(await jsonRequest(electiveProposalBase, 'POST', payload)),
+  update: async (id, payload) => normalizeRecord(await jsonRequest(`${electiveProposalBase}/${requiredId(id, 'Proposal ID')}`, 'PUT', payload)),
+  submit: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'submit'), 'PATCH', payload)),
+  approve: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'approve'), 'PATCH', payload)),
+  returnForChanges: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'return'), 'PATCH', payload)),
+  reject: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'reject'), 'PATCH', payload)),
+  publish: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'publish'), 'PATCH', payload)),
+  reschedule: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'reschedule'), 'PATCH', payload)),
+  recalculate: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'recalculate'), 'PATCH', payload)),
+  allocate: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'allocate'), 'PATCH', payload)),
+  finalize: async (id, payload) => normalizeRecord(await jsonRequest(electiveProposalAction(id, 'finalize'), 'PATCH', payload)),
+  monitor: async (id, params) => normalizeRecord(await request(withQuery(`${electiveProposalBase}/${requiredId(id, 'Proposal ID')}/monitor`, params))),
+  studentPreferences: async params => listData(await request(withQuery(endpoint('/api/v1/student-portal/elective-preferences'), params))),
+  studentPreference: async id => normalizeRecord(await request(endpoint(`/api/v1/student-portal/elective-preferences/${requiredId(id, 'Proposal ID')}`))),
+  saveStudentPreferences: async (id, subjectIds) => normalizeRecord(await jsonRequest(endpoint(`/api/v1/student-portal/elective-preferences/${requiredId(id, 'Proposal ID')}`), 'PUT', { subjectIds })),
 }
 export const resultsApi = {
   list: async (params) => listData(await request(withQuery(API_ENDPOINTS.results.list, params))),
@@ -2522,6 +2547,7 @@ export const placementTrainingResourcesApi = {
 
 export const facultyPayrollApi = {
   getMyPayslip: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.myPayslip(requiredId(id, 'Payroll ID')))),
+  downloadMyPayslip: async id => blobRequest(API_ENDPOINTS.facultyPayroll.myPayslipPdf(requiredId(id, 'Payroll ID'))),
   audit: async params => financialPage(await request(withQuery(API_ENDPOINTS.facultyPayroll.audit, params)), ['eventId', 'actorId', 'revisionNo']),
   employees: async () => listData(await request(endpoint('/api/v1/faculty-payroll/employees'))),
   updateSalary: async (id, data) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/salary', 'PUT', data)),
