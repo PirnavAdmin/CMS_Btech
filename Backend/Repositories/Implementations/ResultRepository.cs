@@ -81,17 +81,18 @@ WHERE sm.student_id = @studentId
   AND sm.workflow_status = 'APPROVED'
   AND sm.status = 1
   AND sm.deleted_at IS NULL
+-- Publication owns the frozen grade version and the approved result snapshot.
 ON DUPLICATE KEY UPDATE
-    grade_id = VALUES(grade_id),
-    maximum_marks = VALUES(maximum_marks),
-    marks_obtained = VALUES(marks_obtained),
-    percentage = VALUES(percentage),
-    result_status = VALUES(result_status),
-    remarks = VALUES(remarks),
-    status = 1,
-    deleted_at = NULL,
-    deleted_by = NULL,
-    updated_at = UTC_TIMESTAMP();";
+    grade_id = IF(exam_results.published_at IS NULL, VALUES(grade_id), exam_results.grade_id),
+    maximum_marks = IF(exam_results.published_at IS NULL, VALUES(maximum_marks), exam_results.maximum_marks),
+    marks_obtained = IF(exam_results.published_at IS NULL, VALUES(marks_obtained), exam_results.marks_obtained),
+    percentage = IF(exam_results.published_at IS NULL, VALUES(percentage), exam_results.percentage),
+    result_status = IF(exam_results.published_at IS NULL, VALUES(result_status), exam_results.result_status),
+    remarks = IF(exam_results.published_at IS NULL, VALUES(remarks), exam_results.remarks),
+    status = IF(exam_results.published_at IS NULL, 1, exam_results.status),
+    deleted_at = IF(exam_results.published_at IS NULL, NULL, exam_results.deleted_at),
+    deleted_by = IF(exam_results.published_at IS NULL, NULL, exam_results.deleted_by),
+    updated_at = IF(exam_results.published_at IS NULL, UTC_TIMESTAMP(), exam_results.updated_at);";
 
         await connection.ExecuteAsync(new CommandDefinition(sql,
             new { studentId, examId }, transaction, cancellationToken: _accessor.HttpContext?.RequestAborted ?? default));
