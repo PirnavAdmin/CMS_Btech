@@ -92,9 +92,10 @@ it('accepts Not Applicable results and blocks unsupported weekly submissions', a
 
 it('records one unit of stock against the server item ID', async () => {
   openLab('stock-management')
+  fireEvent.click(await screen.findByRole('tab', { name: /Lab Consumables/i }))
   fireEvent.click(await screen.findByRole('button', { name: 'Record use' }))
   await waitFor(() => expect(mocks.request).toHaveBeenCalledWith('/api/v1/lab-assistant/stock/9/usage',
-    expect.objectContaining({ method: 'POST', body: JSON.stringify({ quantity: 1 }) })))
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ quantity: 1, classroomId: 12 }) })))
 })
 
 it('loads live equipment and submits a maintenance request against its server ID', async () => {
@@ -131,7 +132,7 @@ it('uses the existing maintenance endpoint for an equipment issue from a practic
   openLab('practical-support')
   await screen.findByRole('heading', { name: 'Water Quality Practical' })
   fireEvent.click(screen.getByRole('button', { name: 'Report equipment issue' }))
-  fireEvent.change(screen.getByLabelText('Equipment'), { target: { value: '7' } })
+  fireEvent.change(screen.getByLabelText('Equipment'), { target: { value: 'Lab:7' } })
   fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Microscope focus is stuck.' } })
   fireEvent.click(screen.getByRole('button', { name: 'Submit request' }))
   await screen.findByText('Maintenance request submitted.')
@@ -161,4 +162,51 @@ it('shows a live timetable empty state without creating practical records', asyn
   await screen.findByRole('heading', { name: 'No practical sessions scheduled' })
   expect(screen.getAllByRole('link', { name: /View Lab Timetable/ })).toHaveLength(1)
   expect(screen.queryByText('Water Quality Practical')).toBeNull()
+})
+
+it('reports Lab equipment issues inline from Lab Equipment Register without duplicate key collisions', async () => {
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  currentWorkspace = {
+    ...currentWorkspace,
+    equipment: [
+      { id: 1, assetCode: 'LAB-1', name: 'Bench Monitor', location: 'Chemistry Lab', source: 'Lab' },
+      { id: 1, assetCode: 'AST-2026-001', name: 'Admin Monitor', location: 'CSE Lab', source: 'Admin', assignmentId: 44 },
+    ],
+  }
+  mocks.request.mockImplementation(async path => {
+    if (path.includes('/workspace?')) return { data: currentWorkspace }
+    if (path.includes('/api/v1/inventory/my-assets')) return { data: { items: [], hasNext: false } }
+    if (path === '/api/v1/lab-assistant/maintenance') return { data: { id: 9 } }
+    return { data: { id: 3 } }
+  })
+  openLab('equipment-inventory')
+  fireEvent.click(await screen.findByRole('tab', { name: /Lab Equipment Register/i }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
+  expect(await screen.findByRole('heading', { name: /Report issue · LAB-1/i })).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Display flickers after startup.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit request' }))
+  await screen.findByText(/Maintenance request submitted for LAB-1/i)
+  const call = mocks.request.mock.calls.find(([path]) => path === '/api/v1/lab-assistant/maintenance')
+  expect(call[1].body.get('equipmentId')).toBe('1')
+  expect(errSpy.mock.calls.flat().join(' ')).not.toMatch(/same key/i)
+  errSpy.mockRestore()
+})
+
+it('hides redundant Lab Consumables and Maintenance History tabs when local tables are empty', async () => {
+  currentWorkspace = { ...currentWorkspace, stock: [], maintenance: [] }
+  mocks.request.mockImplementation(async path => {
+    if (path.includes('/workspace?')) return { data: currentWorkspace }
+    if (path.includes('/api/v1/inventory/issued-supplies')) return { data: { locations: [], balances: [], movements: [] } }
+    if (path.includes('/api/v1/inventory/my-requests')) return { data: { items: [], hasNext: false } }
+    return { data: { id: 3 } }
+  })
+  openLab('stock-management')
+  await screen.findByRole('tab', { name: /Issued Supplies \(Admin\)/i })
+  expect(screen.getByRole('tab', { name: /Supply Requests \(to Admin\)/i })).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: /Lab Consumables/i })).toBeNull()
+  cleanup()
+
+  openLab('maintenance-requests')
+  await screen.findByText(/No return or repair requests yet/i)
+  expect(screen.queryByRole('tab', { name: /Lab Maintenance History/i })).toBeNull()
 })

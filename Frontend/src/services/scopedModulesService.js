@@ -72,7 +72,7 @@ export async function list(path, query = {}) {
 }
 export const dateOnly = value => String(value || '').slice(0, 10)
 const dateTime = value => value ? String(value).replace(' ', 'T') : null
-export const statusLabel = value => String(value || '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+export const statusLabel = value => String(value || '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/\b(Hr|It|Ug|Pg|Cgpa|Ctc)\b/g, m => m.toUpperCase())
 export const statusCode = value => String(value || '').trim().replace(/\s+/g, '_').toUpperCase()
 
 export const LIBRARY_DEFAULT_CATEGORIES = [
@@ -371,7 +371,7 @@ export async function loadPlacements(scope) {
       branchId: student?.branchId,
       courseId: student?.courseId,
       semesterId: student?.semesterId || student?.currentSemesterId,
-      batch: student?.graduationYear || student?.batchName || student?.admissionYear || '',
+      batch: student?.graduationYear || student?.batchName || student?.admissionYear || student?.academicYearName || '',
       companyId: drive?.companyId || row.companyId,
       companyName: row.companyName || company?.companyName || '',
       jobTitle: drive?.jobTitle || '',
@@ -434,6 +434,7 @@ export async function savePlacement(type, form, edit, scope, data) {
       monthlyStipend: optionalNumber(form.monthlyStipend), currencyCode: form.currencyCode || 'INR', vacancies: optionalNumber(form.vacancies),
       driveStartAt: form.driveStartAt || form.driveDate, driveEndAt: form.driveEndAt || null,
       applicationOpenAt: form.applicationOpenAt || null, applicationCloseAt: form.applicationCloseAt || form.deadline || null,
+      selectionRounds: form.selectionRounds?.trim() || null,
       venue: form.venue || null, meetingUrl: form.meetingUrl || null,
       coordinatorUserId: optionalNumber(form.coordinatorUserId), remarks: form.remarks ?? form.eligibility ?? null,
     }

@@ -4,6 +4,7 @@ namespace BTech.Services.Interfaces
 {
     public interface IStudentAdmissionService
     {
+        Task<bool> IsAdministratorEmailAsync(string email);
         Task<StudentAdmissionResponseDto> CreateAsync(CreateStudentAdmissionDto dto, long? userId);
         Task<StudentAdmissionResponseDto?> UpdateAsync(long admissionId, UpdateStudentAdmissionDto dto, long? userId);
         Task<StudentAdmissionResponseDto?> GetByIdAsync(long admissionId);

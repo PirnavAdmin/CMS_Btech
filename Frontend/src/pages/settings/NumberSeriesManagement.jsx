@@ -49,11 +49,8 @@ function formatSeriesPreview(prefix = '', pattern = '{PREFIX}-{YYYY}-{SEQ}', len
   return result
 }
 
-function SettingsBreadcrumbs({ current }) {
-  return <nav className="ns-breadcrumbs" aria-label="Breadcrumb">
-    <Link to="/settings">Global Settings</Link><span aria-hidden="true">/</span>
-    {current === 'ID & Number Series' ? <span aria-current="page">{current}</span> : <><Link to="/settings/number-series">ID &amp; Number Series</Link><span aria-hidden="true">/</span><span aria-current="page">{current}</span></>}
-  </nav>
+function SettingsBreadcrumbs() {
+  return null
 }
 
 function WorkingContext() {
@@ -64,6 +61,12 @@ function WorkingContext() {
 }
 
 function SeriesDetails({ series, onClose }) {
+  useEffect(() => {
+    if (!series) return undefined
+    const onKey = event => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [series, onClose])
   if (!series) return null
   const preview = series.samplePreview || formatSeriesPreview(series.prefix, series.formatPattern, series.numberLength, series.nextNumber)
   return <div className="ns-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
@@ -246,7 +249,7 @@ export function NumberSeriesEdit() {
   if (!meta) return <Navigate to="/settings/number-series" replace />
   const Icon = meta.icon
 
-  const nextSequence = Math.max(Number(form.startNumber) || 1, Number(savedRecord?.nextNumber || 1))
+  const nextSequence = Number(form.startNumber) || 1
   const livePreview = formatSeriesPreview(form.prefix, form.formatPattern, form.numberLength, nextSequence)
 
   const handleSave = async (event) => {

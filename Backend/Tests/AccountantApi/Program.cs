@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.Reflection;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Cryptography;
@@ -50,7 +51,7 @@ foreach (var table in ("colleges departments courses branches users roles user_r
     if (!ddl.Success) throw new Exception(table);
     await db.ExecuteAsync(ddl.Value);
 }
-foreach (var name in new[]{"student_get_all","get_employee_profile","afp_validate_scope","fc_dashboard","fc_pending","fc_fines","fc_history","fc_payment_create_validated","fc_receipt_get_validated","fc_fine_create_validated",
+foreach (var name in new[]{"College_GetById","cms_college_admin_assignment","student_get_all","get_employee_profile","afp_validate_scope","fc_dashboard","fc_pending","fc_fines","fc_history","fc_payment_create_validated","fc_receipt_get_validated","fc_fine_create_validated",
     "fc_fine_waive_validated","payroll_read","payroll_save","payroll_transition"})
 {
     var start = sql.IndexOf($"CREATE PROCEDURE `sp_{name}`",StringComparison.Ordinal);
@@ -67,6 +68,7 @@ if(await db.ExecuteScalarAsync<int>("SELECT @@foreign_key_checks")!=1)
 
 // Payment confirmation on main also publishes a faculty notification.
 await SqlScriptExecutor.ExecuteScriptAsync(db,File.ReadAllText("../../Database/Migrations/20261218_TeachingFacultyModuleNotifications.sql"));
+await SqlScriptExecutor.ExecuteScriptAsync(db,File.ReadAllText("../../Database/Migrations/20261218_PayrollRevisionsBonusesAdvances.sql"));
 
 // Replay the exact deployment batches to catch non-repeatable DDL.
 for (var pass = 0; pass < 2; pass++)
@@ -82,6 +84,8 @@ var builder = WebApplication.CreateBuilder();
 builder.Logging.ClearProviders().AddConsole().SetMinimumLevel(LogLevel.Error)
     .AddFilter("BTech.Controllers.V1.FacultyManagement.FacultyPayrollController",LogLevel.Critical);
 var services = builder.Services;
+services.AddDataProtection().PersistKeysToFileSystem(
+    Directory.CreateDirectory(Path.Combine(Directory.GetParent(actual)!.FullName, "test-keys")));
 var attendanceClock = new AttendanceClock();
 services.AddSingleton<TimeProvider>(attendanceClock);
 services.AddControllers(options => options.Filters.Add<BTech.Filters.ForeignRecordScopeFilter>()).AddApplicationPart(typeof(FeeCollectionController).Assembly);
@@ -140,6 +144,8 @@ services.AddScoped<IFeeRefundRepository,FeeRefundRepository>();
 services.AddScoped<IFeeCollectionService,FeeCollectionService>();
 services.AddScoped<IFeeCollectionRepository,FeeCollectionRepository>();
 services.AddHttpContextAccessor();
+services.AddScoped<ICollegeRepository,CollegeRepository>();
+services.AddScoped<ICollegeService,CollegeService>();
 services.AddScoped<BTech.Repositories.Implementations.AccountingRepository>();
 services.AddScoped<BTech.Services.Fees.AccountingService>();
 services.AddScoped<FeePlanAccess>();
@@ -197,7 +203,7 @@ async Task<JsonElement> Api(string method,string path,int status,object? body=nu
     if (actor!=0)
     {
         var token = new JwtSecurityToken("accountant-tests","accountant-api",
-            new Claim[] { new(ClaimTypes.NameIdentifier,actor.ToString()),new(ClaimTypes.Role,"NON_TEACHING"),
+            new Claim[] { new(ClaimTypes.NameIdentifier,actor.ToString()),new(ClaimTypes.Role,actor==990 ? "COLLEGE_ADMIN" : "NON_TEACHING"),
                 new("collegeId","118") }, expires:DateTime.UtcNow.AddMinutes(5),
             signingCredentials:new SigningCredentials(key,SecurityAlgorithms.HmacSha256));
         var encoded=new JwtSecurityTokenHandler().WriteToken(token);
@@ -312,14 +318,98 @@ foreach(var missing in new[]{"fee-collection/receipts/999999","fee-collection/pa
     "fee-finance/staff-requests/999999","fee-finance/staff-requests/999999/history","fee-refunds/999999",
     "fee-accounting/journals/999999/lines","faculty-payroll/999999","fee-students/999999/ledger"})
     await Api("GET",missing,404);
+// Read the accountant's persisted journals as a separate, view-only College Admin.
+await db.ExecuteAsync("""
+    INSERT INTO users(user_id,college_id,employee_user_id,full_name,password_hash,status)
+        VALUES(990,118,'E990','Admin fixture','disabled',1);
+    INSERT INTO roles(role_id,role_code,role_name,status) VALUES(990,'COLLEGE_ADMIN','Admin',1);
+    INSERT INTO user_roles(user_id,role_id,status) VALUES(990,990,1);
+    INSERT INTO college_settings(college_setting_id,college_id,college_name,college_code) VALUES(990,118,'A','A');
+    INSERT INTO college_user_mappings(user_id,college_setting_id) VALUES(990,990);
+    """);
+actor=990;
+const string journalPath="fee-accounting/journals?page=1&pageSize=25";
+await Api("GET",journalPath,403);
+await db.ExecuteAsync("INSERT INTO role_permissions(role_id,college_id,module_key,can_view) VALUES(990,118,'fees',1)");
+await Api("GET",journalPath,403);
+await db.ExecuteAsync("INSERT INTO acct_access(college_id,user_id,can_submit,can_review) VALUES(118,990,0,0)");
+var adminJournal=await Api("GET",journalPath,200);
+var persisted = (await db.QueryAsync<(long Id,string Code,string State)>(
+    "SELECT id,code,state FROM acct_records WHERE college_id=118 AND kind='journals' ORDER BY id DESC")).ToList();
+var visible = adminJournal.GetProperty("items").EnumerateArray()
+    .Select(row => (row.GetProperty("id").GetInt64(),row.GetProperty("code").GetString()!,row.GetProperty("state").GetString()!));
+if (persisted.Count == 0 || adminJournal.GetProperty("totalCount").GetInt64() != persisted.Count ||
+    !visible.SequenceEqual(persisted.Take(25)))
+    throw new Exception("Admin journal IDs, codes, states or count differ from tenant records");
+var posted = persisted.Where(j => j.State == "POSTED").ToList();
+if (posted.Count == 0) throw new Exception("No posted journals to reconcile");
+foreach (var journal in posted)
+{
+    var lines = await Api("GET",$"fee-accounting/journals/{journal.Id}/lines",200);
+    var amounts = lines.EnumerateArray().Select(line =>
+        (line.GetProperty("debit").GetDecimal(),line.GetProperty("credit").GetDecimal())).ToList();
+    var stored = await db.QueryAsync<(decimal Debit,decimal Credit)>(
+        "SELECT debit,credit FROM acct_lines WHERE college_id=118 AND journal_id=@Id ORDER BY line_no",new {journal.Id});
+    if (amounts.Count < 2 || !amounts.SequenceEqual(stored) || amounts.Sum(a=>a.Item1) != amounts.Sum(a=>a.Item2))
+        throw new Exception($"Admin journal {journal.Id} has incorrect posting details");
+}
+await Api("GET",journalPath,403,null,119);
+await Api("GET","fee-finance/request-audit?page=1&pageSize=25",200);
+await Api("GET","fee-accounting/workflows",200);
+await Api("GET","faculty-payroll/staff-bank-details",403);
 File.WriteAllText("bin/requests.json",JsonSerializer.Serialize(evidence,options));
 ContractAudit.Verify(openApi,JsonSerializer.SerializeToElement(evidence));
 Console.WriteLine($"{passed} API requests passed with MySQL {db.ServerVersion}");
 
+if (Environment.GetEnvironmentVariable("CMS_BROWSER_TEST") == "1")
+{
+    var folder = Path.Combine(Path.GetTempPath(), "cms-accept");
+    Directory.CreateDirectory(folder);
+    var sessionFile = Path.Combine(folder, "session.json");
+    await db.ExecuteAsync("UPDATE users SET password_hash=@hash,must_change_password=0,profile_completed=1 WHERE user_id IN (90,91,92,990)",new {hash=BCrypt.Net.BCrypt.HashPassword(login.password)});
+    await db.ExecuteAsync("""
+        UPDATE colleges SET timezone='+05:30' WHERE college_id IN (118,119);
+        INSERT INTO user_roles(user_id,role_id,status) VALUES(91,990,1);
+        INSERT INTO college_settings(college_setting_id,college_id,college_name,college_code) VALUES(991,119,'B','B');
+        INSERT INTO college_user_mappings(user_id,college_setting_id) VALUES(91,991);
+        INSERT INTO employee_profiles(user_id,status,house_number) VALUES(91,1,'T-13');
+        INSERT INTO role_permissions(role_id,college_id,module_key,can_view) VALUES(990,119,'fees',1);
+        INSERT INTO acct_access VALUES(119,91,0,0);
+        UPDATE users SET email=concat('accept',user_id,'@example.test'),mobile=concat('900000',lpad(user_id,4,'0')) WHERE user_id IN (90,91,92,990);
+        UPDATE employee_profiles SET house_number='T-12' WHERE user_id IN (90,92);
+        INSERT INTO employee_profiles(user_id,status,house_number) VALUES(990,1,'T-14');
+        INSERT INTO role_permissions(role_id,college_id,module_key,can_view) VALUES(990,118,'faculty_payroll',1);
+        """);
+    // Use a weekday for browser punches after the automated Sunday denial probe.
+    attendanceClock.Now = new DateTimeOffset(2026,2,5,5,0,0,TimeSpan.Zero);
+    app.Urls.Clear();
+    app.Urls.Add("http://127.0.0.1:51691");
+    await app.StartAsync();
+    try
+    {
+        await File.WriteAllTextAsync(sessionFile,JsonSerializer.Serialize(new {login.password,pipe=args[0]}));
+        for(int i=0;i<1800 && File.Exists(sessionFile);i++) await Task.Delay(1000);
+    }
+    finally
+    {
+        File.Delete(sessionFile);
+        await app.StopAsync();
+    }
+}
+
 public class FixtureCatalog : DispatchProxy
 {
     protected override object? Invoke(MethodInfo? method, object?[]? args) =>
-        method?.Name=="LookupUserTenantsAsync" && (string)args![0]! == "E90"
+        method?.Name=="IsSuperAdminIdentifierAsync" ? Task.FromResult(false)
+            : method?.Name=="LookupUserTenantsAsync" && (string)args![0]! == "E91"
+            ? Task.FromResult<IReadOnlyList<UserTenantDirectoryEntry>>(new[]{new UserTenantDirectoryEntry(2,119,"B","api_fixture",91,null,"E91",null,"COLLEGE_ADMIN",true,"ACTIVE")})
+            : method?.Name=="LookupUserTenantsAsync" && (string)args![0]! == "E92"
+            ? Task.FromResult<IReadOnlyList<UserTenantDirectoryEntry>>(new[]{new UserTenantDirectoryEntry(1,118,"A","api_fixture",92,null,"E92",null,"NON_TEACHING",true,"ACTIVE")})
+            : method?.Name=="GetTenantByCollegeIdAsync" && (long)args![0]! == 119
+            ? Task.FromResult(new TenantInfo{CollegeId=119,DatabaseName="api_fixture"})
+            : method?.Name=="LookupUserTenantsAsync" && (string)args![0]! == "E990"
+            ? Task.FromResult<IReadOnlyList<UserTenantDirectoryEntry>>(new[]{new UserTenantDirectoryEntry(1,118,"A","api_fixture",990,null,"E990",null,"COLLEGE_ADMIN",true,"ACTIVE")})
+            : method?.Name=="LookupUserTenantsAsync" && (string)args![0]! == "E90"
             ? Task.FromResult<IReadOnlyList<UserTenantDirectoryEntry>>(new[]{new UserTenantDirectoryEntry(1,118,"A","api_fixture",90,null,"E90",null,"NON_TEACHING",true,"ACTIVE")})
             : method?.Name=="GetTenantByCollegeIdAsync" && (long)args![0]! == 118
             ? Task.FromResult(new TenantInfo{CollegeId=118,DatabaseName="api_fixture"})

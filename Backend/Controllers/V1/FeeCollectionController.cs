@@ -61,6 +61,32 @@ public sealed class FeeCollectionController : ControllerBase
         return data is null ? NotFound(new{success=false,message="Receipt not found."}) : Ok(new{success=true,data});
     }
 
+    [HttpGet("management-quota")]
+    public async Task<IActionResult> ManagementQuota([FromQuery] ManagementQuotaSeatQuery query)
+    {
+        var collegeId = BTech.Services.CollegeDataScope.Resolve(HttpContext, required: true)!.Value;
+        var data = await _service.GetManagementQuotaDashboardAsync(collegeId, query);
+        return Ok(new { success = true, data });
+    }
+
+    [HttpPut("management-quota/config")]
+    public async Task<IActionResult> UpdateManagementQuotaConfig([FromBody] UpdateManagementQuotaConfigRequest request)
+    {
+        var collegeId = BTech.Services.CollegeDataScope.Resolve(HttpContext, request.CollegeId, required: true)!.Value;
+        var actorId = BTech.Services.CollegeDataScope.Actor(HttpContext);
+        var data = await _service.UpsertManagementQuotaConfigAsync(collegeId, request, actorId);
+        return Ok(new { success = true, message = "Management quota configuration updated successfully.", data });
+    }
+
+    [HttpPut("management-quota/matrix")]
+    public async Task<IActionResult> UpdateMultiQuotaMatrix([FromBody] UpdateMultiQuotaMatrixRequest request)
+    {
+        var collegeId = BTech.Services.CollegeDataScope.Resolve(HttpContext, request.CollegeId, required: true)!.Value;
+        var actorId = BTech.Services.CollegeDataScope.Actor(HttpContext);
+        var data = await _service.UpsertMultiQuotaMatrixAsync(collegeId, request, actorId);
+        return Ok(new { success = true, message = "Multi-quota seat matrix updated successfully.", data });
+    }
+
     private long UserId()
     {
         var raw=User.FindFirstValue(ClaimTypes.NameIdentifier)??User.FindFirstValue("sub")??User.FindFirstValue("user_id");

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calendarBounds, workingDate, calendarDays, classesOnDate, generateTimetable, planningErrors, entryPlanningErrors, schedulingIssues, subjectRequirements } from './timetablePlanner.js'
+import { calendarBounds, workingDate, calendarDays, classesOnDate, generateTimetable, planningErrors, entryPlanningErrors, schedulingIssues, subjectRequirements, suitableRoom } from './timetablePlanner.js'
 import { conflictsFor } from './timetableUtils.js'
 import { automaticPeriods, DEFAULT_PERIOD_SETUP, isTeachingPeriod } from './timetablePeriods.js'
 
@@ -106,6 +106,13 @@ test('known classroom types distinguish theory rooms from laboratories', () => {
   const result = generate({ sources: classroom })
   assert.equal(result.added, 2)
   assert.match(entryPlanningErrors(result.entries[0], config, theory, scope).join(), /suitable classroom or lab/)
+})
+test('English Communication Skills Lab accepts Seminar Hall but other labs do not', () => {
+  const ecs = { subjectType: 'Practical', subjectName: 'English Communication Skills Lab', subjectCode: 'ECS LAB' }
+  const pps = { subjectType: 'Practical', subjectName: 'Programming Lab', subjectCode: 'PPS LAB' }
+  assert.equal(suitableRoom(ecs, { roomType: 'Seminar Hall' }), true)
+  assert.equal(suitableRoom(pps, { roomType: 'Seminar Hall' }), false)
+  assert.equal(suitableRoom(pps, { roomType: 'Computer Lab' }), true)
 })
 
 for (const dates of [{}, { startDate: null, endDate: null }, { startDate: 'invalid', endDate: '2026-02-30' }, { startDate: '2027-01-01', endDate: '2027-02-01' }]) {

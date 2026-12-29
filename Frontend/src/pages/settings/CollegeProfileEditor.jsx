@@ -280,7 +280,7 @@ export default function CollegeProfileEditor({ editId, college, profile, onDismi
     if (values.principalContact && !/^\d{10}$/.test(phoneDigits(values.principalContact))) next.principalContact = 'Enter a 10-digit principal phone number.'
     if (values.website && !isValidWebsite(normalizeWebsite(values.website))) next.website = 'Enter a valid website URL, including its domain.'
     if (values.website === '' && originalValues.current.website) next.website = 'Enter a replacement or restore the saved website.'
-    if (values.country.toLowerCase() === 'india' && values.pincode && !/^\d{6}$/.test(values.pincode.trim())) next.pincode = 'Enter a valid 6-digit PIN code.'
+    if ((!values.country || values.country.trim().toLowerCase() === 'india') && values.pincode && !/^\d{6}$/.test(values.pincode.trim())) next.pincode = 'Enter a valid 6-digit PIN code.'
     if (values.accreditationStatus && !accreditationStatuses.includes(values.accreditationStatus)) next.accreditationStatus = 'Choose a supported accreditation status.'
     if (values.validFrom && values.validUntil && values.validUntil < values.validFrom) next.validUntil = 'Valid until must be on or after valid from.'
     if (!values.validFrom && originalValues.current.validFrom) next.validFrom = 'Restore or replace the saved accreditation start date.'
@@ -589,8 +589,8 @@ export default function CollegeProfileEditor({ editId, college, profile, onDismi
       {activeStep < steps.length - 1 && <button type="button" className="erp-btn erp-btn--secondary" onClick={skipCurrentStep} disabled={saving}>Skip</button>}
       <button type="submit" form="college-profile-editor-form" className="erp-btn erp-btn--secondary" disabled={saving || !canEditProfile}>{saving ? 'Saving…' : 'Save & Continue Later'}</button>
       {activeStep < steps.length - 1
-        ? <button type="button" className="erp-btn erp-btn--primary" onClick={moveNext} disabled={saving}>Next <ChevronRight size={16} /></button>
-        : <button type="submit" form="college-profile-editor-form" className="erp-btn erp-btn--primary" disabled={saving || !canEditProfile}>{saving ? 'Saving…' : 'Save Changes'}</button>}
+        ? <button key="next-step" type="button" className="erp-btn erp-btn--primary" onClick={moveNext} disabled={saving}>Next <ChevronRight size={16} /></button>
+        : <button key="save-step" type="submit" form="college-profile-editor-form" className="erp-btn erp-btn--primary" disabled={saving || !canEditProfile}>{saving ? 'Saving…' : 'Save Changes'}</button>}
     </div>
   </div>
 

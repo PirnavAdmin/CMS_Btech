@@ -31,10 +31,16 @@ public sealed partial class UserAccessService
         }
         await Audit(c,tx,actor,userId,row.CollegeId,status==1?"user_activated":"user_deactivated",trace);await tx.CommitAsync();
     }
-    public async Task Modules(long userId,ModuleAccessRequest request,long actor,string trace)
+    public async Task Modules(long userId,ModuleAccessRequest request,long actor,string trace,bool isSuperAdmin=true)
     {
         await using var c=await OpenAsync(trace);await using var tx=await c.BeginTransactionAsync();var row=await Target(c,tx,userId,actor);
         if(row.CollegeId!=request.CollegeId) throw new ArgumentException("User permissions must use the assigned college.");
+        if(!isSuperAdmin)
+        {
+            var codes=await c.QueryAsync<string>("SELECT r.role_code FROM roles r JOIN user_roles ur ON ur.role_id=r.role_id WHERE ur.user_id=@userId AND ur.status=1 AND ur.removed_at IS NULL AND r.status=1 AND r.deleted_at IS NULL",new{userId},tx);
+            if(codes.Any(code=>BTech.Services.CanonicalRoleCode.Normalize(code)=="COLLEGE_ADMIN"))
+                throw new UserAccountRequestException(403,"ADMIN_TARGET_FORBIDDEN","College Admins cannot modify permissions of another College Admin account.",userId,row.CollegeId);
+        }
         await SaveModules(c,tx,userId,request.CollegeId,request.Permissions,actor);
         await Audit(c,tx,actor,userId,row.CollegeId,"user_module_permissions_replaced",trace);await tx.CommitAsync();
     }
@@ -61,11 +67,13 @@ public sealed partial class UserAccessService
         await c.ExecuteAsync("UPDATE users SET academic_year_restricted=@restricted,updated_by=@actor WHERE user_id=@userId",new{restricted=request.Restricted,actor,userId},tx);
         await Audit(c,tx,actor,userId,row.CollegeId,"academic_year_access_replaced",trace);await tx.CommitAsync();
     }
-    public async Task<object> GetAccess(long userId)
+    public async Task<object> GetAccess(long userId,long? scopedCollegeId=null)
     {
         await using var c=await OpenAsync();
         var user=await c.QuerySingleOrDefaultAsync("SELECT user_id AS userId,college_id AS collegeId,profile_completed AS profileCompleted,must_change_password AS setupRequired,academic_year_restricted AS academicYearRestricted FROM users WHERE user_id=@userId AND deleted_at IS NULL",new{userId});
         if(user is null) throw new KeyNotFoundException("User not found.");
+        if(scopedCollegeId.HasValue && (long?)user.collegeId!=scopedCollegeId.Value)
+            throw new UserAccountRequestException(403,"USER_COLLEGE_SCOPE_MISMATCH","This account does not belong to your college.",userId,scopedCollegeId);
         var permissions=await c.QueryAsync("SELECT college_id AS collegeId,module_key AS moduleKey,can_view AS canView,can_create AS canCreate,can_edit AS canEdit,can_delete AS canDelete,can_export AS canExport FROM user_module_permissions WHERE user_id=@userId",new{userId});
         var years=await c.QueryAsync<long>("SELECT academic_year_id FROM user_academic_year_access WHERE user_id=@userId ORDER BY academic_year_id",new{userId});
         var invitation=await c.QuerySingleOrDefaultAsync("SELECT delivery_status AS deliveryStatus,delivery_error_code AS deliveryErrorCode,smtp_accepted_at AS smtpAcceptedAt,attempt_count AS attemptCount,last_attempt_at AS lastAttemptAt,correlation_id AS correlationId,created_at AS createdAt,expires_at AS expiresAt,consumed_at AS consumedAt FROM user_access_invitations WHERE user_id=@userId",new{userId});

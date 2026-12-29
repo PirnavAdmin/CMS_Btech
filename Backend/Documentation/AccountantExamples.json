@@ -73,7 +73,7 @@
   },
   "GET /api/v1/faculty-payroll/my-payslips/{payrollId}": {
     "Access": "Personal payroll scope. Released slips require the linked employee and eligible pay date.",
-    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible,working,present,paidLeave,lop",
     "Status": 200,
     "Url": "/api/v1/faculty-payroll/my-payslips/1"
   },
@@ -97,7 +97,7 @@
   },
   "GET /api/v1/faculty-payroll/{payrollId}": {
     "Access": "Payroll management permission. Use yyyy-MM and the current revision for changes.",
-    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible,working,present,paidLeave,lop",
     "Status": 200,
     "Url": "/api/v1/faculty-payroll/1"
   },
@@ -325,7 +325,7 @@
   },
   "GET /api/v1/profile": {
     "Access": "Current authenticated user.",
-    "Shape": "userId,profileCompleted,employeeUserId,fullName,email,mobile,roles,dateOfBirth,gender,departmentId,departmentName,designation,address,houseNumber,permanentHouseNumber,permanentAddress,permanentPincode,permanentCity,permanentDistrict,permanentState,permanentCountry,pincode,city,district,state,aboutMe,bio,jobTitle,addressLine1,postalCode,country,collegeId,collegeName,assignedOrganization,profileImagePath,lastLoginAt,updatedAt,studentId,studentCode,status,registrationNumber,admissionNumber,admissionDate,createdAt,rollNumber,courseName,courseDurationYears,courseTotalSemesters,branchName,academicYearName,semesterName,sectionName,batch",
+    "Shape": "userId,profileCompleted,employeeUserId,fullName,email,mobile,roles,dateOfBirth,gender,departmentId,departmentName,designation,address,houseNumber,permanentHouseNumber,permanentAddress,permanentPincode,permanentCity,permanentDistrict,permanentState,permanentCountry,pincode,city,district,state,aboutMe,bio,jobTitle,addressLine1,postalCode,country,aadhaarNumber,panNumber,bankName,bankAccountNumber,ifscCode,uanNumber,pfNumber,collegeId,collegeName,assignedOrganization,profileImagePath,lastLoginAt,updatedAt,studentId,studentCode,status,registrationNumber,admissionNumber,admissionDate,createdAt,rollNumber,courseName,courseDurationYears,courseTotalSemesters,branchName,academicYearName,semesterName,sectionName,batch",
     "Status": 200,
     "Url": "/api/v1/profile"
   },
@@ -385,7 +385,7 @@
       "payDate": "2026-01-31",
       "payrollMonth": "2026-01"
     },
-    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible,working,present,paidLeave,lop",
     "Status": 201,
     "Url": "/api/v1/faculty-payroll/salary-records"
   },
@@ -395,7 +395,7 @@
       "paymentReference": "TEST-01",
       "revisionNo": 4
     },
-    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible,working,present,paidLeave,lop",
     "Status": 200,
     "Url": "/api/v1/faculty-payroll/1/confirm-payment"
   },
@@ -404,7 +404,7 @@
     "Body": {
       "revisionNo": 1
     },
-    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible,working,present,paidLeave,lop",
     "Status": 200,
     "Url": "/api/v1/faculty-payroll/1/process"
   },
@@ -637,7 +637,7 @@
       "reason": "Review",
       "revisionNo": 2
     },
-    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible,working,present,paidLeave,lop",
     "Status": 200,
     "Url": "/api/v1/faculty-payroll/1/hold"
   },
@@ -646,7 +646,7 @@
     "Body": {
       "revisionNo": 3
     },
-    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible,working,present,paidLeave,lop",
     "Status": 200,
     "Url": "/api/v1/faculty-payroll/1/release-hold"
   },
@@ -661,7 +661,7 @@
       "payrollMonth": "2026-02",
       "revisionNo": 1
     },
-    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible",
+    "Shape": "payrollId,id,facultyId,collegeId,payrollMonth,employeeId,fullName,designation,department,type,status,grossSalary,deductions,netSalary,holdReason,payDate,scheduledPayday,paidAt,paymentReference,revisionNo,releaseEligible,working,present,paidLeave,lop",
     "Status": 200,
     "Url": "/api/v1/faculty-payroll/3/salary"
   },

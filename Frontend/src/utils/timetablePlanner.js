@@ -61,7 +61,10 @@ export function suitableRoom(subject, room, scope = {}) {
     return room.eligiblePairs.some(pair => same(pair.sectionId, scope.sectionId) && same(pair.subjectId, subject.id))
   if (scope.sectionId && room.assignedSectionId && !isLabSubject(subject) && !same(room.assignedSectionId, scope.sectionId)) return false
   if (!room.roomType) return true
-  if (isLabSubject(subject)) return /lab|workshop|drawing/i.test(room.roomType)
+  if (isLabSubject(subject)) {
+    const englishLab = /english communication|ecs/i.test(`${subject.name || ''} ${subject.subjectName || ''} ${subject.subjectCode || ''}`)
+    return /lab|workshop|drawing/i.test(room.roomType) || (englishLab && /seminar\s*hall|seminar/i.test(room.roomType))
+  }
   if (/theory|lecture|tutorial/i.test(subject.subjectType || '')) return !/lab|workshop|drawing/i.test(room.roomType)
   return true
 }

@@ -220,7 +220,7 @@ function performanceForStudent(studentId, rows, criteria) {
   }
 }
 
-export default function FacultyAssignmentsScreen() {
+export default function FacultyAssignmentsScreen({ permissionPath = '/faculty-portal/assignments' } = {}) {
   const service = useLiveFacultyService()
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
@@ -238,18 +238,18 @@ export default function FacultyAssignmentsScreen() {
   if (result.error) return <section className="fw-card" role="alert">
     <p>{result.error}</p><button type="button" className="fw-button" onClick={() => setAttempt(value => value + 1)}>Retry</button>
   </section>
-  return <AssignmentWorkspace service={service} initial={result} />
+  return <AssignmentWorkspace service={service} initial={result} permissionPath={permissionPath} />
 }
 
-function AssignmentWorkspace({ service, initial }) {
+function AssignmentWorkspace({ service, initial, permissionPath }) {
   const { allocations: subjectAllocations, students } = initial
   const allocationFor = id => subjectAllocations.find(allocation => allocation.id === id)
   const studentFor = id => students.find(student => student.id === id)
   const { canAction } = useScreenAccess()
-  const canCreate = canAction('/faculty-portal/assignments', 'create')
-  const canEdit = canAction('/faculty-portal/assignments', 'edit')
-  const canDelete = canAction('/faculty-portal/assignments', 'delete')
-  const canExport = canAction('/faculty-portal/assignments', 'export')
+  const canCreate = canAction(permissionPath, 'create')
+  const canEdit = canAction(permissionPath, 'edit')
+  const canDelete = canAction(permissionPath, 'delete')
+  const canExport = canAction(permissionPath, 'export')
   const [assignments, setAssignments] = useState(() => initial.assignments.map(normalizeAssignment))
   const [criteria, setCriteria] = useState(initial.criteria)
   const [criteriaDraft, setCriteriaDraft] = useState(initial.criteria)

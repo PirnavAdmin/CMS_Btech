@@ -39,12 +39,13 @@ vi.mock('../../../auth/collegeApi', () => ({
 }))
 vi.mock('../../../api/apiEndpoints', async original => ({
   ...await original(),
+  lookupIndianPincode: async () => ({ state: "Karnataka" }),
   academicYearApi: { getAll: async () => fixture.years, getById: async () => null },
   courseApi: { getAll: async () => fixture.courses },
   branchApi: { getAll: async () => fixture.branches, getByCourse: async () => fixture.branches },
   departmentApi: { getAll: async () => [] },
   facilityFeePlanApi: { list: async () => [] },
-  studentAdmissionApi: { getById: vi.fn(), update: vi.fn(async () => ({})) },
+  studentAdmissionApi: { checkEmail: vi.fn(), getById: vi.fn(), update: vi.fn(async () => ({})) },
   studentAcademicDetailsApi: { get: async () => null, update: async () => null },
   studentPreviousEducationApi: { get: async () => null, update: async () => null },
   studentFeeApi: { getSummary: async () => null, getStructure: async () => null },
@@ -60,6 +61,7 @@ beforeEach(() => {
   localStorage.clear()
   HTMLElement.prototype.scrollTo = vi.fn()
   window.scrollTo = vi.fn()
+  studentAdmissionApi.checkEmail.mockResolvedValue({ available: true })
   studentAdmissionApi.getById.mockResolvedValue(fixture.draft)
   admissionFeePlanApi.getMatching.mockResolvedValue([])
 })
@@ -164,4 +166,63 @@ test('preserves the stored batch for a finalized admission', async () => {
   mountWizard(1)
   await waitFor(() => expect(batchInput().value).toBe('2026-2030'))
   expect(screen.getByLabelText(/^Academic Year/).readOnly).toBe(true)
+})
+
+test('validates the state against the auto-filled PIN until corrected', async () => {
+  mountWizard(0)
+  await waitFor(() => expect(screen.getByLabelText(/^Date of Birth/).value).toBe(fixture.draft.dateOfBirth))
+  const edit = (field, value) => fireEvent.change(document.getElementById('sa-contact-currentAddress-' + field), { target: { value } })
+  edit('pincode', '560077')
+  await screen.findByDisplayValue('Karnataka')
+  edit('state', 'Kerala')
+  const message = 'Enter Karnataka for PIN code 560077.'
+  expect(screen.getByText(message)).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Save admission as draft'))
+  expect(studentAdmissionApi.update).not.toHaveBeenCalled()
+  edit('state', 'karnataka')
+  expect(screen.queryByText(message)).toBeNull()
+  edit('state', 'Kerala')
+  edit('pincode', '56007')
+  expect(screen.queryByText(message)).toBeNull()
+})
+
+test('validates a separate permanent state only while that address is active', async () => {
+  mountWizard(0)
+  await waitFor(() => expect(screen.getByLabelText(/^Date of Birth/).value).toBe(fixture.draft.dateOfBirth))
+  const same = screen.getByLabelText(/Same as current address/i)
+  if (same.checked) fireEvent.click(same)
+  fireEvent.change(document.getElementById('sa-contact-permanentAddress-pincode'), { target: { value: '560077' } })
+  await screen.findByDisplayValue('Karnataka')
+  fireEvent.change(document.getElementById('sa-contact-permanentAddress-state'), { target: { value: 'Kerala' } })
+  expect(screen.getByText('Enter Karnataka for PIN code 560077.')).toBeTruthy()
+  fireEvent.click(same)
+  expect(screen.queryByText('Enter Karnataka for PIN code 560077.')).toBeNull()
+})
+
+test('rejects an administrator email and clears the error after correction', async () => {
+  mountWizard(0)
+  await waitFor(() => expect(screen.getByLabelText(/^Date of Birth/).value).toBe(fixture.draft.dateOfBirth))
+  studentAdmissionApi.checkEmail.mockResolvedValueOnce({ available: false })
+  const input = screen.getByLabelText(/^Student Email/)
+  fireEvent.change(input, { target: { value: 'Admin@Example.org' } })
+  await screen.findByText(/already in use by an administrator/)
+  expect(studentAdmissionApi.checkEmail).toHaveBeenCalledWith('admin@example.org')
+  fireEvent.click(screen.getByLabelText('Save admission as draft'))
+  expect(studentAdmissionApi.update).not.toHaveBeenCalled()
+  fireEvent.change(input, { target: { value: 'student@example.org' } })
+  await waitFor(() => expect(studentAdmissionApi.checkEmail).toHaveBeenCalledWith('student@example.org'))
+  expect(screen.queryByText(/already in use by an administrator/)).toBeNull()
+})
+
+test('blocks a failed email check and retries without changing the address', async () => {
+  mountWizard(0)
+  await waitFor(() => expect(screen.getByLabelText(/^Date of Birth/).value).toBe(fixture.draft.dateOfBirth))
+  studentAdmissionApi.checkEmail.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ available: false })
+  change(/^Student Email/, 'admin@example.org')
+  const retry = await screen.findByText('Retry email check')
+  fireEvent.click(screen.getByLabelText('Save admission as draft'))
+  expect(studentAdmissionApi.update).not.toHaveBeenCalled()
+  fireEvent.click(retry)
+  await screen.findByText(/already in use by an administrator/)
+  expect(screen.queryByText('Retry email check')).toBeNull()
 })
