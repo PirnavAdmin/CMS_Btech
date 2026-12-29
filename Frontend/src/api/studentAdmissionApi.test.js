@@ -196,3 +196,20 @@ test('explicit fee replacement sends the existing reason field without changing 
     })
   } finally { globalThis.fetch = previousFetch }
 })
+
+test('email check accepts explicit availability only and preserves duplicate results', async () => {
+  const originalFetch = globalThis.fetch
+  try {
+    for (const body of [{ available: false }, { data: { available: false } }, { available: true }, {}]) {
+      globalThis.fetch = async (url, options) => {
+        assert.equal(new URL(url).pathname, '/api/v1/student-admissions/check-email')
+        assert.equal(options.method, 'POST')
+        assert.equal(JSON.parse(options.body), 'admin@example.org')
+        return Response.json(body)
+      }
+      const result = studentAdmissionApi.checkEmail('admin@example.org')
+      if (Object.keys(body).length) assert.deepEqual(await result, body.data ?? body)
+      else await assert.rejects(result, /Unable to verify/)
+    }
+  } finally { globalThis.fetch = originalFetch }
+})

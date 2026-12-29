@@ -18,9 +18,9 @@ const allowed = (action, row, rights) => {
   }
 }
 
-export default function AccountantPayroll({ collegeId, rights }) {
+export default function AccountantPayroll({ collegeId, rights, initialPayslips = false, initialCreate = false, view = 'register' }) {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
-  const [payslips, setPayslips] = useState(false)
+  const [payslips, setPayslips] = useState(initialPayslips)
   const [result, setResult] = useState(null)
   const [employees, setEmployees] = useState([])
   const [query, setQuery] = useState('')
@@ -33,6 +33,7 @@ export default function AccountantPayroll({ collegeId, rights }) {
   const loading = Boolean(month) && result?.scope !== scope
   const rows = !loading && month ? result?.rows ?? [] : []
   const lock = useRef(false)
+  const initialCreateStarted = useRef(false)
   const reload = () => setRefresh(value => value + 1)
   const inScope = row => String(row.collegeId) === String(collegeId) && row.payrollMonth === month
   useEffect(() => {
@@ -75,6 +76,15 @@ export default function AccountantPayroll({ collegeId, rights }) {
       setDialog({ action, row })
     })
   }
+  useEffect(() => {
+    if (!initialCreate || initialCreateStarted.current || !rights.payroll) return
+    initialCreateStarted.current = true
+    if (!rights.salaryCreate) {
+      setError('Your accountant access does not include permission to add a salary record.')
+      return
+    }
+    open('create')
+  }, [initialCreate, rights.payroll, rights.salaryCreate])
   function submit(event) {
     event.preventDefault()
     const { action, row } = dialog
@@ -106,7 +116,7 @@ export default function AccountantPayroll({ collegeId, rights }) {
   const { action, row } = dialog || {}
   const message = error && <p role="alert" className="acct-toast">{error}</p>
   return <section className="acct-panel">
-    <header className="acct-panel__head"><h2>{payslips ? 'Released payslips' : 'Payroll register'}</h2>
+    <header className="acct-panel__head"><div><h2>{payslips ? 'Released payslips' : view === 'deductions' ? 'Tax & Salary Deductions' : 'Payroll register'}</h2>{view === 'deductions' && <p>Review payroll deductions for the selected month. Statutory calculations are not performed here.</p>}</div>
       <label className="acct-field">Payroll month<input type="month" value={month} disabled={busy}
         onChange={e => { setMonth(e.target.value); setDialog(null); reload(); setNotice(''); setError('') }} /></label></header>
     <div className="acct-workflow-tabs">
@@ -123,7 +133,7 @@ export default function AccountantPayroll({ collegeId, rights }) {
       <div className="acct-summary-strip">{[['Gross', 'grossSalary'], ['Deductions', 'deductions'], ['Net', 'netSalary']].map(([label,key]) =>
         <span key={key}>{label}<strong>{currency.format(filtered.reduce((sum, r) => sum + Number(r[key]), 0))}</strong></span>)}</div>
       <div className="acct-table-wrap"><table className="acct-table"><thead><tr>
-        {['Employee','Payday','Gross','Deductions','Net','Status','Actions'].map(label => <th key={label}>{label}</th>)}
+        {(view === 'deductions' ? ['Employee','Payday','Gross salary','Deductions','Net salary','Status','Actions'] : ['Employee','Payday','Gross','Deductions','Net','Status','Actions']).map(label => <th key={label}>{label}</th>)}
       </tr></thead><tbody>{filtered.map(r => <tr key={r.payrollId}>
         <td>{r.fullName}<small>{r.employeeId} · {r.department}</small></td><td>{r.payDate}</td>
         <td>{currency.format(r.grossSalary)}</td><td>{currency.format(r.deductions)}</td><td>{currency.format(r.netSalary)}</td>

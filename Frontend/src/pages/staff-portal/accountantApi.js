@@ -240,6 +240,8 @@ export const accountantApi = {
   }),
   payroll: params => facultyPayrollApi.getAll(params),
   payrollEmployees: () => facultyPayrollApi.employees(),
+  salaryStructures: params => facultyPayrollApi.getSalaryStructures(params),
+  createSalaryStructure: payload => facultyPayrollApi.createSalaryStructure({ ...payload, collegeId: positiveId(selectedCollegeId(), 'College ID') }),
   payrollDetail: id => facultyPayrollApi.getById(positiveId(id, 'Payroll ID')),
   payrollExport: month => facultyPayrollApi.export({ month }, {
     headers: { 'X-College-Id': String(positiveId(selectedCollegeId(), 'College ID')) },

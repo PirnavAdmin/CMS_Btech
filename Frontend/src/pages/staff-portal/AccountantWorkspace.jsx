@@ -9,6 +9,7 @@ import { useScreenAccess } from '../../auth/ScreenAccess.jsx'
 import { isPortalPreview } from '../../auth/portalPreview.js'
 import AccountantReport from './AccountantReport.jsx'
 import AccountantPayroll from './AccountantPayroll.jsx'
+import AccountantSalaryStructures from './AccountantSalaryStructures.jsx'
 import { accountantRights } from './accountantPermissions.js'
 import AccountingPanel, { accountingScreens } from './AccountingPanel.jsx'
 import './accountant-workspace.css'
@@ -33,15 +34,16 @@ const nav = [
 const screenContent = Object.fromEntries(nav.map(([key, title]) => [key, title]))
 const screenAliases = {
   'fee-collection': 'student-accounts', 'pending-fees': 'student-accounts', 'payment-receipts': 'student-accounts',
-  'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts', payroll: 'expenses',
-  scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'expenses', vendors: 'expenses',
+  'student-ledger': 'student-accounts', 'fee-structures': 'student-accounts', 'payment-plans': 'student-accounts',
+  payroll: 'staff-accounts', payslips: 'staff-accounts', 'salary-structure': 'staff-accounts', 'payroll-register': 'staff-accounts', 'tax-salary-deductions': 'staff-accounts',
+  scholarships: 'student-accounts', refunds: 'student-accounts', 'staff-claims': 'staff-accounts', vendors: 'expenses',
   'funds-grants': 'funds-grants', 'utilization-certificates': 'funds-grants', investments: 'cashbook',
   'income-expenditure': 'financial-statements', 'balance-sheet': 'financial-statements', 'cash-flow': 'financial-statements', 'audit-findings': 'fee-reports',
   budgets: 'expenses', 'general-ledger': 'expenses', 'trial-balance': 'expenses', 'asset-register': 'expenses', 'tax-compliance': 'tax-compliance', documents: 'fee-reports',
 }
 const workflowTabs = {
   'student-accounts': [['student-accounts', 'Accounts'], ['pending-fees', 'Outstanding & fines'], ['fee-collection', 'Record payment'], ['payment-receipts', 'Receipts'], ['student-ledger', 'Student ledger'], ['fee-structures', 'Fee plans'], ['payment-plans', 'Instalments'], ['scholarships', 'Scholarships'], ['refunds', 'Refunds']],
-  'staff-accounts': [['staff-accounts', 'Staff accounts'], ['payroll', 'Payroll register'], ['staff-claims', 'Advances & reimbursements']],
+  'staff-accounts': [['staff-accounts', 'Staff Accounts'], ['payroll', 'Payroll'], ['payslips', 'Payslips'], ['salary-structure', 'Salary Structure'], ['staff-claims', 'Advances & Reimbursements'], ['payroll-register', 'Payroll Register'], ['tax-salary-deductions', 'Tax & Salary Deductions']],
   expenses: [['expenses', 'Payables'], ['vendors', 'Vendors'], ['staff-claims', 'Staff claims'], ['staff-accounts', 'My staff account'], ['payroll', 'Payroll'], ['budgets', 'Budgets & funds'], ['general-ledger', 'General ledger'], ['trial-balance', 'Trial balance'], ['asset-register', 'Fixed assets']],
   'funds-grants': [['funds-grants', 'Fund register'], ['utilization-certificates', 'Utilization certificates']],
   cashbook: [['cashbook', 'Cash book'], ['investments', 'Fixed deposits']],
@@ -60,7 +62,7 @@ function Panel({ title, subtitle, icon: Icon, action, children, className = '' }
 function Empty({ children = 'No matching records.' }) { return <div className="acct-empty"><FileText size={22} /><span>{children}</span></div> }
 function Modal({ title, children, onClose }) { return <div className="acct-modal-scrim" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className="acct-modal" role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2><button type="button" className="acct-icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></header>{children}</section></div> }
 
-export default function AccountantWorkspace({ screen: requestedScreen = 'dashboard', employee = {}, adminView = false }) {
+export default function AccountantWorkspace({ screen: requestedScreen = 'dashboard', employee = {}, adminView = false, initialStaffCreate = false }) {
   const navigate = useNavigate()
   const { access, status: accessStatus, collegeId } = useScreenAccess()
   const feePaymentPermissionKnown = accessStatus === 'ready'
@@ -98,7 +100,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   const [screen, setScreen] = useState(requestedScreen === 'financial-statements' ? 'income-expenditure' : requestedScreen)
   const [query, setQuery] = useState('')
   const [studentId, setStudentId] = useState(() => { try { return sessionStorage.getItem(SELECTED_STUDENT_KEY) || '' } catch { return '' } })
-  const [payrollMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [payrollMonth] = useState(() => { const date = new Date(); date.setDate(1); date.setMonth(date.getMonth() - 1); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` })
   const [modal, setModal] = useState('')
   const [form, setForm] = useState({})
   const [receiptView, setReceiptView] = useState(null)
@@ -117,6 +119,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   const [feeLedger, setFeeLedger] = useState(null)
   const [feeReportData, setFeeReportData] = useState(null)
   const [ownPayroll, setOwnPayroll] = useState([])
+  const [staffDirectory, setStaffDirectory] = useState([])
   const [feeFines, setFeeFines] = useState([])
   const [refundRequests, setRefundRequests] = useState([])
   const [refundPayments, setRefundPayments] = useState([])
@@ -126,6 +129,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   const [feeError, setFeeError] = useState('')
   const [feeSuccess, setFeeSuccess] = useState('')
   const [feeQuery, setFeeQuery] = useState('')
+  const [staffQuery, setStaffQuery] = useState('')
   const [feeFilter, setFeeFilter] = useState('All')
   const [staffFinanceFilter, setStaffFinanceFilter] = useState('ALL')
   const [feeBusy, setFeeBusy] = useState(false)
@@ -167,7 +171,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
     if (['pending-fees', 'fee-collection'].includes(screen)) setFeeFines([])
     if (['payment-receipts', 'cashbook'].includes(screen)) setFeeHistory([])
     if (screen === 'student-ledger') { setFeeLedger(null); setLedgerStudents([]); setLedgerStudentLookupError('') }
-    if (screen === 'staff-accounts') setOwnPayroll([])
+    if (screen === 'staff-accounts') { setOwnPayroll([]); setStaffDirectory([]) }
     if (screen === 'fee-reports') setFeeReportData(null)
     if (['fee-structures', 'payment-plans'].includes(screen)) setFeePlans([])
     if (screen === 'scholarships') setFeeConcessions([])
@@ -227,9 +231,16 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
         }
       }
       if (screen === 'staff-accounts') {
-        const rows = await accountantApi.salaryRecords({ month: payrollMonth })
+        const [salaryResult, directoryResult, claimsResult] = await Promise.allSettled([
+          accountantApi.salaryRecords({ month: payrollMonth }), accountantApi.payrollEmployees(), accountantApi.staffFinanceRequests({}),
+        ])
         if (!isCurrentRequest()) return
-        setOwnPayroll(rows)
+        if (salaryResult.status === 'fulfilled') setOwnPayroll(salaryResult.value)
+        else throw salaryResult.reason
+        setStaffDirectory(directoryResult.status === 'fulfilled' ? directoryResult.value : [])
+        setStaffFinanceRequests(claimsResult.status === 'fulfilled' ? claimsResult.value : [])
+        const optionalFailures = [directoryResult, claimsResult].filter(result => result.status === 'rejected')
+        if (optionalFailures.length) setFeeError(`Some staff account data could not be loaded: ${optionalFailures.map(result => result.reason?.message || 'API request failed').join('; ')}`)
       }
       if (screen === 'fee-reports') {
         const [dashboardResult, pendingResult, historyResult] = await Promise.allSettled([
@@ -305,6 +316,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
       setLedgerStudentLookupError('')
       setFeeReportData(null)
       setOwnPayroll([])
+      setStaffDirectory([])
       setFeeConcessions([])
       setFinanceVendors([])
       setExpenseRequests([])
@@ -513,7 +525,7 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
   }
   return <main className="acct-workspace">
     {screen === 'dashboard' && <div className="acct-office-banner"><img src={accountantOfficeBanner} alt="Accountant working with a calculator in a modern finance office" /><div className="acct-office-banner__greeting"><h1>Good day, {employee.name || 'Accountant'}!</h1><p>Here is your college fee overview from the finance service.</p><span className="acct-office-banner__accents" aria-hidden="true"><i /><i /></span></div></div>}
-    <header className="acct-page-heading"><div><p className="acct-eyebrow">{['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'staff-accounts', 'fee-reports', 'fee-structures', 'payment-plans', 'cashbook'].includes(screen) ? 'COLLEGE FEE COLLECTION · LIVE DATA' : 'ACCOUNTANT WORKSPACE'}</p>{screen !== 'dashboard' && <><h1>{title}</h1><p>Institutional accounts, student finance and compliance workflows · INR.</p></>}{screen === 'dashboard' && <p className="acct-current-date">{new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}</p>}</div></header>
+    {screen !== 'staff-accounts' && <header className="acct-page-heading"><div><p className="acct-eyebrow">{['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'fee-reports', 'fee-structures', 'payment-plans', 'cashbook'].includes(screen) ? 'COLLEGE FEE COLLECTION · LIVE DATA' : 'ACCOUNTANT WORKSPACE'}</p>{screen !== 'dashboard' && <><h1>{title}</h1><p>Institutional accounts, student finance and compliance workflows · INR.</p></>}{screen === 'dashboard' && <p className="acct-current-date">{new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}</p>}</div></header>}
     {['dashboard', 'student-accounts', 'fee-collection', 'pending-fees', 'payment-receipts', 'student-ledger', 'staff-accounts', 'fee-reports', 'fee-structures', 'payment-plans', 'scholarships', 'refunds', 'expenses', 'vendors', 'staff-claims', 'budgets', 'funds-grants', 'utilization-certificates', 'cashbook', 'reconciliation', 'general-ledger', 'trial-balance', 'tax-compliance', 'asset-register', 'documents'].includes(screen) && <>
       {feeLoading && <div className="acct-empty" role="status">Loading fee records…</div>}
       {feeError && <div className="acct-toast" role="alert"><CircleAlert size={16} />{feeError}<button type="button" onClick={() => loadFeeScreen()}>Retry</button></div>}
@@ -552,11 +564,24 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
       {feeDashboard && <Panel title="Fee categories" subtitle="Net assigned after concessions, collected and pending by category ID" icon={Activity}><div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Fee category</th><th>Assigned</th><th>Collected</th><th>Pending</th></tr></thead><tbody>{feeDashboard.byCategory.map(row => <tr key={row.feeCategoryId}><td>{row.categoryName}<small>Category #{row.feeCategoryId}</small></td><td>{money(row.assigned)}</td><td>{money(row.collected)}</td><td>{money(row.pending)}</td></tr>)}</tbody></table>{!feeDashboard.byCategory.length && <Empty>No fee category totals are available.</Empty>}</div></Panel>}
     </>}
 
-    {screen === 'staff-accounts' && <>
-      <div className="acct-metrics"><Metric label="Your payroll records" value={ownPayroll.length} icon={Users} note={payrollMonth} /><Metric label="Gross salary" value={money(ownPayroll.reduce((sum, row) => sum + Number(row.grossSalary || 0), 0))} icon={BadgeIndianRupee} tone="blue" /><Metric label="Deductions" value={money(ownPayroll.reduce((sum, row) => sum + Number(row.deductions || 0), 0))} icon={ArrowDownToLine} tone="amber" /><Metric label="Net salary" value={money(ownPayroll.reduce((sum, row) => sum + Number(row.netSalary || 0), 0))} icon={HandCoins} tone="violet" /></div>
-      <Panel title="My staff account" subtitle="Released payroll records returned for the signed-in employee" icon={Users} action={<Link to="/staff-portal/my-payroll" className="acct-text-link">My payslips <ArrowRight size={14} /></Link>}><PayrollTable rows={ownPayroll} />{!ownPayroll.length && <Empty>No released payroll records were returned for this month.</Empty>}</Panel>
-      <Panel title="Staff claims and advances" subtitle="Request tracking is available; reimbursement and repayment workflows are not configured" icon={HandCoins} action={<button type="button" className="acct-button acct-button--secondary" onClick={() => { setScreen('staff-claims'); setFeeQuery('') }}>Open requests</button>}><p className="acct-form-footnote">Claims and advances remain REQUESTED until approval and settlement rules are defined.</p></Panel>
-    </>}
+    {screen === 'staff-accounts' && (() => {
+      const gross = ownPayroll.reduce((sum, row) => sum + Number(row.grossSalary || 0), 0)
+      const deductions = ownPayroll.reduce((sum, row) => sum + Number(row.deductions || 0), 0)
+      const pendingClaims = staffFinanceRequests.filter(row => /pending|requested|submitted/i.test(String(row.status || '')))
+      const payrollByEmployee = new Map(ownPayroll.map(row => [String(row.facultyId || row.employeeId), row]))
+      const staffRows = staffDirectory.length ? staffDirectory.map(employee => ({ ...employee, ...(payrollByEmployee.get(String(employee.facultyId || employee.employeeId)) || {}) })) : ownPayroll
+      const visibleStaff = staffRows.filter(row => [row.fullName, row.employeeId, row.department, row.designation].some(value => String(value || '').toLowerCase().includes(staffQuery.trim().toLowerCase())))
+      const monthLabel = new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' }).format(new Date(`${payrollMonth}-01T00:00:00`))
+      return <>
+        <div className="acct-metrics"><Metric label="Staff records" value={staffRows.length} icon={Users} note={`Payroll ${monthLabel}`} /><Metric label="Gross salary" value={money(gross)} icon={BadgeIndianRupee} tone="blue" note="Monthly payroll" /><Metric label="Payroll deductions" value={money(deductions)} icon={ArrowDownToLine} tone="amber" note="Current payroll" /><Metric label="Advances & claims to settle" value={money(pendingClaims.reduce((sum, row) => sum + Number(row.amount || 0), 0))} icon={HandCoins} tone="violet" note={`${pendingClaims.length} review items`} /></div>
+        <Panel title="Staff Accounts" subtitle="Employee directory and monthly salary summary" icon={Users} action={<div className="acct-toolbar"><SearchBox value={staffQuery} onChange={setStaffQuery} placeholder="Search name, ID or department" /><button type="button" className="acct-button acct-button--primary" onClick={() => navigate('/staff-portal/payroll?action=create')}><Plus size={16} />Add Staff</button></div>}>
+          <div className="acct-summary-strip"><span>Gross payroll<strong>{money(gross)}</strong></span><span>Deductions<strong>{money(deductions)}</strong></span><span>Net payable<strong>{money(gross - deductions)}</strong></span><span>Payroll month<strong>{monthLabel}</strong></span></div>
+          <div className="acct-table-wrap"><table className="acct-table"><thead><tr><th>Employee name</th><th>Employee ID</th><th>Department</th><th>Designation</th><th>Gross salary</th><th>Deductions</th><th>Net salary</th><th>Employment status</th></tr></thead><tbody>{visibleStaff.map(row => <tr key={row.payrollId || row.facultyId || row.employeeId}><td><strong>{row.fullName}</strong></td><td>{row.employeeId || '—'}</td><td>{row.department || '—'}</td><td>{row.designation || '—'}</td><td>{money(row.grossSalary)}</td><td>{money(row.deductions)}</td><td><strong>{money(row.netSalary)}</strong></td><td><Status value={row.employmentStatus || row.status || 'Active'} /></td></tr>)}</tbody></table>{!visibleStaff.length && <Empty>{staffRows.length ? 'No staff match this search.' : 'No staff directory records were returned.'}</Empty>}</div>
+        </Panel>
+      </>
+    })()}
+
+    {screen === 'my-profile' && <Panel title="Accountant profile" subtitle="Staff identity and college assignment" icon={BriefcaseBusiness}><div className="acct-table-wrap"><table className="acct-table"><tbody>{[['Employee', employee.name || employee.fullName || '—'], ['Employee ID', employee.employeeId || employee.staffId || '—'], ['Department', employee.department || '—'], ['Designation', employee.designation || 'Accountant'], ['College', employee.collegeName || 'Current college']].map(([label, value]) => <tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}</tbody></table></div></Panel>}
 
     {screen === 'student-accounts' && <Panel title="Outstanding student fee records" subtitle="Backend fee records with a remaining balance" icon={GraduationCap} action={<SearchBox value={feeQuery} onChange={setFeeQuery} placeholder="Student, code or fee" />}><FeePendingTable rows={feePending} onCollect={canRecordFeePayment ? row => { setForm({ studentFeeId: row.studentFeeId, amount: String(row.balanceAmount), paymentMode: 'UPI' }); navigate('/staff-portal/fee-collection') } : undefined} onLedger={row => { setStudentId(String(row.studentId)); sessionStorage.setItem(SELECTED_STUDENT_KEY, String(row.studentId)); adminView ? setScreen('student-ledger') : navigate('/staff-portal/student-ledger') }} /></Panel>}
     {screen === 'fee-collection' && <div className="acct-two-col"><Panel title="Record payment" subtitle="Payment is posted to the college fee ledger and returns an official receipt" icon={BadgeIndianRupee}><form className="acct-form" onSubmit={recordFeePayment}><Field label="Outstanding fee record"><select required value={form.studentFeeId || ''} onChange={event => setForm({ ...form, studentFeeId: Number(event.target.value), amount: '' })}><option value="">Select a fee record</option>{feePending.map(row => <option key={row.studentFeeId} value={row.studentFeeId}>{row.studentName} · {row.studentCode} · {row.feeCategory} · balance {money(row.balanceAmount)}</option>)}</select></Field>{feePending.find(row => row.studentFeeId === Number(form.studentFeeId)) && <div className="acct-balance-callout"><span>Outstanding balance</span><strong>{money(feePending.find(row => row.studentFeeId === Number(form.studentFeeId)).balanceAmount)}</strong></div>}<Field label="Fee amount (₹)"><input type="number" min="0.01" step="0.01" max={feePending.find(row => row.studentFeeId === Number(form.studentFeeId))?.balanceAmount} required value={form.amount || ''} onChange={event => setForm({ ...form, amount: event.target.value })} /></Field><Field label="Fine amount (₹), if collecting a fine"><input type="number" min="0" step="0.01" max={feeFines.find(row => row.fineId === Number(form.fineId))?.pendingAmount} value={form.fineAmount || ''} onChange={event => setForm({ ...form, fineAmount: event.target.value, fineId: '' })} /></Field>{Number(form.fineAmount) > 0 && <Field label="Fine ID"><select required value={form.fineId || ''} onChange={event => setForm({ ...form, fineId: Number(event.target.value) })}><option value="">Select pending fine</option>{feeFines.filter(row => row.studentFeeId === Number(form.studentFeeId) && row.pendingAmount > 0).map(row => <option key={row.fineId} value={row.fineId}>{row.fineCode} · pending {money(row.pendingAmount)}</option>)}</select></Field>}<div className="acct-form-grid"><Field label="Payment mode"><select value={form.paymentMode || 'UPI'} onChange={event => setForm({ ...form, paymentMode: event.target.value })}>{[['CASH','Cash'],['UPI','UPI'],['CARD','Card'],['BANK_TRANSFER','Bank transfer'],['CHEQUE','Cheque']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Payment date"><input type="date" value={form.date || todayKey()} onChange={event => setForm({ ...form, date: event.target.value })} /></Field></div>{form.paymentMode !== 'CASH' && <Field label="Transaction reference"><input required maxLength="150" value={form.reference || ''} onChange={event => setForm({ ...form, reference: event.target.value })} /></Field>}<Field label="Remarks (optional)"><input maxLength="500" value={form.remarks || ''} onChange={event => setForm({ ...form, remarks: event.target.value })} /></Field><button disabled={!canRecordFeePayment || feeBusy || feeLoading || !feePending.length} className="acct-button acct-button--primary" type="submit"><Plus size={16} />{feeBusy ? 'Recording…' : 'Record payment'}</button>{!feePending.length && !feeLoading && <p className="acct-form-footnote">No outstanding fee records are available for payment.</p>}</form></Panel><Panel title="Fee records" subtitle="Select a backend outstanding fee record to collect against" icon={ShieldCheck}><FeePendingTable rows={feePending} onCollect={canRecordFeePayment ? row => setForm({ studentFeeId: row.studentFeeId, amount: String(row.balanceAmount), paymentMode: 'UPI' }) : undefined} /></Panel></div>}
@@ -569,7 +594,8 @@ export default function AccountantWorkspace({ screen: requestedScreen = 'dashboa
     {screen === 'scholarships' && <Panel title="Recorded student concessions" subtitle="College-scoped concession amounts already persisted on fee assignments" icon={HandCoins} action={<SearchBox value={feeQuery} onChange={setFeeQuery} placeholder="Student, code or fee plan" />}><p className="acct-form-footnote">This is a read-only list of existing fee assignment concessions. The database does not define scholarship applications, decision reasons, approval authority or approval history, so no application or approval actions are offered here.</p><FeeConcessionTable rows={feeConcessions} />{!feeConcessions.length && !feeLoading && !feeError && <Empty>No recorded fee concessions were returned for this college.</Empty>}</Panel>}
     {screen === 'refunds' && <Panel title="Refund requests" subtitle="College-scoped requests linked to original fee payments. Requests do not change payments, receipts, or student balances." icon={ArrowDownToLine} action={<button type="button" className="acct-button acct-button--primary" disabled={!canCreateRefundRequest || feeLoading || !refundPayments.length} title={!canCreateRefundRequest ? refundPermissionMessage : !refundPayments.length ? 'No original payment records are available.' : undefined} onClick={() => { setForm({ paymentId: refundPayments[0]?.paymentId || '', requestedAmount: '', reason: '' }); setFeeError(''); setModal('refund-create') }}>New refund request</button>}><p className="acct-form-footnote">Submitted requests remain in REQUESTED status. Approval, settlement, receipt reversal, and balance adjustment are not available.</p>{!canCreateRefundRequest && <p className="acct-form-footnote" role={feePaymentPermissionKnown ? 'alert' : 'status'}>{refundPermissionMessage}</p>}<RefundRequestTable rows={refundRequests} onView={openRefundRequest} />{refundRequests.length === 0 && !feeLoading && !feeError && <Empty>No refund requests have been recorded for this college.</Empty>}</Panel>}
     {screen === 'expenses' && <Panel title="Expense requests" subtitle="College-scoped request tracking only; no payable, journal, settlement, or payment is created" icon={Wallet} action={<div className="acct-toolbar"><SearchBox value={feeQuery} onChange={setFeeQuery} placeholder="Request, category, vendor" /><button type="button" className="acct-button acct-button--primary" disabled={!canCreateFinanceRequest || feeBusy || feeLoading} title={!canCreateFinanceRequest ? financeCreatePermissionMessage : undefined} onClick={() => { setForm({ category: '', description: '', amount: '', vendorId: '', supportingDocuments: [] }); setFeeError(''); setModal('expense-create') }}><Plus size={15} /> New expense request</button></div>}><p className="acct-form-footnote">New requests remain in REQUESTED status. Supporting-document entries store metadata only; files are not uploaded. Use the Expense register below to submit a settlement for review.</p>{!canCreateFinanceRequest && <p className="acct-form-footnote" role={financeCreatePermissionKnown ? 'alert' : 'status'}>{financeCreatePermissionMessage}</p>}<ExpenseRequestTable rows={expenseRequests} onView={openExpenseRequest} />{!expenseRequests.length && !feeLoading && !feeError && <Empty>No expense requests have been recorded for this college.</Empty>}</Panel>}
-    {screen === 'payroll' && <AccountantPayroll key={collegeId} collegeId={collegeId} rights={rights} />}
+    {screen === 'salary-structure' && <AccountantSalaryStructures key={collegeId} rights={rights} />}
+    {['payroll', 'payslips', 'payroll-register', 'tax-salary-deductions'].includes(screen) && <AccountantPayroll key={`${collegeId}-${screen}`} collegeId={collegeId} rights={rights} initialPayslips={screen === 'payslips'} initialCreate={screen === 'payroll' && initialStaffCreate} view={screen === 'tax-salary-deductions' ? 'deductions' : 'register'} />}
     {screen === 'vendors' && <Panel title="Vendor register" subtitle="College-scoped vendor directory; vendor status does not imply approval or payment eligibility" icon={BriefcaseBusiness} action={<div className="acct-toolbar"><SearchBox value={feeQuery} onChange={setFeeQuery} placeholder="Vendor, contact or code" /><button type="button" className="acct-button acct-button--primary" disabled={!canCreateFinanceRequest || feeBusy || feeLoading} title={!canCreateFinanceRequest ? financeCreatePermissionMessage : undefined} onClick={() => { setForm({ vendorCode: '', vendorName: '', contactName: '', email: '', phone: '', address: '', status: 'ACTIVE' }); setFeeError(''); setModal('vendor-create') }}><Plus size={15} /> Add vendor</button></div>}><p className="acct-form-footnote">Vendor records contain directory details only. Tax registration, due diligence, contracts and vendor payment processing are not implemented.</p>{!canCreateFinanceRequest && <p className="acct-form-footnote" role={financeCreatePermissionKnown ? 'alert' : 'status'}>{financeCreatePermissionMessage}</p>}{!canEditFinanceVendor && <p className="acct-form-footnote" role={financeCreatePermissionKnown ? 'alert' : 'status'}>{financeEditPermissionMessage}</p>}<FinanceVendorTable rows={financeVendors} onEdit={canEditFinanceVendor ? vendor => { setForm({ ...vendor }); setFeeError(''); setModal('vendor-edit') } : undefined} />{!financeVendors.length && !feeLoading && !feeError && <Empty>No vendors were returned for this college.</Empty>}</Panel>}
     {screen === 'staff-claims' && <Panel title="Staff claims and advances" subtitle="Authenticated-college staff request tracking; use the Claim register below for reimbursement" icon={HandCoins} action={<div className="acct-toolbar"><SearchBox value={feeQuery} onChange={setFeeQuery} placeholder="Request, staff member or category" /><select aria-label="Filter staff requests" value={staffFinanceFilter} onChange={event => setStaffFinanceFilter(event.target.value)}><option value="ALL">Claims and advances</option><option value="CLAIM">Claims</option><option value="ADVANCE">Advances</option></select><button type="button" className="acct-button acct-button--primary" disabled={!canCreateFinanceRequest || feeBusy || feeLoading} title={!canCreateFinanceRequest ? financeCreatePermissionMessage : undefined} onClick={() => { setForm({ requestType: 'CLAIM', category: '', description: '', amount: '', supportingDocuments: [] }); setFeeError(''); setModal('staff-finance-request-create') }}><Plus size={15} /> New request</button></div>}><p className="acct-form-footnote">A submission is linked to the authenticated user’s active staff profile in the selected college. Records remain REQUESTED; eligibility, approval, evidence requirements, reimbursement, advance repayment schedules, and payroll deductions are not configured. Supporting-document fields store metadata only; files are not uploaded.</p>{!canCreateFinanceRequest && <p className="acct-form-footnote" role={financeCreatePermissionKnown ? 'alert' : 'status'}>{financeCreatePermissionMessage}</p>}<StaffFinanceRequestTable rows={staffFinanceRequests} onView={openStaffFinanceRequest} />{!staffFinanceRequests.length && !feeLoading && !feeError && <Empty>No staff claim or advance requests were returned for this college.</Empty>}</Panel>}
     {workflows[screen] && <FinanceWorkflows key={'workflow-'+collegeId+'-'+screen} {...{screen,rights,collegeId}} />}

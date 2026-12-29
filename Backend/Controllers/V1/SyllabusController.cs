@@ -85,7 +85,8 @@ public sealed class SyllabusController(ISyllabusService service) : ControllerBas
         var roles = HttpContext.Items[ModulePermissionMiddleware.ActiveRolesItem] as HashSet<string>;
         var userId = long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
         return new SyllabusAccess(college.Value, userId, portal,
-            roles?.Contains("STUDENT") == true, roles?.Contains("FACULTY") == true);
+            roles?.Contains("STUDENT") == true, roles?.Contains("FACULTY") == true,
+            roles?.Contains("HOD") == true);
     }
 
     private IActionResult Envelope(object data, int status = 200) => StatusCode(status, new { success = true, data });
