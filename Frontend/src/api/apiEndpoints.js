@@ -1685,8 +1685,8 @@ const parentPayload = (form = {}) => compact({
 })
 
 export const studentAdmissionApi = {
-  checkEmail: async email => {
-    const response = await request(API_ENDPOINTS.studentAdmissions.list + '/check-email', {
+  checkEmail: async (email, admissionId) => {
+    const response = await request(withQuery(API_ENDPOINTS.studentAdmissions.list + '/check-email', { admissionId }), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(email),
     })
     const available = response?.data?.available ?? response?.available
