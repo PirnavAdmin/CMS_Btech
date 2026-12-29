@@ -916,12 +916,6 @@ internal sealed class AnnouncementStore
                 LIMIT 1
                 """, new { UserId = userId, CollegeId = collegeId }, cancellationToken: ct));
         }
-        if (isStudent && branchId.HasValue)
-        {
-            departmentId = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("""
-                SELECT department_id FROM branches WHERE branch_id=@BranchId AND deleted_at IS NULL LIMIT 1
-                """, new { BranchId = branchId.Value }, cancellationToken: ct));
-        }
 
         return new ViewerScope(isLeadership, isStudent, isFaculty, isStaff, courseId, branchId, semesterId, departmentId, studentDepartmentId);
     }
@@ -940,8 +934,9 @@ internal sealed class AnnouncementStore
             "FACULTY" => scope.IsFaculty && (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId),
             "STAFF" => scope.IsStaff && (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId),
             "FACULTY_AND_STAFF" => scope.IsFaculty || scope.IsStaff,
-            "FACULTY_AND_STUDENTS" => (scope.IsFaculty || scope.IsStudent) &&
-                (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId),
+            "FACULTY_AND_STUDENTS" =>
+                (scope.IsFaculty && (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId)) ||
+                (scope.IsStudent && (!row.DepartmentId.HasValue || row.DepartmentId == scope.StudentDepartmentId)),
             _ => false,
         };
     }

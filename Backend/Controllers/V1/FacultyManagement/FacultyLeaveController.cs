@@ -683,7 +683,7 @@ ORDER BY f.faculty_name,t.name;";
             from_date AS FromDate,to_date AS ToDate,status AS Status FROM faculty_leave_policies WHERE policy_id=@id"
             +(forUpdate?" FOR UPDATE":""),new{id},tx);
 
-    private static async Task ValidatePolicyScope(MySqlConnection c,MySqlTransaction tx,LeavePolicyState policy)
+    private async Task ValidatePolicyScope(MySqlConnection c,MySqlTransaction tx,LeavePolicyState policy)
     {
         if (policy.DepartmentId is <=0 || policy.BranchId is <=0 || policy.FacultyId is <=0) throw new ArgumentException("Scope IDs must be positive numbers or null for all.");
         if (policy.FacultyId.HasValue)
