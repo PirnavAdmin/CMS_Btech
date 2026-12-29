@@ -57,7 +57,15 @@ export const backendWorkflow = {
         matchesScope(row, { ...scope, sectionId }) &&
         row.planning?.calendar?.startDate === config.calendar.startDate &&
         row.planning?.calendar?.endDate === config.calendar.endDate)
-      const current = previous ? await draft(previous) : null
+      let current = null
+      if (previous) {
+        if (previous.publicationStatus === 'published') {
+          const revision = await service.createRevision(previous.id, previous.revision, 'Replacement timetable regeneration')
+          current = await service.detail(revision.revisionTimetableId ?? revision.timetableId ?? revision.id)
+        } else {
+          current = await draft(previous)
+        }
+      }
       const sectionConfig = { ...config, requirements: effectiveRequirements(live.sources, { ...scope, sectionId }, config) }
       const name = current?.name || `${live.sources.branches.find(row => same(row.id, scope.branchId))?.name} / ${sections.find(row => same(row.id, sectionId))?.name} / ${config.calendar.startDate}`
       const initial = !current?.entries.length

@@ -38,6 +38,13 @@ public sealed class HodDashboardDto
     public int OpenRequests { get; set; }
 }
 
+public sealed class HodDepartmentDto
+{
+    public long DepartmentId { get; set; }
+    public string DepartmentName { get; set; } = string.Empty;
+    public string? DepartmentCode { get; set; }
+}
+
 public sealed class HodListQuery
 {
     [Range(1,long.MaxValue)] public long DepartmentId { get; set; }

@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { FiArrowLeft, FiArrowRight, FiAward, FiBookOpen, FiCalendar, FiCheckCircle, FiChevronRight, FiClock, FiCode, FiDownload, FiFileText, FiPlay, FiMonitor, FiTarget, FiUsers, FiX } from 'react-icons/fi'
+import { FiArrowLeft, FiArrowRight, FiAward, FiBookOpen, FiBriefcase, FiCalendar, FiCheckCircle, FiChevronRight, FiClock, FiCode, FiDownload, FiExternalLink, FiFileText, FiPlay, FiMonitor, FiTarget, FiUsers, FiX } from 'react-icons/fi'
 import { getAuthStorage } from '../../auth/auth.js'
-import { API_BASE_URL, authenticatedRequest, blobRequest } from '../../api/apiEndpoints.js'
+import { placementTrainingResourcesApi } from '../../api/apiEndpoints.js'
+import StudentPlacements from './StudentPlacements.jsx'
 import './student-placement-training.css'
 
-const tabs = [ ['aptitude', 'Aptitude Preparation', FiMonitor], ['technical', 'Technical Interview Preparation', FiCode], ['mock', 'Mock Interviews', FiUsers] ]
+const tabs = [
+  ['drives', 'Company Drives', FiBriefcase], ['materials', 'Question Papers & Materials', FiFileText],
+  ['aptitude', 'Aptitude Preparation', FiMonitor], ['technical', 'Technical Interview Preparation', FiCode], ['mock', 'Mock Interviews', FiUsers],
+]
 const topics = [
   ['Quantitative Aptitude', 'Arithmetic, percentages, ratios and data interpretation.'],
   ['Logical Reasoning', 'Build speed with patterns, arrangements and deductions.'],
@@ -50,19 +54,9 @@ function CompanyPaperLibrary() {
     const load = async () => {
       setLoading(true); setError('')
       try {
-        const response = await authenticatedRequest(`${API_BASE_URL}/api/v1/student-portal/placements`)
-        const overview = response?.data ?? response
-        const rows = Array.isArray(overview?.drives) ? overview.drives : []
-        const withPapers = await Promise.all(rows.map(async drive => {
-          const id = drive.driveId ?? drive.id
-          if (!id) return { ...drive, papers: [] }
-          try {
-            const result = await authenticatedRequest(`${API_BASE_URL}/api/v1/placement-drive-papers/student/drives/${encodeURIComponent(id)}`)
-            const papers = result?.data ?? result
-            return { ...drive, papers: Array.isArray(papers) ? papers : [] }
-          } catch { return { ...drive, papers: [] } }
-        }))
-        if (active) setDrives(withPapers.filter(drive => drive.papers.length))
+        const rows = await placementTrainingResourcesApi.studentList()
+        const papers = (Array.isArray(rows) ? rows : []).filter(row => row.type === 'PREVIOUS_QUESTION_PAPER')
+        if (active) setDrives(papers.length ? [{ driveId: 'published-company-papers', companyName: 'Published company materials', papers }] : [])
       } catch (reason) {
         if (active) setError(reason?.message || 'Company question papers could not be loaded.')
       } finally { if (active) setLoading(false) }
@@ -72,7 +66,7 @@ function CompanyPaperLibrary() {
   }, [])
   const download = async paper => {
     try {
-      const response = await blobRequest(`${API_BASE_URL}/api/v1/placement-drive-papers/student/${encodeURIComponent(paper.paperId)}/download`)
+      const response = await placementTrainingResourcesApi.studentDownload(paper.resourceId ?? paper.paperId)
       const url = URL.createObjectURL(response.blob)
       const link = document.createElement('a')
       link.href = url; link.download = paper.fileName || paper.title || 'question-paper.pdf'
@@ -86,6 +80,37 @@ function CompanyPaperLibrary() {
       <div className="ptr-company-paper-drive"><strong>{drive.companyName || drive.company?.companyName || 'Company'} · {drive.jobTitle || drive.driveName || 'Placement drive'}</strong><small>{drive.location || 'Placement opportunity'}</small></div>
       <ul>{drive.papers.map(paper => <li key={paper.paperId}><span><FiFileText /><span><strong>{paper.title}</strong><small>{paper.fileName}</small></span></span><button type="button" onClick={() => download(paper)}><FiDownload /> Download</button></li>)}</ul>
     </article>) : <p>{error ? '' : 'No company question papers have been published for your available drives yet.'}</p>}
+  </section>
+}
+
+function PublishedResources() {
+  const [resources, setResources] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    placementTrainingResourcesApi.studentList()
+      .then(rows => { if (active) setResources(Array.isArray(rows) ? rows : []) })
+      .catch(reason => { if (active) setError(reason?.message || 'Training resources could not be loaded.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+  const download = async resource => {
+    try {
+      const response = await placementTrainingResourcesApi.studentDownload(resource.resourceId)
+      const url = URL.createObjectURL(response.blob)
+      const link = document.createElement('a')
+      link.href = url; link.download = resource.fileName || resource.title || 'training-resource'
+      document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (reason) { setError(reason?.message || 'Resource download failed.') }
+  }
+  return <section className="ptr-company-papers" aria-labelledby="ptr-published-resources-title">
+    <header><div><h2 id="ptr-published-resources-title"><FiFileText /> Training resources</h2><p>Materials published by your placement team.</p></div></header>
+    {error && <p role="alert">{error}</p>}
+    {loading ? <p role="status">Loading training resources…</p> : resources.length ? <article><ul>{resources.map(resource => <li key={resource.resourceId}>
+      <span><FiFileText /><span><strong>{resource.title}</strong><small>{resource.companyName}{resource.jobRole ? ` · ${resource.jobRole}` : ''}</small></span></span>
+      {resource.fileName ? <button type="button" onClick={() => download(resource)}><FiDownload /> Download</button> : resource.link ? <a href={resource.link} target="_blank" rel="noreferrer"><FiExternalLink /> Open resource</a> : null}
+    </li>)}</ul></article> : !error && <p>No training resources have been published yet.</p>}
   </section>
 }
 
@@ -116,6 +141,7 @@ export default function StudentPlacementTraining() {
     <header className="ptr-heading"><span className="ptr-heading-icon"><FiTarget /></span><div><h1>Training &amp; Resources</h1><p>Enhance your skills and prepare for campus placements.</p></div></header>
     <nav className="ptr-tabs" aria-label="Training categories">{tabs.map(([id, label, Icon]) => <button key={id} type="button" className={tab === id ? 'is-active' : ''} onClick={() => selectTab(id)} aria-current={tab === id ? 'page' : undefined}><Icon />{label}</button>)}</nav>
     <CompanyPaperLibrary />
+    <PublishedResources />
     {tab === 'aptitude' && <section className="ptr-aptitude">
       {!quiz ? <><article className="ptr-aptitude-main"><header><span><FiMonitor /></span><div><h2>Aptitude Preparation</h2><p>Practice aptitude questions and improve your problem-solving skills.</p></div></header><div className="ptr-practice-box"><div><h3>Practice Tests</h3><ul>{topics.map(([label]) => <li key={label}><FiCheckCircle />{label}</li>)}</ul></div><div className="ptr-student-art" aria-hidden="true"><FiClock /><FiBookOpen /><FiTarget /></div><form onSubmit={event => { event.preventDefault(); startQuiz() }} className="ptr-quiz-setup"><label>Test category<select value={category} onChange={event => setCategory(event.target.value)}>{topics.map(([label]) => <option key={label}>{label}</option>)}</select></label><label>Questions<select value={count} onChange={event => setCount(event.target.value)}>{[3,5,8].map(n => <option key={n} value={n}>{Math.min(n, available.length)} questions</option>)}</select></label><label>Duration<select value={minutes} onChange={event => setMinutes(event.target.value)}><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option></select></label><button className="ptr-primary"><FiPlay /> Start Practice Test <FiArrowRight /></button></form></div></article><aside className="ptr-aptitude-side"><span className="ptr-side-icon"><FiTarget /></span><h2>Make every minute count</h2><p>Build accuracy first, then increase your speed. Review each explanation after the test.</p><div className="ptr-statline"><strong>{questions.length}</strong><span>practice questions</span></div><div className="ptr-statline"><strong>3</strong><span>skill areas</span></div></aside></> : <article className="ptr-test"><header><div><button type="button" className="ptr-back" onClick={() => { setQuiz(null); setFinished(false) }}><FiArrowLeft /> Back to preparation</button><h2>{finished ? 'Practice test results' : `${category} Practice`}</h2></div><span className={`ptr-timer ${seconds < 60 ? 'is-low' : ''}`}><FiClock />{String(Math.floor(seconds/60)).padStart(2,'0')}:{String(seconds%60).padStart(2,'0')}</span></header>{finished ? <><div className="ptr-score"><strong>{score}/{quiz.length}</strong><span>{Math.round(score / quiz.length * 100)}% score · {score === quiz.length ? 'Excellent work!' : score >= quiz.length / 2 ? 'Good progress — keep practicing.' : 'Review the explanations and try again.'}</span></div><div className="ptr-review">{quiz.map((row, index) => <article key={index} className={Number(answer[index]) === row.correct ? 'is-correct' : 'is-wrong'}><strong>{index + 1}. {row.q}</strong><p>Your answer: {answer[index] == null ? 'Not answered' : row.a[Number(answer[index])]}</p><small>Correct answer: {row.a[row.correct]} · {row.why}</small></article>)}</div><button className="ptr-primary" onClick={() => setQuiz(null)}>Finish review <FiArrowRight /></button></> : <><div className="ptr-question-nav">{quiz.map((_, i) => <button key={i} className={answer[i] != null ? 'answered' : ''} aria-label={`Question ${i+1}`} onClick={() => document.getElementById(`ptr-q-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{i+1}</button>)}</div>{quiz.map((row, index) => <fieldset id={`ptr-q-${index}`} className="ptr-question" key={`${index}-${row.q}`}><legend>{index+1}. {row.q}</legend>{row.a.map((option, i) => <label key={option} className={Number(answer[index]) === i ? 'selected' : ''}><input type="radio" name={`question-${index}`} checked={Number(answer[index]) === i} onChange={() => setAnswer(value => ({ ...value, [index]: i }))} />{option}</label>)}</fieldset>)}<footer><span>{Object.keys(answer).length} of {quiz.length} answered</span><button className="ptr-primary" onClick={() => setFinished(true)}>Submit Test <FiArrowRight /></button></footer></>}</article>}</section>}
     {tab === 'technical' && <section className="ptr-tech"><header className="ptr-section-intro"><div><h2>Technical Interview Preparation</h2><p>Choose a topic, set your level and work through a focused learning plan.</p></div><label>Level<select value={level} onChange={event => setLevel(event.target.value)}>{['Beginner','Intermediate','Advanced'].map(x => <option key={x}>{x}</option>)}</select></label></header><div className="ptr-topic-grid">{Object.keys(curriculum).map((name, index) => <button key={name} className={`ptr-topic ${topic === name ? 'is-selected' : ''}`} onClick={() => setTopic(name)}><span className={`ptr-topic-icon tone-${index%4}`}><FiCode /></span><strong>{name}</strong><small>{curriculum[name][0]}</small><span className="ptr-topic-link">{topic === name ? 'Learning plan open' : 'Learn more'} <FiChevronRight /></span></button>)}</div>{topic && <article className="ptr-learning"><header><div><span className="ptr-eyebrow">{level} learning path</span><h3>{topic}</h3></div><button aria-label="Close learning plan" onClick={() => setTopic('')}><FiX /></button></header><p>{curriculum[topic][0]}</p><section><h4>Interview question</h4><p>{curriculum[topic][1]}</p></section><section><h4>Coding practice</h4><p>{curriculum[topic][2]}</p></section><div className="ptr-learning-note"><FiBookOpen /> Explain your approach aloud, then state its time and space complexity.</div></article>}</section>}

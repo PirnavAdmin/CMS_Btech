@@ -27,7 +27,7 @@ const cachedStudentPhoto = () => {
   try { const key = studentPhotoCacheKey(); return key ? localStorage.getItem(key) || '' : '' }
   catch { return '' }
 }
-const DEFAULT_API_BASE_URL = 'https://uncrusted-kazuko-undeducted.ngrok-free.dev';
+const DEFAULT_API_BASE_URL = 'https://prune-abroad-blemish.ngrok-free.dev';
 // Results endpoints are optional until the institution's result service is integrated.
 export const RESULTS_API_ENABLED = String(import.meta.env.VITE_RESULTS_API_ENABLED || '').toLowerCase() === 'true'
 
@@ -258,6 +258,8 @@ export const API_ENDPOINTS = Object.freeze({
     selfCancel: endpoint('/api/v1/faculty-leave/self/cancel'),
   }),
   facultyPayroll: Object.freeze({
+    audit: endpoint('/api/v1/faculty-payroll/audit'),
+    myPayslip: id => endpoint('/api/v1/faculty-payroll/my-payslips/' + id),
     list: endpoint('/api/v1/faculty-payroll'),
     detail: id => endpoint('/api/v1/faculty-payroll/' + id),
     salaries: endpoint('/api/v1/faculty-payroll/salary-records'),
@@ -556,6 +558,7 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     const payrollRequest = url.includes('/api/v1/faculty-payroll')
     const studentAccessRequest = url.includes('/api/v1/access-governance/student-access')
     const accountingRequest = url.includes('/api/v1/fee-accounting')
+    const managementQuotaRequest = url.includes('/api/v1/fee-collection/management-quota')
     const academicFeeFallback = accountingRequest ? {
       403: 'Your account does not have the required accounting permission for this college. Ask an administrator to grant accounting access.',
       404: 'The accounting record or endpoint was not found. Confirm the accounting API is deployed and restarted.',
@@ -574,6 +577,10 @@ const request = async (url, options = {}, retried = false, bypassDedupe = false,
     }[response.status] : studentAccessRequest ? {
       403: 'You do not have permission to view Student Access for this college.',
       404: 'Student Access endpoint was not found (404). Rebuild and restart the backend API service.',
+    }[response.status] : managementQuotaRequest ? {
+      403: 'You do not have permission to configure Management Quota for this college.',
+      404: 'Management Quota configuration endpoint or scope record was not found.',
+      409: 'Unable to save Management Quota configuration due to a schema or state conflict.',
     }[response.status] : undefined
     const backendMessage = validationMessage(body) || academicFeeFallback || fallback
     // "Server ID" in an academic validation message describes the expected identifier.
@@ -1983,6 +1990,7 @@ async function allFinancialPages(load, params, idKey) {
   }
 }
 export const feeCollectionApi = {
+  studentLedger: async id => listData(await request(endpoint(`/api/v1/fee-students/${requiredId(id, 'Student ID')}/ledger`))),
   dashboard: async params => {
     const data = financialData(await request(withQuery(endpoint('/api/v1/fee-collection/dashboard'), params)), ['totalAssigned', 'totalConcession', 'totalPayable', 'totalCollected', 'totalPending', 'totalOverdue', 'totalFineAssessed', 'totalFineCollected', 'totalFinePending', 'studentsWithPending', 'studentsOverdue', 'paymentsCount', 'receiptsCount'], ['collectionTrend', 'byCategory', 'byPaymentMode'])
     for (const [key, amounts] of [['collectionTrend', ['amount', 'paymentCount']], ['byCategory', ['assigned', 'collected', 'pending']], ['byPaymentMode', ['amount', 'paymentCount']]]) {
@@ -2010,6 +2018,9 @@ export const feeCollectionApi = {
   allPending: params => allFinancialPages(feeCollectionApi.pending, params, 'studentFeeId'),
   allHistory: params => allFinancialPages(feeCollectionApi.history, params, 'paymentId'),
   allFines: params => allFinancialPages(feeCollectionApi.fines, params, 'fineId'),
+  managementQuota: async params => (await request(withQuery(endpoint('/api/v1/fee-collection/management-quota'), params)))?.data,
+  updateManagementQuotaConfig: async payload => (await request(endpoint('/api/v1/fee-collection/management-quota/config'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }))?.data,
+  updateMultiQuotaMatrix: async payload => (await request(endpoint('/api/v1/fee-collection/management-quota/matrix'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }))?.data,
 }
 export const feeConcessionApi = {
   list: async params => {
@@ -2025,6 +2036,51 @@ export const feeConcessionApi = {
     return data
   },
 }
+// Reuse the signed-in request pipeline and its college and session checks.
+// Adapt the shared fee client to the workspace's validated, paginated contract.
+export const accountingApi = {
+  workflows: async () => financialData({ data: await feeAccountingApi.getWorkflows() }, [], ['items','files','events']),
+  draft: async body => financialData({ data: await feeAccountingApi.createWorkflow(body) }, ['id','revision']),
+  change: async body => financialData({ data: await feeAccountingApi.updateWorkflow(body) }, ['id','revision']),
+  upload: async body => financialData({ data: await feeAccountingApi.uploadFile(body) }, ['id']),
+  file: async id => financialData({ data: await feeAccountingApi.getFile(id) }, ['workflowId']),
+  register: async (name, page = 1, pageSize = 25) =>
+    financialPage({ data: await feeAccountingApi.getRegister(name, { page, pageSize }) }, ['id', 'version', 'createdBy']),
+  options: async name => {
+    const rows = []
+    const seen = new Set()
+    for (let page = 1; ; page++) {
+      const result = await accountingApi.register(name, page, 100)
+      for (const row of result.items) {
+        if (seen.has(row.id)) throw new Error('Register changed. Refresh to load the latest options.')
+        seen.add(row.id)
+        rows.push(row)
+      }
+      if (page >= result.totalPages) return rows
+    }
+  },
+  submit: async (name, body) => {
+    const create = { periods: feeAccountingApi.createPeriod, accounts: feeAccountingApi.createAccount,
+      funds: feeAccountingApi.createFund, budgets: feeAccountingApi.createBudget, journals: feeAccountingApi.createJournal,
+      investments: feeAccountingApi.createInvestment, observations: feeAccountingApi.createObservation }
+    if (!Object.hasOwn(create, name)) throw new Error('Unknown accounting register.')
+    return financialData({ data: await create[name](body) }, ['id', 'version'])
+  },
+  decide: async (id, body) => financialData({ data: await feeAccountingApi.decideRecord(id, body) }, ['id', 'version']),
+  history: id => feeAccountingApi.getHistory(id),
+  lines: id => feeAccountingApi.getJournalLines(id),
+  report: async (name, periodId, page = 1, accountId) => {
+    const ledger = name === 'general-ledger'
+    const params = { periodId: requiredId(periodId, 'Period ID'), ...(ledger ? { page, pageSize: 25, accountId: accountId || undefined } : {}) }
+    const result = { data: await feeAccountingApi.getReport(name, params) }
+    if (ledger) return financialPage(result, ['journalId', 'accountId', 'debit', 'credit'])
+    const data = financialData(result, ['periodId'])
+    if (String(data.periodId) !== String(periodId) || typeof data.hasPostings !== 'boolean' || !Array.isArray(data.statement?.rows))
+      throw new Error('The accounting report is incomplete or for a different period.')
+    return data
+  },
+}
+
 export const feeFinanceApi = {
   allRequestAudit: params => allFinancialPages(feeFinanceApi.requestAudit, params, 'eventKey'),
   allDocumentReferences: params => allFinancialPages(feeFinanceApi.documentReferences, params, 'eventKey'),
@@ -2129,6 +2185,15 @@ export const feeFinanceApi = {
   },
 }
 export const feeRefundApi = {
+  limit: async id => {
+    const data = financialData(await request(endpoint(`/api/v1/fee-refunds/payments/${requiredId(id, 'Payment ID')}/request-limit`)),
+      ['paymentId','originalPaymentAmount','openRequestedAmount','remainingRequestAmount'])
+    const cents = n => Math.round(n * 100)
+    if (String(data.paymentId) !== String(id) || data.originalPaymentAmount <= 0 || data.openRequestedAmount < 0 ||
+        cents(data.remainingRequestAmount) !== Math.max(0, cents(data.originalPaymentAmount) - cents(data.openRequestedAmount)))
+      throw new Error('Inconsistent refund request limit. Refresh the payment.')
+    return data
+  },
   list: async params => financialPage(await request(withQuery(endpoint('/api/v1/fee-refunds'), params)), [
     'refundRequestId', 'collegeId', 'paymentId', 'studentId', 'originalPaymentAmount', 'requestedAmount', 'createdBy',
   ]),
@@ -2431,6 +2496,7 @@ const leaveList = async (url, params, keys, requestOptions) => {
 export const facultyLeaveApi = {
   getRequests: async (params, requestOptions) => leaveList(API_ENDPOINTS.facultyLeave.requests, params, ['requests', 'leaveRequests'], requestOptions),
   createRequest: async (payload, self = false) => normalizeRecord(await jsonRequest(withQuery(API_ENDPOINTS.facultyLeave.requests, { self: self || undefined }), 'POST', payload)),
+  createOwnRequest: async payload => facultyLeaveApi.createRequest(payload, true),
   getRequest: async id => normalizeRecord(await request(API_ENDPOINTS.facultyLeave.request(requiredId(id, 'Request ID')))),
   approve: async id => request(API_ENDPOINTS.facultyLeave.approve(requiredId(id, 'Request ID')), { method: 'PUT' }),
   reject: async (id, rejectionReason) => jsonRequest(API_ENDPOINTS.facultyLeave.reject(requiredId(id, 'Request ID')), 'PUT', { rejectionReason }),
@@ -2447,8 +2513,27 @@ export const facultyLeaveApi = {
   activatePolicy: async id => request(API_ENDPOINTS.facultyLeave.activate(requiredId(id, 'Policy ID')), { method: 'POST' }),
   deactivatePolicy: async id => request(API_ENDPOINTS.facultyLeave.deactivate(requiredId(id, 'Policy ID')), { method: 'POST' }),
   cancelSelf: async leaveRequestId => jsonRequest(API_ENDPOINTS.facultyLeave.selfCancel, 'PUT', { leaveRequestId: Number(leaveRequestId) }),
+  cancelOwnRequest: async leaveRequestId => facultyLeaveApi.cancelSelf(leaveRequestId),
 }
+const PLACEMENT_TRAINING_RESOURCES_URL = endpoint('/api/v1/placement-drive-papers')
+export const placementTrainingResourcesApi = {
+  list: async params => listData(await request(withQuery(PLACEMENT_TRAINING_RESOURCES_URL, params))),
+  create: async form => dataResponse(await request(PLACEMENT_TRAINING_RESOURCES_URL, { method: 'POST', body: form })),
+  update: async (id, form) => dataResponse(await request(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}`, { method: 'PUT', body: form })),
+  delete: async id => request(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}`, { method: 'DELETE' }),
+  publish: async id => request(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}/publish`, { method: 'PATCH' }),
+  unpublish: async id => request(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}/unpublish`, { method: 'PATCH' }),
+  studentList: async params => listData(await request(withQuery(`${PLACEMENT_TRAINING_RESOURCES_URL}/student`, params))),
+  download: id => blobRequest(`${PLACEMENT_TRAINING_RESOURCES_URL}/${requiredId(id, 'Resource ID')}/download`),
+  studentDownload: id => blobRequest(`${PLACEMENT_TRAINING_RESOURCES_URL}/student/${requiredId(id, 'Resource ID')}/download`),
+}
+
 export const facultyPayrollApi = {
+  getMyPayslip: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.myPayslip(requiredId(id, 'Payroll ID')))),
+  audit: async params => financialPage(await request(withQuery(API_ENDPOINTS.facultyPayroll.audit, params)), ['eventId', 'actorId', 'revisionNo']),
+  employees: async () => listData(await request(endpoint('/api/v1/faculty-payroll/employees'))),
+  updateSalary: async (id, data) => normalizeRecord(await jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/salary', 'PUT', data)),
+  process: async (id, revisionNo) => jsonRequest(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')) + '/process', 'POST', { revisionNo }),
   getAll: async (params, requestOptions) => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.list, params), requestOptions)),
   getById: async id => normalizeRecord(await request(API_ENDPOINTS.facultyPayroll.detail(requiredId(id, 'Payroll ID')))),
   getSalaryRecords: async params => listData(await request(withQuery(API_ENDPOINTS.facultyPayroll.salaries, params))),
@@ -2486,7 +2571,7 @@ export const facultyPayrollApi = {
   approveAdvance: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.approveAdvance(requiredId(id, 'Advance ID')), 'PATCH', {}),
   rejectAdvance: async id => jsonRequest(API_ENDPOINTS.facultyPayroll.rejectAdvance(requiredId(id, 'Advance ID')), 'PATCH', {}),
   getSummary: async params => normalizeRecord(await request(withQuery(API_ENDPOINTS.facultyPayroll.summary, params))),
-  export: async params => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params)),
+  export: async (params, options) => blobRequest(withQuery(API_ENDPOINTS.facultyPayroll.export, params), options),
 }
 
 export const facultyMasterApi = {
@@ -2523,8 +2608,8 @@ export const subjectApi = {
 // Verified against the deployed Swagger TimetableEntries contract (2026-09-23).
 // Timetable/slot setup and publication routes are not exposed by this contract.
 export const timetableEntryApi = {
-  list: async () => {
-    const response = await request(endpoint('/api/v1/timetable-entries'))
+  list: async params => {
+    const response = await request(withQuery(endpoint('/api/v1/timetable-entries'), params))
     const rows = response?.data ?? response
     if (!Array.isArray(rows) || (response?.count != null && Number(response.count) !== rows.length)) throw new Error('The timetable service returned an incomplete or invalid schedule. Conflict validation requires the complete list.')
     return rows
@@ -2541,6 +2626,38 @@ export const timetableManagementApi = {
   post: async (path, payload) => dataResponse(await jsonRequest(timetableManagementUrl(path), 'POST', payload)),
   put: async (path, payload) => dataResponse(await jsonRequest(timetableManagementUrl(path), 'PUT', payload)),
   remove: async path => dataResponse(await request(timetableManagementUrl(path), { method: 'DELETE' })),
+}
+
+// HOD routes enforce college and department ownership on the server. Keep the
+// department/year explicit in requests so screens cannot silently mix scopes.
+const hodUrl = (path, query) => withQuery(endpoint(`/api/v1/hod${path}`), query)
+const hodGet = async (path, query) => dataResponse(await request(hodUrl(path, query)))
+const hodPost = async (path, payload) => dataResponse(await jsonRequest(hodUrl(path), 'POST', payload))
+const hodPatch = async (path, payload) => dataResponse(await jsonRequest(hodUrl(path), 'PATCH', payload))
+export const hodApi = {
+  myDepartments: () => hodGet('/my-departments'),
+  faculty: query => hodGet('/faculty', query),
+  workload: facultyId => hodGet(`/faculty/${requiredId(facultyId, 'Faculty ID')}/workload`),
+  timetable: query => hodGet('/timetable', query),
+  workspace: query => hodGet('/workspace', query),
+  reports: query => hodGet('/reports', query),
+  createReport: payload => hodPost('/reports', payload),
+  facultyRequests: query => hodGet('/faculty-requests', query),
+  createFacultyRequest: payload => hodPost('/faculty-requests', payload),
+  reviewFacultyRequest: (requestId, payload) => hodPatch(`/faculty-requests/${requiredId(requestId, 'Request ID')}/review`, payload),
+  facultyInbox: query => hodGet('/faculty-inbox', query),
+  respondFacultyRequest: (requestId, message) => hodPatch(`/faculty-inbox/${requiredId(requestId, 'Request ID')}/response`, { message }),
+  adminReports: query => hodGet('/admin-reports', query),
+  replyToReport: (reportId, message) => hodPatch(`/admin-reports/${requiredId(reportId, 'Report ID')}/reply`, { message }),
+  students: query => hodGet('/students', query),
+  followUps: query => hodGet('/follow-ups', query),
+  createFollowUp: payload => hodPost('/follow-ups', payload),
+  closeFollowUp: (id, message) => hodPatch(`/follow-ups/${requiredId(id, 'Follow-up ID')}/close`, { message }),
+  attendance: query => hodGet('/attendance', query),
+  examCoordination: query => hodGet('/exam-coordination', query),
+  academicReviews: query => hodGet('/academic-reviews', query),
+  academicSnapshot: query => hodGet('/academic-snapshot', query),
+  dashboard: query => hodGet('/dashboard', query),
 }
 
 const isNumericId = (val) => Number.isInteger(Number(val)) && Number(val) > 0

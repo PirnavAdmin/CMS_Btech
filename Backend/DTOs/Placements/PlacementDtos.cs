@@ -24,6 +24,7 @@ public sealed class PlacementDriveDto
     public DateTime? DriveEndAt { get; set; }
     public DateTime? ApplicationOpenAt { get; set; }
     public DateTime? ApplicationCloseAt { get; set; }
+    public string? SelectionRounds { get; set; }
     public string? Venue { get; set; }
     public string? MeetingUrl { get; set; }
     public long? CoordinatorUserId { get; set; }

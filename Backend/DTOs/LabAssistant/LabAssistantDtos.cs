@@ -56,6 +56,7 @@ public sealed class LabEquipmentDto
     public string Condition { get; init; } = string.Empty;
     public string Availability { get; init; } = string.Empty;
     public string Source { get; init; } = "Lab";
+    public long? AssignmentId { get; init; }
 }
 
 public sealed class LabStockDto

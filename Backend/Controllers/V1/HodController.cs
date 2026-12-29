@@ -22,6 +22,10 @@ public sealed class HodController : ControllerBase
         _faculty = faculty; _timetable = timetable; _hod = hod;
     }
 
+    [HttpGet("my-departments")]
+    public async Task<IActionResult> MyDepartments(CancellationToken ct)
+        => Ok(new { success = true, message = "HOD department mapping retrieved successfully.", data = await _hod.MyDepartmentsAsync(ct) });
+
     [HttpGet("faculty")]
     public async Task<IActionResult> Faculty([FromQuery] long departmentId,
         [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 50,

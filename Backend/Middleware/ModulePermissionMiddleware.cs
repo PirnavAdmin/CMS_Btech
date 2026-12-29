@@ -340,6 +340,22 @@ public sealed class ModulePermissionMiddleware
                 else if (module == "fees" && (rights?.Fees != true || action != "view"))
                     granted = 0;
             }
+            // Placement coordinators use the same self-service attendance and leave
+            // records as other employees. Keep this exception limited to signed-in
+            // employee routes; controller queries still bind every read/write to Actor.
+            if (StaffWorkspace.Applies(roleCodes) && (module is "faculty_attendance" or "faculty_leaves"))
+            {
+                dependency = "staff-workspace/placement-coordinator-self-service";
+                var designation = await StaffWorkspace.DesignationAsync(connection, userId, collegeId,
+                    tenantContext.CollegeId, context.RequestAborted);
+                if (StaffWorkspace.IsPlacementCoordinator(designation) &&
+                    IsPlacementCoordinatorSelfService(context.Request, module) && (userOverride is null or 1))
+                {
+                    granted = 1;
+                    context.Items[StaffWorkspace.AuthorizedItem] =
+                        new StaffWorkspace.Authorization(module, action, collegeId!.Value, userId);
+                }
+            }
             if (StaffWorkspace.Applies(roleCodes) && (module == "placement" ||
                 (module == "students" && HttpMethods.IsGet(context.Request.Method))))
             {
@@ -427,6 +443,16 @@ public sealed class ModulePermissionMiddleware
                 await Deny(context, StatusCodes.Status403Forbidden, "Cross-college access is not permitted.");
                 return false;
             }
+            // Shared finance reads require the live role grant and all college checks above.
+            if (granted == 1 && collegeId is > 0 && roleCodes.Contains("COLLEGE_ADMIN") &&
+                !roleCodes.Contains("STUDENT") && HttpMethods.IsGet(context.Request.Method) &&
+                module == "fees" && action == "view" &&
+                (context.Request.Path.StartsWithSegments("/api/v1/fee-accounting") ||
+                 context.Request.Path.StartsWithSegments("/api/v1/fee-finance")))
+            {
+                context.Items[StaffWorkspace.AuthorizedItem] =
+                    new StaffWorkspace.Authorization(module, action, collegeId.Value, userId);
+            }
             return true;
         }
         catch (MySqlException ex)
@@ -461,9 +487,33 @@ public sealed class ModulePermissionMiddleware
         path.ToLowerInvariant().Split('/') is ["", "api", "v1", "student-portal", "placements", "drives", var driveId, "applications"]
         && long.TryParse(driveId, out var id) && id > 0;
 
+    private static bool IsPlacementCoordinatorSelfService(HttpRequest request, string module)
+    {
+        var method = request.Method;
+        var path = request.Path.Value ?? string.Empty;
+        if (module == "faculty_attendance")
+            return (HttpMethods.IsGet(method) && path.Equals("/api/v1/faculty-attendance/self", StringComparison.OrdinalIgnoreCase)) ||
+                (HttpMethods.IsPost(method) && path.Equals("/api/v1/faculty-attendance/self/check-in", StringComparison.OrdinalIgnoreCase)) ||
+                (HttpMethods.IsPut(method) && path.Equals("/api/v1/faculty-attendance/self/check-out", StringComparison.OrdinalIgnoreCase));
+
+        var isSelfQuery = string.Equals(request.Query["self"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        return (HttpMethods.IsGet(method) && isSelfQuery &&
+                (path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase) ||
+                 path.Equals("/api/v1/faculty-leave/balances", StringComparison.OrdinalIgnoreCase))) ||
+            (HttpMethods.IsPost(method) && isSelfQuery &&
+                path.Equals("/api/v1/faculty-leave/requests", StringComparison.OrdinalIgnoreCase)) ||
+            (HttpMethods.IsPut(method) && path.Equals("/api/v1/faculty-leave/self/cancel", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static bool IsStudentPlacementRequest(string method, string path) =>
         (HttpMethods.IsGet(method) && path.Equals("/api/v1/student-portal/placements", StringComparison.OrdinalIgnoreCase)) ||
-        (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path));
+        (HttpMethods.IsPost(method) && IsStudentPlacementApplyPath(path)) ||
+        (HttpMethods.IsGet(method) && IsStudentPlacementResourcePath(path));
+
+    private static bool IsStudentPlacementResourcePath(string path) =>
+        path.Equals("/api/v1/placement-drive-papers/student", StringComparison.OrdinalIgnoreCase) ||
+        path.ToLowerInvariant().Split('/') is ["", "api", "v1", "placement-drive-papers", "student", var resourceId, "download"] &&
+        long.TryParse(resourceId, out var id) && id > 0;
 
     private static string? ResolveModule(string path)
     {
@@ -507,6 +557,7 @@ public sealed class ModulePermissionMiddleware
         if (parts is ["api","v1","hod",var area,..])
             return area switch
             {
+                "my-departments" => "departments",
                 "dashboard" => "dashboard",
                 "faculty" or "workspace" or "faculty-requests" or "academic-reviews" or "academic-snapshot" => "faculty_directory",
                 "faculty-inbox" => "subjects",

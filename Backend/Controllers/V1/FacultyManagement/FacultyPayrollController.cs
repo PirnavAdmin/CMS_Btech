@@ -326,6 +326,8 @@ public sealed class FacultyPayrollController : ControllerBase
         if(string.IsNullOrWhiteSpace(request.Reason))return BadRequest(new{success=false,message="Hold reason required."});
         if(request.RevisionNo.HasValue)
             return await Change(payrollId,"HOLD",request.RevisionNo.Value,request.Reason.Trim(),null,collegeId);
+        if (Accountant())
+            return BadRequest(new { success = false, message = "Payroll revision required. Refresh the register." });
         try{var row=(await Read(null,"DETAIL",payrollId,requestedCollegeId:collegeId)).FirstOrDefault();return row is null?NotFound(new{success=false,message="Payroll not found."}):await Change(payrollId,"HOLD",Convert.ToInt32(row.revisionNo),request.Reason.Trim(),null,collegeId);}
         catch(MySqlException ex){return Error(ex);}
     }
