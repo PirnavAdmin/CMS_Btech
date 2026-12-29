@@ -341,7 +341,7 @@ internal sealed class AnnouncementStore
         };
     }
 
-    public async Task<object> SaveAsync(long collegeId, long actorUserId, long? id, SaveAnnouncementRequest req, CancellationToken ct, AnnouncementPdf? pdf = null)
+    public async Task<object> SaveAsync(long collegeId, long actorUserId, long? id, SaveAnnouncementRequest req, CancellationToken ct, AnnouncementPdf? pdf = null, bool departmentHead = false)
     {
         var title = req.Title?.Trim() ?? string.Empty;
         Require(title.Length is >= 2 and <= 220, "Title must be between 2 and 220 characters.");
@@ -380,6 +380,18 @@ internal sealed class AnnouncementStore
         if (refNo is not null) Require(refNo.Length <= 80, "Reference number must be 80 characters or fewer.");
 
         await using var db = await OpenAsync(ct);
+        if (departmentHead)
+        {
+            Require(!id.HasValue && req.DepartmentId > 0 && audience is "STUDENTS" or "FACULTY"
+                && !isHoliday && category != "Examination" && !req.ExamScheduleId.HasValue
+                && !req.CourseId.HasValue && !req.BranchId.HasValue && !req.SemesterId.HasValue,
+                "Choose students or faculty in your own department.", "HOD_AUDIENCE", 403);
+            var allowed = await db.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(*) FROM departments WHERE department_id=@DepartmentId AND college_id=@collegeId
+                  AND hod_user_id=@actorUserId AND status=1 AND deleted_at IS NULL
+                """, new { req.DepartmentId, collegeId, actorUserId }, cancellationToken: ct));
+            Require(allowed == 1, "You do not head this department.", "HOD_DEPARTMENT", 403);
+        }
         await ValidateAcademicReferencesAsync(db, collegeId, req, ct);
 
         var publisherName = await db.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
@@ -860,8 +872,8 @@ internal sealed class AnnouncementStore
             {
                 courseId = stu.Value.CourseId;
                 branchId = stu.Value.BranchId;
-                var sec = await db.QuerySingleOrDefaultAsync<(long? SemesterId, long? CourseId, long? BranchId)?>(new CommandDefinition("""
-                    SELECT s.semester_id AS SemesterId, s.course_id AS CourseId, s.branch_id AS BranchId
+                var sec = await db.QuerySingleOrDefaultAsync<(long? SemesterId, long? CourseId, long? BranchId, long? DepartmentId)?>(new CommandDefinition("""
+                    SELECT s.semester_id, s.course_id, s.branch_id, s.department_id
                     FROM student_section_assignments a
                     JOIN sections s ON s.section_id = a.section_id AND s.college_id = @CollegeId AND s.deleted_at IS NULL
                     WHERE a.student_id = @StudentId AND a.status = 1 AND a.removed_at IS NULL
@@ -871,12 +883,20 @@ internal sealed class AnnouncementStore
                 if (sec is not null)
                 {
                     semesterId = sec.Value.SemesterId;
+                    departmentId = sec.Value.DepartmentId;
                     courseId ??= sec.Value.CourseId;
                     branchId ??= sec.Value.BranchId;
                 }
             }
         }
 
+        var studentDepartmentId = departmentId;
+        if (isStudent && studentDepartmentId is null && branchId.HasValue)
+            studentDepartmentId = await db.ExecuteScalarAsync<long?>(new CommandDefinition("""
+                SELECT d.department_id FROM branches b JOIN departments d ON d.department_id=b.department_id
+                WHERE b.branch_id=@branchId AND b.deleted_at IS NULL AND d.college_id=@collegeId
+                  AND d.status=1 AND d.deleted_at IS NULL
+                """, new { branchId, collegeId }, cancellationToken: ct));
         if (isFaculty)
         {
             departmentId = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("""
@@ -903,7 +923,7 @@ internal sealed class AnnouncementStore
                 """, new { BranchId = branchId.Value }, cancellationToken: ct));
         }
 
-        return new ViewerScope(isLeadership, isStudent, isFaculty, isStaff, courseId, branchId, semesterId, departmentId);
+        return new ViewerScope(isLeadership, isStudent, isFaculty, isStaff, courseId, branchId, semesterId, departmentId, studentDepartmentId);
     }
 
     private static bool MatchesViewer(AnnouncementRow row, ViewerScope scope)
@@ -913,7 +933,7 @@ internal sealed class AnnouncementStore
         {
             "ALL" => true,
             "STUDENTS" => scope.IsStudent &&
-                (!row.DepartmentId.HasValue || row.DepartmentId == scope.DepartmentId) &&
+                (!row.DepartmentId.HasValue || row.DepartmentId == scope.StudentDepartmentId) &&
                 (!row.CourseId.HasValue || row.CourseId == scope.CourseId) &&
                 (!row.BranchId.HasValue || row.BranchId == scope.BranchId) &&
                 (!row.SemesterId.HasValue || row.SemesterId == scope.SemesterId),
@@ -1005,7 +1025,8 @@ internal sealed class AnnouncementStore
         long? CourseId,
         long? BranchId,
         long? SemesterId,
-        long? DepartmentId);
+        long? DepartmentId,
+        long? StudentDepartmentId);
 
     private sealed class ExamReferenceContext
     {
